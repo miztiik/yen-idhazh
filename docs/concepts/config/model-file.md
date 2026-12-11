@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-11
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -84,8 +84,8 @@ does not forbid reasoning: a template can always reason without a switch.
 the reasoning switch. A response uses the runtime's `reasoning_content`
 channel first. Only an explicit `reasoning_delimiters` pair enables legacy
 inline handling; null selects no inline parser. `thinking_close` also declares
-whether to enable reasoning. Native split completions still stop at that
-marker; Digest summaries let the chat template close reasoning.
+whether to enable reasoning. The chat runtime closes reasoning and constrains
+the answer within the same request.
 
 This removes source defaults, not runtime compatibility checks. Missing files,
 invalid settings, an unreadable template or a decoder that ignores the output
@@ -102,23 +102,16 @@ The alternative was to add the ten missing keys to the table. It was rejected be
 
 What the splat may not do is reach a decode control. `response_format`, `json_schema` and `grammar` are how an injection is stopped from changing the shape of a reply, so each route refuses a sampling key that re-spells or disables its own control, and the set of refused keys is declared beside the control rather than in one list somebody has to remember. The refusal runs when the config loads as well as when a body is built, so an operator reads a message about the file they just edited rather than one about a request body, four hundred seconds into a run.
 
-**An output limit is not a shape control.** Maintainer ruling,
-2026-10-24: `sampling.max_tokens` is accepted on every request route. The chat
-route defaults to 8,192 output tokens when the value is absent; an explicit
-value wins. Digest summary chat reserves that limit for the answer. With
-reasoning enabled, its combined limit also includes the thinking budget and
-room for the close. The thinking budget is capped at the configured limit
-(or the remaining context if unspecified) and shrinks before the answer
-reserve does. A thinking summary keeps the sum of the former per-span timeout
-allowances; other callers keep their existing timeout. Rendered completions
-use the caller's shape-derived `n_predict` budget when no `max_tokens` is
-declared, or 8,192 tokens when the caller supplies no budget. An explicit
-`max_tokens` replaces that limit
-and also bounds a separate reasoning span. A request sends only one of these
-limit keys. Output schemas and grammars remain enforced, and a reply stopped by
-its limit is still reported as truncated rather than published as complete.
+**An output limit is not a shape control.** Chat requests use
+`sampling.max_tokens` or the chat default of 8,192 output tokens when it is
+omitted. See the
+[Digest answer and reasoning budgets](../../architecture/summarize/prompt.md#the-output-budget)
+for how the worker fits the requests. The limit does not replace reply schema
+validation or make a truncated answer complete.
 
-**What this pins and what it does not.** The thirteen committed values are the ones the pinned build already applies, so nothing about today's output moves. The sampler chain ORDER is a separate request key, `samplers`, and it is not pinned: a build that reorders the chain can still move the distribution with all thirteen values held.
+**What the preset pins.** It declares weights and settings, not a runtime
+build or the runtime's default sampler order. Build selection and verification
+belong to the [CI model runtime policy](../../reference/ci-model-runtime.md).
 
 **The slot is named for what fills it.** `models.summarizer` became `models.summarizer` on 2026-09-23: a slot holds a model, so its key is a noun (`CLAUDE.md` section 1a), and the verb named the job the model does, which is the one thing the key beside it already said. The role string a run records did not move - `summarize` sits in 127 places across 35 published run records - so what moved is the config key and the python name beside it, exactly as the retired visual planner's did.
 
@@ -144,9 +137,9 @@ refused by name.** Plan 11 row #6 deleted `models.visual_planner`,
 `run.two_calls_per_item`, `run.visual_planner_budget_minutes` and
 `finetune.student` in one commit, and the two older names that used to migrate
 into two of them - `models.route` and `run.route_budget_minutes` - went with
-them. The small model they configured is gone: the work stage makes one call
-per item on the summarizer weights, so the same model that writes the summary
-decides the picture.
+them. The small model they configured is gone. The work stage uses the
+summarizer weights for both the summary and any
+[separate visual request](../../architecture/publishing/visuals.md).
 
 A rename would have been worse than nothing here. `models.route` used to be read
 as `models.visual_planner`, so leaving that migration standing would take an
@@ -215,7 +208,7 @@ head from `companion_files` when disabling draft decoding, so the runtime
 neither downloads nor passes a file it does not use.
 
 Keep `--cache-type-k f16` and `--cache-type-v f16` with `--flash-attn on` on
-CPU runners. In the pinned `llama.cpp` runtime, quantized KV (`q8_0`) disables
+CPU runners. Quantized KV (`q8_0`) can disable
 both CPU split-KV decode and tiled flash-attention prefill, forcing per-head
 dequantization across the context on every generated token.
 
@@ -299,7 +292,7 @@ Two safe combinations keep weights at `1.0x` RAM on every CPU:
 
 - **For x86-repackable quantisations (`Q4_K_M`, `Q4_0`, `IQ4_NL`):** keep
   repacking enabled (omit `--no-repack`) and set `--load-mode none` (or
-  `--load-mode mlock`, which also sets `use_mmap=false` in the pinned build).
+  `--load-mode mlock` where it disables mapping).
   Weights load once into the repacked buffer with no duplicate file mapping,
   preserving x86 repacked SIMD throughput on AMD and Intel hosts alike while
   maintaining safe memory headroom on AMX hosts. The mixed `UD-Q4_K_XL`
@@ -358,7 +351,7 @@ lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
 global file with no model key, in a package this project writes, holding a fact
 about somebody else's weights. A model whose turns differ was a source edit, and
 a swap that left them behind raised nothing. Six of them are now read off the
-model's own template at server start and typed nowhere, and the two that cannot
+running model's own template and typed nowhere, and the two that cannot
 be - `models.<role>.thinking_close` and `models.<role>.thinking_kwarg` - sit on
 the entry, where `declared_for` pins them to its `sha256`.
 
@@ -373,24 +366,18 @@ the entry, where `declared_for` pins them to its `sha256`.
 | `thinking_close` | what the model writes when it stops reasoning | the entry |
 | `thinking_kwarg` | the template variable that turns reasoning on | the entry |
 
-**A template the derivation cannot read refuses the run at server start**, and
+**A template the derivation cannot read refuses the run before item work**, and
 that is what replaced the rule that the four strings were required and had no
 default. The failure being guarded against did not move: a prompt with no turn
 structure renders cleanly, the decoder's grammar still accepts it, and the only
 symptom is worse summaries. What moved is who can be wrong. A hand-typed marker
 was wrong silently; a template that spells a role its own way, or writes an
-opening carrying no role at all, is named in the refusal and the server does not
-start.
+opening carrying no role at all, is named in the refusal.
 
 **What is per model is the envelope, never the words.** The instructions stay
 one set for every model - a per-model prompt would hide every wording change
 inside the swap that carried it, and would combine two changes in one result
 ([../../architecture/summarize/model-boundary.md](../../architecture/summarize/model-boundary.md)).
-
-**The file's reappearance is refused at config load.** `idhazh.config.load`
-checks the retired path and raises, because the package directory is exactly
-where somebody would put the markers back and a file nothing reads is a set of
-markers an operator believes are live.
 
 **The recorded shape did not move.** `run_manifest.ModelUse` embeds `ModelRef`,
 which is what a run recorded; the envelope sits on `ModelEntry`, which is what a

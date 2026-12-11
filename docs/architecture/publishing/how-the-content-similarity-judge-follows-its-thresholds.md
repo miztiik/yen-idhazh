@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -796,11 +796,12 @@ a night nothing ran from one that ran and lost everything.
   without a reported split leave it empty, not zero. A timed-out pair contributes
   time, but no verdict row, refusal or rate observation.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
-  pair id, for example `{"same-1":["YES","YES",0.981023,0.993412,812,2]}`: the answer in
+  pair id, for example `{"same-1":["YES","YES",null,null,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
   tokens and the runner index, with null for a reading that was refused or missing. An id
   that is absent was never judged. It is empty, which means no known-answer pair was judged,
-  and is never an empty object. The margins are the judge's own figures and are not rounded.
+  and is never an empty object. Current chat readings leave both margin slots
+  null even when both orders agree; historical readings keep their recorded margins.
   For one pair the file-order prompt token count is the same on every runner and every night
   until the prompt, the chat template or the tokenizer moves, so a change in it is the sign.
 - **Sample coverage follows the attempt, not the fit window or runner reports.** Each

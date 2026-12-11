@@ -1,6 +1,6 @@
 # Model throughput and why it drifts inside a run
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-11
 
 What the two model rates mean, why the slow half of a run is slow, which CPU
 runtime choices govern throughput, and what a change in either rate is allowed
@@ -83,14 +83,16 @@ is never slowed by previous articles' text.
 
 ## The window is checked before the call is sent
 
-`backend/idhazh/classify/dag.py` checks whether an item fits the served context
-window before sending the request (`dag.fits_the_window`). Oversized articles
-fail fast as `FailureCode.CONTEXT_EXCEEDED` instead of paying for a full
-prefill and truncated decode under `--no-context-shift`.
+`backend/idhazh/classify/dag.py` estimates whether the served context can hold
+the summary request, reserving its answer before reasoning. An oversized item
+records `context_exceeded` before paying for a prefill and truncated decode.
 
-When the base article fits but optional chart readings would push Turn 2 past
-the window, the worker skips chart planning and records `not_reachable`. After
-server readiness, the worker also tokenizes the empty instruction scaffold via
+The visual request has a separate check. It includes the accepted summary,
+the visual instructions and readings, and room for the new answer. The worker
+checks the estimate and, when the first reply reports usage, checks that usage
+plus the new turn and answer allowance. If the continuation does not fit, the
+worker records `not_reachable` without sending Turn 2 or losing the summary.
+After server readiness, the worker also tokenizes the empty instruction scaffold via
 `/tokenize` and logs remaining article headroom against the configured slot
 context.
 
@@ -132,11 +134,9 @@ models and must be held in `config/models/<name>.json`:
    vocabulary output projection per draft token. Even at moderate acceptance
    rates, verification plus draft overhead exceeds single-token decode cost and
    raises resident memory.
-2. **Keep KV cache at `f16` (`--cache-type-k f16 --cache-type-v f16`) with
-   `--flash-attn on`.** Quantized KV (`q8_0`) disables CPU split-KV decode and
-   tiled flash-attention prefill in the pinned `llama.cpp` runtime, adding
-   per-head dequantization work on every generated token and steepening the
-   context-length slowdown.
+2. **Keep KV cache at `f16` with `--flash-attn on`.** The
+   [preset runtime settings](../../concepts/config/model-file.md#runtime-settings)
+   explain the CPU cost of quantized KV.
 3. **Avoid double weight buffering when repacking.** Never pair
    `--load-mode mmap+mlock` with weight repacking: `mmap` locks the GGUF file
    mapping beside the repacked buffer, doubling weight RAM and exhausting 16 GiB

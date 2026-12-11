@@ -8,8 +8,8 @@ overlong chart request only loses the picture.
 **The prompt term is an estimate, and it is built to sit above the real prompt.**
 The readings in `idhazh.measured` were taken on the longest prompt this
 project has sent: it carried instructions that no longer exist and every sentence of
-the article behind an address. The one call's prompt is those parts without those
-instructions and without the addresses, so the readings bound it from above. The cost
+the article behind an address. The summary prompt omits those instructions and
+addresses, so the readings aim high. The cost
 is paid by an article that would have fitted: it is refused when it needs the margin the
 estimate adds. Use `request_tokens` with the configured tokenizer's complete prompt count
 to diagnose the actual request.
@@ -35,7 +35,7 @@ from idhazh.measured import (
 _SCAFFOLD_TOKENS: Final = int(DIGEST_PROMPT_SCAFFOLD_TOKENS.value)
 _BODY_TOKENS_A_WORD: Final = DIGEST_PROMPT_BODY_TOKENS_A_WORD.value
 
-# The pinned sampler may finish a UTF-8 character before forcing the closing
+# The runtime may finish a UTF-8 character before forcing the closing
 # marker. A character needs at most three continuation bytes; allow one more
 # position for the runtime's end-of-generation token.
 _REASONING_BOUNDARY_TOKENS: Final = 3 + 1
@@ -97,7 +97,8 @@ def call_tokens(
 
     It is a sizing rather than a guarantee, and the reason is stated where each
     term is: `DIGEST_PROMPT_BODY_TOKENS_A_WORD` is the top of an eight-build spread
-    rather than a bound. The seatbelt behind it is `recovered_completion`.
+    rather than a bound. If the chart reply is cut anyway, the accepted summary
+    still publishes.
     """
     return prompt_tokens(article_tokens, addendum_bytes=addendum_bytes) + response_limit(sampling)
 

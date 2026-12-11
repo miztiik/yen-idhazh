@@ -75,13 +75,7 @@ def _nothing(
 def plan_lost_to_the_budget(
     summary: Summary, *, model_id: str, decided_at: str, version: str
 ) -> VisualDecision:
-    """The `none` an item gets when its summary survived the cut and its plan did not.
-
-    A decision and not a failure. The item publishes; what it does not carry is
-    a picture, and the rationale says which of the two ran out of budget so an
-    operator reading a run of these knows to look at the budget rather than at
-    the articles.
-    """
+    """Keep the accepted summary when the visual reply runs out of output tokens."""
     return _nothing(
         summary,
         model_id=model_id,
@@ -102,8 +96,8 @@ def plan_lost_to_the_window(
 
     Both arrive as one thing - a reply that stopped because it hit a wall - and
     the server reports them identically, so only arithmetic tells them apart:
-    a prompt with less room left in front of it than the summarize-and-plan call's grammar may write
-    ran into the window. The caller does that comparison; this writes the answer.
+    a visual prompt with less room left than its answer budget ran into the
+    window. The caller does that comparison; this writes the answer.
 
     It is a separate member because it asks an operator for different work. A
     budget cut is the reply shape's own arithmetic and the fix is in the
@@ -131,13 +125,13 @@ def plan_lost_to_the_window(
 def suppressed_by_the_gate(
     summary: Summary, *, model_id: str, decided_at: str, version: str
 ) -> VisualDecision:
-    """The `none` an item gets when the request did not ask for a chart.
+    """The `none` an item gets when no visual request was sent.
 
     Charts were disabled, there were too few readings, or the chart
     instructions would not fit the window.
 
-    `asked_the_model` stays true: the model WAS asked, for the summary, in the same
-    request. Only the answer about a chart was taken off the grammar.
+    `asked_the_model` stays true because the summary request ran. The item
+    record's `run_visual_decision` distinguishes visual admission.
     """
     return _nothing(
         summary,
@@ -167,13 +161,12 @@ def declined_by_the_model(
 def not_drawable_here(
     summary: Summary, *, why: str, model_id: str, decided_at: str, version: str
 ) -> VisualDecision:
-    """The `none` an item gets when a plan was drafted and this build drew nothing.
+    """The `none` an item gets when a visual request yielded no drawable plan.
 
-    The one answer for every route from a drafted plan to no picture, and `why` -
-    ours rather than the model's - says which route it was. All of them are
-    reachable only from a stage that dispatches the summarize-and-plan call:
+    `why` - ours rather than the model's - says which route it was:
 
-    - the reply's plan half will not hold `VisualPlan`'s own rules, which a
+    - the visual request returned no reply;
+    - the visual proposal will not hold `VisualPlan`'s own rules, which a
       grammar cannot enforce because they read one field against another;
     - the plan names a type the operator did not select;
     - the validator refused the plan, or its type has no compiler, and no
@@ -184,10 +177,8 @@ def not_drawable_here(
     `Rejection`'s detail**, because a detail is built out of element ids, role
     names and digits and a rationale is a published cell.
 
-    One `none_reason` between them. `decided_without_the_model` states the rule
-    this follows: one member per gate, never one per call site - what an
-    operator acts on is the gate, and the gate here is "a plan was drafted and
-    this build refuses it".
+    They share one `none_reason`; `why` distinguishes a failed request from a
+    refused proposal.
     """
     return _nothing(
         summary,

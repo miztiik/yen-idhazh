@@ -74,7 +74,6 @@ def _read_model_reason(value: object, check: ValidatorFunctionWrapHandler) -> st
     return reason
 
 
-# Finish the summary and visual before spending any budget on the optional reason.
 class SummarizeAndPlanDraft(ContractModel):
     summary: summarize.SummaryDraft
     visual: Annotated[ChartProposal, Field(discriminator="type")] | None
@@ -400,7 +399,7 @@ def _reply_content(raw: str) -> str:
 
 
 def parse_summarize_and_plan(raw: str) -> SummarizeAndPlanDraft:
-    """Read the chart-bearing reply shape; the caller separately recovers the summary."""
+    """Read a legacy reply that carried the summary and visual together."""
     return SummarizeAndPlanDraft.model_validate_json(_reply_content(raw))
 
 
@@ -474,68 +473,13 @@ def recover_visual_plan_before_reason_cut(raw: str) -> VisualPlanDraft | None:
         return None
 
 
-def _summary_bounds(raw: str) -> tuple[str, int, int] | None:
-    """The decoded summary object and its bounds within the completion."""
+def summary_object(raw: str) -> str | None:
+    """Recognize the complete summary object at the start of a legacy combined reply."""
     content = _reply_content(raw)
     if (first := _SUMMARY_FIRST.match(content)) is None:
         return None
-    start = first.end()
     try:
-        body, end = json.JSONDecoder().raw_decode(content, start)
+        body, _ = json.JSONDecoder().raw_decode(content, first.end())
     except json.JSONDecodeError:
         return None
-    if not isinstance(body, dict):
-        return None
-    return json.dumps(body), start, end
-
-
-def summary_object(raw: str) -> str | None:
-    """Recover only a complete summary object, even if the following visual was cut."""
-    found = _summary_bounds(raw)
-    return None if found is None else found[0]
-
-
-class DecodeSplit(NamedTuple):
-    """The estimated split in a single decode, not separately timed calls."""
-
-    summary_ms: int
-    plan_ms: int
-    summary_tokens: int
-    plan_tokens: int
-    is_estimate: bool = True
-
-
-def split_the_decode(completion: Completion) -> DecodeSplit | None:
-    """Apportion output tokens and decode time by the two halves' character counts."""
-    found = _summary_bounds(completion.content)
-    if found is None or completion.completion_tokens <= 0:
-        return None
-    _, start, end = found
-    whole = len(completion.content.strip())
-    summary_chars = max(end - start, 0)
-    plan_chars = max(whole - end, 0)
-    if summary_chars + plan_chars <= 0:
-        return None
-    plan_tokens = round(completion.completion_tokens * plan_chars / (summary_chars + plan_chars))
-    summary_tokens = completion.completion_tokens - plan_tokens
-    plan_ms = round(completion.decode_ms * plan_tokens / completion.completion_tokens)
-    return DecodeSplit(
-        summary_ms=completion.decode_ms - plan_ms,
-        plan_ms=plan_ms,
-        summary_tokens=summary_tokens,
-        plan_tokens=plan_tokens,
-    )
-
-
-def recovered_completion(completion: Completion) -> Completion | None:
-    """Pass the intact summary through the normal summary gates with its real token costs.
-
-    A summary-only reply already has that shape. On a combined reply, a length
-    stop after the summary is normalized to a completed summary, not a visual.
-    """
-    body = summary_object(completion.content)
-    if body is None:
-        return None
-    if not completion.hit_the_budget:
-        return replace(completion, content=body)
-    return replace(completion, content=body, finish_reason="stop")
+    return json.dumps(body) if isinstance(body, dict) else None

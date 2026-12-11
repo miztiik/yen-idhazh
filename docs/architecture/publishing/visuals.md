@@ -1,6 +1,6 @@
 # Visual planning and rendering
 
-**Last Updated**: 2026-11-26
+**Last Updated**: 2026-12-11
 
 How an item gets a numeric chart or - most of the time - nothing at
 all: which pass decides, which gate refuses, and what every refusal is called.
@@ -26,33 +26,32 @@ Six pages, one question each. Arrive at the one holding your question and stop.
 | [one-visual-one-file-and-the-race-between-two-runs.md](one-visual-one-file-and-the-race-between-two-runs.md) | What the file is called, and what happens when two overlapping runs write it |
 | [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md) | What drawing has cost, what has already been retired for costing too much, and where the line is read from |
 
-## One model, one pass, inside `work`
+## One model, up to two requests inside `work`
 
 There is no separate visual stage and no second model:
 
 ```
-idhazh work --date <D> # one call an item: the summary and the answer about a chart
+idhazh work --date <D> # summarize, then request a chart only for an eligible item
 idhazh assemble --date <D> # the day payload picks up whatever was drawn
 ```
 
-The same model writes the summary and decides whether a chart would help, which
-form to use, and which readings fill its roles. `work` resolves the answer
-against the article and compiles chart data while it still holds the text.
-
-Only a chart-capable call adds `plan_visual` to the summary instructions.
-The source stays in one sanitized block, and the reply schema allows null or
-a proposal for an enabled numeric form. The [prompt](../summarize/prompt.md)
-does not send source annotations. The
+The worker sends one `/v1/chat/completions` request for the summary, with
+sanitized article text but no chart instructions or reading IDs. After a
+successful summary, eligible items get a second request to the same endpoint
+and model. It keeps the original article
+and continues the conversation with the sanitized summary answer and a new
+user turn containing chart instructions and bounded source readings. Its
+reply schema allows null or a proposal for an enabled numeric form.
+`work` resolves the proposal against the article and compiles the chart data.
+A visual request that fails does not discard the summary. The
+[prompt](../summarize/prompt.md#one-summary-request-with-a-separate-visual-request-when-needed)
+defines both requests. The
 [compiler capability table](where-a-drawing-becomes-pixels.md#declared-types-are-not-delivery-promises)
 names the abandoned forms retained only for historical reading.
 
-**It was two stages on two models until 2026-09-13.** `idhazh visuals` ran a Qwen3-4B after the
-summarizer had finished, decided a picture from the summary, and rendered it in a job of its own.
-Plan 11 row #6 deleted that stage, the job, the model and the flag that switched between the two
-paths, in one commit (maintainer ruling 2026-09-13: move forward, no rollback). The reason the pass
-moved is that a second pass decides from a **summary of** the article rather than from the
-article, and both payloads validate - so nothing would say it had happened. What that stage cost
-while it ran is in
+**Until 2026-09-13, the separate visual stage used a second model.** It saw the
+finished summary rather than the source article. The current follow-up retains
+the source and runs in the same worker. What the old stage cost is in
 [what-drawing-costs-and-what-has-been-retired-for-it.md](what-drawing-costs-and-what-has-been-retired-for-it.md).
 
 Each work shard saves chart data in `backend/var/run/<date>/chart-scratch/`,
@@ -64,14 +63,10 @@ Assembly alone writes the public asset before recording the day, without
 replacing a file already present. Retired visual kinds produce no view or
 asset; their historical outcome metadata remains unchanged.
 
-**The flag is the first of two commits** (plan 11 rows #5b and #6). The second deletes the flag,
-the small model, this stage and its job together. Until then the flag off leaves the pipeline
-exactly where it was.
-
 **Numeric charts cross the actual worker and assembly boundary in tests.**
 `test_assemble_publishes_a_chart_from_its_decision_alone` runs
-the production call against a local boundary reply. Real extraction and anchoring finalize
-the evidence; the actual request must show the readings and admit their
+the production requests against local boundary replies. Real extraction and anchoring finalize
+the evidence; the visual request must show the readings and admit their
 references. Only named serialized article, summary, decision and item-health
 outputs, plus their input fingerprint, cross into a fresh publisher tree.
 Neither the worker's scratch files nor its captures cross.
@@ -98,7 +93,7 @@ their country labels. An extractor or reference change that moves or drops a
 reading turns the test red rather than quietly turning the picture off.
 
 **Generation and normal publication require separate observations.** Retain
-the actual call for named warranted numeric chart examples and a
+the actual requests for named warranted numeric chart examples and a
 legitimate no-visual example, using the committed model and production path.
 Record the code revision, model identity, source inputs and runner conditions
 beside the captured requests, replies, decisions and resulting named assets.
@@ -140,14 +135,14 @@ What the extractor refuses to turn into an element in the first place, and what 
 that may reach a number the article did not write, are in
 [where-every-drawn-figure-came-from.md](where-every-drawn-figure-came-from.md).
 
-## The gate suppresses the question and never skips the call
+## The gate decides whether to send the visual request
 
-The chart question is left off only when no numeric form is enabled and
-supported, fewer than two quantities were found, or the chart addendum does
-not fit beside the article. The request keeps the same model, response budget
-and source block. Only the addendum and the grammar's `visual` field go away.
-Compatibility and the configured mark count are checked after the model
-chooses a chart, not used to screen articles for comparability.
+After a valid summary, the worker checks for an enabled numeric form the
+evidence supports, including at least two usable quantity readings. It checks
+that the continued conversation and visual answer budget fit the context.
+Failure of either check skips the visual request, not the summary. Code checks
+the proposed plan's compatibility and mark count after the model chooses a
+chart.
 
 ## Every `none` says which gate refused it
 
@@ -158,21 +153,19 @@ because a console counts members and cannot count prose.
 
 | Member | The route it names |
 | --- | --- |
-| `not_reachable` | The call asked for a summary only. |
+| `not_reachable` | The summary succeeded, but the gate sent no visual request. |
 | `model_declined` | The model was asked and answered `visual: null`. |
-| `validation_failed` | A plan was drafted, the validator refused it, and the ladder reached no depth that validates. |
-| `output_budget_cut` | The reply ran out of output budget after the summary closed, so the plan was never written. The item publishes; the picture is what was lost. |
-| `window_exhausted` | The prompt filled the context window, so the plan was cut before it was written. |
+| `validation_failed` | The visual request failed, or its proposal yielded no drawable plan. |
+| `output_budget_cut` | The visual reply used its output budget without a complete proposal or decline. |
+| `window_exhausted` | The visual reply stopped at the context limit before completing its answer. |
 
-**One member per gate, never one per call site.** The gate that leaves the question about a
-chart off the request records `not_reachable` wherever it fires, because
-what an operator acts on is the gate rather than the line of code. And **which** check refused is
-`ValidatorCheck`'s to say: one fact with two homes is a fact that can disagree with itself.
+**One member per gate, never one per call site.** The operator needs to know
+which gate refused, not which line of code ran. `ValidatorCheck` names the
+specific deterministic plan check when there is one.
 
-`validation_failed` means a plan was drafted and this build refused it. Its
-`rationale` distinguishes invalid evidence, an unsupported compiler, an
-unselected request, an answer about a chart that breaks one of its own rules and
-a replacement that cleared no measured floor. The
+The `validation_failed` rationale distinguishes a failed request from invalid
+evidence, an unsupported compiler, an unselected request, an answer that
+breaks one of its rules and a replacement that cleared no measured floor. The
 summary remains publishable. `rejection_reason` records the first
 `ValidatorCheck` that rejected the original request, and remains on the
 decision if a replacement is later selected or refused. It stays null when
@@ -231,10 +224,8 @@ producer. A proposed gate without a writer gets no member. The oracle holds the
 enum to that: every route is driven from its own fixture and the set collected
 must equal the enum exactly.
 
-The retired single-call planner writes null. Its causes are sentences in
-`rationale`, and several - no summary to illustrate, a reply that lost its
-shape, a kind with no renderer - are not gates at all. A payload written before the field existed writes null for the same reason, and
-that is the honest reading: nothing committed says which gate refused it.
+Historical decisions with a null `none_reason` still read as saved. Older
+planners could explain no chart in `rationale` without a typed gate outcome.
 
 ## The whole flow, drawn, so nobody has to infer it again
 
@@ -256,15 +247,20 @@ flowchart TD
     TA["<b>TEXT ANALYSIS</b> - local service, not the language model<br/>labels organisations, people and places<br/>its reply is data: a label and two offsets"]
     ANC["<b>ANCHORING</b> - code<br/>one rule per shape<br/>what will not anchor is dropped"]
     TE[("<b>TRUSTED ELEMENTS</b><br/>byte-exact, cut from the article")]
+    S1["<b>SUMMARY REQUEST</b> - model<br/>summary and editorial classification, no chart evidence"]
+    VG{"<b>VISUAL ADMISSION</b> - code<br/>valid summary, supported readings and room for the answer?"}
     TB["<b>SOURCE DATA REFERENCES</b> - code<br/>independent readings in a fenced block"]
-    C2["<b>SUMMARIZE-AND-PLAN CALL</b> - model<br/>summary, then chart choice with type and role citations or none<br/>no schema field accepts a value, a unit or an offset"]
+    C2["<b>VISUAL REQUEST</b> - same model<br/>continues the summary conversation<br/>chart choice with type and role citations or null"]
     VP["<b>VISUAL PLAN</b> - code resolves citations against source<br/>type + role -&gt; element_ids<br/>no geometry or literal value"]
     VV{"<b>VALIDATOR</b> - deterministic, no model<br/>is this type drawable from these elements?"}
     DL["<b>DOWNGRADE LADDER</b><br/>depth 1, depth 2, then refuse"]
     VC["<b>CHART COMPILER</b> - code<br/>plan + elements =&gt; VisualData<br/>every number traced to an element or a derived value"]
     ART --> CP --> TE
     ART --> TA --> ANC --> TE
-    TE --> TB --> C2 --> VP --> VV
+    ART --> S1
+    S1 -->|"valid summary"| VG
+    TE --> VG
+    VG -->|"admitted"| TB --> C2 --> VP --> VV
     VV -->|"chart plan"| VC
     VV -->|"not drawable"| DL
     DL -->|"re-enters the SAME validator"| VV
@@ -291,6 +287,7 @@ flowchart TD
     ROUTE -->|"retired kind"| DEG
   end
 
+  S1 -->|"the valid summary"| DJ
   VC -->|"the pointer"| DJ
   VC -->|"the data"| VJ
   DJ --> PG
@@ -314,8 +311,8 @@ flowchart TD
 
   class ART,PG,ROUTE,FJ plain;
   class CP,TA,ANC,TB,VP,DL,VC,D3,K1 code;
-  class C2,K2 model;
-  class VV,SC,K3 gate;
+  class S1,C2,K2 model;
+  class VG,VV,SC,K3 gate;
   class TE,DJ,VJ,K4 ledger;
   class DEG,K5 none;
 ```
@@ -326,7 +323,9 @@ flowchart TD
 |---|---|
 | `CP` | Code extracts quantities and dates, with the characters and offsets recording their source. |
 | `TA` | A local process the run starts, asked once per article before the model reads it. The pipeline reads a label and two offsets of each mention and nothing else; the words it returns are compared with the characters those offsets cut from `Article.text`, and a mention whose words differ is dropped. No word it returns reaches a prompt, path, URL or command |
-| `TB` | One fenced article and a separate data-only list of one-line local [candidate reading snippets](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings) with `ev`/`dt` IDs and no character offsets. |
+| `S1` | Produces the primary text. A failed summary never reaches visual admission. |
+| `VG` | A refusal leaves the summary intact and sends no visual request. |
+| `TB` | Separate data-only list of one-line local [candidate reading snippets](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings) with `ev`/`dt` IDs and no character offsets. |
 | `C2` | Decides from the article and references reading IDs (before `label`) and display text inside `visual` JSON fields only; cannot author a measured value. |
 | `VP` | Resolves source references into the existing typed plan; no geometry, literal value, authored labels or alt text. |
 | `VV` | Ten checks: elements exist; semantically compatible; units convertible; roles valid for the type; enough data; no duplicate in a role; no invented values; numerals matched; plan version current; stacked parts equal a separate declared whole |
@@ -367,22 +366,18 @@ code cut from the article. Removing the name-and-figure table gate lets the
 model compare two readings for one subject or choose non-categorical roles
 without opening up a new way to write a value.
 
-**Why `none_reason` lives on the decision and not on the plan.** Three of its five members fire when
-no plan object exists at all - the gate leaves the question about a chart off the request, and the budget cut and
-the window cut both lose the plan's bytes - so a field on `VisualPlan` would be unwritable on exactly
-the routes it is for. `VisualDecision` exists for every item either way, and `asked_the_model` and
-`drafted_chart` are the same kind of fact in the same payload. Authority: Fowler, 2026-09-11.
+**Why `none_reason` lives on the decision and not on the plan.** A skipped
+or incomplete visual request never supplies a `VisualPlan`. The decision
+still records the outcome alongside the valid summary.
 
-**Why a cut reply needs two members and not one.** `output_budget_cut` and `window_exhausted` arrive
-as the same event: `--no-context-shift` means a decode that reaches the end of the context window
-stops there, on an ordinary HTTP 200, with the same `finish_reason` of `length` a decode that spent
-its whole output budget returns. One member for both would have made the largest thing an operator
-can act on unreadable, because the fix for one is not the fix for the other - a budget cut is the
-reply shape's own arithmetic, and a window cut is `--ctx-size` on the summarize entry against
-`extract.truncation_cap_tokens`. Separating them costs one comparison at the one call site that
-writes either, over numbers already in hand: the server counted the prompt, and the summarize-and-plan call's budget is
-the model file's response limit. Plan 11 row #3f, 2026-09-13;
-[`../summarize/prompt.md`](../summarize/prompt.md) carries the sizing behind it.
+**Why a cut reply needs two members and not one.** With `--no-context-shift`,
+both the context limit and output limit can stop a visual decode with
+`finish_reason: length`. If the reported visual prompt tokens plus its
+requested answer budget exceed the window, the worker records
+`window_exhausted`; otherwise it records `output_budget_cut`. One points
+to context sizing, the other to answer sizing. Neither invalidates the
+summary. The [prompt page](../summarize/prompt.md#the-output-budget) owns the
+budget and admission rules.
 
 **This page became the decision path and an index on 2026-09-23, and five pages came off it.** It
 answered at least six questions at about 31,700 tokens, which made it the heaviest page the routing
@@ -401,8 +396,8 @@ Authority: Fowler.
 name does not defer a delivery. The other diagram families and their supporting
 work remain deferred, not delivered: sequence and contrast word lists, the
 `comparative` and `processual` reporting classes, force layout, `hierarchy`,
-`state`, `mindmap`, and the expanded whole-day check. The summarize-and-plan
-call chooses from the configured active visual types, and code validates its
+`state`, `mindmap`, and the expanded whole-day check. The separate visual
+request chooses from the configured active visual types, and code validates its
 choice.
 
 The intended reader benefit is a diagram that explains a process or relationship
@@ -422,12 +417,10 @@ diagram validation or rendering exists today.
 | Option | Why rejected |
 | --- | --- |
 | Ask the model for a Vega-Lite spec directly | A fabricated axis value becomes reachable, and verifying it afterwards means parsing an arbitrary spec to work out which numbers are data. |
-| Skip the summarize-and-plan call entirely when the gate refuses | The summarize-and-plan call is the call that writes the summary, so skipping it costs the item the thing a reader came for. The gate leaves the answer about a chart off the request and never skips the call. |
-| Suppress the answer about a chart with a smaller budget and leave the grammar whole | The decoder starts the answer and meets the cap part-way through, which spends the decode the gate exists to save and hands back a cut reply. The grammar is the control; a budget is a request. |
-| Leave the question about a chart in the trailing ask when the grammar cannot hold it | Constrained decoding renormalises onto the allowed tokens, so a title, a caption and a reason with nowhere to go end up in the summary a reader reads. |
+| Ask about a chart in the summary request | A bad or cut chart answer can damage the reply that carries the summary. A separate request keeps chart failure from discarding accepted prose. |
 | A `none_reason` member for each of the six gates the design record names | Four of the six have no code behind them, so four members would be words nobody can produce, nobody can retire and nobody can tell from a bug. Each arrives with the row that builds its gate. |
 | Put `none_reason` on `VisualPlan` as a third code-stamped field | Two of its four routes fire when no plan object exists at all, so the field would be unwritable on exactly the cases it is for. |
-| A `skip_unreachable` config flag | A knob whose `false` setting means "ask about a chart on a request that carries no source readings to chart". Nobody would set it. Whether the question is asked is derived from `visuals.enabled_kinds`, `visuals.enabled_types` and whether the article holds at least two quantity readings, which are already config and data. |
+| A `skip_unreachable` config flag | Whether to send the visual request follows from enabled types, usable source readings and context admission. Another flag could only let a request through without one of those prerequisites. |
 | Code builds name-and-figure tables and offers the model only bar and dot | Measured on the five scheduled runs after it shipped (2026-11-19, 334 model calls): 2 articles (0.6%) got a table, and the model answered `none` to both, though each listed one measure for three names. By the pipeline's own quantity finder, at most 85 of 331 distinct articles (25.7%) held three or more figures of one unit within two sentences (names not checked). So the builder offered a table for 2 of at most 85 candidates, and could offer only 2 of the 9 forms the compiler draws. |
 | A second, smaller model to triage items first | Two calls where the point was zero. |
 | Discard the whole chart when one bar disagrees on units | Observed live: the model picked three correct year-on-year megawatt bars and appended the sector headcount. Three good bars thrown away to reject one bad one. |
