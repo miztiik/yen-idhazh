@@ -140,10 +140,7 @@ class AppConfig(Contract):
         ChangelogEntry(
             version="2026-12-11",
             change="Declare the structured event-verification prompt path.",
-            why=(
-                "Occurrence verification reads a named prompt file without altering "
-                "compare_articles."
-            ),
+            why="Occurrence verification uses its own prompt without changing compare_articles.",
         ),
         ChangelogEntry(
             version="2026-12-08",

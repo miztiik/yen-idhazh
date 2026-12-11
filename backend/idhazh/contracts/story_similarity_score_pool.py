@@ -58,10 +58,7 @@ class ContentSimilarityScorePool(Contract):
         ChangelogEntry(
             version="2026-12-11",
             change="Add nullable decision-stratum and slice-stratum sampling summaries.",
-            why=(
-                "Settlement reconstructs unbiased cell-weighted false-merge and "
-                "missed-merge rates."
-            ),
+            why="Settlement estimates cell-weighted false-merge and missed-merge rates.",
         ),
         ChangelogEntry(
             version="2026-11-21",
