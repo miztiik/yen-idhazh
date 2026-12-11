@@ -1,4 +1,4 @@
-"""Which probabilities does llama-server return under a grammar, and does it honour `n_probs`?
+"""Which probabilities does llama-server return under a grammar and requested logprob window?
 
 A margin rule rests on the answer. If the returned numbers are already shaped by
 the grammar they sum to 1 over the legal tokens, renormalising them is a no-op,
@@ -32,21 +32,19 @@ from typing import Any
 from idhazh import config
 from idhazh.contracts.knobs.model_server import port_of_base_url
 from idhazh.llm.server import (
-    completion_url,
+    TurnMarkers,
     derive_turn_markers,
     loopback_url,
     props_url,
-    render_prompt,
     resolve_endpoint,
     server_argv,
 )
 
 LOG = logging.getLogger("measure_probability_mode")
 
-#: A grammar of three literals, which is the shape a verdict caller uses. The
-#: question is about what comes back beside the word, so the words themselves
-#: only have to be few and distinguishable.
+#: The answer vocabulary is the instrument's fixed experimental input.
 GRAMMAR = 'root ::= "YES" | "NO" | "UNCLEAR"'
+ANSWER_SCHEMA: dict[str, Any] = {"type": "string", "enum": ["YES", "NO", "UNCLEAR"]}
 
 #: A question the model has an opinion about, rendered in the turn markers the
 #: configured weights declare. It is written here rather than read off an item:
@@ -88,7 +86,11 @@ def _wait_for_health(process: subprocess.Popen[bytes], *, url: str, limit_s: flo
 
 def _window(reply: dict[str, Any]) -> list[dict[str, Any]]:
     """The server's alternatives at the first decoded position, or none."""
-    positions = reply.get("completion_probabilities") or []
+    choices = reply.get("choices") or []
+    if choices:
+        positions = (choices[0].get("logprobs") or {}).get("content") or []
+    else:
+        positions = reply.get("completion_probabilities") or []
     if not isinstance(positions, list) or not positions:
         return []
     alternatives = positions[0].get("top_logprobs") or []
@@ -103,7 +105,10 @@ def _reading(reply: dict[str, Any]) -> dict[str, Any]:
         for entry in alternatives
     ]
     return {
-        "content": reply.get("content"),
+        "content": (
+            reply["choices"][0]["message"].get("content")
+            if reply.get("choices") else reply.get("content")
+        ),
         "returned": len(alternatives),
         "entries": [
             {
@@ -128,21 +133,35 @@ def _reading(reply: dict[str, Any]) -> dict[str, Any]:
 
 
 def _body(
-    prompt: str, *, alternatives: int, post_sampling: bool, grammar: str | None
+    *, model_id: str, markers: TurnMarkers, alternatives: int,
+    post_sampling: bool, constrained: bool,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
-        "prompt": prompt,
+        "model": model_id,
+        "messages": [
+            {"role": "system", "content": INSTRUCTION},
+            {"role": "user", "content": QUESTION},
+        ],
         "temperature": 0.0,
         "top_p": 1.0,
         "seed": 0,
-        "n_predict": 4,
-        "n_probs": alternatives,
+        "max_tokens": 4,
+        "logprobs": True,
+        "top_logprobs": alternatives,
         "post_sampling_probs": post_sampling,
         "stream": False,
         "cache_prompt": True,
     }
-    if grammar is not None:
-        payload["grammar"] = grammar
+    if kwargs := markers.template_kwargs():
+        payload["chat_template_kwargs"] = kwargs
+    if constrained:
+        if markers.thinks:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "verdict", "strict": True, "schema": ANSWER_SCHEMA},
+            }
+        else:
+            payload["grammar"] = GRAMMAR
     return payload
 
 
@@ -171,13 +190,13 @@ def measure(
     # started on and the port a request goes to cannot disagree. Loopback, not
     # `model_server.base_url`: this process started that server.
     base = resolve_endpoint(loopback_url(port))
-    endpoint = completion_url(base)
+    endpoint = base
     health = loopback_url(port) + "/health"
     record: dict[str, Any] = {
         "weights": weights.name,
         "sha256": entry.sha256,
         "asked_n_probs": alternatives,
-        "grammar": GRAMMAR,
+        "grammar": json.dumps(ANSWER_SCHEMA, sort_keys=True) if entry.thinks else GRAMMAR,
         "runs": runs,
     }
     process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -185,21 +204,18 @@ def measure(
         record["load_s"] = round(_wait_for_health(process, url=health, limit_s=900.0), 1)
         record["build_info"] = _ask(props_url(base), None, timeout=30.0).get("build_info")
         # After the wait, because the markers are this server's own rendering.
-        prompt = render_prompt(
-            system=INSTRUCTION,
-            user=QUESTION,
-            markers=derive_turn_markers(base, entry=entry, timeout=60.0),
-        )
+        markers = derive_turn_markers(base, entry=entry, timeout=60.0)
         for post_sampling in (False, True):
             record[f"post_sampling_probs={post_sampling}"] = [
                 _reading(
                     _ask(
                         endpoint,
                         _body(
-                            prompt,
+                            model_id=entry.id,
+                            markers=markers,
                             alternatives=alternatives,
                             post_sampling=post_sampling,
-                            grammar=GRAMMAR,
+                            constrained=True,
                         ),
                         timeout=600.0,
                     )
@@ -209,7 +225,10 @@ def measure(
         record["no_grammar"] = _reading(
             _ask(
                 endpoint,
-                _body(prompt, alternatives=alternatives, post_sampling=False, grammar=None),
+                _body(
+                    model_id=entry.id, markers=markers, alternatives=alternatives,
+                    post_sampling=False, constrained=False,
+                ),
                 timeout=600.0,
             )
         )

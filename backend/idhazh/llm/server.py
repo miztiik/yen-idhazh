@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from enum import StrEnum
@@ -36,7 +36,7 @@ from functools import cache
 from pathlib import Path
 from string import Template
 from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, Literal, TypedDict
 from urllib import request
 from urllib.parse import urlsplit, urlunsplit
 
@@ -519,6 +519,11 @@ def server_argv(
 CHAT_DISABLERS: Final[frozenset[str]] = frozenset({"json_schema", "grammar", "n_predict"})
 
 
+class ChatMessage(TypedDict):
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
 def request_payload(
     *,
     model_id: str,
@@ -530,6 +535,7 @@ def request_payload(
     schema_name: str = "summary",
     cache_prompt: bool | None = None,
     reasoning_budget_tokens: int | None = None,
+    history: Sequence[ChatMessage] = (),
 ) -> dict[str, Any]:
     """The request body, with the output shape enforced by the decoder.
 
@@ -543,6 +549,8 @@ def request_payload(
     what this argument replaced.
 
     The runtime renders the template and enforces the schema after reasoning.
+    Optional history sits between the system turn and the new user turn; callers
+    supply explicit roles and sanitize any model-generated content reused there.
     `max_tokens` limits the whole reply. Callers that reserve answer space can
     set a smaller `reasoning_budget_tokens`, so the runtime closes reasoning
     without using the rest of the reply budget to think.
@@ -551,6 +559,7 @@ def request_payload(
         "model": model_id,
         "messages": [
             {"role": "system", "content": system},
+            *(dict(message) for message in history),
             {"role": "user", "content": user},
         ],
         "stream": False,
@@ -1741,17 +1750,16 @@ def prove_the_entry(
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
     schema, only = one_document_schema(output_schema)
     reply = post(
-        completion_payload(
+        request_payload(
             model_id=model.id,
             system=PROBE_SYSTEM,
             user=PROBE_USER,
             output_schema=schema,
-            server=model.server,
-            sampling=model.sampling,
+            sampling={"max_tokens": PROBE_OUTPUT_TOKENS, **model.sampling},
             markers=markers,
-            max_answer_tokens=PROBE_OUTPUT_TOKENS,
+            cache_prompt=caches_the_prompt(model.server),
         ),
-        endpoint=completion_url(endpoint),
+        endpoint=_sibling(endpoint, _CHAT_PATH),
         timeout=timeout,
         reasoning_delimiters=model.reasoning_delimiters,
     )

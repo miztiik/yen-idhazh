@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-10
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -185,10 +185,18 @@ Three steps, in order, all reading the entry and never a model name.
    answer about a chart is held to the forms and rows the request offered. The
    budget is the model file's response limit.
 
-Digest sends the summary as chat messages so the runtime applies its own
-template. Derived turn markers still reconstruct the prompt for captures and
-for the native chart continuation. The system turn takes no article, so it
+Digest sends both summary and optional chart requests as chat messages with
+strict `response_format.json_schema`, so the runtime applies its own template.
+The chart request retains the original system and user roles and follows them
+with the sanitized summary answer and evidence-bearing user turn. Derived turn
+markers reconstruct prompts for captures, measurements and input fingerprints;
+they are not outbound Digest prompts. The system turn takes no article, so it
 stays a reusable prefix across items.
+
+The existing decoder checks also post chat requests, including the optional
+visual reply check; they do not try native decoding as a fallback. Historical
+native completion replies remain readable. Native request builders and route
+helpers remain while the Council similarity caller still depends on them.
 
 ## The outward shim
 

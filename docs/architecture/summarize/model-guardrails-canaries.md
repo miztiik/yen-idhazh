@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-10
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -15,7 +15,7 @@ nightly with a cross-family council judge.
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day per pin)
      services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
      - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
-     - send strict JSON-schema `/completions` to live `llama-server`
+     - send strict JSON-schema `/v1/chat/completions` to live `llama-server`
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
      - capture the pinned runner fingerprint and record linked wall-clock task timing via `machine:8788`
      - verify scratch Parquet outputs and commit via standardized `delivery:8789` (`POST /api/2026-12-06/persist-data`) to:
@@ -115,7 +115,7 @@ day's saved canary runs and excludes settled source-run/canary keys. Its
 [prepared-shard API](../../reference/api-routing.md#current-model-guardrails-family)
 checks the exact bytes admitted by Council, reads one compact ASCII JSON
 object per LF, then uses only the rows assigned to that shard. The worker keeps
-the raw prompt turn markers and native model controls selected for Council.
+the system and sanitized user roles and model controls selected for Council.
 It writes only the admitted verdict slot as compact ASCII JSON lines, retaining
 each source canary run ID. Only Council collection settles and publishes those
 verdicts. The one-record-per-line format is unchanged.
@@ -135,9 +135,10 @@ pending, the API returns `no_unjudged_runs` without model calls.
 The standalone `run-canaries` and `judge-canaries` job summaries lead with
 result tables, then group the column definitions and model exchanges in
 collapsed sections. The row IDs help readers match a result to its exchange.
-The API captures the actual system and user turns, the rendered prompt
-passed to completion, and the reply text and any separate reasoning returned
-by the model. Each case includes its configured synthetic source and says
+The API captures the actual system and user turns, their `/apply-template`
+rendering, and the chat reply text and any separate reasoning returned by
+the model. The rendering is a diagnostic capture, not an outbound inference
+prompt. Each case includes its configured synthetic source and says
 when no model call was made. Judge calibration examples show why the answer
 is known, the expected verdict, and the accepted verdict separately from the
 raw reply. An invalid reply has no accepted verdict.
@@ -149,7 +150,7 @@ and model calls, not output validation, and does not compute either rate or
 the verdict.
 
 Standalone diagnostics log the batch start and outcome, including skips.
-Native template and completion requests log `started`, `waiting`, and
+Template and chat completion requests log `started`, `waiting`, and
 `finished` with run, attempt, and case identity. The task relays these
 events live to the Actions step. The existing
 `logging.waiting_heartbeat_seconds` in `config/idhazh.json` defaults to 30
@@ -211,6 +212,23 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   own result can repeat work or publish a paused trial. A named slice, reused
   native controls, and a verified local verdict file keep those rights with
   the existing collector.
+- **Chat inference with unchanged validation:** Canary generation and both
+  judge paths send role messages to `/v1/chat/completions`. Generation uses
+  strict `response_format.json_schema`; non-thinking judges retain the verdict
+  grammar. A judge with thinking enabled uses a strict JSON string-enum schema
+  and validates its decoded verdict instead: the pinned runtime incorporates
+  its reasoning prefix only in schema-derived grammar, not caller-supplied raw
+  grammar. Both keep the explicit thinking setting, output budget and
+  pre-sampling probability mode.
+  Answer text and reasoning come from `choices[0].message`, usage from
+  `usage`, and the first answer-token alternatives from
+  `choices[0].logprobs.content[0].top_logprobs`. Missing alternatives leave the
+  margin absent. Thinking replies also leave the margin absent because the
+  first decoded position is not proven to be the verdict's first token.
+  Standalone `/apply-template` calls remain for exchange
+  captures and safe prompt fingerprints; Council no longer probes templates
+  or reconstructs their turn markers. Existing run and verdict ledgers keep
+  their shapes and remain readable.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day (plus immediately on any model, prompt, runtime, or
   canary change) avoids extending digest worker shards and skips model setup

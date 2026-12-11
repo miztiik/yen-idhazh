@@ -324,7 +324,7 @@ def test_real_shard_projects_outcomes_before_sealing(
             run_plan, settings=read, scorer=None, fetcher=drawable_article_fetch,
             model_endpoint=server.endpoint,
         )
-        schema = server.sent[-1]["json_schema"]
+        schema = server.sent[-1]["response_format"]["json_schema"]["schema"]
         assert {"type": "null"} in schema["properties"]["visual"]["anyOf"]
         assert list(chart_reply_fields(schema)) == [
             kind.value for kind in VisualType

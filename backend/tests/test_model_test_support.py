@@ -25,7 +25,7 @@ from idhazh.llm.server import (
     derive_turn_markers,
     turn_markers_digest,
 )
-from utilities import prove_the_entry
+from utilities import measure_probability_mode, prove_the_entry
 
 pytestmark = pytest.mark.contract
 
@@ -165,7 +165,7 @@ def test_runtime_startup_checks_only_the_shared_reply(tmp_path: Path, runtime_bo
         else:
             with pytest.raises(ProbeRefusedError, match="decoder is not held"):
                 prove_the_entry.main(args)
-    assert server.paths == ["/completions"]
+    assert server.paths == ["/v1/chat/completions"]
 
 
 @pytest.mark.parametrize("chat_bound", [True, False])
@@ -182,7 +182,7 @@ def test_digest_startup_reuses_the_live_template_and_still_checks_chat(
         settings, models=settings.models.model_copy(update={"summarizer": entry}),
     )
     runtime = json.dumps({"content": json.dumps({"title": "probe"})}).encode()
-    chart = json.dumps({"content": json.dumps({"summary": "probe"})}).encode()
+    chart = json.dumps({"content": json.dumps({"visual": "probe"})}).encode()
     chat = json.dumps({"choices": [{
         "finish_reason": "stop",
         "message": {"content": json.dumps({"title": "probe"}) if chat_bound else "unbound"},
@@ -197,8 +197,45 @@ def test_digest_startup_reuses_the_live_template_and_still_checks_chat(
                 )
 
     assert server.template_renders == 3  # Plain, reasoning, and history, once for all probes.
-    assert server.paths == ["/completions", "/completions", "/v1/chat/completions"]
+    assert server.paths == ["/v1/chat/completions"] * 3
+    assert all("prompt" not in body and "json_schema" not in body for body in server.sent)
+    assert server.sent[1]["response_format"]["json_schema"]["schema"]["required"] == ["visual"]
     constraint = server.sent[2]["response_format"]["json_schema"]
     assert constraint["strict"] is True
     assert constraint["schema"]["required"] == ["title"]
     assert server.sent[2]["reasoning_budget_tokens"] == 0
+
+
+@pytest.mark.parametrize("constrained", [True, False])
+@pytest.mark.parametrize("thinking", [True, False])
+def test_probability_instrument_requests_chat_logprobs_and_reads_both_reply_envelopes(
+    constrained: bool, thinking: bool,
+) -> None:
+    body = measure_probability_mode._body(
+        model_id="test-model", markers=a_markers(thinking_close="</think>" if thinking else None),
+        alternatives=25,
+        post_sampling=False, constrained=constrained,
+    )
+    assert [turn["role"] for turn in body["messages"]] == ["system", "user"]
+    assert body["logprobs"] is True and body["top_logprobs"] == 25
+    assert body["max_tokens"] == 4 and body["post_sampling_probs"] is False
+    assert not {"prompt", "n_predict", "n_probs"} & body.keys()
+    if constrained and thinking:
+        assert "grammar" not in body
+        assert body["response_format"]["json_schema"]["schema"]["enum"] == ["YES", "NO", "UNCLEAR"]
+    elif constrained:
+        assert body["grammar"] == 'root ::= "YES" | "NO" | "UNCLEAR"'
+        assert "response_format" not in body
+    else:
+        assert not {"grammar", "response_format"} & body.keys()
+    alternatives = [{"token": "YES", "logprob": 0.0}]
+    positions = [{"top_logprobs": alternatives}]
+    native = {"content": "YES", "completion_probabilities": positions}
+    chat = {"choices": [{
+        "message": {"content": "YES"},
+        "logprobs": {"content": positions},
+    }]}
+    reading = measure_probability_mode._reading(chat)
+    assert reading == measure_probability_mode._reading(native)
+    assert reading["content"] == "YES" and reading["mass"] == 1.0
+    assert reading["returned"] == 1 and reading["illegal_in_window"] == []

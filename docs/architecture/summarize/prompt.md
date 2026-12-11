@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-10
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -143,10 +143,11 @@ runs up to two turns on the same model slot:
     With a valid kind the raw and effective stances still reach `item-health`.
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
-  - **Prefix continuity:** extends the reconstruction of Turn 1's prompt from
-    the runtime's derived turn markers. It appends only the assistant's JSON
-    answer, not reasoning, before the next user turn. This gives the runtime a
-    shared prefix for the system prompt and article.
+  - **Conversation continuity:** sends Turn 1's system and user messages,
+    its sanitized assistant JSON answer (never reasoning), and the next user
+    turn to `/v1/chat/completions`. The runtime renders the history and enforces
+    the strict `response_format.json_schema` visual shape. The shared system
+    prompt and article remain available for prefix caching.
   - **User turn:** `plan-visual.txt` naming the exact reachable chart forms,
     followed by separate fenced one-line local snippets with non-prose `ev`
     quantity IDs and `dt` date IDs. Only those bounded snippets repeat source
@@ -157,8 +158,9 @@ runs up to two turns on the same model slot:
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
 
-The chat template renders Turn 1; the worker renders Turn 2 explicitly. The
-shared Turn 1 system text remains a reusable prefix across items in a shard.
+The runtime's chat template renders both turns. Derived markers reconstruct
+prompts only for captures and measurements, not for outbound request bodies.
+The shared Turn 1 system text remains a reusable prefix across items in a shard.
 
 The [text-analysis service](../text-analysis/text-analysis-api.md) still finds
 mentions and sentence offsets in that same analysis request, and can rule out a

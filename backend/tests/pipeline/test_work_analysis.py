@@ -108,11 +108,10 @@ def test_the_model_reads_the_item_once_and_is_shown_no_address_and_nothing_of_th
         )
 
     turn1_prompt = render_chat_request(server.sent[0])
-    turn2_prompt = str(server.sent[1]["prompt"])
     row = health(items, item_id)
 
     assert server.served == 2
-    assert turn2_prompt.startswith(turn1_prompt)
+    assert server.sent[1]["messages"][:2] == server.sent[0]["messages"]
     assert re.search(r"\[s\d+\]", turn1_prompt) is None
     assert all(words not in turn1_prompt for words in THE_FIRST_CALLS_WORDS)
     assert row.model_calls == 2

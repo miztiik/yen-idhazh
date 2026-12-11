@@ -42,15 +42,14 @@ from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_decision import MODEL_REASON_MAX_WORDS, ModelReason
 from idhazh.llm.server import (
-    COMPLETION_DISABLERS,
     DEFAULT_MAX_TOKENS,
+    ChatMessage,
     Completion,
     TurnMarkers,
     caches_the_prompt,
     completion_payload,
     render_prompt,
     request_payload,
-    with_sampling,
 )
 from idhazh.load_prompt_text import load_prompt_text
 from idhazh.sanitize import BLOB_PLACEHOLDER, LINK_PLACEHOLDER, sanitize, untrusted_block
@@ -295,7 +294,7 @@ def build_digest_summary_request(
     budget: SummaryReplyBudget,
     output_schema: dict[str, Any] | None = None,
 ) -> DigestSummaryRequest:
-    """Send only the summary and classification; render a prefix for the chart."""
+    """Send only the summary and classification; reconstruct the prompt for captures."""
     model = settings.models.summarizer
     system = summary_system_prompt(
         settings.app.summarize,
@@ -378,7 +377,7 @@ def visual_user_turn(
 
 
 def build_visual_plan_request(
-    turn1_prompt: str,
+    turn1_messages: Sequence[ChatMessage],
     turn1_reply_content: str,
     forms: tuple[VisualType, ...],
     *,
@@ -391,7 +390,7 @@ def build_visual_plan_request(
     config_dir: Path = DEFAULT_CONFIG_DIR,
     max_answer_tokens: int = DEFAULT_MAX_TOKENS,
 ) -> dict[str, Any]:
-    """Continue Turn 1's cached prefix on the same slot with Turn 2's visual prompt."""
+    """Continue the summary conversation as typed roles under the visual reply schema."""
     if sum(entry.element.kind is ElementKind.QUANTITY for entry in candidates) < 2:
         raise ValueError("a chart request needs at least two supplied readings")
     effective_forms = evidence_forms(forms, candidates)
@@ -400,24 +399,19 @@ def build_visual_plan_request(
     turn_body = visual_user_turn(
         effective_forms, candidates, prompt_files=prompt_files, config_dir=config_dir,
     )
-    prompt = (
-        turn1_prompt
-        + turn1_reply_content
-        + markers.turn_closing
-        + markers.turn("user", turn_body)
-        + markers.opening()
-    )
-    return with_sampling(
-        {
-            "model": model_id,
-            "prompt": prompt,
-            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
-            "stream": False,
-            "cache_prompt": caches_the_prompt(server),
-            "json_schema": visual_plan_schema(forms=effective_forms, readings=candidates),
-        },
-        sampling,
-        COMPLETION_DISABLERS,
+    return request_payload(
+        model_id=model_id,
+        system=turn1_messages[0]["content"],
+        history=[
+            *turn1_messages[1:],
+            {"role": "assistant", "content": sanitize(turn1_reply_content)},
+        ],
+        user=turn_body,
+        output_schema=visual_plan_schema(forms=effective_forms, readings=candidates),
+        sampling={"max_tokens": max_answer_tokens, **sampling},
+        markers=markers,
+        schema_name="visual_plan",
+        cache_prompt=caches_the_prompt(server),
     )
 
 

@@ -1,14 +1,14 @@
-/** How does a prepared Council judge retain the legacy native request and response facts? */
+/** How does a prepared Council judge score one bounded chat reply before its deadline? */
 import { z } from "zod";
 import { readCouncilFile, measureBytes, PreparedWorkRefused } from "./read-prepared-canary-shard";
 import { GUARDRAILS_JUDGE_ID } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
 import {
-  FIRST_TOKEN_ALTERNATIVES, JUDGE_VERDICT_GRAMMAR, JudgeConfigSchema, SelfChecksSchema, marginOf, verdictOf,
+  FIRST_TOKEN_ALTERNATIVES, JudgeConfigSchema, SelfChecksSchema, judgeConstraint, marginOf, verdictOf,
 } from "./judge-canaries";
 import { GuardrailsModelFileSchema } from "./load-model-runtime";
 import type { ModelTransport } from "./load-model-runtime";
-import { deriveCouncilJudgePrompt } from "./render-council-judge-prompt";
+import { readChatCompletion } from "./read-chat-completion";
 import { isDeepStrictEqual } from "node:util";
 
 const NativeDestinationSchema = z.string().url().refine(value => {
@@ -16,19 +16,10 @@ const NativeDestinationSchema = z.string().url().refine(value => {
   return url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)
     && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash;
 });
-const NativeReplySchema = z.object({
-  content: z.string(),
-  reasoning_content: z.string().nullish(),
-  tokens_evaluated: z.int().nonnegative().default(0),
-  tokens_predicted: z.int().nonnegative().default(0),
-  completion_probabilities: z.array(z.unknown()).optional(),
-});
 const MAX_SELF_CHECK_CASES = 24; // The Council judge configuration caps its calibration suite here.
 const CouncilSelfChecksSchema = SelfChecksSchema.refine(({ cases }) =>
   cases.length <= MAX_SELF_CHECK_CASES && new Set(cases.map(check => check.id)).size === cases.length
   && new Set(cases.map(check => check.expected)).size === 3);
-const FirstChoicesSchema = z.object({ top_logprobs: z.array(z.unknown()) });
-const TokenChoiceSchema = z.object({ id: z.int(), token: z.string(), logprob: z.number() });
 const EXCLUDED_SAMPLING = new Set(["max_tokens", "n_predict", "grammar", "response_format", "json_schema"]);
 const FORBIDDEN_SAMPLING = new Set(["grammar_lazy", "grammar_triggers", "logit_bias", "ignore_eos", "samplers"]);
 
@@ -76,13 +67,13 @@ export function createPreparedScorer(input: {
     input.signal.throwIfAborted();
     if (now() >= input.deadline) throw new JudgeDeadlineReached();
   };
-  const send = async (path: "/apply-template" | "/completions", body: Record<string, unknown>) => {
+  const send = async (body: Record<string, unknown>) => {
     checkTime();
     const left = Math.max(1, Math.ceil(input.deadline - now()));
     const limit = AbortSignal.timeout(Math.min(timeout, left));
     const signal = AbortSignal.any([input.signal, limit]);
     try {
-      const reply = await input.transport(`${origin}${path}`, body, Math.min(timeout, left), signal);
+      const reply = await input.transport(`${origin}/v1/chat/completions`, body, Math.min(timeout, left), signal);
       checkTime();
       signal.throwIfAborted();
       return reply;
@@ -94,37 +85,38 @@ export function createPreparedScorer(input: {
   };
   const sampling = Object.fromEntries(Object.entries(model.sampling).filter(([name]) => !EXCLUDED_SAMPLING.has(name)));
   const effectiveServer = { ...model.server, ...judge.server_overrides };
+  const thinkingEnabled = !judge.disable_thinking && model.thinking_close !== null;
   const controls = {
     model: model.id,
-    n_predict: judge.max_output_tokens,
-    n_probs: FIRST_TOKEN_ALTERNATIVES,
+    max_tokens: judge.max_output_tokens,
+    logprobs: true,
+    top_logprobs: FIRST_TOKEN_ALTERNATIVES,
     post_sampling_probs: false,
     stream: false,
     cache_prompt: !Object.hasOwn(effectiveServer, "--no-cache-prompt"),
-    grammar: JUDGE_VERDICT_GRAMMAR,
+    ...judgeConstraint(thinkingEnabled),
   };
-  if (Object.keys(sampling).some(name => name === "prompt" || Object.hasOwn(controls, name) || FORBIDDEN_SAMPLING.has(name))) {
+  if (Object.keys(sampling).some(name => ["prompt", "messages", "chat_template_kwargs"].includes(name)
+    || Object.hasOwn(controls, name) || FORBIDDEN_SAMPLING.has(name))) {
     throw new Error("Selected sampling attempts to override a native judge control");
   }
 
-  let render: Awaited<ReturnType<typeof deriveCouncilJudgePrompt>> | undefined;
+  const templateKwargs = { ...model.chat_template_kwargs };
+  if (model.thinking_kwarg !== null) {
+    templateKwargs[model.thinking_kwarg] = thinkingEnabled;
+  }
   return {
     checkTime,
     async classify(user: string) {
-      render ??= await deriveCouncilJudgePrompt({
-        render: body => send("/apply-template", body),
-        templateKwargs: model.chat_template_kwargs,
-        thinkingKey: model.thinking_kwarg,
-        thinks: !judge.disable_thinking && model.thinking_close !== null,
-      });
-      const prompt = render(system, user);
       const started = now();
-      const response = NativeReplySchema.parse(await send("/completions", {
-        ...sampling, temperature: judge.judge_temperature, ...controls, prompt,
+      const response = readChatCompletion(await send({
+        ...sampling, temperature: judge.judge_temperature, ...controls,
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        ...(Object.keys(templateKwargs).length === 0 ? {} : { chat_template_kwargs: templateKwargs }),
       }));
       const seconds = (now() - started) / 1_000;
       let content = response.content;
-      let reasoned = Boolean(response.reasoning_content);
+      let reasoned = Boolean(response.reasoningContent);
       if (model.reasoning_delimiters !== null) {
         const [open, close] = model.reasoning_delimiters;
         let remaining = content.trimStart();
@@ -135,17 +127,10 @@ export function createPreparedScorer(input: {
           content = remaining;
         }
       }
-      const verdict = judge.disable_thinking && reasoned ? null : verdictOf(content);
-      const position = FirstChoicesSchema.safeParse(response.completion_probabilities?.[0]);
-      const alternatives = position.success
-        ? position.data.top_logprobs.flatMap(choice => {
-          const parsed = TokenChoiceSchema.safeParse(choice);
-          return parsed.success ? [parsed.data] : [];
-        })
-        : [];
+      const verdict = judge.disable_thinking && reasoned ? null : verdictOf(content, thinkingEnabled);
       return {
-        verdict, margin: verdict === null ? null : marginOf(alternatives),
-        promptTokens: response.tokens_evaluated, generatedTokens: response.tokens_predicted, seconds,
+        verdict, margin: verdict === null || thinkingEnabled ? null : marginOf(response.alternatives),
+        promptTokens: response.promptTokens ?? 0, generatedTokens: response.completionTokens ?? 0, seconds,
       };
     },
   };
