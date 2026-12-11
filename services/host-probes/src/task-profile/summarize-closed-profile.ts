@@ -11,6 +11,7 @@ export function summarizeClosedTaskProfile(profile: TaskProfile) {
     machine_cpu_busy_pct: machineCpu === null ? null : Math.min(100, machineCpu.user + machineCpu.system),
     machine_cpu_steal_pct: machineCpu?.steal ?? null,
     machine_memory_available_min_kib: profile.machine_available_min_kb,
+    machine_memory_total_kib: profile.machine_total_at_available_min_kb,
     worker_rss_peak_kib: profile.processes.worker.sampled_rss_max_kb,
     worker_cpu_time_ms: profile.processes.worker.cpu.value?.cpu_time_ms ?? null,
   };

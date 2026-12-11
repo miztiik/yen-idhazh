@@ -41,6 +41,7 @@ def main() -> None:
     assert historical.row == expected_by_task[historical.row.task_name]
     assert historical.row.tokens_predicted_total is None
     assert historical.row.tokens_predicted_seconds_total is None
+    assert historical.row.machine_memory_total_kib is None
     historical_envelope = ledger.read_envelope(historical_path)
     assert historical_envelope.row_schema_version == historical.row.version
     assert historical_envelope.content_sha256 == historical_pack["content_sha256"]

@@ -1,8 +1,6 @@
 /** Writes named Task Performance Parquet for the Python readback gate. */
-import {
-  COUNCIL_TASK_PERFORMANCE_VERSION, CouncilTaskPerformanceRowSchema,
-  CurrentTaskPerformanceRowSchema,
-} from "@idhazh/common-contracts";
+import { StoredTaskPerformanceRowSchema, TaskPerformanceRawContracts } from "@idhazh/common-contracts";
+import type { StoredTaskPerformanceRow } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
 
@@ -16,13 +14,12 @@ const { rows, registryEntry, ledgerSettings, attempt } = await Bun.stdin.json() 
 };
 const paths = [];
 for (const input of rows) {
-  const historical = typeof input === "object" && input !== null && "version" in input
-    && input.version === COUNCIL_TASK_PERFORMANCE_VERSION;
-  const schema = historical ? CouncilTaskPerformanceRowSchema : CurrentTaskPerformanceRowSchema;
-  const row = schema.parse(input);
-  const result = await persistLedger({
+  const row = StoredTaskPerformanceRowSchema.parse(input);
+  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === row.version);
+  if (rowContract === undefined) throw new Error("expected a versioned raw task schema");
+  const result = await persistLedger<StoredTaskPerformanceRow>({
     ledger: "task-performance",
-    rowContract: { schema, schemaVersion: row.version },
+    rowContract,
     rows: [row], outputRoot, registryEntry, ledgerSettings, period: { tier: "raw", covers: row.date },
     writerContext: {
       run_id: row.run_id, pipeline_name: row.pipeline_name, task_name: row.task_name, shard: row.shard,

@@ -836,6 +836,10 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
+    if envelope.ledger is LedgerName.TASK_PERFORMANCE and (
+        hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256
+    ):
+        raise ValueError(f"{path.name}: task performance does not match its content digest")
     if envelope.ledger is LedgerName.STORY_CLUSTERS:
         if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
             raise ValueError(f"{path.name}: cluster observation does not match its content digest")

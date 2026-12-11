@@ -6,15 +6,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  GENERATION_TASK_PERFORMANCE_VERSION, GenerationTaskPerformanceRowSchema,
-  LEGACY_TASK_PERFORMANCE_VERSION, LegacyTaskPerformanceRowSchema, ReadTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION,
+  COUNCIL_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
+  LEGACY_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+  ReadTaskPerformanceRowSchema, TASK_PERFORMANCE_VERSION, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
+import type { StoredTaskPerformanceRow } from "@idhazh/common-contracts";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
 import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
+import { RecordTaskPerformanceResponseSchema, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import type { ProbeEvent } from "../src/api/create-probe-event";
@@ -68,24 +70,28 @@ async function written(response: Response) {
   return result;
 }
 
-async function writeLegacyServing(outputRoot: string, generationLayout = false) {
-  const task_name = generationLayout ? "serve-existing-generation" : "serve-existing";
-  const schema = generationLayout ? GenerationTaskPerformanceRowSchema : LegacyTaskPerformanceRowSchema;
-  const schemaVersion = generationLayout ? GENERATION_TASK_PERFORMANCE_VERSION : LEGACY_TASK_PERFORMANCE_VERSION;
-  const labels = {
-    task_kind: "model-serving", outcome: "success", subject_id: "summary",
+async function writeHistoricalTask(
+  outputRoot: string, version: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION>,
+) {
+  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === version);
+  if (rowContract === undefined) throw new Error("Expected an original-format schema");
+  const task_name = `recorded-${version}`;
+  const serving = { task_kind: "model-serving", outcome: "success", subject_id: "summary" };
+  const measurement = version === COUNCIL_TASK_PERFORMANCE_VERSION ? {
+    task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
+    drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
+    machine_memory_available_min_kib: 4096,
+  } : {
+    ...serving, "llamacpp:prompt_tokens_total": 120, "llamacpp:prompt_seconds_total": 0.5,
+    ...(version === GENERATION_TASK_PERFORMANCE_VERSION ? generation : {}),
+    ...(version === NATIVE_SERVING_TASK_PERFORMANCE_VERSION ? { machine_memory_available_min_kib: 4096 } : {}),
   };
-  const measurement = {
-    ...labels, "llamacpp:prompt_tokens_total": 120, "llamacpp:prompt_seconds_total": 0.5,
-    ...(generationLayout ? generation : {}),
-  };
-  const legacy = {
-    ...labels,
-    server_prompt_tokens: 120, server_prompt_seconds: 0.5,
-    ...(generationLayout ? { server_generation_tokens: 43, server_generation_seconds: 1.25 } : {}),
-  };
-  const row = schema.parse({
-    version: schemaVersion, date: DAY, task_name, ...legacy,
+  const original = version === LEGACY_TASK_PERFORMANCE_VERSION || version === GENERATION_TASK_PERFORMANCE_VERSION ? {
+    ...serving, server_prompt_tokens: 120, server_prompt_seconds: 0.5,
+    ...(version === GENERATION_TASK_PERFORMANCE_VERSION ? { server_generation_tokens: 43, server_generation_seconds: 1.25 } : {}),
+  } : measurement;
+  const row = rowContract.schema.parse({
+    version, date: DAY, task_name, ...original,
     run_id: execution.run_id, pipeline_name: execution.pipeline_name, shard: execution.shard,
   });
   const ledger = "task-performance" as const;
@@ -93,18 +99,18 @@ async function writeLegacyServing(outputRoot: string, generationLayout = false) 
   const writerContext = { ...writer, job: null, producer: "host-probes" };
   const context = {
     ledger, outputRoot, writerContext, ledgerSettings: settings.ledger,
-    rowContract: { schema, schemaVersion },
+    rowContract,
     registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
   } as const;
-  const raw = await persistLedger({ ...context, rows: [row], period: { tier: "raw", covers: DAY } });
+  const raw = await persistLedger<StoredTaskPerformanceRow>({ ...context, rows: [row], period: { tier: "raw", covers: DAY } });
   const file = raw.status === "written" ? raw.files[0] : undefined;
   if (file?.unit_id === undefined) throw new Error("Expected the original raw receipt");
-  if (generationLayout) return { request: { date: DAY, writer, measurement }, row, file };
+  if (version !== LEGACY_TASK_PERFORMANCE_VERSION) return { request: { date: DAY, writer, measurement }, row, file };
   const identity = {
     ledger, covers: DAY, unit_id: file.unit_id, run_id: writer.run_id, attempt: writer.attempt,
     job: null, pipeline_name: writer.pipeline_name, task_name, shard: writer.shard,
   };
-  const packed = await persistLedger({
+  const packed = await persistLedger<StoredTaskPerformanceRow>({
     ...context, rows: [{ identity, row }],
     period: { tier: "compact", period: "monthly", covers: DAY.slice(0, 7), builtFrom: 1 },
   });
@@ -112,6 +118,34 @@ async function writeLegacyServing(outputRoot: string, generationLayout = false) 
   if (pack === undefined) throw new Error("Expected an original-format packed file");
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
+
+test.each([COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION] as const)(
+  "a %s file keeps its receipt for an equal retry, not newly measured RAM", async version => {
+    const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-task-"));
+    const config = await loadConfig();
+    const launch = options(outputRoot);
+    const recorder = mountTaskPerformance(config.max_request_body_bytes, launch, () => {});
+    try {
+      const { request, row, file } = await writeHistoricalTask(outputRoot, version);
+      const retry = await written(await recorder.fetch(command({ ...request, measurement: {
+        ...request.measurement, machine_memory_total_kib: null,
+      } })));
+      expect(retry).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(row), files: [file] });
+      expect(retry.row).toMatchObject({ version, machine_memory_total_kib: null });
+      const savedReply = RecordTaskPerformanceResponseSchema.parse({ status: "written", row, files: [file] });
+      expect(savedReply).toEqual(retry);
+      await verifyTaskPerformanceReceipt({
+        outputRoot, registryPath: launch.registryPath, writer: request.writer, row: retry.row, receipt: retry.files[0],
+      });
+      expect((await recorder.fetch(command({ ...request, measurement: {
+        ...request.measurement, machine_memory_total_kib: 8192,
+      } }))).status).toBe(409);
+    } finally {
+      await recorder.close();
+      await rm(outputRoot, { recursive: true, force: true });
+    }
+  }, 30000,
+);
 
 test("Task Performance refuses foreign commands and fails closed on damaged evidence", async () => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-task-recording-"));
@@ -189,8 +223,12 @@ test("recording respects a paused ledger; memory off still records measured time
     await expect(lstat(join(outputRoot, "raw"))).rejects.toMatchObject({ code: "ENOENT" });
     expect((await memoryOff.fetch(command({ ...work, measurement: { ...work.measurement, worker_rss_peak_kib: 1 } }))).status)
       .toBe(400);
+    expect((await memoryOff.fetch(command({ ...work, measurement: {
+      ...work.measurement, machine_memory_available_min_kib: 1, machine_memory_total_kib: 2,
+    } }))).status).toBe(400);
     expect((await written(await memoryOff.fetch(command(work)))).row)
-      .toMatchObject({ elapsed_ms: work.measurement.elapsed_ms, worker_rss_peak_kib: null });
+      .toMatchObject({ elapsed_ms: work.measurement.elapsed_ms, worker_rss_peak_kib: null,
+        machine_memory_available_min_kib: null, machine_memory_total_kib: null });
   } finally {
     await Promise.all([paused.close(), memoryOff.close()]);
     await rm(outputRoot, { recursive: true, force: true });
@@ -240,8 +278,8 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         json({ handle: randomUUID(), outcome: "success" }))).status).toBe(404);
     }
 
-    const legacy = await writeLegacyServing(outputRoot);
-    const former = await writeLegacyServing(outputRoot, true);
+    const legacy = await writeHistoricalTask(outputRoot, LEGACY_TASK_PERFORMANCE_VERSION);
+    const former = await writeHistoricalTask(outputRoot, GENERATION_TASK_PERFORMANCE_VERSION);
     if (legacy.pack === undefined) throw new Error("Expected an original-format packed receipt");
     const legacyPath = join(outputRoot, legacy.file.path);
     const legacyBytes = await readFile(legacyPath);
@@ -329,7 +367,10 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       const closed = await written(await record(profiled));
       expect(closed.row).toMatchObject(profiled.measurement);
       expect(closed.row).not.toHaveProperty("samples");
-      expect(closed.row.machine_memory_available_min_kib).toBe(8192000);
+      expect(closed.row).toMatchObject({
+        version: TASK_PERFORMANCE_VERSION,
+        machine_memory_available_min_kib: 8192000, machine_memory_total_kib: 16384256,
+      });
 
       await composed.stop(true);
       const laterExecution = { ...launch.execution, attempt: execution.attempt + 1 };

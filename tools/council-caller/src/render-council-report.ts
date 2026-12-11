@@ -1,4 +1,5 @@
 /** Present Council observations without deriving a settlement or publication decision. */
+import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import { renderMachineServerEvidence } from "@idhazh/host-probes/render-server-evidence";
 import { councilExit, unsuccessfulUnit } from "./read-council-report-events";
 import type { Program, Unit } from "./read-council-report-events";
@@ -96,6 +97,17 @@ function judgeBlock(judge: string, trial: boolean, days: readonly DateReport[], 
   ].join("\n\n");
 }
 
+function taskReading(row: TaskPerformanceRow): string {
+  const { elapsed_ms, machine_memory_available_min_kib: minimum, machine_memory_total_kib: total } = row;
+  const readings = ["Verified"];
+  if (elapsed_ms !== null) readings.push(elapsed(elapsed_ms));
+  if (minimum !== null) {
+    const capacity = total === null ? "total unavailable" : `${total.toLocaleString("en-US")} KiB total in that sample`;
+    readings.push(`lowest sampled available RAM on the runner: ${minimum.toLocaleString("en-US")} KiB (${capacity})`);
+  }
+  return readings.join("; ");
+}
+
 function machineBlocks(machines: MachineReport, offset: number) {
   const id = tableId(offset);
   const receipts = [
@@ -114,7 +126,7 @@ function machineBlocks(machines: MachineReport, offset: number) {
       ? (host.state === "missing" ? "Unavailable" : "Rejected") : `Verified${logical === null ? "" : `; ${logical} logical processors`}`);
     for (const { task, evidence } of scope.measurements) {
       const value = evidence.state !== "recorded" ? evidence.state === "missing" ? "Unavailable" : "Rejected"
-        : `Verified${evidence.value.row.elapsed_ms === null ? "" : `; ${elapsed(evidence.value.row.elapsed_ms)}`}`;
+        : taskReading(evidence.value.row);
       add(scope.runner, task.date, task.name, value);
     }
   }

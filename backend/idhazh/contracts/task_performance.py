@@ -22,7 +22,9 @@ TaskPerformanceOutcome = Literal["success", "error", "cancelled"]
 LEGACY_TASK_PERFORMANCE_VERSION: Final = "2026-11-25"
 GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
 COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
-TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
+NATIVE_SERVING_TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
+MACHINE_RAM_TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
+TASK_PERFORMANCE_VERSION: Final = MACHINE_RAM_TASK_PERFORMANCE_VERSION
 
 PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
 PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
@@ -47,6 +49,11 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-11",
+            change="Record visible machine RAM from the sample with the lowest available RAM.",
+            why="The minimum needs a capacity measured at the same point to show remaining room.",
+        ),
+        ChangelogEntry(
             version="2026-12-10",
             change="Store serving measurements under their native llama.cpp series names.",
             why="The same readings should not need a second vocabulary.",
@@ -63,12 +70,12 @@ class TaskPerformanceRow(Contract):
         ),
         ChangelogEntry(
             version="2026-11-25",
-            change="Declare terminal task outcomes and their measured costs.",
-            why="Task costs belong outside the hardware fingerprint.",
+            change="Earlier changes are in this file's git history.",
+            why="Git retains the earlier contract history.",
         ),
     )
 
-    version: Literal["2026-11-25", "2026-11-28", "2026-11-30", "2026-12-10"]
+    version: Literal["2026-11-25", "2026-11-28", "2026-11-30", "2026-12-10", "2026-12-11"]
     date: DateStamp = Field(description="Trusted UTC accounting day used to file the row.")
     run_id: RunId
     pipeline_name: PipelineName
@@ -84,16 +91,23 @@ class TaskPerformanceRow(Contract):
     )
     elapsed_ms: _Reading | None = None
     machine_cpu_busy_pct: _Percent | None = Field(
-        default=None, description="Whole-interval CPU busy percentage."
+        default=None, description="Machine-wide user plus system CPU share over the interval."
     )
     machine_cpu_steal_pct: _Percent | None = Field(
-        default=None, description="Whole-interval CPU steal percentage."
+        default=None, description="Machine-wide CPU steal percentage over the interval."
     )
-    machine_memory_available_min_kib: _Count | None = None
+    machine_memory_available_min_kib: _Count | None = Field(
+        default=None, description="Lowest observed machine available RAM in KiB."
+    )
+    machine_memory_total_kib: Annotated[_Count, Field(gt=0)] | None = Field(
+        default=None, description="Runner-visible RAM in KiB from the same sample as the minimum."
+    )
     worker_rss_peak_kib: _Count | None = Field(
         default=None, description="Maximum sampled worker RSS in KiB."
     )
-    worker_cpu_time_ms: _Reading | None = None
+    worker_cpu_time_ms: _Reading | None = Field(
+        default=None, description="Measured user and kernel CPU milliseconds of the worker PID."
+    )
     model_load_ms: _Reading | None = None
     prompt_seconds_total: _Reading | None = Field(default=None, alias=PROMPT_SECONDS)
     prompt_tokens_total: _Count | None = Field(default=None, alias=PROMPT_TOKENS)
@@ -152,6 +166,14 @@ class TaskPerformanceRow(Contract):
             raise ValueError("finished_at must be at or after started_at")
         if self.task_kind != "workflow-task" and self.subject_id is None:
             raise ValueError("model-serving and judge tasks require subject_id")
+        if self.machine_memory_total_kib is not None:
+            if self.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION:
+                raise ValueError("legacy task rows cannot report sampled machine RAM total")
+            if (
+                self.machine_memory_available_min_kib is None
+                or self.machine_memory_available_min_kib > self.machine_memory_total_kib
+            ):
+                raise ValueError("sampled RAM total requires a compatible available minimum")
 
         generation = (self.tokens_predicted_total, self.tokens_predicted_seconds_total)
         if (generation[0] is None) != (generation[1] is None):

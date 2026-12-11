@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { CurrentTaskPerformanceRowSchema, writeTraceContext } from "@idhazh/common-contracts";
+import { writeTraceContext } from "@idhazh/common-contracts";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { superviseMachineApiTask } from "@idhazh/host-probes/machine-supervisor";
@@ -131,7 +131,7 @@ export async function withEncoderRecording<T>(input: {
         }
         if (receipt.status === "written") await verifyTaskPerformanceReceipt({
           outputRoot: join(root, launch.state_root), registryPath: join(root, launch.registry_path), writer,
-          row: CurrentTaskPerformanceRowSchema.parse(receipt.row), receipt: receipt.files[0],
+          row: receipt.row, receipt: receipt.files[0],
         });
         const path = join(root, directory, ENCODER_RECEIPT);
         await writeFile(`${path}.tmp`, JSON.stringify(receipt), { flag: "wx" });

@@ -6,17 +6,16 @@ import { z } from "zod";
 import {
   CanaryRunRowContract,
   CanaryVerdictRowContract,
-  CurrentTaskPerformanceRowSchema,
   HOST_FINGERPRINT_PRODUCER,
   HOST_HARDWARE_VERSION,
   HostHardwareRowSchema,
-  TASK_PERFORMANCE_VERSION,
+  TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type {
   CanaryRunRow,
   CanaryVerdictRow,
-  CurrentTaskPerformanceRow,
   HostHardwareRow,
+  StoredTaskPerformanceRow,
   WriterIdentity,
 } from "@idhazh/common-contracts";
 import type { DeliveryFileMapping } from "@idhazh/data-delivery-api/contracts";
@@ -55,7 +54,6 @@ const LEDGER_NAMES: readonly GuardrailsLedgerName[] = [
 ];
 
 const HOST_CONTRACT = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
-const TASK_CONTRACT = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 
 export async function loadGuardrailsDeliveryRegistrations(configRoot: string): Promise<GuardrailsRegistrations> {
   const raw = JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8"));
@@ -212,11 +210,11 @@ export async function verifyGuardrailsDeliveryFiles(input: {
         break;
       }
     } else if (ledger === "task-performance") {
-      for await (const file of readPrivateRawDay<CurrentTaskPerformanceRow>(
+      for await (const file of readPrivateRawDay<StoredTaskPerformanceRow>(
         input.stateRoot,
         registration,
         input.date,
-        TASK_CONTRACT,
+        TaskPerformanceRawContracts,
       )) {
         if (!matchReceipt(receipt, file)) continue;
         const row = file.rows[0]?.row;

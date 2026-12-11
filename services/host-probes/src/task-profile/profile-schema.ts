@@ -93,7 +93,9 @@ export const TaskProfileSchema = OperationMetadataSchema.safeExtend({
   sample_count: count.positive(), periodic_sample_count: count, full_window_count: count,
   cpu: CpuObservationSchema,
   sampled_busy_min_percent: percentage.nullable(), sampled_busy_max_percent: percentage.nullable(),
-  machine_available_min_kb: count.nullable(), machine_major_faults_delta: count.nullable(),
+  machine_available_min_kb: count.nullable(),
+  machine_total_at_available_min_kb: count.positive().nullable().default(null),
+  machine_major_faults_delta: count.nullable(),
   processes: z.strictObject({ worker: ProcessSummarySchema, server: ProcessSummarySchema }),
   unavailable: reasons,
   samples: z.array(TaskSampleSchema).min(2),
@@ -115,7 +117,12 @@ export const TaskProfileSchema = OperationMetadataSchema.safeExtend({
       sample.phase !== "opening" && sample.cpu_window.full_window && sample.cpu_window.cpu.reason === null).length)) {
     context.addIssue({ code: "custom", path: ["full_window_count"], message: "must describe actual enabled CPU observations" });
   }
+  if (value.machine_total_at_available_min_kb !== null
+    && (value.machine_available_min_kb === null || value.machine_available_min_kb > value.machine_total_at_available_min_kb)) {
+    context.addIssue({ code: "custom", path: ["machine_total_at_available_min_kb"], message: "requires a compatible available minimum" });
+  }
   if (!value.config.machine_memory_enabled && (value.machine_available_min_kb !== null
+    || value.machine_total_at_available_min_kb !== null
     || value.machine_major_faults_delta !== null || value.samples.some(sample =>
       Object.values(sample.memory_kb).some(reading => reading !== null) || sample.vmstat_major_faults !== null))) {
     context.addIssue({ code: "custom", path: ["machine_available_min_kb"], message: "disabled machine RAM must have no measurements" });

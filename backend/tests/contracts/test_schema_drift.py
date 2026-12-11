@@ -102,7 +102,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             expected = {
                 "llamacpp:tokens_predicted_total": None, "llamacpp:tokens_predicted_seconds_total": None,
                 "llamacpp:n_tokens_max": None, "drawn_pairs_per_minute": None,
-                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None,
+                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None, "machine_memory_total_kib": None,
                 **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":

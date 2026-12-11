@@ -72,6 +72,37 @@ afterEach(async () => {
   await Promise.all(temporaryDirectories.splice(0).map((path) => rm(path, { recursive: true, force: true })));
 });
 
+test("task RAM keeps the first lowest sample's total after eviction, not the closing total", async () => {
+  const procRoot = await procDirectory();
+  const config = await loadConfig();
+  const input = CollectorInputSchema.parse({
+    operation: createRootContext(), identity: taskIdentity(),
+    config: { ...config.task_profile, enabled: true, machine_memory_enabled: true,
+      cpu_window_ms: 1, poll_interval_ms: 1, max_retained_samples: 3 },
+    max_proc_bytes: config.max_proc_bytes, worker_pid: process.pid, target: null, server: null,
+    clock_ticks_per_second: { value: null, reason: "clock_ticks_unavailable" },
+    expires_after_ms: null, context: { platform: "linux", procRoot },
+  });
+  const meminfo = join(procRoot, "meminfo");
+  for (const [lowestTotal, expected, reason] of [
+    ["MemTotal: 17000000 kB\n", 17000000, undefined],
+    ["", null, "missing_field"],
+  ] as const) {
+    const collector = new TaskCollector(input);
+    await Bun.write(meminfo, `${lowestTotal}MemAvailable: 7000000 kB\n`);
+    collector.poll();
+    await Bun.write(meminfo, "MemTotal: 18000000 kB\nMemAvailable: 7000000 kB\n");
+    collector.poll();
+    await Bun.write(meminfo, "MemTotal: 19000000 kB\nMemAvailable: 8192000 kB\n");
+    collector.poll();
+    collector.poll();
+    const profile = collector.close("success");
+    expect(profile.samples.every(sample => sample.memory_kb.available === 8192000)).toBe(true);
+    expect(profile).toMatchObject({ machine_available_min_kb: 7000000, machine_total_at_available_min_kb: expected });
+    expect(profile.unavailable.machine_total_at_available_min_kb).toBe(reason);
+  }
+});
+
 test("dated probe commands refuse retired paths and keep native method refusals", async () => {
   const handler = createSampleHandler(await loadConfig(), { platform: "unsupported" });
   try {
@@ -746,6 +777,7 @@ test("missing and oversized proc files are explicit while valid siblings survive
   expect(processOnly?.processes.worker.closing.memory_kb.rss).toBe(600);
   expect(processOnly?.processes.worker.sampled_rss_max_kb).toBe(600);
   expect(processOnly?.machine_available_min_kb).toBeNull();
+  expect(processOnly?.machine_total_at_available_min_kb).toBeNull();
   expect(processOnly?.machine_major_faults_delta).toBeNull();
   expect(processOnly?.samples.at(-1)?.unavailable["memory_kb.total"]).toBe("configured_off");
   expect(processOnly?.samples.at(-1)?.unavailable.vmstat_major_faults).toBe("configured_off");

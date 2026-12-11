@@ -164,6 +164,7 @@ class _Profile(_Projection):
     end_reason: str
     cpu: _Observation[_Cpu]
     machine_available_min_kb: int | None
+    machine_total_at_available_min_kb: int | None = Field(default=None, gt=0)
     processes: _Processes
 
 
@@ -400,6 +401,7 @@ def summarize_profile(profile: _Profile) -> dict[str, object]:
         if machine_cpu else None,
         "machine_cpu_steal_pct": machine_cpu.steal if machine_cpu else None,
         "machine_memory_available_min_kib": profile.machine_available_min_kb,
+        "machine_memory_total_kib": profile.machine_total_at_available_min_kb,
         "worker_rss_peak_kib": worker.sampled_rss_max_kb,
         "worker_cpu_time_ms": worker_cpu.cpu_time_ms if worker_cpu else None,
     }

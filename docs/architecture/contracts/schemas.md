@@ -354,14 +354,15 @@ The remaining native copies are bound by
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
-Task Performance validates its [HTTP command](../../reference/task-performance-api.md#record)
-separately before building a saved row. New writes carry the current stamp
-and use the exact `llamacpp:` metric names, including the prefix. Readers
-normalize the earlier `server_*` columns to those names and leave
-unobserved generation or Council measurements null. Raw retries verify the
-physical layout named by the footer before comparing normalized evidence.
-Compaction and live snapshots write the native names, retaining original
-row stamps. Ordinary reads do not rewrite files.
+Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
+from that native copy. New writes carry the current stamp and use exact
+`llamacpp:` series names. Raw retries and delivery verify each receipt
+against its original physical layout and digest before normalizing earlier
+`server_*` names and defaulting missing measurements to null. The native
+serving layout from `2026-12-10` has no sampled RAM capacity column.
+Compaction checks the stored digest before validation; compaction and live
+snapshots write the native names and nullable columns while retaining each
+row's original stamp. Ordinary reads do not rewrite files.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are
@@ -384,9 +385,13 @@ Only judge rows can add drawn-pair throughput and the paired cgroup throttling
 deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
 is separate from whole-task elapsed time.
 
-Any kind can report whole-interval CPU busy and steal percentages, minimum
-available machine memory and peak sampled worker RSS in KiB, and worker CPU
-time in milliseconds. Values are finite and nonnegative, percentages are at
+Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
+milliseconds measure the sampled worker PID over the interval, excluding its
+children; worker RSS is a sampled peak, not task-exclusive RAM. The optional
+runner-visible capacity is a positive KiB count, present only alongside an
+available minimum no greater than that total. See
+[Host Probes samples](../../reference/host-metrics.md#whole-task-typescript-samples)
+for the pairing rule. Values are finite and nonnegative, percentages are at
 most 100, and counts are exact safe integers. Unknown measurements are null,
 not zero. No process details, text or individual samples are filed.
 
