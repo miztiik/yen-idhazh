@@ -171,6 +171,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === 'config/corpus-harvester/harvest-corpus.json'
 			|| path === 'config/top-stories.json'
 			|| path === 'config/model-guardrails-canaries.json'
+			|| /^config\/canaries\/model-guardrails\//.test(path)
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;

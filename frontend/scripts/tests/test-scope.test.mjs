@@ -22,6 +22,7 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
 		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
+		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml']) {
 		for (const separator of ['/', '\\']) {

@@ -10,15 +10,15 @@
         "score_moved": false
       }
     ],
-    "compared_from": "2026-09-12"
+    "compared_from": "2026-09-13"
   },
   "compaction_lag_days": 0,
-  "covers_through": "2026-12-10",
-  "generated_at": "2026-12-11T00:49:18Z",
+  "covers_through": "2026-12-11",
+  "generated_at": "2026-12-11T03:14:02Z",
   "routes": [
-    {"carries": "The model spent 36 h 32 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 7 runs, 1.33x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "16 items failed"},
-    {"carries": "544 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 3071.8 MB"},
+    {"carries": "The model spent 5 h 19 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
+    {"carries": "This day ran as one run, so there is nothing to compare it against.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "2 items failed"},
+    {"carries": "78 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 2920.4 MB"},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
     {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 0,"worst": null},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
@@ -274,32 +274,32 @@
           "extractor_version",
           "sanitizer_version"
         ]
+      },
+      {
+        "date": "2026-12-11",
+        "inputs": [
+          "runtime_build"
+        ]
       }
     ],
     "compared_from": "2026-09-14"
   },
   "size": {
-    "articles_to_cap": 460755,
-    "bytes": 100887851,
-    "cap_fraction": 0.09395913314074278,
-    "left_mb": 927.7858476638794,
+    "articles_to_cap": 460158,
+    "bytes": 101152295,
+    "cap_fraction": 0.0942054158076644,
+    "left_mb": 927.5336542129517,
     "measured_days": 88,
-    "sentence": "96.2 MB of the 1 GB limit - room for about 461,000 more articles."
+    "sentence": "96.5 MB of the 1 GB limit - room for about 460,000 more articles."
   },
   "verdict": {
-    "date": "2026-12-10",
+    "date": "2026-12-11",
     "health": "amber",
     "more_runs": 0,
     "runs": [
-      {"health": "amber","label": "Run 1 is worth a look"},
-      {"health": "amber","label": "Run 2 is worth a look"},
-      {"health": "amber","label": "Run 3 is worth a look"},
-      {"health": "amber","label": "Run 4 is worth a look"},
-      {"health": "amber","label": "Run 5 is worth a look"},
-      {"health": "amber","label": "Run 6 is worth a look"},
-      {"health": "amber","label": "Run 7 is worth a look"}
+      {"health": "amber","label": "Run 1 is worth a look"}
     ],
-    "sentence": "2026-12-10 ran 7 runs and published 544 of 560 planned items. 16 items failed."
+    "sentence": "2026-12-11 ran 1 run and published 78 of 80 planned items. 2 items failed."
   },
   "version": "2026-10-11T21:00",
   "worst": {

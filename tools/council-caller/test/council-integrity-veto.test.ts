@@ -51,7 +51,7 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const timing = { started: performance.now(), startedAt: utcStamp() };
   const app = createGuardrailsApp({
     config: oracle.config,
-    prepared: await prepareCanaryJudge({ root, startup, canaries: oracle.config.canaries, transport: replay.transport }),
+    prepared: await prepareCanaryJudge({ root, startup, canaries: oracle.config.knownCanaries, transport: replay.transport }),
   });
   try {
     const response = await app.fetch(new Request(`http://127.0.0.1${JUDGE_PREPARED_CANARY_SHARD_PATH}`, {

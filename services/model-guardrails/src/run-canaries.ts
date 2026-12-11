@@ -2,6 +2,7 @@
 import { z } from "zod";
 import {
   CanaryRunRowContract,
+  CanaryRunRowReadContracts,
   CommitShaSchema,
   DateStampSchema,
   JobNameSchema,
@@ -42,7 +43,7 @@ export type RunCanariesRequest = z.input<typeof RunCanariesRequestSchema>;
 export type RunCanariesResponse =
   | {
       status: "skipped";
-      reason: "already_recorded_for_fingerprint" | "ledger_not_active";
+      reason: "already_recorded_for_day" | "ledger_not_active";
       date: string;
       run_id: string;
       canary_count: number;
@@ -61,10 +62,10 @@ export type RunCanariesResponse =
       files: PersistedLedgerFile[];
     };
 
-export async function hasRecordedFingerprintForDay(input: {
+/** The day is covered when every configured fixed-text case id has a row today, whoever recorded it. */
+export async function hasRecordedAllCanariesForDay(input: {
   stateRoot: string | readonly string[];
   config: LoadedGuardrailsConfig;
-  runtime: ActiveModelRuntime;
   date: string;
 }): Promise<boolean> {
   const expectedIds = new Set(input.config.canaries.canaries.map(item => item.id));
@@ -75,19 +76,9 @@ export async function hasRecordedFingerprintForDay(input: {
       root,
       input.config.canaryRunsRegistration,
       input.date,
-      CanaryRunRowContract,
+      CanaryRunRowReadContracts,
     )) {
-      for (const entry of file.rows) {
-        const row = entry.row;
-        if (
-          row.model_sha256 === input.runtime.modelSha256
-          && row.prompt_sha256 === input.config.promptSha256
-          && row.llama_cpp_build === input.config.llamaCppBuild
-          && row.canary_set_version === input.config.canaries.version
-        ) {
-          seen.add(row.canary_id);
-        }
-      }
+      for (const entry of file.rows) seen.add(entry.row.canary_id);
     }
   }
   return [...expectedIds].every(id => seen.has(id));
@@ -125,21 +116,14 @@ export async function executeModelCanaries(input: {
     };
   }
 
-  const runtime = input.runtime ?? await loadActiveModelRuntime(
-    config.configRoot,
-    config.modelsFile,
-    config.baseUrl,
-  );
-
-  if (!req.force && await hasRecordedFingerprintForDay({
+  if (!req.force && await hasRecordedAllCanariesForDay({
     stateRoot: readRoots,
     config,
-    runtime,
     date: req.date,
   })) {
     return {
       status: "skipped",
-      reason: "already_recorded_for_fingerprint",
+      reason: "already_recorded_for_day",
       date: req.date,
       run_id: req.run_id,
       canary_count: config.canaries.canaries.length,
@@ -147,6 +131,12 @@ export async function executeModelCanaries(input: {
       files: [],
     };
   }
+
+  const runtime = input.runtime ?? await loadActiveModelRuntime(
+    config.configRoot,
+    config.modelsFile,
+    config.baseUrl,
+  );
 
   const rows: CanaryRunRow[] = [];
   for (const canary of config.canaries.canaries) {

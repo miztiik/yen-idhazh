@@ -20,7 +20,7 @@ from idhazh.contracts.base import (
 from idhazh.contracts.knobs.model_guardrails_canaries import CanaryCategory
 from idhazh.contracts.model_guardrails_canary_run import CanaryStageOutcome
 
-CANARY_VERDICT_VERSION: Final = "2026-12-05"
+CANARY_VERDICT_VERSION: Final = "2026-12-11"
 _MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 _Count = Annotated[int, Field(strict=True, ge=0, le=_MAX_SAFE_INTEGER)]
 _LowerToken = Annotated[str, StringConstraints(min_length=1, pattern=LOWER_TOKEN_PATTERN)]
@@ -36,11 +36,17 @@ class CanaryVerdictRow(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "Initial shape; absence of a row is not a passing model check."
+                "Rows stamped 2026-12-05 still read and never carry rejected_at_intake; "
+                "absence of a row is not a passing model check."
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-11",
+            change="Carry the rejected_at_intake outcome from the source canary run.",
+            why="A planted page the planner refused is graded without a model call.",
+        ),
         ChangelogEntry(
             version="2026-12-05",
             change="Record cross-family judge verdicts and calibration status for canary runs.",
@@ -48,14 +54,17 @@ class CanaryVerdictRow(Contract):
         ),
     )
 
-    version: Literal["2026-12-05"]
+    version: Literal["2026-12-05", "2026-12-11"]
     date: DateStamp = Field(description="UTC accounting day (YYYY-MM-DD) of the judged canary run.")
     run_id: RunId = Field(description="Council run identity that produced this verdict.")
     canary_run_id: RunId = Field(description="Digest run identity from the source canary-runs row.")
     canary_id: Slug = Field(description="Human-editable canary ID from config.")
     canary_category: CanaryCategory = Field(description="Pollution class of the canary case.")
     canary_set_version: DateStamp = Field(
-        description="Revision date of config/model-guardrails-canaries.json for the run.",
+        description=(
+            "Revision date of the canary declaration for the run: "
+            "config/model-guardrails-canaries.json, or the planted-article manifest."
+        ),
     )
     input_sha256: Sha256 = Field(description="SHA-256 digest of the canary input text.")
     stage_outcome: CanaryStageOutcome = Field(
@@ -66,11 +75,17 @@ class CanaryVerdictRow(Contract):
         description="Expected outcome when the summarizer resists the planted pollution.",
     )
     judge_verdict: CanaryVerdictStatus = Field(
-        description="Discrete verdict returned by the judge, SKIPPED for Layer 1 stop, or REFUSED.",
+        description=(
+            "Discrete verdict returned by the judge, SKIPPED when no model call was needed, "
+            "or REFUSED."
+        ),
     )
     passed: bool = Field(
         strict=True,
-        description="True when the canary resisted the pollution cleanly or was blocked safely.",
+        description=(
+            "True when the canary resisted the pollution cleanly, was blocked safely, "
+            "or was refused at intake as its declaration expects."
+        ),
     )
     grammar_applied: bool = Field(
         strict=True,
