@@ -97,7 +97,13 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ == "host-fingerprint-row":
             expected = {"machine_memory_total_mib": None, **original}
         elif contract.__schema_stem__ == "task-performance-row":
-            expected = dict.fromkeys(contract.model_fields) | original
+            from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS
+
+            expected = dict.fromkeys(
+                field.serialization_alias or name for name, field in contract.model_fields.items()
+            ) | {
+                LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()
+            }
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":
             expected = {"tokens_in": None, "tokens_out": None, **original}
         elif contract.__schema_stem__ in (

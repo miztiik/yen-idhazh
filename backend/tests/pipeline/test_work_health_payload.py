@@ -20,9 +20,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import queue
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, nullcontext
@@ -286,7 +288,6 @@ def test_an_empty_shard_needs_no_controller_or_host_instrument(
 def native_item_listener(proc: Path, monkeypatch: MonkeyPatch, *, live: bool = False) -> Iterator[None]:
     bun = shutil.which("bun")
     assert bun is not None
-    ready = proc / "origin"
     probes = json.loads(read_text(CONFIG_DIR / "host-probes.json"))
     max_response = probes["max_request_body_bytes"] * (probes["task_profile"]["max_retained_samples"] + 1)
     with (
@@ -296,16 +297,24 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch, *, live: bool = F
                 bun, "run", "--no-install", "test/serve-item-window-oracle.ts", str(proc),
                 *(["--live-proc"] if live else []),
             ],
-            cwd=REPO_ROOT / "services" / "host-probes", stdin=subprocess.PIPE, stderr=log,
+            cwd=REPO_ROOT / "services" / "host-probes", stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=log,
         ) as child,
     ):
+        output = child.stdout
+        assert output is not None
+        ready: queue.Queue[bytes] = queue.Queue(1)
+        reader = threading.Thread(target=lambda: ready.put(output.readline()), daemon=True)
+        reader.start()
         try:
-            deadline = time.monotonic() + 15
-            while not ready.is_file() and child.poll() is None and time.monotonic() < deadline:
-                time.sleep(0.025)
+            try:
+                origin = ready.get(timeout=15).decode("ascii").strip()
+            except queue.Empty:
+                log.seek(0)
+                pytest.fail(f"Host Probes fixture did not announce readiness: {log.read()}")
             log.seek(0)
-            assert ready.is_file(), log.read()
-            monkeypatch.setenv("IDHAZH_MACHINE_API_ORIGIN", read_text(ready))
+            assert origin.startswith("http://127.0.0.1:"), log.read()
+            monkeypatch.setenv("IDHAZH_MACHINE_API_ORIGIN", origin)
             monkeypatch.setenv("IDHAZH_MACHINE_API_TIMEOUT_MS", "15000")
             monkeypatch.setenv("IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES", str(max_response))
             yield
@@ -318,6 +327,8 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch, *, live: bool = F
                 child.kill()
                 child.wait()
                 raise
+            finally:
+                reader.join()
         log.seek(0)
         assert child.returncode == 0, log.read()
 

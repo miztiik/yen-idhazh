@@ -269,10 +269,9 @@ before the first item:
 | Case | Question | Refuses |
 | --- | --- | --- |
 | 1 | Does our render match the server's own render of the same turns? | Compared as token ids, not bytes, so a leading sequence token is not counted twice |
-| 2 | Did the slot reuse any of the previous call's prefix? | A silent doubling of prefill cost per item |
-| 3 | Does the schema still constrain the decode? | A grammar converter that quietly dropped a feature |
-| 4 | Are the loaded weights the declared weights? | A repackaged model under a familiar name |
-| 5 | Is the window inside what the model was trained for? | A short native window under a larger configured one |
+| 2 | Does the schema still constrain the decode? | A grammar converter that quietly dropped a feature |
+| 3 | Are the loaded weights the declared weights? | A repackaged model under a familiar name |
+| 4 | Is the window inside what the model was trained for? | A short native window under a larger configured one |
 
 None has a skip flag. The proof is what pays for declaring the envelope in
 config at all. An unread proof refuses too: a server that will not answer, a
@@ -284,10 +283,10 @@ after server readiness and before the first item. The shared reply, native
 chart and summary chat probes reuse one template derivation and its sanitizer
 check, while still checking their own reply formats.
 
-**Where each case reads its fact.** Cases 1, 2, 3 and 5 read the running server:
-`/apply-template` and `/tokenize` for the render, completion replies for cache
-and grammar, `/v1/models` for the trained length. Case 4 reads the
-weights file itself, because llama-server does not publish an architecture.
+**Where each check reads its fact.** The running server answers with
+`/apply-template` and `/tokenize` for the render, a completion reply for
+grammar, and `/v1/models` for the trained length. The weights check reads
+the file itself, because llama-server does not publish an architecture.
 
 The digest launcher pins the model process it started. After shard work and
 before teardown it reads that process's local `/metrics` once, with a bounded
@@ -311,7 +310,7 @@ not a size that follows the model - beside the `/props` filename assertion
 `digest.yml` already makes. The filename says which file; the header says what
 that file is.
 
-**Case 3 checks each route with a one-field constant reply.** The chat probe
+**The decoder check uses a one-field constant reply on each route.** The chat probe
 derives the field from the current summary schema. For a thinking preset it
 uses a zero-token reasoning budget, so there is room for the constrained
 answer only if the server closes reasoning. The native route keeps its
@@ -326,35 +325,6 @@ tables, not just one sampled valid reply. The stock validator's explicit validit
 result; its exit status alone does not distinguish an accepted object from a
 rejected one. This model-free check proves native grammar acceptance, not
 observed token masking, inference quality or useful visual selection.
-
-**Case 2 asks whether the slot reused anything, not whether it reused all of
-it.** The first version wanted the second call's reused count to reach the first
-call's prompt length, on the reasoning that the first prompt is a byte prefix of
-the second one. The premise is true and the conclusion does not follow: the slot
-does not resume at the end of the previous prompt, it restores a context
-checkpoint written part way through it and resumes from there. Where the
-checkpoint sits is the runtime's business and it moves with the build, so there
-is no count to demand and no threshold that would not be an invented number
-(Guardrail #10). Zero is the whole of the line, and it is enough - the four
-failures the case exists to catch (a flipped prompt-cache default, a seam that
-re-splits, a leading-token mismatch, a slot lost to parallelism) all reuse
-nothing rather than a little less than everything.
-
-Measured 2026-09-14, GitHub `ubuntu-latest`, llama.cpp `b10598`,
-Qwen3.5-9B-Q4_K_M, run 34820209002: first probe 31 tokens prefilled, slot
-checkpointed at position 26, second probe 27 of 60 reused and 33 evaluated.
-Prefill was cut, not doubled. The version that wanted 31 refused all four work
-shards on the first real run it ever saw, and 2026-09-14 planned 80 stories and
-published none.
-
-### Design rationale - a start-up proof runs against the runtime, not against a model of it
-
-Case 2 passed every test and every rehearsal and was wrong in production, because
-its rule was derived from what the prompt bytes must be rather than from what
-the server does with them. The general shape: a proof over a runtime's internal
-bookkeeping states the property the bookkeeping is *for* - here, that the prefix
-was not re-read - and never a number the runtime is free to choose. Anything
-finer is a second implementation of the runtime, kept in a docstring, drifting.
 
 ## Design rationale
 

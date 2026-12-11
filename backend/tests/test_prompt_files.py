@@ -10,7 +10,7 @@ from typing import TypedDict
 
 import pytest
 from pydantic import ValidationError
-from support.judge_reader import ProtocolReplies, native_reply
+from support.judge_reader import ProtocolReplies, chat_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
 from support.prompts import WIND_TEXT, candidates_for, chart_data_over
@@ -265,13 +265,13 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             settings, models=settings.models.model_copy(update={"summarizer": plain, "judge": None}),
             explicit_models_file=settings.app.models_file,
         )
-        replies = ProtocolReplies(native_reply("YES"))
+        replies = ProtocolReplies(chat_reply("YES"))
         left, right = item("First report.", 1), item("Second report.", 2)
         for a, b in ((left, right), (right, left)):
             judge.read_once(
                 a.summary, b.summary, client=replies, settings=settings, markers=a_markers()
             )
-        assert all(label in str(body["prompt"]) for body in replies.decodes)
+        assert all(label in body["messages"][0]["content"] for body in replies.decodes)
         stamp = stamps.judge_inputs(settings)
         assert stamp.prompt_digest == derive_text_digest(prompt.prompt_text(**options))
         found.append(

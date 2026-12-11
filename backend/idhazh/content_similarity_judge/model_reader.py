@@ -4,20 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
+from urllib.parse import urlsplit, urlunsplit
 
 from idhazh import config
 from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.llm.server import (
     TurnMarkers,
-    completion_url,
-    derive_turn_markers,
     post,
     request_timeout_seconds,
     resolve_endpoint,
-    token_pieces,
-    token_positions,
 )
-from idhazh.similarity import bounded_thinking, judge, prompt
+from idhazh.similarity import bounded_thinking, judge
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,24 +28,23 @@ class ModelReader:
     def from_settings(
         cls, settings: config.Settings, *, base_url: str | None = None
     ) -> ModelReader:
-        base_url = base_url or resolve_endpoint(settings.app.model_server.base_url)
+        endpoint = resolve_endpoint(settings.app.model_server.base_url)
+        if base_url is not None:
+            parts = urlsplit(base_url)
+            root = urlunsplit((parts.scheme, parts.netloc, "", "", ""))
+            endpoint = resolve_endpoint(root)
+            if base_url.rstrip("/") not in (root, endpoint):
+                raise ValueError("the judge endpoint must name its server or chat route")
         decode = judge.decode_of(settings)
         entry = decode.entry
         override_minutes = judge_settings.load(settings.config_dir).request_timeout_minutes
         preset_timeout = request_timeout_seconds(entry)
-        prompt.first_token_openings(partial(token_pieces, base_url, timeout=preset_timeout))
-        markers = derive_turn_markers(base_url, entry=entry, timeout=preset_timeout)
-        if decode.bounded is not None:
-            decode.bounded.require_thinking_opening(markers)
-            decode.bounded.prove_tokenizer(
-                partial(token_positions, base_url, timeout=preset_timeout)
-            )
+        markers = bounded_thinking.chat_markers(entry)
         client = partial(
             post,
-            endpoint=completion_url(base_url),
+            endpoint=endpoint,
             timeout=preset_timeout if override_minutes is None else override_minutes * 60,
-            reasoning_delimiters=entry.reasoning_delimiters,
-            parse_reply=bounded_thinking.transport_reply if decode.bounded is not None else None,
+            parse_reply=bounded_thinking.transport_reply,
         )
         return cls(client, markers)
 

@@ -1,6 +1,6 @@
 /** What do the decoded Parquet columns and their row digest prove? */
 import { DataType, tableFromIPC } from "apache-arrow";
-import type { Field } from "apache-arrow";
+import type { Field, Table } from "apache-arrow";
 import { readMetadata, readParquet } from "parquet-wasm/esm";
 import { digestRows } from "./row-digest";
 import type { LogicalField, LogicalType } from "./row-digest";
@@ -104,7 +104,14 @@ export function readParquetFooter(bytes: Uint8Array, required: readonly string[]
 }
 
 export function readVerifiedParquetRows(bytes: Uint8Array, expectedDigest: string, failure: FileError) {
-  const table = tableFromIPC(parseContainer(() => readParquet(bytes), failure).intoIPCStream());
+  return verifyParquetRows(decodeParquetTable(bytes, failure), expectedDigest, failure);
+}
+
+export function decodeParquetTable(bytes: Uint8Array, failure: FileError): Table {
+  return tableFromIPC(parseContainer(() => readParquet(bytes), failure).intoIPCStream());
+}
+
+export function verifyParquetRows(table: Table, expectedDigest: string, failure: FileError) {
   const columns = storedFields(table.schema.fields, failure);
   const records = table.toArray().map(value => {
     const row = normalize(value, failure);

@@ -59,9 +59,8 @@
   "flush_every_pairs": 1,
   "judge_temperature": 0.0,
   "bounded_thinking": {
-    "max_reasoning_tokens": 128,
-    "end_token_ids": [248069, 271]
+    "max_reasoning_tokens": 128
   },
   "request_timeout_minutes": 30,
-  "version": "2026-12-05"
+  "version": "2026-12-10"
 }

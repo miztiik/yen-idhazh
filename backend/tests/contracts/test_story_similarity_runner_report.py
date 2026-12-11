@@ -23,7 +23,11 @@ from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
-from idhazh.contracts.story_similarity_pair_verdict import JUDGE_POLICY_VERSION
+from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
+    JUDGE_POLICY_VERSION,
+)
 from idhazh.contracts.story_similarity_runner_report import StorySimilarityRunnerReport
 from idhazh.contracts.story_similarity_threshold_history_row import canary_answers_text
 
@@ -103,13 +107,16 @@ def test_a_rate_over_no_pairs_is_empty_rather_than_zero() -> None:
     assert StorySimilarityRunnerReport.from_csv_row(cells) == row
 
 
-def test_current_measurements_validate_the_valid_pair_denominator() -> None:
+@pytest.mark.parametrize(
+    "policy", [JUDGE_POLICY_VERSION, BOUNDED_JUDGE_POLICY_VERSION, CHAT_JUDGE_POLICY_VERSION],
+)
+def test_current_measurements_validate_the_valid_pair_denominator(policy: str) -> None:
     payload = {
         "date": A_NIGHT, "run_id": f"{A_NIGHT}-1", "work_part_index": 0,
         "pairs_dealt": 4, "pairs_valid": 2, "pairs_agreed": 1,
         "pairs_unreadable": 0, "pairs_refused": 2, "pairs_abandoned": 0,
         "disagreement_rate": 0.5, "unclear_rate": 1.0,
-        "judge_policy_version": JUDGE_POLICY_VERSION,
+        "judge_policy_version": policy,
     }
     row = StorySimilarityRunnerReport.model_validate(payload)
     assert StorySimilarityRunnerReport.from_csv_row(row.csv_row()) == row
@@ -118,6 +125,9 @@ def test_current_measurements_validate_the_valid_pair_denominator() -> None:
             StorySimilarityRunnerReport.model_validate(payload | {"disagreement_rate": rate})
     with pytest.raises(ValidationError, match="unclear_rate"):
         StorySimilarityRunnerReport.model_validate(payload | {"unclear_rate": None})
+    if policy == CHAT_JUDGE_POLICY_VERSION:
+        with pytest.raises(ValidationError, match="native token diagnostics"):
+            StorySimilarityRunnerReport.model_validate(payload | {"first_token_margin_median": 0.5})
 
 
 def test_the_model_column_records_weights_that_are_no_longer_configured_and_refuses_a_path() -> None:

@@ -21,6 +21,8 @@ export function buildSimilarityThresholdRow(input: {
   const tonight = newestPairs(window.filter(row => row.date === date && row.run_id === runId));
   if (tonight.length === 0 && draw.length === 0) return null;
   const stamp = nightMeaning(tonight);
+  const readingHistory = stamp === null ? [] : [...new Map(history.map(row => [row.date, row])).values()].filter(row =>
+    row.judge_model === stamp.judge_model && row.judge_policy_version === stamp.judge_policy_version);
   const { thresholds: rules } = config;
   const beforeDays = lookbackDays(date, config.draw.thresholds_lookback_days);
   const followed = history.filter(row => row.date >= beforeDays[0]! && row.date < date).sort(byDate).at(-1);
@@ -47,14 +49,15 @@ export function buildSimilarityThresholdRow(input: {
 
   function one(side: ThresholdSide, before: number, nearestOther: number) {
     const evidence = adaptiveEvidence(window, date, before, rules, stamp);
-    const share = rules[`${side}_share_level`], pull = thresholdPull(history, side, date, rules);
+    const share = rules[`${side}_share_level`], pull = thresholdPull(readingHistory, side, date, rules);
     const fit = fitThresholdCurve(evidence.scores, evidence.answers, pull, rules.pull_spread);
     const estimate = fit === null ? null : scoreAt(fit, share), curve = estimate === null ? null : fit;
     if (estimate === null && evidence.scores.length) console.info(JSON.stringify({
       stage: "review-thresholds", date, side, usable: evidence.scores.length,
       reason: new Set(evidence.answers).size === 1 ? "answers_alike" : "fit_did_not_settle",
     }));
-    const previous = followed !== undefined && followed.date === beforeDays.at(-1) ? thresholdBound(followed, side) : null;
+    const previous = followed !== undefined && readingHistory.includes(followed)
+      && followed.date === beforeDays.at(-1) ? thresholdBound(followed, side) : null;
     return {
       evidence,
       columns: {

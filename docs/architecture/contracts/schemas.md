@@ -355,16 +355,19 @@ The remaining native copies are bound by
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
-from that native copy. New writes carry the current stamp. Original raw and
-packed rows retain their original row stamps and read missing generation,
-Council, sampled RAM capacity, ready-work, process inventory and task cgroup as null. The
-`2026-12-10` raw layout has sampled RAM capacity but no work-window columns.
-The three `2026-12-11` layouts distinguish ready-work alone, both process
-columns, and both process columns plus a nullable `task_cgroup`. Raw retries
-and delivery select the matching physical layout and verify its original digest
-before filling defaults for evidence comparison or display. Compaction checks
-the stored digest before validation and can pack a mix of row versions with
-nullable columns. Reading or replaying old files does not rewrite them.
+from that native copy. New writes carry the current stamp and use exact
+`llamacpp:` series names. A raw file's footer stamp and exact column schema
+select its layout; the stored digest is verified before normalizing earlier
+`server_*` names or defaulting absent measurements to null. The `2026-12-10`
+native layout has neither the RAM capacity nor work-window columns. The
+`2026-12-11` stamp distinguishes paired RAM, full ready-work, and ready-work
+with the process inventory columns. The pre-sync ready-work and inventory
+layouts with `server_*` columns are distinct from their native-series
+counterparts. A new raw file always contains both inventory columns and
+`task_cgroup`, even when null; no partial layout is valid.
+Compaction checks the stored digest before validation; compaction and live
+snapshots write the native names and nullable columns while retaining each
+row's original stamp. Ordinary reads do not rewrite files.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are

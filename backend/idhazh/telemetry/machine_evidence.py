@@ -38,6 +38,8 @@ def verified_raw(
 
     meta, rows, schema = parquet.read_with_schema(data)
     envelope = FileEnvelope.from_metadata(meta).validate_container(Format.PARQUET)
+    if name is TASK:
+        verify_task_performance_layout(envelope, schema)
     expected_unit = unit_id(
         ledger=name, covers=date, run_id=identity.run_id, job=identity.job,
         pipeline_name=identity.pipeline_name, task_name=identity.task_name,
@@ -57,8 +59,6 @@ def verified_raw(
         raise IntegrityError(
             "completed raw file does not match its exact path or writer", (relative,),
         )
-    if name is TASK:
-        verify_task_performance_layout(envelope, schema)
     return envelope, rows
 
 
