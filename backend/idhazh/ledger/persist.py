@@ -70,6 +70,11 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
 from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.task_performance import (
+    TASK_PERFORMANCE_VERSION,
+    TASK_PROCESS_COLUMNS,
+    TaskPerformanceRow,
+)
 from idhazh.ledger import arrow_schema, filenames, host_storage, json_lines, lifecycle, paths
 from idhazh.ledger.arrow_schema import Column
 from idhazh.ledger.keys import DATE_CELL
@@ -198,6 +203,30 @@ def file_columns[C: LedgerContract](
             or RowIdentity.__column_versions__.get(column.name, "") <= envelope_version
         )
     ) + (_COUNT_PROVENANCE_COLUMNS if model is RunShards else ())
+
+
+def task_performance_file_columns(
+    envelope: FileEnvelope, names: Sequence[str],
+) -> tuple[Column, ...]:
+    """Keep the original ready-work layout distinct from the same-day inventory layout."""
+    columns = file_columns(TaskPerformanceRow, envelope_version=envelope.version)
+    if envelope.row_schema_version == TASK_PERFORMANCE_VERSION and not set(
+        TASK_PROCESS_COLUMNS
+    ).intersection(names):
+        return tuple(column for column in columns if column.name not in TASK_PROCESS_COLUMNS)
+    return columns
+
+
+def verify_task_performance_layout(envelope: FileEnvelope, schema: Any) -> None:
+    if envelope.row_schema_version != TASK_PERFORMANCE_VERSION:
+        return
+    from idhazh.ledger import parquet
+
+    expected = parquet.schema_of(task_performance_file_columns(envelope, schema.names))
+    if len(schema.names) != len(expected.names) or set(schema.names) != set(expected.names) or any(
+        not schema.field(field.name).equals(field) for field in expected
+    ):
+        raise ValueError("Task Performance columns do not match one declared row layout")
 
 
 def _unit(ledger: LedgerName, covers: str, identity: WriterIdentity) -> uuid.UUID:
@@ -836,10 +865,11 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
-    if envelope.ledger is LedgerName.TASK_PERFORMANCE and (
-        hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256
-    ):
-        raise ValueError(f"{path.name}: task performance does not match its content digest")
+    if envelope.ledger is LedgerName.TASK_PERFORMANCE:
+        if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
+            raise ValueError(f"{path.name}: task performance does not match its content digest")
+        if schema is not None:
+            verify_task_performance_layout(envelope, schema)
     if envelope.ledger is LedgerName.STORY_CLUSTERS:
         if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
             raise ValueError(f"{path.name}: cluster observation does not match its content digest")

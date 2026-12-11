@@ -281,6 +281,13 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   });
   expect(settled.result).toBe(0);
   expect(settled.row).toMatchObject({ work_window: "ready-work", completed_count: 0, outcome: "success", model_calls: 0 });
+  expect(settled.row).toMatchObject({
+    worker_cpu_time_ms: null, worker_rss_peak_kib: null,
+    process_measurements: expect.arrayContaining([
+      expect.objectContaining({ role: "guardrails-api", slot: 0 }),
+      expect.objectContaining({ role: "machine-api", slot: 0 }),
+    ]),
+  });
   expect((await Bun.file(join(root, emptyFiles.bundle, emptyFiles.invocation, emptyFiles.manifest)).json()).files).toEqual([]);
   const evidence = await Bun.file(join(root, emptyFiles.bundle, "guardrails-api", "hono-server-guardrails.json")).json();
   expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0 });

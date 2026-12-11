@@ -12,7 +12,9 @@ export function summarizeClosedTaskProfile(profile: TaskProfile) {
     machine_cpu_steal_pct: machineCpu?.steal ?? null,
     machine_memory_available_min_kib: profile.machine_available_min_kb,
     machine_memory_total_kib: profile.machine_total_at_available_min_kb,
-    worker_rss_peak_kib: profile.processes.worker.sampled_rss_max_kb,
-    worker_cpu_time_ms: profile.processes.worker.cpu.value?.cpu_time_ms ?? null,
+    worker_rss_peak_kib: profile.process_measurements === null ? profile.processes.worker.sampled_rss_max_kb : null,
+    worker_cpu_time_ms: profile.process_measurements === null ? profile.processes.worker.cpu.value?.cpu_time_ms ?? null : null,
+    process_measurements: profile.process_measurements,
+    process_inventory_coverage: profile.process_inventory_coverage,
   };
 }

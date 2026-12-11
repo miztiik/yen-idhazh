@@ -172,14 +172,21 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
                     native_host = opening.row
                 elif observability.host_fingerprint:
                     machine_api.warn("Digest work hardware unavailable: no verified opening")
+            recording = task_probe.Recording.for_job(repo, opening)
+            expected = digest_performance.task_file(identity, verb, date)
+            owned = (
+                task_probe.DigestWorkProcesses(recording.client, repo)
+                if verb == "work" and recording is not None else None
+            )
             measurement = task_probe.profile(
-                task_probe.Recording.for_job(repo, opening),
-                digest_performance.task_file(identity, verb, date),
+                recording, expected,
                 digest_performance.bundle(repo, identity),
-                ready_work=verb == "work",
+                ready_work=verb == "work", owned=owned,
             )
             if verb == "work":
-                work_window = task_probe.ReadyWorkWindow(measurement)
+                work_window = task_probe.ReadyWorkWindow(
+                    measurement, owned=owned, expected=expected,
+                )
             else:
                 profile = measurement
         with (

@@ -15,6 +15,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_receipt import PublicationReceipt
 from idhazh.contracts.task_performance import TaskPerformanceKind, TaskPerformanceRow
 from idhazh.ledger.filenames import file_id, unit_id
+from idhazh.ledger.persist import verify_task_performance_layout
 from idhazh.publication_paths import IntegrityError, contains, safe_file
 from idhazh.telemetry import machine_api
 
@@ -35,7 +36,7 @@ def verified_raw(
     """Verify the exact named Parquet's envelope, row digest and writer."""
     from idhazh.ledger import json_lines, parquet
 
-    meta, rows = parquet.read(data)
+    meta, rows, schema = parquet.read_with_schema(data)
     envelope = FileEnvelope.from_metadata(meta).validate_container(Format.PARQUET)
     expected_unit = unit_id(
         ledger=name, covers=date, run_id=identity.run_id, job=identity.job,
@@ -56,6 +57,8 @@ def verified_raw(
         raise IntegrityError(
             "completed raw file does not match its exact path or writer", (relative,),
         )
+    if name is TASK:
+        verify_task_performance_layout(envelope, schema)
     return envelope, rows
 
 

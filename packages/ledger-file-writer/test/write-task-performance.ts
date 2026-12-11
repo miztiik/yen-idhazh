@@ -15,7 +15,7 @@ const { rows, registryEntry, ledgerSettings, attempt } = await Bun.stdin.json() 
 const paths = [];
 for (const input of rows) {
   const row = StoredTaskPerformanceRowSchema.parse(input);
-  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === row.version);
+  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schema.safeParse(row).success);
   if (rowContract === undefined) throw new Error("expected a versioned raw task schema");
   const result = await persistLedger<StoredTaskPerformanceRow>({
     ledger: "task-performance",

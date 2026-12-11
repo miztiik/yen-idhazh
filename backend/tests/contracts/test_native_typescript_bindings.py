@@ -44,6 +44,8 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "work_window": "ready-work",
         "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:01Z",
     }
+    worker = {"role": "digest-worker", "slot": 0, "cpu_time_ms": 0, "rss_peak_sampled_kib": None}
+    inventory = {"process_measurements": [worker], "process_inventory_coverage": "partial"}
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -102,6 +104,21 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "ready work in the original RAM layout": (phase | sampled_ram | window, False),
         "ready work on a serving lifetime": (serving | window | generation, False),
         "unsafe finalized count": (judge | window | {"completed_count": 1 << 53}, False),
+        "named process evidence can be partial": (phase | window | inventory, True),
+        "named process evidence cannot duplicate a flat reading": (
+            phase | window | inventory | {"worker_cpu_time_ms": 0}, False,
+        ),
+        "two workers cannot share a slot": (
+            phase | window | inventory | {"process_measurements": [worker, worker]}, False,
+        ),
+        "process pin cannot enter a durable row": (
+            phase | window | inventory | {"process_measurements": [worker | {"pid": 42}]}, False,
+        ),
+        "process evidence must be bounded": (
+            phase | window | inventory | {
+                "process_measurements": [worker | {"slot": i} for i in range(17)]
+            }, False,
+        ),
         "payload stamps a writer identity": (phase | {"attempt": 1}, False),
         "raw samples instead of a summary": (phase | {"samples": []}, False),
     }

@@ -25,12 +25,18 @@ from idhazh.contracts.base import DateStamp, Model, PipelineName, RelPath, RunId
 from idhazh.contracts.call_cost import CallCost
 from idhazh.contracts.file_envelope import UnitId, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostHardwareRow
-from idhazh.contracts.task_performance import TaskPerformanceOutcome, TaskPerformanceRow
+from idhazh.contracts.task_performance import (
+    MAX_TASK_PROCESSES,
+    TaskPerformanceOutcome,
+    TaskPerformanceRow,
+    TaskProcessReading,
+)
 from idhazh.publication_paths import IntegrityError, relative, safe_file
 from idhazh.telemetry.host import HostCells, process_start_ticks
 
 if TYPE_CHECKING:
     from idhazh.contracts.model_server_pin import ModelServerPin
+    from idhazh.telemetry.digest_processes import DigestWorkProcesses
 
 ORIGIN_ENV = "IDHAZH_MACHINE_API_ORIGIN"
 STATE_ROOT_ENV = "IDHAZH_MACHINE_API_STATE_ROOT"
@@ -170,6 +176,10 @@ class _Profile(_Projection):
     machine_available_min_kb: int | None
     machine_total_at_available_min_kb: int | None = Field(default=None, gt=0)
     processes: _Processes
+    process_measurements: Annotated[
+        list[TaskProcessReading], Field(min_length=1, max_length=MAX_TASK_PROCESSES)
+    ] | None = None
+    process_inventory_coverage: Literal["complete", "partial"] | None = None
 
 
 class _Stopped(_Projection):
@@ -242,8 +252,15 @@ class MachineApi:
                 raise MachineApiError("invalid owned machine listener settings") from error
         return None
 
-    def _post(self, path: str, payload: Mapping[str, object]) -> bytes:
-        conn = HTTPConnection(self.hostname, self.port, timeout=self.timeout)
+    def _post(
+        self, path: str, payload: Mapping[str, object], *, deadline: float | None = None,
+    ) -> bytes:
+        timeout = self.timeout
+        if deadline is not None:
+            timeout = min(timeout, deadline - time.monotonic())
+        if timeout <= 0:
+            raise MachineApiError("process observation has no time left")
+        conn = HTTPConnection(self.hostname, self.port, timeout=timeout)
         try:
             conn.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
             with conn.getresponse() as response:
@@ -270,8 +287,14 @@ class MachineApi:
             "target": {"pid": pid, "start_ticks": str(ticks)},
         }
 
-    def start(self, identity: ProfileIdentity) -> UUID:
-        return _Started.model_validate_json(self._post(_START, self._opening(identity))).handle
+    def start(
+        self, identity: ProfileIdentity, *, inventory: Mapping[str, object] | None = None,
+        deadline: float | None = None,
+    ) -> UUID:
+        request = self._opening(identity)
+        if inventory is not None:
+            request["inventory"] = inventory
+        return _Started.model_validate_json(self._post(_START, request, deadline=deadline)).handle
 
     def start_item_window(
         self, identity: ProfileIdentity, *, heartbeat_seconds: int, server: ModelServerPin | None,
@@ -296,10 +319,10 @@ class MachineApi:
 
     def stop(
         self, handle: UUID, identity: ProfileIdentity,
-        outcome: TaskPerformanceOutcome,
+        outcome: TaskPerformanceOutcome, *, deadline: float | None = None,
     ) -> dict[str, object]:
         return closed_measurement(
-            self._post(_STOP, {"handle": str(handle), "outcome": outcome}),
+            self._post(_STOP, {"handle": str(handle), "outcome": outcome}, deadline=deadline),
             handle=handle, identity=identity, outcome=outcome,
         )
 
@@ -322,17 +345,30 @@ class MachineApi:
     @contextmanager
     def profile(
         self, identity: ProfileIdentity, retain: Callable[[Mapping[str, object]], None],
-        *, ready_work: bool = False,
+        *, ready_work: bool = False, owned: DigestWorkProcesses | None = None,
     ) -> Iterator[TaskClose]:
         handle = None
         try:
-            handle = self.start(identity)
-        except (ValueError, MachineApiError) as error:
+            if owned is None:
+                handle = self.start(identity)
+            else:
+                from idhazh.telemetry.digest_processes import Pin
+
+                pid = os.getpid()
+                ticks = process_start_ticks(pid)
+                target = None if ticks is None else Pin(pid=pid, start_ticks=str(ticks))
+                inventory = owned.opening(target)
+                handle = self.start(identity, inventory=inventory)
+        except (OSError, ValueError, MachineApiError) as error:
             unavailable(identity.task_name, "start", error)
         result = TaskClose()
         start = (datetime.now(UTC), time.monotonic()) if ready_work else None
         try:
-            yield result
+            if owned is None:
+                yield result
+            else:
+                with owned.register_workers(handle):
+                    yield result
         except (CancelledError, KeyboardInterrupt):
             result.outcome = "cancelled"
             raise
@@ -365,7 +401,8 @@ class MachineApi:
             if measured is not None:
                 try:
                     facts = result.ready_facts() if ready_work else result.facts
-                    retain({**measured, **facts})
+                    processes = {} if owned is None else owned.file_readings(measured)
+                    retain({**measured, **facts, **processes})
                 except (OSError, ValueError, MachineApiError) as error:
                     unavailable(identity.task_name, "receipt", error)
 
@@ -441,6 +478,7 @@ def summarize_profile(profile: _Profile) -> dict[str, object]:
     machine_cpu = profile.cpu.value
     worker = profile.processes.worker
     worker_cpu = worker.cpu.value
+    named = profile.process_measurements
     return {
         "task_kind": "workflow-task",
         "outcome": profile.outcome,
@@ -452,8 +490,12 @@ def summarize_profile(profile: _Profile) -> dict[str, object]:
         "machine_cpu_steal_pct": machine_cpu.steal if machine_cpu else None,
         "machine_memory_available_min_kib": profile.machine_available_min_kb,
         "machine_memory_total_kib": profile.machine_total_at_available_min_kb,
-        "worker_rss_peak_kib": worker.sampled_rss_max_kb,
-        "worker_cpu_time_ms": worker_cpu.cpu_time_ms if worker_cpu else None,
+        "worker_rss_peak_kib": worker.sampled_rss_max_kb if named is None else None,
+        "worker_cpu_time_ms": worker_cpu.cpu_time_ms if worker_cpu and named is None else None,
+        **({} if named is None else {
+            "process_measurements": [reading.model_dump(mode="json") for reading in named],
+            "process_inventory_coverage": profile.process_inventory_coverage,
+        }),
     }
 
 

@@ -111,17 +111,29 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     phase = common | {
         "task_kind": "workflow-task", "task_name": "work", "elapsed_ms": 10.5, "model_calls": 0,
         "started_at": f"{DAY}T23:59:59.990Z", "finished_at": "2027-01-01T00:00:00.001Z",
-        "worker_rss_peak_kib": 2048,
         "machine_memory_available_min_kib": 4096, "machine_memory_total_kib": 16384,
     }
     earlier = phase | {"version": SAMPLED_RAM_TASK_PERFORMANCE_VERSION, "task_name": "plan"}
+    ready = phase | {
+        "work_window": "ready-work", "completed_count": 5, "task_name": "original-work",
+        "worker_rss_peak_kib": 2048,
+    }
     phase |= {"work_window": "ready-work", "completed_count": 5}
+    phase |= {
+        "process_measurements": [
+            {"role": "digest-worker", "slot": 0, "cpu_time_ms": 10.5, "rss_peak_sampled_kib": 2048},
+            {"role": "label-command", "slot": 0, "cpu_time_ms": None, "rss_peak_sampled_kib": 768},
+        ],
+        "process_inventory_coverage": "partial",
+    }
     serving = common | {
         "version": COUNCIL_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
         "server_context_peak_tokens": 3072, "server_prompt_tokens": 0,
     }
-    phase_path, serving_path, earlier_path = write_raw(state, 1, phase, serving, earlier)
+    phase_path, serving_path, earlier_path, ready_path = write_raw(
+        state, 1, phase, serving, earlier, ready,
+    )
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
     assert parquet.read_footer_schema(phase_path)[1].equals(expected_schema)
     assert "machine_memory_total_kib" not in parquet.read_footer_schema(serving_path)[1].names
@@ -132,13 +144,16 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         envelope = ledger.read_envelope(path)
         assert envelope.writer == "idhazh_typescript.ledger.parquet"
         assert envelope.row_schema_version == row["version"]
-    initial = ledger.load_stored([phase_path, serving_path, earlier_path], model=TaskPerformanceRow)
+    initial = ledger.load_stored(
+        [phase_path, serving_path, earlier_path, ready_path], model=TaskPerformanceRow,
+    )
     assert [held.row for held in initial] == [
         TaskPerformanceRow.model_validate(phase), TaskPerformanceRow.model_validate(serving),
         TaskPerformanceRow.model_validate(earlier),
+        TaskPerformanceRow.model_validate(ready),
     ]
     assert initial[0].identity.unit_id != initial[1].identity.unit_id
-    assert len(ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)) == 3
+    assert len(ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)) == 4
     metadata, cells = parquet.read(phase_path.read_bytes())
     cells[0]["machine_memory_total_kib"] += 1
     damaged = tmp_path / phase_path.name
@@ -150,7 +165,7 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
 
     pack(date(2027, 1, 2))
     assert ledger.compact_file(state, LEDGER, Period.DAILY, DAY) is not None
-    assert not phase_path.exists() and not serving_path.exists() and not earlier_path.exists()
+    assert all(not raw.exists() for raw in (phase_path, serving_path, earlier_path, ready_path))
     pack(date(2027, 2, 16))
     month = ledger.compact_file(state, LEDGER, Period.MONTHLY, "2026-12")
     assert month is not None
@@ -164,17 +179,19 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     assert not late.exists()
     packed = ledger.load_stored([month], model=TaskPerformanceRow)
     assert {held.row.task_name: held.identity.attempt for held in packed} == {
-        "work": 2, "serve-summary": 1, "plan": 1,
+        "work": 2, "serve-summary": 1, "plan": 1, "original-work": 1,
     }
     assert {held.row.task_name: held.row.version for held in packed} == {
         "work": TaskPerformanceRow.schema_version(), "serve-summary": COUNCIL_TASK_PERFORMANCE_VERSION,
         "plan": SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
+        "original-work": TaskPerformanceRow.schema_version(),
     }
     current = ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)
     assert {row.task_name: row for row in current} == {
         "work": TaskPerformanceRow.model_validate(retried),
         "serve-summary": TaskPerformanceRow.model_validate(serving),
         "plan": TaskPerformanceRow.model_validate(earlier),
+        "original-work": TaskPerformanceRow.model_validate(ready),
     }
 
     pack(date(2027, 4, 5))

@@ -357,10 +357,11 @@ uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
 from that native copy. New writes carry the current stamp. Original raw and
 packed rows retain their original row stamps and read missing generation,
-Council, sampled RAM capacity and ready-work measurements as null. The
+Council, sampled RAM capacity, ready-work and process inventory as null. The
 `2026-12-10` raw layout has sampled RAM capacity but no work-window columns.
-Raw retries and
-delivery verify a receipt against its original physical layout and digest,
+The original `2026-12-11` ready-work layout does not have the process columns.
+The new layout on that same UTC day has both, even when null. Raw retries and
+delivery select the matching physical layout and verify its original digest
 before filling defaults for evidence comparison or display. Compaction checks
 the stored digest before validation and can pack a mix of row versions with
 nullable columns. Reading or replaying old files does not rewrite them.
@@ -392,6 +393,16 @@ nonnegative safe integer or null and must be null without a work window.
 The [Task Performance boundary](../../reference/task-performance-api.md#time-a-task)
 defines which finalized items and verdicts are counted. Both fields stay
 null on serving and other unmarked rows.
+
+`process_measurements` is null or a list of up to 16 records with a role,
+its zero-based instance slot, `cpu_time_ms`, and `rss_peak_sampled_kib`.
+Role/slot pairs are distinct. Either metric may be null independently. The
+list carries no PIDs, paths, command lines or process-lifetime readings.
+`process_inventory_coverage` is `complete` or `partial` when the list is
+present and null otherwise. Partial coverage preserves measured processes
+and explicitly unknown instances rather than dropping valid task evidence.
+Named measurements require ready-work and cannot duplicate the old flat
+worker metrics.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

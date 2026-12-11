@@ -20,6 +20,7 @@ export { createUnitId } from "./uuid/unit-id";
 export { createUuidV5 } from "./uuid/name-id";
 export type { UnitIdentity } from "./uuid/unit-id";
 export { digestRows } from "./parquet/row-digest";
+export { parquetFieldMismatch } from "./parquet/read-verified-table";
 export type { LogicalField, LogicalType } from "./parquet/row-digest";
 export { describeObjectSchema, appendIdentityColumns } from "./row-schema";
 export { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet, readStoredPlannerParquet } from "./read-planner-file";

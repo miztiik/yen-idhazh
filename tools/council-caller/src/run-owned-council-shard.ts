@@ -28,7 +28,7 @@ export async function runOwnedCouncilShard(input: { root: string; env: NodeJS.Pr
       origin, weights, alias: preset.id, preambleMs, signal,
       work: async model => {
         const code = await runCouncilShard({
-          ...input, signal: model.signal, cancellation: signal, assertModelOwnership: model.assertOwned,
+          ...input, signal: model.signal, cancellation: signal, assertModelOwnership: model.assertOwned, modelPin: model.pin,
         });
         if (model.signal.aborted) return code;
         let body: string | null;

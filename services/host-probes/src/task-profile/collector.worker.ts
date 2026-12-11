@@ -49,10 +49,16 @@ try {
     };
     expiry = setTimeout(expire, Math.max(0, deadline - performance.now()));
   }
-  port.once("message", (raw: unknown) => {
-    const { outcome, end_reason } = CollectorCommandSchema.parse(raw);
+  port.on("message", (raw: unknown) => {
+    const command = CollectorCommandSchema.parse(raw);
+    if (command.type === "register") {
+      const status = closed || (deadline !== null && performance.now() >= deadline) ? "closed"
+        : collector instanceof TaskCollector ? collector.register(command.process) : "conflict";
+      port.postMessage({ type: "registered", id: command.id, status });
+      return;
+    }
     if (deadline !== null && performance.now() >= deadline) close("cancelled", "expired");
-    else close(outcome, end_reason);
+    else close(command.outcome, command.end_reason);
   });
   port.postMessage({ type: "ready", target: collector.target, expires_at });
 } catch (error) {

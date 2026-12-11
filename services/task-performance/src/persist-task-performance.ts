@@ -160,7 +160,8 @@ export function createTaskPerformanceRecorder(options: TaskPerformanceRecordingO
       }
       if (!observability.memory_profiling_enabled
         && (row.machine_memory_available_min_kib !== null || row.machine_memory_total_kib !== null
-          || row.worker_rss_peak_kib !== null)) {
+          || row.worker_rss_peak_kib !== null
+          || row.process_measurements?.some(process => process.rss_peak_sampled_kib !== null))) {
         throw new TaskPerformanceRequestError(400, "Task performance memory profiling is configured off");
       }
       const key = JSON.stringify([row.date, row.run_id, row.pipeline_name, row.task_name, row.shard, writer.attempt]);

@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { copyFileSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
+import { MAX_TASK_PROCESSES } from "@idhazh/common-contracts";
 import { createRootContext } from "@idhazh/common-contracts/create-operation-context";
 import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts/propagate-trace-context";
 import type { ProbeEvent } from "../src/api/create-probe-event";
@@ -13,8 +14,8 @@ import { fileURLToPath } from "node:url";
 import { parseCpuCounters, calculateCpuPercentages } from "../src/probe/cpu-sampler";
 import { parseMemoryInfo, parseVmstat } from "../src/probe/memory-probe";
 import { sampleHost } from "../src/probe/sample-host";
-import { createSampleHandler, SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, CACHE_LATENCY_PATH } from "../src/api/server";
-import { loadConfig, ProbeConfigSchema } from "../src/config";
+import { createSampleHandler, REGISTER_TASK_PROCESS_PATH, SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, CACHE_LATENCY_PATH } from "../src/api/server";
+import { configureJobProfiles, loadConfig, ProbeConfigSchema } from "../src/config";
 import { profileTask, startTaskProfile } from "../src/task-profile/task-profiler";
 import { TaskProfileSchema } from "../src/task-profile/profile-schema";
 import type { TaskProfile } from "../src/task-profile/profile-schema";
@@ -101,6 +102,86 @@ test("task RAM keeps the first lowest sample's total after eviction, not the clo
     expect(profile).toMatchObject({ machine_available_min_kb: 7000000, machine_total_at_available_min_kb: expected });
     expect(profile.unavailable.machine_total_at_available_min_kb).toBe(reason);
   }
+});
+
+test("owned process CPU and RSS retain independent endpoints and do not follow a reused PID", async () => {
+  const procRoot = await procDirectory();
+  const config = configureJobProfiles(await loadConfig(), true);
+  const [api, label, pool, reused] = [1, 2, 3, 4].map(offset => process.pid + offset) as [number, number, number, number];
+  const writeProcess = async (pid: number, user: number, rss: number, ticks = "42", state = "S") => {
+    const root = join(procRoot, String(pid));
+    await mkdir(root, { recursive: true });
+    const fields = Array.from({ length: 20 }, () => "0");
+    fields[0] = state; fields[11] = String(user); fields[19] = ticks;
+    await Bun.write(join(root, "stat"), `${pid} (owned process) ${fields.join(" ")}\n`);
+    await Bun.write(join(root, "status"), `VmRSS: ${rss} kB\nVmHWM: 9999 kB\n`);
+  };
+  await writeProcess(api, 10, 100);
+  await writeProcess(label, 10, 200);
+  await writeProcess(reused, 10, 300);
+  const pin = (pid: number) => ({ pid, start_ticks: "42" });
+  const collector = new TaskCollector(CollectorInputSchema.parse({
+    operation: createRootContext(), identity: taskIdentity(), config: config.task_profile,
+    max_proc_bytes: config.max_proc_bytes, worker_pid: process.pid, target: null, server: null,
+    clock_ticks_per_second: { value: 100, reason: null }, expires_after_ms: null,
+    context: { platform: "linux", procRoot }, inventory: { accept_late: true, processes: [
+      { role: "machine-api", slot: 0, pin: pin(api) },
+      { role: "label-command", slot: 0, pin: pin(label) },
+      { role: "model-server", slot: 0, pin: pin(reused) },
+    ] },
+  }));
+  await writeProcess(pool, 40, 400);
+  expect(collector.register({ role: "text-analysis-worker", slot: 0, pin: pin(pool) })).toBe("registered");
+  await writeProcess(api, 14, 150);
+  await writeProcess(label, 13, 9999, "42", "Z");
+  await writeProcess(reused, 30, 9999, "43");
+  await rm(join(procRoot, String(pool), "stat"));
+  collector.poll();
+  const profile = collector.close("success");
+  expect(profile.process_inventory_coverage).toBe("partial");
+  expect(profile.process_measurements).toEqual([
+    { role: "label-command", slot: 0, cpu_time_ms: 30, rss_peak_sampled_kib: 200 },
+    { role: "machine-api", slot: 0, cpu_time_ms: 40, rss_peak_sampled_kib: 150 },
+    { role: "model-server", slot: 0, cpu_time_ms: null, rss_peak_sampled_kib: 300 },
+    { role: "text-analysis-worker", slot: 0, cpu_time_ms: null, rss_peak_sampled_kib: 400 },
+  ]);
+});
+
+test("late registration is scoped to its handle and overflow keeps task evidence", async () => {
+  const procRoot = await procDirectory();
+  const config = configureJobProfiles(await loadConfig(), true);
+  const handler = createSampleHandler(config, { platform: "linux", procRoot }, () => {}, { writeEvent: () => {} });
+  try {
+    const target = readProcessIdentity(process.pid, config.max_proc_bytes, { platform: "linux", procRoot }).value!;
+    const pin = { pid: target.pid, start_ticks: target.start_ticks };
+    const primary = { role: "digest-worker", slot: 0, pin };
+    const start = (processes: unknown[]) => handler(command(START_TASK_PROFILE_PATH, {
+      target: pin, identity: taskIdentity(), inventory: { accept_late: true, processes },
+    }));
+    expect((await start([primary, { ...primary, role: "server" }])).status).toBe(400);
+    expect((await start([primary, { ...primary, pin: null }])).status).toBe(400);
+    const ready = StartTaskProfileResponseSchema.parse(await (await start([primary])).json());
+    if (ready.status !== "started") throw new Error("Missing registered profile");
+    const late = (slot: number, handle = ready.handle) => handler(command(REGISTER_TASK_PROCESS_PATH, {
+      handle, process: { role: "text-analysis-worker", slot, pin: null },
+    }));
+    expect(await (await late(0, randomUUID())).json()).toEqual({ status: "closed" });
+    for (let slot = 0; slot < MAX_TASK_PROCESSES - 1; slot++) {
+      expect(await (await late(slot)).json()).toEqual({ status: "registered" });
+    }
+    expect(await (await late(0)).json()).toEqual({ status: "registered" });
+    expect(await (await late(MAX_TASK_PROCESSES - 1)).json()).toEqual({ status: "overflow" });
+    const close = StopTaskProfileResponseSchema.parse(await (await handler(command(STOP_TASK_PROFILE_PATH, {
+      handle: ready.handle, outcome: "success",
+    }))).json());
+    expect(close).toMatchObject({
+      status: "stopped", end_reason: "explicit_stop", profile: {
+        outcome: "success", process_inventory_coverage: "partial", machine_available_min_kb: expect.any(Number),
+      },
+    });
+    if (close.status === "stopped") expect(close.profile.process_measurements).toHaveLength(MAX_TASK_PROCESSES);
+    expect(await (await late(0)).json()).toEqual({ status: "closed" });
+  } finally { await handler.close(); }
 });
 
 test("dated probe commands refuse retired paths and keep native method refusals", async () => {

@@ -15,7 +15,7 @@ import { FingerprintResponseSchema } from "@idhazh/host-fingerprints/response";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { RecordTaskPerformanceResponseSchema, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
+import { RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceResponseSchema, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import type { ProbeEvent } from "../src/api/create-probe-event";
@@ -30,7 +30,7 @@ import { parseProcessStat, readProcessIdentity } from "../src/task-profile/proce
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
 const DAY = "2026-12-31";
-const PATH = "/api/2026-11-26/record-task-performance";
+const PATH = RECORD_TASK_PERFORMANCE_PATH;
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const execution = {
   run_id: `${DAY}-8`, attempt: 2, pipeline_name: "digest", shard: 1, git_sha: "a".repeat(40),
@@ -70,12 +70,14 @@ async function written(response: Response) {
 }
 
 async function writeHistoricalTask(
-  outputRoot: string, version: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION>,
+  outputRoot: string, version: StoredTaskPerformanceRow["version"],
 ) {
-  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === version);
-  if (rowContract === undefined) throw new Error("Expected an original-format schema");
   const task_name = `recorded-${version}`;
-  const measurement = version === COUNCIL_TASK_PERFORMANCE_VERSION || version === SAMPLED_RAM_TASK_PERFORMANCE_VERSION ? {
+  const measurement = version === TASK_PERFORMANCE_VERSION ? {
+    task_kind: "workflow-task", outcome: "success", elapsed_ms: 10, work_window: "ready-work", completed_count: 7,
+    started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
+    machine_memory_available_min_kib: 4096, machine_memory_total_kib: 8192,
+  } : version === COUNCIL_TASK_PERFORMANCE_VERSION || version === SAMPLED_RAM_TASK_PERFORMANCE_VERSION ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
     machine_memory_available_min_kib: 4096,
@@ -85,10 +87,13 @@ async function writeHistoricalTask(
     server_prompt_tokens: 120, server_prompt_seconds: 0.5,
     ...(version === GENERATION_TASK_PERFORMANCE_VERSION ? generation : {}),
   };
-  const row = rowContract.schema.parse({
+  const data = {
     version, date: DAY, task_name, ...measurement,
     run_id: execution.run_id, pipeline_name: execution.pipeline_name, shard: execution.shard,
-  });
+  };
+  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schema.safeParse(data).success);
+  if (rowContract === undefined) throw new Error("Expected an original-format schema");
+  const row = rowContract.schema.parse(data);
   const ledger = "task-performance" as const;
   const writer = { ...execution, task_name };
   const writerContext = { ...writer, job: null, producer: "host-probes" };
@@ -114,7 +119,7 @@ async function writeHistoricalTask(
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
 
-test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION] as const)(
+test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION] as const)(
   "a %s raw file keeps its layout for equal retries, not newly observed evidence", async version => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-council-"));
   const config = await loadConfig();
@@ -123,7 +128,7 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSIO
   try {
     const { request, row, file } = await writeHistoricalTask(outputRoot, version);
     const retry = await written(await recorder.fetch(command({ ...request, measurement: {
-      ...request.measurement, work_window: null, completed_count: null,
+      ...request.measurement, process_measurements: null, process_inventory_coverage: null,
     } })));
     expect(retry).toEqual({ status: "written", row, files: [file] });
     await verifyTaskPerformanceReceipt({
@@ -132,6 +137,12 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSIO
     expect((await recorder.fetch(command({ ...request, measurement: {
       ...request.measurement, machine_memory_total_kib: 16384,
     } }))).status).toBe(409);
+    if (version === TASK_PERFORMANCE_VERSION) {
+      expect((await recorder.fetch(command({ ...request, measurement: {
+        ...request.measurement, process_inventory_coverage: "complete",
+        process_measurements: [{ role: "digest-worker", slot: 0, cpu_time_ms: 10, rss_peak_sampled_kib: null }],
+      } }))).status).toBe(409);
+    }
     expect((await recorder.fetch(command({ ...request, measurement: {
       ...request.measurement, work_window: "ready-work", completed_count: 0,
       started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,

@@ -19,6 +19,7 @@ import { loadMachineRegistry, readCouncilTask } from "../src/retain-council-mach
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
 import { runCouncilShard } from "../src/run-council-shard";
 import { requestSimilarityWorker } from "../src/request-similarity-worker";
+import { withMachineOracle } from "./prepare-council-machine-oracle";
 import { writeCouncilReport } from "../src/write-council-report";
 import { appendShardEvents, exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
@@ -307,7 +308,18 @@ test("a flat singleton planner download binds the original receipt through real 
     const delivered = await readFile(join(root, COUNCIL_DIRECTORY, "incoming", slots.invocation, slots.receipt));
     expect(oracle.verify().stdout.toString()).toMatch(/^models_file=models\/[a-z0-9.-]+\.json\n$/);
     expect((await readPreparedPairs(root, cell, false)).receiptSha256).toBe(measureBytes(delivered).sha256);
-    expect(await runCouncilShard({ root, env: workerEnv, signal: new AbortController().signal })).toBe(0);
+    const settled = await withMachineOracle({
+      root, cell, trial: false, env: workerEnv,
+      work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
+    });
+    expect(settled.result).toBe(0);
+    expect(settled.row).toMatchObject({
+      work_window: "ready-work", worker_cpu_time_ms: null, worker_rss_peak_kib: null,
+      process_measurements: expect.arrayContaining([
+        expect.objectContaining({ role: "similarity-api", slot: 0 }),
+        expect.objectContaining({ role: "machine-api", slot: 0 }),
+      ]),
+    });
     expect(native.checked()).toEqual({ cursor: recording.exchanges.length, mismatches: 0 });
     const judged = await oracle.judged();
     expect(judged.verdict.length).toBeGreaterThan(0);

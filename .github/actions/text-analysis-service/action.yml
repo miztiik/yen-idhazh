@@ -89,8 +89,12 @@ runs:
         set -euo pipefail
         HOST=$(jq -er '.listener.host' config/text-analysis/settings.json)
         PORT=$(jq -er '.listener.port' config/text-analysis/settings.json)
-        setsid uv run --project services/text_analysis/spacy --no-sync \
-          python -m text_analysis --root "$GITHUB_WORKSPACE" \
+        PYTHON=$(uv run --project services/text_analysis/spacy --no-sync \
+          python -c 'import sys; print(sys.executable)')
+        PROCESS_DIR=$(mktemp -d "$RUNNER_TEMP/idhazh-text-analysis.XXXXXXXX")
+        export IDHAZH_TEXT_ANALYSIS_PROCESS_DIR="${PROCESS_DIR##*/}"
+        echo "IDHAZH_TEXT_ANALYSIS_PROCESS_DIR=$IDHAZH_TEXT_ANALYSIS_PROCESS_DIR" >> "$GITHUB_ENV"
+        setsid "$PYTHON" -m text_analysis --root "$GITHUB_WORKSPACE" \
           < /dev/null > text-analysis.log 2>&1 &
         PID=$!
         echo "$PID" > text-analysis.pid

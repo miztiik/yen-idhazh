@@ -622,7 +622,7 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
             run_id=job.run_id, pipeline_name="digest", task_name="work",
         ), outcome="success",
     )
-    assert measured == work.row.model_dump(include=set(measured))
+    assert measured == work.row.model_dump(mode="json", include=set(measured))
     assert (measured["machine_memory_available_min_kib"], measured["machine_memory_total_kib"]) == (
         4000, 16000,
     )
@@ -684,8 +684,13 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
         assert stored.row.host_unit_id == host_unit
     assert work.row.elapsed_ms is not None
     assert work.row.work_window == "ready-work"
+    assert work.row.worker_cpu_time_ms is None and work.row.worker_rss_peak_kib is None
+    assert work.row.process_inventory_coverage == "partial"
+    assert work.row.process_measurements is not None
+    assert [row.role for row in work.row.process_measurements] == ["digest-worker", "model-server"]
     assert serving.row.elapsed_ms is None and serving.row.model_load_ms is None
     assert serving.row.work_window is None and serving.row.completed_count is None
+    assert serving.row.process_measurements is None
     assert (serving.row.server_prompt_tokens, serving.row.server_prompt_seconds) == (139, 2.25)
 
 

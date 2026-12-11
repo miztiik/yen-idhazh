@@ -2,6 +2,9 @@
 import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
+import { TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "./task-process.schema";
+
+export * from "./task-process.schema";
 
 export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
 export const SAMPLED_RAM_TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
@@ -51,6 +54,8 @@ const measurementCells = z.strictObject({
   cgroup_throttled_usec: count,
   work_window: z.literal("ready-work").nullable().default(null),
   completed_count: count,
+  process_measurements: TaskProcessReadingsSchema.nullable().default(null),
+  process_inventory_coverage: TaskProcessCoverageSchema.nullable().default(null),
 });
 
 function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
@@ -66,6 +71,13 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
     }
   } else if (row.completed_count !== null) {
     reject(ctx, "completed_count requires a ready-work interval", ["completed_count"]);
+  }
+  if ((row.process_measurements === null) !== (row.process_inventory_coverage === null)) {
+    reject(ctx, "process readings and inventory coverage must be reported together");
+  }
+  if (row.process_measurements !== null && (row.work_window === null
+    || row.worker_cpu_time_ms !== null || row.worker_rss_peak_kib !== null)) {
+    reject(ctx, "named readings require ready-work and replace flat worker readings");
   }
   if (row.machine_memory_total_kib !== null
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
@@ -129,9 +141,19 @@ export const TaskPerformanceRowSchema = taskPerformanceCells.superRefine(checkTa
 export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExtend({
   version: z.literal(TASK_PERFORMANCE_VERSION),
 });
-// Raw retries verify the original physical columns before comparing evidence.
-const preWorkWindowCells = taskPerformanceCells.omit({ work_window: true, completed_count: true });
-const unobservedWork = { work_window: null, completed_count: null } as const;
+// The first ready-work layout shares this date stamp. Require both physical
+// inventory columns in the new layout, even if they are null.
+const CurrentStoredTaskPerformanceRowSchema = CurrentTaskPerformanceRowSchema.safeExtend({
+  process_measurements: TaskProcessReadingsSchema.nullable(),
+  process_inventory_coverage: TaskProcessCoverageSchema.nullable(),
+});
+const preInventoryCells = taskPerformanceCells.omit({ process_measurements: true, process_inventory_coverage: true });
+const unobservedInventory = { process_measurements: null, process_inventory_coverage: null } as const;
+const ReadyWorkTaskPerformanceRowSchema = preInventoryCells
+  .extend({ version: z.literal(TASK_PERFORMANCE_VERSION) })
+  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedInventory }, ctx));
+const preWorkWindowCells = preInventoryCells.omit({ work_window: true, completed_count: true });
+const unobservedWork = { ...unobservedInventory, work_window: null, completed_count: null } as const;
 const SampledRamTaskPerformanceRowSchema = preWorkWindowCells
   .extend({ version: z.literal(SAMPLED_RAM_TASK_PERFORMANCE_VERSION) })
   .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedWork }, ctx));
@@ -159,12 +181,13 @@ export const LegacyTaskPerformanceRowSchema = preCouncilCells
     ...row, ...unobservedCouncil, server_generation_tokens: null, server_generation_seconds: null,
   }, ctx));
 
-export const StoredTaskPerformanceRowSchema = z.discriminatedUnion("version", [
-  CurrentTaskPerformanceRowSchema, SampledRamTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
+export const StoredTaskPerformanceRowSchema = z.union([
+  CurrentStoredTaskPerformanceRowSchema, ReadyWorkTaskPerformanceRowSchema,
+  SampledRamTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
   GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
 ]);
 export const CurrentTaskPerformanceRowContract = {
-  schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
+  schema: CurrentStoredTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
 };
 export const TaskPerformanceRawContracts = StoredTaskPerformanceRowSchema.options.map(schema => ({
   schema, schemaVersion: schema.shape.version.value,

@@ -9,6 +9,8 @@ import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-pr
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
+import type { OwnedProcessInventory } from "@idhazh/host-probes/profile-commands";
+import type { OwnedProcess } from "@idhazh/host-probes/profile";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema,
@@ -32,6 +34,7 @@ export type CouncilTaskProgress = {
   costs?: PreparedCosts;
   completedCount?: number;
 };
+export type CouncilOwnedProcesses = { target: OwnedProcess | null; inventory: OwnedProcessInventory };
 type CouncilTaskRecording = {
   root: string;
   env: NodeJS.ProcessEnv;
@@ -123,9 +126,10 @@ export async function openCouncilTaskRecorder(input: CouncilTaskRecording) {
 
 export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecording & {
   pid: number; signal: AbortSignal; readyWork?: true;
+  owned?: CouncilOwnedProcesses;
   execute: (progress: CouncilTaskProgress) => Promise<Result>;
 }): Promise<Result> {
-  const { root, writer, pid, signal, execute, warn, readyWork } = input;
+  const { root, writer, pid, signal, execute, warn, readyWork, owned } = input;
   const progress: CouncilTaskProgress = {};
   const machine = await openCouncilTaskRecorder(input);
   if (machine === undefined) return execute(progress);
@@ -134,11 +138,14 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
 
   async function openProfile() {
     try {
-      const config = await loadConfig(join(root, "config", "host-probes.json"));
-      const process = readProcessIdentity(pid, config.max_proc_bytes, {});
-      if (process.value === null) throw new Error("Task PID and start ticks are unavailable");
-      const target = { pid, start_ticks: process.value.start_ticks };
-      const started = StartTaskProfileResponseSchema.parse(await post(START_TASK_PROFILE_PATH, { identity, target }, signal));
+      const observed = owned === undefined
+        ? readProcessIdentity(pid, (await loadConfig(join(root, "config", "host-probes.json"))).max_proc_bytes, {}).value
+        : owned.target;
+      if (observed === null || observed.pid !== pid) throw new Error("Task PID and start ticks are unavailable");
+      const target = { pid, start_ticks: observed.start_ticks };
+      const started = StartTaskProfileResponseSchema.parse(await post(START_TASK_PROFILE_PATH, {
+        identity, target, ...(owned === undefined ? {} : { inventory: owned.inventory }),
+      }, signal));
       if (started.status !== "started") return undefined;
       if (!isDeepStrictEqual(started.target, target)) throw new Error("Profile did not pin the task process");
       return started;
@@ -161,6 +168,13 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
         || stopped.profile.processes.worker.closing.start_ticks !== profile.target.start_ticks) {
         throw new Error("Closed profile differs from the owned worker or work outcome");
       }
+      if (owned !== undefined) {
+        const processes = stopped.profile.process_measurements;
+        if (processes === null || processes.length !== owned.inventory.processes.length
+          || !owned.inventory.processes.every(entry => processes.some(row => row.role === entry.role && row.slot === entry.slot))) {
+          throw new Error("Closed profile does not match the owned Council inventory");
+        }
+      }
       return summarizeClosedTaskProfile(stopped.profile);
     } catch {
       warn("Could not close the owned task profile");
@@ -178,7 +192,15 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
     if (outcome !== undefined && (sampled !== undefined || readyWork)) {
       try {
         await record({
-          ...(readyWork ? sampled ?? timing : { ...sampled, ...timing }),
+          ...(readyWork ? sampled ?? {
+            ...timing,
+            ...(owned === undefined ? {} : {
+              process_inventory_coverage: "partial" as const,
+              process_measurements: owned.inventory.processes.map(({ role, slot }) => ({
+                role, slot, cpu_time_ms: null, rss_peak_sampled_kib: null,
+              })),
+            }),
+          } : { ...sampled, ...timing }),
           ...(readyWork ? { work_window: "ready-work", completed_count: completedCount ?? null } : {}),
           ...measuredModelCosts(costs), outcome,
         });

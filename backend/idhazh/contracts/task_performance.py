@@ -7,7 +7,15 @@ from typing import Annotated, ClassVar, Final, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
-from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, PipelineName, RunId, TaskName
+from idhazh.contracts.base import (
+    ChangelogEntry,
+    Contract,
+    DateStamp,
+    Model,
+    PipelineName,
+    RunId,
+    TaskName,
+)
 from idhazh.contracts.file_envelope import UnitId
 from idhazh.contracts.recorded_instant import RecordedInstant
 
@@ -24,6 +32,17 @@ GENERATION_TASK_PERFORMANCE_VERSION: Final = "2026-11-28"
 COUNCIL_TASK_PERFORMANCE_VERSION: Final = "2026-11-30"
 SAMPLED_RAM_TASK_PERFORMANCE_VERSION: Final = "2026-12-10"
 TASK_PERFORMANCE_VERSION: Final = "2026-12-11"
+MAX_TASK_PROCESSES: Final = 16  # Maximum process instances in one task's wire inventory.
+TASK_PROCESS_COLUMNS: Final = ("process_measurements", "process_inventory_coverage")
+
+
+class TaskProcessReading(Model):
+    """One functional role and instance; never a process ID or lifetime peak."""
+
+    role: Annotated[str, Field(max_length=48, pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
+    slot: Annotated[_Count, Field(lt=MAX_TASK_PROCESSES)]
+    cpu_time_ms: _Reading | None = None
+    rss_peak_sampled_kib: _Count | None = None
 
 
 class TaskPerformanceRow(Contract):
@@ -34,8 +53,8 @@ class TaskPerformanceRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version=TASK_PERFORMANCE_VERSION,
-            change="Mark ready-work intervals and count locally finalized work.",
-            why="A shard's work and output must be distinguished from startup and teardown.",
+            change="Mark ready work, count finalized output and record named process readings.",
+            why="Distinguish shard work and individual processes from startup and teardown.",
         ),
         ChangelogEntry(
             version=SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
@@ -119,6 +138,12 @@ class TaskPerformanceRow(Contract):
     completed_count: _Count | None = Field(
         default=None, description="Locally finalized items or verified exported verdicts.",
     )
+    process_measurements: Annotated[
+        tuple[TaskProcessReading, ...], Field(min_length=1, max_length=MAX_TASK_PROCESSES)
+    ] | None = None
+    process_inventory_coverage: Literal["complete", "partial"] | None = Field(
+        default=None, description="Whether the launcher-supplied process inventory was retained.",
+    )
 
     @field_validator("date")
     @classmethod
@@ -147,6 +172,18 @@ class TaskPerformanceRow(Contract):
                 raise ValueError("ready-work requires a non-serving task and both UTC endpoints")
         elif self.completed_count is not None:
             raise ValueError("completed_count requires a ready-work interval")
+        if (self.process_measurements is None) != (self.process_inventory_coverage is None):
+            raise ValueError("process readings and inventory coverage must be reported together")
+        if self.process_measurements is not None:
+            if (
+                self.work_window is None
+                or self.worker_cpu_time_ms is not None
+                or self.worker_rss_peak_kib is not None
+            ):
+                raise ValueError("named readings require ready-work without flat worker readings")
+            slots = {(row.role, row.slot) for row in self.process_measurements}
+            if len(slots) != len(self.process_measurements):
+                raise ValueError("process slots must be distinct")
         if self.machine_memory_total_kib is not None:
             if self.version < SAMPLED_RAM_TASK_PERFORMANCE_VERSION:
                 raise ValueError("legacy task rows cannot report sampled machine RAM total")
