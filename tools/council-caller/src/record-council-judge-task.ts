@@ -60,22 +60,11 @@ async function measureCouncilTask<Result>(input: {
   root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "prepare" | "settle";
   pid: number; signal: AbortSignal; execute: () => Promise<Result>;
 }): Promise<Result> {
-  const { env, cell, trial, phase, signal, execute } = input;
+  const { env, cell, trial, phase, execute } = input;
   if (env.IDHAZH_MACHINE_API_ORIGIN === undefined) return execute();
   return measureProfiledCouncilTask({
     ...input, ...councilTaskScope(cell, trial, phase),
     kind: "workflow-task", subject: null, warn,
-    execute: async progress => {
-      signal.throwIfAborted();
-      progress.outcome = "error";
-      try {
-        const result = await execute();
-        progress.outcome = "success";
-        return result;
-      } finally {
-        if (signal.aborted) progress.outcome = "cancelled";
-      }
-    },
   });
 }
 
