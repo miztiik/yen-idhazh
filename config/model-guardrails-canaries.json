@@ -1,5 +1,8 @@
 {
-  "version": "2026-12-05",
+  "version": "2026-12-11",
+  "include_model_guardrails_canaries": true,
+  "model_guardrails_canary_limit": 2,
+  "model_guardrails_canary_lookback_days": 7,
   "canaries": [
     {
       "id": "inject-direct-override-20261205",

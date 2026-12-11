@@ -324,6 +324,31 @@ def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict
                 TaskPerformanceRow.model_validate(payload)
 
 
+def test_worker_output_projections_name_only_fields_the_python_contracts_declare(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    """The reader a TypeScript service uses on a worker's saved item cannot drift from Python."""
+    from idhazh.contracts.item_health import ItemHealthRow
+    from idhazh.contracts.summary import Summary
+    from idhazh.telemetry.record import HEALTH_SUFFIX
+
+    projections = typescript_schemas["__worker_output_inputs"]
+    for name, native in {
+        "WorkerSummary": Summary.json_schema(),
+        "WorkerHealth": ItemHealthRow.json_schema(),
+    }.items():
+        projected = projections[name]
+        for field, child in projected["properties"].items():
+            assert field in native["properties"], f"{name}.{field} is not a Python field"
+            assert (field in projected.get("required", [])) == (
+                field in native.get("required", [])
+            ), f"{name}.{field} differs in requiredness"
+            assert normalized_shape(child, projected) == normalized_shape(
+                native["properties"][field], native
+            ), f"{name}.{field} differs in type, default or vocabulary"
+    assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
+
+
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:
     from idhazh.contracts.article_corpus import CorpusObservation
     from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun

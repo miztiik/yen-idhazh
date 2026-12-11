@@ -90,7 +90,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
         expect(startup.model.weights_sha256).toBe(captured.model_sha256);
         expect(config.llamaCppBuild).toBe(captured.build);
         const app = createGuardrailsApp({
-          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.canaries, transport: replay.transport }),
+          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.knownCanaries, transport: replay.transport }),
         });
         const call = (body: object, path?: string) =>
           app.fetch(request(body, signal, path), { disableIdleTimeout: () => { idleOptOut += 1; } });
@@ -313,7 +313,7 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
         requests += 1;
         const app = createGuardrailsApp({
           config, prepared: await prepareCanaryJudge({
-            root, startup, canaries: config.canaries,
+            root, startup, canaries: config.knownCanaries,
             transport: async (url, body, timeout, signal) => {
               const response = await replay.transport(url, body, timeout, signal);
               if (replay.count !== captured.exchanges.length) return response;

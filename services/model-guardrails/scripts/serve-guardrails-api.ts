@@ -6,6 +6,7 @@ import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import type { HttpChildFailure, HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 import { createGuardrailsApp } from "../src/create-guardrails-app";
+import { CanaryResultsScopeSchema } from "../src/declare-canary-results-scope";
 import { CanarySummaryScopeSchema } from "../src/declare-canary-exchange";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { PreparedJudgeStartupSchema } from "../src/declare-prepared-judge-contracts";
@@ -23,6 +24,7 @@ export const GuardrailsStartupSchema = z.union([z.strictObject({
   state_root: PrivatePathSchema.default("state"),
   read_state_roots: z.array(PrivatePathSchema).min(1).optional(),
   summary_scope: CanarySummaryScopeSchema.optional(),
+  canary_results: CanaryResultsScopeSchema.optional(),
 }), z.strictObject({
   ...CommonGuardrailsStartup,
   prepared: PreparedJudgeStartupSchema,
@@ -94,7 +96,7 @@ export function runGuardrailsApiServer() {
         const root = process.cwd();
         const config = await loadGuardrailsConfig(resolve(root, "prepared" in startup ? "config" : startup.config_root));
         const inputs = "prepared" in startup
-          ? { config, prepared: await prepareCanaryJudge({ root, startup: startup.prepared, canaries: config.canaries }) }
+          ? { config, prepared: await prepareCanaryJudge({ root, startup: startup.prepared, canaries: config.knownCanaries }) }
           : {
               config, stateRoot: resolve(root, startup.state_root),
               ...(startup.read_state_roots === undefined ? {} : {
@@ -106,6 +108,16 @@ export function runGuardrailsApiServer() {
                   ...(startup.summary_scope.handoff_root === undefined ? {} : {
                     handoff_root: resolve(root, startup.summary_scope.handoff_root),
                   }),
+                },
+              }),
+              ...(!startup.canary_results ? {} : {
+                canaryResults: {
+                  attempt: startup.canary_results.attempt,
+                  git_sha: startup.canary_results.git_sha,
+                  pipeline_name: startup.canary_results.pipeline_name,
+                  task_name: startup.canary_results.task_name,
+                  plannerRoot: resolve(root, startup.canary_results.planner_root),
+                  workerItemsRoot: resolve(root, startup.canary_results.worker_items_root),
                 },
               }),
               judgeDiagnostics: {

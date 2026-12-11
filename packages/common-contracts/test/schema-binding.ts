@@ -24,6 +24,7 @@ import {
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
   FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
+  WorkerSummaryReadSchema, WorkerHealthReadSchema, WORKER_SUMMARY_SUFFIX, WORKER_HEALTH_SUFFIX,
 } from "../src/index";
 
 export const runtimeSchemas = {
@@ -74,6 +75,10 @@ export const publicationInputSchemas = {
   PublicationEntry: z.toJSONSchema(PublicationEntryInputSchema, { io: "input" }),
   PublicationInventory: z.toJSONSchema(PublicationInventoryInputSchema, { io: "input" }),
 };
+export const workerOutputInputSchemas = {
+  WorkerSummary: z.toJSONSchema(WorkerSummaryReadSchema, { io: "input" }),
+  WorkerHealth: z.toJSONSchema(WorkerHealthReadSchema, { io: "input" }),
+};
 const taskPerformanceCases = import.meta.main && process.argv.includes("--task-performance-cases")
   ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => ReadTaskPerformanceRowSchema.safeParse(value).success)
   : [];
@@ -86,5 +91,7 @@ if (import.meta.main) process.stdout.write(`${JSON.stringify({
   __row_identity_column_versions: ROW_IDENTITY_COLUMN_VERSIONS,
   __publication_inputs: publicationInputSchemas,
   __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
+  __worker_output_inputs: workerOutputInputSchemas,
+  __worker_output_suffixes: { summary: WORKER_SUMMARY_SUFFIX, health: WORKER_HEALTH_SUFFIX },
   __task_performance_cases: taskPerformanceCases,
 })}\n`);
