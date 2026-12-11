@@ -1,10 +1,10 @@
 /** Apply the strongest available merge and recheck only its candidate neighbors. */
 import { ClusterDeadlineError } from "./cluster-errors";
-import type { Article, MergesByTrigger, MergeTrigger } from "./declare-cluster-contracts";
-import { evaluateStoryMergeDecision, mergeStoryMembers } from "./evaluate-story-merge";
-import type { StoryMergeCluster } from "./evaluate-story-merge";
+import type { Article, MergesByTrigger, MergesVetoedByGuard, MergeTrigger } from "./declare-cluster-contracts";
+import { evaluateStoryMergeOutcome, mergeStoryMembers } from "./evaluate-story-merge";
+import type { StoryMergeCluster, StoryMergeGuards } from "./evaluate-story-merge";
 import { compareStoryStrength } from "./order-story-members";
-import { scoreStoryPair } from "./score-story-window";
+import { prepareStoryClusterGuards, scoreStoryClusterPair } from "./score-story-window";
 import type { StoryPairScore, StoryScoring } from "./score-story-window";
 import { storyNorm, unitStoryVector } from "./score-story-vectors";
 
@@ -74,7 +74,7 @@ export function clusterStoryMembersWithTriggers(
   scoring: StoryScoring,
   rawTitleVectors: ReadonlyMap<string, readonly number[]>,
   deadline: number,
-): { groups: string[][]; mergesByTrigger: MergesByTrigger } {
+): { groups: string[][]; mergesByTrigger: MergesByTrigger; mergesVetoedByGuard: MergesVetoedByGuard } {
   const today = scoring.today.map(({ article }) => article.item_id);
   const earlier = [...scoring.earlierIds].sort();
   const ids = [...today, ...earlier];
@@ -84,8 +84,14 @@ export function clusterStoryMembersWithTriggers(
   const mergesByTrigger: MergesByTrigger = {
     headline: 0, singleton_cosine: 0, centroid_guard: 0, title_relax: 0,
   };
+  const mergesVetoedByGuard: MergesVetoedByGuard = {
+    anchor: 0, same_outlet: 0, diameter: 0,
+  };
+  const seenVetoWitnesses = new Set<string>();
   const policy = scoring.recipe.policy;
   const titleVectors = readTitleUnits(scoring, rawTitleVectors);
+  const { hubness, anchorsById } = prepareStoryClusterGuards(scoring);
+  const mergeGuards: StoryMergeGuards = { outletById: scoring.outletById, anchorsById };
   const candidateFloor = titleVectors.size ? policy.relax_member_min : policy.guard_member_min;
   let nextId = ids.length;
   ids.forEach((id, index) => {
@@ -105,16 +111,24 @@ export function clusterStoryMembersWithTriggers(
     if (!scoring.earlierIds.has(left) || !scoring.earlierIds.has(right)) return todayPairs.get(key) ?? null;
     const cached = earlierPairs.get(key);
     if (cached !== undefined) return cached;
-    const terms = scoreStoryPair(left, right, scoring);
+    const terms = scoreStoryClusterPair(left, right, scoring, hubness);
     earlierPairs.set(key, terms);
     return terms;
   }
 
   function enqueue(leftId: number, rightId: number): void {
     const left = active.get(leftId)!, right = active.get(rightId)!;
-    const decision = evaluateStoryMergeDecision(left, right, policy, titleVectors, pair);
-    if (decision === null) return;
-    const { score, trigger } = decision;
+    const outcome = evaluateStoryMergeOutcome(left, right, policy, titleVectors, pair, mergeGuards);
+    if (outcome.kind === "veto") {
+      const witnessKey = pairKey(outcome.witnessLeft, outcome.witnessRight);
+      if (!seenVetoWitnesses.has(witnessKey)) {
+        seenVetoWitnesses.add(witnessKey);
+        mergesVetoedByGuard[outcome.guard]++;
+      }
+      return;
+    }
+    if (outcome.kind !== "merge") return;
+    const { score, trigger } = outcome;
     pushMerge(heap, compareStoryStrength(left.strongest, right.strongest) <= 0
       ? { score, trigger, leftId, left: left.strongest, rightId, right: right.strongest }
       : { score, trigger, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
@@ -125,7 +139,7 @@ export function clusterStoryMembersWithTriggers(
     for (let rightId = leftId + 1; rightId < ids.length; rightId++) {
       checkStoryClusterDeadline(deadline);
       const right = ids[rightId]!;
-      const terms = scoreStoryPair(left, right, scoring);
+      const terms = scoreStoryClusterPair(left, right, scoring, hubness);
       if (!terms || (!terms.headline && terms.score < candidateFloor)) continue;
       todayPairs.set(pairKey(left, right), terms);
       adjacent.get(leftId)!.add(rightId);
@@ -159,7 +173,7 @@ export function clusterStoryMembersWithTriggers(
     }
   }
   const groups = [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
-  return { groups, mergesByTrigger };
+  return { groups, mergesByTrigger, mergesVetoedByGuard };
 }
 
 export function clusterStoryMembers(

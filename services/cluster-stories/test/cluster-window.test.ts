@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
+import { admitFreshReportKeys } from "../src/check-story-admission";
 import { ClusterDeadlineError } from "../src/cluster-errors";
-import { clusterWindow } from "../src/cluster-window";
-import { ArticleWindow, Recipe } from "../src/declare-cluster-contracts";
+import { hoursToMicros, instantMicros } from "../src/cluster-utc";
+import { clusterWindow, clusterWindowWithDiagnostics } from "../src/cluster-window";
+import { ArticleWindow, AssembleStoryItem, Recipe, Settings } from "../src/declare-cluster-contracts";
 import type { Article, Placement } from "../src/declare-cluster-contracts";
-import type { RepresentedWindow } from "../src/represent-articles";
+import { identifyClusterRecipe } from "../src/load-cluster-settings";
+import { articleSkip, type RepresentedWindow } from "../src/represent-articles";
 import { scoreStoryPair, scoreStoryWindow } from "../src/score-story-window";
 
 const recipe = Recipe.parse(JSON.parse(readFileSync(
@@ -134,4 +137,92 @@ test("keeps earlier placement order separate from lead ordering and today-only s
     centroid_mean_cosine: 1, centroid_min_cosine: 1, unique_summary_count: 2, median_summary_words: 4,
   }]);
   expect(() => clusterWindow(request, represented, recipe, performance.now())).toThrow(ClusterDeadlineError);
+});
+
+test("enforces complete-link diameter bounds across multi-member bridges and deduplicates veto witnesses", () => {
+  // Bridge B agrees with both A (cos = 0.94) and C (cos = 0.94) so centroid(AB, C) = 0.8667 >= 0.85,
+  // while endpoints A and C sit at raw cos = 0.7672 < 0.78 (min_all_pairs_cosine).
+  const bridge = [1, 0, 0];
+  const endpointA = [0.94, 0.34117444, 0];
+  const endpointC = [0.94, -0.34117444, 0];
+  const { request, represented } = encoded([
+    story("world-01", { source_name: "Desk A", title: "Port treaty talks open" }),
+    story("world-02", { source_name: "Desk B", title: "Ministers review maritime accord" }),
+    story("world-03", { source_name: "Desk C", title: "Customs schedule updated" }),
+  ], [endpointA, bridge, endpointC], [[1, 0], [1, 0], [1, 0]]);
+
+  const { clusters, diagnostics } = clusterWindowWithDiagnostics(request, represented, recipe, Infinity);
+  expect(clusters.map(group => group.member_item_ids)).toEqual([["world-01", "world-02"], ["world-03"]]);
+  expect(diagnostics.merges_vetoed_by_guard.diameter).toBe(1);
+
+  // Lowering min_all_pairs_cosine while keeping title cosine(A, C) = 0.5 < min_all_title_pairs_cosine (0.58) still blocks.
+  const relaxedPairFloor = { ...recipe, policy: { ...recipe.policy, min_all_pairs_cosine: 0.7, guard_member_min: 0.7 } };
+  const clashingTitles = {
+    ...represented,
+    titleVectors: new Map([
+      ["world-01", [1, 0]],
+      ["world-02", [0.88, 0.47497368]],
+      ["world-03", [0.5, 0.8660254]],
+    ]),
+  };
+  const titleBlocked = clusterWindowWithDiagnostics(request, clashingTitles, relaxedPairFloor, Infinity);
+  expect(titleBlocked.clusters.map(group => group.member_item_ids)).toEqual([["world-01", "world-02"], ["world-03"]]);
+  expect(titleBlocked.diagnostics.merges_vetoed_by_guard.diameter).toBe(1);
+});
+
+test("aligns same-day undated admission across representArticles, admitFreshReportKeys, cross-day vetoes, and recipe hash", () => {
+  const settings = Settings.parse(JSON.parse(readFileSync(
+    new URL("../../../config/cluster-stories/presets/../../cluster-stories/settings.json", import.meta.url), "utf8",
+  )));
+  const cutoff = instantMicros(`${day}T12:00:00Z`);
+  const since = cutoff - hoursToMicros(recipe.window_hours);
+  const undatedToday = story("world-01", { published_at: null, time_source: "unknown", source_name: "Wire A" });
+  const datedToday = story("world-02", { source_name: "Wire B", rank_score: 5 });
+  const undatedYesterday = story("world-03", { published_at: null, time_source: "unknown", source_name: "Wire C" }, "2026-12-07");
+
+  expect(articleSkip(undatedToday.article, cutoff, since, settings.max_article_chars, true)).toBeUndefined();
+  expect(articleSkip(undatedYesterday.article, cutoff, since, settings.max_article_chars, false))
+    .toEqual({ item_id: "world-03", role: "full", code: "MISSING_TIME" });
+
+  const assembleItem = AssembleStoryItem.parse({
+    ...undatedToday.article,
+    section_id: "world",
+  });
+  const freshEnabled = admitFreshReportKeys({
+    maySettle: true,
+    items: [assembleItem],
+    freshItemIds: new Set(["world-01"]),
+    priorKeys: new Set(),
+    activeClusters: [],
+    cutoff: `${day}T12:00:00Z`,
+    recipe,
+    settings,
+  });
+  expect(freshEnabled).toHaveLength(1);
+  const freshDisabled = admitFreshReportKeys({
+    maySettle: true,
+    items: [assembleItem],
+    freshItemIds: new Set(["world-01"]),
+    priorKeys: new Set(),
+    activeClusters: [],
+    cutoff: `${day}T12:00:00Z`,
+    recipe: { ...recipe, allow_undated_same_day: false },
+    settings,
+  });
+  expect(freshDisabled).toEqual([]);
+
+  // Even if an undated item appears alongside an earlier dated placement, cross-day scoring vetoes the pair.
+  const earlierDated = story("world-04", { published_at: "2026-12-07T18:00:00Z", source_name: "Wire D" }, "2026-12-07");
+  const { request, represented } = encoded([undatedToday, datedToday, earlierDated], [[1, 0], [1, 0], [1, 0]]);
+  const scoring = scoreStoryWindow(request, represented, recipe);
+  expect(scoreStoryPair("world-01", "world-04", scoring)).toBeNull();
+  const clusters = clusterWindow(request, represented, recipe, Infinity);
+  expect(clusters[0]?.anchor_item_id).toBe("world-02");
+  expect(clusters[0]?.member_item_ids).toEqual(["world-02", "world-01"]);
+
+  // Recipe SHA-256 changes whenever any new guard or undated-admission knob moves.
+  const baseSha = identifyClusterRecipe(recipe);
+  expect(identifyClusterRecipe({ ...recipe, allow_undated_same_day: false })).not.toBe(baseSha);
+  expect(identifyClusterRecipe({ ...recipe, policy: { ...recipe.policy, hubness_weight: 0.25 } })).not.toBe(baseSha);
+  expect(identifyClusterRecipe({ ...recipe, policy: { ...recipe.policy, same_outlet_floor_delta: 0.02 } })).not.toBe(baseSha);
 });

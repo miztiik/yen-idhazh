@@ -211,7 +211,7 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
     full_member_item_ids, faithful_outlets_today: 1, total_outlets_today: 1, earlier_outlets_36h: 0,
     centroid_mean_cosine: null, centroid_min_cosine: null, unique_summary_count: 1, median_summary_words: 1,
   }));
-  const recipeStamp = { version: "2026-12-08", changelog: [{ version: "2026-12-08", change: "Fixture config." }] };
+  const recipeStamp = { version: "2026-12-11", changelog: [{ version: "2026-12-11", change: "Fixture config." }] };
   const settingsStamp = { version: "2026-12-11", changelog: [{ version: "2026-12-11", change: "Fixture config." }] };
   const recipe = Recipe.parse({
     ...recipeStamp, representation: "headline-summary", vector_format: "float",

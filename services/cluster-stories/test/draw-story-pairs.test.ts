@@ -8,8 +8,8 @@ import type { RepresentedWindow } from "../src/represent-articles";
 
 const date = "2026-12-06";
 const recipe = Recipe.parse({
-  version: "2026-12-08",
-  changelog: [{ version: "2026-12-08", change: "Choose the test scorer." }],
+  version: "2026-12-11",
+  changelog: [{ version: "2026-12-11", change: "Choose the test scorer." }],
   representation: "headline-summary", vector_format: "float",
   encoder_preset_file: "config/text-encoder/presets/story-scorer.json",
   policy: { floor_min: 0.853, use_title_vectors: false }, group_identical_titles: false,

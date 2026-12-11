@@ -1,10 +1,12 @@
 /** Prepare the editorial text and full-vector score that membership and draw share. */
 import { deriveUrlKey } from "@idhazh/common-contracts";
+import { buildStoryHubnessTable, type StoryHubnessTable } from "./adjust-story-hubness";
 import { ClusterInputError } from "./cluster-errors";
 import { instantMicros } from "./cluster-utc";
 import { compareHeadlines, storyKey } from "./compare-story-headlines";
 import type { StoryKey } from "./compare-story-headlines";
 import type { ArticleWindow, Placement, Recipe } from "./declare-cluster-contracts";
+import { extractWindowEventAnchors, type EventAnchors } from "./extract-event-anchors";
 import { projectStoryScoringArticle } from "./project-story-scoring-article";
 import type { RepresentedWindow } from "./represent-articles";
 import { clampStoryCosine, storyDot, storyNorm, unitStoryVector } from "./score-story-vectors";
@@ -22,6 +24,10 @@ export type StoryScoring = {
   headlineById: ReadonlyMap<string, StoryKey>;
   vectors: ReadonlyMap<string, FullVector>;
   recipe: Recipe;
+};
+export type StoryClusterGuards = {
+  hubness: StoryHubnessTable;
+  anchorsById: ReadonlyMap<string, EventAnchors>;
 };
 export type StoryPairScore = { cosine: number; score: number; headline: boolean };
 
@@ -92,4 +98,38 @@ export function scoreStoryPair(leftId: string, rightId: string, scoring: StorySc
   const cosine = clampStoryCosine(angle);
   const headline = match === "match";
   return { cosine, score: headline ? 1 : scoring.recipe.policy.cosine_weight * cosine, headline };
+}
+
+export function prepareStoryClusterGuards(scoring: StoryScoring): StoryClusterGuards {
+  const { policy } = scoring.recipe;
+  const hubnessItems = [...scoring.vectors.entries()].map(([id, vec]) => ({
+    id,
+    urlKey: scoring.urlKeyById.get(id)!,
+    unit: vec.unit,
+  }));
+  const hubness = buildStoryHubnessTable(hubnessItems, {
+    hubnessK: policy.hubness_k,
+    hubnessWeight: policy.hubness_weight,
+    cloneCeiling: policy.uncorroborated_merge_ceiling,
+  });
+  const distinctUrls = new Set(scoring.urlKeyById.values()).size;
+  const articles = [...scoring.byId.values()].map(placement => placement.article);
+  const anchorsById = extractWindowEventAnchors(articles, distinctUrls);
+  return { hubness, anchorsById };
+}
+
+export function scoreStoryClusterPair(
+  leftId: string,
+  rightId: string,
+  scoring: StoryScoring,
+  hubness: StoryHubnessTable,
+): StoryPairScore | null {
+  const raw = scoreStoryPair(leftId, rightId, scoring);
+  if (raw === null || raw.headline) return raw;
+  const adjusted = hubness.scoreCsls(leftId, rightId, raw.cosine);
+  return {
+    cosine: raw.cosine,
+    score: clampStoryCosine(scoring.recipe.policy.cosine_weight * adjusted),
+    headline: false,
+  };
 }

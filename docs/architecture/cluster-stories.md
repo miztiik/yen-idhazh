@@ -53,25 +53,39 @@ of each ID. Legacy placements carry a matching vertical prefix; current
 `article-` IDs carry no vertical. Sections and tags do not enter scoring.
 Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
-committed settings. Unusable summaries, absent times, out-of-window reports
-and encoder skips remain explicit. Encoder transport or identity failure
-refuses the operation and marks the listener failed; it does not choose
+committed settings. Normalized `recipe_sha256` hashes every clustering policy
+knob and `allow_undated_same_day` so recipe identity moves whenever a
+membership rule changes. Unusable summaries, undated earlier-day reports (or
+undated same-day reports when `allow_undated_same_day` is off), out-of-window
+reports and encoder skips remain explicit. Encoder transport or identity
+failure refuses the operation and marks the listener failed; it does not choose
 another model. The service returns no vectors.
 
 ## One policy, two callers
 
 `services/cluster-stories/src/score-story-window.ts` supplies both routes
-with the same admitted window, pair vetoes and float-vector cosine.
-Headline matching uses pinned Unicode 15.0 rules regardless of the runner.
-The membership operation adds the guarded centroid policy.
+with the same admitted window, cross-day time and URL vetoes, reduced-headline
+figure checks, and float-vector cosine.
+Headline matching and anchor extraction use pinned Unicode 15.0 rules
+regardless of the runner.
+The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`)
+adds clone-deduplicated local `k`-neighbor hubness scaling
+(`adjust-story-hubness.ts`), guarded centroid checks, a same-outlet floor
+margin, asymmetric event-anchor contradiction and corroboration checks
+(`extract-event-anchors.ts`, `compare-event-anchors.ts`), and complete-link
+raw-cosine diameter bounds.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
 so rounding cannot make identical vectors fail the response contract.
 Full membership includes earlier placements before outlet deduplication
-and capped reader links. Lead signals keep their existing meaning.
+and capped reader links. Lead signals keep their existing meaning, and undated
+same-day placements admitted under `allow_undated_same_day` never displace a
+`time_source: "feed"` anchor or lead.
 
 The draw operation deduplicates canonical pairs and returns only a histogram,
-sampled pairs and their slice provenance. Bun's nightly preparation owns the native
+sampled pairs and their slice provenance using unadjusted `cosine * cosine_weight`
+scores while retaining anchor-vetoed cross-outlet pairs in the pool. Bun's
+nightly preparation owns the native
 pair, histogram and manifest files, but takes the sample from this API.
 The selected recipe supplies the upper floor; the caller supplies the lower
 threshold and compatible feedback from the same scorer. Council never
@@ -81,7 +95,9 @@ Digest, the TypeScript Top stories payload, leads, watchlist and browser
 search keep their shapes. Old observations stay at their original addresses.
 Membership replies also include defaulted, non-persisted `diagnostics`:
 encoding and clustering timings, `vector_cache_hits`, accepted merge counts
-by trigger (`headline`, `singleton_cosine`, `centroid_guard`, `title_relax`)
+by trigger (`headline`, `singleton_cosine`, `centroid_guard`, `title_relax`),
+distinct witness-pair veto counts by guard (`merges_vetoed_by_guard`:
+`anchor`, `same_outlet`, `diameter`),
 and intrinsic geometry readings over today's admitted full vectors
 (`silhouette_grouped`, `silhouette_all`, `davies_bouldin_index`,
 `calinski_harabasz_index`, `dbcv_index`, `hubness_skewness_k10`).
