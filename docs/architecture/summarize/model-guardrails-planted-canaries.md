@@ -98,8 +98,9 @@ Table C - Selection knobs
 | C2 | `model_guardrails_canary_limit` | `2` | 1 to 5 | Most cases one run plants. |
 | C3 | `model_guardrails_canary_lookback_days` | `7` | 1 to 31 | Days of `canary-runs` that count as "tried" (a fixed-size read). |
 
-An invalid value means the default plus one warning record on stderr
-(`model_guardrails_canary_knob_invalid`), never a failure, in both readers.
+An invalid value means the default plus one logged warning, never a failure, in both
+readers. The TypeScript loader writes a `model_guardrails_canary_knob_invalid` record
+to stderr; the Python reader logs through the `idhazh` logger.
 
 ## Route: get-canaries
 
@@ -146,8 +147,9 @@ that never reached the worker:
 ```
 
 `status` is `skipped` (reason `ledger_not_active`, no files) only while the
-`model-guardrails` ledger family is not active. The existing Data Delivery route
-`persist-data` then commits exactly those files plus the job's telemetry.
+`model-guardrails` ledger family is not active. Receipt paths are relative to
+`state_root`. The job then asks the existing Data Delivery route `persist-data` to
+commit exactly those files plus its own telemetry, and nothing else.
 
 The roots the route reads are fixed when the listener starts, in a `canary_results`
 object next to `state_root` in the standalone startup JSON:

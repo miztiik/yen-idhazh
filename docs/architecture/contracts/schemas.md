@@ -349,6 +349,15 @@ the package; the backend gate installs its locked dependencies before pytest.
 The remaining native copies are bound by
 `backend/tests/contracts/test_native_typescript_bindings.py`.
 
+A TypeScript reader of a Python-owned file may declare a read projection instead of
+a full copy: only the fields it uses, with every other field ignored, so the owner can
+add fields without breaking it. `WorkerSummaryReadSchema` and `WorkerHealthReadSchema`
+(`packages/common-contracts/src/schemas/worker-item-output.schema.ts`) read the
+worker's `<item_id>.summary.json` and `<item_id>.health.json`. The binding test
+`test_worker_output_projections_name_only_fields_the_python_contracts_declare` holds each
+named field to the Python model's name, requiredness, type and vocabulary, and the
+health file suffix to `HEALTH_SUFFIX`.
+
 ### Task Performance
 
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its

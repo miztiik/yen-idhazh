@@ -15,7 +15,7 @@ judge. Hostile pages that travel the real planner and worker are in
   config/model-guardrails-canaries.json  (configured polluted inputs, human-editable IDs)
                     |
                     v
-  1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day per pin)
+  1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
      services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
      - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
      - send strict JSON-schema `/v1/chat/completions` to live `llama-server`
