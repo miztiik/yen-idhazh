@@ -31,8 +31,9 @@ export function checkArticleAdmission(
   cutoff: bigint,
   since: bigint,
   maxChars: number,
+  allowUndated = false,
 ): Skip | undefined {
-  return articleSkip(article, cutoff, since, maxChars);
+  return articleSkip(article, cutoff, since, maxChars, allowUndated);
 }
 
 export function admitFreshReportKeys(input: {
@@ -55,7 +56,13 @@ export function admitFreshReportKeys(input: {
   for (const item of input.items) {
     if (!input.freshItemIds.has(item.item_id)) continue;
     const article = toWindowArticle(item);
-    if (checkArticleAdmission(article, cutoffMicros, sinceMicros, input.settings.max_article_chars) !== undefined) {
+    if (checkArticleAdmission(
+      article,
+      cutoffMicros,
+      sinceMicros,
+      input.settings.max_article_chars,
+      input.recipe.allow_undated_same_day,
+    ) !== undefined) {
       continue;
     }
     const key = deriveUrlKey(article.source_url);

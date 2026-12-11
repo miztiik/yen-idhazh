@@ -122,11 +122,12 @@ page a reader sees. Seven columns:
 | Minutes spent | `route_ms` summed over the runs that recorded one, in minutes. |
 | Minutes per visual | Minutes spent divided by charts published. |
 
-The two gaps are the point. Reached against asked is zero on every day since the single
-summarize-and-plan call, which asks the model about every item. Drafted against published is
-the two post-model controls. A single funnel of bars would
-make the last stage the shortest and hardest to read, and the last stage is where the decision sits -
-so it is a table.
+The manifest preserves its routing counts, not a count of separate visual
+requests. Its "Asked the model" column can include summary-only items. For
+current visual admission, use `run_visual_decision` on the item-health row.
+Drafted against published still compares reported drafts with delivered
+charts. A funnel would make the delivery count the hardest to read, so it is
+a table.
 
 **A number that does not exist prints a dash, never a zero.** A day on which nothing was decided
 reached zero items, which is a measurement and prints as `0`. It spent no measured minutes, which is

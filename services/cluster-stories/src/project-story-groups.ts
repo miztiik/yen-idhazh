@@ -133,6 +133,7 @@ const OfflineClusterInputSchema = z.strictObject({
   title_vectors: z.record(z.string(), z.array(z.number().finite()).min(1)).default({}),
   same_story: Recipe.shape.policy,
   group_identical_titles: z.boolean().default(true),
+  allow_undated_same_day: z.boolean().default(true),
   window_hours: z.number().nonnegative().default(36),
   timeout_ms: z.int().positive().default(30_000),
 });
@@ -161,13 +162,14 @@ export function clusterPreencodedWindow(rawInput: OfflineClusterInput): {
   });
   const effectiveWindowHours = input.window_hours > 0 ? input.window_hours : 0.001;
   const recipe = Recipe.parse({
-    version: "2026-12-08",
-    changelog: [{ version: "2026-12-08", change: "Score pre-encoded offline story windows." }],
+    version: "2026-12-11",
+    changelog: [{ version: "2026-12-11", change: "Score pre-encoded offline story windows." }],
     representation: "headline-summary",
     vector_format: "float",
     encoder_preset_file: "config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json",
     policy: input.same_story,
     group_identical_titles: input.group_identical_titles,
+    allow_undated_same_day: input.allow_undated_same_day,
     window_hours: effectiveWindowHours,
     inactivity_hours: effectiveWindowHours,
     time_weight: 0,
@@ -184,8 +186,10 @@ export function clusterPreencodedWindow(rawInput: OfflineClusterInput): {
   const titleVectors = new Map<string, readonly number[]>();
   for (const [id, vec] of Object.entries(input.title_vectors)) titleVectors.set(id, vec);
   const represented: RepresentedWindow = {
-    articles: window.articles.filter(({ article }) =>
-      fullVectors.has(article.item_id) && containsPublishedAlnum(article.summary)),
+    articles: window.articles.filter(({ day, article }) =>
+      fullVectors.has(article.item_id)
+      && containsPublishedAlnum(article.summary)
+      && (article.published_at !== null || (recipe.allow_undated_same_day && day === input.date))),
     fullVectors,
     titleVectors,
     skips: [],

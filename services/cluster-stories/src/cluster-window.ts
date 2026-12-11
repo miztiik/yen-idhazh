@@ -16,7 +16,9 @@ export function clusterWindowWithDiagnostics(
   checkStoryClusterDeadline(deadline);
   const scoring = scoreStoryWindow(request, represented, recipe);
   checkStoryClusterDeadline(deadline);
-  const { groups, mergesByTrigger } = clusterStoryMembersWithTriggers(scoring, represented.titleVectors, deadline);
+  const { groups, mergesByTrigger, mergesVetoedByGuard } = clusterStoryMembersWithTriggers(
+    scoring, represented.titleVectors, deadline,
+  );
   checkStoryClusterDeadline(deadline);
   const clusters = summarizeStoryClusters(groups, scoring);
   checkStoryClusterDeadline(deadline);
@@ -32,6 +34,7 @@ export function clusterWindowWithDiagnostics(
       cluster_elapsed_ms: Math.max(0, performance.now() - started),
       vector_cache_hits: represented.vectorCacheHits ?? 0,
       merges_by_trigger: mergesByTrigger,
+      merges_vetoed_by_guard: mergesVetoedByGuard,
       topology,
     },
   };

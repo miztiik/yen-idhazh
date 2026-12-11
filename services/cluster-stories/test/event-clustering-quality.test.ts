@@ -1,11 +1,12 @@
 /** In-memory forensic benchmark of real-world false-merge and recall families. */
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
+import { hoursToMicros, instantMicros } from "../src/cluster-utc";
 import { clusterWindowWithDiagnostics } from "../src/cluster-window";
 import { ArticleWindow, Recipe } from "../src/declare-cluster-contracts";
-import type { Article, Placement } from "../src/declare-cluster-contracts";
+import type { Article, Placement, Skip } from "../src/declare-cluster-contracts";
 import { measureClusterQuality } from "../src/measure-cluster-quality";
-import type { RepresentedWindow } from "../src/represent-articles";
+import { articleSkip, type RepresentedWindow } from "../src/represent-articles";
 
 const DAY = "2026-12-10";
 const CUTOFF = `${DAY}T12:00:00Z`;
@@ -332,27 +333,38 @@ function toPlacement(spec: ForensicArticleSpec, index: number): Placement {
   };
 }
 
-test("quantifies baseline 0.85 false-merge collapses, 5-outlet paraphrase recall, and undated skips", () => {
+function representInMemory(
+  request: ArticleWindow,
+  specsById: ReadonlyMap<string, ForensicArticleSpec>,
+  recipe: Recipe,
+): RepresentedWindow {
+  const cutoff = instantMicros(request.cutoff);
+  const since = cutoff - hoursToMicros(recipe.window_hours);
+  const eligible: Placement[] = [];
+  const skips: Skip[] = [];
+  for (const placement of request.articles) {
+    const allowUndated = recipe.allow_undated_same_day && placement.day === request.date;
+    const skip = articleSkip(placement.article, cutoff, since, 65_536, allowUndated);
+    if (skip === undefined) eligible.push(placement);
+    else skips.push(skip);
+  }
+  return {
+    articles: eligible,
+    fullVectors: new Map(eligible.map(({ article }) => [article.item_id, specsById.get(article.item_id)!.fullVector])),
+    titleVectors: new Map(eligible.map(({ article }) => [article.item_id, specsById.get(article.item_id)!.titleVector])),
+    skips,
+  };
+}
+
+test("splits all four 2026-12-10 false-merge families at floor <= 0.85 while grouping paraphrases and same-day undated wire reports", () => {
+  expect(committedRecipe.policy.floor_min).toBeLessThanOrEqual(0.85);
+  expect(committedRecipe.allow_undated_same_day).toBe(true);
+
   const specs = buildForensicRegressionCases();
+  const specsById = new Map(specs.map(spec => [spec.id, spec]));
   const placements = specs.map(toPlacement);
   const request = ArticleWindow.parse({ date: DAY, cutoff: CUTOFF, articles: placements });
 
-  // Simulate current representArticles eligibility: undated items skip with MISSING_TIME.
-  const datedSpecs = specs.filter(spec => spec.publishedAt !== null);
-  const undatedSpecs = specs.filter(spec => spec.publishedAt === null);
-  expect(undatedSpecs.map(spec => spec.id)).toEqual(["world-02"]);
-
-  const represented: RepresentedWindow = {
-    articles: datedSpecs.map((spec, idx) => toPlacement(spec, idx)),
-    fullVectors: new Map(datedSpecs.map(spec => [spec.id, spec.fullVector])),
-    titleVectors: new Map(datedSpecs.map(spec => [spec.id, spec.titleVector])),
-    skips: undatedSpecs.map(spec => ({ item_id: spec.id, role: "full", code: "MISSING_TIME" })),
-  };
-
-  const { clusters, diagnostics } = clusterWindowWithDiagnostics(request, represented, committedRecipe, Infinity);
-  const predictedDated = clusters.map(cluster => cluster.member_item_ids);
-
-  // Build gold partition over all 22 items, placing skipped undated items as ungrouped singletons.
   const goldMap = new Map<string, string[]>();
   for (const spec of specs) {
     const bucket = goldMap.get(spec.goldEvent);
@@ -360,34 +372,83 @@ test("quantifies baseline 0.85 false-merge collapses, 5-outlet paraphrase recall
     else goldMap.set(spec.goldEvent, [spec.id]);
   }
   const goldAll = [...goldMap.values()];
-  const predictedAll = [...predictedDated, ...undatedSpecs.map(spec => [spec.id])];
   const allVectors = new Map(specs.map(spec => [spec.id, spec.fullVector]));
 
-  const baselineQuality = measureClusterQuality({
+  // Unguarded Row #1 baseline at the same 0.85 floor (hubness, anchor, same-outlet, diameter, and undated admission off).
+  const unguardedRecipe = Recipe.parse({
+    ...committedRecipe,
+    allow_undated_same_day: false,
+    policy: {
+      ...committedRecipe.policy,
+      hubness_weight: 0,
+      anchor_override_ceiling: 0,
+      uncorroborated_merge_ceiling: 0,
+      same_outlet_floor_delta: 0,
+      min_all_pairs_cosine: 0,
+      min_all_title_pairs_cosine: 0,
+    },
+  });
+  const unguardedRepresented = representInMemory(request, specsById, unguardedRecipe);
+  expect(unguardedRepresented.skips).toEqual([{ item_id: "world-02", role: "full", code: "MISSING_TIME" }]);
+  const unguardedRun = clusterWindowWithDiagnostics(request, unguardedRepresented, unguardedRecipe, Infinity);
+  const unguardedPredicted = [
+    ...unguardedRun.clusters.map(cluster => cluster.member_item_ids),
+    ...unguardedRepresented.skips.map(skip => [skip.item_id]),
+  ];
+  const unguardedQuality = measureClusterQuality({
     vectors: allVectors,
-    predictedClusters: predictedAll,
+    predictedClusters: unguardedPredicted,
     goldClusters: goldAll,
   });
-  const idealQuality = measureClusterQuality({
+  expect(unguardedQuality.extrinsic!.mixed_event_cluster_rate).toBeCloseTo(4 / 5, 9);
+  expect(unguardedQuality.extrinsic!.b_cubed_precision).toBeLessThan(0.6);
+
+  // Committed guarded recipe at floor_min = 0.85.
+  const guardedRepresented = representInMemory(request, specsById, committedRecipe);
+  expect(guardedRepresented.skips).toEqual([]);
+  const { clusters, diagnostics } = clusterWindowWithDiagnostics(request, guardedRepresented, committedRecipe, Infinity);
+  const guardedPredicted = clusters.map(cluster => cluster.member_item_ids);
+  const guardedQuality = measureClusterQuality({
     vectors: allVectors,
-    predictedClusters: goldAll,
+    predictedClusters: guardedPredicted,
     goldClusters: goldAll,
   });
 
-  // Under the unguarded 0.85 policy, all 4 false-merge beat families collapse into mixed clusters.
-  expect(baselineQuality.extrinsic!.mixed_event_cluster_rate).toBeCloseTo(4 / 5, 9);
-  expect(baselineQuality.extrinsic!.b_cubed_precision).toBeLessThan(0.6);
+  // Oracle: all four false-merge families split cleanly with zero mixed-event clusters.
+  expect(guardedQuality.extrinsic!.mixed_event_cluster_rate).toBe(0);
+  expect(guardedQuality.extrinsic!.b_cubed_precision).toBe(1);
+  expect(guardedQuality.extrinsic!.b_cubed_recall).toBeGreaterThanOrEqual(0.9);
+  expect(guardedQuality.extrinsic!.b_cubed_recall).toBe(1);
+  expect(guardedQuality.extrinsic!.b_cubed_f1).toBe(1);
 
-  // Paraphrased 5-outlet wire reports remain grouped in one cluster, while world-02 is ungrouped due to MISSING_TIME.
+  // Paraphrased 5-outlet ESA contract and undated same-day Rotterdam strike reports stay grouped.
   const esaCluster = clusters.find(cluster => cluster.member_item_ids.includes("science-01"));
   expect(esaCluster?.member_item_ids.slice().sort()).toEqual([
     "science-01", "science-02", "science-03", "science-04", "science-05",
   ]);
-  expect(baselineQuality.extrinsic!.b_cubed_recall).toBeCloseTo(21 / 22, 9);
+  const rotterdamCluster = clusters.find(cluster => cluster.member_item_ids.includes("world-01"));
+  expect(rotterdamCluster?.anchor_item_id).toBe("world-01");
+  expect(rotterdamCluster?.member_item_ids).toEqual(["world-01", "world-02"]);
 
-  // Separating the false-merge families into true events improves grouped Silhouette and lowers Davies-Bouldin.
-  expect(idealQuality.topology.silhouette_grouped!).toBeGreaterThan(baselineQuality.topology.silhouette_grouped!);
-  expect(idealQuality.topology.davies_bouldin_index!).toBeLessThan(baselineQuality.topology.davies_bouldin_index!);
-  expect(diagnostics.merges_by_trigger.singleton_cosine + diagnostics.merges_by_trigger.centroid_guard).toBeGreaterThan(0);
+  // Intrinsic cluster cohesion improves and Davies-Bouldin scatter/separation ratio decreases vs unguarded baseline.
+  expect(guardedQuality.topology.silhouette_grouped!).toBeGreaterThan(unguardedQuality.topology.silhouette_grouped!);
+  expect(guardedQuality.topology.davies_bouldin_index!).toBeLessThan(unguardedQuality.topology.davies_bouldin_index!);
   expect(diagnostics.topology.hubness_skewness_k10).not.toBeNull();
+
+  // Defense-in-depth: with hubness scaling off (hubness_weight = 0), deterministic same-outlet and anchor guards
+  // still split every false-merge family and record distinct blocked witness pairs.
+  const anchorsOnlyRecipe = Recipe.parse({
+    ...committedRecipe,
+    policy: { ...committedRecipe.policy, hubness_weight: 0 },
+  });
+  const anchorsOnlyRun = clusterWindowWithDiagnostics(request, guardedRepresented, anchorsOnlyRecipe, Infinity);
+  const anchorsOnlyQuality = measureClusterQuality({
+    vectors: allVectors,
+    predictedClusters: anchorsOnlyRun.clusters.map(cluster => cluster.member_item_ids),
+    goldClusters: goldAll,
+  });
+  expect(anchorsOnlyQuality.extrinsic!.mixed_event_cluster_rate).toBe(0);
+  expect(anchorsOnlyQuality.extrinsic!.b_cubed_f1).toBe(1);
+  expect(anchorsOnlyRun.diagnostics.merges_vetoed_by_guard.same_outlet).toBeGreaterThan(0);
+  expect(anchorsOnlyRun.diagnostics.merges_vetoed_by_guard.anchor).toBeGreaterThan(0);
 });

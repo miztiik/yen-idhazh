@@ -194,19 +194,10 @@ def test_the_shard_record_totals_the_run_and_names_its_slowest_item(
     assert "title" not in shard[0]["slowest"]
 
 
-def test_the_three_cells_of_the_picture_split_move_together(
+def test_visual_call_records_time_and_tokens_together(
     tmp_path: Path, monkeypatch: MonkeyPatch, caplog: LogCaptureFixture
 ) -> None:
-    """`summary_ms` was the whole call and could not say which half moved.
-
-    A reply with no plan half has nothing to apportion and reports nothing -
-    which is correct, and is why the property asserted is that the three cells
-    are filled together or empty together. A half-filled split is a row where
-    somebody reads a millisecond count with no token count behind it.
-
-    The arithmetic itself is checked in `test_decode_split.py`, against replies
-    built to order rather than against whichever ones this fixture set holds.
-    """
+    """A visual reply records measured time and tokens together, or neither."""
     run_a_shard(tmp_path, monkeypatch, caplog)
 
     done = named(caplog, "item.done")

@@ -8,10 +8,12 @@ const positive = z.int().positive();
 const count = z.int().nonnegative();
 const unit = z.number().min(0).max(1);
 const recipeStamp = {
-  version: z.literal("2026-12-08"),
+  version: z.literal("2026-12-11"),
   changelog: z.array(z.strictObject({
-    version: z.enum(["2026-12-08", "2026-12-06"]), change: z.string().min(1),
-  })).min(1).max(5),
+    version: z.enum(["2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+  })).min(1).max(5).refine(entries =>
+    entries[0]?.version === "2026-12-11" && entries.every((entry, index) =>
+      index === 0 || entry.version < entries[index - 1]!.version)),
 };
 const settingsStamp = {
   version: z.literal("2026-12-11"),
@@ -33,6 +35,13 @@ const Policy = z.strictObject({
   match_title_centroid_min: unit.default(0.8),
   guard_title_pair_min: unit.default(0.65),
   relax_member_min: unit.default(0.7),
+  hubness_k: positive.default(10),
+  hubness_weight: unit.default(0.5),
+  anchor_override_ceiling: unit.default(0.95),
+  uncorroborated_merge_ceiling: unit.default(0.91),
+  same_outlet_floor_delta: unit.default(0.04),
+  min_all_pairs_cosine: unit.default(0.78),
+  min_all_title_pairs_cosine: unit.default(0.58),
 }).refine(policy =>
   1 - policy.cosine_weight <= 1e-9
   && policy.relax_member_min <= policy.guard_member_min
@@ -40,7 +49,8 @@ const Policy = z.strictObject({
   && policy.match_member_median_min <= policy.floor_min
   && policy.floor_min <= policy.veto_full_ceiling
   && policy.veto_title_below <= policy.match_title_centroid_min
-  && policy.guard_title_pair_min <= policy.match_title_centroid_min);
+  && policy.guard_title_pair_min <= policy.match_title_centroid_min
+  && policy.uncorroborated_merge_ceiling <= policy.anchor_override_ceiling);
 
 export const Recipe = z.strictObject({
   ...recipeStamp,
@@ -49,6 +59,7 @@ export const Recipe = z.strictObject({
   encoder_preset_file: PresetFileSchema,
   policy: Policy,
   group_identical_titles: z.boolean(),
+  allow_undated_same_day: z.boolean().default(true),
   window_hours: z.number().positive(),
   inactivity_hours: z.number().positive(),
   time_weight: z.number().min(0).max(0),

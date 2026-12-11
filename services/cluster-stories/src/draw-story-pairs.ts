@@ -31,6 +31,8 @@ function collectCanonicalPairs(scoring: StoryScoring, checkDeadline: () => void)
       const ownCount = Number(a.own) + Number(b.own);
       const previous = kept.get(key);
       if (previous !== undefined && previous.ownCount >= ownCount) continue;
+      // Keep unadjusted cosine*cosine_weight scores and anchor-vetoed cross-outlet pairs in the draw pool
+      // so Council's pair-verdicts contract (similarity_score == cosine * cosine_weight) holds across slices.
       const terms = scoreStoryPair(a.id, b.id, scoring);
       if (terms === null) continue;
       const { cosine, headline, score } = terms;
