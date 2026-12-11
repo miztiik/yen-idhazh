@@ -1,5 +1,6 @@
 /** Verify the production launcher and profile endpoints against the hosted Linux kernel. */
 import { strict as assert } from "node:assert";
+import { closeSync, openSync, writeSync } from "node:fs";
 import { createSampleHandler, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { configureJobProfiles, loadConfig } from "../src/config";
@@ -53,6 +54,17 @@ async function verifyGroup(source: TaskCgroupSource) {
   assert.equal(preheat.exitCode, 0);
   assert.equal(preheat.stderr.toString(), "");
   const lifetimePeak = charge("memory.peak");
+  let canReset = false;
+  if (lifetimePeak !== null) {
+    let fd: number | undefined;
+    try {
+      fd = openSync(`${group}/memory.peak`, "r+");
+      canReset = writeSync(fd, "0") === 1;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error
+        && ["EACCES", "EINVAL", "EOPNOTSUPP", "EPERM", "EROFS"].includes(String(error.code)))) throw error;
+    } finally { if (fd !== undefined) closeSync(fd); }
+  }
   const held = Bun.spawn(taskCgroupCommand(source, [process.execPath, "-e", `
     const allocation = new Uint8Array(24 * 1024 ** 2).fill(1);
     console.log("ready");
@@ -111,9 +123,10 @@ async function verifyGroup(source: TaskCgroupSource) {
       assert.ok(result.memory_current_bytes !== null);
       assert.ok(result.memory_peak_bytes !== null);
       if (lifetimePeak !== null) assert.ok(result.memory_peak_bytes < lifetimePeak, "the pre-window peak must not leak");
-      if (result.peak_method === "exact") {
+      assert.equal(result.peak_method, canReset ? "exact" : "sampled_lower_bound");
+      if (canReset) {
         assert.ok(result.memory_peak_bytes >= 48 * 1024 ** 2, "the exact peak must include a short-lived allocation");
-      } else assert.equal(result.peak_method, "sampled_lower_bound");
+      }
     }
     assert.equal(groupMembership("self", limit, depth), membership);
     assert.equal(readLinuxFile(`${scope.directory}/cgroup.subtree_control`, limit).value, originalControls);

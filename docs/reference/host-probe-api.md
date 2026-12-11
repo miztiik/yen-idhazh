@@ -208,6 +208,9 @@ transient service in a sibling system slice, enabling controllers on shared
 ancestors, or moving unrelated runner processes would change what is being
 measured and could change the budget. The instrument leaves unavailable
 readings null rather than making those changes or reading the parent's totals.
+Linux does not let a populated non-root cgroup enable domain controllers for
+its children. On such a runner the private child's CPU usage can still be
+available when its throttling and memory charge are not.
 
 ## Item windows
 

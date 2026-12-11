@@ -133,7 +133,7 @@ class TaskPerformanceRow(Contract):
     __require_explicit_version__: ClassVar[bool] = True
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=TASK_PERFORMANCE_VERSION,
+            version="2026-12-11",
             change="Record paired RAM, work counts, process readings and group accounting.",
             why="Distinguish private task accounting from PID and runner-wide measurements.",
         ),
