@@ -23,7 +23,7 @@ export function readCpuStat(group: string, limit: number) {
   return { usage, throttle: count === null || throttled === null ? null : { count, throttled } };
 }
 
-export function effectiveCpuCount(raw: string | null): number | null {
+function effectiveCpuCount(raw: string | null): number | null {
   if (raw === null) return null;
   let count = 0;
   let last = -1;
@@ -42,6 +42,19 @@ export function effectiveCpuCount(raw: string | null): number | null {
 type Quota = { amount: number; period: number };
 type Limit<T> = { state: "finite" | "unlimited" | "unknown"; value: T | null };
 
+function inheritsController(group: string, limit: number, controller: string) {
+  const control = readLinuxFile(`${posix.dirname(group)}/cgroup.subtree_control`, limit).value;
+  return control !== null && !control.trim().split(/\s+/).includes(controller);
+}
+
+export function effectiveCpuset(scope: TaskCgroupLocation, limit: number): number | null {
+  for (let group = scope.group; ; group = posix.dirname(group)) {
+    const raw = readLinuxFile(`${group}/cpuset.cpus.effective`, limit);
+    if (raw.reason !== "missing_file") return effectiveCpuCount(raw.value);
+    if (group === CGROUP2_MOUNT || !inheritsController(group, limit, "cpuset")) return null;
+  }
+}
+
 function readLimit<T>(
   scope: TaskCgroupLocation, limit: number, controller: "cpu" | "memory", file: string,
   parse: (raw: string) => T | null, tighter: (left: T, right: T) => boolean,
@@ -52,8 +65,7 @@ function readLimit<T>(
   for (let group = scope.group; group !== CGROUP2_MOUNT; group = posix.dirname(group)) {
     const raw = readLinuxFile(`${group}/${file}`, limit);
     if (raw.reason === "missing_file") {
-      const control = readLinuxFile(`${posix.dirname(group)}/cgroup.subtree_control`, limit).value;
-      if (control === null || control.trim().split(/\s+/).includes(controller)) return unavailable;
+      if (!inheritsController(group, limit, controller)) return unavailable;
       continue;
     }
     if (raw.value === null) return unavailable;

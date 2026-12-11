@@ -8,7 +8,7 @@ import { readProcessIdentity } from "../task-profile/process-stat";
 import type { CollectorInput, OwnedProcess, TaskEndReason } from "../task-profile/profile-schema";
 import { cgroupStamp, groupMembership, locateTaskCgroup } from "./locate-task-cgroup";
 import type { TaskCgroupLocation } from "./locate-task-cgroup";
-import { cpuQuota, effectiveCpuCount, kernelCount, memoryLimit, readCpuStat, readResetMemoryPeak, resetMemoryPeak } from "./read-cgroup-counters";
+import { cpuQuota, effectiveCpuset, kernelCount, memoryLimit, readCpuStat, readResetMemoryPeak, resetMemoryPeak } from "./read-cgroup-counters";
 import { readCgroupToken } from "./task-cgroup-source";
 
 const emptyReading: TaskCgroupReading = {
@@ -27,7 +27,7 @@ type Limits = ReturnType<typeof readLimits>;
 function readLimits(scope: TaskCgroupLocation, limit: number, memory: boolean) {
   return {
     quota: cpuQuota(scope, limit),
-    cpuset: effectiveCpuCount(readLinuxFile(`${scope.group}/cpuset.cpus.effective`, limit).value),
+    cpuset: effectiveCpuset(scope, limit),
     hard: memory ? memoryLimit(scope, limit, "memory.max") : null,
     high: memory ? memoryLimit(scope, limit, "memory.high") : null,
   };

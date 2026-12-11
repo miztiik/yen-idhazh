@@ -4,7 +4,7 @@ import { createSampleHandler, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } 
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { configureJobProfiles, loadConfig } from "../src/config";
 import { readLinuxFile } from "../src/probe/proc-reader";
-import { groupMembership, locateTaskCgroup } from "../src/task-cgroup/locate-task-cgroup";
+import { cgroupView, groupMembership, locateTaskCgroup } from "../src/task-cgroup/locate-task-cgroup";
 import { prepareTaskCgroup, retireTaskCgroup, taskCgroupCommand } from "../src/task-cgroup/own-task-cgroup";
 import { kernelCount, readCpuStat } from "../src/task-cgroup/read-cgroup-counters";
 import { readCgroupToken, TASK_CGROUP_ENV } from "../src/task-cgroup/task-cgroup-source";
@@ -33,18 +33,16 @@ assert.equal(denied.exitCode, 7);
 assert.equal(denied.stdout.toString().trim(), "ran once");
 assert.match(denied.stderr.toString(), /workload admission could not be verified/);
 
-const source = prepareTaskCgroup(config, process.env, true);
-if (readCgroupToken(source) === null) {
-  const result = run(source, "console.log('ran once'); process.exit(7)");
-  assert.equal(result.exitCode, 7);
-  assert.equal(result.stdout.toString().trim(), "ran once");
-  console.log(`Hosted task cgroup unavailable: ${source}; workload preserved`);
-} else {
+const original = cgroupView(limit, depth);
+const originalControls = original === null ? null
+  : readLinuxFile(`${original.directory}/cgroup.subtree_control`, limit).value;
+
+async function verifyGroup(source: TaskCgroupSource) {
   const scope = locateTaskCgroup(source, limit, depth);
   assert.ok(scope, "created group must still be a child of the original parent");
   const { group } = scope;
-  const membership = groupMembership("self", limit, depth);
-  const controls = readLinuxFile(`${scope.directory}/cgroup.subtree_control`, limit).value;
+  assert.ok(original);
+  const membership = original.membership;
   const charge = (file: "memory.current" | "memory.peak") => kernelCount(readLinuxFile(`${group}/${file}`, limit).value);
   const usage = () => {
     const cpu = readCpuStat(group, limit);
@@ -118,7 +116,7 @@ if (readCgroupToken(source) === null) {
       } else assert.equal(result.peak_method, "sampled_lower_bound");
     }
     assert.equal(groupMembership("self", limit, depth), membership);
-    assert.equal(readLinuxFile(`${scope.directory}/cgroup.subtree_control`, limit).value, controls);
+    assert.equal(readLinuxFile(`${scope.directory}/cgroup.subtree_control`, limit).value, originalControls);
     console.log(`Hosted private task cgroup verified: exited descendant included, outside work excluded; `
       + `throttling=${result.nr_throttled === null ? "unavailable" : "observed"}, peak=${result.peak_method ?? "unavailable"}`);
   } finally {
@@ -126,7 +124,17 @@ if (readCgroupToken(source) === null) {
     finally {
       held.stdin.end();
       await held.exited;
-      retireTaskCgroup(config, process.env, source);
     }
   }
+}
+
+const source = prepareTaskCgroup(config, process.env, true);
+if (readCgroupToken(source) === null) {
+  const result = run(source, "console.log('ran once'); process.exit(7)");
+  assert.equal(result.exitCode, 7);
+  assert.equal(result.stdout.toString().trim(), "ran once");
+  console.log(`Hosted task cgroup unavailable: ${source}; workload preserved`);
+} else {
+  try { await verifyGroup(source); }
+  finally { retireTaskCgroup(config, process.env, source); }
 }

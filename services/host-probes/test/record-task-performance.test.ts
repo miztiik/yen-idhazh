@@ -411,7 +411,7 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         } },
         recording: launch,
         probes: { config, context: { platform: "linux", procRoot }, report() {},
-          diagnostics: { writeEvent() {} } },
+          taskCgroup: { source: "setup_denied", work: "digest-work" }, diagnostics: { writeEvent() {} } },
       }),
     }));
     const origin = apiOrigin(listener);
@@ -421,12 +421,15 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       const started = StartTaskProfileResponseSchema.parse(await (await fetch(`${origin}${START_TASK_PROFILE_PATH}`, json({
         identity: { pipeline_name: execution.pipeline_name, task_name: "profiled-stage", run_id: execution.run_id },
         target: { pid: recordedPin.value.pid, start_ticks: recordedPin.value.start_ticks },
+        measure_task_cgroup: true,
       }))).json());
       if (started.status !== "started") throw new Error("The instrumented composed listener did not start a profile");
       const stopped = StopTaskProfileResponseSchema.parse(await (await fetch(`${origin}${STOP_TASK_PROFILE_PATH}`,
         json({ handle: started.handle, outcome: "cancelled" }))).json());
       if (stopped.status !== "stopped") throw new Error("The composed listener did not return a closed profile");
       expect(stopped.profile.config).toMatchObject({ enabled: true, memory_enabled: true, machine_memory_enabled: true });
+      expect(stopped.profile.task_cgroup).toEqual(unavailableTaskCgroup("setup_denied"));
+      expect(stopped.profile.machine_available_min_kb).not.toBeNull();
       const replay = await written(await record({ ...work, measurement: { ...work.measurement, subject_id: null } }));
       expect(replay).toEqual(first);
       expect((await record({ ...work, measurement: { ...work.measurement, elapsed_ms: 10.75 } })).status).toBe(409);
