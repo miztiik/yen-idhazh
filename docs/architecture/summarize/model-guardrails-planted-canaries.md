@@ -4,7 +4,8 @@
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
-read and write around that run, and the two scripts that call them. Canaries
+read and write around that run, the two scripts that call them, and the digest
+job that runs the whole path. Canaries
 whose text sits in `config/model-guardrails-canaries.json` skip the planner and
 go straight to the model; they are covered in
 [model-guardrails-canaries.md](model-guardrails-canaries.md).
@@ -255,6 +256,56 @@ never ran still leaves one row per pick. The route's file receipts (path, size a
 hash) are checked against the files on disk and matched to the ledger writer's own
 receipts. Verification then compares each file's writer with this execution, task
 name included, and Data Delivery lands exactly those files and nothing else.
+
+## The digest job
+
+`run-model-guardrails-canaries` in `.github/workflows/digest.yml` runs the path
+above on every digest run. It starts after `plan-feed-ingestion`, which gives it the
+run's day and the llama.cpp runtime. How many pages a run plants is the knob
+`model_guardrails_canary_limit` (C2), not a schedule, and `include_model_guardrails_canaries`
+(C1) makes the pick empty. The job has `continue-on-error: true` and a 90 minute
+limit, so it never blocks the digest or Pages deployment.
+
+Table H - The job's steps, in order
+
+| Id | Step | Runs when | Leaves |
+| --- | --- | --- | --- |
+| H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
+| H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
+| H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
+| H4 | Python, then the `model-server` action with the planning job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
+| H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness` | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
+| H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
+
+The rules the steps share:
+
+- **No picks, no work.** The output of a step that did not run is empty, and an empty
+  string compares as 0, so every step after H2 keys off a count and none runs when
+  `pick_count` is 0.
+- **One worker takes every page.** H3 asks for one shard, so the planner assigns every
+  pick to worker 0 whatever the planner's shard size is, and H5 works worker 0. The
+  limit C2 can change without changing which worker holds a page.
+- **A page the planner refuses costs no model start.** When the planner refuses every
+  pick, `selected_count` is 0, H4 and H5 are skipped, and H6 still files a
+  `rejected_at_intake` row for each.
+- **The worker's day is the planner's.** The work stage writes under the day in the
+  planner's file, so H6 takes `WORKER_ITEMS_ROOT` from the plan step's `date` output.
+  When the planner never named a day nothing was written, and the job's `CANARY_DATE`
+  only gives the directory a name.
+- **A page is recorded however the job ends.** H6 uses `always()`, so a job that timed
+  out on a hung page, or whose planner or worker failed, still files its rows. A run
+  cancelled by hand files `failed` rows for the pages it had not reached, and they
+  count as tried for the lookback (C3).
+- **Isolation.** The job uploads no artifact. `work` and `assemble` download the
+  planner's `planner-article-text-*` artifact by its id, and `assemble` also downloads
+  `items-*`, so neither can read the planner's file or the worker's items, which stay
+  under `backend/var/` on this runner. The job never runs the step that lands planner
+  ledgers (`finalize-run-output.ts`) or the ones that land worker ledgers (`record`
+  and the `work` publisher). H6 commits only the files G2 verified.
+- **What the worker lacks.** The job starts neither the text-analysis service nor the
+  faithfulness scorer. The worker treats the service as optional help, so the summary
+  is made from a names table the patterns alone built, and the scorer does not affect
+  the summary.
 
 ## Judge
 

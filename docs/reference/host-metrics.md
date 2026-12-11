@@ -50,6 +50,9 @@ for their opening fingerprint and [terminal task measurement](task-performance-a
 The Digest job captures under pipeline `digest`, job `plan-feed-ingestion`;
 the manual job keeps pipeline `feed-ingest-plan`, job `isolated-plan`.
 Task records use the API operation name, which is independent of the job.
+The Digest planted-canary job `run-model-guardrails-canaries` files its own
+fingerprint from its result-recording step, under pipeline `digest` and its own
+job and task name.
 A disabled fingerprint skips the host write without disabling timing.
 
 Council captures before each runner's admission or phase work so a refusal or

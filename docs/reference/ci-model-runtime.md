@@ -40,7 +40,8 @@ the environment, and a redirect is refused so the token cannot follow one.
 
 The selecting job runs the program once and publishes its two step outputs,
 `llama_cpp_build` and `llama_cpp_release`; in `digest.yml` that job is
-`plan-feed-ingestion`, and the work shards and `run-model-canaries` read its job
+`plan-feed-ingestion`, and the work shards, `run-model-canaries` and
+`run-model-guardrails-canaries` read its job
 outputs. The latter is transient JSON containing
 `build`, `asset`, and nullable `sha256`, which the Python installer validates with
 `RuntimeRelease` in `backend/utilities/runtime_release.py`;
