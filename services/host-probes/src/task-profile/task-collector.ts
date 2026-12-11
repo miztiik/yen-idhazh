@@ -46,9 +46,9 @@ export class TaskCollector {
       ? { value: null, reason: "not_configured" } : { value: input.server, reason: null }, input.server?.pid ?? null, this.scratch);
     this.inventory = input.inventory === undefined ? undefined
       : new OwnedProcessCollectors(input, input.inventory, this.scratch, [this.worker, this.server]);
+    this.opening = this.capture("opening");
     if (input.target !== null && this.worker.identityReason !== null) throw new ProcessPinError(this.worker.identityReason);
     this.cgroup = input.task_cgroup === undefined ? undefined : new TaskCgroupCollector(input.task_cgroup, input, this.scratch);
-    this.opening = this.capture("opening");
   }
 
   get target(): OwnedProcess | null { return this.worker.pin.value; }

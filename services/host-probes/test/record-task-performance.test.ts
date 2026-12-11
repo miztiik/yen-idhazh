@@ -454,7 +454,10 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       if (fingerprint.status !== "written" || !fingerprint.files[0]?.unit_id) throw new Error("Expected a verified host capture");
       const profile = summarizeClosedTaskProfile(stopped.profile);
       const profiled = { ...work, writer: { ...work.writer, task_name: stopped.profile.identity.task_name },
-        measurement: { task_kind: "workflow-task", ...profile, host_unit_id: fingerprint.files[0].unit_id } };
+        measurement: {
+          task_kind: "workflow-task", work_window: "ready-work", ...profile,
+          host_unit_id: fingerprint.files[0].unit_id,
+        } };
       expect((await record({ ...profiled, measurement: { ...profiled.measurement, host_unit_id: first.files[0].unit_id } })).status)
         .toBe(400);
       const closed = await written(await record(profiled));
