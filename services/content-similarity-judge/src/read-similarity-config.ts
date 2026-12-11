@@ -1,4 +1,4 @@
-/** Read the pinned native model and the existing Content Similarity request policy. */
+/** Read the pinned model and Content Similarity's bounded chat request policy. */
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { SelectedModelSchema, SlugSchema } from "@idhazh/common-contracts";
@@ -20,8 +20,7 @@ export const SimilarityJudgeSchema = z.object({
   judge_temperature: z.literal(0),
   request_timeout_minutes: z.number().positive().nullable().default(null),
   bounded_thinking: z.strictObject({
-    max_reasoning_tokens: z.int().positive().max(2000),
-    end_token_ids: z.array(z.int().nonnegative()).min(1),
+    max_reasoning_tokens: z.int().positive(),
   }),
 });
 const SourceSummary = z.object({ summary: z.string() });

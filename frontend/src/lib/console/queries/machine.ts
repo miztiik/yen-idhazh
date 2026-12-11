@@ -29,7 +29,8 @@ export const platformMixQuery = {
 export const servingSpeedQuery = {
 	name: 'servingSpeedQuery', ledger: 'task-performance',
 	columns: ['host_unit_id', 'run_id', 'attempt', 'pipeline_name', 'task_name', 'task_kind',
-		'server_prompt_tokens', 'server_prompt_seconds', 'server_generation_tokens', 'server_generation_seconds'],
+		'llamacpp:prompt_tokens_total', 'llamacpp:prompt_seconds_total',
+		'llamacpp:tokens_predicted_total', 'llamacpp:tokens_predicted_seconds_total'],
 	where: [
 		{ column: 'pipeline_name', op: 'in', value: [DIGEST_PIPELINE, COUNCIL_PIPELINE] },
 		{ column: 'task_kind', op: '=', value: MODEL_SERVING }

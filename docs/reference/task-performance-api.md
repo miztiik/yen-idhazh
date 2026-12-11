@@ -49,7 +49,7 @@ accounting day. Standalone encoding without that context writes nothing.
 
 ## Record
 
-`POST /api/2026-11-26/record-task-performance` files one completed
+`POST /api/2026-12-10/record-task-performance` files one completed
 [task row](../architecture/contracts/schemas.md#task-performance) without
 sampling again. The same listener accepts a trusted launch file with
 `--serve --recording-context launch.json`, or a private `task_performance`
