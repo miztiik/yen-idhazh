@@ -1,6 +1,6 @@
 # Retained article verification
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 Which inputs and native artifacts establish a fixed-input production-call
 observation without publishing or fetching an article again.
@@ -46,9 +46,9 @@ The plan job uses the assembly-recovery downloader for the selected run only.
 It checks completed source-attempt metadata, platform artifact digests and
 artifact ownership, and takes two kinds of artifact: the planner's
 `planner-article-text-<run-id>-<attempt>` and the workers' `items-<N>`. The
-run's jobs are read only to learn which workers failed; no plan artifact or
-run-plan ledger file is read. The recovery readers read the planner's
-`selected-articles.json` with the same reader the workers use, give each worker
+run's jobs are read only to learn which workers failed. The recovery readers
+read the planner's `selected-articles.json` with the same reader the workers
+use, give each worker
 the articles the planner assigned to it, and validate worker payload
 identities. The planner's diagnostic `parsed-articles.jsonl` is not read.
 

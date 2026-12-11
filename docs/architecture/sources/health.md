@@ -1,6 +1,6 @@
 # Feed Health and Quarantine
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 Where to read current source outcomes and what the former Python instrument recorded.
 
 ## Current source evidence
@@ -69,11 +69,11 @@ HUMAN SOURCE REVIEW (after at least 30 days of evidence)
 
 ## Every feed, every run, one row
 
-`state/raw/feed-health/<YYYY>/<MM>/<DD>/`, one raw file a run, filed by the plan job through the ledger door ([../contracts/persistence.md](../contracts/persistence.md)) and packed by the upkeep wake into day and month files under `state/compact/feed-health/`. One row per feed per run, carrying the run id, the date, the feed id, the outcome, the HTTP status, how many items came back, and a short detail.
+`state/raw/feed-health/<YYYY>/<MM>/<DD>/`, one raw file a run, filed through the ledger door ([../contracts/persistence.md](../contracts/persistence.md)) and packed by the upkeep wake into day and month files under `state/compact/feed-health/`. No job files a new one now. One row per feed per run, carrying the run id, the date, the feed id, the outcome, the HTTP status, how many items came back, and a short detail.
 
 It is written **whether the run publishes or not**. The days a source is worth measuring on are the days the run went badly, and a ledger that only records good runs measures nothing.
 
-The plan stage reads back the newest 31 days the ledger holds - just enough that a quarantine decided on the first of the month can still see the failures that caused it - and the door opens only those days.
+Its readers take the newest 31 days the ledger holds - just enough that a quarantine decided on the first of the month can still see the failures that caused it - and the door opens only those days.
 
 ## A month past its age is deleted, and no summary replaces it
 
@@ -89,7 +89,7 @@ The plan stage reads back the newest 31 days the ledger holds - just enough that
 
 **Two runs are entitled to a row each and always get one**, because a run id carries the identity of the execution that made it. What repeats the key is one execution attempted twice. Until 2026-09-19 a union merge driver on `state/**/*.csv` then concatenated the two attempts' rows rather than conflicting, and counted raw, one bad run read as two failures and a five-strike rest arrived in three runs.
 
-**On the ledger door a re-run replaces its first try.** Two attempts of one plan job are one work unit, and the door keeps the file of the higher attempt whole ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)): the re-run read every feed again, so its account of a feed is the one on record, even where the first try carried articles and the re-run came back empty. The packing settles a day the same way, so a packed day holds one row per feed per run.
+**On the ledger door a re-run replaces its first try.** Two attempts of one job are one work unit, and the door keeps the file of the higher attempt whole ([../contracts/persistence.md](../contracts/persistence.md#reading-a-raw-ledger)): the re-run read every feed again, so its account of a feed is the one on record, even where the first try carried articles and the re-run came back empty. The packing settles a day the same way, so a packed day holds one row per feed per run.
 
 **Where two writers that are not attempts at one work unit file one run's verdict on a feed, the read that carried entries wins**, whichever row is newer: an account that got articles is the read that happened, and an empty one against an address that had just delivered describes that read rather than the feed. Between two rows that agree on that, the later `checked_at` wins. A tie leaves the row already on record. The rule is `contracts.feed_health.supersedes`, reached through `ledger.FEED_HEALTH_RULE`, and it is the one key here settled by a rule instead of by arrival order. On the door that meeting happens when a day the migration filed from the committed CSV meets a later raw file of the same run.
 
@@ -99,7 +99,7 @@ Measured on this developer checkout, 2026-09-02, over the committed shards: 6,57
 
 ## Fourteen cells, and two of them are still empty on every row
 
-The row gained `endpoint_key`, `robots_outcome`, `robots_checked_at`, `robots_status` and `target_attempted` on 2026-09-02. They are appended at the end of the header. The plan stage started filling the first, the second and the last of them the same day; the two clock cells are still empty on every row, because the recheck cadence is counted in runs rather than read off a clock ([discovery.md](discovery.md)) and no decision here reads a robots status.
+The row gained `endpoint_key`, `robots_outcome`, `robots_checked_at`, `robots_status` and `target_attempted` on 2026-09-02. They are appended at the end of the header. The Python plan stage started filling the first, the second and the last of them the same day; the two clock cells are still empty on every row, because the recheck cadence is counted in runs rather than read off a clock ([discovery.md](discovery.md)) and no decision here reads a robots status.
 
 | Cell | What it answers |
 | --- | --- |
@@ -158,11 +158,11 @@ not about today.
 
 ## A run may rest a feed; only an address is ever retired automatically
 
-`state/raw/feed-retirements/` is where a run files an address the server has
-reported permanently gone. One row is one endpoint: the feed, the endpoint key,
+`state/raw/feed-retirements/` holds each address a server reported permanently
+gone. One row is one endpoint: the feed, the endpoint key,
 the day, the run that decided, the cause, and the runs whose results evidence
-it. One function files it, `source_health.file_retirements`, which both the
-plan job and the assemble job call. It writes one file per day of retirements
+it. One function files it, `source_health.file_retirements`, which no job calls
+now. It writes one file per day of retirements
 through the ledger door, under the day the addresses were retired, and it drops
 an address the ledger already holds, so a retry files nothing twice
 ([../contracts/persistence.md](../contracts/persistence.md#the-ledgers-on-the-door)).
@@ -212,8 +212,8 @@ refusal and a rest.
 
 **Retirement outranks rest.** Both end in a `skipped` row and neither is asked,
 and the difference is that a rest lifts itself after five skips and a retirement
-never does. The plan checks the retirement ledger first, so an address that is
-both never comes back on the rest's own schedule. The two rows differ in their
+never does. The Python plan checked the retirement ledger first, so an address that
+was both never came back on the rest's own schedule. The two rows differ in their
 `detail`, which is the only cell that can say which rule held the feed back.
 
 The record is keyed on the endpoint and not on the feed, so renaming a feed in
@@ -226,13 +226,13 @@ It is one more fold over the rows the rest decision already read, plus one small
 file. Measured on this Windows developer checkout, 2026-09-02, over the 6,022
 settled rows the committed ledger holds, median of 7 samples: the fold takes 1.52
 ms (spread 0.24 ms) and reading the retirement ledger takes 1.2 ms (spread 2.7
-ms), beside the 2.5 ms the rest decision already spends. The plan job spends
-minutes asking feeds, and each retired address removes one of those requests from
+ms), beside the 2.5 ms the rest decision already spent. The Python plan job spent
+minutes asking feeds, and each retired address removed one of those requests from
 every run for good.
 
 ## The historical feed floor
 
-Old plans retain the number of eligible endpoints, the applicable floor and the
+Saved digest blocks retain the number of eligible endpoints, the applicable floor and the
 resulting shortfall exactly as recorded. The current planner does not use that
 count for intake; a section is decided from article content.
 
@@ -312,13 +312,13 @@ Three of those rows carry the whole design.
 
 A feed that has failed its last `availability_strikes_before_rest` (5) attempts is not asked on the next run. That is a rest.
 
-**A partial bounded history cannot prove a rest.** The Python run needs all 31
-recorded days in its health window before it may skip a feed for a failure
+**A partial bounded history cannot prove a rest.** Python's source-health view
+needs all 31 recorded days in its health window before it reports a failure
 streak. The TypeScript planner applies the same rule to its configured
-represented-day window. If either read is short or incomplete, the run asks the
-feed and reports its lifecycle as unknown in TypeScript, or unavailable in
-Python's source-health view; a visible tail of failures may hide a later success
-or rest cycle.
+represented-day window before it may skip a feed for one. If either read is
+short or incomplete, the planner asks the feed and reports its lifecycle as
+unknown, and the view reports it as unavailable; a visible tail of failures may
+hide a later success or rest cycle.
 
 **The rest ends on its own.** Once a feed has been skipped five times it is asked again regardless of its record. A source that came back is live on that very run; a source that is still dead costs one request per cycle instead of one per run.
 

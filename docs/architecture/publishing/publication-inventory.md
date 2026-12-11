@@ -1,6 +1,6 @@
 # Publication Inventory
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-11
 
 How does a static build find source days and files without walking the archive?
 
@@ -39,7 +39,7 @@ its entry. Other entries remain untouched. The named inventory itself grows
 with its entries; no other historical input is opened. Writes use the existing
 atomic writer, so a reader sees the previous complete file or the next one.
 An OS-held file lock serializes the complete read, update and replacement
-across plan, assemble and telemetry processes. It lives beside the public root,
+across assemble, vector backfill and telemetry processes. It lives beside the public root,
 outside the served tree. Acquisition failure stops the write; no timeout path
 runs unlocked. A dead process releases its OS lock. The lock file remains so
 waiters always refer to the same file.
@@ -103,11 +103,12 @@ rendered charts. The fourth item sorts last by time and loads after the fixture'
 initial shell.
 This tests lazy content without opening a larger real published day.
 
-The plan stage registers its raw feed-health files under the `state` root
-after its ledger write. It derives only its own filenames from its UTC days
-and writer identity. The canary registers its fixed feed-health files through
-the same helper. A frontend consumer selects state entries with the `feed-health/`
-prefix; it does not list the state tree. Other ledger indexes remain separate.
+`record_feed_health` registers raw feed-health files under the `state` root after
+a ledger write. It derives only the caller's own filenames from its UTC days and
+writer identity. No stage calls it now, so the state entries already in the
+inventory are the whole list. A frontend consumer selects state entries with the
+`feed-health/` prefix; it does not list the state tree. Other ledger indexes
+remain separate.
 
 Initial migration can supply a second explicit list:
 
@@ -126,7 +127,7 @@ inventory degrades to an empty page selection with one warning, rather than
 stopping the build. The backend must still refuse a missing inventory so an
 update cannot silently lose older names.
 
-Plan, assemble and vector backfill stage the named inventory with their output.
+Assemble and vector backfill stage the named inventory with their output.
 Assemble also declares it in the derived refresh paths. A rejected push restores
 origin's inventory before regeneration, so the day and month writers update
 current entries without replacing another writer's names.

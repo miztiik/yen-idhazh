@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -10,9 +10,10 @@ page answers **what the vocabularies are** - vertical, desk, lens, event, and
 how they differ. This one is the register: **for each label an item carries,
 where the value came from and what happens to it.**
 
-The digest can read [current sections and tags](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it),
-and the worker can assign them to a prepared shard. The live digest still
-fetches and classifies using the legacy path described in the register below.
+The digest reads [current sections and tags](../architecture/contracts/schemas.md#one-source-of-truth-and-nothing-generated-from-it),
+which the worker assigns to its prepared shard. The register below keeps the
+legacy path (`vertical`, `desk`, `lenses`) that saved days carry; a current item
+carries no feed vertical.
 A current story without a section stays in All Stories with any tags it earned,
 but has no section pill or section count. There is no secondary section,
 implicit Other, or fallback to the carrying feed.

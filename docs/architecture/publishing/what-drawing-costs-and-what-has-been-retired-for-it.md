@@ -1,6 +1,6 @@
 # What drawing costs, and what has been retired for it
 
-**Last Updated**: 2026-09-23
+**Last Updated**: 2026-12-11
 
 Three renderers and one whole stage have been deleted from this pipeline, each
 on a measurement rather than a preference. This page keeps those measurements so
@@ -26,7 +26,7 @@ What happened when it went over is the part that made the defect invisible. A jo
 timeout **skips any step without an explicit condition**, and the `visuals` artifact upload was one
 of those. So the run threw away every decision the hour had bought - on 2026-08-25 that was 88
 decided items and 9 rendered charts - and `assemble` published 145 items with zero visuals and no
-error anywhere on the page. The day cannot recover: `build_day` keeps an already-published item,
+error anywhere on the page. The day cannot recover: the day fold keeps an already-published item,
 so the four later runs of that day re-decide the same items at full price and their answers are
 discarded.
 
@@ -54,9 +54,9 @@ one. `plannable_items` sorts by `rank_score` before the loop, which is the rule
 `_within_ceiling` already follows for the safety ceiling: drop the weakest stories across every
 vertical, never a suffix.
 
-**The planner skips an item the day's committed digest already carries.** `build_day` keeps an
-already-published item and discards the new run's copy, for crash consistency between the day write
-and the ledger append rather than to hold a reading order steady. So a later run's decision for one
+**The planner skips an item the day's committed digest already carries.** The day
+fold (`assemble.prepare_day`) keeps an already-published item and discards the
+new run's copy. So a later run's decision for one
 of those items is computed, written, read back and thrown away. Without the
 skip, later runs could spend their budget re-deciding earlier items at 20 to 40
 measured seconds each, and the items they actually introduce queue behind them.
@@ -66,7 +66,7 @@ that did not. It reads the committed `digest.json` the same way the asset counte
 committed directory, so it needs no handshake with the assembler.
 
 The corollary is worth stating plainly: **an item published without a visual can never gain one.**
-That is a property of `build_day`, not of the planner, and it is why a run cancelled at the bound
+That is a property of the day fold, not of the planner, and it is why a run cancelled at the bound
 cost its day permanently rather than for one run. Changing it means letting a later run mutate a
 published item, which is a decision about the day payload rather than about the planner.
 

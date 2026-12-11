@@ -12,8 +12,8 @@ and isolated workflow.
 
 The service flag in `config/feed-ingest-plan-service.json` defaults off.
 The manual workflow enables only its own invocation; it does not approve
-production use or change committed defaults. Production digest workers,
-the Python pipeline and global health data are unchanged.
+production use or change committed defaults. Production digest workers
+and global health data are unchanged.
 
 The workflow calls `services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts`.
 Its preparation and HTTP client are separate modules. Execution supervises the

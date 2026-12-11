@@ -3,8 +3,8 @@
 **Last Updated**: 2026-12-11
 
 How do configured feeds become sanitized article candidates?
-This build-time path leaves production Python discovery and extraction
-unchanged. The [trust boundary](trust-boundary.md) governs fetched data.
+This build-time path is the digest's only feed and article intake; there is no
+Python acquisition fallback. The [trust boundary](trust-boundary.md) governs fetched data.
 
 ## Public entry
 

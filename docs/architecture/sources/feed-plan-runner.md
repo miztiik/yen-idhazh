@@ -3,8 +3,8 @@
 **Last Updated**: 2026-12-11
 
 How do the API and CLI execute one real feed plan?
-Both compose the same units. The production Python news pipeline, digest
-workers and published global health data are unchanged.
+Both compose the same units. The digest workers read the selected-articles file
+the run writes, and published global health data is unchanged.
 
 ## Entry points and controls
 
