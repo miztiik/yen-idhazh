@@ -20,6 +20,7 @@ from .contracts import RunIdentity, text_sha256
 from .failures import WorkflowError
 from .inputs import read_manual_inputs
 from .model_selection import SelectedModel, select_model, stage_configuration
+from .read_runtime_release import read_runtime_release
 from .run_contracts import RUN_VERSION, PreparedResult, PreparedRun
 from .settings import load_pipeline_settings
 from .storage import read_prepared_result, write_result
@@ -91,7 +92,7 @@ def prepare_assets(root: Path, *, artifact_output: Path | None = None) -> None:
             raise WorkflowError("ASSET_AUTH_MISSING", "preparation")
         stage_configuration(root, directory, selected)
         # Existing utilities derive all files, revisions, digests and native library assets.
-        install_runtime()
+        install_runtime(read_runtime_release())
         configuration = Path(load_pipeline_settings(root).output_directory) / "config"
         download_model_files(configuration)
         verify_model_files(configuration)

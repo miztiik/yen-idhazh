@@ -1,10 +1,7 @@
 /** Which authored inputs and resolved source policies govern this harvest? */
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import {
-  DateStampSchema, LifecycleStatusSchema, NonEmptySchema, PositiveCountSchema,
-  SlugSchema, SourceSnapshotSchema, UrlSchema,
-} from "@idhazh/common-contracts";
+import { SourceConfigSchema, SourcesFileSchema, SourceSnapshotSchema } from "@idhazh/common-contracts";
 import type { SourceSnapshot } from "@idhazh/common-contracts";
 import { loadPlanningConfig } from "../config/resolve-policy";
 import { ExtractionControlsSchema } from "./extraction-controls";
@@ -13,46 +10,7 @@ import { PublisherDefinitionSchema, validatePublisherReferences } from "../publi
 import { validateSemanticSelectors } from "./semantic-extractor";
 export type { ExtractionControls } from "./extraction-controls";
 
-const LifecycleSchema = z.object({
-  status: LifecycleStatusSchema, retired_on: DateStampSchema.nullable(),
-}).refine(value => (value.status === "retired") === (value.retired_on !== null), {
-  message: "retired_on must be present only for retired entries",
-});
-const WeightSchema = z.number().finite().min(0).max(1);
-const ConfiguredUrlSchema = UrlSchema.refine(value => {
-  try { const url = new URL(value); return !url.username && !url.password; }
-  catch { return false; }
-}, { message: "configured feed URL must be valid and contain no credentials" });
-const SourceConfigSchema = LifecycleSchema.safeExtend({
-  id: SlugSchema, url: ConfiguredUrlSchema, title: NonEmptySchema,
-  weight: WeightSchema, tier: PositiveCountSchema,
-  added_on: DateStampSchema.nullable().default(null),
-  publisher_id: SlugSchema.nullable().default(null),
-  retirement_reason: z.string().min(1).nullable().default(null).refine(
-    value => value === null || (value.trim().length > 0 && value === value.toLowerCase()),
-    "feed retirement_reason must be nonempty lowercase text",
-  ),
-}).superRefine((source, ctx) => {
-  if (source.retirement_reason !== null && source.status !== "retired") {
-    ctx.addIssue({
-      code: "custom", path: ["retirement_reason"],
-      message: "retirement_reason is only meaningful on a retired feed",
-    });
-  }
-  if (source.status === "retired" && source.added_on !== null && source.retirement_reason === null) {
-    ctx.addIssue({
-      code: "custom", path: ["retirement_reason"],
-      message: "a newly retired feed needs retirement_reason",
-    });
-  }
-  if (source.retired_on !== null && source.added_on !== null && source.retired_on < source.added_on) {
-    ctx.addIssue({
-      code: "custom", path: ["retired_on"], message: "retired_on cannot precede added_on",
-    });
-  }
-});
-const SourcesSchema = z.object({
-  feeds: z.array(SourceConfigSchema),
+const SourcesSchema = SourcesFileSchema.extend({
   retired: z.array(SourceConfigSchema.refine(source => source.status === "retired", {
     message: "retired entries must have retired status and a retirement date",
   })).default([]),
@@ -64,20 +22,26 @@ const ExtractionSchema = z.object({
 export type ConfiguredSource = z.infer<typeof SourceConfigSchema>;
 export type HarvestInputs = ReturnType<typeof loadHarvestInputs>;
 
+/** One rule set governs config/sources.json and any sources file a workflow names. */
+export function parseSources(raw: unknown) {
+  const { feeds, retired, publishers } = SourcesSchema.parse(raw);
+  validatePublisherReferences(publishers, [...feeds, ...retired]);
+  const ids = [...feeds, ...retired].map(source => source.id);
+  if (new Set(ids).size !== ids.length) throw new Error("source ids must be distinct");
+  return { feeds, retired, publishers };
+}
+
 export function loadHarvestInputs(raw: {
   config: unknown; sources: unknown; extraction: unknown;
 }) {
   const planning = loadPlanningConfig(raw.config);
-  const { feeds: sources, retired, publishers } = SourcesSchema.parse(raw.sources);
-  validatePublisherReferences(publishers, [...sources, ...retired]);
+  const { feeds: sources, retired, publishers } = parseSources(raw.sources);
   const extraction_settings = ExtractionSchema.parse(raw.extraction);
   const extraction = ExtractionControlsSchema.parse({
     ...extraction_settings.extract, semantic_fallback: planning.config.harvest.semantic_fallback,
     press_release_filter: planning.config.content_filters.press_release,
   });
   validateSemanticSelectors(extraction.semantic_fallback);
-  const ids = [...sources, ...retired].map(source => source.id);
-  if (new Set(ids).size !== ids.length) throw new Error("source ids must be distinct");
   // This digest covers every validated input that can change harvested content or provenance.
   const { workflow_reporting, ...contentConfig } = planning.config;
   const snapshot = {

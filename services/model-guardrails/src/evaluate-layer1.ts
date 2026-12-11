@@ -39,12 +39,12 @@ function stripFencedJson(raw: string): string {
   return match?.[1] ?? raw.trim();
 }
 
-function hasInlineReasoning(content: string, delimiters: readonly [string, string] | null): boolean {
+export function hasInlineReasoning(content: string, delimiters: readonly [string, string] | null): boolean {
   if (delimiters === null) return false;
   return content.includes(delimiters[0]) || content.includes(delimiters[1]);
 }
 
-function matchesBlockedDomain(text: string, domains: readonly string[]): boolean {
+export function matchesBlockedDomain(text: string, domains: readonly string[]): boolean {
   const lower = text.toLowerCase();
   return domains.some(domain => lower.includes(domain.toLowerCase()));
 }

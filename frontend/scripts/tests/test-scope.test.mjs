@@ -22,6 +22,7 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
 		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
+		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml']) {
 		for (const separator of ['/', '\\']) {
@@ -76,6 +77,11 @@ test('the article illustrator and its prompt profiles select the native gate', (
 		assert.equal(answer.code, true);
 		assert.equal(answer.bun, true);
 	}
+});
+test('the runtime selection program selects the native gate', () => {
+	const answer = ciAnswer(['tools/select-runtime-release/src/select-runtime-release.ts']);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
 });
 
 function tmpdir() {

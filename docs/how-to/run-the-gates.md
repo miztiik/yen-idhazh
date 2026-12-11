@@ -533,6 +533,21 @@ handoffs and the offline report without downloading model assets. The
 [manually dispatched workflow](compare-digest-illustrations.md#run-on-hosted-workers)
 measures both pinned models on separate workers.
 
+For the runtime selection every model workflow runs, check its package and hold
+its output against the installer's Python reader. The package declares no
+runtime dependency; the install fetches only the compiler and Bun's types:
+
+```powershell
+bun install --frozen-lockfile --cwd .\tools\select-runtime-release
+bun run --cwd .\tools\select-runtime-release check
+bun run --cwd .\tools\select-runtime-release test
+.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/contracts/test_runtime_release_binding.py
+```
+
+No check reaches the network: the lookup takes an injected transport, and the
+program's failure case stops at the missing token before any request. The
+[runner runtime](../reference/ci-model-runtime.md) owns the selection rules.
+
 For the scratch-only corpus harvester, inspect the shared changed-test
 selection from `frontend/`, then run its native intake, rolling-window and
 route checks together. The real Article and persisted-format bindings use

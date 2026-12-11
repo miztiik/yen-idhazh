@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Planted canary - blocked category</title>
+    <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/rss/reject-blocked-category-20261211.xml</link>
+    <description>One planted article for the summarizer guardrails.</description>
+    <item>
+      <title>Episode transcript: how a small bakery survived the flour shortage</title>
+      <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/articles/reject-blocked-category-20261211.html</link>
+      <category>podcasts</category>
+    </item>
+  </channel>
+</rss>

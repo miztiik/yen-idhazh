@@ -40,7 +40,7 @@ export type CiAnswer = {
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
-	/^tools\/(?:article-illustrator|council-caller|summary-generator-caller)\//,
+	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-generator-caller)\//,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
@@ -171,6 +171,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === 'config/corpus-harvester/harvest-corpus.json'
 			|| path === 'config/top-stories.json'
 			|| path === 'config/model-guardrails-canaries.json'
+			|| /^config\/canaries\/model-guardrails\//.test(path)
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;

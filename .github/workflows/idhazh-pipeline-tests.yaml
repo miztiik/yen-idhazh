@@ -106,7 +106,6 @@ jobs:
         run: pip install -e .
 
       - uses: oven-sh/setup-bun@v2
-        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         with:
           bun-version: '1.3.13'
 
@@ -121,7 +120,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py select-runtime \
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The draw, made ONCE, before any runner starts. `github.run_id` is

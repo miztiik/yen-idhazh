@@ -1,6 +1,6 @@
 """What does a runner need to serve the model its config names, and is it here and correct?
 
-Six verbs, one program. They were four shell scripts and a fifth module, and
+Five verbs, one program. They were four shell scripts and a fifth module, and
 every one of the boundaries between them invented a format so the next one
 could read it: the pin was shell variables two scripts sourced, and the server
 command line was written NUL-joined to a file four workflow blocks read back
@@ -16,12 +16,12 @@ they are what makes the package installable at all on a cold cache - so a name
 resolved at import time would take the download down. `start-server` runs after
 the install and imports what it needs inside itself.
 
-And only the release lookup sets a request header. CPython's redirect handler
-copies every header onto a cross-host redirect target with no host check, and
-both the hub and the release CDN redirect - so a bearer token added to the byte
-download would follow the redirect to a third party. Today that is safe by
-accident, because the shell used two separate `curl` calls and only authed the
-first.
+And it sets no request header at all. The one request that carries a credential,
+the release lookup, is made by `tools/select-runtime-release`, which refuses a
+redirect. CPython's redirect handler copies every header onto a cross-host
+redirect target with no host check, and both the hub and the release CDN
+redirect - so a bearer token added to a byte download here would follow the
+redirect to a third party.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utilities import model_refs
-from utilities.runtime_release import RuntimeRelease, resolve_runtime_release
+from utilities.runtime_release import RuntimeRelease
 
 if TYPE_CHECKING:
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
@@ -126,12 +126,6 @@ RETRIABLE_ERRORS: Final = (
     http.client.IncompleteRead,
     TimeoutError,
 )
-
-
-def describe_runtime_release() -> None:
-    release = resolve_runtime_release(READ_TIMEOUT_SECONDS)
-    _say(f"llama_cpp_build={release.build}")
-    _say(f"llama_cpp_release={release.to_json()}")
 
 
 def _elapsed(started: float) -> float:
@@ -261,13 +255,13 @@ def _unpacked_server(root: Path) -> Path:
     raise SystemExit(f"the unpacked archive holds no {SERVER_BINARY.name}: {root.as_posix()}")
 
 
-def install_runtime() -> None:
-    """Install the run's selection, or resolve once for a standalone invocation."""
-    declared = os.environ.get("LLAMA_CPP_RELEASE")
-    release = (
-        RuntimeRelease.from_json(declared) if declared is not None
-        else resolve_runtime_release(READ_TIMEOUT_SECONDS)
-    )
+def install_runtime(release: RuntimeRelease | None = None) -> None:
+    """Install the run's selection: the release passed in, or the one a job handed over."""
+    if release is None:
+        declared = os.environ.get("LLAMA_CPP_RELEASE")
+        if not declared:
+            raise SystemExit("LLAMA_CPP_RELEASE must hold the runtime release a job selected")
+        release = RuntimeRelease.from_json(declared)
     if os.environ.get("LLAMA_CPP_BUILD", release.build) != release.build:
         raise ValueError("runtime build differs from the selected release")
     with tempfile.TemporaryDirectory() as scratch:
@@ -711,7 +705,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return verb
 
-    verbs.add_parser("select-runtime", help="Select the newest published Ubuntu x64 CPU archive.")
     verbs.add_parser("install-runtime", help="Put the selected llama.cpp build on this runner.")
     download = rooted("download-model-files", "Fetch every file the model declares.")
     verify = rooted("verify-model-files", "Check every declared file against the declared digest.")
@@ -728,7 +721,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ran: dict[str, Callable[[], None]] = {
-        "select-runtime": describe_runtime_release,
         "install-runtime": install_runtime,
         "download-model-files": lambda: download_model_files(
             args.config_root, models_file=args.models_file,

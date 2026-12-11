@@ -16,6 +16,7 @@ from summary_eval_pipeline.inputs import ManualInputs
 from summary_eval_pipeline.model_selection import select_model, stage_configuration
 from summary_eval_pipeline.phases import collect_phase
 from summary_eval_pipeline.preparation import prepare_assets, prepare_run, read_prepared
+from summary_eval_pipeline.read_runtime_release import read_runtime_release
 from summary_eval_pipeline.report_contracts import PipelineEvidence
 from summary_eval_pipeline.report_task import collect_results
 from summary_eval_pipeline.run_contracts import PreparedRun
@@ -23,7 +24,7 @@ from summary_eval_pipeline.settings import load_pipeline_settings
 from summary_evaluator_cases.contract_examples import REPOSITORY
 
 from summary_eval_tests.generation_cases import handoff_case, selected_root
-from utilities.model_runtime import install_runtime
+from utilities.runtime_release import RuntimeRelease
 
 
 def prepare_dispatch(root: Path, monkeypatch: pytest.MonkeyPatch) -> ManualInputs:
@@ -42,7 +43,7 @@ def prepare_dispatch(root: Path, monkeypatch: pytest.MonkeyPatch) -> ManualInput
     return inputs
 
 
-def test_existing_runtime_utility_refuses_a_missing_token_before_network_or_asset_writes(
+def test_standalone_selection_refuses_a_missing_token_before_network_or_asset_writes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -50,9 +51,18 @@ def test_existing_runtime_utility_refuses_a_missing_token_before_network_or_asse
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("LLAMA_CPP_RELEASE", raising=False)
     with pytest.raises(SystemExit) as failure:
-        install_runtime()
+        read_runtime_release()
     assert failure.value.code == "GITHUB_TOKEN must be set to look the release up"
     assert not (tmp_path / "backend").exists()
+
+
+def test_a_release_a_job_handed_over_is_used_without_any_selection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = RuntimeRelease("b9", "llama-b9-bin-ubuntu-x64.tar.gz", None)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("LLAMA_CPP_RELEASE", release.to_json())
+    assert read_runtime_release() == release
 
 
 @pytest.mark.parametrize(

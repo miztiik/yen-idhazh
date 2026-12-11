@@ -54,6 +54,13 @@ when `input_source` is `feed`. Missing, empty or whitespace-only input keeps
 the list in `.github/scripts/ai-pipeline.ts`. The `url` and `text` modes ignore
 `feed_url`.
 
+The planner entry `services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts`,
+which `digest.yml` and `feed-ingest-plan-test.yml` run, plans over
+`config/sources.json` unless a step sets `SOURCES_FILE` to one checkout-relative
+file. Neither workflow sets it. The
+[planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
+owns the rules.
+
 ## Drift review
 
 The [drift review workflow](../../.github/workflows/drift.yml) runs
@@ -101,10 +108,10 @@ Legacy acquisition has been removed: rolling back to it would require the
 compatible former workflow, code and catalog together, not a planner flag.
 
 The independent `run-model-canaries` job checks whether today's raw
-`state/raw/model-guardrails/canary-runs/` folder already holds a complete run
-for the active `(model_sha256, prompt_sha256, llama_cpp_build, canary_set_version)`
-fingerprint. Unchanged slots skip model startup; the first slot of each UTC day
-(or the first slot after a pin change, or manual dispatch) starts `llama-server`,
+`state/raw/model-guardrails/canary-runs/` folder already holds a row for every
+configured `canary_id`; the model, prompt, llama.cpp build and canary-set values
+are not compared. When every id is recorded the job skips model startup; otherwise
+(the first slot of each UTC day, or manual dispatch) it starts `llama-server`,
 runs `services/model-guardrails` through `serve-pipeline-apis` (`guardrails:8791`),
 records elapsed time on `machine:8788`, and commits raw Parquet receipts without
 ever blocking digest publication (`continue-on-error: true`). See

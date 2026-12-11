@@ -66,19 +66,20 @@ jobs:
       - name: Install Python runtime for model-server startup
         run: pip install -e .
 
+      - uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ steps.decide.outputs.date }}
+          pipeline: model-guardrails
+
+      # Bun comes from the machine runtime above.
       - id: runtime
         name: Select the published llama.cpp CPU archive
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py select-runtime \
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
-
-      - uses: ./.github/actions/machine-apis
-        with:
-          date: ${{ steps.decide.outputs.date }}
-          pipeline: model-guardrails
 
       - name: Install locked model-guardrails packages
         run: |

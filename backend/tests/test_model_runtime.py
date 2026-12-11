@@ -22,12 +22,7 @@ from support.paths import FIXTURES_DIR
 from idhazh.contracts.model_server_pin import MODEL_SERVER_PIN_VERSION, ModelServerPin
 from idhazh.telemetry.host import process_start_ticks
 from utilities import model_refs, model_runtime, own_native_model
-from utilities.runtime_release import (
-    RELEASES_API,
-    RuntimeRelease,
-    resolve_runtime_release,
-    select_runtime_release,
-)
+from utilities.runtime_release import RuntimeRelease
 
 WEIGHTS = b"the weights, as bytes"
 COMPANION = b"a draft head"
@@ -36,59 +31,14 @@ COMPANION = b"a draft head"
 MODELS_DIR = Path(model_refs.MODELS_DIR)
 
 
-def test_only_the_release_metadata_lookup_receives_the_github_credential(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: list[urllib.request.Request] = []
-
-    def metadata(request: urllib.request.Request, timeout: float) -> io.BytesIO:
-        seen.append(request)
-        return io.BytesIO(json.dumps([{
-            "tag_name": "b7", "published_at": "2026-12-07T00:00:00Z",
-            "assets": [{"name": "llama-b7-bin-ubuntu-x64.tar.gz", "digest": None}],
-        }]).encode())
-
-    monkeypatch.setenv("GITHUB_TOKEN", "metadata-credential")
-    monkeypatch.setattr(urllib.request, "urlopen", metadata)
-    assert resolve_runtime_release(60).build == "b7"
-    assert len(seen) == 1
-    assert seen[0].full_url == RELEASES_API
-    assert seen[0].get_header("Authorization") == "Bearer metadata-credential"
-
-
-def test_release_selection_uses_newest_published_cpu_archive_and_keeps_its_digest() -> None:
-    def release(build: str, day: str, names: list[str], **extra: object) -> dict[str, object]:
-        return {
-            "tag_name": build, "published_at": day, "draft": False,
-            "assets": [{"name": name, "digest": "sha256:" + "a" * 64} for name in names],
-            **extra,
-        }
-
+def test_runtime_release_json_round_trips_and_refuses_what_its_archive_does_not_name() -> None:
     cpu = "llama-b2-bin-ubuntu-x64.tar.gz"
-    selected = select_runtime_release([
-        release("b1", "2026-12-01T00:00:00Z", ["llama-b1-bin-ubuntu-x64.tar.gz"]),
-        release("b4", "2026-12-04T00:00:00Z", ["llama-b4-bin-ubuntu-x64.tar.gz"], draft=True),
-        release("b3", "2026-12-03T00:00:00Z", ["llama-b3-bin-ubuntu-vulkan-x64.tar.gz"]),
-        release("b2", "2026-12-02T00:00:00Z", [cpu], prerelease=True),
-    ])
-    assert selected == RuntimeRelease("b2", cpu, "a" * 64)
-    assert RuntimeRelease.from_json(selected.to_json()) == selected
-    with pytest.raises(ValueError, match="no Ubuntu"):
-        select_runtime_release([])
+    release = RuntimeRelease("b2", cpu, "a" * 64)
+    assert RuntimeRelease.from_json(release.to_json()) == release
     with pytest.raises(ValueError, match="build"):
         RuntimeRelease.from_json(json.dumps({"build": "b3", "asset": cpu, "sha256": None}))
-
-
-@pytest.mark.parametrize("digest", [None, "sha256:" + "b" * 64])
-def test_release_selection_accepts_missing_digest_but_refuses_a_malformed_one(digest: str | None) -> None:
-    payload: list[dict[str, object]] = [{
-        "tag_name": "b9", "published_at": "2026-12-09T00:00:00Z",
-        "assets": [{"name": "llama-b9-bin-ubuntu-x64.tar.gz", "digest": digest}],
-    }]
-    assert select_runtime_release(payload).sha256 == (None if digest is None else "b" * 64)
-    payload[0]["assets"] = [{"name": "llama-b9-bin-ubuntu-x64.tar.gz", "digest": "sha256:bad"}]
     with pytest.raises(ValueError, match="sha256"):
-        select_runtime_release(payload)
+        RuntimeRelease.from_json(json.dumps({"build": "b2", "asset": cpu, "sha256": "sha256:bad"}))
 
 
 @pytest.mark.parametrize("integrity", ["match", "missing", "mismatch"])
@@ -120,6 +70,24 @@ def test_install_uses_handed_off_archive_without_metadata_or_credentials(
         model_runtime.install_runtime()
         assert model_runtime.SERVER_BINARY.read_bytes() == content
     assert served.asked == [release.url]
+
+
+def test_install_installs_the_release_it_is_given_and_never_looks_one_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = RuntimeRelease("b99", "llama-b99-bin-ubuntu-x64.tar.gz", "0" * 64)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLAMA_CPP_RELEASE", raising=False)
+    monkeypatch.delenv("LLAMA_CPP_BUILD", raising=False)
+    served = _Served({release.url: b"not the declared archive"})
+    monkeypatch.setattr(urllib.request, "urlopen", served)
+    with pytest.raises(SystemExit, match="release metadata declares"):
+        model_runtime.install_runtime(release)
+    assert served.asked == [release.url]
+    served.asked.clear()
+    with pytest.raises(SystemExit, match="LLAMA_CPP_RELEASE"):
+        model_runtime.install_runtime()
+    assert served.asked == []
 
 
 def _entry(**extra: object) -> dict[str, object]:
