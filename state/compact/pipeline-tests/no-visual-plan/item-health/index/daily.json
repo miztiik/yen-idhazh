@@ -37,7 +37,8 @@
     {"covers": "2026-12-05","state": "empty"},
     {"covers": "2026-12-06","state": "empty"},
     {"covers": "2026-12-07","state": "empty"},
-    {"covers": "2026-12-08","state": "empty"}
+    {"covers": "2026-12-08","state": "empty"},
+    {"covers": "2026-12-09","state": "empty"}
   ],
   "entries": [],
   "ledger": "item-health",
