@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import subprocess
 from dataclasses import replace
@@ -13,7 +12,7 @@ from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 from support.server import RecordedEndpoint
 
-from idhazh import assemble, cli, completed_writes, config, ledger, rank
+from idhazh import assemble, cli, config, ledger, rank
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, derive_output_digest
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
@@ -26,12 +25,11 @@ from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.evals import metrics
+from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from idhazh.stages.plan import plan_writer
 from idhazh.stages.work import read_prepared_selection, stage_work
 from utilities import replay_article_calls
-from utilities.digest_recovery_inputs import select_plan
 
 from ._builders import (
     SilentCompletionEndpoint,
@@ -66,7 +64,7 @@ try {
 
 
 @pytest.mark.parametrize("empty", [False, True])
-def test_verified_selection_reaches_native_work_and_retained_assembly(
+def test_the_planners_file_reaches_native_work_and_retained_assembly(
     tmp_path: Path, monkeypatch: MonkeyPatch, capsys: pytest.CaptureFixture[str], empty: bool,
 ) -> None:
     isolate_ledgers(tmp_path, monkeypatch)
@@ -79,42 +77,27 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
             "member": str(member), "empty": empty, "feed_id": settings.sources.feeds[0].id,
         }).encode(),
     )
-    bytes_ = member.read_bytes()
-    selected = json.loads(bytes_)
-    checksum = hashlib.sha256(bytes_).hexdigest()
+    selected_bytes = member.read_bytes()
+    selected = json.loads(selected_bytes)
     date = selected["date"]
-    legacy = RunPlan.model_validate(plan().model_dump() | {
-        "version": RunPlan.schema_version(), "date": date, "run_id": f"{date}-699",
-        "generated_at": f"{date}T00:00:00Z",
-    })
-    ledger.persist(
-        common.STATE_ROOT, [legacy], ledger=LedgerName.DIGEST_RUN_PLAN, covers=date,
-        identity=plan_writer(legacy.run_id, selected["producer_sha"]),
-    )
     controls = [
         "--date", date, "--execution", "700", "--commit", selected["producer_sha"],
         "--selected-articles", str(member),
     ]
-    with completed_writes.collect() as written:
-        assert cli.main(["plan", *controls, "--selected-sha256", checksum]) == 0
-    (plan_file,) = written
-    assert common._load_plan(date, legacy.run_id) == legacy
-    run_plan = common._load_plan(date, selected["run_id"])
+    run_plan = read_selected_input(member).plan
     assert [item.url_key for item in run_plan.items] == [
         row["url_key"] for row in selected["articles"]
     ]
     assert run_plan.shards is not None
-    verify = ["work", *controls, "--verify-selected-input", "--shards", str(run_plan.shards)]
-    assert cli.main(verify) == 0
+    count = ["work", *controls, "--count-items"]
+    assert cli.main(count) == 0
     assert capsys.readouterr().out.strip() == str(len(run_plan.items))
+    # A retry on another attempt works on the same file: no attempt is bound to it.
     with monkeypatch.context() as retry:
         retry.setenv("GITHUB_RUN_ATTEMPT", str(selected["attempt"] + 1))
-        with pytest.raises(ValueError):
-            cli.main(verify)
-    prepared = read_prepared_selection(
-        run_plan, settings=settings, commit_sha=selected["producer_sha"], member=member,
-        shard=0, shards=run_plan.shards,
-    )
+        assert cli.main(count) == 0
+    assert capsys.readouterr().out.strip() == str(len(run_plan.items))
+    prepared = read_prepared_selection(read_selected_input(member), settings=settings, shard=0)
     retained: tuple[Article, ...] = ()
     if empty:
         assert not prepared
@@ -126,7 +109,7 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
         ):
             stage_work(
                 run_plan, settings=local, scorer=None, prepared=prepared,
-                shards=run_plan.shards, model_endpoint=server.endpoint,
+                model_endpoint=server.endpoint,
             )
         (item,) = run_plan.items
         files = common.VAR_ROOT / run_plan.date / "items"
@@ -138,11 +121,8 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
         assert saved.extractor_version == selected["articles"][0]["extractor_version"]
         assert Summary.read(files / f"{item.item_id}.summary.json").status is SummaryStatus.OK
     member.unlink()
-    with pytest.raises(ValueError):
-        read_prepared_selection(
-            run_plan, settings=settings, commit_sha=selected["producer_sha"], member=member,
-            shard=0, shards=run_plan.shards,
-        )
+    with pytest.raises(FileNotFoundError):
+        read_selected_input(member)
     day = stage_assemble(run_plan, settings=settings, commit_sha=selected["producer_sha"])
     assert [item.item_id for item in day.items] == [item.item_id for item in run_plan.items]
     assert [(item.section_id, item.tags) for item in day.items] == [
@@ -154,16 +134,17 @@ def test_verified_selection_reaches_native_work_and_retained_assembly(
     (record,) = manifest.runs
     assert record.commit_sha == binding.producer_sha
     assert record.rank_version == binding.rank_version != rank.RANK_VERSION
+    assert record.shards == run_plan.shards
     path = assemble.fragment_path(common.STATE_ROOT, date=run_plan.date, run_id=run_plan.run_id)
     sealed = path.read_bytes()
-    scratch = tmp_path / "recovery"
-    scratch.mkdir()
-    source_plan, _ = select_plan(
-        {plan_file.name: plan_file.read_bytes()}, scratch, execution="700",
-        attempt=selected["attempt"], commit=selected["producer_sha"],
-    )
+    # Recovery reads the same file again and gets the same plan.
+    again = tmp_path / "again" / "selected-articles.json"
+    again.parent.mkdir()
+    again.write_bytes(selected_bytes)
+    recovered_plan = read_selected_input(again).plan
+    assert recovered_plan == run_plan
     recovered = stage_assemble(
-        source_plan, settings=settings, commit_sha=selected["producer_sha"], reuse_fragment=True,
+        recovered_plan, settings=settings, commit_sha=selected["producer_sha"], reuse_fragment=True,
     )
     assert recovered.items == day.items
     assert path.read_bytes() == sealed

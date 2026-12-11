@@ -110,7 +110,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   reason and assert that, never the message text:
   ```python
   with pytest.raises(RecoveryRefusalError) as caught:
-      worker_files(plan, archives)
+      worker_files(selected, archives)
   assert caught.value.reason is RefusalReason.WORKER_PAYLOAD_INVALID
   ```
 - **A ZIP test for a backslash in an entry name never reaches the backslash check on Windows.**
@@ -152,6 +152,17 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   ```powershell
   python -m pytest -n 0 backend/tests/workflows/test_digest_recovery.py -k real_partial
   ```
+
+- **A test that lands a day built from the planner's file fails with
+  `rebuilt digest failed publication consistency checks` and `staging exited 1`;
+  the day is fine, the fixture checkout has no day projector.** Such a day
+  carries section labels, so `check-publication` projects it by running
+  `bun run --no-install scripts/stage-publication.mjs --project-day` from the
+  checkout's own `frontend/`. A fixture repository has no such script. Copy the
+  four named projector files into it and commit them, as `copy_projector` in
+  `test_digest_recovery.py` does; the projector imports nothing else when it
+  runs. The tell is `cannot be projected for serving: staging exited 1` in the
+  captured log.
 
 - **A test that reads source text stays green when production code is edited
   in memory; it checks text, not behaviour.** To prove a test removable, apply

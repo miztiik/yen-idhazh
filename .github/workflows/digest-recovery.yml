@@ -1,11 +1,11 @@
 name: Digest assembly recovery
 
-# Finish saved worker output with current code; never dispatch plan or work jobs.
+# Finish saved worker output with current code; never dispatch planner or work jobs.
 on:
   workflow_dispatch:
     inputs:
       source_run:
-        description: 'Completed Content refresh run ID with retained plan and items'
+        description: 'Completed Content refresh run ID with its retained planner file and items'
         required: true
       check_only:
         description: 'Assemble and check without committing a production day'

@@ -102,7 +102,7 @@ GROUPS: Final[tuple[Group, ...]] = (
     Group(
         "Why it ran at all",
         "Which term of the score carried this item onto the page. The ranker "
-        "computes every term and the plan artifact expires in a day, so "
+        "computes every term and the planner's archive expires in two weeks, so "
         "without this copy the only surviving answer is the total.",
         (
             "selection_score",

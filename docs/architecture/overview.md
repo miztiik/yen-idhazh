@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-11
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -17,8 +17,8 @@ flowchart LR
 
  subgraph ci["backend/ - Content refresh, four UTC runs daily"]
  direction TB
- P["plan<br/><i>rank and dedupe</i>"]
- W["work x4 shards<br/><i>fetch, extract, summarize, score</i>"]
+ P["planner<br/><i>fetch, extract, rank and dedupe</i>"]
+ W["work shards<br/><i>summarize, score</i>"]
  R["visuals<br/><i>chart, diagram or none</i>"]
  AS["assemble<br/><i>build the day payload</i>"]
  P --> W --> R --> AS
@@ -55,8 +55,8 @@ and the pipeline replayable.
 
 | Stage | Input | Output | Owns |
 | --- | --- | --- | --- |
-| `plan` | feed list | one row of the run-plan ledger, `state/raw/digest/run-plan/` | Which URLs get worked today, and their order. Loads no model. |
-| `work` | one shard of the plan | `*.article.json`, `*.summary.json`, `*.eval.json`, `*.health.json` | Fetching, sanitising, summarizing, scoring. |
+| planner | feed list | `selected-articles.json`, a workflow artifact that is never committed | Which URLs get worked today, their order and their worker. The TypeScript `plan-feed-ingestion` job; loads no model. |
+| `work` | the planner's file, the articles assigned to one worker | `*.article.json`, `*.summary.json`, `*.eval.json`, `*.health.json` | Summarizing and scoring the articles the planner already fetched and sanitised. |
 | `visuals` | article + summary | `*.visual.json` + an SVG | Whether an item gets a picture, and drawing it. |
 | `assemble` | everything above | `digest.json`, `run.json`, ledger rows | The published day. |
 

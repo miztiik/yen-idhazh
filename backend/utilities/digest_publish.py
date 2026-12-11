@@ -1,4 +1,4 @@
-"""How do PLAN, WORK and ASSEMBLE publish only their completed, declared outputs?"""
+"""How do WORK and ASSEMBLE publish only their completed, declared outputs?"""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ from idhazh.contracts.story_cluster_identity import CandidateClusterIds
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
 from idhazh.ledger import staging
+from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages.assemble import (
     PreparedStoryDay,
     ProjectedStoryFields,
@@ -363,7 +364,6 @@ class StoryServicesClient:
             top_stories_observations=top_obs,
         )
 VERBS = {
-    "plan": ("plan",),
     "work": ("work", "record"),
     "assemble": ("assemble",),
 }
@@ -481,7 +481,7 @@ def run(args: list[str], *, story_service: StoryDayPreparer | None = None) -> in
         profile: AbstractContextManager[machine_api.TaskClose | None] = nullcontext(None)
         work_window = None
         native_host = None
-        if verb in ("plan", "work", "assemble"):
+        if verb in ("work", "assemble"):
             observability = config.load().app.observability
             repo = config.REPO_ROOT
             opening = digest_performance.read_opening(repo, identity, date)
@@ -631,11 +631,16 @@ def request_for(
     repo: Path,
     identity: WriterIdentity,
     date: str,
-    source_plan: RunPlan | None = None,
+    plan: RunPlan | None = None,
     source_commit: str | None = None,
     story_service: StoryDayPreparer | None = None,
     settings: config.Settings | None = None,
 ) -> PublicationRequest:
+    """The writes one digest job may publish.
+
+    `plan` is the planner's selection, which assembly needs. `source_commit` is
+    set only by a recovery, which publishes content a retained run produced.
+    """
     git = Repository(repo)
     head = git.git("rev-parse", "HEAD").strip()
     source = _source_revision(git, head)
@@ -673,7 +678,7 @@ def request_for(
         )
         clusters = digest_assemble.clusters_candidate(
             repo, date, identity, hashes, base=source, service=story_service,
-            delivery=source_plan.run_id if source_plan is not None else identity.run_id,
+            delivery=plan.run_id if plan is not None else identity.run_id,
         )
         digest_path = f"{day}/digest.json"
         if (
@@ -748,6 +753,8 @@ def request_for(
     if has_assembly:
         from utilities import digest_assemble
 
+        if plan is None:
+            raise ValueError("assembly publication needs the planner's selection")
         request = dataclasses.replace(
             request, preparation_scopes=(
                 *mutable,
@@ -762,15 +769,10 @@ def request_for(
             request,
             date=date,
             settings=settings,
-            source_plan=source_plan,
+            plan=plan,
             source_commit=source_commit,
             story_service=story_service,
             prepared_cutoff=prepared_cutoff,
-        )
-        from idhazh.stages import common
-
-        plan = (
-            common._load_plan(date, identity.run_id) if source_plan is None else source_plan
         )
         if plan.selected_input is not None:
             scratch = repo / "backend" / "var" / "publication" / f"selection-{uuid4().hex}"
@@ -778,7 +780,6 @@ def request_for(
             try:
                 digest_assemble.require_selected_candidate(
                     git, source, plan, request, settings=settings, scratch=scratch,
-                    source_commit=source_commit,
                 )
             finally:
                 shutil.rmtree(scratch)
@@ -787,7 +788,7 @@ def request_for(
             request,
             prepare=rebuild,
         )
-        if source_plan is None:
+        if source_commit is None:
             from utilities import prepare_corpus_publication
 
             request = dataclasses.replace(
@@ -814,7 +815,7 @@ def land(
     repo: Path,
     identity: WriterIdentity,
     date: str,
-    source_plan: RunPlan | None = None,
+    plan: RunPlan | None = None,
     source_commit: str | None = None,
     story_service: StoryDayPreparer | None = None,
 ) -> PublicationResult:
@@ -824,7 +825,7 @@ def land(
             repo=repo,
             identity=identity,
             date=date,
-            source_plan=source_plan,
+            plan=plan,
             source_commit=source_commit,
             story_service=story_service,
         ),
@@ -973,13 +974,22 @@ def main(argv: list[str] | None = None, *, story_service: StoryDayPreparer | Non
     parser.add_argument("--execution", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--shard", default="0")
+    parser.add_argument(
+        "--selected-articles", type=Path,
+        help="The planner's selected-articles.json, which assembly publishes the plan of.",
+    )
     parsed = parser.parse_args(args)
     try:
-        if parsed.job == "assemble" and story_service is None:
-            raise ValueError("Digest publication requires the job-owned story services")
+        plan = None
+        if parsed.job == "assemble":
+            if story_service is None:
+                raise ValueError("Digest publication requires the job-owned story services")
+            if parsed.selected_articles is None:
+                raise ValueError("assembly publication reads the planner's --selected-articles")
+            plan = read_selected_input(parsed.selected_articles).plan
         return land(
             repo=Path.cwd(), identity=identify(args, job=parsed.job), date=parsed.date,
-            story_service=story_service,
+            plan=plan, story_service=story_service,
         ).exit_code
     except (OSError, ValueError, RuntimeError) as error:
         print(f"publication integrity refused: {error}", file=sys.stderr)

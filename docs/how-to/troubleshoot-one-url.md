@@ -1,6 +1,6 @@
 # Troubleshoot a Pipeline Item
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-11
 
 Use CI records to inspect an item that the pipeline already processed; the
 project does not support local model inference or arbitrary-URL runs.
@@ -31,13 +31,15 @@ request record.
 
 The [Pipeline tests workflow](../reference/github-actions.md#pipeline-tests)
 runs the real production stages against the article cases in
-`config/pipeline-tests.json`. Its configured articles are the test inputs; it
-does not accept an arbitrary URL.
+`config/pipeline-tests.json`. Its configured articles are the test inputs: the
+workflow's plan job fetches each drawn page once, writes the planner's
+selected-articles file for them, and every runner hands that file to `work` and
+`record`. It does not accept an arbitrary URL.
 
-There is no `work --url` command or supported way to create a scratch plan for a
-URL. Do not invent source metadata or create a local model server to work around
-that boundary. Add a first-class CI capability only through a separate,
-reviewed change with its own contract and tests.
+There is no `work --url` command or supported way to write a scratch
+selected-articles file for a URL. Do not invent source metadata or create a local
+model server to work around that boundary. Add a first-class CI capability only
+through a separate, reviewed change with its own contract and tests.
 
 ## Read a summary failure code
 

@@ -35,15 +35,16 @@ gardener delegates planner file validation and compaction to TypeScript;
 generic compact-index and non-planner ledger contracts retain their Pydantic
 owners.
 
-For Content refresh, the TypeScript codec validates the exact selected member
-and exports the ordered native work input. Python validates and persists the
-projection as `RunPlan`, including `SelectedInputBinding`: the producing
-attempt, Git revision, checksums and ranking version. Workers bind the same
-selection to the saved plan before model startup. The TypeScript ledger
-retains signed scores; the codec adds the verified artifact offset for the
-native nonnegative score without changing selected order. Saved Python plans
-retain their own order and source facts; no reader reranks them or converts
-them to the current format.
+For Content refresh, Python reads the planner's selected-articles file through
+a small hand-written copy of its declared shape
+(`backend/idhazh/contracts/selected_articles_file.py`), which names only the
+fields Python uses, and two tests hold the copy in step with the TypeScript
+schema. The reader builds the `RunPlan` every stage uses in memory; nothing
+persists it, and no job compares the file with another job's record of it. The
+TypeScript ledger retains signed scores; the reader adds the file's
+`rank_offset` for the native nonnegative score without changing selected order.
+Saved Python plans retain their own order and source facts; no reader reranks
+them or converts them to the current format.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from

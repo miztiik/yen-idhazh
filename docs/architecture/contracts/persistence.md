@@ -148,10 +148,12 @@ must verify its type rather than assume a planner file has generic identity.
 See [the field reference](../../reference/feed-planner-ledgers.md) for the
 planner rows, artifact and explicit completion rules.
 
-The selected text artifact is not a ledger. The native `digest/run-plan`
-ledger stores its verified binding and ordered item projection, not the
-selected text. The old `counterfactual-scores` ledger remains registered for
-historical and compact reads; the current planner writes no new rows to it.
+The selected text artifact is not a ledger, and nothing stores a projection of
+it: the digest workers read it directly from the workflow artifact. The retired
+`digest/run-plan` ledger kept a verified binding and an ordered item projection
+of it, never the selected text. The old `counterfactual-scores` ledger remains
+registered for historical and compact reads; the current planner writes no new
+rows to it.
 
 ## The two identifiers
 

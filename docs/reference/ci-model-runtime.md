@@ -39,7 +39,9 @@ request that carries `GITHUB_TOKEN`. Its address is committed rather than read f
 the environment, and a redirect is refused so the token cannot follow one.
 
 The selecting job runs the program once and publishes its two step outputs,
-`llama_cpp_build` and `llama_cpp_release`. The latter is transient JSON containing
+`llama_cpp_build` and `llama_cpp_release`; in `digest.yml` that job is
+`plan-feed-ingestion`, and the work shards and `run-model-canaries` read its job
+outputs. The latter is transient JSON containing
 `build`, `asset`, and nullable `sha256`, which the Python installer validates with
 `RuntimeRelease` in `backend/utilities/runtime_release.py`;
 `backend/tests/contracts/test_runtime_release_binding.py` holds the program's
@@ -136,7 +138,7 @@ the digest (Guardrail #10).
 hashed key moves when a comment moves, which throws a multi-gigabyte entry away
 for an edit that changed no byte of what it holds.
 
-The run manifest records `runtime_build` as the build the plan job selected
+The run manifest records `runtime_build` as the build the `plan-feed-ingestion` job selected
 and handed to the work step, so a published day names the binary that
 decoded it. A run with no recorded selection - a developer machine - records
 `build-not-recorded` rather than inventing a tag.

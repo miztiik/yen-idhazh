@@ -23,7 +23,7 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.stages import common
 from utilities import digest_recover
 from utilities.digest_recovery_download import SourceRun
-from utilities.digest_recovery_inputs import restore, unpack
+from utilities.digest_recovery_inputs import unpack
 
 from ._harness import _copy_config
 from ._recovery_inputs import saved_inputs
@@ -86,7 +86,7 @@ def recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Recovery:
     git(repo, "add", "config")
     git(repo, "commit", "--quiet", "-m", "fixture config")
     git(repo, "push", "--quiet", "origin", "main")
-    saved, source_run, archives = saved_inputs(tmp_path, git(repo, "rev-parse", "HEAD").strip())
+    selected, source_run, archives = saved_inputs(tmp_path, git(repo, "rev-parse", "HEAD").strip())
     # Current code is one commit past the source run's code, as it is when a day is recovered.
     (repo / "current-code").write_text("recovery code\n")
     git(repo, "add", "current-code")
@@ -96,36 +96,16 @@ def recovery(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Recovery:
     monkeypatch.setattr(common, "STATE_ROOT", repo / "state")
     monkeypatch.setattr(common, "PUBLIC_ROOT", repo / "frontend" / "public" / "digest")
     monkeypatch.chdir(repo)
-    return Recovery(origin, repo, saved, source_run, archives)
+    return Recovery(origin, repo, selected.plan, source_run, archives)
 
 
 def test_restore_only_restores_the_saved_inputs_and_assembles_nothing(
     recovery: Recovery,
-    tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Restoring alone, in a second checkout, says where each saved file belongs.
-    other = tmp_path / "other"
-    git(tmp_path, "clone", "--quiet", str(recovery.origin), str(other))
-    scratch = tmp_path / "scratch"
-    scratch.mkdir()
-    restored = restore(
-        other,
-        scratch,
-        recovery.archives,
-        execution=str(recovery.source_run.id),
-        attempt=recovery.source_run.run_attempt,
-        commit=recovery.source_run.head_sha,
-        failed_shards=frozenset({FAILED_SHARD}),
-    )
     saved_files = {
-        recovery.repo / restored.plan_path: unpack(recovery.archives["plan"])[
-            Path(restored.plan_path).name
-        ],
-        **{
-            common.VAR_ROOT / recovery.saved.date / "items" / name: data
-            for name, data in unpack(recovery.archives["items-0"]).items()
-        },
+        common.VAR_ROOT / recovery.saved.date / "items" / name: data
+        for name, data in unpack(recovery.archives["items-0"]).items()
     }
     assert not any(path.exists() for path in saved_files)
 
@@ -142,6 +122,7 @@ def test_restore_only_restores_the_saved_inputs_and_assembles_nothing(
     for path, data in saved_files.items():
         assert path.read_bytes() == data
     assert not recovery.manifest_path.exists()
+    assert not (recovery.repo / "state").exists()
 
 
 def test_an_execution_equal_to_the_source_run_refuses_before_assembling(
@@ -165,7 +146,7 @@ def test_a_run_outside_the_repository_root_refuses_before_asking_the_platform(
 
 
 def test_a_day_that_fails_a_gate_is_assembled_but_never_pushed(recovery: Recovery) -> None:
-    # The checkout holds no site project, so the site build gate cannot pass on any machine.
+    # The checkout holds no site project and no day projector, so the checks cannot pass here.
     tip = recovery.read_origin_tip()
     assert recovery.recover("--execution", RECOVERY_EXECUTION) == digest_recover.EXIT_REFUSED
     assert recovery.manifest_path.is_file()

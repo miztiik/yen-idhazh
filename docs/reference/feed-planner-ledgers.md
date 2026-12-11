@@ -352,6 +352,18 @@ Schemas under `packages/common-contracts/src/schemas/` define these rows.
 The gardener delegates planner validation and compaction to the TypeScript
 writer.
 
+The digest workers and assembly read the selected-articles workflow artifact
+through a small hand-written Python copy of its declared shape,
+`backend/idhazh/contracts/selected_articles_file.py`, which names only the fields
+Python uses and ignores the rest. `backend/idhazh/read_selected_articles.py` then makes three mappings: `time_source` from B28
+(`unavailable` is unknown, `published_at` is feed, otherwise first seen),
+`rank_score` as B18 plus the header's `rank_offset`, and timestamps cut to whole
+seconds. B38 and B39 are read, never recomputed. Two tests hold the copy in step
+with the TypeScript schema: one over each field's name and requiredness, one
+over the vocabularies and the version
+(`backend/tests/contracts/test_selected_articles_file.py`). A planner change to
+the file's version moves the copy and both tests in the same change.
+
 ## Raw-day membership
 
 See the [bounded day membership rules](../architecture/sources/planner-feed-history.md#named-evidence-and-independent-windows).

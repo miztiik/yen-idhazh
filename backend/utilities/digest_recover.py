@@ -25,7 +25,7 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.stages.assemble import StoryDayPreparer, stage_assemble
 from utilities import digest_publish, publication_evidence
 from utilities.digest_recovery_download import SourceRun, download
-from utilities.digest_recovery_inputs import RestoredInputs, plan_import, restore
+from utilities.digest_recovery_inputs import RestoredInputs, restore
 from utilities.publication_git import Repository
 from utilities.publish_to_repo import PublicationResult
 
@@ -122,28 +122,15 @@ def publish_outputs(
     story_service: StoryDayPreparer | None = None,
     settings: config.Settings | None = None,
 ) -> PublicationResult:
-    """Add independent, exact original-plan import authority to the normal assemble request."""
+    """Deliver the checked day through the normal assemble request, marked as a recovery."""
     request = digest_publish.request_for(
         repo=repo,
         identity=identity,
         date=checked.date,
-        source_plan=restored.plan,
+        plan=restored.plan,
         source_commit=source.head_sha,
         story_service=story_service,
         settings=settings,
-    )
-    original_plan = plan_import(
-        repo,
-        restored,
-        execution=str(source.id),
-        attempt=source.run_attempt,
-        commit=source.head_sha,
-        baseline=request.source_tip,
-    )
-    request = dataclasses.replace(
-        request,
-        write_permissions=(*request.write_permissions, restored.plan_path),
-        writes={**request.writes, restored.plan_path: original_plan},
     )
     return digest_publish.deliver(repo, request)
 
@@ -177,15 +164,7 @@ def main(
         source, archives, failed = fetch(args.source_run)
         (repo / "backend" / "var").mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=repo / "backend" / "var") as temporary:
-            restored = restore(
-                repo,
-                Path(temporary),
-                archives,
-                execution=args.source_run,
-                attempt=source.run_attempt,
-                commit=source.head_sha,
-                failed_shards=failed,
-            )
+            restored = restore(repo, Path(temporary), archives, failed_shards=failed)
         plan = restored.plan
         print(
             json.dumps(

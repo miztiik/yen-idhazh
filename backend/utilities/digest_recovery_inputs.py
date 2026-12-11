@@ -1,13 +1,12 @@
-"""Which saved plan and worker bytes can safely supply one recovery assembly?"""
+"""Which planner file and worker bytes can safely supply one recovery assembly?"""
 
 from __future__ import annotations
 
-import hashlib
 import io
 import stat
 import zipfile
 import zlib
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -17,39 +16,39 @@ from pydantic import BaseModel, ValidationError
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.file_envelope import Tier
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX, VisualDecision
-from idhazh.ledger.paths import STATE_DIRNAME, raw_day_folder
-from idhazh.ledger.persist import load, read_registered_envelope
+from idhazh.read_selected_articles import SelectedInput, read_selected_input
 from idhazh.stages import common
 from idhazh.telemetry.record import HEALTH_SUFFIX
+from utilities.digest_recovery_download import SELECTION_KEY
 from utilities.digest_recovery_refusal import RecoveryRefusalError, RefusalReason
 from utilities.publication_git import Repository
-from utilities.publication_request import Write, safe_file
+from utilities.publication_request import safe_file
 
 type WorkerPayload = Article | Summary | EvalRow | ItemHealthRow | VisualDecision
 
-# The first schema in the active storage layout, not the latest readable schema.
-_FIRST_RECOVERABLE_PLAN_SCHEMA_VERSION: Final = "2026-12-03"
+#: The one file recovery reads from the planner's artifact, named as the planner writes it.
+SELECTED_MEMBER: Final = "selected-articles.json"
 
 
 @dataclass(frozen=True)
 class RestoredInputs:
-    """One validated source plan and the exact original file bytes restored beside its items."""
+    """What restore hands assembly: the plan the planner's file makes, in memory only."""
 
     plan: RunPlan
-    plan_path: str
-    plan_sha256: str
 
 
-def unpack(archive: bytes) -> dict[str, bytes]:
-    """Read one retained artifact; accept only unique, plain, flat file names."""
+def unpack(archive: bytes, *, only: Collection[str] | None = None) -> dict[str, bytes]:
+    """Read one retained artifact; accept only unique, plain, flat file names.
+
+    With `only`, every other file still has its name checked but its bytes are never read.
+    """
     files: dict[str, bytes] = {}
+    names: set[str] = set()
     try:
         zipped = zipfile.ZipFile(io.BytesIO(archive))
     except zipfile.BadZipFile as error:
@@ -66,9 +65,12 @@ def unpack(archive: bytes) -> dict[str, bytes]:
                 or name in {".", ".."}
                 or ":" in name
                 or (stat.S_IFMT(mode) not in (0, stat.S_IFREG))
-                or name in files
+                or name in names
             ):
                 raise RecoveryRefusalError(RefusalReason.UNSAFE_OR_DUPLICATE_FILE, (name,))
+            names.add(name)
+            if only is not None and name not in only:
+                continue
             try:
                 files[name] = zipped.read(entry)
             except (zipfile.BadZipFile, zlib.error) as error:
@@ -76,49 +78,23 @@ def unpack(archive: bytes) -> dict[str, bytes]:
     return files
 
 
-def select_plan(
-    files: Mapping[str, bytes],
-    scratch: Path,
-    *,
-    execution: str,
-    attempt: int,
-    commit: str,
-) -> tuple[RunPlan, str]:
-    """Select the source attempt's single plan through the strict native ledger reader."""
-    found: list[tuple[RunPlan, str]] = []
-    for name, data in files.items():
-        if Path(name).suffix not in {".json", ".parquet"}:
-            raise RecoveryRefusalError(RefusalReason.NON_LEDGER_PLAN_FILE, (name,))
-        target = safe_file(scratch, name, exists=False)
-        target.write_bytes(data)
-        envelope = read_registered_envelope(target, ledger=LedgerName.DIGEST_RUN_PLAN)
-        if Path(name).stem != str(envelope.file_id):
-            raise RecoveryRefusalError(RefusalReason.PLAN_FILENAME_NOT_FILE_IDENTITY, (name,))
-        if envelope.tier is not Tier.RAW:
-            raise RecoveryRefusalError(RefusalReason.PLAN_NOT_RAW_OUTPUT, (name,))
-        identity = envelope.identity
-        if identity.run_id != f"{envelope.covers}-{execution}" or identity.attempt != attempt:
-            continue
-        if identity.git_sha != commit or identity.job != ServerJob.PLAN or identity.shard != 0:
-            raise RecoveryRefusalError(RefusalReason.PLAN_WRITER_MISMATCH, (name,))
-        if envelope.row_schema_version < _FIRST_RECOVERABLE_PLAN_SCHEMA_VERSION:
-            raise RecoveryRefusalError(RefusalReason.PLAN_BEFORE_LAYOUT_CUTOVER, (name,))
-        # Loading validates every row as a RunPlan, which already refuses a repeated item identity.
-        stored = load([target], model=RunPlan)
-        if len(stored) != 1:
-            raise RecoveryRefusalError(RefusalReason.PLAN_FILE_NOT_ONE_PLAN, (name,))
-        plan = stored[0]
-        if plan.run_id != identity.run_id or plan.date != envelope.covers or plan.shards is None:
-            raise RecoveryRefusalError(RefusalReason.PLAN_RUN_DATE_OR_SHARDS_MISMATCH, (name,))
-        if plan.selected_input is not None and (
-            plan.selected_input.attempt != identity.attempt
-            or plan.selected_input.producer_sha != identity.git_sha
-        ):
-            raise RecoveryRefusalError(RefusalReason.PLAN_WRITER_MISMATCH, (name,))
-        found.append((plan, name))
-    if len(found) != 1:
-        raise RecoveryRefusalError(RefusalReason.NO_ONE_SOURCE_ATTEMPT_PLAN)
-    return found[0]
+def read_selection(files: Mapping[str, bytes], scratch: Path) -> SelectedInput:
+    """Read the planner's selected-articles file from its artifact's unpacked members.
+
+    The planner's diagnostic parsed export, if present among them, is ignored.
+    """
+    data = files.get(SELECTED_MEMBER)
+    if data is None:
+        raise RecoveryRefusalError(RefusalReason.NO_SELECTED_ARTICLES_FILE)
+    target = safe_file(scratch, SELECTED_MEMBER, exists=False)
+    target.write_bytes(data)
+    try:
+        return read_selected_input(target)
+    except ValueError as error:
+        # The reader's message names field paths and error types, never article text.
+        raise RecoveryRefusalError(
+            RefusalReason.SELECTED_ARTICLES_UNUSABLE, (SELECTED_MEMBER, str(error))
+        ) from None
 
 
 def _validate_worker_payload[M: BaseModel](model: type[M], data: bytes, name: str) -> M:
@@ -130,14 +106,17 @@ def _validate_worker_payload[M: BaseModel](model: type[M], data: bytes, name: st
 
 
 def worker_files(
-    plan: RunPlan,
+    selected: SelectedInput,
     archives: Mapping[str, bytes],
     *,
     failed_shards: frozenset[int] = frozenset(),
 ) -> dict[str, bytes]:
-    """Validate named worker outputs; absent payloads remain absent, not regenerated."""
-    if plan.shards is None:
-        raise RecoveryRefusalError(RefusalReason.PLAN_HAS_NO_SHARD_COUNT)
+    """Validate named worker outputs; absent payloads remain absent, not regenerated.
+
+    A worker's artifact may hold only the files of the articles the planner assigned to it.
+    """
+    plan = selected.plan
+    shards = plan.shards or 1
     merged: dict[str, bytes] = {}
     contracts: dict[str, type[WorkerPayload]] = {
         ".article.json": Article,
@@ -146,21 +125,19 @@ def worker_files(
         HEALTH_SUFFIX: ItemHealthRow,
         PAYLOAD_SUFFIX: VisualDecision,
     }
-    expected_artifacts = {f"items-{shard}" for shard in range(plan.shards)}
+    expected_artifacts = {f"items-{shard}" for shard in range(shards)}
     if set(archives) - expected_artifacts:
         raise RecoveryRefusalError(RefusalReason.UNDISPATCHED_SHARD_ARTIFACT)
-    for shard in range(plan.shards):
+    for shard in range(shards):
+        assigned = selected.shard(shard)
         archive = archives.get(f"items-{shard}")
         if archive is None:
-            if shard not in failed_shards and common.shard_of(
-                plan, shard=shard, shards=plan.shards
-            ):
+            if shard not in failed_shards and assigned:
                 raise RecoveryRefusalError(RefusalReason.SUCCESSFUL_WORKER_ARTIFACT_MISSING)
             continue
-        assigned = common.shard_of(plan, shard=shard, shards=plan.shards)
         names = {
-            f"{item.item_id}{suffix}": (item, contract)
-            for item in assigned
+            f"{article.item_id}{suffix}": (article, contract)
+            for article in assigned
             for suffix, contract in contracts.items()
         }
         files = unpack(archive)
@@ -168,11 +145,11 @@ def worker_files(
             if name == common.INPUTS_PAYLOAD:
                 _validate_worker_payload(PipelineInputs, data, name)
             elif name in names:
-                item, contract = names[name]
+                article, contract = names[name]
                 payload = _validate_worker_payload(contract, data, name)
-                if payload.item_id != item.item_id:
+                if payload.item_id != article.item_id:
                     raise RecoveryRefusalError(RefusalReason.PAYLOAD_NAMES_ANOTHER_ITEM, (name,))
-                if payload.url_key != item.url_key:
+                if payload.url_key != article.url_key:
                     raise RecoveryRefusalError(RefusalReason.PAYLOAD_ADDRESS_MISMATCH, (name,))
                 if isinstance(payload, (EvalRow, ItemHealthRow)) and (
                     payload.run_id != plan.run_id or payload.date != plan.date
@@ -187,12 +164,11 @@ def worker_files(
             if name in merged and merged[name] != data:
                 raise RecoveryRefusalError(RefusalReason.SHARED_BYTES_DISAGREE, (name,))
             merged[name] = data
-    for item in plan.items:
-        article = f"{item.item_id}.article.json"
-        if article not in merged and any(
-            f"{item.item_id}{suffix}" in merged for suffix in contracts if suffix != ".article.json"
-        ):
-            raise RecoveryRefusalError(RefusalReason.SOURCE_ARTICLE_MISSING, (article,))
+    for article in selected.articles.articles:
+        saved = f"{article.item_id}.article.json"
+        others = (f"{article.item_id}{suffix}" for suffix in contracts if suffix != ".article.json")
+        if saved not in merged and any(name in merged for name in others):
+            raise RecoveryRefusalError(RefusalReason.SOURCE_ARTICLE_MISSING, (saved,))
     return merged
 
 
@@ -201,30 +177,27 @@ def restore(
     scratch: Path,
     archives: Mapping[str, bytes],
     *,
-    execution: str,
-    attempt: int,
-    commit: str,
     failed_shards: frozenset[int] = frozenset(),
 ) -> RestoredInputs:
-    """Confirm the entire incoming set and all local baselines before copying any bytes."""
-    if "plan" not in archives:
-        raise RecoveryRefusalError(RefusalReason.NO_PLAN_ARTIFACT)
-    plans = unpack(archives["plan"])
-    plan, name = select_plan(plans, scratch, execution=execution, attempt=attempt, commit=commit)
+    """Confirm the entire incoming set and all local baselines before copying any bytes.
+
+    Only the workers' item files are written. The plan is built from the planner's file in
+    memory, so nothing is saved for it.
+    """
+    if SELECTION_KEY not in archives:
+        raise RecoveryRefusalError(RefusalReason.NO_PLANNER_ARTIFACT)
+    members = unpack(archives[SELECTION_KEY], only={SELECTED_MEMBER})
+    selected = read_selection(members, scratch)
+    plan = selected.plan
     items = worker_files(
-        plan,
-        {name: data for name, data in archives.items() if name != "plan"},
+        selected,
+        {name: data for name, data in archives.items() if name != SELECTION_KEY},
         failed_shards=failed_shards,
     )
     if plan.items and not items:
         raise RecoveryRefusalError(RefusalReason.NO_WORKER_OUTPUT)
-    plan_folder = raw_day_folder(Path(STATE_DIRNAME), LedgerName.DIGEST_RUN_PLAN, plan.date)
-    plan_path = (plan_folder / name).as_posix()
     item_root = f"backend/var/run/{plan.date}/items"
-    incoming = {
-        plan_path: plans[name],
-        **{f"{item_root}/{name}": data for name, data in items.items()},
-    }
+    incoming = {f"{item_root}/{name}": data for name, data in items.items()}
     # A dedicated, empty item directory prevents old unfinished work riding into recovery.
     item_dir = safe_file(repo, f"{item_root}/unused", exists=False).parent
     if item_dir.exists():
@@ -245,38 +218,4 @@ def restore(
         target = safe_file(repo, path, exists=False)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    return RestoredInputs(plan, plan_path, hashlib.sha256(plans[name]).hexdigest())
-
-
-def plan_import(
-    repo: Path,
-    restored: RestoredInputs,
-    *,
-    execution: str,
-    attempt: int,
-    commit: str,
-    baseline: str,
-) -> Write:
-    """Authorize only the checked original plan file, never new planning or relabelled bytes."""
-    path = safe_file(repo, restored.plan_path, exists=True)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != restored.plan_sha256:
-        raise RecoveryRefusalError(RefusalReason.RESTORED_PLAN_BYTES_CHANGED, (restored.plan_path,))
-    envelope = read_registered_envelope(path, ledger=LedgerName.DIGEST_RUN_PLAN)
-    identity = envelope.identity
-    if (
-        identity.run_id != f"{restored.plan.date}-{execution}"
-        or identity.attempt != attempt
-        or identity.git_sha != commit
-        or identity.job != ServerJob.PLAN
-        or identity.shard != 0
-        or load([path], model=RunPlan) != [restored.plan]
-    ):
-        raise RecoveryRefusalError(
-            RefusalReason.RESTORED_PLAN_IDENTITY_CHANGED, (restored.plan_path,)
-        )
-    return Write(
-        restored.plan_sha256,
-        Repository(repo).entry(baseline, restored.plan_path),
-        immutable=True,
-        baseline_tip=baseline,
-    )
+    return RestoredInputs(plan)

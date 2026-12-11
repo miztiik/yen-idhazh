@@ -30,7 +30,7 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
 | `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each actual visual-design attempt request and deliver, or why did it refuse? Includes none and render failure | raw and compact, lossless | named UTC days within the configured retention window |
 | `state/raw/gardener/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each gardener task see, take and leave at one wake? One file per shard | raw and compact | none yet |
-| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What plan did the day hand to its later stages? One row per plan execution | raw and compact | the named UTC day |
+| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Retired: the plans the Python plan stage handed to the day's later stages. Nothing writes or reads it; stored files stay as history | raw and compact | none |
 | `state/raw/run-shards/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many shards did the manifest record for this run? Only date, run identity and nullable count | raw and compact | the widest console window |
 | `state/raw/story-clusters/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which grouping counts and UUID changes did Assembly accept with the digest? See [Cluster observations](ledger-registry.md#cluster-observations) | raw and compact | named UTC dates within configured retention |
 | `state/raw/story-grouping/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Historical grouping counts and provenance, with no UUID, article or pair data | raw and compact, read-only | named UTC dates within configured retention |
@@ -87,25 +87,12 @@ TypeScript. Python has no planner row or stage model. The Python gardener keeps
 its scheduler and generic compact-index records, then delegates planner row
 validation and compaction to the TypeScript writer for each named period.
 
-The run-plan ledger is how a plan reaches the stages after it. The plan stage
-files one row per run through the ledger door. In the daily workflow the plan
-job hands that day's folder of plans to the work and assemble jobs as the
-`plan` artifact, because each of them checks out the commit its run started
-from, which is older than the plan. Every later step names its run with
-`--execution` and reads that run's plan: two runs of one day can overlap, so
-the newest plan of the day can be the other run's. Without `--execution` a
-read-only stage can read the newest saved plan of the day. Do not rely on that
-fallback when runs can overlap.
-
-**Run-plan cutover.** Before deploying the layout that removes `source_form`,
-stop new digest and recovery dispatches and drain old runs, including any
-needed recovery under the old revision. Let any active run-plan compaction
-finish. Deploy the registry, workflow and compaction declaration together,
-then resume dispatches. New planning, workers, assembly and compaction use
-the registry's `digest/run-plan` prefix under both storage roots. Recovery
-rejects pre-cutover plan artifacts even if they contain no items.
-`state/raw/run-plan/` and `state/compact/run-plan/` stay in place as history;
-there is no migration or fallback read.
+The planner's `selected-articles.json` is how the day's selection reaches the
+stages after it. It is a workflow artifact, never committed, that the work and
+assemble jobs download by its artifact id; a worker takes the articles whose
+`worker_assignment` is its shard. No step names a run to find its plan and none
+reads a stored plan. The run-plan ledger that did this work is retired: nothing
+writes or reads it, and the files it already holds stay in place as history.
 
 The council save job files each judged date's run records through the ledger
 door. Each row names the step and part, while the envelope names the save job,
@@ -189,7 +176,7 @@ Callers pass the state directory and never the file name. The layout is one fact
 
 ## Design rationale
 
-**A plan has one home, and every step after the plan names the run whose plan it reads.** Maintainer decision, 2026-10-04. Until that day the plan job wrote `backend/var/run/<date>/plan.json` and handed it to the later jobs as the `plan` artifact. The plan then moved into the run-plan ledger, but the workflow still uploaded the old file, so every daily run from 18:12 UTC that day failed in the plan job. Two repairs were weighed. Writing `plan.json` again beside the ledger row was the smaller change, and it kept two copies of every plan. The ledger was made the only copy instead: the artifact carries the ledger's folder for the day, so a plan whose push lost a race still reaches the workers, and `--execution` keeps a step from reading another run's plan out of that folder or out of a newer tip. The bench cuts its plan by filing the cut under the plan stage's own writer, which a read takes as the newer file. The pipeline-tests rig draws its plan in one job and runs it under one trial folder per test case, so the draw travels as a plan file and each runner files it into its own folder before any stage reads it.
+**The planner's file is the plan's only home, and no job re-checks it.** The Python plan stage and the run-plan ledger it filed are retired. `selected-articles.json` goes from the planner to the workers and to assembly as a workflow artifact, and each reader validates the file it is given. The ledger copy existed so that jobs which check out the commit their run started from could still read a plan, and so that `--execution` could keep a step from reading another run's plan; a job that downloads one artifact by its id needs neither. A checksum, commit, attempt or stored-plan comparison between jobs could only fail a run whose file is sound, so there is none. The pipeline-tests rig writes the same planner format from the pages it draws, so its runners read a file as a production worker does.
 
 ## See also
 

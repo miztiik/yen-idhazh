@@ -75,10 +75,10 @@ from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.sources import FeedDef, SalienceFeedDef, Sources
+from idhazh.derive_item_ids import derive_item_ids
 from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.stages.common import Fetcher
-from idhazh.stages.plan import derive_fixed_item_ids
 
 LOG: Final = logging.getLogger("idhazh.probe_feeds")
 
@@ -262,7 +262,7 @@ def probe_feed(
             return row
 
         sample = candidates[:articles]
-        ids = derive_fixed_item_ids(
+        ids = derive_item_ids(
             [candidate.url_key for candidate in sample],
             maximum=articles,
             timeout=settings.app.extract.request_timeout_seconds,

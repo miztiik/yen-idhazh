@@ -83,6 +83,15 @@ request. The path travels to the child in the private startup settings, so both
 processes read the same file. Output stays under `RUNNER_TEMP`; naming a file
 changes no committing step.
 
+A digest run needs three controls the plan does not produce, and
+`scripts/read-digest-run-controls.ts` reads them after the planner finishes,
+from the planner's date and the dispatch inputs. A dispatched date must be a UTC
+day equal to the planner's, so a run cannot be pointed at another day; the
+scorer flag resolves to true when blank; and `run.shard_timeout_minutes` comes
+from the extraction file that `inputs.extraction` names. It writes the
+`shard_timeout_minutes` and `faithfulness` step outputs, reads no article text
+and writes no file.
+
 The private startup pipe carries validated effective settings and planning
 policy, a relative temporary output root and scalar execution identity.
 The child reloads named authored inputs, applies that invocation's effective

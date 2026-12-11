@@ -7,8 +7,9 @@
 # is a check that a model walks the path: this checks stage execution, not
 # server performance or summary quality.
 #
-# Random mode has four jobs. `plan` draws once and lists the runners the enabled
-# test cases need. `test-case` is one job per runner, each with its own model
+# Random mode has four jobs. `plan` draws once, reads the drawn pages once, writes
+# the planner's selected-articles file and lists the runners the enabled test
+# cases need. `test-case` is one job per runner, each with its own model
 # server: the articles split into shards the way a production day is split
 # across workers, and every shard of every test case runs at the same time, so a
 # dispatch takes as long as its slowest article. `report` puts what every test
@@ -20,9 +21,11 @@
 # case changed.
 #
 # The articles are DRAWN, not fixed, from `config/pipeline-tests.json`, once, in
-# the plan job, seeded from the run id GitHub allocated - so every runner of every
-# test case records the same item ids, and a fixed pair cannot quietly pass for
-# as long as two pages stay up.
+# the plan job, seeded from the run id GitHub allocated - so a fixed pair cannot
+# quietly pass for as long as two pages stay up. The plan job reads each drawn
+# page once and writes the selected-articles file in the planner's format. Every
+# runner of every test case is handed that one file and runs `work` and `record`
+# on it, so they all record the same item ids from the same text.
 #
 # It publishes nothing a reader sees. No step writes `frontend/public/` and
 # nothing here is on any reader's path. The `commit` job appends what each test
@@ -86,9 +89,7 @@ jobs:
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
       llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
       jobs: ${{ steps.jobs.outputs.jobs }}
-      retained_plan_file: ${{ steps.retained.outputs.plan_file }}
-      retained_source_attempt: ${{ steps.retained.outputs.source_attempt }}
-      retained_source_commit: ${{ steps.retained.outputs.source_commit }}
+      retained_selection_file: ${{ steps.retained.outputs.selection_file }}
       retained_budget_minutes: ${{ steps.retained.outputs.budget_minutes }}
     steps:
       - uses: actions/checkout@v6
@@ -161,14 +162,16 @@ jobs:
             --models-file "$CANDIDATE_MODELS_FILE" \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
-      # One plan, written once, from the addresses the draw chose. Every runner
-      # runs it, so the item ids are fixed before the first request.
+      # One selected-articles file, in the planner's format, written once from the
+      # addresses the draw chose. This step reads each drawn page with the
+      # pipeline's own fetcher and extractor, so the runners work on the text
+      # this job read rather than each fetching their own. A drawn page that
+      # cannot be read fails the job here, before any runner starts a model.
       #
-      # Everything but the address comes off the feed in `config/sources.json` -
-      # the vertical, the tier, the form - so this step invents nothing about a
-      # source. The item id is derived exactly as the ranker derives it, because
-      # a test that minted its own would file its results under ids the pipeline
-      # never writes.
+      # Everything but the address comes off the feed in `config/sources.json`,
+      # so this step invents nothing about a source. The item id is derived by the
+      # same codec the planner uses, because a test that minted its own would
+      # file its results under ids the pipeline never writes.
       - name: Plan the articles
         id: plan
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
@@ -176,12 +179,14 @@ jobs:
           PICKED_ADDRESSES: ${{ steps.pick.outputs.addresses }}
           PICKED_FEEDS: ${{ steps.pick.outputs.feeds }}
           RUN_EXECUTION: ${{ github.run_id }}
+          RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           python3 backend/utilities/pipeline_draw.py plan \
             --addresses "$PICKED_ADDRESSES" \
             --feeds "$PICKED_FEEDS" \
-            --execution "$RUN_EXECUTION" | tee /dev/stderr >> "$GITHUB_OUTPUT"
+            --execution "$RUN_EXECUTION" \
+            --commit "$RUN_COMMIT" | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The matrix, read off config: one entry for every runner of every test
       # case `config/pipeline-tests.json` switches on. A test case that is off
@@ -209,12 +214,12 @@ jobs:
             --item-ids "$RETAINED_ITEM_IDS" \
             --candidate-models-file "$CANDIDATE_MODELS_FILE"
 
-      - name: Upload the plan
+      - name: Upload the selected articles
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         uses: actions/upload-artifact@v7
         with:
           name: pipeline-tests-plan-${{ github.run_id }}
-          path: backend/var/pipeline-tests/plan.json
+          path: backend/var/pipeline-tests/selected-articles.json
           retention-days: 90
 
       - name: Upload the validated retained inputs
@@ -257,7 +262,9 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - name: Take the plan
+      # The one file every runner works, from the plan job. It lands where
+      # `pipeline_test_case.py` looks for it.
+      - name: Take the selected articles
         uses: actions/download-artifact@v8
         with:
           name: pipeline-tests-plan-${{ github.run_id }}
@@ -315,8 +322,10 @@ jobs:
           entry_proof: digest
 
       # Every shard this runner holds, at once, against its one server, through
-      # the production `work` and `record` commands. `LLAMA_CPP_BUILD` is what
-      # the run manifest stamps as the build that decoded the bytes.
+      # the production `work` and `record` commands. Each is handed the same
+      # selected-articles file and takes the articles it assigns to that shard.
+      # `LLAMA_CPP_BUILD` is what the run manifest stamps as the build that
+      # decoded the bytes.
       - name: Run the test case
         env:
           TEST_CASE: ${{ matrix.test_case }}
@@ -444,9 +453,7 @@ jobs:
         env:
           RETAINED_SOURCE_RUN: ${{ inputs.retained_source_run }}
           RETAINED_ITEM_IDS: ${{ inputs.retained_item_ids }}
-          RETAINED_PLAN_FILE: ${{ needs.plan.outputs.retained_plan_file }}
-          RETAINED_SOURCE_ATTEMPT: ${{ needs.plan.outputs.retained_source_attempt }}
-          RETAINED_SOURCE_COMMIT: ${{ needs.plan.outputs.retained_source_commit }}
+          RETAINED_SELECTION_FILE: ${{ needs.plan.outputs.retained_selection_file }}
           RUN_EXECUTION: ${{ github.run_id }}
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
         run: |
@@ -454,9 +461,7 @@ jobs:
           python3 backend/utilities/replay_article_calls.py run \
             --source-run "$RETAINED_SOURCE_RUN" \
             --item-ids "$RETAINED_ITEM_IDS" \
-            --plan-file "$RETAINED_PLAN_FILE" \
-            --source-attempt "$RETAINED_SOURCE_ATTEMPT" \
-            --source-commit "$RETAINED_SOURCE_COMMIT" \
+            --selection-file "$RETAINED_SELECTION_FILE" \
             --execution "$RUN_EXECUTION"
 
       # Stop the service whatever the replay did. The next step saves its log

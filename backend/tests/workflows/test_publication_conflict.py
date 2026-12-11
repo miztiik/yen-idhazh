@@ -19,7 +19,6 @@ from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import PlannedItem, RunPlan, SelectedInputBinding, VerticalPlan
@@ -115,10 +114,6 @@ def _complete_digest(
         run_id=plan.run_id, attempt=1, job=ServerJob.ASSEMBLE, shard=0,
         producer="stages.assemble", git_sha=commit,
     )
-    ledger.persist(
-        common.STATE_ROOT, [plan], ledger=LedgerName.DIGEST_RUN_PLAN, covers=plan.date,
-        identity=identity.model_copy(update={"job": ServerJob.PLAN, "producer": "stages.plan"}),
-    )
     (item,) = plan.items
     items = common.VAR_ROOT / plan.date / "items"
     text = f"{item.title}: the agency announced its findings after consulting local utilities."
@@ -201,7 +196,9 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
         )
         settings = replace(settings, app=settings.app.model_copy(update={"run": run}))
     identity = _complete_digest(repo, plan, settings, commit=base)
-    request = digest_publish.request_for(repo=repo, identity=identity, date=day, settings=settings)
+    request = digest_publish.request_for(
+        repo=repo, identity=identity, date=day, plan=plan, settings=settings,
+    )
 
     rival = tmp_path / "rival"
     git(tmp_path, "clone", "--quiet", str(origin), str(rival))
@@ -226,7 +223,7 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
             _use_digest_checkout(rival, legacy_checkout)
             legacy_identity = _complete_digest(rival, legacy, settings, commit=base)
             prior = digest_publish.deliver(rival, digest_publish.request_for(
-                repo=rival, identity=legacy_identity, date=day, settings=settings,
+                repo=rival, identity=legacy_identity, date=day, plan=legacy, settings=settings,
             ))
             assert prior.status is Status.LANDED, prior
     else:
@@ -247,9 +244,13 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
     git(repo, "update-ref", "refs/worktree/publication-input-state", rival_tip)
     if conflict:
         with pytest.raises(IntegrityError):
-            digest_publish.request_for(repo=repo, identity=identity, date=day, settings=settings)
+            digest_publish.request_for(
+                repo=repo, identity=identity, date=day, plan=plan, settings=settings,
+            )
     else:
-        digest_publish.request_for(repo=repo, identity=identity, date=day, settings=settings)
+        digest_publish.request_for(
+            repo=repo, identity=identity, date=day, plan=plan, settings=settings,
+        )
     # Deliver the request built before the rival published: it must check again and rebuild.
     delivery = digest_publish.deliver(repo, request)
     if conflict:

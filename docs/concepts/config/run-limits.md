@@ -11,18 +11,14 @@ one, is [../config.md](../config.md).
 
 ## The run shape, and who reads each number
 
-The plan step records the count this run dispatches. Without an operator choice,
-it derives `min(ceil(items / run.shard_size), run.max_parallel)` from the final
-planned items; a manual dispatch keeps the operator's `shards` choice. The
-worker matrix and its concurrency cap both read that recorded count. A config
-test ensures `run.max_parallel` does not exceed the largest dispatch choice,
-so a derived count cannot be silently clamped after planning.
-
-The feed planner derives its own count the same way, from `partition.shard_size`
-and `partition.max_shards` in `config/feed-ingest-plan.json`
-([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
-The digest workflow's matrix reads the count the plan step recorded above, not
-the planner's.
+The feed planner decides how many workers a digest run dispatches. Without an
+operator choice it derives the count from the articles it selected, from
+`partition.shard_size` and `partition.max_shards` in
+`config/feed-ingest-plan.json`
+([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence));
+a manual dispatch keeps the operator's `shards` choice, from 1 to 8. The worker
+matrix and its concurrency cap both read the count the planner outputs.
+`run.shard_size` and `run.max_parallel` size nothing in the digest workflow.
 
 The `work` job reads its own timeout from `run.shard_timeout_minutes` from
 2026-08-27. That knob had no reader while the workflow set the job to 330
@@ -91,10 +87,11 @@ A guard set near the working range is the worst of both. It fires on good runs, 
 
 ## Design rationale
 
-**Shard fan-out (`run.max_parallel`) is the scaling lever for wall clock.**
+**Shard fan-out (`partition.max_shards`) is the scaling lever for wall clock.**
 Each shard runs on its own runner with its own CPUs and RAM, so widening
-`run.max_parallel` shrinks the largest shard proportionally at the cost of
-additional runner setup and model cache restores.
+`partition.max_shards` shrinks the largest shard proportionally at the cost of
+additional runner setup and model cache restores. The digest workflow dispatches
+at most eight workers.
 
 **`run.safety_ceiling_per_run` and `run.shard_timeout_minutes` are sized
 together from live worst-shard readings, never from a retired model's
@@ -103,7 +100,7 @@ the actual slowest-CPU shard population in `item-health` and `task-performance`
 rather than projecting from another model's throughput
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
 If a shard approaches `run.shard_timeout_minutes`, lower
-`run.safety_ceiling_per_run` or widen `run.max_parallel` rather than pushing a
+`run.safety_ceiling_per_run` or widen `partition.max_shards` rather than pushing a
 job timeout toward the 6-hour platform limit.
 
 ## Chart evidence bounds

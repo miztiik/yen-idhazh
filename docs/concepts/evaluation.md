@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-11
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -720,7 +720,7 @@ identity checks remain in force.
 neighbouring summary sentences using the retained sentence encoder; a repeated
 sentence can score highly. Its definition lives in [summary metrics](summary-metrics.md).
 
-Coherence runs in the `work` shard, inside `to_eval_row`, because that is where an eval row is composed. The jobs that already hold the sentence encoder for the search index - `plan` and `assemble` - only ever read a row back, so computing the column there would leave the durable per-item payload carrying a null and put two committed rows with one settlement key in disagreement. The encoder loads on the first item that reaches the scorer and answers null where the weights are not in the checkout. Authority: Carmack.
+Coherence runs in the `work` shard, inside `to_eval_row`, because that is where an eval row is composed. The job that already holds the sentence encoder for the search index - `assemble` - only ever reads a row back, so computing the column there would leave the durable per-item payload carrying a null and put two committed rows with one settlement key in disagreement. The encoder loads on the first item that reaches the scorer and answers null where the weights are not in the checkout. Authority: Carmack.
 
 **Native retirement is a read-side projection, not a history rewrite.**
 Eval rows discard named retired cells; day metrics discard retired confidence,

@@ -10,9 +10,9 @@ on:
         default: '100'
         type: string
       shards:
-        description: Optional positive worker count; blank uses configuration
+        description: Optional positive worker count; blank derives it from the selected articles
         required: false
-        default: '4'
+        default: ''
         type: string
       global_age_ceiling_hours:
         description: Optional positive maximum known article age in hours; blank uses configuration

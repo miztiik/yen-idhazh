@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-11
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -340,8 +340,8 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest profiles the Python `plan` and `assemble` commands on their own
-runners. For Digest shard `work` and the two Council judges, profiling instead
+Digest profiles the Python `assemble` command on its own
+runner. For Digest shard `work` and the two Council judges, profiling instead
 brackets [admitted work through local output](task-performance-api.md#time-a-task),
 not the enclosing command. The closed profile is recorded with its declared
 accounting day, run, attempt, shard and revision. Checkout, dependency

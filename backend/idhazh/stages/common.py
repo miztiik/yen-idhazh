@@ -38,7 +38,6 @@ from idhazh.contracts.feed_health import (
     RobotsOutcome,
 )
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemStage
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
@@ -515,21 +514,13 @@ def published_days(root: Path) -> list[Path]:
     return [assemble.day_dir(root, value) / "digest.json" for value in reversed(inventory.dates)]
 
 
-def _load_plan(date: str, run_id: str | None = None, *, state_dir: Path | None = None) -> RunPlan:
-    """One run's plan for one UTC day, read from the run-plan ledger.
+def _next_run_n(date: str) -> int:
+    """Number a local fingerprint when the caller names no run or execution."""
+    target = assemble.day_dir(PUBLIC_ROOT, date)
+    manifest = _load_manifest(target / "run.json", day=_load_day(target / "digest.json"))
+    return manifest.runs[-1].n + 1 if manifest else 1
 
-    `run_id` names the run, and every job of a workflow run passes its own: two
-    runs of one day can overlap, so the newest plan of the day can be the other
-    run's. Left out, the newest plan of the day is read, which is right only
-    where one process plans and then works alone, as `idhazh run` does.
-    `state_dir` is for a program that is not `idhazh` itself and so never had
-    `STATE_ROOT` moved onto its trial folder.
-    """
-    state = state_dir if state_dir is not None else STATE_ROOT
-    plans = ledger.load_days(state, LedgerName.DIGEST_RUN_PLAN, [date], model=RunPlan)
-    if run_id is not None:
-        plans = [plan for plan in plans if plan.run_id == run_id]
-    if not plans:
-        whose = f"run {run_id}" if run_id is not None else "any run"
-        raise FileNotFoundError(f"no run plan is recorded for {whose} on UTC day {date}")
-    return max(plans, key=lambda plan: (plan.generated_at, plan.run_id))
+
+def _run_id(date: str, execution: int | None) -> str:
+    """Use the execution's address in workflows; only local capture uses the fallback."""
+    return f"{date}-{execution if execution is not None else _next_run_n(date)}"

@@ -6,6 +6,7 @@ body of its own (CLAUDE.md section 1a, "A router is the sharpest case").
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from typing import Final
 
 from idhazh import (
@@ -42,6 +43,7 @@ def stage_record(
     commit_sha: str,
     shard: int = 0,
     shards: int = 1,
+    item_ids: Collection[str] | None = None,
 ) -> tuple[int, int]:
     """Commit what one shard measured, before anything can throw it away.
 
@@ -76,9 +78,17 @@ def stage_record(
     second attempt replaces its first try rather than colliding with it.
 
     Returns the item-health rows and the eval rows that landed.
+
+    `item_ids` names the articles the planner assigned to this shard. Left out, the
+    shard is the plan's items at positions `shard` of `shards`, which is how a plan
+    built without the planner's file is split.
     """
     items_dir = _run_dir(plan.date) / "items"
-    mine = {item.item_id for item in shard_of(plan, shard=shard, shards=shards)}
+    mine = (
+        set(item_ids)
+        if item_ids is not None
+        else {item.item_id for item in shard_of(plan, shard=shard, shards=shards)}
+    )
     health: list[ItemHealthRow] = []
     rows: list[EvalRow] = []
     rebuilt = 0

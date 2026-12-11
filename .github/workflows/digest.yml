@@ -52,195 +52,23 @@ env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
 jobs:
-  plan:
-    needs: plan-feed-ingestion
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    outputs:
-      date: ${{ steps.decide.outputs.date }}
-      day_dir: ${{ steps.decide.outputs.day_dir }}
-      plan_dir: ${{ steps.decide.outputs.plan_dir }}
-      shards: ${{ steps.fanout.outputs.shards }}
-      matrix: ${{ steps.fanout.outputs.matrix }}
-      shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
-      faithfulness: ${{ steps.decide.outputs.faithfulness }}
-      llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
-      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
-      selected_artifact_id: ${{ steps.decide.outputs.selected_artifact_id }}
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
-
-      - id: decide
-        env:
-          # Pass dispatch input as data, not interpolated shell code.
-          DISPATCH_DATE: ${{ inputs.date }}
-          PLANNER_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
-          PLANNER_ARTIFACT_ID: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
-          PLANNER_ARTIFACT_ATTEMPT: ${{ needs.plan-feed-ingestion.outputs.article_artifact_attempt }}
-          PLANNER_MEMBER_SHA256: ${{ needs.plan-feed-ingestion.outputs.selected_sha256 }}
-        run: |
-          set -euo pipefail
-          DATE="${DISPATCH_DATE:-$PLANNER_DATE}"
-          if [[ ! "$DATE" =~ ^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ \
-              || "$PLANNER_DATE" != "$DATE" || "$PLANNER_ARTIFACT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" \
-              || ! "$PLANNER_ARTIFACT_ID" =~ ^[1-9][0-9]*$ || ! "$PLANNER_MEMBER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "Digest needs the selected artifact for its UTC day and current attempt; rerun all jobs if it is unavailable." >&2
-            exit 1
-          fi
-          echo "selected_artifact_id=$PLANNER_ARTIFACT_ID" >> "$GITHUB_OUTPUT"
-          echo "selected_sha256=$PLANNER_MEMBER_SHA256" >> "$GITHUB_OUTPUT"
-          # Scheduled runs have no inputs; compare faithfulness as a string.
-          FAITH="${{ inputs.faithfulness }}"
-          [ -n "$FAITH" ] || FAITH=true
-          echo "day_dir=frontend/public/digest/${DATE//-//}" >> "$GITHUB_OUTPUT"
-          python - "$DATE" >> "$GITHUB_OUTPUT" <<'PY'
-          import sys
-          from pathlib import Path
-          from idhazh.contracts.ledger_name import LedgerName
-          from idhazh.ledger.paths import STATE_DIRNAME, raw_day_folder
-
-          folder = raw_day_folder(Path(STATE_DIRNAME), LedgerName.DIGEST_RUN_PLAN, sys.argv[1])
-          print(f"plan_dir={folder.as_posix()}")
-          PY
-          echo "date=$DATE" >> "$GITHUB_OUTPUT"
-          echo "faithfulness=$FAITH" >> "$GITHUB_OUTPUT"
-
-      - name: Read the producing attempt's selected member
-        uses: actions/download-artifact@v8
-        with:
-          artifact-ids: ${{ steps.decide.outputs.selected_artifact_id }}
-          path: ${{ runner.temp }}/digest-selection
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.13'
-
-      # Select one archive for every shard, cache key and runtime stamp.
-      - id: runtime
-        name: Say which llama.cpp build this run installs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
-            | tee /dev/stderr >> "$GITHUB_OUTPUT"
-
-      # Publish the validated timeout before worker job expressions resolve.
-      - id: bounds
-        run: |
-          set -euo pipefail
-          python3 backend/utilities/shard_bound.py >> "$GITHUB_OUTPUT"
-
-      # Checkout uses the trigger commit; refresh state before planning writes it.
-      - name: Take the run state from the tip, not from the trigger commit
-        run: python3 backend/utilities/take_state_from_the_tip.py state --date "${{ steps.decide.outputs.date }}"
-
-      - name: Prepare machine APIs
-        continue-on-error: true
-        uses: ./.github/actions/machine-apis
-        with:
-          date: ${{ steps.decide.outputs.date }}
-          pipeline: digest
-
-      # Take the one opening fingerprint before the measured work starts.
-      - name: What machine this job drew
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python backend/utilities/digest_publish.py measure \
-            python backend/utilities/digest_publish.py run fingerprint \
-            --date "${{ steps.decide.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --shard 0 \
-            --job plan
-
-      # github.run_id gives every shard the same unique execution identity.
-      # A blank article limit (every scheduled run) plans the full day.
-      - name: Plan the day
-        id: plan
-        env:
-          # Pass dispatch input as data, not interpolated shell code.
-          DISPATCH_ARTICLE_LIMIT: ${{ inputs.article_limit }}
-          DISPATCH_SHARDS: ${{ inputs.shards }}
-          SELECTED_SHA256: ${{ steps.decide.outputs.selected_sha256 }}
-        run: |
-          set -euo pipefail
-          LIMIT=()
-          if [ -n "${DISPATCH_ARTICLE_LIMIT:-}" ]; then
-            if ! [[ "$DISPATCH_ARTICLE_LIMIT" =~ ^[1-9][0-9]*$ ]]; then
-              echo "article_limit must be blank or a whole number of at least 1" >&2
-              exit 1
-            fi
-            LIMIT=(--article-limit "$DISPATCH_ARTICLE_LIMIT")
-          fi
-          SHARD_ARGS=()
-          if [ -n "${DISPATCH_SHARDS:-}" ]; then
-            SHARD_ARGS=(--shards "$DISPATCH_SHARDS")
-          fi
-          TASK=(python backend/utilities/digest_publish.py run plan \
-            --date "${{ steps.decide.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
-            --selected-sha256 "$SELECTED_SHA256" \
-            "${LIMIT[@]}" \
-            "${SHARD_ARGS[@]}")
-          python backend/utilities/digest_publish.py measure "${TASK[@]}"
-
-      # Size workers after planning; a dispatch count overrides the configured size.
-      # Use the same count for the matrix and its concurrency cap.
-      - id: fanout
-        run: |
-          set -euo pipefail
-          SHARD_PATTERN='^[1-8]$'
-          SHARDS=$(python -m idhazh shards --date "${{ steps.decide.outputs.date }}" --execution "${{ github.run_id }}")
-          if ! [[ "$SHARDS" =~ $SHARD_PATTERN ]]; then
-            echo "shards must be an integer from 1 through 8" >&2
-            exit 1
-          fi
-          echo "shards=$SHARDS" >> "$GITHUB_OUTPUT"
-          echo "matrix=$(seq 0 $((SHARDS - 1)) | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
-
-      # A failed push must not prevent the plan artifact from reaching workers.
-      - name: Commit the native plan
-        continue-on-error: true
-        env:
-          COMMIT_MESSAGE: "plan: ${{ steps.decide.outputs.date }}"
-        run: >-
-          python backend/utilities/digest_publish.py plan
-          --date "${{ steps.decide.outputs.date }}"
-          --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
-
-
-      # Keep the native plan artifact for workers and retained assembly.
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && steps.plan.outcome == 'success' }}
-        with:
-          name: plan
-          path: ${{ steps.decide.outputs.plan_dir }}/
-          retention-days: 1
-          if-no-files-found: error
-
   plan-feed-ingestion:
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    # A planner failure after the selection exists, such as a lost ledger push, must
+    # not stop the day's work, so the run reads the planner's outputs instead of its
+    # result: no artifact id means the later jobs do not run and require-selected-articles
+    # fails the run.
     continue-on-error: true
     outputs:
       date: ${{ steps.collect.outputs.date }}
       article_artifact_id: ${{ steps.article-artifact.outputs.artifact-id }}
-      article_artifact_attempt: ${{ steps.member.outputs.attempt }}
-      selected_sha256: ${{ steps.member.outputs.sha256 }}
+      dispatch_count: ${{ steps.collect.outputs.dispatch_count }}
+      matrix: ${{ steps.collect.outputs.matrix }}
+      shard_timeout_minutes: ${{ steps.controls.outputs.shard_timeout_minutes }}
+      faithfulness: ${{ steps.controls.outputs.faithfulness }}
+      llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
     steps:
       - name: Say which slot this is and how late it started
         if: github.event_name == 'schedule'
@@ -283,6 +111,7 @@ jobs:
             /state/compact/published/
             /state/raw/item-health/
             /state/compact/item-health/
+            /tools/select-runtime-release/
             /frontend/public/publication.json
 
       - uses: ./.github/actions/machine-apis
@@ -292,12 +121,16 @@ jobs:
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
+      # A blank article limit or shard count (every scheduled run) leaves the day to
+      # the planner, which derives the worker count from what it selected.
       - name: Collect and select articles
         id: collect
         env:
           PERSIST_ARTICLE_TEXT: 'true'
           BOUND_DIGEST_WORK: 'true'
+          # Pass dispatch input as data, not interpolated shell code.
           ARTICLE_LIMIT: ${{ inputs.article_limit }}
+          SHARDS: ${{ inputs.shards }}
         run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
 
       - name: Commit planner ledgers
@@ -326,21 +159,33 @@ jobs:
           path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.metadata-recovery.outputs.metadata_recovery }}
           if-no-files-found: error
 
-      # The verified export is independent of whether metadata delivery succeeded.
-      - name: Bind the existing selected member to this attempt
-        id: member
+      # The selected file is independent of whether metadata delivery succeeded. A
+      # dispatch date, when given, must be the planner's UTC day; a blank scorer
+      # control runs the scorer.
+      - name: Read the run's date, scorer and timeout controls
+        id: controls
         if: ${{ !cancelled() && steps.collect.outputs.parsed_articles_artifact != '' }}
         env:
-          SELECTED_MEMBER: ${{ steps.collect.outputs.selected_articles_artifact }}
+          DISPATCH_DATE: ${{ inputs.date }}
+          PLANNER_DATE: ${{ steps.collect.outputs.date }}
+          DISPATCH_FAITHFULNESS: ${{ inputs.faithfulness }}
+        run: bun run services/feed-ingest-plan/scripts/read-digest-run-controls.ts
+
+      # Select one archive for every shard, cache key and runtime stamp.
+      - id: runtime
+        name: Say which llama.cpp build this run installs
+        if: ${{ !cancelled() && steps.controls.outcome == 'success' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          member_digest=$(sha256sum -- "$SELECTED_MEMBER")
-          echo "sha256=${member_digest%% *}" >> "$GITHUB_OUTPUT"
-          echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
+      # The artifact id is the signal that the day has something to work.
       - name: Upload completed planner article text
         id: article-artifact
-        if: ${{ !cancelled() && steps.member.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: planner-article-text-${{ github.run_id }}-${{ github.run_attempt }}
@@ -350,8 +195,22 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # The planner job may fail without failing the run, so a run with nothing to work says so.
+  require-selected-articles:
+    needs: plan-feed-ingestion
+    if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Say that the planner left the run nothing to work
+        run: |
+          echo "::error title=No selected articles::The planner job produced no selected-articles file, so no work ran and nothing was published. Read the planner job."
+          exit 1
+
   run-model-canaries:
-    needs: plan
+    needs: plan-feed-ingestion
+    if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # Canaries never block live digest publication or automatic Pages deployment.
@@ -363,7 +222,7 @@ jobs:
 
       - uses: ./.github/actions/machine-apis
         with:
-          date: ${{ needs.plan.outputs.date }}
+          date: ${{ needs.plan-feed-ingestion.outputs.date }}
           pipeline: digest
 
       - name: Install locked model-guardrails packages
@@ -372,11 +231,11 @@ jobs:
           bun install --frozen-lockfile --cwd services/data-delivery
           bun install --frozen-lockfile --cwd services/model-guardrails
 
-      # Skip model load when today already recorded this model, prompt, runtime, and canary set.
-      - name: Check whether today's fingerprint still needs a canary run
+      # Skip model load when today's canary-runs folder already holds a row for every configured case id.
+      - name: Check whether today still needs a canary run
         id: check
         env:
-          CANARY_DATE: ${{ needs.plan.outputs.date }}
+          CANARY_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
           FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts --check-needed
 
@@ -395,13 +254,13 @@ jobs:
         if: steps.check.outputs.needed == 'true'
         with:
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
-          llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
-          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
+          llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
 
       - name: Run model-guardrails canaries and commit raw ledger
         if: steps.check.outputs.needed == 'true'
         env:
-          CANARY_DATE: ${{ needs.plan.outputs.date }}
+          CANARY_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
           FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
           COMMIT_CANARIES: 'true'
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
@@ -410,15 +269,17 @@ jobs:
 
   # The worker timeout comes from run.shard_timeout_minutes in config.
   work:
-    needs: plan
+    needs: plan-feed-ingestion
+    # The planner's artifact id is the signal that the day has something to work.
+    if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(needs.plan.outputs.shard_timeout_minutes) }}
+    timeout-minutes: ${{ fromJSON(needs.plan-feed-ingestion.outputs.shard_timeout_minutes) }}
     strategy:
       fail-fast: false
       # Match the planned count so larger dispatches do not queue sibling shards.
-      max-parallel: ${{ fromJSON(needs.plan.outputs.shards) }}
-      matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      max-parallel: ${{ fromJSON(needs.plan-feed-ingestion.outputs.dispatch_count) }}
+      # One entry per worker: {"include":[{"worker_assignment":N}]}.
+      matrix: ${{ fromJSON(needs.plan-feed-ingestion.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
 
@@ -432,31 +293,26 @@ jobs:
       # CPU-only torch avoids unused GPU dependencies in the faithfulness extra.
       - name: Install
         run: |
-          if [ "${{ needs.plan.outputs.faithfulness }}" = "false" ]; then
+          if [ "${{ needs.plan-feed-ingestion.outputs.faithfulness }}" = "false" ]; then
             pip install -e .
           else
             pip install --index-url https://download.pytorch.org/whl/cpu torch
             pip install -e ".[faithfulness]"
           fi
 
-      - uses: actions/download-artifact@v8
-        with:
-          name: plan
-          path: ${{ needs.plan.outputs.plan_dir }}/
-
-      - name: Read the same selected artifact as the plan
+      - name: Read the planner's selected articles
         uses: actions/download-artifact@v8
         with:
-          artifact-ids: ${{ needs.plan.outputs.selected_artifact_id }}
+          artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
           path: ${{ runner.temp }}/digest-selection
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          date: ${{ needs.plan.outputs.date }}
+          date: ${{ needs.plan-feed-ingestion.outputs.date }}
           pipeline: digest
-          shard: ${{ matrix.shard }}
+          shard: ${{ matrix.worker_assignment }}
 
       # Probe before the model server consumes memory and bandwidth.
       - name: What machine this job drew
@@ -465,19 +321,19 @@ jobs:
           set -euo pipefail
           python backend/utilities/digest_publish.py measure \
             python backend/utilities/digest_publish.py run fingerprint \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            --shard ${{ matrix.shard }} \
+            --shard ${{ matrix.worker_assignment }} \
             --job work
 
-      - name: Verify the selected shard before model startup
+      - name: Count this shard's articles before model startup
         id: selected-input
         run: |
           set -euo pipefail
-          count=$(python -m idhazh work --verify-selected-input \
-            --date "${{ needs.plan.outputs.date }}" --execution "$GITHUB_RUN_ID" \
-            --commit "$GITHUB_SHA" --shard "${{ matrix.shard }}" --shards "${{ needs.plan.outputs.shards }}" \
+          count=$(python -m idhazh work --count-items \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
+            --commit "$GITHUB_SHA" --shard "${{ matrix.worker_assignment }}" \
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
           if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
 
@@ -504,8 +360,8 @@ jobs:
         if: steps.selected-input.outputs.has_items != 'false'
         with:
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
-          llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
-          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
+          llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           observe_serving: 'true'
           entry_proof: digest
 
@@ -518,7 +374,7 @@ jobs:
       - name: What this runner is
         if: always()
         env:
-          LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
+          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           MODEL_PATH: ${{ steps.model_server.outputs.weights_path }}
         run: |
           echo "pinned llama.cpp build: ${LLAMA_CPP_BUILD}"
@@ -536,7 +392,7 @@ jobs:
       # Stamp the same runtime build that the model-server action installed.
       - name: Work the shard
         env:
-          LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
+          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
         run: |
           set -euo pipefail
@@ -546,14 +402,13 @@ jobs:
             SERVER_ARGS=(--server-pid "$(cat llama-server.pid)")
           fi
           TASK=(python backend/utilities/digest_publish.py run work \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            --shard ${{ matrix.shard }} \
-            --shards ${{ needs.plan.outputs.shards }} \
+            --shard ${{ matrix.worker_assignment }} \
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             "${SERVER_ARGS[@]}" \
-            ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
+            ${{ needs.plan-feed-ingestion.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}"
 
       # Stop the service whatever the work step did.
@@ -574,11 +429,11 @@ jobs:
         continue-on-error: true
         run: |
           python backend/utilities/digest_publish.py run record \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
-            --shard ${{ matrix.shard }} \
-            --shards ${{ needs.plan.outputs.shards }}
+            --shard ${{ matrix.worker_assignment }} \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json"
 
       - name: What the server counted
         if: always()
@@ -590,8 +445,8 @@ jobs:
           if [ "$RUNTIME_OUTCOME" != skipped ] && [ -n "$RUNTIME_OUTCOME" ]; then
             python backend/utilities/digest_publish.py measure \
               python backend/utilities/digest_publish.py close-serving \
-                --date "${{ needs.plan.outputs.date }}" --execution "$GITHUB_RUN_ID" \
-                --shard "${{ matrix.shard }}" --commit "$GITHUB_SHA" \
+                --date "${{ needs.plan-feed-ingestion.outputs.date }}" --execution "$GITHUB_RUN_ID" \
+                --shard "${{ matrix.worker_assignment }}" --commit "$GITHUB_SHA" \
                 --runtime-outcome "$RUNTIME_OUTCOME"
           fi
           if [ -s llama-metrics.prom ]; then
@@ -621,13 +476,13 @@ jobs:
         if: always()
         continue-on-error: true
         env:
-          COMMIT_MESSAGE: "work: ${{ needs.plan.outputs.date }} shard ${{ matrix.shard }}"
-          SHARD: ${{ matrix.shard }}
+          COMMIT_MESSAGE: "work: ${{ needs.plan-feed-ingestion.outputs.date }} shard ${{ matrix.worker_assignment }}"
+          SHARD: ${{ matrix.worker_assignment }}
         run: >-
           python backend/utilities/digest_publish.py work
-          --date "${{ needs.plan.outputs.date }}"
+          --date "${{ needs.plan-feed-ingestion.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
-          --shard "${{ matrix.shard }}"
+          --shard "${{ matrix.worker_assignment }}"
 
       - name: Prompt cache log summary
         if: always()
@@ -661,7 +516,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: runtime-log-${{ matrix.shard }}
+          name: runtime-log-${{ matrix.worker_assignment }}
           path: |
             llama-server.log
             text-analysis.log
@@ -672,7 +527,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: host-measurements-${{ matrix.shard }}
+          name: host-measurements-${{ matrix.worker_assignment }}
           path: |
             rss-samples.jsonl
             python-procs.jsonl
@@ -686,8 +541,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: items-${{ matrix.shard }}
-          path: backend/var/run/${{ needs.plan.outputs.date }}/items/
+          name: items-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/items/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -695,8 +550,8 @@ jobs:
       # See docs/how-to/label-the-faithfulness-queue.md.
       - uses: actions/upload-artifact@v7
         with:
-          name: evidence-${{ matrix.shard }}
-          path: backend/var/evidence/${{ needs.plan.outputs.date }}/
+          name: evidence-${{ matrix.worker_assignment }}
+          path: backend/var/evidence/${{ needs.plan-feed-ingestion.outputs.date }}/
           retention-days: 14
           if-no-files-found: ignore
 
@@ -705,19 +560,19 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: captures-${{ matrix.shard }}
-          path: backend/var/run/${{ needs.plan.outputs.date }}/captures/
+          name: captures-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/captures/
           retention-days: 90
           if-no-files-found: ignore
 
   assemble:
-    needs: [plan, work]
+    needs: [plan-feed-ingestion, work]
     permissions:
       contents: write
       actions: read
-    # Keep completed work when workers fail; require a successful plan.
+    # Keep completed work when workers fail; require the planner's selected articles.
     # !cancelled() overrides implicit success() without reviving cancelled runs.
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -734,16 +589,17 @@ jobs:
       - name: Install
         run: python -m pip install -e .
 
-      - uses: actions/download-artifact@v8
+      - name: Read the planner's selected articles
+        uses: actions/download-artifact@v8
         with:
-          name: plan
-          path: ${{ needs.plan.outputs.plan_dir }}/
+          artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
+          path: ${{ runner.temp }}/digest-selection
 
       - name: Prepare machine APIs
         continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
-          date: ${{ needs.plan.outputs.date }}
+          date: ${{ needs.plan-feed-ingestion.outputs.date }}
           pipeline: digest
           publication_runtime_ready: 'true'
 
@@ -755,7 +611,7 @@ jobs:
           set -euo pipefail
           python backend/utilities/digest_publish.py measure \
             python backend/utilities/digest_publish.py run fingerprint \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
             --shard 0 \
@@ -765,7 +621,7 @@ jobs:
         with:
           pattern: items-*
           merge-multiple: true
-          path: backend/var/run/${{ needs.plan.outputs.date }}/items/
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/items/
 
       - name: Acquire the optional corpus input attempt
         continue-on-error: true
@@ -774,7 +630,7 @@ jobs:
           CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
         run: >-
           python backend/utilities/download_digest_items.py
-          --date "${{ needs.plan.outputs.date }}" --execution "${{ github.run_id }}"
+          --date "${{ needs.plan-feed-ingestion.outputs.date }}" --execution "${{ github.run_id }}"
           --commit "${{ github.sha }}" --trigger "$CORPUS_TRIGGER"
 
       - name: Install the optional corpus API
@@ -799,9 +655,10 @@ jobs:
             --run-id "${{ github.run_id }}" \
             --attempt "${{ github.run_attempt }}" \
             assemble \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
+            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             --runner ubuntu-latest
 
 
@@ -818,7 +675,7 @@ jobs:
       # Validate this run's day before committing; older days are unchanged.
       # The site build does not read every story fetched later by the browser.
       - name: The day this run wrote still matches its contracts
-        run: python -m idhazh check-publication --day "${{ needs.plan.outputs.date }}"
+        run: python -m idhazh check-publication --day "${{ needs.plan-feed-ingestion.outputs.date }}"
 
       - name: Build the site
         working-directory: frontend
@@ -839,7 +696,7 @@ jobs:
       - name: Commit the day
         id: commit_day
         env:
-          COMMIT_MESSAGE: "digest: ${{ needs.plan.outputs.date }}"
+          COMMIT_MESSAGE: "digest: ${{ needs.plan-feed-ingestion.outputs.date }}"
           STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: >-
           bun run --no-install services/cluster-stories/src/run-digest-story-task.ts
@@ -847,8 +704,9 @@ jobs:
           --run-id "${{ github.run_id }}"
           --attempt "${{ github.run_attempt }}"
           publish
-          --date "${{ needs.plan.outputs.date }}"
+          --date "${{ needs.plan-feed-ingestion.outputs.date }}"
           --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
+          --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json"
 
       # Materialize only published named inputs; HEAD/index remain code-pinned.
       - name: Read the actual published inputs
@@ -874,7 +732,7 @@ jobs:
         timeout-minutes: 5
         run: |
           python backend/utilities/review_queue.py \
-            --date "${{ needs.plan.outputs.date }}" \
+            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --budget-mb 5
 
           # Retain partial review results even when review generation fails.
@@ -882,6 +740,6 @@ jobs:
         if: always()
         with:
           name: review
-          path: backend/var/review/${{ needs.plan.outputs.date }}/
+          path: backend/var/review/${{ needs.plan-feed-ingestion.outputs.date }}/
           retention-days: 7
           if-no-files-found: ignore

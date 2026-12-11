@@ -27,7 +27,13 @@ from pathlib import Path
 from typing import Final
 
 from retention._trees import TERMINAL_ORDER, health_row
-from support.ledger import seed_host_fingerprint, seed_item_health, seed_scores, writer_identity
+from support.ledger import (
+    PLAN_PRODUCER,
+    seed_host_fingerprint,
+    seed_item_health,
+    seed_scores,
+    writer_identity,
+)
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 
 from idhazh import ledger, telemetry
@@ -39,7 +45,6 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemStage
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.seen import SeenRow
-from idhazh.stages import plan
 
 #: The day every window is measured from. Late enough that each fourteen-month
 #: window has months on both sides of it, and the 390-day one days on both sides.
@@ -138,7 +143,7 @@ def _seen_day(state: Path, day: str) -> None:
                 first_seen_run=f"{day}-1",
             )
         ],
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 
@@ -162,7 +167,7 @@ def _counterfactual_day(state: Path, day: str) -> None:
         ],
         ledger=LedgerName.COUNTERFACTUAL_SCORES,
         covers=day,
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 
@@ -202,7 +207,7 @@ def _feed_health(state: Path, month: str, index: int) -> None:
         ],
         ledger=LedgerName.FEED_HEALTH,
         covers=day,
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 
