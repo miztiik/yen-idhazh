@@ -155,10 +155,12 @@ To run them now, see [run the model-guardrails canaries](../how-to/run-the-model
 These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
-- **The worker count follows the selected count.** The planner gives each
- worker up to `partition.shard_size` of the selected articles, within
+- **The worker count follows the selected count.** On a scheduled run the planner
+ gives each worker up to `partition.shard_size` of the selected articles, within
  `partition.min_shards` and `partition.max_shards`
- ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+ ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence));
+ a manual dispatch names its own count
+ ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
  Every extra worker pays the model-weights restore again, the largest fixed
  cost in the pipeline, so a day that needs one worker gets one. Per-item
  atomicity survives inside a batch through the temp-then-rename write.

@@ -101,8 +101,9 @@ requires a dispatched `date` to equal the planner's UTC day, reads
 `faithfulness` input (blank runs the scorer). The job's outputs are `date`,
 `article_artifact_id`, `dispatch_count`, `matrix`, `shard_timeout_minutes`,
 `faithfulness`, `llama_cpp_build` and `llama_cpp_release`. The planner derives
-the worker count from what it selected; a dispatched `shards` count from 1 to 8
-overrides it, and `max-parallel` follows the count.
+the worker count from what it selected unless the run names one. A manual
+dispatch always does (`digest.shards`,
+[dispatch inputs](ci-dispatch-inputs.md)), and `max-parallel` follows the count.
 
 `work` and `assemble` run only when the planner produced an archive, which is
 an artifact id output, and download it by that id. The planner job has

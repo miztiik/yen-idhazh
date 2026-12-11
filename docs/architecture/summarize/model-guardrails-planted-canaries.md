@@ -276,7 +276,7 @@ Table H - The job's steps, in order
 | H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
-| H4 | Python, then the `model-server` action with the planning job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
+| H4 | Python, then the `model-server` action with the planner job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
 | H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness` | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 
@@ -292,7 +292,7 @@ The rules the steps share:
   pick, `selected_count` is 0, H4 and H5 are skipped, and H6 still files a
   `rejected_at_intake` row for each.
 - **The worker's day is the planner's.** The work stage writes under the day in the
-  planner's file, so H6 takes `WORKER_ITEMS_ROOT` from the plan step's `date` output.
+  planner's file, so H6 takes `WORKER_ITEMS_ROOT` from H3's `date` output.
   When the planner never named a day nothing was written, and the job's `CANARY_DATE`
   only gives the directory a name.
 - **A page is recorded however the job ends.** H6 uses `always()`, so a job that timed

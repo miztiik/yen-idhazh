@@ -16,13 +16,16 @@ The canary jobs are jobs of `digest.yml`, so dispatching it runs them. They star
 after the planner job has left its file. Keep the run short:
 
 ```powershell
-@{ article_limit = '3'; faithfulness = 'false' } | ConvertTo-Json -Compress |
+@{ article_limit = '3'; shards = '1'; faithfulness = 'false' } | ConvertTo-Json -Compress |
   gh workflow run digest.yml --ref main --json
 ```
 
 - `article_limit` plans at most that many articles, best first. It does not change
   how many pages the planted job plants: that is `model_guardrails_canary_limit`
   in `config/model-guardrails-canaries.json`, which has no dispatch input.
+- `shards` `1` runs one worker. A manual dispatch always names a worker count and
+  its default is the largest, so leaving it out opens the full matrix for three
+  articles ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
 - `faithfulness` `false` skips the scorer and its first-run weights download.
 - A dispatch forces the fixed-text job to run every case, even a case that already
   has a row for the day.

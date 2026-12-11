@@ -227,9 +227,10 @@ UTC schedule. The planner job loads no weights. It selects the day's articles,
 uploads `selected-articles.json` as a workflow artifact and publishes the worker
 matrix.
 A matrix of worker jobs each downloads that file, restores the weights once and
-works the articles assigned to its shard. The planner derives the worker count
-from what it selected, or takes the operator's chosen count on a manual
-dispatch. The matrix and its concurrency cap use that count
+works the articles assigned to its shard. A scheduled run's worker count comes
+from what the planner selected; a manual dispatch names its own
+([dispatch inputs](../reference/ci-dispatch-inputs.md)). The matrix and its
+concurrency cap use that count
 ([run-limits](../concepts/config/run-limits.md)). Assemble reads the same file
 and the workers' items, and runs **even when a worker failed** - a run that
 publishes nothing on a bad day is a run whose bad days are invisible. Two canary

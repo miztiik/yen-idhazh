@@ -31,8 +31,8 @@ Six pages, one question each. Arrive at the one holding your question and stop.
 There is no separate visual stage and no second model:
 
 ```
-idhazh work --date <D> # summarize, then request a chart only for an eligible item
-idhazh assemble --date <D> # the day payload picks up whatever was drawn
+idhazh work --date <D> --selected-articles <file> # summarize, then request a chart only for an eligible item
+idhazh assemble --date <D> --selected-articles <file> # the day payload picks up whatever was drawn
 ```
 
 The worker sends one `/v1/chat/completions` request for the summary, with
