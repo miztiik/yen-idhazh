@@ -3,7 +3,8 @@ import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 
-export const TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
+export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
+export const SAMPLED_RAM_TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
 export const COUNCIL_TASK_PERFORMANCE_VERSION = "2026-11-30" as const;
 export const GENERATION_TASK_PERFORMANCE_VERSION = "2026-11-28" as const;
 export const LEGACY_TASK_PERFORMANCE_VERSION = "2026-11-25" as const;
@@ -48,6 +49,8 @@ const measurementCells = z.strictObject({
   drawn_pairs_per_minute: reading,
   cgroup_nr_throttled: count,
   cgroup_throttled_usec: count,
+  work_window: z.literal("ready-work").nullable().default(null),
+  completed_count: count,
 });
 
 function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
@@ -56,6 +59,13 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
   }
   if (row.task_kind !== "workflow-task" && row.subject_id === null) {
     reject(ctx, "model-serving and judge tasks require subject_id", ["subject_id"]);
+  }
+  if (row.work_window !== null) {
+    if (row.task_kind === "model-serving" || row.started_at === null || row.finished_at === null) {
+      reject(ctx, "ready-work requires a non-serving task and both UTC endpoints", ["work_window"]);
+    }
+  } else if (row.completed_count !== null) {
+    reject(ctx, "completed_count requires a ready-work interval", ["completed_count"]);
   }
   if (row.machine_memory_total_kib !== null
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
@@ -89,7 +99,7 @@ export const TaskPerformanceMeasurementSchema = measurementCells.superRefine(che
 const taskPerformanceCells = z.strictObject({
   version: z.enum([
     LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
-    COUNCIL_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
+    COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
   ]),
   date: AccountingDaySchema,
   ...TaskPerformanceIdentitySchema.shape,
@@ -107,8 +117,11 @@ function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): vo
   ].some(value => value !== null)) {
     reject(ctx, "legacy task rows cannot report Council performance measurements");
   }
-  if (row.version < TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
+  if (row.version < SAMPLED_RAM_TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
     reject(ctx, "legacy task rows cannot report sampled machine RAM total", ["machine_memory_total_kib"]);
+  }
+  if (row.version < TASK_PERFORMANCE_VERSION && row.work_window !== null) {
+    reject(ctx, "legacy task rows cannot report a ready-work interval", ["work_window"]);
   }
 }
 
@@ -117,8 +130,13 @@ export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExte
   version: z.literal(TASK_PERFORMANCE_VERSION),
 });
 // Raw retries verify the original physical columns before comparing evidence.
-const preMemoryCells = taskPerformanceCells.omit({ machine_memory_total_kib: true });
-const unobservedMemory = { machine_memory_total_kib: null } as const;
+const preWorkWindowCells = taskPerformanceCells.omit({ work_window: true, completed_count: true });
+const unobservedWork = { work_window: null, completed_count: null } as const;
+const SampledRamTaskPerformanceRowSchema = preWorkWindowCells
+  .extend({ version: z.literal(SAMPLED_RAM_TASK_PERFORMANCE_VERSION) })
+  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedWork }, ctx));
+const preMemoryCells = preWorkWindowCells.omit({ machine_memory_total_kib: true });
+const unobservedMemory = { ...unobservedWork, machine_memory_total_kib: null } as const;
 const CouncilTaskPerformanceRowSchema = preMemoryCells
   .extend({ version: z.literal(COUNCIL_TASK_PERFORMANCE_VERSION) })
   .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedMemory }, ctx));
@@ -142,7 +160,7 @@ export const LegacyTaskPerformanceRowSchema = preCouncilCells
   }, ctx));
 
 export const StoredTaskPerformanceRowSchema = z.discriminatedUnion("version", [
-  CurrentTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
+  CurrentTaskPerformanceRowSchema, SampledRamTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
   GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
 ]);
 export const CurrentTaskPerformanceRowContract = {

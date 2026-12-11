@@ -41,7 +41,8 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const recording = await recordedGuardrails();
   const replay = replayRecordedGuardrails(recording);
   const { judge, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
-  const { receiptSha256 } = await readPreparedCanaryShard(root, sibling, trial);
+  const checked = await readPreparedCanaryShard(root, sibling, trial);
+  const { receiptSha256 } = checked;
   const startup = PreparedJudgeStartupSchema.parse({
     identity: { ...sibling, preparation_sha256: receiptSha256 }, trial,
     model: judge.model, deadline_uptime_ms: councilHostUptimeMs() + budgetMs,
@@ -57,7 +58,9 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(startup.identity), signal,
     }), { disableIdleTimeout() {} });
     const result = await readJudgeReply(response, startup.identity);
-    expect(await exportPreparedShard({ root, startup, result, timing, signal })).toBe(0);
+    const { code } = await exportPreparedShard({ root, startup, result, timing, signal, checked });
+    expect(code).toBe(0);
+    await appendShardEvents({ root, cell: sibling, code, outcome: result.outcome, signal });
   } finally {
     await app.close();
   }

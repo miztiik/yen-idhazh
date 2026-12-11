@@ -683,7 +683,9 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
         assert stored.identity.attempt == job.attempt
         assert stored.row.host_unit_id == host_unit
     assert work.row.elapsed_ms is not None
+    assert work.row.work_window == "ready-work"
     assert serving.row.elapsed_ms is None and serving.row.model_load_ms is None
+    assert serving.row.work_window is None and serving.row.completed_count is None
     assert (serving.row.server_prompt_tokens, serving.row.server_prompt_seconds) == (139, 2.25)
 
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   COUNCIL_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
-  LEGACY_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION, TaskPerformanceRawContracts,
+  LEGACY_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow } from "@idhazh/common-contracts";
 import { FINGERPRINT_PATH } from "@idhazh/host-fingerprints/api";
@@ -75,10 +75,11 @@ async function writeHistoricalTask(
   const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === version);
   if (rowContract === undefined) throw new Error("Expected an original-format schema");
   const task_name = `recorded-${version}`;
-  const measurement = version === COUNCIL_TASK_PERFORMANCE_VERSION ? {
+  const measurement = version === COUNCIL_TASK_PERFORMANCE_VERSION || version === SAMPLED_RAM_TASK_PERFORMANCE_VERSION ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
     machine_memory_available_min_kib: 4096,
+    ...(version === SAMPLED_RAM_TASK_PERFORMANCE_VERSION ? { machine_memory_total_kib: 8192 } : {}),
   } : {
     task_kind: "model-serving", outcome: "success", subject_id: "summary",
     server_prompt_tokens: 120, server_prompt_seconds: 0.5,
@@ -113,22 +114,27 @@ async function writeHistoricalTask(
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
 
-test("a historical Council file keeps its receipt for an equal retry, not newly measured RAM", async () => {
+test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION] as const)(
+  "a %s raw file keeps its layout for equal retries, not newly observed evidence", async version => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-council-"));
   const config = await loadConfig();
   const launch = options(outputRoot);
   const recorder = mountTaskPerformance(config.max_request_body_bytes, launch, () => {});
   try {
-    const { request, row, file } = await writeHistoricalTask(outputRoot, COUNCIL_TASK_PERFORMANCE_VERSION);
+    const { request, row, file } = await writeHistoricalTask(outputRoot, version);
     const retry = await written(await recorder.fetch(command({ ...request, measurement: {
-      ...request.measurement, machine_memory_total_kib: null,
+      ...request.measurement, work_window: null, completed_count: null,
     } })));
     expect(retry).toEqual({ status: "written", row, files: [file] });
     await verifyTaskPerformanceReceipt({
       outputRoot, registryPath: launch.registryPath, writer: request.writer, row: retry.row, receipt: retry.files[0],
     });
     expect((await recorder.fetch(command({ ...request, measurement: {
-      ...request.measurement, machine_memory_total_kib: 8192,
+      ...request.measurement, machine_memory_total_kib: 16384,
+    } }))).status).toBe(409);
+    expect((await recorder.fetch(command({ ...request, measurement: {
+      ...request.measurement, work_window: "ready-work", completed_count: 0,
+      started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
     } }))).status).toBe(409);
   } finally {
     await recorder.close();

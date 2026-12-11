@@ -8,7 +8,7 @@ import {
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
-import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
+import type { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
 import { readAdmittedCanaryGrades } from "@idhazh/model-guardrails/settlement";
 import { COUNCIL_DIRECTORY, councilDestination, councilShardSlots, readCouncilBytesWithProof } from "@idhazh/serve-pipeline-apis/council-files";
 import { encodeCouncilRecord } from "./council-preparation-files";
@@ -17,6 +17,11 @@ import { councilExit, utcStamp } from "./write-council-events";
 const STEP = "evaluate_work_part";
 type Outcome = z.infer<typeof CouncilRunRecordSchema>["outcome"];
 export type ShardExit = 0 | 1 | 2;
+export type ShardExport = {
+  code: 0 | 1;
+  completedCount: number;
+  discard: () => Promise<void>;
+};
 export { utcStamp };
 
 function eventLine(code: ShardExit, event: object): string {
@@ -71,26 +76,29 @@ export async function writeFailedShard(root: string, cell: CouncilCell, trial: b
 
 export async function exportPreparedShard(input: {
   root: string; startup: PreparedJudgeStartup; result: PreparedJudgeResult; timing: ShardTiming; signal: AbortSignal;
+  checked: Awaited<ReturnType<typeof readPreparedCanaryShard>>;
   assertModelOwnership?: (() => void) | undefined;
-}): Promise<0 | 1> {
-  const { root, startup: { identity, trial }, result } = input;
-  const { slots, invocation, rows } = await readPreparedCanaryShard(root, identity, trial, identity.preparation_sha256);
-  const cell = identity;
+}): Promise<ShardExport> {
+  const { root, startup: { identity }, result } = input;
+  const { slots, invocation, rows } = input.checked;
   const verdict = result.verdict_file === null ? null
     : await readCouncilBytesWithProof(root, `${invocation}/${slots.verdict}`, result.verdict_file);
-  readAdmittedCanaryGrades(cell, rows, verdict, result.outcome);
+  const grades = readAdmittedCanaryGrades(identity, rows, verdict, result.outcome);
   return exportVerifiedShard({
-    ...input, verified: verdict === null || result.verdict_file === null ? [] : [{
-      file: { path: slots.verdict, ...result.verdict_file }, bytes: verdict,
-    }],
+    ...input, verified: {
+      completedCount: grades.length,
+      files: verdict === null || result.verdict_file === null ? [] : [{
+        file: { path: slots.verdict, ...result.verdict_file }, bytes: verdict,
+      }],
+    },
   });
 }
 
 export async function exportVerifiedShard(input: {
   root: string; startup: PreparedCellStartup; result: PreparedCosts; timing: ShardTiming; signal: AbortSignal;
-  verified: Array<{ file: z.infer<typeof ArtifactFileSchema>; bytes: Buffer }>;
+  verified: { files: Array<{ file: z.infer<typeof ArtifactFileSchema>; bytes: Buffer }>; completedCount: number };
   assertModelOwnership?: (() => void) | undefined;
-}): Promise<0 | 1> {
+}): Promise<ShardExport> {
   const { root, startup: { identity, trial }, result, timing, signal, verified } = input;
   signal.throwIfAborted();
   input.assertModelOwnership?.();
@@ -100,18 +108,23 @@ export async function exportVerifiedShard(input: {
   const code = result.outcome === "stopped_on_deadline" ? 1 : 0;
   const manifest = CouncilShardFilesSchema.parse({
     ...cell, version: COUNCIL_FILE_VERSION,
-    files: verified.map(({ file }) => file),
+    files: verified.files.map(({ file }) => file),
   });
   const files: Array<{ path: string; bytes: Buffer }> = [];
   const record = encodeRecord(cell, timing, result);
   for (const base of [invocation, `${slots.bundle}/${slots.invocation}`]) {
     files.push({ path: `${base}/${slots.outcome}`, bytes: record });
   }
-  for (const { file, bytes } of verified) files.push({ path: `${slots.bundle}/${slots.invocation}/${file.path}`, bytes });
+  for (const { file, bytes } of verified.files) files.push({ path: `${slots.bundle}/${slots.invocation}/${file.path}`, bytes });
   for (const base of [invocation, `${slots.bundle}/${slots.invocation}`]) {
     files.push({ path: `${base}/${slots.manifest}`, bytes: Buffer.from(JSON.stringify(manifest), "ascii") });
   }
   const written: string[] = [];
+  async function discard() {
+    const removed = await Promise.allSettled(written.map(path => rm(path)));
+    const failures = removed.flatMap(item => item.status === "rejected" ? [item.reason] : []);
+    if (failures.length) throw new AggregateError(failures, "Shard export cleanup failed");
+  }
   try {
     for (const file of files) {
       const target = await councilDestination(root, file.path);
@@ -119,12 +132,11 @@ export async function exportVerifiedShard(input: {
       await writeAtomically(target, file.bytes);
       written.push(target);
     }
-    await appendShardEvents({ root, cell, code, outcome: result.outcome, signal });
+    signal.throwIfAborted();
   } catch (error) {
-    const removed = await Promise.allSettled(written.map(path => rm(path)));
-    const errors = removed.flatMap(item => item.status === "rejected" ? [item.reason] : []);
-    if (errors.length) throw new AggregateError([error, ...errors], "Shard export and cleanup failed");
+    try { await discard(); }
+    catch (cleanup) { throw new AggregateError([error, cleanup], "Shard export and cleanup failed"); }
     throw error;
   }
-  return code;
+  return { code, completedCount: verified.completedCount, discard };
 }

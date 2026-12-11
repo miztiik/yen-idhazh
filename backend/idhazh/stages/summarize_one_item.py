@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -470,6 +470,7 @@ def summarize_one_item(
     capture_root: Path | None = None,
     render_root: Path | None = None,
     published_marks: Mapping[VisualType, Sequence[int]] | None = None,
+    observe_call: Callable[[CallCost], None] | None = None,
 ) -> _ItemResult:
     """Summarize one article, then ask for a chart if the evidence supports one.
 
@@ -597,6 +598,8 @@ def summarize_one_item(
                 capture_root=capture_root,
             )
             return failed(no_reply)
+        if observe_call is not None:
+            observe_call(_cost(CallKind.SUMMARIZE, reply))
         kept.note(
             **_call_cells(CALL_SLOT, CallKind.SUMMARIZE, reply, wall_ms=summary_ms),
             **_item_cells(reply),
@@ -748,6 +751,8 @@ def summarize_one_item(
                 markers=markers,
             )
             visual_ms = int((time.monotonic() - visual_asked_at) * 1000)
+            if visual_reply is not None and observe_call is not None:
+                observe_call(_cost(CallKind.VISUAL_PLAN, visual_reply))
             _kept_call(
                 kept,
                 date,

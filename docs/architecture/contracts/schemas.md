@@ -357,7 +357,9 @@ uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
 from that native copy. New writes carry the current stamp. Original raw and
 packed rows retain their original row stamps and read missing generation,
-Council and sampled RAM capacity measurements as null. Raw retries and
+Council, sampled RAM capacity and ready-work measurements as null. The
+`2026-12-10` raw layout has sampled RAM capacity but no work-window columns.
+Raw retries and
 delivery verify a receipt against its original physical layout and digest,
 before filling defaults for evidence comparison or display. Compaction checks
 the stored digest before validation and can pack a mix of row versions with
@@ -383,6 +385,13 @@ for the counters, their capture boundary and how a reader can derive rates.
 Only judge rows can add drawn-pair throughput and the paired cgroup throttling
 deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
 is separate from whole-task elapsed time.
+
+From `2026-12-11`, `work_window: "ready-work"` requires both UTC endpoints
+and is valid only on workflow and judge rows. `completed_count` is a
+nonnegative safe integer or null and must be null without a work window.
+The [Task Performance boundary](../../reference/task-performance-api.md#time-a-task)
+defines which finalized items and verdicts are counted. Both fields stay
+null on serving and other unmarked rows.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

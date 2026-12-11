@@ -15,6 +15,7 @@ from idhazh.contracts.task_performance import (
     COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
     LEGACY_TASK_PERFORMANCE_VERSION,
+    SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
     TaskPerformanceRow,
 )
 
@@ -37,7 +38,12 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     peak = {"server_context_peak_tokens": 1927}
     judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
     council = {"version": COUNCIL_TASK_PERFORMANCE_VERSION}
+    sampled_ram = {"version": SAMPLED_RAM_TASK_PERFORMANCE_VERSION}
     ram = {"machine_memory_available_min_kib": 0, "machine_memory_total_kib": 8192}
+    window = {
+        "work_window": "ready-work",
+        "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:01Z",
+    }
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -77,6 +83,7 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "phase cell on serving": (serving | {"model_load_ms": 1, "tokens_out": 0}, False),
         "CPU percentage past its bound": (phase | {"machine_cpu_busy_pct": 100.1}, False),
         "zero available with measured total": (phase | ram, True),
+        "original RAM layout keeps paired capacity": (phase | sampled_ram | ram, True),
         "historical minimum with no matching total": (
             phase | council | {"machine_memory_available_min_kib": 0}, True,
         ),
@@ -86,6 +93,15 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "available exceeds capacity": (phase | ram | {"machine_memory_available_min_kib": 8193}, False),
         "unsafe integer reading": (phase | {"worker_rss_peak_kib": 1 << 53}, False),
         "negative CPU time": (phase | {"worker_cpu_time_ms": -1}, False),
+        "ready work can have no resource samples and a known zero": (
+            phase | window | {"completed_count": 0}, True,
+        ),
+        "judge can have an unknown finalized count": (judge | window, True),
+        "count without a work window": (phase | {"completed_count": 0}, False),
+        "ready work without a closing endpoint": (phase | {"work_window": "ready-work"}, False),
+        "ready work in the original RAM layout": (phase | sampled_ram | window, False),
+        "ready work on a serving lifetime": (serving | window | generation, False),
+        "unsafe finalized count": (judge | window | {"completed_count": 1 << 53}, False),
         "payload stamps a writer identity": (phase | {"attempt": 1}, False),
         "raw samples instead of a summary": (phase | {"samples": []}, False),
     }

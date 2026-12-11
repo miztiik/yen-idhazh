@@ -1,7 +1,7 @@
 /** Replay the recorded native replies and read the collector's landed rows. */
 import { expect, test } from "bun:test";
 import { parse } from "csv-parse/sync";
-import { cp, mkdir, rm, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ArtifactFileSchema } from "@idhazh/common-contracts";
 import { createSimilarityJudgeApp } from "@idhazh/content-similarity-judge/app";
@@ -12,13 +12,15 @@ import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
 import { SimilarityPairRowContract, SimilarityThresholdRowContract } from "@idhazh/content-similarity-judge/settle";
 import { parseMachineServerEvidence } from "@idhazh/host-probes/machine-evidence";
 import { COUNCIL_DIRECTORY, councilHostUptimeMs, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
+import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
 import { reportMachineFile } from "../src/council-report-slots";
+import { loadMachineRegistry, readCouncilTask } from "../src/retain-council-machine-evidence";
 import { captureCouncilRunner, runCouncilMachineTask } from "../src/run-council-machine-task";
 import { runCouncilShard } from "../src/run-council-shard";
 import { requestSimilarityWorker } from "../src/request-similarity-worker";
 import { writeCouncilReport } from "../src/write-council-report";
-import { exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
+import { appendShardEvents, exportVerifiedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
@@ -178,7 +180,7 @@ test("prepared Similarity scoring retains native requests, both orders and costs
     oracle.verify();
     const machineEnv = { ...workerEnv, IDHAZH_MACHINE_APIS_READY: "true", COUNCIL_RETAIN_REPORT_EVIDENCE: "true" };
     const opening = await captureCouncilRunner({ root, env: machineEnv });
-    expect(opening).toBeDefined();
+    if (opening?.unit_id === undefined) throw new Error("Missing verified Similarity opening fingerprint");
     const code = await runCouncilMachineTask({ root, env: machineEnv, command: [process.execPath, "-e", `
       import { runCouncilShard } from ${JSON.stringify(import.meta.resolve("../src/run-council-shard.ts"))};
       process.exitCode = await runCouncilShard({ root: process.cwd(), env: process.env, signal: new AbortController().signal });
@@ -188,11 +190,18 @@ test("prepared Similarity scoring retains native requests, both orders and costs
     const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();
     expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0 });
     expect(evidence.identity).toMatchObject({ pid: evidence.pid, group: "similarity-judge" });
-    const task = `${slots.bundle}/machine-receipts/${DAY}/council-judge-${oracle.cell.judge_id}-0-task-performance.json`;
+    const task = await readCouncilTask({
+      root, store: slots.bundle, registry: await loadMachineRegistry(root), date: DAY, hostUnit: opening.unit_id,
+      kind: "judge", subject: oracle.cell.judge_id, writer: {
+        ...selectionIdentity(oracle), task_name: `judge-${oracle.cell.judge_id}`, shard: 0,
+        pipeline_name: "council", job: null, producer: TASK_PERFORMANCE_PRODUCER,
+      },
+    });
+    const row = task?.row;
+    if (row === undefined || row.finished_at === null) throw new Error("Missing durable Similarity work window");
+    const manifestStat = await stat(join(root, slots.bundle, slots.invocation, slots.manifest));
+    expect(Date.parse(row.finished_at)).toBeGreaterThanOrEqual(Math.floor(manifestStat.mtimeMs));
     if (process.platform === "linux") {
-      expect(await Bun.file(join(root, task)).json()).toMatchObject({
-        identity: { ...selectionIdentity(oracle), task_name: `judge-${oracle.cell.judge_id}`, shard: 0 },
-      });
       const machine = parseMachineServerEvidence(await Bun.file(join(root, slots.bundle, reportMachineFile)).json(), {
         run_id: workerEnv.GITHUB_RUN_ID!, attempt: oracle.cell.attempt,
       });
@@ -205,8 +214,15 @@ test("prepared Similarity scoring retains native requests, both orders and costs
       expect(closing.pid).toBe(evidence.pid);
       expect(ticks).toMatch(/^\d+$/);
       expect(openingSample?.processes.worker.start_ticks).toBe(ticks);
+      expect(row).toMatchObject({ started_at: profile.started_at, finished_at: profile.finished_at, elapsed_ms: profile.elapsed_ms });
+    } else {
+      expect(row).toMatchObject({ worker_cpu_time_ms: null, machine_cpu_busy_pct: null, machine_memory_total_kib: null });
     }
     const judged = await oracle.judged();
+    expect(row).toMatchObject({
+      work_window: "ready-work", completed_count: judged.verdict.length, outcome: "success",
+      model_calls: 12, tokens_in: 5200, tokens_out: 1584, drawn_pairs_per_minute: expect.any(Number),
+    });
     const expected = [
       { answer: "YES", tokens: "720", margin: 0.2944962549890909,
         probabilities: "ab7c03b942f5ce216d7fd03166db86b26f0164fe7b580b95ecf398f543c8b152" },
@@ -381,14 +397,19 @@ test("a stopped native request leaves only complete pair grades and a paused run
     expect(native.checked()).toEqual({ cursor: 0, mismatches: 0 });
     await app.close();
     const signal = new AbortController().signal;
-    const result = await requestSimilarityWorker({
-      root, prepared: startup, env: workerEnv, signal, remainingMs: 4_000, started() {},
+    const { result, exported } = await requestSimilarityWorker({
+      root, prepared: startup, signal, remainingMs: 4_000,
+      use: async worker => {
+        const result = await worker.request();
+        const verified = await verifySimilarityOutput(root, startup, result);
+        const exported = await exportVerifiedShard({ root, timing, startup, signal: worker.signal, result, verified });
+        return { result, exported };
+      },
     });
     expect(result.outcome).toBe("stopped_on_deadline");
     expect(result.model_calls).toBe(9);
-    expect(await exportVerifiedShard({
-      root, timing, startup, signal, result, verified: await verifySimilarityOutput(root, startup, result),
-    })).toBe(1);
+    expect(exported).toMatchObject({ code: 1, completedCount: 1 });
+    await appendShardEvents({ root, cell, code: exported.code, outcome: result.outcome, signal });
     const selected = await partial.judged();
     expect(selected.verdict).toHaveLength(1);
     expect(selected.verdict[0]).toMatchObject({

@@ -83,8 +83,9 @@ from idhazh.stages.summarize_one_item import summarize_one_item
 from idhazh.telemetry import census, host, visual_attempts
 from idhazh.telemetry.item_heartbeat import ItemHeartbeat
 from idhazh.telemetry.item_window import ItemWindow, item_listener, item_server_pin
-from idhazh.telemetry.machine_api import ProfileIdentity
+from idhazh.telemetry.machine_api import ProfileIdentity, TaskClose
 from idhazh.telemetry.record import Flags, ItemRecorder, persist, shard_done
+from idhazh.telemetry.task_probe import ReadyWorkWindow
 from idhazh.visual_outcomes import count_visual_outcomes, project_visual_outcome
 from idhazh.visual_population import load_visual_population
 
@@ -574,6 +575,7 @@ def stage_work(
     server_pid: int | None = None,
     commit_sha: str = "0" * 40,
     native_host: HostHardwareRow | None = None,
+    work_window: ReadyWorkWindow | None = None,
 ) -> None:
     """Work a legacy fetch shard or prepare one verified shard before summary."""
     if shards < 1 or not 0 <= shard < shards:
@@ -587,6 +589,9 @@ def stage_work(
     ):
         raise ValueError("prepared work requires exactly the assigned items and no fetcher")
     if not mine:
+        if work_window is not None:
+            work_window.start().completed_count = 0
+            work_window.close()
         LOG.info("working shard=%s/%s items=0", shard, shards)
         return
     if settings.app.observability.memory_profiling_enabled and server_pid is None:
@@ -688,7 +693,6 @@ def stage_work(
     items_dir = _run_dir(plan.date) / "items"
     # The decision crosses to assembly; the worker's chart file must not enter its receipt.
     chart_scratch = items_dir.parent / "chart-scratch"
-    _write_inputs(items_dir, inputs=inputs)
     LOG.info(
         "working shard=%s/%s items=%s model=%s",
         shard,
@@ -706,6 +710,9 @@ def stage_work(
     failures: dict[str, int] = {}
     finished: list[ItemHealthRow] = []
     ready: list[_FetchedWorkItem] = []
+    observation = work_window.start() if work_window is not None else TaskClose()
+    observation.completed_count = 0
+    _write_inputs(items_dir, inputs=inputs)
     for original_index, item in enumerate(mine):
         started = time.monotonic()
         recorder = ItemRecorder(run_id=plan.run_id, flags=flags, now=assemble.utc_now, log=LOG)
@@ -785,6 +792,7 @@ def stage_work(
             recorded = recorder.done()
             persist(items_dir, recorded)
             finished.append(recorded)
+            observation.completed_count = len(finished)
             failures[code.value] = failures.get(code.value, 0) + 1
             continue
         ready.append(
@@ -816,6 +824,7 @@ def stage_work(
     for work in sorted(ready, key=_work_order):
         left_s = deadline - time.monotonic()
         if left_s < slowest_item_s:
+            observation.outcome = "cancelled"
             LOG.warning(
                 "the shard stopped starting items shard=%s left_s=%.0f slowest_item_s=%.0f "
                 "not_started=%s",
@@ -874,6 +883,7 @@ def stage_work(
                 recorder=recorder,
                 render_root=chart_scratch,
                 published_marks=published_marks,
+                observe_call=observation.observe_call,
             )
             summarize_ms = int((time.monotonic() - model_started) * 1000)
             if decision is not None:
@@ -955,6 +965,7 @@ def stage_work(
                 recorded = recorder.done()
                 persist(items_dir, recorded)
                 finished.append(recorded)
+                observation.completed_count = len(finished)
                 tally = str(recorder.get("code") or FailureCode.UNKNOWN.value)
                 failures[tally] = failures.get(tally, 0) + 1
                 continue
@@ -1007,6 +1018,7 @@ def stage_work(
             recorded = recorder.done()
             persist(items_dir, recorded)
             finished.append(recorded)
+            observation.completed_count = len(finished)
         slowest_item_s = max(slowest_item_s, time.monotonic() - item_started)
     # Every item that was fetched and never reached by the loop above, because
     # the worker's clock ran out before it could start work it could finish.
@@ -1041,6 +1053,8 @@ def stage_work(
                 work.recorder.abandoned("the shard ran out of its own clock before this item ran"),
             )
             failures["abandoned"] = failures.get("abandoned", 0) + 1
+    if work_window is not None:
+        work_window.close()
     shard_done(
         run_id=plan.run_id,
         shard=shard,

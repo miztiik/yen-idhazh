@@ -23,8 +23,8 @@ import os
 import shutil
 import subprocess
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
@@ -35,13 +35,17 @@ from support.paths import CONFIG_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh import config
 from idhazh.contracts.base import ServerJob
+from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, ItemStage
 from idhazh.contracts.model_server_pin import MODEL_SERVER_PIN_VERSION, ModelServerPin
 from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.stages.work import stage_work
-from idhazh.telemetry import host
+from idhazh.telemetry import host, machine_api
 from idhazh.telemetry.record import HEALTH_SUFFIX
+from idhazh.telemetry.task_probe import ReadyWorkWindow
 
 from ._builders import (
     _work_stage,
@@ -281,6 +285,8 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch) -> Iterator[None]
     bun = shutil.which("bun")
     assert bun is not None
     ready = proc / "origin"
+    probes = json.loads(read_text(CONFIG_DIR / "host-probes.json"))
+    max_response = probes["max_request_body_bytes"] * (probes["task_profile"]["max_retained_samples"] + 1)
     with (
         (proc / "listener.log").open("w+", encoding="utf-8") as log,
         subprocess.Popen(
@@ -296,7 +302,7 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch) -> Iterator[None]
             assert ready.is_file(), log.read()
             monkeypatch.setenv("IDHAZH_MACHINE_API_ORIGIN", read_text(ready))
             monkeypatch.setenv("IDHAZH_MACHINE_API_TIMEOUT_MS", "15000")
-            monkeypatch.setenv("IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES", "16384")
+            monkeypatch.setenv("IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES", str(max_response))
             yield
         finally:
             if child.stdin is not None:
@@ -309,6 +315,85 @@ def native_item_listener(proc: Path, monkeypatch: MonkeyPatch) -> Iterator[None]
                 raise
         log.seek(0)
         assert child.returncode == 0, log.read()
+
+
+@pytest.mark.parametrize("scenario", ["sampled", "start-unavailable", "owner-lost", "failure"])
+def test_ready_digest_work_records_finalized_items_even_if_the_profile_cannot_close(
+    tmp_path: Path, monkeypatch: MonkeyPatch, scenario: str,
+) -> None:
+    proc = tmp_path / "proc"
+    worker = proc / str(os.getpid())
+    worker.mkdir(parents=True)
+
+    def write_pin(ticks: int) -> None:
+        (worker / "stat").write_text(
+            f"{os.getpid()} (worker) S 1 1 1 0 -1 0 0 0 0 0 100 200 0 0 20 0 1 0 {ticks}\n",
+            encoding="ascii",
+        )
+
+    if scenario != "start-unavailable":
+        write_pin(42)
+    (proc / "stat").write_text("cpu 10 0 0 20 0 0 0 0 0 0\n", encoding="ascii")
+    (proc / "meminfo").write_text("MemTotal: 8000 kB\nMemAvailable: 6000 kB\n", encoding="ascii")
+    (proc / "settled.json").write_text(json.dumps({
+        "stat": "cpu 20 0 0 30 0 0 0 0 0 0\n",
+        "meminfo": "MemTotal: 8000 kB\nMemAvailable: 4000 kB\n",
+    }), encoding="ascii")
+    monkeypatch.setattr(host, "PROC", proc)
+    failure = scenario == "failure"
+    run_plan = plan(item_count=2 if failure else 1)
+    item = run_plan.items[0]
+    items = tmp_path / "run" / run_plan.date / "items"
+    retained: list[TaskPerformanceRow] = []
+
+    def retain(measurement: Mapping[str, object]) -> None:
+        assert (items / f"{item.item_id}{HEALTH_SUFFIX}").is_file()
+        retained.append(TaskPerformanceRow.model_validate({
+            "version": TaskPerformanceRow.schema_version(), "date": run_plan.date,
+            "run_id": run_plan.run_id, "pipeline_name": "digest", "task_name": "work", "shard": 0,
+            **measurement,
+        }))
+
+    def fetch(url: str) -> FetchResult:
+        if scenario == "owner-lost":
+            write_pin(43)
+        if failure:
+            if url == item.canonical_url:
+                return FetchResult(FetchOutcome.PERMANENT, status=404)
+            raise RuntimeError("fetch boundary failed")
+        return captured_article_fetch(url)
+
+    identity = machine_api.ProfileIdentity(
+        run_id=run_plan.run_id, pipeline_name="digest", task_name="work",
+    )
+    with native_item_listener(proc, monkeypatch):
+        client = machine_api.MachineApi.for_job()
+        assert client is not None
+        expected = pytest.raises(RuntimeError, match="fetch boundary failed") if failure else nullcontext()
+        with expected, ReadyWorkWindow(client.profile(identity, retain, ready_work=True)) as window:
+            _work_stage(
+                tmp_path, monkeypatch, run_plan=run_plan, fetcher=fetch, work_window=window,
+                replies=(summary_turn_reply(SUMMARIZE_AND_PLAN_REPLY.read_bytes()),),
+            )
+    (row,) = retained
+    assert row.work_window == "ready-work" and row.completed_count == 1
+    assert row.started_at is not None and row.finished_at is not None
+    assert row.elapsed_ms is not None and row.elapsed_ms > 0
+    assert row.outcome == ("error" if failure else "success")
+    if failure:
+        assert row.model_calls is None
+        assert not (items / f"{run_plan.items[1].item_id}{HEALTH_SUFFIX}").exists()
+    else:
+        recorded = ItemHealthRow.read(items / f"{item.item_id}{HEALTH_SUFFIX}")
+        assert (row.model_calls, row.tokens_in, row.tokens_out) == (
+            recorded.model_calls, recorded.input_tokens, recorded.output_tokens,
+        )
+    if scenario in {"sampled", "failure"}:
+        assert (row.machine_memory_available_min_kib, row.machine_memory_total_kib) == (4000, 8000)
+        assert row.machine_cpu_busy_pct is not None
+    else:
+        assert row.machine_cpu_busy_pct is None and row.worker_cpu_time_ms is None
+        assert row.machine_memory_available_min_kib is None and row.machine_memory_total_kib is None
 
 
 @pytest.mark.parametrize("collection", ["memory-on", "memory-off"])

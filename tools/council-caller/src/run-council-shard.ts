@@ -1,10 +1,9 @@
 /** Dispatch one admitted Council cell to its compiled, owned scoring service. */
-import type { CouncilCell } from "@idhazh/common-contracts";
+import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { verifySimilarityOutput } from "@idhazh/content-similarity-judge/audit";
 import { SimilarityStartupSchema } from "@idhazh/content-similarity-judge/contracts";
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
 import { PreparedJudgeStartupSchema } from "@idhazh/model-guardrails/prepared-contracts";
-import type { PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import { readPreparedCanaryShard } from "@idhazh/model-guardrails/prepared-files";
 import {
   COUNCIL_DIRECTORY, CouncilFileMismatch, councilHostUptimeMs, councilShardSlots, PreparedWorkRefused,
@@ -14,15 +13,12 @@ import { readDeliveredCouncilReadyReceipt } from "./council-integrity-admission"
 import { CouncilIntegrityMismatch, councilIntegrityDiagnostic, writeCouncilIntegrityRefusal } from "./council-integrity-refusal";
 import { loadCouncilCell } from "./load-council-cell";
 import { requireCouncilPlannerDownload } from "./locate-council-downloads";
+import { measureCouncilJudge } from "./record-council-judge-task";
+import type { ReadyCouncilWorker } from "./record-council-judge-task";
 import { requestGuardrailsWorker } from "./request-guardrails-worker";
 import { requestSimilarityWorker } from "./request-similarity-worker";
 import { appendShardEvents, exportPreparedShard, exportVerifiedShard, utcStamp, writeFailedShard } from "./write-council-shard-bundle";
-import type { ShardExit } from "./write-council-shard-bundle";
-
-type PreparedRequest = (input: {
-  root: string; prepared: PreparedJudgeStartup; signal: AbortSignal; env: NodeJS.ProcessEnv;
-  started: () => void;
-}) => Promise<PreparedJudgeResult>;
+import type { ShardExit, ShardExport } from "./write-council-shard-bundle";
 
 function errorName(error: unknown): string {
   return error instanceof Error && /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(error.constructor.name)
@@ -35,20 +31,80 @@ function mismatch(error: unknown, cause: "ready-receipt-bytes" | "prepared-input
 }
 
 export async function runCouncilShard(input: {
-  root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; request?: PreparedRequest;
+  root: string; env: NodeJS.ProcessEnv; signal: AbortSignal; request?: typeof requestGuardrailsWorker;
+  cancellation?: AbortSignal;
   assertModelOwnership?: () => void;
 }): Promise<number> {
   const { root, env, signal, assertModelOwnership } = input;
+  const cancellation = input.cancellation ?? signal;
   const timing = { started: performance.now(), startedAt: utcStamp() };
   const uptimeStartMs = councilHostUptimeMs();
   let cell: CouncilCell | undefined;
   let trial = false;
   let attempted = false;
   let preparationSha256: string | undefined;
-  const started = () => {
-    assertModelOwnership?.();
-    attempted = true;
-  };
+  let exported: ShardExport | undefined;
+  let failed: ShardExit | undefined;
+
+  async function fileFailure(error: unknown): Promise<ShardExit> {
+    const code = attempted ? 1 : 2;
+    failed = code;
+    const witness = error instanceof CouncilIntegrityMismatch && cell !== undefined && preparationSha256 !== undefined
+      && !signal.aborted ? { root, cell, trial, preparationSha256, evidence: error.evidence } : undefined;
+    const errorType = witness === undefined ? errorName(error) : councilIntegrityDiagnostic(witness);
+    try {
+      if (attempted && cell !== undefined) {
+        if (witness === undefined) await writeFailedShard(root, cell, trial, timing);
+        await appendShardEvents({ root, cell, code, outcome: "failed", error: errorType });
+      } else {
+        await appendShardEvents({ root, ...(cell === undefined ? {} : { cell }), code, error: errorType });
+      }
+      if (witness !== undefined) {
+        await writeCouncilIntegrityRefusal(witness);
+        if (attempted) await writeFailedShard(root, witness.cell, trial, timing);
+      }
+    } catch (filingError) {
+      process.stderr.write(`${JSON.stringify({ event: "council_shard_filing_failed", error: errorName(filingError) })}\n`);
+    }
+    return code;
+  }
+
+  function useReadyWorker<Reply extends PreparedCosts>(
+    startup: PreparedCellStartup, worker: ReadyCouncilWorker<Reply>, checkPrepared: () => Promise<unknown>,
+    exportReply: (reply: Reply, workSignal: AbortSignal) => Promise<ShardExport>,
+  ) {
+    const workSignal = worker.signal;
+    return measureCouncilJudge({
+      root, env, startup, pid: worker.pid, signal: workSignal,
+      execute: async progress => {
+        try {
+          workSignal.throwIfAborted();
+          assertModelOwnership?.();
+          attempted = true;
+          const reply = await worker.request().catch(async error => {
+            if (error instanceof PreparedWorkRefused && !workSignal.aborted) attempted = false;
+            if (!(error instanceof CouncilIntegrityMismatch) && !workSignal.aborted) await checkPrepared();
+            throw error;
+          });
+          progress.costs = reply;
+          workSignal.throwIfAborted();
+          exported = await exportReply(reply, workSignal);
+          progress.completedCount = exported.completedCount;
+          progress.outcome = reply.outcome === "stopped_on_deadline" ? "cancelled" : "success";
+          return { code: exported.code, outcome: reply.outcome };
+        } catch (error) {
+          if (attempted) {
+            const cancelled = cancellation.aborted || (!workSignal.aborted
+              && error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name));
+            progress.outcome = cancelled ? "cancelled" : "error";
+          }
+          await fileFailure(error);
+          throw error;
+        }
+      },
+    });
+  }
+
   try {
     const admitted = await loadCouncilCell(root, env);
     cell = admitted.cell;
@@ -79,18 +135,17 @@ export async function runCouncilShard(input: {
       const startup = SimilarityStartupSchema.parse({
         identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
       });
-      const result = await requestSimilarityWorker({
-        root, prepared: startup, signal, env, started,
-      }).catch(async error => {
-        if (error instanceof PreparedWorkRefused && !signal.aborted) attempted = false;
-        if (!(error instanceof CouncilIntegrityMismatch) && !signal.aborted) await checkPrepared();
-        throw error;
+      const { code, outcome } = await requestSimilarityWorker({
+        root, prepared: startup, signal,
+        use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
+          const checked = await checkPrepared();
+          const verified = await verifySimilarityOutput(root, startup, result, checked)
+            .catch(error => { throw mismatch(error, "worker-output-bytes"); });
+          return exportVerifiedShard({ root, startup, result, verified, timing, signal: workSignal, assertModelOwnership });
+        }),
       });
-      signal.throwIfAborted();
-      const checked = await checkPrepared();
-      const verified = await verifySimilarityOutput(root, startup, result, checked)
-        .catch(error => { throw mismatch(error, "worker-output-bytes"); });
-      return await exportVerifiedShard({ root, startup, result, verified, timing, signal, assertModelOwnership });
+      await appendShardEvents({ root, cell, code, outcome, signal });
+      return code;
     }
     const checkPrepared = async () => {
       await checkReceipt();
@@ -101,38 +156,24 @@ export async function runCouncilShard(input: {
     const startup = PreparedJudgeStartupSchema.parse({
       identity: { ...cell, preparation_sha256: preparationSha256 }, trial, model, deadline_uptime_ms,
     });
-    const result = await (input.request ?? requestGuardrailsWorker)({
-      root, prepared: startup, signal, env, started,
-    }).catch(async error => {
-      if (error instanceof PreparedWorkRefused && !signal.aborted) attempted = false;
-      if (!(error instanceof CouncilIntegrityMismatch) && !signal.aborted) await checkPrepared();
-      throw error;
+    const { code, outcome } = await (input.request ?? requestGuardrailsWorker)({
+      root, prepared: startup, signal,
+      use: worker => useReadyWorker(startup, worker, checkPrepared, async (result, workSignal) => {
+        const checked = await checkPrepared();
+        return exportPreparedShard({
+          root, startup, result, timing, checked, signal: workSignal, assertModelOwnership,
+        }).catch(error => { throw mismatch(error, "worker-output-bytes"); });
+      }),
     });
-    signal.throwIfAborted();
-    await checkPrepared();
-    return await exportPreparedShard({ root, startup, result, timing, signal, assertModelOwnership })
-      .catch(error => { throw mismatch(error, "worker-output-bytes"); });
-  } catch (error) {
-    const failedWork = attempted;
-    const code: ShardExit = failedWork ? 1 : 2;
-    const witness = error instanceof CouncilIntegrityMismatch && cell !== undefined && preparationSha256 !== undefined
-      && !signal.aborted ? { root, cell, trial, preparationSha256, evidence: error.evidence } : undefined;
-    const errorType = witness === undefined ? errorName(error) : councilIntegrityDiagnostic(witness);
-    try {
-      if (failedWork && cell !== undefined) {
-        if (witness === undefined) await writeFailedShard(root, cell, trial, timing);
-        await appendShardEvents({ root, cell, code, outcome: "failed", error: errorType });
-      } else {
-        await appendShardEvents({ root, ...(cell === undefined ? {} : { cell }), code, error: errorType });
-      }
-      if (witness !== undefined) {
-        await writeCouncilIntegrityRefusal(witness);
-        if (failedWork) await writeFailedShard(root, witness.cell, trial, timing);
-      }
-    } catch (filingError) {
-      process.stderr.write(`${JSON.stringify({ event: "council_shard_filing_failed", error: errorName(filingError) })}\n`);
-    }
-
+    await appendShardEvents({ root, cell, code, outcome, signal });
     return code;
+  } catch (error) {
+    if (exported !== undefined) {
+      try { await exported.discard(); }
+      catch (cleanup) {
+        process.stderr.write(`${JSON.stringify({ event: "council_shard_rollback_failed", error: errorName(cleanup) })}\n`);
+      }
+    }
+    return failed ?? await fileFailure(error);
   }
 }

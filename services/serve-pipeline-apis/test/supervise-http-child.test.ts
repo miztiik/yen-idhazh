@@ -248,3 +248,35 @@ test("caller cancellation aborts the real request and drains diagnostics before 
     await assertReleased(fixture, closed.pid);
   });
 }, 25_000);
+
+test("an owned child exit interrupts output finalization and waits for rollback before teardown", async () => {
+  await withHost({}, async fixture => {
+    const output = join(fixture.root, "result.json");
+    const order: string[] = [];
+    let exitCode: number | undefined;
+    await expect(superviseHttpChild({
+      ...childInput(fixture), awaitRequestSettlement: true,
+      observe: event => {
+        order.push(event.phase);
+        if (event.phase === "stopped") exitCode = event.exit_code;
+      },
+      async request(_origin, signal, ready) {
+        try {
+          await Bun.write(output, "{}");
+          process.kill(ready.pid, "SIGKILL");
+          if (!signal.aborted) {
+            await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+          }
+          signal.throwIfAborted();
+        } finally {
+          await rm(output);
+          order.push("rolled-back");
+        }
+      },
+    })).rejects.toMatchObject({ code: "TYPESCRIPT_API_CHILD_EXIT" });
+    expect(order).toEqual(["started", "ready", "rolled-back", "stopping", "stopped"]);
+    expect(exitCode).toBeNumber();
+    expect(exitCode).not.toBe(0);
+    expect(await Bun.file(output).exists()).toBe(false);
+  });
+}, 25_000);

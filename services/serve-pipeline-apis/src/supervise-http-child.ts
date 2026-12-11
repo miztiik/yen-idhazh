@@ -69,6 +69,7 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
   diagnostics?: (line: string) => void;
   observe?: (event: HttpChildObservation) => void;
   ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<ApiReadiness>;
+  awaitRequestSettlement?: boolean;
   request: (base: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
 }) {
   const controls = input.supervision;
@@ -104,7 +105,22 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
       controls.readiness_timeout_ms, deadlineError(`${input.kind}_READY_TIMEOUT`));
     input.observe?.({ phase: "ready", pid: child.pid, identity: base.identity });
     ready = true;
-    const result = await Promise.race([input.request(base.origin, signal, base.identity), unexpectedExit, aborted]);
+    let result: T;
+    if (input.awaitRequestSettlement) {
+      // The caller owns local output rollback and measurement close after interruption.
+      const ownerExited = new AbortController();
+      void unexpectedExit.catch(error => ownerExited.abort(error));
+      const workSignal = AbortSignal.any([signal, ownerExited.signal]);
+      try {
+        result = await input.request(base.origin, workSignal, base.identity);
+      } catch (error) {
+        ownerExited.signal.throwIfAborted();
+        throw error;
+      }
+      workSignal.throwIfAborted();
+    } else {
+      result = await Promise.race([input.request(base.origin, signal, base.identity), unexpectedExit, aborted]);
+    }
     completed = true;
     return result;
   } catch (error) {
