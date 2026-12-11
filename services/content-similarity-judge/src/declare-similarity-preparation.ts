@@ -9,7 +9,7 @@ export {
 } from "@idhazh/common-contracts/story-draw/contract";
 export { bisectRight } from "@idhazh/common-contracts/story-draw/grid";
 
-export const DRAW_VERSION = "2026-11-30";
+export const DRAW_VERSION = "2026-12-10";
 export const POOL_VERSION = "2026-11-21";
 export const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 

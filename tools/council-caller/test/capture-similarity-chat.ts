@@ -1,10 +1,10 @@
-/** Capture exact native exchanges for the authored fixture, never production input. */
+/** Capture exact chat exchanges for the authored fixture, never production input. */
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { rm } from "node:fs/promises";
 import { runCouncilShard } from "../src/run-council-shard";
 
-const Paths = new Set(["/apply-template", "/tokenize", "/completions"]);
+const Paths = new Set(["/v1/chat/completions"]);
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value !== null && typeof value === "object") {
@@ -15,13 +15,6 @@ function canonical(value: unknown): unknown {
 }
 export const requestDigest = (data: unknown) => measureBytes(Buffer.from(JSON.stringify(canonical(data)))).sha256;
 export type Exchange = { path: string; request_sha256: string; response: string };
-export function retainedNativeReply(path: string, raw: string): string {
-  if (path !== "/completions") return raw;
-  const reply: Record<string, unknown> = JSON.parse(raw);
-  if (!Object.hasOwn(reply, "prompt")) return raw;
-  const { prompt: _echo, ...evidence } = reply;
-  return JSON.stringify(evidence);
-}
 
 if (import.meta.main) {
   const [address, destination] = Bun.argv.slice(2);
@@ -45,7 +38,7 @@ if (import.meta.main) {
     });
     const response = await reply.text();
     if (!reply.ok) return new Response(null, { status: reply.status });
-    exchanges.push({ path, request_sha256, response: retainedNativeReply(path, response) });
+    exchanges.push({ path, request_sha256, response });
     return new Response(response, { headers: { "Content-Type": "application/json" } });
   } });
   const directory = await ownedSimilarityArchive();

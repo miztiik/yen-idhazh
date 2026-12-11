@@ -33,7 +33,6 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
 )
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.knobs.models import ModelRef
-from idhazh.contracts.story_similarity_pair_verdict import BOUNDED_JUDGE_POLICY_VERSION
 from idhazh.llm.server import Completion, turn_markers_digest
 from idhazh.similarity import judge, stamps
 
@@ -142,10 +141,7 @@ def capture_reading(
         thinking_spans=reading.thinking_spans,
         request_json=tuple(trace.requests),
         raw_response=tuple(trace.responses),
-        usage_reported=(
-            reading.usage_reported
-            if reading.policy_version == BOUNDED_JUDGE_POLICY_VERSION else None
-        ),
+        usage_reported=reading.usage_reported,
     )
 
 

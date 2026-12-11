@@ -347,6 +347,8 @@ def _propose(
         steepness_by_night(
             review.prior_history, side=advice.side, night=review.date,
             window_nights=rules.pull_window_nights,
+            judge_model=reading[0].judge_model,
+            judge_policy_version=reading[0].judge_policy_version,
         ),
         minimum_nights=rules.pull_minimum_nights, start=rules.pull_start_steepness,
     )

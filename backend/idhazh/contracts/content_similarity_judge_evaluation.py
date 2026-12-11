@@ -28,6 +28,7 @@ from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEva
 from idhazh.contracts.knobs.models import ModelRef
 from idhazh.contracts.story_similarity_pair_verdict import (
     BOUNDED_JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
     ReadingRefusalReason,
     SameStoryVerdict,
 )
@@ -322,6 +323,11 @@ class EvaluationRun(Contract):
     __schema_stem__: ClassVar[str] = "content-similarity-judge-evaluation-run"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-10",
+            change="Capture single-request chat readings without native token diagnostics.",
+            why="Historical native and split captures retain their original validation policy.",
+        ),
+        ChangelogEntry(
             version="2026-11-30",
             change="Bind request cardinality and token usage evidence to judge policy.",
             why="One request can now carry both a reasoning span and its verdict.",
@@ -357,6 +363,9 @@ class EvaluationRun(Contract):
         if len({case.case_id for case in self.cases}) != len(self.cases):
             raise ValueError("duplicate captured cases")
         bounded = self.judge_policy_version == BOUNDED_JUDGE_POLICY_VERSION
+        chat = self.judge_policy_version == CHAT_JUDGE_POLICY_VERSION
+        if chat and self.version < CHAT_JUDGE_POLICY_VERSION:
+            raise ValueError("chat judging requires the versioned evaluation evidence contract")
         if bounded and self.version < BOUNDED_JUDGE_POLICY_VERSION:
             raise ValueError("bounded thinking requires the versioned evaluation evidence contract")
         for case in self.cases:
@@ -365,9 +374,18 @@ class EvaluationRun(Contract):
                     continue
                 if bounded and (reading.thinking_spans != 1 or reading.usage_reported is None):
                     raise ValueError("bounded thinking requires one span and a usage flag")
-                if len(reading.request_json) != (1 if bounded else reading.thinking_spans + 1):
+                if chat and (
+                    reading.usage_reported is None
+                    or reading.first_token_margin is not None
+                    or reading.first_token_window is not None
+                ):
+                    raise ValueError(
+                        "chat readings require usage evidence and no native diagnostics"
+                    )
+                requests = 1 if bounded or chat else reading.thinking_spans + 1
+                if len(reading.request_json) != requests:
                     raise ValueError("request cardinality does not match the recorded judge policy")
-                if not bounded and reading.usage_reported is not None:
+                if not (bounded or chat) and reading.usage_reported is not None:
                     raise ValueError("legacy readings do not declare a usage flag")
         complete = all(case.forward is not None and case.reverse is not None for case in self.cases)
         if self.state == "captured" and (not self.cases or not complete):
