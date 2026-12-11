@@ -16,6 +16,8 @@ import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parq
 import { LedgerHistoryReadError } from "../src/read-ledger-history/ledger-history-error";
 import { resolveHealthDays } from "../src/read-ledger-history/resolve-health-days";
 import { preparePlannerWorkflow, readWorkflowRequest } from "../scripts/feed-ingest-plan-workflow-inputs";
+import { restorePlannerStartup } from "../scripts/restore-planner-startup";
+import { source } from "./harvest-recordings";
 import { recordedPlannerProcess } from "./planner-process-recordings";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -135,6 +137,43 @@ test("workflow preparation validates dispatch data and requires execution contro
     await expect(preparePlannerWorkflow(missingRoot, { ...controls, GITHUB_JOB: job }))
       .rejects.toMatchObject({ issues: [{ path: ["GITHUB_JOB"] }] });
   }
+});
+
+test("a workflow-named sources file replaces config/sources.json for the invocation and its child; a bad one fails by name", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "planner-sources-file-"));
+  try {
+    await mkdir(join(directory, "config"));
+    for (const name of ["feed-ingest-plan-service.json", "feed-ingest-plan.json", "idhazh.json", "ledgers.json", "sources.json"]) {
+      await copyFile(join(root, "config", name), join(directory, "config", name));
+    }
+    const named = ["canary-one", "canary-two"];
+    await writeFile(join(directory, "named-sources.json"), JSON.stringify({
+      feeds: named.map(id => source({ id, url: `https://canary.example/${id}.xml` })),
+    }));
+    await writeFile(join(directory, "invalid-sources.json"), JSON.stringify({ feeds: [source({ weight: 2 })] }));
+    const controls = {
+      RUNNER_TEMP: join(directory, "runner"), GITHUB_OUTPUT: join(directory, "outputs"),
+      GITHUB_RUN_ID: "700", GITHUB_RUN_ATTEMPT: "3", GITHUB_SHA: "a".repeat(40),
+      GITHUB_JOB: "run-model-guardrails-canaries",
+    };
+    const prepared = await preparePlannerWorkflow(directory, { ...controls, SOURCES_FILE: "named-sources.json" });
+    expect(prepared.identity.job).toBe("run-model-guardrails-canaries");
+    expect(prepared.inputs.harvest.sources.map(feed => feed.id)).toEqual(named);
+    const child = await restorePlannerStartup(prepared.startup, directory);
+    expect(child.inputs.harvest.sources.map(feed => feed.id)).toEqual(named);
+    const authored = await Bun.file(join(directory, "config", "sources.json")).json();
+    const unchanged = await preparePlannerWorkflow(directory, controls);
+    expect(unchanged.inputs.harvest.sources).toHaveLength(authored.feeds.length);
+    for (const file of ["absent-sources.json", "invalid-sources.json"]) {
+      await expect(preparePlannerWorkflow(directory, { ...controls, SOURCES_FILE: file }))
+        .rejects.toThrow(`SOURCES_FILE ${file} is missing or is not a valid sources file`);
+    }
+    for (const unsafe of ["", "../outside.json", "/outside.json"]) {
+      await expect(preparePlannerWorkflow(directory, { ...controls, SOURCES_FILE: unsafe })).rejects.toMatchObject({
+        issues: expect.arrayContaining([expect.objectContaining({ path: ["SOURCES_FILE"] })]),
+      });
+    }
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test("planner configuration refuses retired acquisition controls", async () => {

@@ -3,13 +3,14 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CommitShaSchema, createRootContext, JobNameSchema, PositiveCountSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
-import { loadPlanInputs } from "../src/load-plan-inputs";
+import { loadPlanInputs, readPlanSettings } from "../src/load-plan-inputs";
 import { parseCliRequest } from "../src/api/plan-request";
 import { parseGlobalAgeCeiling, resolveRunPolicy, RunPolicyOverridesSchema } from "../src/config/resolve-run-policy";
 import type { PlanRequest } from "../src/api/plan-request";
 import type { RunPolicyOverrides } from "../src/config/resolve-run-policy";
 import { parseRawDocumentDumpControl, ServiceSettingsSchema } from "../src/config/service-settings";
 import { WorkflowPolicySchema } from "./feed-ingest-plan-policy-report";
+import { applyWorkflowSourcesFile } from "./apply-workflow-sources-file";
 import { readMetadataRegistrations } from "./feed-ingest-plan-metadata";
 import { createPlannerStartup } from "./feed-ingest-plan-supervisor";
 
@@ -53,7 +54,8 @@ export async function preparePlannerWorkflow(root: string, environment: Record<s
   const job = readWorkflowJob(environment);
   const gitSha = CommitShaSchema.parse(environment.GITHUB_SHA);
   const directory = join(RUNNER_TEMP, "feed-ingest-plan");
-  const inputs = await loadPlanInputs(root);
+  const inputs = await loadPlanInputs(root, undefined,
+    await applyWorkflowSourcesFile(await readPlanSettings(root), root, environment));
   inputs.harvest = { ...inputs.harvest, config: resolveRunPolicy(inputs.harvest.config, policyOverrides) };
   if (BOUND_DIGEST_WORK === "true") {
     const { run } = z.object({ run: z.object({ safety_ceiling_per_run: PositiveCountSchema }) })
