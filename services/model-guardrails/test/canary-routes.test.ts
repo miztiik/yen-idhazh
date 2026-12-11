@@ -1,4 +1,4 @@
-/** The two planted-canary routes: what a run is told to plant, and what the planner and worker left behind. */
+/** The two planted-canary routes: what a run is told to plant, what the planner and worker left behind, and how a result is delivered. */
 import { createHash } from "node:crypto";
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -22,7 +22,10 @@ import { buildPlantedCanaryRow } from "../src/evaluate-planted-canary";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import type { ActiveModelRuntime } from "../src/load-model-runtime";
+import { readWrittenCanaryReceipts } from "../src/match-canary-result-receipts";
+import { PLANTED_CANARIES_TASK } from "../src/declare-canary-results-scope";
 import { readLedgerRegistration } from "../src/read-ledger-registration";
+import { loadGuardrailsDeliveryRegistrations, verifyGuardrailsDeliveryFiles } from "../src/verify-guardrails-outputs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const DATE = "2026-12-11";
@@ -241,5 +244,46 @@ test("persist-canary-results accepts only a POST of a run id and picked ids, and
 
     const withoutScope = createGuardrailsApp({ config, stateRoot: join(scratch, "state"), runtime });
     expect((await persist(withoutScope, { run_id: RUN_ID, canary_ids: [known] })).status).toBe(404);
+  });
+});
+
+test("when the planner and worker left nothing, every pick still has a row whose file verifies under the job's own task name", async () => {
+  await withScratch(async scratch => {
+    const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+    const stateRoot = join(scratch, "state");
+    const ids = config.manifest.cases.slice(0, 2).map(entry => entry.canary_id);
+    const execution = {
+      run_id: RUN_ID, attempt: 1, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
+      shard: 0, git_sha: "d".repeat(40), job: PLANTED_CANARIES_TASK,
+    };
+    // Neither root exists, as after a planner that crashed before writing and a worker that never started.
+    const app = createGuardrailsApp({
+      config, stateRoot, runtime,
+      canaryResults: {
+        attempt: 1, git_sha: execution.git_sha, pipeline_name: "digest", task_name: PLANTED_CANARIES_TASK,
+        plannerRoot: join(scratch, "no-planner"), workerItemsRoot: join(scratch, "no-items"),
+      },
+    });
+    const body = await (await persist(app, { run_id: RUN_ID, canary_ids: ids })).json() as any;
+    expect(body.outcomes).toMatchObject({ failed: 2, summarized: 0, rejected_at_intake: 0 });
+
+    const registration = (await loadGuardrailsDeliveryRegistrations(config.configRoot))["canary-runs"];
+    const receipts = await readWrittenCanaryReceipts({ stateRoot, registration, date: DATE, files: body.files });
+    expect(receipts.map(receipt => receipt.path)).toEqual(body.files.map((file: { path: string }) => file.path));
+    const verify = (taskName: string) => verifyGuardrailsDeliveryFiles({
+      stateRoot, configRoot: config.configRoot, date: DATE, mode: "run",
+      execution: { ...execution, task_name: taskName }, files: receipts, expectedHostUnitId: null,
+    });
+    expect((await verify(PLANTED_CANARIES_TASK)).files).toEqual([
+      { source_path: receipts[0]!.path, target_path: `state/${receipts[0]!.path}` },
+    ]);
+    await expect(verify("run-model-canaries")).rejects.toThrow("differs from execution identity");
+
+    const tampered = { ...body.files[0], sha256: "0".repeat(64) };
+    await expect(readWrittenCanaryReceipts({ stateRoot, registration, date: DATE, files: [tampered] }))
+      .rejects.toThrow("differs from the receipt");
+    const missing = { ...body.files[0], path: "raw/model-guardrails/canary-runs/2026/12/11/not-written.parquet" };
+    await expect(readWrittenCanaryReceipts({ stateRoot, registration, date: DATE, files: [...body.files, missing] }))
+      .rejects.toThrow("not in the day it wrote");
   });
 });
