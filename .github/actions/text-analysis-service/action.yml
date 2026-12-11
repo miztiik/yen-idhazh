@@ -94,7 +94,12 @@ runs:
         PROCESS_DIR=$(mktemp -d "$RUNNER_TEMP/idhazh-text-analysis.XXXXXXXX")
         export IDHAZH_TEXT_ANALYSIS_PROCESS_DIR="${PROCESS_DIR##*/}"
         echo "IDHAZH_TEXT_ANALYSIS_PROCESS_DIR=$IDHAZH_TEXT_ANALYSIS_PROCESS_DIR" >> "$GITHUB_ENV"
-        setsid "$PYTHON" -m text_analysis --root "$GITHUB_WORKSPACE" \
+        COMMAND=("$PYTHON" -m text_analysis --root "$GITHUB_WORKSPACE")
+        case "${IDHAZH_TASK_CGROUP:-}" in
+          direct:*|hosted:*)
+            COMMAND=(/bin/bash services/host-probes/src/task-cgroup/enter-task-cgroup.sh "${COMMAND[@]}") ;;
+        esac
+        setsid "${COMMAND[@]}" \
           < /dev/null > text-analysis.log 2>&1 &
         PID=$!
         echo "$PID" > text-analysis.pid

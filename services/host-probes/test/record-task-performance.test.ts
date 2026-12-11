@@ -28,6 +28,7 @@ import {
 } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { loadConfig } from "../src/config";
+import { unavailableTaskCgroup } from "../src/task-cgroup/collect-task-cgroup";
 import { parseProcessStat, readProcessIdentity } from "../src/task-profile/process-stat";
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
@@ -43,6 +44,7 @@ const work = {
   measurement: { task_kind: "workflow-task", outcome: "success", elapsed_ms: 10.5, model_calls: 0 },
 };
 const generation = { "llamacpp:tokens_predicted_total": 43, "llamacpp:tokens_predicted_seconds_total": 1.25 };
+const cpuOnly = { ...unavailableTaskCgroup("not_prepared"), reason: null, usage_usec: 25, memory_reason: "configured_off" };
 const settings = {
   observability: { memory_profiling_enabled: true },
   ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
@@ -73,16 +75,17 @@ async function written(response: Response) {
 
 async function writeHistoricalTask(
   outputRoot: string, layout: Exclude<StoredTaskPerformanceRow["version"], typeof TASK_PERFORMANCE_VERSION>
-    | "paired-ram" | "ready-work" | "pre-sync-inventory",
+    | "paired-ram" | "ready-work" | "pre-sync-inventory" | "inventory",
 ) {
-  const ready = layout === "ready-work" || layout === "pre-sync-inventory";
+  const named = layout === "pre-sync-inventory" || layout === "inventory";
+  const ready = named || layout === "ready-work";
   const version = layout === "paired-ram" || ready ? TASK_PERFORMANCE_VERSION : layout;
   const task_name = `recorded-${layout}`;
   const serving = { task_kind: "model-serving", outcome: "success", subject_id: "summary" };
   const measurement = ready ? {
     task_kind: "workflow-task", outcome: "success", elapsed_ms: 10, ...workWindow, completed_count: 7,
     machine_memory_available_min_kib: 4096, machine_memory_total_kib: 8192,
-    ...(layout === "pre-sync-inventory" ? inventory : {}),
+    ...(named ? inventory : {}),
   } : layout === COUNCIL_TASK_PERFORMANCE_VERSION || layout === "paired-ram" ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
@@ -140,7 +143,7 @@ const inventory = {
 };
 test.each([
   COUNCIL_TASK_PERFORMANCE_VERSION, NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
-  "paired-ram", "ready-work", "pre-sync-inventory",
+  "paired-ram", "ready-work", "pre-sync-inventory", "inventory",
 ] as const)(
   "a %s file keeps its original receipt and can coexist with a work-window file", async layout => {
     const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-task-"));
@@ -155,14 +158,15 @@ test.each([
       expect(current.row).toMatchObject({ version: TASK_PERFORMANCE_VERSION, ...workWindow, ...inventory });
       const retry = await written(await recorder.fetch(command({ ...request, measurement: {
         work_window: null, completed_count: null, process_measurements: null, process_inventory_coverage: null,
-        ...request.measurement,
+        task_cgroup: null, ...request.measurement,
       } })));
       expect(retry).toEqual({ status: "written", row: ReadTaskPerformanceRowSchema.parse(row), files: [file] });
-      const ready = layout === "ready-work" || layout === "pre-sync-inventory";
+      const named = layout === "pre-sync-inventory" || layout === "inventory";
+      const ready = named || layout === "ready-work";
       expect(retry.row).toMatchObject({
         version: row.version, machine_memory_total_kib: layout === "paired-ram" || ready ? 8192 : null,
         work_window: ready ? "ready-work" : null, completed_count: ready ? 7 : null,
-        process_measurements: layout === "pre-sync-inventory" ? inventory.process_measurements : null,
+        process_measurements: named ? inventory.process_measurements : null, task_cgroup: null,
       });
       const savedReply = RecordTaskPerformanceResponseSchema.parse({ status: "written", row, files: [file] });
       expect(savedReply).toEqual(retry);
@@ -172,6 +176,11 @@ test.each([
       expect((await recorder.fetch(command({ ...request, measurement: {
         ...request.measurement, machine_memory_total_kib: 16384,
       } }))).status).toBe(409);
+      if (ready) {
+        expect((await recorder.fetch(command({ ...request, measurement: {
+          ...request.measurement, task_cgroup: cpuOnly,
+        } }))).status).toBe(409);
+      }
       if (layout !== NATIVE_SERVING_TASK_PERFORMANCE_VERSION) {
         expect((await recorder.fetch(command({ ...request, measurement: {
           ...request.measurement, ...workWindow,
@@ -294,9 +303,22 @@ test("recording respects a paused ledger; memory off still records measured time
     expect((await memoryOff.fetch(command({ ...work, measurement: {
       ...work.measurement, machine_memory_available_min_kib: 1, machine_memory_total_kib: 2,
     } }))).status).toBe(400);
-    expect((await written(await memoryOff.fetch(command(work)))).row)
+    const ready = {
+      ...work.measurement, work_window: "ready-work",
+      started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
+    };
+    expect((await memoryOff.fetch(command({ ...work, measurement: {
+      ...ready, task_cgroup: { ...cpuOnly, memory_reason: null, memory_baseline_bytes: 0 },
+    } }))).status).toBe(400);
+    const recorded = await written(await memoryOff.fetch(command({
+      ...work, measurement: { ...ready, task_cgroup: cpuOnly },
+    })));
+    expect(recorded.row)
       .toMatchObject({ elapsed_ms: work.measurement.elapsed_ms, worker_rss_peak_kib: null,
-        machine_memory_available_min_kib: null, machine_memory_total_kib: null });
+        machine_memory_available_min_kib: null, machine_memory_total_kib: null, task_cgroup: cpuOnly });
+    await verifyTaskPerformanceReceipt({
+      outputRoot, registryPath: launch.registryPath, writer: work.writer, row: recorded.row, receipt: recorded.files[0],
+    });
   } finally {
     await Promise.all([paused.close(), memoryOff.close()]);
     await rm(outputRoot, { recursive: true, force: true });
@@ -389,7 +411,7 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
         } },
         recording: launch,
         probes: { config, context: { platform: "linux", procRoot }, report() {},
-          diagnostics: { writeEvent() {} } },
+          taskCgroup: { source: "setup_denied", work: "digest-work" }, diagnostics: { writeEvent() {} } },
       }),
     }));
     const origin = apiOrigin(listener);
@@ -399,12 +421,15 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       const started = StartTaskProfileResponseSchema.parse(await (await fetch(`${origin}${START_TASK_PROFILE_PATH}`, json({
         identity: { pipeline_name: execution.pipeline_name, task_name: "profiled-stage", run_id: execution.run_id },
         target: { pid: recordedPin.value.pid, start_ticks: recordedPin.value.start_ticks },
+        measure_task_cgroup: true,
       }))).json());
       if (started.status !== "started") throw new Error("The instrumented composed listener did not start a profile");
       const stopped = StopTaskProfileResponseSchema.parse(await (await fetch(`${origin}${STOP_TASK_PROFILE_PATH}`,
         json({ handle: started.handle, outcome: "cancelled" }))).json());
       if (stopped.status !== "stopped") throw new Error("The composed listener did not return a closed profile");
       expect(stopped.profile.config).toMatchObject({ enabled: true, memory_enabled: true, machine_memory_enabled: true });
+      expect(stopped.profile.task_cgroup).toEqual(unavailableTaskCgroup("setup_denied"));
+      expect(stopped.profile.machine_available_min_kb).not.toBeNull();
       const replay = await written(await record({ ...work, measurement: { ...work.measurement, subject_id: null } }));
       expect(replay).toEqual(first);
       expect((await record({ ...work, measurement: { ...work.measurement, elapsed_ms: 10.75 } })).status).toBe(409);
@@ -429,7 +454,10 @@ test("a listener restart returns the original receipt, refuses unequal evidence 
       if (fingerprint.status !== "written" || !fingerprint.files[0]?.unit_id) throw new Error("Expected a verified host capture");
       const profile = summarizeClosedTaskProfile(stopped.profile);
       const profiled = { ...work, writer: { ...work.writer, task_name: stopped.profile.identity.task_name },
-        measurement: { task_kind: "workflow-task", ...profile, host_unit_id: fingerprint.files[0].unit_id } };
+        measurement: {
+          task_kind: "workflow-task", work_window: "ready-work", ...profile,
+          host_unit_id: fingerprint.files[0].unit_id,
+        } };
       expect((await record({ ...profiled, measurement: { ...profiled.measurement, host_unit_id: first.files[0].unit_id } })).status)
         .toBe(400);
       const closed = await written(await record(profiled));

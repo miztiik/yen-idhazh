@@ -48,7 +48,7 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
     rows: [rowContract.schema.parse({
       ...identity, date, version: TASK_PERFORMANCE_VERSION, task_kind: "workflow-task", outcome: "success", elapsed_ms: 5,
       machine_memory_available_min_kib: 0, machine_memory_total_kib: 16384,
-      process_measurements: null, process_inventory_coverage: null,
+      task_cgroup: null, process_measurements: null, process_inventory_coverage: null,
     })],
   });
   const receipt = recorded.status === "written" ? recorded.files[0] : undefined;

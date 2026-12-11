@@ -145,6 +145,7 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
       const target = { pid, start_ticks: observed.start_ticks };
       const started = StartTaskProfileResponseSchema.parse(await post(START_TASK_PROFILE_PATH, {
         identity, target, ...(owned === undefined ? {} : { inventory: owned.inventory }),
+        ...(readyWork ? { measure_task_cgroup: true } : {}),
       }, signal));
       if (started.status !== "started") return undefined;
       if (!isDeepStrictEqual(started.target, target)) throw new Error("Profile did not pin the task process");

@@ -27,6 +27,7 @@ from idhazh.contracts.task_performance import (
     MACHINE_RAM_TASK_PERFORMANCE_VERSION,
     NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
     TASK_PERFORMANCE_VERSION,
+    TaskCgroupReading,
     TaskPerformanceRow,
 )
 from idhazh.gardener.context import TaskContext
@@ -162,51 +163,60 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         ],
         "process_inventory_coverage": "partial",
     }
-    earlier_inventory = phase | {"task_name": "original-inventory"}
+    inventory = phase | {"task_name": "original-inventory"}
+    earlier_inventory = inventory | {"task_name": "pre-sync-inventory", "server_prompt_tokens": None}
+    phase["task_cgroup"] = dict.fromkeys(TaskCgroupReading.model_fields) | {
+        "usage_usec": 9000, "nr_throttled": 0, "throttled_usec": 0,
+        "memory_baseline_bytes": 8192, "memory_current_bytes": 10240,
+        "memory_peak_bytes": 16384, "peak_method": "exact",
+        "memory_max_state": "unlimited", "memory_high_state": "finite", "memory_high_bytes": 40960,
+    }
     serving = common | {
         "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
         "llamacpp:n_tokens_max": 3072, "llamacpp:prompt_tokens_total": 0,
     }
-    phase_path, serving_path, earlier_path, ready_path, inventory_path = write_raw(
-        state, 1, phase, serving, earlier, ready, earlier_inventory | {"server_prompt_tokens": None},
+    all_paths = write_raw(
+        state, 1, phase, serving, earlier, ready, inventory, earlier_inventory,
         ram_only_tasks=("plan",),
     )
+    phase_path, serving_path, earlier_path, _, inventory_path, _ = all_paths
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
     assert parquet.read_footer_schema(phase_path)[1].equals(expected_schema)
     assert "machine_memory_total_kib" not in parquet.read_footer_schema(serving_path)[1].names
     earlier_columns = parquet.read_footer_schema(earlier_path)[1].names
     assert "machine_memory_total_kib" in earlier_columns
     assert "work_window" not in earlier_columns and "completed_count" not in earlier_columns
+    process_columns = parquet.read_footer_schema(inventory_path)[1].names
+    assert "process_measurements" in process_columns and "task_cgroup" not in process_columns
     for path, row in ((phase_path, phase), (serving_path, serving), (earlier_path, earlier)):
         envelope = ledger.read_envelope(path)
         assert envelope.writer == "idhazh_typescript.ledger.parquet"
         assert envelope.row_schema_version == row["version"]
-    initial = ledger.load_stored(
-        [phase_path, serving_path, earlier_path, ready_path, inventory_path], model=TaskPerformanceRow,
-    )
+    initial = ledger.load_stored(all_paths, model=TaskPerformanceRow)
     assert [held.row for held in initial] == [
         TaskPerformanceRow.model_validate(phase), TaskPerformanceRow.model_validate(serving),
         TaskPerformanceRow.model_validate(earlier),
         TaskPerformanceRow.model_validate(ready),
-        TaskPerformanceRow.model_validate(earlier_inventory),
+        TaskPerformanceRow.model_validate(inventory),
+        TaskPerformanceRow.model_validate(inventory | {"task_name": "pre-sync-inventory"}),
     ]
     assert initial[0].identity.unit_id != initial[1].identity.unit_id
     assert len(ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)) == len(initial)
     metadata, cells = parquet.read(phase_path.read_bytes())
-    partial = [{key: value for key, value in cell.items() if key != "completed_count"} for cell in cells]
-    partial_columns = [column for column in file_columns(TaskPerformanceRow)
-                       if column.name != "completed_count"]
-    partial_footer = {
-        **metadata,
-        b"content_sha256": hashlib.sha256(json_lines.rows_bytes(partial)).hexdigest().encode("ascii"),
-    }
     damaged = tmp_path / phase_path.name
-    damaged.write_bytes(parquet.render(
-        partial_columns, partial, envelope=partial_footer, compression=Compression.SNAPPY,
-    ))
-    with pytest.raises(ValueError, match="task performance has an undeclared raw layout"):
-        ledger.load_stored([damaged], model=TaskPerformanceRow)
+    for missing in ("completed_count", "process_inventory_coverage"):
+        partial = [{key: value for key, value in cell.items() if key != missing} for cell in cells]
+        partial_columns = [col for col in file_columns(TaskPerformanceRow) if col.name != missing]
+        partial_footer = {
+            **metadata,
+            b"content_sha256": hashlib.sha256(json_lines.rows_bytes(partial)).hexdigest().encode("ascii"),
+        }
+        damaged.write_bytes(parquet.render(
+            partial_columns, partial, envelope=partial_footer, compression=Compression.SNAPPY,
+        ))
+        with pytest.raises(ValueError, match="task performance has an undeclared raw layout"):
+            ledger.load_stored([damaged], model=TaskPerformanceRow)
 
     cells[0]["machine_memory_total_kib"] += 1
     damaged.write_bytes(parquet.render(
@@ -217,9 +227,7 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
 
     pack(date(2027, 1, 2))
     assert ledger.compact_file(state, LEDGER, Period.DAILY, DAY) is not None
-    assert all(
-        not raw.exists() for raw in (phase_path, serving_path, earlier_path, ready_path, inventory_path)
-    )
+    assert all(not raw.exists() for raw in all_paths)
     pack(date(2027, 2, 16))
     month = ledger.compact_file(state, LEDGER, Period.MONTHLY, "2026-12")
     assert month is not None
@@ -234,11 +242,12 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     packed = ledger.load_stored([month], model=TaskPerformanceRow)
     assert {held.row.task_name: held.identity.attempt for held in packed} == {
         "work": 2, "serve-summary": 1, "plan": 1, "original-work": 1, "original-inventory": 1,
+        "pre-sync-inventory": 1,
     }
     assert {held.row.task_name: held.row.version for held in packed} == {
         "work": TASK_PERFORMANCE_VERSION, "serve-summary": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
         "plan": MACHINE_RAM_TASK_PERFORMANCE_VERSION, "original-work": TASK_PERFORMANCE_VERSION,
-        "original-inventory": TASK_PERFORMANCE_VERSION,
+        "original-inventory": TASK_PERFORMANCE_VERSION, "pre-sync-inventory": TASK_PERFORMANCE_VERSION,
     }
     current = ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)
     assert {row.task_name: row for row in current} == {
@@ -246,7 +255,8 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         "serve-summary": TaskPerformanceRow.model_validate(serving),
         "plan": TaskPerformanceRow.model_validate(earlier),
         "original-work": TaskPerformanceRow.model_validate(ready),
-        "original-inventory": TaskPerformanceRow.model_validate(earlier_inventory),
+        "original-inventory": TaskPerformanceRow.model_validate(inventory),
+        "pre-sync-inventory": TaskPerformanceRow.model_validate(inventory | {"task_name": "pre-sync-inventory"}),
     }
 
     pack(date(2027, 4, 5))

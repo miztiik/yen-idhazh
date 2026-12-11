@@ -363,8 +363,8 @@ native layout has neither the RAM capacity nor work-window columns. The
 `2026-12-11` stamp distinguishes paired RAM, full ready-work, and ready-work
 with the process inventory columns. The pre-sync ready-work and inventory
 layouts with `server_*` columns are distinct from their native-series
-counterparts. A new raw file always contains both inventory columns, even
-when null; no partial layout is valid.
+counterparts. A new raw file always contains both inventory columns and
+`task_cgroup`, even when null; no partial layout is valid.
 Compaction checks the stored digest before validation; compaction and live
 snapshots write the native names and nullable columns while retaining each
 row's original stamp. Ordinary reads do not rewrite files.
@@ -406,6 +406,12 @@ present and null otherwise. Partial coverage preserves measured processes
 and explicitly unknown instances rather than dropping valid task evidence.
 Named measurements require ready-work and cannot duplicate the old flat
 worker metrics.
+
+`task_cgroup` requires ready-work. The optional struct uses whole microseconds
+and bytes; it never serializes a system identifier or raw kernel input.
+An unavailable observation cannot carry group values. See
+[private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
+for the verification, memory and limit rules.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

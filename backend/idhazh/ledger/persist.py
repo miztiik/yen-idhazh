@@ -211,7 +211,8 @@ def file_columns[C: LedgerContract](
 @cache
 def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Column, ...], ...]:
     columns = file_columns(TaskPerformanceRow, envelope_version=envelope_version)
-    before_processes = tuple(col for col in columns if col.name not in TASK_PROCESS_COLUMNS)
+    before_cgroup = tuple(col for col in columns if col.name != "task_cgroup")
+    before_processes = tuple(col for col in before_cgroup if col.name not in TASK_PROCESS_COLUMNS)
     before_work = tuple(
         col for col in before_processes if col.name not in {"work_window", "completed_count"}
     )
@@ -219,11 +220,11 @@ def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Colum
         return (tuple(col for col in before_work if col.name != "machine_memory_total_kib"),)
     layouts: list[tuple[Column, ...]] = []
     if stamp == TASK_PERFORMANCE_VERSION:
-        layouts.extend((columns, before_processes))
+        layouts.extend((columns, before_cgroup, before_processes))
         old_names = {native: old for old, native in LEGACY_SERVING_COLUMNS.items()}
         layouts.extend(
             tuple(Column(old_names.get(col.name, col.name), col.type, col.nullable) for col in held)
-            for held in (columns, before_processes)
+            for held in (before_cgroup, before_processes)
         )
     if stamp == MACHINE_RAM_TASK_PERFORMANCE_VERSION:
         layouts.append(before_work)

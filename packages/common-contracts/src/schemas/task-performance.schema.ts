@@ -3,8 +3,10 @@ import { z } from "zod";
 import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, RunIdSchema, UnitIdSchema, reject } from "./primitives";
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 import { TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "./task-process.schema";
+import { TaskCgroupReadingSchema } from "./task-cgroup.schema";
 
 export * from "./task-process.schema";
+export * from "./task-cgroup.schema";
 
 export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
 const MACHINE_RAM_TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
@@ -78,7 +80,8 @@ const processCells = {
   process_measurements: TaskProcessReadingsSchema.nullable().default(null),
   process_inventory_coverage: TaskProcessCoverageSchema.nullable().default(null),
 };
-const measurementCells = readyWorkMeasurementCells.extend(processCells);
+const cgroupCell = { task_cgroup: TaskCgroupReadingSchema.nullable().default(null) };
+const measurementCells = readyWorkMeasurementCells.extend({ ...processCells, ...cgroupCell });
 
 function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.RefinementCtx): void {
   if (row.started_at !== null && row.finished_at !== null && Date.parse(row.finished_at) < Date.parse(row.started_at)) {
@@ -100,6 +103,9 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
   if (row.process_measurements !== null && (row.work_window === null
     || row.worker_cpu_time_ms !== null || row.worker_rss_peak_kib !== null)) {
     reject(ctx, "named readings require ready-work and replace flat worker readings");
+  }
+  if (row.task_cgroup !== null && row.work_window === null) {
+    reject(ctx, "task cgroup readings require a ready-work interval", ["task_cgroup"]);
   }
   if (row.machine_memory_total_kib !== null
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
@@ -141,6 +147,7 @@ const taskPerformanceCells = readyWorkCells.extend({
     ...legacyServingVersions, NATIVE_SERVING_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
   ]),
   ...processCells,
+  ...cgroupCell,
 });
 export type TaskPerformanceRow = z.infer<typeof taskPerformanceCells>;
 
@@ -192,14 +199,17 @@ const storedInventory = {
   process_measurements: TaskProcessReadingsSchema.nullable(),
   process_inventory_coverage: TaskProcessCoverageSchema.nullable(),
 };
-const CurrentStoredTaskPerformanceRowSchema = CurrentTaskPerformanceRowSchema.safeExtend(storedInventory);
+const CurrentStoredTaskPerformanceRowSchema = CurrentTaskPerformanceRowSchema.safeExtend({
+  ...storedInventory, task_cgroup: TaskCgroupReadingSchema.nullable(),
+});
+const NativeOwnedProcessRowSchema = readyWorkCells.extend(storedInventory).superRefine(checkHistoricalRow);
 export const ReadyWorkTaskPerformanceRowContract = {
   schema: readyWorkCells.superRefine(checkHistoricalRow), schemaVersion: TASK_PERFORMANCE_VERSION,
 };
 const preWorkWindowCells = readyWorkCells.omit({ work_window: true, completed_count: true });
 const MachineRamTaskPerformanceRowSchema = preWorkWindowCells
   .extend({ version: z.literal(MACHINE_RAM_TASK_PERFORMANCE_VERSION) })
-  .superRefine(checkHistoricalRow);
+   .superRefine(checkHistoricalRow);
 const preMemoryCells = preWorkWindowCells.omit({ machine_memory_total_kib: true });
 const NativeServingTaskPerformanceRowSchema = preMemoryCells
   .extend({ version: z.literal(NATIVE_SERVING_TASK_PERFORMANCE_VERSION) })
@@ -236,7 +246,7 @@ export const LegacyTaskPerformanceRowSchema = preCouncilCells
   .superRefine(checkHistoricalRow);
 
 const rawTaskPerformanceSchemas = [
-  CurrentStoredTaskPerformanceRowSchema, ReadyWorkTaskPerformanceRowContract.schema,
+  CurrentStoredTaskPerformanceRowSchema, NativeOwnedProcessRowSchema, ReadyWorkTaskPerformanceRowContract.schema,
   EarlierOwnedProcessRowSchema, EarlierReadyWorkRowSchema,
   MachineRamTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema,
   CouncilTaskPerformanceRowSchema, GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,

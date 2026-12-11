@@ -48,6 +48,10 @@ jobs:
           bun run --no-install tools/council-caller/src/plan-council-run.ts run-identity
           bun run --no-install tools/council-caller/src/check-council-runtime.ts
 
+      - name: Check private task accounting on this Linux runner
+        timeout-minutes: 1
+        run: bun run --no-install services/host-probes/test/check-owned-task-cgroup.ts
+
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5

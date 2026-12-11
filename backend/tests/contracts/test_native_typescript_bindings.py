@@ -17,6 +17,7 @@ from idhazh.contracts.task_performance import (
     LEGACY_TASK_PERFORMANCE_VERSION,
     MACHINE_RAM_TASK_PERFORMANCE_VERSION,
     NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TaskCgroupReading,
     TaskPerformanceRow,
 )
 
@@ -47,6 +48,14 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     }
     worker = {"role": "digest-worker", "slot": 0, "cpu_time_ms": 0, "rss_peak_sampled_kib": None}
     inventory = {"process_measurements": [worker], "process_inventory_coverage": "partial"}
+    empty_group = dict.fromkeys(TaskCgroupReading.model_fields)
+    cpu_only = empty_group | {"usage_usec": 0, "memory_reason": "configured_off"}
+    measured_group = cpu_only | {
+        "memory_reason": None, "memory_baseline_bytes": 2048, "memory_current_bytes": 1024,
+        "memory_peak_bytes": 3072, "peak_method": "exact",
+        "memory_high_state": "finite", "memory_high_bytes": 4096,
+        "memory_max_state": "unlimited",
+    }
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -113,6 +122,28 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         ),
         "ready work on a serving lifetime": (serving | window | generation, False),
         "unsafe finalized count": (judge | window | {"completed_count": 1 << 53}, False),
+        "CPU-only private scope retains an observed zero": (
+            phase | window | {"task_cgroup": cpu_only}, True,
+        ),
+        "group RAM threshold is independent of a hard limit": (
+            judge | window | {"task_cgroup": measured_group}, True,
+        ),
+        "unverified ownership does not imply a zero": (
+            phase | window | {"task_cgroup": empty_group | {"reason": "ownership_unverified"}}, True,
+        ),
+        "unverified groups cannot contain usage": (
+            phase | window | {"task_cgroup": cpu_only | {"reason": "ownership_unverified"}}, False,
+        ),
+        "group readings outside ready work": (phase | {"task_cgroup": cpu_only}, False),
+        "memory off rejects group charge": (
+            phase | window | {"task_cgroup": cpu_only | {"memory_baseline_bytes": 0}}, False,
+        ),
+        "peak cannot precede a higher measured baseline": (
+            phase | window | {"task_cgroup": measured_group | {"memory_peak_bytes": 2047}}, False,
+        ),
+        "group process identity cannot leave the collector": (
+            phase | window | {"task_cgroup": cpu_only | {"pid": 42}}, False,
+        ),
         "named process evidence can be partial": (phase | window | inventory, True),
         "named process evidence cannot duplicate a flat reading": (
             phase | window | inventory | {"worker_cpu_time_ms": 0}, False,

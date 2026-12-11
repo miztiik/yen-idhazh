@@ -1,5 +1,7 @@
 # Task Performance API
 
+**Last Updated**: 2026-12-11
+
 How does a pipeline task record its elapsed time and resource use?
 
 `services/task-performance` owns the command. The existing loopback machine
@@ -56,6 +58,12 @@ recording through a reachable listener. The host link remains the original
 verified opening fingerprint or null. Recording never retries work or
 changes its exit status.
 
+Ready-work rows may include `task_cgroup` from the matched explicit close.
+It preserves [private workload accounting](host-probe-api.md#private-workload-accounting)
+as a separate field, including a bounded reason when it was unavailable.
+Never attach group readings to fallback timing or include the private
+group's identity, paths, PIDs or control files in the recording.
+
 The [text encoder](../architecture/text-encoder.md#logs-and-task-performance)
 files workflow task `encode-texts` once after draining the verified child.
 It supplies counted input tokens and forward attempts from its native events,
@@ -77,8 +85,8 @@ The body contains `date`, `writer` (the execution identity without
 requires `task_kind`, terminal `outcome` and `elapsed_ms`. Supply
 `machine_memory_total_kib` only with the minimum available RAM from the same
 [Host Probes sample](host-metrics.md#whole-task-typescript-samples). Unknown
-measurements are null, not zero. Memory off refuses non-null RAM readings,
-including in named process readings, not elapsed time or CPU. New ready-work
+measurements are null, not zero. Memory off refuses group and process RAM
+readings, not elapsed time or CPU. New ready-work
 rows use `process_measurements` and `process_inventory_coverage` instead of
 flat worker readings. Neither the inventory nor a reader may sum RSS to
 produce a task total. A supplied `host_unit_id` must match a verified
@@ -97,3 +105,8 @@ The command refuses browser origins and bounds the JSON body.
 
 The receipt is not publication permission. Callers verify the finished file
 and deliver it through their [ordinary publisher](../architecture/publishing/committing.md#evidence-is-not-permission).
+
+## See also
+
+- [Host Probes API](host-probe-api.md) - profile and close the actual task.
+- [Task Performance contract](../architecture/contracts/schemas.md#task-performance) - read and verify stored layouts.

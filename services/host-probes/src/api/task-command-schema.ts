@@ -14,7 +14,10 @@ export type { OwnedProcessInventory } from "../task-profile/owned-process-schema
 const StartProfileSchema = z.strictObject({
   identity: TaskIdentitySchema, target: OwnedProcessSchema, server: OwnedProcessSchema.optional(),
 });
-export const StartTaskProfileSchema = StartProfileSchema.extend({ inventory: OwnedProcessInventorySchema.optional() });
+export const StartTaskProfileSchema = StartProfileSchema.extend({
+  inventory: OwnedProcessInventorySchema.optional(),
+  measure_task_cgroup: z.literal(true).optional(),
+});
 export const RegisterTaskProcessSchema = z.strictObject({ handle: z.uuid(), process: LateProcessSchema });
 export const RegisterTaskProcessResponseSchema = z.strictObject({ status: ProcessRegistrationSchema });
 export const StopTaskProfileSchema = z.strictObject({ handle: z.uuid(), outcome: TaskOutcomeSchema });

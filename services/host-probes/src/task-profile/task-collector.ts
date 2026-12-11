@@ -4,6 +4,7 @@ import type { CpuCounters } from "../probe/cpu-sampler";
 import { parseMemoryInfo, parseVmstat } from "../probe/memory-probe";
 import { readProcFile } from "../probe/proc-reader";
 import type { Observation } from "../probe/proc-reader";
+import { TaskCgroupCollector } from "../task-cgroup/collect-task-cgroup";
 import { calculateCounterDifference } from "./counter-difference";
 import { OwnedProcessCollectors } from "./collect-owned-processes";
 import type { LateProcess, ProcessRegistration } from "./owned-process-schema";
@@ -20,6 +21,7 @@ export class TaskCollector {
   private readonly worker: ProcessCollector;
   private readonly server: ProcessCollector;
   private readonly inventory: OwnedProcessCollectors | undefined;
+  private readonly cgroup: TaskCgroupCollector | undefined;
   private readonly opening: Point;
   private readonly history: Point[] = [];
   private readonly samples: TaskSample[] = [];
@@ -46,6 +48,7 @@ export class TaskCollector {
       : new OwnedProcessCollectors(input, input.inventory, this.scratch, [this.worker, this.server]);
     this.opening = this.capture("opening");
     if (input.target !== null && this.worker.identityReason !== null) throw new ProcessPinError(this.worker.identityReason);
+    this.cgroup = input.task_cgroup === undefined ? undefined : new TaskCgroupCollector(input.task_cgroup, input, this.scratch);
   }
 
   get target(): OwnedProcess | null { return this.worker.pin.value; }
@@ -120,7 +123,10 @@ export class TaskCollector {
   }
 
   poll(): void {
-    if (this.closed === undefined) this.capture("poll");
+    if (this.closed === undefined) {
+      this.cgroup?.sample();
+      this.capture("poll");
+    }
   }
 
   register(process: LateProcess): ProcessRegistration {
@@ -130,6 +136,7 @@ export class TaskCollector {
   close(outcome: TaskOutcome, end_reason: TaskEndReason = "task_settled"): TaskProfile {
     if (this.closed !== undefined) return this.closed;
     const end = this.capture("closing");
+    const task_cgroup = this.cgroup?.close(this.ownerEndReason ?? end_reason) ?? null;
     const unavailable: TaskProfile["unavailable"] = {};
     const faults = calculateCounterDifference(this.opening.sample.vmstat_major_faults, end.sample.vmstat_major_faults,
       this.opening.sample.unavailable.vmstat_major_faults ?? end.sample.unavailable.vmstat_major_faults ?? "missing_field");
@@ -162,6 +169,7 @@ export class TaskCollector {
       machine_major_faults_delta: faults.value,
       processes: { worker: this.worker.summarize(), server: this.server.summarize() },
       ...this.inventory?.summarize(),
+      task_cgroup,
       unavailable, samples: this.samples,
     });
     return this.closed;

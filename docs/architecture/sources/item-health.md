@@ -403,12 +403,10 @@ counted in the page cache, and a decomposition of the machine's total built from
 those two closes instead of overflowing. A resident-set figure drawn against the
 machine total does not.
 
-**One memory column was deleted rather than left empty.** `cgroup_peak_bytes`
-read `/sys/fs/cgroup/memory.peak`, the count the runner would kill a job over,
-and that file is absent on every GitHub-hosted runner this project has probed -
-so the column was empty on all 13,797 committed rows and on every row of the
-published machine series. The heading is in `DROPPED_CELLS`, which is what lets
-a file an earlier run wrote widen rather than raise.
+`cgroup_peak_bytes` remains in `DROPPED_CELLS` so older item rows can be read.
+A runner's cgroup lifetime peak is neither an item reading nor a memory limit.
+[Private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
+records verified shard charge in Task Performance instead.
 
 Six `os_` columns are the kernel's own account instead, read from
 `/proc/meminfo` by the same watch that fills `cpu_busy_max`:

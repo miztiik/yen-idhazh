@@ -528,6 +528,11 @@ def start_server(config_root: Path, name: str, *, observe_serving: bool = False)
         port=port,
     )
     _say(f"starting: {' '.join(argv)}")
+    if sys.platform == "linux" and os.environ.get("IDHAZH_TASK_CGROUP", "").startswith(
+        ("direct:", "hosted:")
+    ):
+        entrypoint = config.REPO_ROOT / "services/host-probes/src/task-cgroup/enter-task-cgroup.sh"
+        argv = ["/bin/bash", str(entrypoint), *argv]
 
     pin_path = Path(f"{name}.pin.json")
     if observe_serving:

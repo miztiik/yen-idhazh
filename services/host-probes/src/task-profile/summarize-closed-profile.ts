@@ -16,5 +16,6 @@ export function summarizeClosedTaskProfile(profile: TaskProfile) {
     worker_cpu_time_ms: profile.process_measurements === null ? profile.processes.worker.cpu.value?.cpu_time_ms ?? null : null,
     process_measurements: profile.process_measurements,
     process_inventory_coverage: profile.process_inventory_coverage,
+    task_cgroup: profile.task_cgroup,
   };
 }

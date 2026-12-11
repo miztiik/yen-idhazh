@@ -111,7 +111,7 @@ Table A - collected measurements
 | A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps task duration, model load, and server prompt and generation counters where observed. |
 | A5 | CPU and load over an item window | Optional | Whole-window busy/steal share, busy extrema and closing one-minute load. |
 | A6 | Memory and page faults | Optional | Selected process RAM, machine RAM/swap, available-memory minimum and major page-fault delta. |
-| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS, cgroup peak and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
+| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
 | A8 | Ledger writing | Optional | Immutable files through the native writer. A pipeline chooses whether and how to publish its writes. |
 
 The live runtime is Linux with `/proc` and `/sys`, as on the Ubuntu runner.
@@ -432,6 +432,11 @@ The machine listener hosts probing, fingerprinting and task recording in
 one PID. Named process RSS can share pages with other processes and is never
 added to estimate a task's memory charge.
 
+The [private Linux workload-group reading](host-probe-api.md#private-workload-accounting)
+is a third scope, alongside runner and PID readings. It uses the same
+ready-work window but excludes the observer and counts CPU from descendants
+that finished before the close. None of these scopes can substitute for another.
+
 Profiles are locally validated transient metadata, separate from hardware
 rows and request journals. Their business identity retains pipeline, task and
 run only. The profile's top-level operation context identifies its execution,
@@ -507,16 +512,12 @@ The private shard sampler starts after model readiness and runs independently
 of individual items, until the pinned server is gone or the workflow closes
 it. The sampler reads available, total and committed machine RAM and records
 the visible Python process count and resident memory from the same census.
-It reads the runner's selected memory cgroup, not an assumed mount root:
-current charge appears in `rss-samples.jsonl` and the lifetime peak in
-`memory-peak.txt`. Unavailable group readings are not replaced with the
-root group's counters. `python-procs.jsonl` keeps the private per-process
-roll-call without executable paths or arguments. Job logs report aggregates
-only. The same shard artifact and two-day retention apply; raw
+`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
+per-process census without executable paths or arguments. Job logs report
+aggregates only. The same shard artifact and two-day retention apply; raw
 model counters remain a separate measurement in the artifact. None of these
-sample or roll-call rows enters a ledger or an HTTP response.
-The per-process Task Performance readings replace neither the private
-group charge and peak nor the raw model serving scrape.
+sample or census rows enters a ledger or an HTTP response. The sampler does
+not read runner-group charge or its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
