@@ -48,7 +48,8 @@ if (import.meta.main) {
     const code = await runCouncilShard({ root: oracle.root, env: oracle.workerEnv, signal: new AbortController().signal });
     if (code !== 0) throw new Error(`Similarity caller refused the recording fixture (exit ${code})`);
     const output = await oracle.judged();
-    const build = (await Bun.file("config/llama-cpp-pin.json").json()).build;
+    const build = process.env.LLAMA_CPP_BUILD;
+    if (!build || !/^b\d+$/.test(build)) throw new Error("Name the executing build with LLAMA_CPP_BUILD");
     await Bun.write(destination, Bun.gzipSync(JSON.stringify({
       build, model_sha256: loaded.summarizer.sha256, platform: process.platform,
       exchanges,

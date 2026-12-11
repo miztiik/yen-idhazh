@@ -59,7 +59,7 @@ function casePanel(label: string, exchange: CanarySummaryExchange | undefined, m
     return panel;
   }
   panel.fields.push(["System prompt", exchange.system_prompt], ["Input text (user message)", exchange.input_text ?? ""]);
-  if (exchange.rendered_prompt !== null) panel.fields.push(["Rendered prompt sent to completion", exchange.rendered_prompt]);
+  if (exchange.rendered_prompt !== null) panel.fields.push(["Rendered chat prompt", exchange.rendered_prompt]);
   if (exchange.reply === null) {
     panel.notes.push("No completion reply was received.");
     return panel;

@@ -11,7 +11,8 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
-import { readCouncilRuntimePin } from "../src/read-council-runtime-pin";
+import { RECORDED_COUNCIL_SERVER_HELP } from "../src/bind-council-model";
+import { recordedGuardrails } from "./replay-guardrails-replies";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
@@ -71,12 +72,12 @@ export async function oracleArchive(scratchRoot = tmpdir()) {
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard, similarity, { build }] = await Promise.all([
+  const [app, guard, similarity] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
-    Bun.file(join(config, content)).json(), readCouncilRuntimePin(config),
+    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
-    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "llama-cpp-pin.json", "ledgers.json",
+    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
     "council-worker-routing.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
     "hono-server.json", "host-fingerprints.json", "host-probes.json",
     "data-delivery.json", "data-delivery-service.json", "push-retry.json", "model-guardrails-canaries.json",
@@ -85,7 +86,7 @@ export async function oracleArchive(scratchRoot = tmpdir()) {
     guard.models_file, guard.self_checks_file, guard.prompt_file, similarity.models_file,
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
-    `backend/idhazh/llm/${build}-llama-server-help.txt`, ...Array.from(inputs, name => `config/${name}`));
+    RECORDED_COUNCIL_SERVER_HELP, ...Array.from(inputs, name => `config/${name}`));
   return { scratch, archive };
 }
 
@@ -126,7 +127,9 @@ export async function prepareOracle(input: {
       ...await Bun.file(join(root, config)).json(), lifecycle_status: "paused",
     }));
   }
-  const config = await loadGuardrailsConfig(join(root, "config"));
+  const config = await loadGuardrailsConfig(join(root, "config"), {
+    LLAMA_CPP_BUILD: (await recordedGuardrails()).build,
+  });
   const caseId = config.canaries.canaries[0]!.id;
   function row(run: string, stage: CanaryRunRow["stage_outcome"], extra: Partial<CanaryRunRow> = {}) {
     const summarized = stage === "summarized";

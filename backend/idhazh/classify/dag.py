@@ -47,11 +47,10 @@ class SummaryReplyBudget(NamedTuple):
 
 
 def response_tokens(request: Mapping[str, object]) -> int:
-    """Read the effective response limit from an actual native completion request."""
-    keys = [name for name in ("max_tokens", "n_predict") if name in request]
-    if len(keys) != 1:
-        raise ValueError("a completion request has exactly one response-token limit")
-    limit = request[keys[0]]
+    """Read the effective response limit from a live chat request."""
+    if "max_tokens" not in request or "n_predict" in request:
+        raise ValueError("a chat request has exactly one max_tokens response-token limit")
+    limit = request["max_tokens"]
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
         raise ValueError("a completion request's response-token limit is a positive integer")
     return limit

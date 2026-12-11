@@ -33,14 +33,14 @@ def prove_model_entry(
     # Independent launchers install only the dependencies needed by the shared check.
     from idhazh.classify.calls import (
         build_digest_summary_request,
-        summarize_and_plan_schema,
         summary_turn_schema,
+        visual_plan_schema,
     )
     from idhazh.classify.dag import SummaryReplyBudget
 
     prove_the_entry(
         model=entry,
-        output_schema=summarize_and_plan_schema(),
+        output_schema=visual_plan_schema(),
         endpoint=endpoint,
         timeout=timeout,
     )

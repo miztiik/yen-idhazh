@@ -1,0 +1,393 @@
+/** In-memory forensic benchmark of real-world false-merge and recall families. */
+import { readFileSync } from "node:fs";
+import { expect, test } from "bun:test";
+import { clusterWindowWithDiagnostics } from "../src/cluster-window";
+import { ArticleWindow, Recipe } from "../src/declare-cluster-contracts";
+import type { Article, Placement } from "../src/declare-cluster-contracts";
+import { measureClusterQuality } from "../src/measure-cluster-quality";
+import type { RepresentedWindow } from "../src/represent-articles";
+
+const DAY = "2026-12-10";
+const CUTOFF = `${DAY}T12:00:00Z`;
+const VECTOR_DIM = 24;
+
+const committedRecipe = Recipe.parse(JSON.parse(readFileSync(
+  new URL("../../../config/cluster-stories/presets/initial.json", import.meta.url), "utf8",
+)));
+
+export type ForensicArticleSpec = {
+  id: string;
+  goldEvent: string;
+  family:
+    | "quantum_same_outlet_deals"
+    | "solar_cross_grid_tenders"
+    | "central_bank_reactions"
+    | "governance_vs_litigation"
+    | "paraphrased_wire_announcement"
+    | "undated_same_day_wire";
+  sourceId: string;
+  sourceName: string;
+  title: string;
+  summary: string;
+  publishedAt: string | null;
+  timeSource: "feed" | "first_seen" | "unknown" | null;
+  fullVector: number[];
+  titleVector: number[];
+};
+
+function sparseVector(components: readonly [number, number][]): number[] {
+  const values = Array<number>(VECTOR_DIM).fill(0);
+  let sumSq = 0;
+  for (const [axis, weight] of components) {
+    values[axis] = weight;
+    sumSq += weight * weight;
+  }
+  const norm = Math.sqrt(sumSq);
+  return values.map(value => value / norm);
+}
+
+export function buildForensicRegressionCases(): ForensicArticleSpec[] {
+  // Axes 0..4 hold beat/house-style hubs that inflate raw pairwise cosines into 0.86..0.90;
+  // axes 5..23 hold distinct event-specific directions so separated gold events remain orthogonal off-hub.
+  return [
+    // Family 1: Same-outlet quantum startup/contract briefs (4 distinct commercial events).
+    {
+      id: "tech-01",
+      goldEvent: "quantum-psiquantum-gf",
+      family: "quantum_same_outlet_deals",
+      sourceId: "the-quantum-insider",
+      sourceName: "The Quantum Insider",
+      title: "PsiQuantum Extends GlobalFoundries Photonic Chip Agreement",
+      summary: "PsiQuantum signed a multi-year manufacturing extension with GlobalFoundries in Malta, New York to produce silicon photonic wafers.",
+      publishedAt: `${DAY}T03:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[0, 0.938], [5, 0.346]]),
+      titleVector: sparseVector([[0, 0.92], [5, 0.392]]),
+    },
+    {
+      id: "tech-02",
+      goldEvent: "quantum-memq-infleqtion",
+      family: "quantum_same_outlet_deals",
+      sourceId: "the-quantum-insider",
+      sourceName: "The Quantum Insider",
+      title: "memQ Selects Infleqtion Neutral-Atom Hardware for Chicago Testbed",
+      summary: "Chicago startup memQ chose Infleqtion optical-lattice hardware to link superconducting nodes across a metropolitan quantum network.",
+      publishedAt: `${DAY}T03:20:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[0, 0.938], [6, 0.346]]),
+      titleVector: sparseVector([[0, 0.92], [6, 0.392]]),
+    },
+    {
+      id: "tech-03",
+      goldEvent: "quantum-qtrex-amtechs",
+      family: "quantum_same_outlet_deals",
+      sourceId: "the-quantum-insider",
+      sourceName: "The Quantum Insider",
+      title: "QTREX Partners With AmTechs to Enter Japan Enterprise Market",
+      summary: "QTREX appointed Tokyo distributor AmTechs to deploy post-quantum cryptography appliances for Japanese banking clients in 2027.",
+      publishedAt: `${DAY}T03:40:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[0, 0.938], [7, 0.346]]),
+      titleVector: sparseVector([[0, 0.92], [7, 0.392]]),
+    },
+    {
+      id: "tech-04",
+      goldEvent: "quantum-havuja-seed",
+      family: "quantum_same_outlet_deals",
+      sourceId: "the-quantum-insider",
+      sourceName: "The Quantum Insider",
+      title: "Finnish Photonics Startup Havuja Raises EUR 3 Million Seed Round",
+      summary: "Espoo-based Havuja Photonics closed a EUR 3 million seed financing led by Nordic venture funds to commercialize cryogenic detectors.",
+      publishedAt: `${DAY}T04:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[0, 0.938], [8, 0.346]]),
+      titleVector: sparseVector([[0, 0.92], [8, 0.392]]),
+    },
+
+    // Family 2: Solar project tenders across Indian, Korean, and Australian grids (4 distinct tenders).
+    {
+      id: "energy-01",
+      goldEvent: "solar-coal-india-600mw",
+      family: "solar_cross_grid_tenders",
+      sourceId: "solarquarter",
+      sourceName: "SolarQuarter",
+      title: "Coal India Advances 600 MW Solar Project in Jalaun Park",
+      summary: "Coal India issued balance-of-system tenders for a 600 MW solar installation inside Uttar Pradesh's Jalaun ultra-mega park.",
+      publishedAt: `${DAY}T04:30:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[1, 0.935], [9, 0.355]]),
+      titleVector: sparseVector([[1, 0.915], [9, 0.403]]),
+    },
+    {
+      id: "energy-02",
+      goldEvent: "solar-cspdcl-200mw",
+      family: "solar_cross_grid_tenders",
+      sourceId: "solarquarter",
+      sourceName: "SolarQuarter",
+      title: "CSPDCL Seeks Approval to Buy 200 MW Solar From SECI at Rs 2.86",
+      summary: "Chhattisgarh utility CSPDCL petitioned state regulators to procure 200 MW of interstate solar power from SECI at Rs 2.86 per kWh.",
+      publishedAt: `${DAY}T04:45:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[1, 0.935], [10, 0.355]]),
+      titleVector: sparseVector([[1, 0.915], [10, 0.403]]),
+    },
+    {
+      id: "energy-03",
+      goldEvent: "solar-korea-rps-tender",
+      family: "solar_cross_grid_tenders",
+      sourceId: "pv-magazine",
+      sourceName: "pv magazine",
+      title: "South Korea Launches Final RPS Solar Tender With No Capacity Cap",
+      summary: "Korea Energy Agency opened its final Renewable Portfolio Standard fixed-price solar auction in Seoul ahead of the 2027 transition.",
+      publishedAt: `${DAY}T05:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[1, 0.935], [11, 0.355]]),
+      titleVector: sparseVector([[1, 0.915], [11, 0.403]]),
+    },
+    {
+      id: "energy-04",
+      goldEvent: "solar-nsw-pottinger-ltesa",
+      family: "solar_cross_grid_tenders",
+      sourceId: "solarquarter",
+      sourceName: "SolarQuarter",
+      title: "Pottinger Energy Park Wins New South Wales Wind-Battery LTESA",
+      summary: "Australian Energy Market Operator Services awarded a 20-year LTESA underwriting agreement to the 1,300 MW Pottinger project in NSW.",
+      publishedAt: `${DAY}T05:15:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[1, 0.935], [12, 0.355]]),
+      titleVector: sparseVector([[1, 0.915], [12, 0.403]]),
+    },
+
+    // Family 3: Central-bank rate reactions across Fed (2 same-event reports), BOJ, and RBA.
+    {
+      id: "markets-01",
+      goldEvent: "rates-fed-december-hike",
+      family: "central_bank_reactions",
+      sourceId: "straits-times",
+      sourceName: "The Straits Times",
+      title: "Federal Reserve Raises Rates by 25 bps and Signals Two 2027 Hikes",
+      summary: "The US Federal Reserve lifted its benchmark policy band by 25 basis points in Washington and projected two further increases in 2027.",
+      publishedAt: `${DAY}T06:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[2, 0.925], [13, 0.38]]),
+      titleVector: sparseVector([[2, 0.91], [13, 0.415]]),
+    },
+    {
+      id: "markets-02",
+      goldEvent: "rates-fed-december-hike",
+      family: "central_bank_reactions",
+      sourceId: "semafor",
+      sourceName: "Semafor",
+      title: "US Fed Votes Unanimously for Quarter-Point Hike Amid Inflation Push",
+      summary: "Federal Open Market Committee policymakers voted unanimously in Washington for a 25 bps rate hike and Penciled in two 2027 moves.",
+      publishedAt: `${DAY}T06:10:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[2, 0.925], [13, 0.37], [14, 0.086]]),
+      titleVector: sparseVector([[2, 0.91], [13, 0.405], [14, 0.09]]),
+    },
+    {
+      id: "markets-03",
+      goldEvent: "rates-boj-december-outlook",
+      family: "central_bank_reactions",
+      sourceId: "cna-business",
+      sourceName: "CNA Business",
+      title: "Bank of Japan Weighs December Hike as Wholesale Inflation Accelerates",
+      summary: "Tokyo corporate goods prices rose 3.4 percent in November, strengthening expectations that the Bank of Japan will lift rates on December 19.",
+      publishedAt: `${DAY}T06:25:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[2, 0.935], [15, 0.355]]),
+      titleVector: sparseVector([[2, 0.91], [15, 0.415]]),
+    },
+    {
+      id: "markets-04",
+      goldEvent: "rates-rba-policy-uncertainty",
+      family: "central_bank_reactions",
+      sourceId: "australian-fin",
+      sourceName: "Australian Financial Desk",
+      title: "RBA Governor Admits Policy Uncertainty as Mortgage Stress Climbs",
+      summary: "Reserve Bank of Australia officials in Sydney left cash rates steady at 4.35 percent while warning that household arrears are rising.",
+      publishedAt: `${DAY}T06:40:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[2, 0.935], [16, 0.355]]),
+      titleVector: sparseVector([[2, 0.91], [16, 0.415]]),
+    },
+
+    // Family 4: Corporate governance pay cut (2 same-event reports) vs unrelated GST employment lawsuit.
+    {
+      id: "business-01",
+      goldEvent: "corp-apex-ceo-pay-cut",
+      family: "governance_vs_litigation",
+      sourceId: "bbc-tech",
+      sourceName: "BBC Technology",
+      title: "Apex Chipmaker Cuts CEO Pay to $1 Amid Export-Control Probe",
+      summary: "Apex Semiconductor slashed its chief executive's base salary to $1 in Santa Clara following a board compliance review into export controls.",
+      publishedAt: `${DAY}T07:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[3, 0.93], [17, 0.368]]),
+      titleVector: sparseVector([[3, 0.91], [17, 0.415]]),
+    },
+    {
+      id: "business-02",
+      goldEvent: "corp-apex-ceo-pay-cut",
+      family: "governance_vs_litigation",
+      sourceId: "dw-business",
+      sourceName: "Deutsche Welle",
+      title: "Apex Semiconductor Slashes Chief Executive Salary to $1 After Audit",
+      summary: "Directors at Santa Clara chipmaker Apex reduced the CEO's annual salary to $1 after internal auditors flagged compliance lapses.",
+      publishedAt: `${DAY}T07:15:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[3, 0.93], [17, 0.36], [18, 0.077]]),
+      titleVector: sparseVector([[3, 0.91], [17, 0.405], [18, 0.09]]),
+    },
+    {
+      id: "business-03",
+      goldEvent: "litigation-harbor-gst-suit",
+      family: "governance_vs_litigation",
+      sourceId: "straits-times",
+      sourceName: "The Straits Times",
+      title: "Harbor Logistics Loses Suit Against Ex-Finance Manager Over GST Errors",
+      summary: "Singapore's High Court dismissed Harbor Logistics' SGD 480,000 negligence claim against a former finance manager over quarterly GST filings.",
+      publishedAt: `${DAY}T07:30:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[3, 0.936], [19, 0.352]]),
+      titleVector: sparseVector([[3, 0.91], [19, 0.415]]),
+    },
+
+    // Family 5 (Recall mode 1): Paraphrased 5-outlet wire coverage of one announcement.
+    ...[
+      ["science-01", "reuters-sci", "Reuters", "ESA Awards EUR 420 Million Lunar Cargo Lander Contract to Thales Alenia",
+        "The European Space Agency signed a EUR 420 million contract in Paris with Thales Alenia Space to build the Argonaut lunar cargo lander.", 0.02],
+      ["science-02", "ap-science", "Associated Press", "Thales Alenia Wins 420M-Euro European Moon Lander Deal",
+        "European space officials selected consortium lead Thales Alenia Space in Paris under a 420 million euro agreement for the Argonaut moon lander.", 0.04],
+      ["science-03", "afp-world", "AFP", "Europe Backs Argonaut Lunar Lander With EUR 420m Thales Contract",
+        "ESA committed 420 million euros in Paris for Thales Alenia Space to deliver Europe's autonomous Argonaut cargo craft to the lunar surface.", -0.03],
+      ["science-04", "spacenews", "SpaceNews", "Thales Alenia Space Secures ESA Contract for Argonaut Lunar Descent Element",
+        "Meeting in Paris, the European Space Agency awarded Thales Alenia Space EUR 420 million to develop the Argonaut lunar descent module.", 0.05],
+      ["science-05", "guardian-sci", "The Guardian", "European Space Agency Signs Off on 420m Euro Moon Freighter",
+        "ESA contracted Thales Alenia Space in Paris for EUR 420 million to construct the Argonaut robotic freighter for lunar cargo deliveries.", -0.04],
+    ].map(([id, sourceId, sourceName, title, summary, offset], idx) => ({
+      id: id as string,
+      goldEvent: "esa-argonaut-lander",
+      family: "paraphrased_wire_announcement" as const,
+      sourceId: sourceId as string,
+      sourceName: sourceName as string,
+      title: title as string,
+      summary: summary as string,
+      publishedAt: `${DAY}T08:0${idx}:00Z`,
+      timeSource: "feed" as const,
+      fullVector: sparseVector([[20, 0.96], [21, 0.25 + (offset as number)], [22, idx * 0.02]]),
+      titleVector: sparseVector([[20, 0.95], [21, 0.28 + (offset as number)]]),
+    })),
+
+    // Family 6 (Recall mode 2): Same-day wire reports where one placement lacks published_at.
+    {
+      id: "world-01",
+      goldEvent: "rotterdam-port-settlement",
+      family: "undated_same_day_wire",
+      sourceId: "anadolu-world",
+      sourceName: "Anadolu Agency",
+      title: "Rotterdam Dockworkers Ratify Three-Year Wage Deal to End Port Strike",
+      summary: "Dockworkers at Europe's largest port in Rotterdam voted 78 percent in favor of a 14 percent three-year pay package, halting container delays.",
+      publishedAt: `${DAY}T09:00:00Z`,
+      timeSource: "feed",
+      fullVector: sparseVector([[23, 0.97], [4, 0.24]]),
+      titleVector: sparseVector([[23, 0.96], [4, 0.28]]),
+    },
+    {
+      id: "world-02",
+      goldEvent: "rotterdam-port-settlement",
+      family: "undated_same_day_wire",
+      sourceId: "dw-world",
+      sourceName: "DW World",
+      title: "Port of Rotterdam Strike Ends After Union Approves 14% Pay Agreement",
+      summary: "Cargo operations resumed in Rotterdam on Thursday after union members approved a three-year, 14 percent wage settlement with terminal operators.",
+      publishedAt: null,
+      timeSource: "unknown",
+      fullVector: sparseVector([[23, 0.965], [4, 0.26]]),
+      titleVector: sparseVector([[23, 0.955], [4, 0.295]]),
+    },
+  ];
+}
+
+function toPlacement(spec: ForensicArticleSpec, index: number): Placement {
+  const vertical = spec.id.split("-")[0]!;
+  return {
+    day: DAY,
+    article: {
+      item_id: spec.id,
+      vertical,
+      source_url: `https://${spec.sourceId}.example/${DAY}/${spec.id}`,
+      source_id: spec.sourceId,
+      source_name: spec.sourceName,
+      title: spec.title,
+      summary: spec.summary,
+      published_at: spec.publishedAt,
+      time_source: spec.timeSource,
+      band: "high",
+      truncated: false,
+      rank_score: 100 - index,
+      introduced_by_run: 1,
+      carried_by: 1,
+    } satisfies Article,
+  };
+}
+
+test("quantifies baseline 0.85 false-merge collapses, 5-outlet paraphrase recall, and undated skips", () => {
+  const specs = buildForensicRegressionCases();
+  const placements = specs.map(toPlacement);
+  const request = ArticleWindow.parse({ date: DAY, cutoff: CUTOFF, articles: placements });
+
+  // Simulate current representArticles eligibility: undated items skip with MISSING_TIME.
+  const datedSpecs = specs.filter(spec => spec.publishedAt !== null);
+  const undatedSpecs = specs.filter(spec => spec.publishedAt === null);
+  expect(undatedSpecs.map(spec => spec.id)).toEqual(["world-02"]);
+
+  const represented: RepresentedWindow = {
+    articles: datedSpecs.map((spec, idx) => toPlacement(spec, idx)),
+    fullVectors: new Map(datedSpecs.map(spec => [spec.id, spec.fullVector])),
+    titleVectors: new Map(datedSpecs.map(spec => [spec.id, spec.titleVector])),
+    skips: undatedSpecs.map(spec => ({ item_id: spec.id, role: "full", code: "MISSING_TIME" })),
+  };
+
+  const { clusters, diagnostics } = clusterWindowWithDiagnostics(request, represented, committedRecipe, Infinity);
+  const predictedDated = clusters.map(cluster => cluster.member_item_ids);
+
+  // Build gold partition over all 22 items, placing skipped undated items as ungrouped singletons.
+  const goldMap = new Map<string, string[]>();
+  for (const spec of specs) {
+    const bucket = goldMap.get(spec.goldEvent);
+    if (bucket) bucket.push(spec.id);
+    else goldMap.set(spec.goldEvent, [spec.id]);
+  }
+  const goldAll = [...goldMap.values()];
+  const predictedAll = [...predictedDated, ...undatedSpecs.map(spec => [spec.id])];
+  const allVectors = new Map(specs.map(spec => [spec.id, spec.fullVector]));
+
+  const baselineQuality = measureClusterQuality({
+    vectors: allVectors,
+    predictedClusters: predictedAll,
+    goldClusters: goldAll,
+  });
+  const idealQuality = measureClusterQuality({
+    vectors: allVectors,
+    predictedClusters: goldAll,
+    goldClusters: goldAll,
+  });
+
+  // Under the unguarded 0.85 policy, all 4 false-merge beat families collapse into mixed clusters.
+  expect(baselineQuality.extrinsic!.mixed_event_cluster_rate).toBeCloseTo(4 / 5, 9);
+  expect(baselineQuality.extrinsic!.b_cubed_precision).toBeLessThan(0.6);
+
+  // Paraphrased 5-outlet wire reports remain grouped in one cluster, while world-02 is ungrouped due to MISSING_TIME.
+  const esaCluster = clusters.find(cluster => cluster.member_item_ids.includes("science-01"));
+  expect(esaCluster?.member_item_ids.slice().sort()).toEqual([
+    "science-01", "science-02", "science-03", "science-04", "science-05",
+  ]);
+  expect(baselineQuality.extrinsic!.b_cubed_recall).toBeCloseTo(21 / 22, 9);
+
+  // Separating the false-merge families into true events improves grouped Silhouette and lowers Davies-Bouldin.
+  expect(idealQuality.topology.silhouette_grouped!).toBeGreaterThan(baselineQuality.topology.silhouette_grouped!);
+  expect(idealQuality.topology.davies_bouldin_index!).toBeLessThan(baselineQuality.topology.davies_bouldin_index!);
+  expect(diagnostics.merges_by_trigger.singleton_cosine + diagnostics.merges_by_trigger.centroid_guard).toBeGreaterThan(0);
+  expect(diagnostics.topology.hubness_skewness_k10).not.toBeNull();
+});

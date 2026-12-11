@@ -21,7 +21,7 @@ import { requireCouncilPlannerDownload } from "../src/locate-council-downloads";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { appendShardEvents, exportPreparedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { command, DAY, git, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
-import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { recordedGuardrails, replayGuardrailsReplies } from "./replay-guardrails-replies";
 import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 
 const scratch = join(ROOT, "backend", "var", `integrity-oracle-${randomUUID()}`);
@@ -39,7 +39,7 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const sibling = oracle.cellFor(1);
   oracle.verify(sibling);
   const recording = await recordedGuardrails();
-  const replay = replayRecordedGuardrails(recording);
+  const replay = replayGuardrailsReplies(recording);
   const { judge, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
   const { receiptSha256 } = await readPreparedCanaryShard(root, sibling, trial);
   const startup = PreparedJudgeStartupSchema.parse({

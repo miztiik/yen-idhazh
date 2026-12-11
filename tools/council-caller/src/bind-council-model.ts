@@ -6,7 +6,6 @@ import type { CouncilSelectedJudge } from "@idhazh/common-contracts";
 import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { measureBytes, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { councilText } from "./council-invocation";
-import { readCouncilRuntimePin } from "./read-council-runtime-pin";
 import type { CouncilRoster } from "./read-council-roster";
 
 const ModelSourceSchema = SelectedModelSchema.pick({ models_file: true, server_overrides: true });
@@ -32,6 +31,8 @@ export type CouncilModelAsset = z.infer<typeof Asset>;
 export type CouncilModelPreset = z.infer<typeof PinnedPresetSchema>["summarizer"];
 const Declaration = /^(-{1,2}[A-Za-z0-9][A-Za-z0-9-]*(?:,\s*-{1,2}[A-Za-z0-9][A-Za-z0-9-]*)*)/;
 const OverrideMinimum = new Map([["--ctx-size", 1], ["-cram", -1]]);
+// Recorded alias evidence, not the build selected for execution.
+export const RECORDED_COUNCIL_SERVER_HELP = "backend/idhazh/llm/b12359-llama-server-help.txt";
 // These flags can move the listener, bypass its verified weights, or change the model identity.
 const OwnedFlags = new Set([
   "--host", "--port", "-m", "--model", "-a", "--alias", "-mu", "--model-url",
@@ -40,10 +41,9 @@ const OwnedFlags = new Set([
 ]);
 
 async function overlayOverrides(
-  root: string, configRoot: string, server: CouncilModelPreset["server"], overrides: Record<string, number>,
+  root: string, server: CouncilModelPreset["server"], overrides: Record<string, number>,
 ) {
-  const { build } = await readCouncilRuntimePin(configRoot);
-  const help = councilText(await readCouncilFile(root, `backend/idhazh/llm/${build}-llama-server-help.txt`));
+  const help = councilText(await readCouncilFile(root, RECORDED_COUNCIL_SERVER_HELP));
   const groups = help.split(/\r?\n/).flatMap(line => {
     const match = Declaration.exec(line);
     return match?.[1] === undefined ? [] : [match[1].split(",").map(flag => flag.trim())];
@@ -93,7 +93,7 @@ async function describeBoundModel(root: string, configRoot: string, declared: Re
   }
   const flags = [...Object.keys(summarizer.server), ...summarizer.companion_files.flatMap(asset => asset.flag ?? [])];
   if (flags.some(flag => OwnedFlags.has(flag))) throw new Error("Council preset overrides an owned native launch field");
-  const server = await overlayOverrides(root, configRoot, summarizer.server, server_overrides);
+  const server = await overlayOverrides(root, summarizer.server, server_overrides);
   const selected = SelectedModelSchema.parse({
     models_file, server_overrides, preset_sha256: measureBytes(bytes).sha256,
     model_id: summarizer.id, weights_sha256: summarizer.sha256,

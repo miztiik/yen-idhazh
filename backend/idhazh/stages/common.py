@@ -50,11 +50,8 @@ from idhazh.fingerprint import (
 from idhazh.llm.server import (
     Completion,
     TurnMarkers,
-    answer_span,
     is_context_exceeded,
-    one_reply,
     post,
-    thinking_span,
 )
 from idhazh.telemetry.record import recorded_row
 from idhazh.url_transport import InvalidTransportUrlError
@@ -313,65 +310,6 @@ def _log_no_reply(
     )
 
 
-def _two_spans(
-    payload: dict[str, Any],
-    *,
-    article: Article,
-    markers: TurnMarkers,
-    endpoint: str,
-    timeout: float,
-) -> Completion:
-    """One call, decoded as an unconstrained think and then the constrained answer.
-
-    **Span one is the same body with the grammar off, no budget and a stop at
-    the entry's closing marker.** It is derived from the answer body rather
-    than rendered again, so both spans open on one string object and the KV slot
-    span one filled is the slot span two continues - the prompt cache is asked
-    for in `completion_payload` and this is what makes asking worth anything.
-
-    **What span one wrote is spliced into span two's prompt and goes nowhere
-    else.** It is discarded here: it is not returned, not persisted, not
-    replayed into the next call and not shown to anybody. It is model-written
-    text, and a prompt is exactly the channel Guardrail #11 keeps that out of -
-    so the one place it is allowed to reach is the request body of the span it
-    was thought for, where the schema binds the decode from the first token and
-    nothing written in span one can change the shape that comes back.
-
-    An uncapped span ends on the marker or on the window, and the window is a
-    request error rather than a length stop - so a span one that runs long is a
-    failure with a code rather than a silent truncation.
-    """
-    thought = post(
-        thinking_span(payload, markers=markers),
-        endpoint=endpoint,
-        timeout=timeout,
-    )
-    if thought.hit_the_budget:
-        LOG.warning(
-            "the thinking span stopped on a length limit id=%s tokens=%s",
-            article.item_id,
-            thought.completion_tokens,
-        )
-    answer = post(
-        answer_span(payload, thought=thought.content, markers=markers),
-        endpoint=endpoint,
-        timeout=timeout,
-        reasoning_delimiters=markers.reasoning_delimiters,
-    )
-    # What the answer span really had to prefill. It is the one reading that
-    # settles whether the slot held the thinking or re-read it, which is an
-    # estimate until a run prints this (Guardrail #10).
-    LOG.info(
-        "two spans id=%s think_tokens=%s answer_tokens=%s answer_prefilled=%s cached=%s",
-        article.item_id,
-        thought.completion_tokens,
-        answer.completion_tokens,
-        answer.prompt_tokens - answer.cached_tokens,
-        answer.cached_tokens,
-    )
-    return one_reply(thought=thought, answer=answer)
-
-
 def _ask_the_model(
     payload: dict[str, Any],
     article: Article,
@@ -390,9 +328,8 @@ def _ask_the_model(
     caller does with a reply differs and how a reply is asked for does not. The
     generation span is opened here, so each request draws a span of its own.
 
-    Only a rendered completion can split into two requests. A chat body uses
-    the runtime's own template and reasoning budget; its markers are used here
-    only to read any declared inline reasoning in the reply.
+    The runtime applies its own template and reasoning budget inside one chat
+    request. Markers only identify declared inline reasoning in the reply.
     """
     completion: Completion | None
     no_reply = FailureCode.MODEL_UNREACHABLE
@@ -400,23 +337,13 @@ def _ask_the_model(
         span.set(telemetry.AttrKey.MODEL_ID, model_id)
         span.set(telemetry.AttrKey.PROMPT_DIGEST, prompt_digest)
         try:
-            completion = (
-                _two_spans(
-                    payload,
-                    article=article,
-                    markers=markers,
-                    endpoint=endpoint,
-                    timeout=timeout,
-                )
-                if markers is not None and markers.thinks and "prompt" in payload
-                else post(
-                    payload,
-                    endpoint=endpoint,
-                    timeout=timeout,
-                    reasoning_delimiters=(
-                        markers.reasoning_delimiters if markers is not None else None
-                    ),
-                )
+            completion = post(
+                payload,
+                endpoint=endpoint,
+                timeout=timeout,
+                reasoning_delimiters=(
+                    markers.reasoning_delimiters if markers is not None else None
+                ),
             )
         except HTTPError as error:
             # Before OSError, which HTTPError subclasses. A server that answered is

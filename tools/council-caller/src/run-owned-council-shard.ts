@@ -2,9 +2,10 @@
 import { loadCouncilCell } from "./load-council-cell";
 import { councilNativeCommand, withOwnedCouncilNativeModel } from "./own-council-native-model";
 import {
-  councilModelFiles, councilRuntimeScratch, matchCouncilRuntimePin, verifyCouncilWeights, withVerifiedCouncilRuntime,
+  councilModelFiles, councilRuntimeScratch, verifyCouncilWeights, withVerifiedCouncilRuntime,
 } from "./prepare-council-model-assets";
 import { readCouncilNativeOrigin, readCouncilServingCounters } from "./read-council-native-model";
+import { readCouncilRuntimeRelease } from "./read-council-runtime-release";
 import { recordCouncilServing } from "./record-council-judge-task";
 import { runCouncilShard } from "./run-council-shard";
 import { verifyCouncilWork } from "./verify-council-work";
@@ -16,7 +17,7 @@ export async function runOwnedCouncilShard(input: { root: string; env: NodeJS.Pr
   const { cell, judge, preset, preambleMs } = admitted;
   if (preset === null) return runCouncilShard(input);
   await verifyCouncilWork({ root, admitted, signal });
-  const pin = await matchCouncilRuntimePin(root, env.LLAMA_CPP_BUILD);
+  const pin = readCouncilRuntimeRelease(env);
   const origin = await readCouncilNativeOrigin(root);
   const paths = await verifyCouncilWeights(root, councilModelFiles(preset), signal);
   const [weights] = paths;

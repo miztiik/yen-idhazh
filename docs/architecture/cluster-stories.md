@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -66,6 +66,16 @@ assigns membership or edits the publication floor.
 
 Digest, the TypeScript Top stories payload, leads, watchlist and browser
 search keep their shapes. Old observations stay at their original addresses.
+Membership replies also include defaulted, non-persisted `diagnostics`:
+encoding and clustering timings, `vector_cache_hits`, accepted merge counts
+by trigger (`headline`, `singleton_cosine`, `centroid_guard`, `title_relax`)
+and intrinsic geometry readings over today's admitted full vectors
+(`silhouette_grouped`, `silhouette_all`, `davies_bouldin_index`,
+`calinski_harabasz_index`, `dbcv_index`, `hubness_skewness_k10`).
+`services/cluster-stories/src/measure-cluster-quality.ts` computes those
+intrinsic readings alongside extrinsic partition metrics (`b_cubed_precision`,
+`b_cubed_recall`, `b_cubed_f1`, `ceaf_e_f1`, `overlap_pair_f1`,
+`mixed_event_cluster_rate`) for offline and regression checks.
 
 ## Candidate UUID evidence
 
@@ -99,20 +109,24 @@ draw and generated files separately.
 ## Retry cost and vector reuse
 
 When another job moves `main`, the publisher may have to rebuild against
-the new base. That can encode the same texts again even if nothing about
-those articles changed. For example, if encoding and clustering take about
-five minutes per rebuild, two attempts can use about ten minutes of the
-[15-minute publication budget](publishing/committing.md#the-deadline-bounds-retries).
-A third can run out of time before the push, so the previous digest stays
-published.
+the new base. Re-encoding unchanged texts on every conflict retry can
+consume the
+[15-minute publication budget](publishing/committing.md#the-deadline-bounds-retries)
+before a push lands.
 
-Vector reuse is a follow-up, not current behavior. Compare one job and
-conflict rebuild with and without bounded private reuse on the same runner
-and input window. Reuse only vectors for identical encoder inputs and
-the same pinned encoder and settings. Recompute membership, UUID changes
-and the publication candidate from the winning base; never replay an old
-cluster decision. Measure saved wall time against storage and invalidation
-cost before adding persistence.
+`services/cluster-stories/src/cache-story-vectors.ts` maintains a bounded
+private vector cache under `backend/var/cluster-stories/vector-cache/`,
+keyed by SHA-256 over the verified encoder identity, vector role (`full` or
+`title`) and input text. Entries and the `index.json` least-recently-used
+manifest write via atomic temp-file-plus-rename and stay within
+`max_vector_cache_entries` in `config/cluster-stories/settings.json` (`0`
+disables reuse through configuration alone). Missing, corrupt or mismatched
+entries degrade to a cache miss and re-encode without failing the request.
+The cache stores verified numeric vectors only - never raw text, item IDs,
+skips, cluster membership or UUID state - so conflict rebuilds reuse
+unchanged vectors with zero new encoder forwards while recomputing
+membership, UUID lifecycle changes and candidate observations fresh from
+the winning base.
 
 ## Design rationale
 
@@ -121,7 +135,11 @@ do not drift. The encoder runs in a separate owned process so Assembly
 does not load the inference stack, and the browser receives neither service
 nor clustering vectors.
 The worker thread keeps the HTTP listener responsive during scoring without
-adding another process or keeping state between requests. The native service
+adding another process or keeping state between requests. Reporting
+`silhouette_grouped` separately from `silhouette_all` prevents high
+singleton share (`s(i) = 0`) from masking smeared multi-item clusters, and
+tracking vector-cache entries through a bounded `index.json` manifest keeps
+every read fixed-size without directory scans. The native service
 and encoder are loaded only for a draw, leaving sparse judging and collection
 independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful

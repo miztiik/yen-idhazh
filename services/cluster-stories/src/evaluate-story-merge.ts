@@ -1,5 +1,5 @@
 /** Decide whether two active story centroids can join without a weak member. */
-import type { Article, Recipe } from "./declare-cluster-contracts";
+import type { Article, MergeTrigger, Recipe } from "./declare-cluster-contracts";
 import { compareStoryStrength } from "./order-story-members";
 import type { StoryPairScore } from "./score-story-window";
 import { addStoryVectors, storyDot, storyNorm } from "./score-story-vectors";
@@ -12,6 +12,7 @@ export type StoryMergeCluster = {
   hasToday: boolean;
   strongest: Article;
 };
+export type StoryMergeDecision = { score: number; trigger: MergeTrigger };
 
 function addCentroids(left: Centroid, right: Centroid): Centroid {
   const sum = addStoryVectors(left.sum, right.sum);
@@ -38,13 +39,13 @@ function medianScore(scores: number[]): number {
   return scores.length % 2 ? scores[middle]! : (scores[middle - 1]! + scores[middle]!) / 2;
 }
 
-export function evaluateStoryMerge(
+export function evaluateStoryMergeDecision(
   left: StoryMergeCluster,
   right: StoryMergeCluster,
   policy: Recipe["policy"],
   titleVectors: ReadonlyMap<string, Float64Array>,
   pair: (left: string, right: string) => StoryPairScore | null,
-): number | null {
+): StoryMergeDecision | null {
   if (!left.hasToday && !right.hasToday) return null;
 
   const titleCentroid = left.title && right.title ? Math.min(1, centroidCosine(left.title, right.title)) : null;
@@ -53,8 +54,9 @@ export function evaluateStoryMerge(
   if (left.members.length === 1 && right.members.length === 1) {
     const terms = pair(left.members[0]!, right.members[0]!);
     if (!terms) return null;
-    if (terms.headline) return 1;
-    return terms.score < policy.floor_min || titleVetoes(terms.score) ? null : terms.score;
+    if (terms.headline) return { score: 1, trigger: "headline" };
+    return terms.score < policy.floor_min || titleVetoes(terms.score)
+      ? null : { score: terms.score, trigger: "singleton_cosine" };
   }
 
   const canRelax = titleCentroid !== null && titleCentroid >= policy.match_title_centroid_min;
@@ -75,9 +77,10 @@ export function evaluateStoryMerge(
       crossScores.push(terms.score);
     }
   }
-  if (allHeadlines) return 1;
+  if (allHeadlines) return { score: 1, trigger: "headline" };
 
-  if (weakestWithoutHeadline < policy.guard_member_min) {
+  const relaxed = weakestWithoutHeadline < policy.guard_member_min;
+  if (relaxed) {
     for (const one of left.members) {
       const title = titleVectors.get(one)!;
       for (const other of right.members) {
@@ -88,7 +91,20 @@ export function evaluateStoryMerge(
 
   const centroid = Math.min(1, policy.cosine_weight * centroidCosine(left.full, right.full));
   if (titleVetoes(centroid)) return null;
-  if (anyHeadline && centroid >= policy.match_member_median_min) return Math.max(centroid, policy.floor_min);
-  if (centroid >= policy.floor_min && medianScore(crossScores) >= policy.match_member_median_min) return centroid;
+  const passesStandard = centroid >= policy.floor_min && medianScore(crossScores) >= policy.match_member_median_min;
+  if (passesStandard) return { score: centroid, trigger: relaxed ? "title_relax" : "centroid_guard" };
+  if (anyHeadline && centroid >= policy.match_member_median_min) {
+    return { score: Math.max(centroid, policy.floor_min), trigger: "headline" };
+  }
   return null;
+}
+
+export function evaluateStoryMerge(
+  left: StoryMergeCluster,
+  right: StoryMergeCluster,
+  policy: Recipe["policy"],
+  titleVectors: ReadonlyMap<string, Float64Array>,
+  pair: (left: string, right: string) => StoryPairScore | null,
+): number | null {
+  return evaluateStoryMergeDecision(left, right, policy, titleVectors, pair)?.score ?? null;
 }
