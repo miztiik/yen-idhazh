@@ -10,11 +10,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from support.digest_fragments import day_of, fragment_of
 from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import assemble, classification, config, extract
 from idhazh.contracts.article import Article, ArticleStatus
-from idhazh.contracts.run_plan import PlannedItem, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.sanitize import SANITIZER_VERSION
@@ -30,7 +31,6 @@ from idhazh.stages.work import (
 from ._builders import (
     a_server_that_refuses_every_completion,
     article,
-    captured_article_fetch,
     digest_item,
     isolate_ledgers,
     plan,
@@ -122,35 +122,25 @@ def test_a_day_lists_both_words_and_counts_each_under_its_own() -> None:
     would publish a count with nothing to attach it to, and one that listed only
     the vertical would render a story under a nameless topic.
     """
-    run_plan = plan().model_copy(
-        update={
-            "verticals": [
-                VerticalPlan(id="energy", considered=3, planned=1, eligible_feeds=2),
-                VerticalPlan(id="ai", considered=0, planned=0, eligible_feeds=1),
-            ]
-        }
-    )
-    day = assemble.build_day(
-        plan=run_plan,
-        items=[
-            assemble.to_digest_item(
-                article=relabelled_article(),
-                summary=summary().model_copy(update={"item_id": "energy-01"}),
-                band=row().band,
-                source_name="Example Lab",
-                run_n=1,
-            )
-        ],
-        previous=None,
-        taxonomy=config.load(CONFIG_DIR).taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
+    day = day_of(
+        fragment_of(
+            [
+                assemble.to_digest_item(
+                    article=relabelled_article(),
+                    summary=summary().model_copy(update={"item_id": "energy-01"}),
+                    band=row().band,
+                    source_name="Example Lab",
+                    run_n=1,
+                )
+            ],
+            run_id="2026-08-21-1",
+            completed_at="2026-08-21T07:00:00Z",
+        )
     )
 
     assert day.verticals is not None
     refs = {ref.id: ref for ref in day.verticals}
-    assert set(refs) == {vertical.id for vertical in run_plan.verticals}
+    assert set(refs) == {"energy", "ai"}
     assert refs["energy"].count == 1, "the feed that carried it still declares energy"
     assert refs["energy"].desk_count == 0, "and the page draws nothing under energy"
     assert refs["ai"].count == 0, "no ai feed carried this story"
@@ -165,14 +155,8 @@ def test_a_day_nothing_relabelled_publishes_the_same_two_numbers() -> None:
     differs, so a page never has to ask whether this day is one of the ones that
     said - and on a day nothing relabelled the two numbers agree.
     """
-    day = assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=config.load(CONFIG_DIR).taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
+    day = day_of(
+        fragment_of([digest_item()], run_id="2026-08-21-1", completed_at="2026-08-21T07:00:00Z")
     )
 
     assert day.verticals
@@ -198,7 +182,7 @@ def _prepared(item: PlannedItem, *, title: str, body: str) -> PreparedArticle:
     }, body)
 
 
-def test_prepared_shard_persists_bound_labels_and_legacy_work_keeps_its_wire_shape(
+def test_prepared_shard_persists_bound_labels_the_corpus_reader_parses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     settings = config.load(CONFIG_DIR)
@@ -241,25 +225,16 @@ def test_prepared_shard_persists_bound_labels_and_legacy_work_keeps_its_wire_sha
             assert {"fetch_ms", "extract_ms"}.isdisjoint(summary_wire)
         current_wire = [json.loads(path.read_bytes()) for path in paths]
 
-        legacy_plan = plan(item_count=len(items) + 1)
-        legacy = legacy_plan.items[-1]
-        stage_work(legacy_plan, settings=read, scorer=None, fetcher=captured_article_fetch,
-                   shard=len(items), shards=len(legacy_plan.items), model_endpoint=server.endpoint)
-        legacy_wire = json.loads((items_dir / f"{legacy.item_id}.article.json").read_bytes())
-        assert legacy_wire["vertical"] == legacy.vertical
-        assert legacy_wire["item_id"] == legacy.item_id
-        assert {"section_id", "tags"}.isdisjoint(legacy_wire)
-
     parsed = subprocess.run(
         ["bun", "--no-install", "-e", """
 import { SavedArticleSchema } from './src/read-saved-articles.ts';
 process.stdout.write(JSON.stringify((await Bun.stdin.json()).map(row => SavedArticleSchema.parse(row))));
 """],
         cwd=REPO_ROOT / "services" / "harvest-corpus",
-        input=_label_json([*current_wire, legacy_wire]), capture_output=True, check=True,
+        input=_label_json(current_wire), capture_output=True, check=True,
         timeout=settings.app.run.shard_timeout_minutes * 60,
     )
-    assert json.loads(parsed.stdout) == [*current_wire, legacy_wire]
+    assert json.loads(parsed.stdout) == current_wire
 
 
 def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> None:

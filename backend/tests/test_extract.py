@@ -18,7 +18,6 @@ from __future__ import annotations
 import socket
 import threading
 import time
-from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Literal, NamedTuple
 
@@ -28,7 +27,6 @@ from support.paths import CONFIG_DIR, FIXTURES_DIR, read_text
 
 from idhazh import config
 from idhazh import fetch as fetch_module
-from idhazh.classification import ClassificationContext
 from idhazh.contracts.article import Article, ArticleStatus, TitleSource
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
@@ -75,13 +73,11 @@ FETCHED_AT = "2026-08-21T06:03:11Z"
 CANONICAL = "https://newsroom.example-grid.com/2026/08/reactor-order"
 
 ITEM = PlannedItem(
-    item_id="energy-01",
+    item_id="article-0000000000000001",
     url_key=derive_url_key(CANONICAL),
-    source_url=CANONICAL,
     canonical_url=CANONICAL,
     source_id="grid-newsroom",
     tier=1,
-    vertical="energy",
     title="Example Grid orders four small modular reactors",
     rank_score=1.4,
 )
@@ -97,13 +93,11 @@ def ok(name: str) -> FetchResult:
 
 def fixture_item(source_id: str, url: str, index: int = 1) -> PlannedItem:
     return PlannedItem(
-        item_id=f"energy-{index:02d}",
+        item_id=f"article-{index:016d}",
         url_key=derive_url_key(url),
-        source_url=url,
         canonical_url=url,
         source_id=source_id,
         tier=1,
-        vertical="energy",
         title=f"{source_id} fixture",
         rank_score=1.0,
     )
@@ -729,25 +723,6 @@ def test_the_permission_check_is_priced_on_the_read_that_paid_for_it() -> None:
     allowed = common.live_fetcher(settings, read_address=permitting)(f"{HOST}/a")
     assert allowed.outcome is FetchOutcome.OK
     assert allowed.timings.robots_ms is not None
-
-
-def test_the_fetch_split_travels_with_the_item_it_was_measured_for() -> None:
-    """`_fetch_one` hands the socket's own numbers on rather than re-timing them."""
-    measured = FetchTimings(
-        fetch_connect_ms=7, fetch_ttfb_ms=11, robots_ms=3, retry_count=1, retry_total_ms=90
-    )
-
-    def reader(_url: str) -> FetchResult:
-        return replace(ok("article.html"), timings=measured)
-
-    settings = config.load(CONFIG_DIR)
-    classification = ClassificationContext(
-        (), None, None, None, settings.taxonomy, settings.watchlist
-    )
-    fetched = common._fetch_one(ITEM, settings, reader, classification)
-
-    assert fetched.article.url_key == ITEM.url_key
-    assert fetched.timings == measured
 
 
 # --- Bodies -----------------------------------------------------------------
@@ -1457,16 +1432,10 @@ class _TitleSite:
         return f"http://127.0.0.1:{self._server.server_port}{path}"
 
 
-def planned_at(url: str, *, item_id: str = "energy-01", title: str | None = None) -> PlannedItem:
+def planned_at(url: str, *, title: str | None = None) -> PlannedItem:
     """The same planned item, aimed at whichever port the kernel handed out."""
     return ITEM.model_copy(
-        update={
-            "item_id": item_id,
-            "title": title,
-            "source_url": url,
-            "canonical_url": url,
-            "url_key": derive_url_key(url),
-        }
+        update={"title": title, "canonical_url": url, "url_key": derive_url_key(url)}
     )
 
 
@@ -1545,38 +1514,6 @@ def test_an_item_no_one_named_keeps_its_body_for_summarization(
     assert article.text
     assert article.title is None
     assert article.title_source is None
-
-
-def test_a_headless_item_and_its_named_sibling_both_keep_their_bodies(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Source headline availability does not decide which body survives."""
-    settings = config.load(CONFIG_DIR)
-    classification = ClassificationContext(
-        (), None, None, None, settings.taxonomy, settings.watchlist
-    )
-    pages = {
-        "/silent": built_page(None),
-        "/named": built_page("Four countries approve offshore wind capacity"),
-    }
-    with _TitleSite(pages) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        items = [
-            planned_at(site.url("/silent"), item_id="energy-01"),
-            planned_at(site.url("/named"), item_id="energy-02"),
-        ]
-        fetched = [
-            common._fetch_one(item, settings, read_over_the_loopback, classification)
-            for item in items
-        ]
-
-    silent, named = (one.article for one in fetched)
-    assert silent.status is ArticleStatus.OK
-    assert silent.title is None
-    assert silent.text
-    assert named.status is ArticleStatus.OK, "a sibling's thin data is not this item's failure"
-    assert named.title == "Four countries approve offshore wind capacity"
-    assert named.title_source is TitleSource.PAGE
 
 
 def test_a_page_headline_is_cleaned_by_the_rule_a_feed_headline_is_cleaned_by(

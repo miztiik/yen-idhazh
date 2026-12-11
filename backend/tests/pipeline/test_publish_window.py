@@ -9,22 +9,25 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 from pytest import MonkeyPatch
+from support.digest_fragments import day_of, fragment_of
 from support.ledger import SEED_COMMIT
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import assemble, atomic_write, config, ledger, telemetry
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, StalePayloadError
-from idhazh.contracts.digest_day import LEGACY_LABEL_FIELDS, DigestDay
-from idhazh.contracts.host_fingerprint import HostFingerprintRow
+from idhazh.contracts.digest_day import DigestDay, DigestItem
+from idhazh.contracts.eval_row import ConfidenceBand
+from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRow
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, TimeSource
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.run_plan import RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.stages import common
 from idhazh.stages.assemble import _published_rows, stage_assemble
@@ -33,25 +36,83 @@ from idhazh.stages.common import (
     _load_manifest,
     _next_run_n,
     _run_id,
-    shard_of,
 )
 from idhazh.stages.record import stage_record
 from idhazh.stages.work import stage_work
 from idhazh.telemetry import native_capture
 
 from ._builders import (
-    FULL_TEXT,
     a_server_that_refuses_every_completion,
     article,
+    article_for,
     captured_article_fetch,
     digest_item,
     isolate_ledgers,
     plan,
     row,
     score_one_item,
+    selection_read_from,
     summary,
+    summary_for,
     with_an_analysis_service,
 )
+
+DATE = plan().date
+MORNING = f"{DATE}T07:00:00Z"
+EVENING = f"{DATE}T19:00:00Z"
+
+
+def work_against_a_dead_server(
+    run_plan: RunPlan,
+    settings: config.Settings,
+    *,
+    dealt: slice = slice(None),
+    shard: int = 0,
+    native_host: HostHardwareRow | None = None,
+) -> None:
+    """One real work stage over the captured pages, against a server that refuses every completion.
+
+    `dealt` picks the articles of the plan the planner gave this shard, as positions in the plan.
+    """
+    with (
+        with_an_analysis_service(settings) as read,
+        a_server_that_refuses_every_completion() as server,
+    ):
+        worked_plan, prepared = selection_read_from(run_plan, captured_article_fetch, read)
+        stage_work(
+            worked_plan,
+            settings=read,
+            scorer=None,
+            prepared={item.item_id: prepared[item.item_id] for item in worked_plan.items[dealt]},
+            shard=shard,
+            model_endpoint=server.endpoint,
+            native_host=native_host,
+        )
+
+
+def record_shard(
+    run_plan: RunPlan, settings: config.Settings, *, shard: int = 0, dealt: slice = slice(None)
+) -> tuple[int, int]:
+    """What a shard files once its items are worked: the rows of the articles it was dealt."""
+    return stage_record(
+        run_plan,
+        settings=settings,
+        commit_sha=SEED_COMMIT,
+        shard=shard,
+        item_ids=[item.item_id for item in run_plan.items[dealt]],
+    )
+
+
+def published(item: PlannedItem, *, run_n: int = 1) -> DigestItem:
+    """The story the day publishes for one planned item, built the way the stage builds it."""
+    return assemble.to_digest_item(
+        article=article_for(item),
+        summary=summary_for(item),
+        band=ConfidenceBand.HIGH,
+        source_name="Example Lab",
+        run_n=run_n,
+        planned=item,
+    )
 
 
 def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
@@ -59,17 +120,16 @@ def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
 ) -> None:
     """`stage_assemble` writes `digest.json` and appends the published ledger tens
     of lines later, so a run that dies in that gap leaves a committed day the
-    ledger never heard of. The plan-time guard reads that ledger, so the next run
-    offers every one of those addresses again - and `build_day`'s `already` set is
-    what makes the replay cost nothing.
+    ledger never heard of. The planner's guard reads that ledger, so the next run
+    offers every one of those addresses again - and the assembly dropping a story
+    an earlier block already carries is what makes the replay cost nothing.
 
-    That is the reason the two docstrings give since 2026-09-12. The reason they
-    used to give was link stability, and it is retired: both render paths re-sort
-    the day, so the published order reaches no reader.
+    The reason is crash consistency. It is not link stability: both render paths
+    re-sort the day, so the published order reaches no reader.
 
     The crash is the on-disk state a crash leaves rather than a patched function:
     the day file stays and the day's ledger file is removed. Driven from the
-    committed run-plan fixture and never from the archive (CLAUDE.md section 13).
+    recorded selection and never from the archive (CLAUDE.md section 13).
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
@@ -77,17 +137,7 @@ def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
     items_dir = tmp_path / "run" / run_plan.date / "items"
     state = tmp_path / "state"
 
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+    work_against_a_dead_server(run_plan, settings)
     score_one_item(items_dir, run_plan)
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
 
@@ -129,17 +179,7 @@ def test_a_paused_fragment_family_files_no_block_and_the_day_still_assembles(
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
     items_dir = tmp_path / "run" / run_plan.date / "items"
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+    work_against_a_dead_server(run_plan, settings)
     score_one_item(items_dir, run_plan)
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
     blocks = assemble.fragment_dir(common.STATE_ROOT, run_plan.date)
@@ -167,29 +207,15 @@ def test_a_paused_fragment_family_files_no_block_and_the_day_still_assembles(
     )
 
 
-def stage_visual_payloads(run_plan: RunPlan, items_dir: Path, *, text: str) -> None:
-    """One article and one OK summary per planned item, sharing one body."""
+def write_item_payloads(run_plan: RunPlan, items_dir: Path) -> None:
+    """One article and one OK summary per planned item, as a worker leaves them."""
     items_dir.mkdir(parents=True, exist_ok=True)
     for item in run_plan.items:
-        base_article = article().model_copy(
-            update={
-                "item_id": item.item_id,
-                "url_key": item.url_key,
-                "canonical_url": item.canonical_url,
-                "source_url": item.canonical_url,
-                "vertical": item.vertical,
-                "rank_score": item.rank_score,
-                "text": text,
-            }
-        )
-        base_summary = summary().model_copy(
-            update={"item_id": item.item_id, "url_key": item.url_key}
-        )
         (items_dir / f"{item.item_id}.article.json").write_text(
-            base_article.to_json(), encoding="utf-8"
+            article_for(item).to_json(), encoding="utf-8"
         )
         (items_dir / f"{item.item_id}.summary.json").write_text(
-            base_summary.to_json(), encoding="utf-8"
+            summary_for(item).to_json(), encoding="utf-8"
         )
 
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pipeline._builders import plan as recorded_plan
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 from support.visual_plans import current_plan
@@ -19,7 +20,6 @@ from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestRunRef, Dig
 from idhazh.contracts.element import ElementTable
 from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.visual import EncodingRole, VisualPlan
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
@@ -128,17 +128,8 @@ def _manifest(
     run: int = 1,
     previous: RunManifest | None = None,
 ) -> RunManifest:
-    plan = RunPlan.read(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json")
     return assemble.build_manifest(
-        plan=plan.model_copy(
-            update={
-                "run_id": f"{DATE}-{run}",
-                "verticals": [
-                    vertical.model_copy(update={"planned": max(vertical.planned, len(day.items))})
-                    for vertical in plan.verticals
-                ],
-            }
-        ),
+        plan=recorded_plan().model_copy(update={"run_id": f"{DATE}-{run}"}),
         day=day,
         previous=previous,
         summaries=[],

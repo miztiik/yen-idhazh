@@ -14,7 +14,6 @@ from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.digest_view import DigestView
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import EntityFeed
 from idhazh.ledger.arrow_schema import ColumnType, columns_of
@@ -26,7 +25,6 @@ pytestmark = pytest.mark.contract
     ("model", "fixture"),
     [
         (Article, "article/ok.json"),
-        (RunPlan, "run-plan/one-day.json"),
         (DigestDay, "digest-day/two-runs.json"),
         (DigestView, "digest-view/one-day.json"),
         (DigestRunFragment, "digest-run-fragment/one-block.json"),
@@ -46,7 +44,7 @@ def test_open_identifiers_preserve_historical_wire_types() -> None:
             encoding="utf-8"
         )
     )
-    tier = TypeAdapter(field_column(PlannedItem.model_fields["tier"]))
+    tier = TypeAdapter(field_column(ItemHealthRow.model_fields["tier"]))
     kind = TypeAdapter(field_column(DigestItem.model_fields["source_kind"]))
     for row in rows:
         assert tier.validate_python(row["tier"]) == row["tier"]
@@ -62,7 +60,7 @@ def test_open_identifiers_preserve_historical_wire_types() -> None:
 
 def test_storage_columns_remain_numeric_and_text() -> None:
     assert (
-        next(column for column in columns_of(PlannedItem) if column.name == "tier").type
+        next(column for column in columns_of(ItemHealthRow) if column.name == "tier").type
         is ColumnType.INT64
     )
     assert (

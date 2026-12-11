@@ -387,7 +387,7 @@ def build_health_row(plan: RunPlan, **changes: object) -> bytes:
         "item_id": item.item_id,
         "url_key": item.url_key,
         "canonical_url": str(item.canonical_url),
-        "vertical": item.vertical,
+        "vertical": None,
         "source_id": item.source_id,
         "machine_shard": 0,
         "machine_job": ServerJob.WORK,
