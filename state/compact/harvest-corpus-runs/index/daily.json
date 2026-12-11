@@ -3,7 +3,8 @@
   "entries": [
     {"bytes": 13394,"covers": "2026-12-06","rows": 3},
     {"bytes": 13561,"covers": "2026-12-07","rows": 5},
-    {"bytes": 13710,"covers": "2026-12-08","rows": 8}
+    {"bytes": 13710,"covers": "2026-12-08","rows": 8},
+    {"bytes": 13422,"covers": "2026-12-09","rows": 4}
   ],
   "ledger": "harvest-corpus-runs",
   "period": "daily",
