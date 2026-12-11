@@ -10,7 +10,7 @@ import sys
 import time
 from asyncio import CancelledError
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection, HTTPException
@@ -361,50 +361,47 @@ class MachineApi:
                 handle = self.start(identity, inventory=inventory)
         except (OSError, ValueError, MachineApiError) as error:
             unavailable(identity.task_name, "start", error)
-        result = TaskClose()
-        start = (datetime.now(UTC), time.monotonic()) if ready_work else None
-        try:
-            if owned is None:
+        with owned.register_workers(handle) if owned is not None else nullcontext():
+            result = TaskClose()
+            start = (datetime.now(UTC), time.monotonic()) if ready_work else None
+            try:
                 yield result
-            else:
-                with owned.register_workers(handle):
-                    yield result
-        except (CancelledError, KeyboardInterrupt):
-            result.outcome = "cancelled"
-            raise
-        except SystemExit as error:
-            if ready_work and error.code == 128 + signal.SIGTERM:
+            except (CancelledError, KeyboardInterrupt):
                 result.outcome = "cancelled"
-            elif error.code not in (None, 0):
+                raise
+            except SystemExit as error:
+                if ready_work and error.code == 128 + signal.SIGTERM:
+                    result.outcome = "cancelled"
+                elif error.code not in (None, 0):
+                    result.outcome = "error"
+                raise
+            except BaseException:
                 result.outcome = "error"
-            raise
-        except BaseException:
-            result.outcome = "error"
-            raise
-        finally:
-            measured: dict[str, object] | None = None
-            if start is not None:
-                utc, tick = start
-                elapsed = time.monotonic() - tick
-                end = utc + timedelta(seconds=elapsed)
-                measured = {
-                    "task_kind": "workflow-task", "outcome": result.outcome,
-                    "started_at": _utc_milliseconds(utc),
-                    "finished_at": _utc_milliseconds(end),
-                    "elapsed_ms": elapsed * 1000,
-                }
-            if handle is not None:
-                try:
-                    measured = self.stop(handle, identity, result.outcome)
-                except (OSError, ValueError, MachineApiError) as error:
-                    unavailable(identity.task_name, "close", error)
-            if measured is not None:
-                try:
-                    facts = result.ready_facts() if ready_work else result.facts
-                    processes = {} if owned is None else owned.file_readings(measured)
-                    retain({**measured, **facts, **processes})
-                except (OSError, ValueError, MachineApiError) as error:
-                    unavailable(identity.task_name, "receipt", error)
+                raise
+            finally:
+                measured: dict[str, object] | None = None
+                if start is not None:
+                    utc, tick = start
+                    elapsed = time.monotonic() - tick
+                    end = utc + timedelta(seconds=elapsed)
+                    measured = {
+                        "task_kind": "workflow-task", "outcome": result.outcome,
+                        "started_at": _utc_milliseconds(utc),
+                        "finished_at": _utc_milliseconds(end),
+                        "elapsed_ms": elapsed * 1000,
+                    }
+                if handle is not None:
+                    try:
+                        measured = self.stop(handle, identity, result.outcome)
+                    except (OSError, ValueError, MachineApiError) as error:
+                        unavailable(identity.task_name, "close", error)
+                if measured is not None:
+                    try:
+                        facts = result.ready_facts() if ready_work else result.facts
+                        processes = {} if owned is None else owned.file_readings(measured)
+                        retain({**measured, **facts, **processes})
+                    except (OSError, ValueError, MachineApiError) as error:
+                        unavailable(identity.task_name, "receipt", error)
 
 
 def unavailable(task: str, stage: str, error: Exception) -> None:

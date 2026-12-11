@@ -33,6 +33,7 @@ from idhazh.similarity.assemble_story_clusters import (
     read_story_base,
 )
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
+from idhazh.telemetry.digest_processes import DigestWorkProcesses
 from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
@@ -175,7 +176,7 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
             recording = task_probe.Recording.for_job(repo, opening)
             expected = digest_performance.task_file(identity, verb, date)
             owned = (
-                task_probe.DigestWorkProcesses(recording.client, repo)
+                DigestWorkProcesses(recording.client, repo)
                 if verb == "work" and recording is not None else None
             )
             measurement = task_probe.profile(
