@@ -130,7 +130,7 @@ export async function superviseHttpChild<T, Failure extends HttpChildFailure>(in
   } finally {
     const close = async () => {
       input.observe?.({ phase: "stopping", pid: child.pid });
-      const wasRunning = child.exitCode === null;
+      const wasRunning = child.exitCode === null && child.signalCode === null;
       cancellation.abort(new Error("HTTP child supervisor stopped"));
       let pipeFailure: unknown;
       // EOF also closes the child if its supervisor disappears.
