@@ -65,14 +65,19 @@ The named inputs:
 
 **`digest.article_limit` makes a short test run of the full pipeline.** Blank,
 which is what every scheduled run passes, plans the full day exactly as before.
-A whole number of at least 1 lowers the run's crash guard,
-`run.safety_ceiling_per_run`, to that number, so the planner keeps the
-highest-ranked stories across every vertical and never more than the guard
-allows. It does not choose the number of work shards: `digest.shards` still
-does. The planner reads the value as `ARTICLE_LIMIT` and refuses one that is not
-a positive whole number. The stories it does plan are
-published like any other run's, so a test run on today's date adds to today's
-digest.
+A whole number of at least 1 makes the planner select at most that many articles,
+best first, and never more than `run.safety_ceiling_per_run`. The planner reads
+the value as `ARTICLE_LIMIT` and refuses one that is not a positive whole number.
+The articles it does plan are published like any other run's, so a test run on
+today's date adds to today's digest.
+
+**`digest.shards` fixes the worker count.** A scheduled run passes none, so the
+planner derives the count from what it selected
+([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+A manual dispatch always passes one: the menu has no blank option and its default
+is its largest. The planner reads the value as `SHARDS` and refuses a count outside
+`partition.min_shards` and `partition.max_shards` in `config/feed-ingest-plan.json`.
+A short test run therefore sets `digest.shards` as well as `digest.article_limit`.
 
 **`candidate_models_file` selects a model configuration for pipeline tests.**
 The repository, commit, filename, digest, byte count, alias and quantisation

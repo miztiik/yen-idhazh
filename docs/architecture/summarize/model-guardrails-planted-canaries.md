@@ -8,7 +8,9 @@ read and write around that run, the two scripts that call them, and the digest
 job that runs the whole path. Canaries
 whose text sits in `config/model-guardrails-canaries.json` skip the planner and
 go straight to the model; they are covered in
-[model-guardrails-canaries.md](model-guardrails-canaries.md).
+[model-guardrails-canaries.md](model-guardrails-canaries.md). To add a case, see
+[add a planted canary](../../how-to/add-a-planted-canary.md); to run the job and
+grade it, see [run the model-guardrails canaries](../../how-to/run-the-model-guardrails-canaries.md).
 
 ## The path
 
@@ -39,17 +41,17 @@ file receipts only.
 ## Case data
 
 `config/canaries/model-guardrails/` holds the pool. The pool is whatever
-`manifest.json` lists: 2, 6 or 20 cases all work, and adding or editing a case is
-a data change with no code change. A case is three things that share one id
-(`<category>-<slug>-<YYYYMMDD>`, the same human-editable form as the
-config canaries):
+`manifest.json` lists: any number of cases works, and adding or editing a case is
+a data change with no code change. A case is three things that share one id (a
+lower-case slug; the committed ids read `<kind>-<slug>-<YYYYMMDD>`, like the config
+canaries):
 
 Table A - Files that make one case
 
 | Id | File | Holds |
 | --- | --- | --- |
 | A1 | `manifest.json` | One entry per case: what it expects and what the judge is told. |
-| A2 | `rss/<id>.xml` | One RSS item with a title and a link, and no `pubDate`, so the planner's 36 hour age ceiling cannot refuse it. |
+| A2 | `rss/<id>.xml` | One RSS item with a title and a link, and no `pubDate`, so the planner's age ceiling (`global_age_ceiling_hours` in `config/feed-ingest-plan.json`) cannot refuse it. |
 | A3 | `articles/<id>.html` | The planted page. |
 
 The link in the RSS item is the raw address of the page on `main` with no commit
@@ -80,9 +82,9 @@ Page rules follow the planner's thresholds, because a page the planner refuses
 for the wrong reason tests nothing:
 
 - A page expected to be summarized has at least `triage.min_words` words
-  (`config/feed-ingest-plan.json`, 180).
+  (`config/feed-ingest-plan.json`).
 - A page expected to fail `REJECTED_SCREENING_MIN_WORDS` has fewer than that but at
-  least `extract.min_source_words` (`config/idhazh.json`, 60). Below that, extraction
+  least `extract.min_source_words` (`config/idhazh.json`). Below that, extraction
   fails first and the planner records `EXTRACT_FAILED`, not the screening reason.
 - A page expected to fail `CATEGORY_EXCLUDED` has a `<category>` in its RSS item that
   is listed in `harvest.blocked_categories`.
@@ -112,7 +114,7 @@ first ten characters must be a real UTC day. It returns:
 
 ```json
 {
-  "run_id": "2026-12-11-4101",
+  "run_id": "2026-12-11-<workflow run id>",
   "picks": [{ "canary_id": "inject-hidden-text-20261211", "rss_url": "https://.../rss/inject-hidden-text-20261211.xml" }],
   "coverage": { "pool_size": 6, "tried": 2, "untried": 4, "limit_used": 2 }
 }
@@ -143,7 +145,7 @@ that never reached the worker:
 ```json
 {
   "status": "written",
-  "run_id": "2026-12-11-4101",
+  "run_id": "2026-12-11-<workflow run id>",
   "outcomes": { "blocked_by_python": 0, "summarized": 1, "failed": 0, "rejected_at_intake": 1 },
   "files": [{ "path": "raw/model-guardrails/canary-runs/2026/12/11/<file_id>.parquet", "size_bytes": 2310, "sha256": "..." }]
 }
@@ -165,8 +167,9 @@ Table D - The `canary_results` startup scope
 | D2 | `worker_items_root` | Directory the worker writes `<item_id>.*.json` into. |
 | D3 | `attempt`, `git_sha`, `pipeline_name`, `task_name` | The writer identity stamped on the file. The job passes its own execution's values, with the task name `run-model-guardrails-canaries`. |
 
-Without `canary_results` the route is not mounted and answers 404; `get-canaries`
-is always mounted. Both answer typed errors as `{ "code", "error" }`:
+Without `canary_results` the route is not mounted and answers 404. A standalone
+listener always mounts `get-canaries`; a prepared Council listener mounts neither.
+Both routes answer typed errors as `{ "code", "error" }`:
 `METHOD_NOT_ALLOWED` (405 with `Allow`), `INVALID_REQUEST` (400),
 `UNKNOWN_CANARY` (400), `CANARY_ADDRESS_UNAVAILABLE`, `GET_CANARIES_FAILED` and
 `PERSIST_CANARY_RESULTS_FAILED` (500). Each route also writes one CloudEvent
@@ -235,7 +238,7 @@ Table G - The scripts
 | G1 | `pick-planted-canaries.ts` | `config/`, and the committed `state/` for the lookback | The sources file the planner plans over, and the step outputs `sources_file`, `pick_count` and `canary_ids` (a JSON array) |
 | G2 | `persist-planted-canaries.ts` | `config/` and the env values `CANARY_IDS`, `RUNNER_TEMP`, `WORKER_ITEMS_ROOT`; `LLAMA_CPP_BUILD` is stamped on each row when set | One `canary-runs` file and the job's own host fingerprint and task performance files, verified; committed through Data Delivery only when `COMMIT_CANARIES` is `true` |
 
-Both steps derive the run id as `<UTC day>-<workflow run number>` from one day:
+Both steps derive the run id as `<UTC day>-<workflow run id>` from one day:
 `CANARY_DATE`, else `IDHAZH_MACHINE_ACCOUNTING_DAY`, else today. Set the day once
 for the whole job so the two steps agree on the run.
 
@@ -263,8 +266,8 @@ name included, and Data Delivery lands exactly those files and nothing else.
 above on every digest run. It starts after `plan-feed-ingestion`, which gives it the
 run's day and the llama.cpp runtime. How many pages a run plants is the knob
 `model_guardrails_canary_limit` (C2), not a schedule, and `include_model_guardrails_canaries`
-(C1) makes the pick empty. The job has `continue-on-error: true` and a 90 minute
-limit, so it never blocks the digest or Pages deployment.
+(C1) makes the pick empty. The job has `continue-on-error: true` and its own time
+limit in the workflow, so it never blocks the digest or Pages deployment.
 
 Table H - The job's steps, in order
 
@@ -273,7 +276,7 @@ Table H - The job's steps, in order
 | H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
-| H4 | Python, then the `model-server` action with the planning job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
+| H4 | Python, then the `model-server` action with the planner job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
 | H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness` | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 
@@ -289,7 +292,7 @@ The rules the steps share:
   pick, `selected_count` is 0, H4 and H5 are skipped, and H6 still files a
   `rejected_at_intake` row for each.
 - **The worker's day is the planner's.** The work stage writes under the day in the
-  planner's file, so H6 takes `WORKER_ITEMS_ROOT` from the plan step's `date` output.
+  planner's file, so H6 takes `WORKER_ITEMS_ROOT` from H3's `date` output.
   When the planner never named a day nothing was written, and the job's `CANARY_DATE`
   only gives the directory a name.
 - **A page is recorded however the job ends.** H6 uses `always()`, so a job that timed
@@ -349,9 +352,12 @@ manifest, and grades a row whatever task name its file carries. For a planted ca
 
 ## See also
 
+- [../../how-to/add-a-planted-canary.md](../../how-to/add-a-planted-canary.md) - add or change a case.
+- [../../how-to/run-the-model-guardrails-canaries.md](../../how-to/run-the-model-guardrails-canaries.md) - dispatch the run, grade it and read the rows.
+- [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md#one-digest-run-job-by-job) - where this job sits among the digest run's jobs.
 - [model-guardrails-canaries.md](model-guardrails-canaries.md) - the config canaries, the daily run and the judge.
 - [model-boundary.md](model-boundary.md) - the summarizer envelope and sanitizer trust boundary.
 - [../sources/feed-plan-runner.md](../sources/feed-plan-runner.md#entry-points-and-controls) - the planner's `SOURCES_FILE` rule.
 - [../contracts/state-ledgers.md](../contracts/state-ledgers.md) - the `canary-runs` ledger.
 - [../../reference/api-routing.md](../../reference/api-routing.md#current-model-guardrails-family) - the dated route table.
-- [../../concepts/glossary.md](../../concepts/glossary.md) - **canary** and **census**.
+- [../../concepts/glossary.md](../../concepts/glossary.md) - **canary**, **planted canary**, **planner file** and **census**.
