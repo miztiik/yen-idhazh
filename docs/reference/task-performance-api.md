@@ -32,7 +32,10 @@ times the planner's HTTP request, profiles the verified planner child, and
 files the result under pipeline `digest`. Python writes the Digest `work` and
 `assemble` tasks and no `plan` task. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
-an available CPU counter, RAM measurement, or fingerprint.
+an available CPU counter, RAM measurement, or fingerprint. The Digest
+`run-model-guardrails-canaries` job files one task of its own name under pipeline
+`digest`; it times only the step that records its results, not the planner or the
+worker that ran before it.
 
 Council launches its recording listener through the shared command
 supervisor. Its draw and settlement listeners admit the opening UTC day and
