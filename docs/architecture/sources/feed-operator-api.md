@@ -73,7 +73,8 @@ This word ceiling is independent of `extract.max_body_bytes` in
 `config/idhazh.json`, which retains its five-MiB decoded HTML limit, and of any
 downstream model's token or request/response-byte limits.
 
-The current API and authored planner configuration use `2026-11-07`.
+The current API uses `2026-11-07` and the authored planner configuration uses
+`2026-12-11`.
 Older route families and configuration versions are refused rather than
 silently receiving missing evidence or limits. Existing saved candidate and
 quality fields remain readable; historical bodies are not shortened on read.

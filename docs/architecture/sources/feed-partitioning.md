@@ -38,10 +38,10 @@ The planner owns the worker count. A request that names none gets one worker
 per `partition.shard_size` selected articles, five today, never fewer than
 `min_shards` (one) or more than `max_shards` (eight, the most the digest
 workflow runs). Eighty selected articles give eight workers and five or fewer
-give one; an empty selection still gets one worker, so the matrix is never
-empty. A request that names a count still wins within those bounds, and a count
-outside them fails before work. `plan-runs` records the count the partition
-used as `dispatch_count`.
+give one; the empty selection of a completed run still gets one worker, so its
+matrix is not empty. A request that names a count still wins within those
+bounds, and a count outside them fails before work. `plan-runs` records the
+count the partition used as `dispatch_count`.
 `bin-pack` greedily places larger work on the least-loaded worker;
 `round-robin` distributes in selected order; `none` uses one worker.
 Assignments retain the original selected order and rank.
