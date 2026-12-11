@@ -1,4 +1,6 @@
 /** Serve one startup-verified cluster listener until its owner closes stdin. */
+import { realpath } from "node:fs/promises";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { createClusterApp } from "./create-cluster-app";
@@ -35,7 +37,8 @@ async function serveClusterApi() {
     const encoder = await verifyClusterEncoder(values.root, binding, signal);
     signal.throwIfAborted();
     const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: binding.encoder };
-    const app = createClusterApp({ settings, recipe, identity, encoder, lease, context: operation });
+    const cacheDir = resolve(await realpath(values.root), "backend/var/cluster-stories/vector-cache");
+    const app = createClusterApp({ settings, recipe, identity, encoder, lease, context: operation, cacheDir });
     const { host, port } = settings.host.listener;
     const server = Bun.serve({
       hostname: host, port, idleTimeout: 0,

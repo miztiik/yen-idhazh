@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-07",
+  "version": "2026-12-11",
   "response": {
     "include_selected_urls": false
   },
@@ -156,9 +156,9 @@
   "partition": {
     "enabled": true,
     "default_strategy": "bin-pack",
-    "default_shards": 4,
+    "shard_size": 5,
     "min_shards": 1,
-    "max_shards": 20
+    "max_shards": 8
   },
   "seal": {
     "compression": "snappy"

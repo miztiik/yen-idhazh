@@ -23,7 +23,7 @@ from idhazh.contracts.host_fingerprint import (
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger import host_storage, keys, paths
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
-from idhazh.ledger.persist import file_columns, load_stored
+from idhazh.ledger.persist import file_columns, load_stored, task_performance_file_columns
 
 _STATE_DIR: Final = "state"
 _PARQUET_SUFFIX: Final = ".parquet"
@@ -221,6 +221,10 @@ def _check_file(
             logical_types = {column.name: column.type for column in columns}
         if current_host:
             contract_stamp = file_stamp
+    if ledger is LedgerName.TASK_PERFORMANCE and file_stamp == contract_stamp:
+        columns = task_performance_file_columns(envelope, actual.names)
+        expected = parquet.schema_of(columns)
+        logical_types = {column.name: column.type for column in columns}
     expected_names = set(expected.names)
     actual_names = set(actual.names)
     missing = sorted(expected_names - actual_names)
@@ -426,7 +430,10 @@ def check(site_tree: Path, published: Sequence[LedgerName]) -> int:
                 )
             ):
                 current += 1
-            elif envelope.row_schema_version == contract_stamp and not missing and not extra:
+            elif envelope.row_schema_version == contract_stamp and (
+                (not missing and not extra)
+                or (ledger is LedgerName.TASK_PERFORMANCE and not file_faults)
+            ):
                 current += 1
             elif envelope.row_schema_version < contract_stamp or (
                 envelope.version < FileEnvelope.schema_version() and (missing or extra)

@@ -59,11 +59,12 @@ test("CLI blanks are absent; typed API strings, nulls, unknown fields and invali
   } }).inputs.output_root).toBe("local state");
   const config = inputs.harvest.config;
   expect(resolvePlanRequest({}, config)).toMatchObject({
-    article_limit: config.curate_articles.article_limit, shards: config.partition.default_shards,
-    partition_strategy: config.partition.default_strategy,
+    article_limit: config.curate_articles.article_limit, partition_strategy: config.partition.default_strategy,
   });
+  expect(resolvePlanRequest({}, config)).not.toHaveProperty("shards");
   expect(resolvePlanRequest({ partition_strategy: "none" }, config).shards).toBe(1);
   expect(resolvePlanRequest({ partition_strategy: "none", shards: 1 }, config).shards).toBe(1);
+  expect(resolvePlanRequest({ shards: config.partition.max_shards }, config).shards).toBe(config.partition.max_shards);
   for (const value of [
     { partition_strategy: "none", shards: 2 }, { shards: config.partition.max_shards + 1 },
     { shards: 0 }, { article_limit: 0 },

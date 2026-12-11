@@ -6,11 +6,13 @@ import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { ClusterErrorCode } from "./declare-cluster-contracts";
 
+const Duration = z.number().finite().nonnegative();
 const Data = z.strictObject({
   phase: z.enum(["started", "ready", "stopped", "failed", "completed", "refused"]),
   code: z.union([ClusterErrorCode, z.enum(["STARTUP_FAILED", "SHUTDOWN_FAILED"])]).optional(),
   articles: z.int().nonnegative().optional(), skips: z.int().nonnegative().optional(),
-  elapsed_ms: z.number().nonnegative().optional(),
+  elapsed_ms: Duration.optional(), encode_elapsed_ms: Duration.optional(),
+  cluster_elapsed_ms: Duration.optional(), vector_cache_hits: z.int().nonnegative().optional(),
 });
 const Event = z.strictObject({
   specversion: z.literal("1.0"), id: z.uuid(), source: z.literal("/services/cluster-stories"),

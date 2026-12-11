@@ -11,7 +11,7 @@ import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { configureJobProfiles, loadConfig } from "../config";
 import {
   CACHE_LATENCY_PATH, createSampleHandler,
-  SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
+  REGISTER_TASK_PROCESS_PATH, SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
 } from "./server";
 import { mountTaskPerformance } from "./mount-task-performance";
 
@@ -24,6 +24,7 @@ export type MachineApiInputs = {
   };
   probes: {
     config: ProbeOptions[0]; context?: ProbeOptions[1]; report?: ProbeOptions[2]; diagnostics?: ProbeOptions[3];
+    taskCgroup?: ProbeOptions[4];
   };
   recording?: TaskPerformanceRecordingOptions;
 };
@@ -31,6 +32,7 @@ export type MachineApiInputs = {
 export async function loadMachineApiInputs(
   root: string, outputRoot: string, registryPath = join(root, "config", "ledgers.json"),
   execution?: TaskPerformanceExecution, taskProfileMemoryEnabled?: boolean,
+  taskCgroup?: ProbeOptions[4],
 ): Promise<MachineApiInputs> {
   const settingsPath = join(root, "config", "idhazh.json");
   const [config, settings, probes, recordingSettings] = await Promise.all([
@@ -50,7 +52,7 @@ export async function loadMachineApiInputs(
   };
   return {
     fingerprint: { config, settings, options: fingerprintOptions },
-    probes: { config: probes },
+    probes: { config: probes, taskCgroup },
     ...(execution === undefined || recordingSettings === undefined ? {} : {
       recording: { ...options, execution, settings: {
         ...recordingSettings,
@@ -70,12 +72,12 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
   const config = input.recording === undefined ? input.probes.config : configureJobProfiles(
     input.probes.config, input.recording.settings.observability.memory_profiling_enabled,
   );
-  const probe = createSampleHandler(config, input.probes.context, input.probes.report, input.probes.diagnostics);
+  const probe = createSampleHandler(config, input.probes.context, input.probes.report, input.probes.diagnostics, input.probes.taskCgroup);
   const tasks = mountTaskPerformance(config.max_request_body_bytes, input.recording, input.probes.diagnostics?.writeEvent);
   app.all(FINGERPRINT_PATH, c => fingerprint(c.req.raw));
   app.all(HEALTH_PATH, c => fingerprint(c.req.raw));
   for (const path of [SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, START_ITEM_WINDOW_PATH,
-    STOP_ITEM_WINDOW_PATH, CACHE_LATENCY_PATH]) {
+    STOP_ITEM_WINDOW_PATH, REGISTER_TASK_PROCESS_PATH, CACHE_LATENCY_PATH]) {
     app.all(path, c => probe(c.req.raw));
   }
   app.all(RECORD_TASK_PERFORMANCE_PATH, c => tasks.fetch(c.req.raw));

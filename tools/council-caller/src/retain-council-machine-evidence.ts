@@ -2,10 +2,10 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  CurrentTaskPerformanceRowSchema, HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema,
-  TASK_PERFORMANCE_VERSION, WriterIdentitySchema,
+  HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema,
+  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
-import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { councilDestination, measureBytes, readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
@@ -27,7 +27,6 @@ type MachineRegistry = Awaited<ReturnType<typeof loadMachineRegistry>>;
 type MachineLedger = "task-performance" | "host-fingerprint";
 type EvidenceScope = { date: string; writer: WriterIdentity };
 const HostContract = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
-const TaskContract = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 export const COUNCIL_MACHINE_PIPELINE = "council";
 
 function registrationOf(registry: MachineRegistry, name: MachineLedger): LedgerRegistration {
@@ -47,7 +46,7 @@ export function machineReceiptPath(scope: EvidenceScope, ledger: MachineLedger) 
 
 export async function readMachineFile<T extends object>(input: EvidenceScope & {
   root: string; registry: MachineRegistry; state: string; path: string; ledger: MachineLedger;
-  contract: LedgerRowContract<T>;
+  contract: LedgerRowContract<T> | LedgerRowContract<T>[];
 }) {
   const id = z.uuid({ version: "v8" }).parse(input.path.split("/").at(-1)?.replace(/\.parquet$/, ""));
   const expected = `raw/${input.ledger}/${input.date.replaceAll("-", "/")}/${id}.parquet`;
@@ -73,7 +72,9 @@ async function readReceipt(root: string, path: string) {
 
 type RetainedScope = EvidenceScope & { root: string; registry: MachineRegistry; store: string };
 
-async function readRetainedMachineFile<T extends object>(input: RetainedScope, ledger: MachineLedger, contract: LedgerRowContract<T>) {
+async function readRetainedMachineFile<T extends object>(
+  input: RetainedScope, ledger: MachineLedger, contract: LedgerRowContract<T> | LedgerRowContract<T>[],
+) {
   const receipt = await readReceipt(input.root, `${input.store}/${machineReceiptPath(input, ledger)}`);
   if (receipt === undefined) return undefined;
   const entries = Object.entries(receipt.writes);
@@ -94,14 +95,14 @@ export function readCouncilOpening(input: RetainedScope) {
 }
 
 export async function readCouncilTask(input: RetainedScope & {
-  kind: z.infer<typeof CurrentTaskPerformanceRowSchema>["task_kind"]; subject?: string; hostUnit: string | null;
+  kind: StoredTaskPerformanceRow["task_kind"]; subject?: string; hostUnit: string | null;
 }) {
-  const found = await readRetainedMachineFile(input, "task-performance", TaskContract);
+  const found = await readRetainedMachineFile<StoredTaskPerformanceRow>(input, "task-performance", TaskPerformanceRawContracts);
   if (found !== undefined && (found.row.task_kind !== input.kind || found.row.host_unit_id !== input.hostUnit
     || (input.subject !== undefined && found.row.subject_id !== input.subject))) {
     throw new Error("Machine observation belongs to another task or opening fingerprint");
   }
-  return found;
+  return found === undefined ? undefined : { ...found, row: ReadTaskPerformanceRowSchema.parse(found.row) };
 }
 
 export async function verifyCouncilOpening(input: EvidenceScope & {

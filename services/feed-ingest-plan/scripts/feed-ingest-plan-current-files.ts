@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { CurrentTaskPerformanceRowSchema, PlannerSavedResponseSchema } from "@idhazh/common-contracts";
+import { PlannerSavedResponseSchema } from "@idhazh/common-contracts";
 import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { PlanResponseSchema } from "../src/api/plan-response.schema";
@@ -59,7 +59,7 @@ export async function collectWorkflowFiles(input: {
           || actual.envelope.covers !== file.covers || actual.content_sha256 !== file.content_sha256
           || actual.row_count !== file.row_count
           || evidence.row.host_unit_id !== hostUnitId
-          || !isDeepStrictEqual(actual.rows, [CurrentTaskPerformanceRowSchema.parse(evidence.row)])) {
+          || !isDeepStrictEqual(actual.rows, [evidence.row])) {
           throw new Error("Task Performance receipt differs from the completed Parquet");
         }
         paths.push(file.path);

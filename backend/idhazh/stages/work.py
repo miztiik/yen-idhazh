@@ -11,6 +11,7 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import IO, Any, NamedTuple
 
@@ -83,8 +84,9 @@ from idhazh.stages.summarize_one_item import summarize_one_item
 from idhazh.telemetry import census, host, visual_attempts
 from idhazh.telemetry.item_heartbeat import ItemHeartbeat
 from idhazh.telemetry.item_window import ItemWindow, item_listener, item_server_pin
-from idhazh.telemetry.machine_api import ProfileIdentity
+from idhazh.telemetry.machine_api import ProfileIdentity, TaskClose
 from idhazh.telemetry.record import Flags, ItemRecorder, persist, shard_done
+from idhazh.telemetry.task_probe import ReadyWorkWindow
 from idhazh.visual_outcomes import count_visual_outcomes, project_visual_outcome
 from idhazh.visual_population import load_visual_population
 
@@ -238,6 +240,7 @@ def read_prepared_selection(
 
 
 _LABEL_COMMAND = "services/feed-ingest-plan/scripts/decide-digest-labels.ts"
+LabelObservation = Callable[[int, float], AbstractContextManager[None]]
 _REPLY_FIELDS = CURRENT_ARTICLE_LABEL_FIELDS | {"item_id"}
 
 
@@ -257,7 +260,9 @@ def _write_label_request(stream: IO[bytes], request: bytes) -> None:
         stream.write(request)
 
 
-def _run_label_command(request: bytes, *, deadline: float, reply_limit: int) -> bytes:
+def _run_label_command(
+    request: bytes, *, deadline: float, reply_limit: int, observe: LabelObservation | None = None,
+) -> bytes:
     _label_time_left(deadline)
     try:
         with (
@@ -272,12 +277,13 @@ def _run_label_command(request: bytes, *, deadline: float, reply_limit: int) -> 
         ):
             assert child.stdin is not None and child.stdout is not None
             try:
-                # A blocked write must not stop the worker from enforcing its deadline.
-                sent = pipes.submit(_write_label_request, child.stdin, request)
-                received = pipes.submit(child.stdout.read, reply_limit + 1)
-                reply = received.result(timeout=_label_time_left(deadline))
-                if len(reply) > reply_limit:
-                    raise ValueError("digest label command exceeded its reply size bound")
+                with observe(child.pid, deadline) if observe is not None else nullcontext():
+                    # Keep the child unreaped until its independent closing observation.
+                    sent = pipes.submit(_write_label_request, child.stdin, request)
+                    received = pipes.submit(child.stdout.read, reply_limit + 1)
+                    reply = received.result(timeout=_label_time_left(deadline))
+                    if len(reply) > reply_limit:
+                        raise ValueError("digest label command exceeded its reply size bound")
                 code = child.wait(timeout=_label_time_left(deadline))
                 if code != 0:
                     raise RuntimeError(f"digest label command exited with status {code}")
@@ -335,6 +341,7 @@ def prepare_current_articles(
     context: classification.ClassificationContext,
     max_items: int,
     deadline: float,
+    observe_label: LabelObservation | None = None,
 ) -> dict[str, Article]:
     """Bind one shard's prepared Articles to its verified selection and label reply."""
     if selected.keys() != prepared.keys() or len(selected) > max_items:
@@ -381,7 +388,9 @@ def prepare_current_articles(
         {"item_id": item_id, "section_id": largest_section, "tags": tags} for item_id in selected
     ]))
     decisions = _bind_label_reply(
-        _run_label_command(request, deadline=deadline, reply_limit=reply_limit),
+        _run_label_command(
+            request, deadline=deadline, reply_limit=reply_limit, observe=observe_label,
+        ),
         item_ids=set(selected), sections=sections, tags=tags,
     )
     return {
@@ -574,6 +583,7 @@ def stage_work(
     server_pid: int | None = None,
     commit_sha: str = "0" * 40,
     native_host: HostHardwareRow | None = None,
+    work_window: ReadyWorkWindow | None = None,
 ) -> None:
     """Work a legacy fetch shard or prepare one verified shard before summary."""
     if shards < 1 or not 0 <= shard < shards:
@@ -587,8 +597,13 @@ def stage_work(
     ):
         raise ValueError("prepared work requires exactly the assigned items and no fetcher")
     if not mine:
+        if work_window is not None:
+            work_window.start().completed_count = 0
+            work_window.close()
         LOG.info("working shard=%s/%s items=0", shard, shards)
         return
+    if work_window is not None:
+        work_window.expect_model()
     if settings.app.observability.memory_profiling_enabled and server_pid is None:
         LOG.warning(
             "model-server PID not supplied; process memory and page faults are unrecorded"
@@ -632,6 +647,7 @@ def stage_work(
             context=context,
             max_items=(run.safety_ceiling_per_run + shards - 1) // shards,
             deadline=deadline,
+            observe_label=None if work_window is None else work_window.label_command,
         )
         fingerprints = {
             (article.extractor_version, article.sanitizer_version) for article in current.values()
@@ -688,7 +704,6 @@ def stage_work(
     items_dir = _run_dir(plan.date) / "items"
     # The decision crosses to assembly; the worker's chart file must not enter its receipt.
     chart_scratch = items_dir.parent / "chart-scratch"
-    _write_inputs(items_dir, inputs=inputs)
     LOG.info(
         "working shard=%s/%s items=%s model=%s",
         shard,
@@ -706,6 +721,9 @@ def stage_work(
     failures: dict[str, int] = {}
     finished: list[ItemHealthRow] = []
     ready: list[_FetchedWorkItem] = []
+    observation = work_window.start() if work_window is not None else TaskClose()
+    observation.completed_count = 0
+    _write_inputs(items_dir, inputs=inputs)
     for original_index, item in enumerate(mine):
         started = time.monotonic()
         recorder = ItemRecorder(run_id=plan.run_id, flags=flags, now=assemble.utc_now, log=LOG)
@@ -785,6 +803,7 @@ def stage_work(
             recorded = recorder.done()
             persist(items_dir, recorded)
             finished.append(recorded)
+            observation.completed_count = len(finished)
             failures[code.value] = failures.get(code.value, 0) + 1
             continue
         ready.append(
@@ -816,6 +835,7 @@ def stage_work(
     for work in sorted(ready, key=_work_order):
         left_s = deadline - time.monotonic()
         if left_s < slowest_item_s:
+            observation.outcome = "cancelled"
             LOG.warning(
                 "the shard stopped starting items shard=%s left_s=%.0f slowest_item_s=%.0f "
                 "not_started=%s",
@@ -874,6 +894,7 @@ def stage_work(
                 recorder=recorder,
                 render_root=chart_scratch,
                 published_marks=published_marks,
+                observe_call=observation.observe_call,
             )
             summarize_ms = int((time.monotonic() - model_started) * 1000)
             if decision is not None:
@@ -955,6 +976,7 @@ def stage_work(
                 recorded = recorder.done()
                 persist(items_dir, recorded)
                 finished.append(recorded)
+                observation.completed_count = len(finished)
                 tally = str(recorder.get("code") or FailureCode.UNKNOWN.value)
                 failures[tally] = failures.get(tally, 0) + 1
                 continue
@@ -1007,6 +1029,7 @@ def stage_work(
             recorded = recorder.done()
             persist(items_dir, recorded)
             finished.append(recorded)
+            observation.completed_count = len(finished)
         slowest_item_s = max(slowest_item_s, time.monotonic() - item_started)
     # Every item that was fetched and never reached by the loop above, because
     # the worker's clock ran out before it could start work it could finish.
@@ -1041,6 +1064,8 @@ def stage_work(
                 work.recorder.abandoned("the shard ran out of its own clock before this item ran"),
             )
             failures["abandoned"] = failures.get("abandoned", 0) + 1
+    if work_window is not None:
+        work_window.close()
     shard_done(
         run_id=plan.run_id,
         shard=shard,

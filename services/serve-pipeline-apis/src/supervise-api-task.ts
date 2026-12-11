@@ -21,6 +21,7 @@ export async function superviseApiTask<T, Profile, Failure extends HttpChildFail
   evidenceSchema: z.ZodType<ServerEvidence<Profile>>;
   decodeDiagnostic: (raw: unknown) => ApiDiagnostic<Profile, NativeData>;
   ready: (message: unknown, pid: number, signal: AbortSignal) => Promise<ApiReadiness>;
+  awaitRequestSettlement?: boolean;
   request: (origin: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
 }): Promise<T> {
   const startup = ApiHostStartupSchema.parse(input.startup);
@@ -53,6 +54,7 @@ export async function superviseApiTask<T, Profile, Failure extends HttpChildFail
       root: input.root, kind: input.kind, startup: input.startup,
       maxControlBytes: input.maxControlBytes, supervision: input.supervision, failure: input.failure,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
+      ...(input.awaitRequestSettlement === undefined ? {} : { awaitRequestSettlement: input.awaitRequestSettlement }),
       serverEntry: input.serverEntry,
       diagnostics: line => logger.acceptModuleLine(line),
       observe: event => {

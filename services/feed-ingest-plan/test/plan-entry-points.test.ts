@@ -41,7 +41,7 @@ test("one recorded API request writes a valid selected artifact", async () => {
     expect(summary.include_selected_urls).toBe(true);
     expect(await Bun.file(join(fixture.evidence, "response.json")).json()).toEqual(summary);
     expect(summary).not.toHaveProperty("selected_url_keys");
-    expect(summary.dispatch_count).toBe(fixture.startup.planning.partition.default_shards);
+    expect(summary.dispatch_count).toBe(1);
     expect(summary.assignments[0]!.worker_assignment).not.toBeNull();
     expect(summary.selection_started_at_utc).toBe("2026-10-22T00:00:00Z");
     expect(summary.evaluated_at).toBe(fixture.startup.runtime.captured_at.replace(/\.\d{3}Z$/, "Z"));
@@ -66,6 +66,7 @@ test("one recorded API request writes a valid selected artifact", async () => {
     const runs = await Promise.all(summary.files.plan_runs!.files.map(file =>
       readPlannerParquet(join(fixture.inputs.outputRoot, file.path), "plan-runs", PlanRunRowContract)));
     expect(runs.flatMap(file => file.rows).map(row => row.selection_metrics)).toEqual([summary.selection_metrics]);
+    expect(runs.flatMap(file => file.rows).map(row => row.dispatch_count)).toEqual([summary.dispatch_count]);
     const selected = (await Promise.all(summary.files.selected_articles!.files.map(file =>
       readPlannerParquet(join(fixture.inputs.outputRoot, file.path), "selected-articles", SelectedArticleRowContract))))
       .flatMap(file => file.rows);

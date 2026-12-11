@@ -17,5 +17,5 @@ export const SELECTED_FEED_BATCH_VERSION = "2026-11-04" as const;
 export const FEED_OUTCOME_PAYLOAD_VERSION = "2026-11-02" as const;
 export const FEED_PROBE_VERSION = "2026-11-02" as const;
 export const FEED_INGEST_EVENT_VERSION = "2026-11-05" as const;
-export const FEED_INGEST_CONFIG_VERSION = "2026-11-07" as const;
+export const FEED_INGEST_CONFIG_VERSION = "2026-12-11" as const;
 export const SCREENED_ARTICLE_VERSION = "2026-11-04" as const;

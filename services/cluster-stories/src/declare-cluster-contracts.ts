@@ -10,6 +10,8 @@ import { CLUSTER_VERSION } from "./declare-cluster-paths";
 export { Recipe, Settings } from "./declare-cluster-settings";
 const Positive = z.int().positive();
 const Count = z.int().nonnegative();
+const Duration = z.number().finite().nonnegative();
+const Finite = z.number().finite();
 const Utf8 = z.string().refine(text => !/[\uD800-\uDFFF]/u.test(text));
 const SourceUrl = Utf8.refine(value => /^https?:\/\/[^\p{White_Space}"'<>\\]+$/u.test(value)
   && [...value].length <= 2048);
@@ -51,9 +53,51 @@ export const Skip = z.strictObject({
   code: z.union([TextSkipCodeSchema, z.enum(["OUT_OF_WINDOW", "MISSING_TIME"])]),
 });
 export type Skip = z.infer<typeof Skip>;
+export const MergeTrigger = z.enum(["headline", "singleton_cosine", "title_relax", "centroid_guard"]);
+export type MergeTrigger = z.infer<typeof MergeTrigger>;
+export const DEFAULT_MERGES_BY_TRIGGER = Object.freeze({
+  headline: 0, singleton_cosine: 0, centroid_guard: 0, title_relax: 0,
+});
+export const MergesByTrigger = z.strictObject({
+  headline: Count.default(0),
+  singleton_cosine: Count.default(0),
+  centroid_guard: Count.default(0),
+  title_relax: Count.default(0),
+});
+export type MergesByTrigger = z.infer<typeof MergesByTrigger>;
+export const DEFAULT_CLUSTER_TOPOLOGY = Object.freeze({
+  silhouette_grouped: null, silhouette_all: null,
+  davies_bouldin_index: null, calinski_harabasz_index: null,
+  dbcv_index: null, hubness_skewness_k10: null,
+});
+export const ClusterTopology = z.strictObject({
+  silhouette_grouped: Score.nullable().default(null),
+  silhouette_all: Score.nullable().default(null),
+  davies_bouldin_index: Duration.nullable().default(null),
+  calinski_harabasz_index: Duration.nullable().default(null),
+  dbcv_index: Score.nullable().default(null),
+  hubness_skewness_k10: Finite.nullable().default(null),
+});
+export type ClusterTopology = z.infer<typeof ClusterTopology>;
+export const DEFAULT_CLUSTER_DIAGNOSTICS = Object.freeze({
+  encode_elapsed_ms: 0,
+  cluster_elapsed_ms: 0,
+  vector_cache_hits: 0,
+  merges_by_trigger: DEFAULT_MERGES_BY_TRIGGER,
+  topology: DEFAULT_CLUSTER_TOPOLOGY,
+});
+export const ClusterDiagnostics = z.strictObject({
+  encode_elapsed_ms: Duration.default(0),
+  cluster_elapsed_ms: Duration.default(0),
+  vector_cache_hits: Count.default(0),
+  merges_by_trigger: MergesByTrigger.default(DEFAULT_MERGES_BY_TRIGGER),
+  topology: ClusterTopology.default(DEFAULT_CLUSTER_TOPOLOGY),
+});
+export type ClusterDiagnostics = z.infer<typeof ClusterDiagnostics>;
 export const ClusterStoriesResult = z.strictObject({
   version: z.literal(CLUSTER_VERSION), recipe: RecipeIdentity, clusters: z.array(Cluster),
   candidate: CandidateClusterIds, skips: z.array(Skip),
+  diagnostics: ClusterDiagnostics.default(DEFAULT_CLUSTER_DIAGNOSTICS),
 });
 export type ClusterStoriesResult = z.infer<typeof ClusterStoriesResult>;
 

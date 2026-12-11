@@ -5,12 +5,21 @@ import { PresetFileSchema } from "../../text-encoder/src/declare-encoder-contrac
 import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "./declare-cluster-paths";
 
 const positive = z.int().positive();
+const count = z.int().nonnegative();
 const unit = z.number().min(0).max(1);
-const configurationStamp = {
+const recipeStamp = {
   version: z.literal("2026-12-08"),
   changelog: z.array(z.strictObject({
     version: z.enum(["2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5),
+};
+const settingsStamp = {
+  version: z.literal("2026-12-11"),
+  changelog: z.array(z.strictObject({
+    version: z.enum(["2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+  })).min(1).max(5).refine(entries =>
+    entries[0]?.version === "2026-12-11" && entries.every((entry, index) =>
+      index === 0 || entry.version < entries[index - 1]!.version)),
 };
 
 const Policy = z.strictObject({
@@ -34,7 +43,7 @@ const Policy = z.strictObject({
   && policy.guard_title_pair_min <= policy.match_title_centroid_min);
 
 export const Recipe = z.strictObject({
-  ...configurationStamp,
+  ...recipeStamp,
   representation: z.literal("headline-summary"),
   vector_format: z.literal("float"),
   encoder_preset_file: PresetFileSchema,
@@ -49,7 +58,7 @@ export const Recipe = z.strictObject({
 export type Recipe = z.infer<typeof Recipe>;
 
 export const Settings = z.strictObject({
-  ...configurationStamp,
+  ...settingsStamp,
   host: z.strictObject({
     title: z.string().min(1), schema_version: z.literal(CLUSTER_VERSION),
     health_path: z.literal(HEALTH_PATH), schema_path: z.literal(SCHEMA_PATH),
@@ -63,6 +72,7 @@ export const Settings = z.strictObject({
   recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/),
   max_articles: positive, max_pairs: positive, max_article_chars: positive, max_work_texts: positive,
   max_response_bytes: positive, max_active_keys: positive, max_lifecycle_entries: positive,
+  max_vector_cache_entries: count,
   startup_timeout_ms: positive, force_shutdown_timeout_ms: positive, request_timeout_ms: positive,
   probe_interval_ms: positive, lease_bytes: positive.min(16),
 });

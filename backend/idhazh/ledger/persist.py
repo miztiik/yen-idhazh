@@ -70,6 +70,14 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
 from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.task_performance import (
+    LEGACY_SERVING_COLUMNS,
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
+    TASK_PROCESS_COLUMNS,
+    TaskPerformanceRow,
+)
 from idhazh.ledger import arrow_schema, filenames, host_storage, json_lines, lifecycle, paths
 from idhazh.ledger.arrow_schema import Column
 from idhazh.ledger.keys import DATE_CELL
@@ -198,6 +206,53 @@ def file_columns[C: LedgerContract](
             or RowIdentity.__column_versions__.get(column.name, "") <= envelope_version
         )
     ) + (_COUNT_PROVENANCE_COLUMNS if model is RunShards else ())
+
+
+@cache
+def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Column, ...], ...]:
+    columns = file_columns(TaskPerformanceRow, envelope_version=envelope_version)
+    before_cgroup = tuple(col for col in columns if col.name != "task_cgroup")
+    before_processes = tuple(col for col in before_cgroup if col.name not in TASK_PROCESS_COLUMNS)
+    before_work = tuple(
+        col for col in before_processes if col.name not in {"work_window", "completed_count"}
+    )
+    if stamp == NATIVE_SERVING_TASK_PERFORMANCE_VERSION:
+        return (tuple(col for col in before_work if col.name != "machine_memory_total_kib"),)
+    layouts: list[tuple[Column, ...]] = []
+    if stamp == TASK_PERFORMANCE_VERSION:
+        layouts.extend((columns, before_cgroup, before_processes))
+        old_names = {native: old for old, native in LEGACY_SERVING_COLUMNS.items()}
+        layouts.extend(
+            tuple(Column(old_names.get(col.name, col.name), col.type, col.nullable) for col in held)
+            for held in (before_cgroup, before_processes)
+        )
+    if stamp == MACHINE_RAM_TASK_PERFORMANCE_VERSION:
+        layouts.append(before_work)
+    return tuple(layouts)
+
+
+def task_performance_file_columns(
+    envelope: FileEnvelope, names: Sequence[str],
+) -> tuple[Column, ...]:
+    """Choose one exact published layout before projecting or defaulting cells."""
+    for columns in _task_layout_columns(envelope.row_schema_version, envelope.version):
+        if len(columns) == len(names) and {col.name for col in columns} == set(names):
+            return columns
+    return file_columns(TaskPerformanceRow, envelope_version=envelope.version)
+
+
+def verify_task_performance_layout(envelope: FileEnvelope, schema: Any) -> None:
+    layouts = _task_layout_columns(envelope.row_schema_version, envelope.version)
+    if not layouts:
+        return
+    from idhazh.ledger import parquet
+
+    for columns in layouts:
+        if len(columns) != len(schema) or {col.name for col in columns} != set(schema.names):
+            continue
+        if all(schema.field(field.name).equals(field) for field in parquet.schema_of(columns)):
+            return
+    raise ValueError("task performance has an undeclared raw layout")
 
 
 def _unit(ledger: LedgerName, covers: str, identity: WriterIdentity) -> uuid.UUID:
@@ -836,6 +891,11 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
+    if envelope.ledger is LedgerName.TASK_PERFORMANCE:
+        if envelope.tier is Tier.RAW and schema is not None:
+            verify_task_performance_layout(envelope, schema)
+        if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
+            raise ValueError(f"{path.name}: task performance does not match its content digest")
     if envelope.ledger is LedgerName.STORY_CLUSTERS:
         if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
             raise ValueError(f"{path.name}: cluster observation does not match its content digest")

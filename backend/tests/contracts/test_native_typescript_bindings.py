@@ -12,8 +12,12 @@ from pydantic import ValidationError
 from support.paths import REPO_ROOT
 
 from idhazh.contracts.task_performance import (
+    COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
     LEGACY_TASK_PERFORMANCE_VERSION,
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TaskCgroupReading,
     TaskPerformanceRow,
 )
 
@@ -35,6 +39,23 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     generation_serving = serving | generation | {"version": GENERATION_TASK_PERFORMANCE_VERSION}
     peak = {"llamacpp:n_tokens_max": 1927}
     judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
+    council = {"version": COUNCIL_TASK_PERFORMANCE_VERSION}
+    sampled_ram = {"version": MACHINE_RAM_TASK_PERFORMANCE_VERSION}
+    ram = {"machine_memory_available_min_kib": 0, "machine_memory_total_kib": 8192}
+    window = {
+        "work_window": "ready-work",
+        "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:01Z",
+    }
+    worker = {"role": "digest-worker", "slot": 0, "cpu_time_ms": 0, "rss_peak_sampled_kib": None}
+    inventory = {"process_measurements": [worker], "process_inventory_coverage": "partial"}
+    empty_group = dict.fromkeys(TaskCgroupReading.model_fields)
+    cpu_only = empty_group | {"usage_usec": 0, "memory_reason": "configured_off"}
+    measured_group = cpu_only | {
+        "memory_reason": None, "memory_baseline_bytes": 2048, "memory_current_bytes": 1024,
+        "memory_peak_bytes": 3072, "peak_method": "exact",
+        "memory_high_state": "finite", "memory_high_bytes": 4096,
+        "memory_max_state": "unlimited",
+    }
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
@@ -53,6 +74,7 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "historical generation layout": (generation_serving, True),
         "context without a speed": (serving | peak, True),
         "context on historical generation": (generation_serving | peak, False),
+        "context on the Council layout": (serving | peak | council, True),
         "context on a judge": (judge | peak, False),
         "drawn-pair instrumentation": (judge | judging, True),
         "incomplete cgroup deltas": (judge | judging | {"cgroup_throttled_usec": None}, False),
@@ -76,8 +98,67 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "serving cell on a phase": (phase | {"llamacpp:prompt_seconds_total": 0}, False),
         "phase cell on serving": (serving | {"model_load_ms": 1, "tokens_out": 0}, False),
         "CPU percentage past its bound": (phase | {"machine_cpu_busy_pct": 100.1}, False),
+        "zero available with measured total": (phase | ram, True),
+        "original RAM layout keeps paired capacity": (phase | sampled_ram | ram, True),
+        "historical minimum with no matching total": (
+            phase | council | {"machine_memory_available_min_kib": 0}, True,
+        ),
+        "historical version with new RAM evidence": (
+            phase | ram | {"version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION}, False,
+        ),
+        "capacity without an observed minimum": (phase | {"machine_memory_total_kib": 8192}, False),
+        "zero reported capacity": (phase | ram | {"machine_memory_total_kib": 0}, False),
+        "available exceeds capacity": (phase | ram | {"machine_memory_available_min_kib": 8193}, False),
         "unsafe integer reading": (phase | {"worker_rss_peak_kib": 1 << 53}, False),
         "negative CPU time": (phase | {"worker_cpu_time_ms": -1}, False),
+        "ready work can have no resource samples and a known zero": (
+            phase | window | {"completed_count": 0}, True,
+        ),
+        "judge can have an unknown finalized count": (judge | window, True),
+        "count without a work window": (phase | {"completed_count": 0}, False),
+        "ready work without a closing endpoint": (phase | {"work_window": "ready-work"}, False),
+        "ready work on the older native stamp": (
+            phase | {"version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION} | window, False,
+        ),
+        "ready work on a serving lifetime": (serving | window | generation, False),
+        "unsafe finalized count": (judge | window | {"completed_count": 1 << 53}, False),
+        "CPU-only private scope retains an observed zero": (
+            phase | window | {"task_cgroup": cpu_only}, True,
+        ),
+        "group RAM threshold is independent of a hard limit": (
+            judge | window | {"task_cgroup": measured_group}, True,
+        ),
+        "unverified ownership does not imply a zero": (
+            phase | window | {"task_cgroup": empty_group | {"reason": "ownership_unverified"}}, True,
+        ),
+        "unverified groups cannot contain usage": (
+            phase | window | {"task_cgroup": cpu_only | {"reason": "ownership_unverified"}}, False,
+        ),
+        "group readings outside ready work": (phase | {"task_cgroup": cpu_only}, False),
+        "memory off rejects group charge": (
+            phase | window | {"task_cgroup": cpu_only | {"memory_baseline_bytes": 0}}, False,
+        ),
+        "peak cannot precede a higher measured baseline": (
+            phase | window | {"task_cgroup": measured_group | {"memory_peak_bytes": 2047}}, False,
+        ),
+        "group process identity cannot leave the collector": (
+            phase | window | {"task_cgroup": cpu_only | {"pid": 42}}, False,
+        ),
+        "named process evidence can be partial": (phase | window | inventory, True),
+        "named process evidence cannot duplicate a flat reading": (
+            phase | window | inventory | {"worker_cpu_time_ms": 0}, False,
+        ),
+        "two workers cannot share a slot": (
+            phase | window | inventory | {"process_measurements": [worker, worker]}, False,
+        ),
+        "process pin cannot enter a durable row": (
+            phase | window | inventory | {"process_measurements": [worker | {"pid": 42}]}, False,
+        ),
+        "process evidence must be bounded": (
+            phase | window | inventory | {
+                "process_measurements": [worker | {"slot": i} for i in range(17)]
+            }, False,
+        ),
         "payload stamps a writer identity": (phase | {"attempt": 1}, False),
         "raw samples instead of a summary": (phase | {"samples": []}, False),
     }

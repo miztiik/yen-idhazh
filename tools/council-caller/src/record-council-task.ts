@@ -2,14 +2,15 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { CurrentTaskPerformanceRowSchema, JudgeCostsSchema, JudgeWorkRatesSchema, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
-import type { PreparedCosts, WriterIdentity } from "@idhazh/common-contracts";
+import { JudgeCostsSchema, JudgeWorkRatesSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts } from "@idhazh/common-contracts";
+import type { PreparedCosts, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
 import { START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { readProcessIdentity } from "@idhazh/host-probes/process-identity";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "@idhazh/host-probes/profile-commands";
-import { PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
+import type { OwnedProcessInventory } from "@idhazh/host-probes/profile-commands";
+import type { OwnedProcess } from "@idhazh/host-probes/profile";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema,
@@ -28,6 +29,12 @@ const MachineSettings = z.strictObject({
 
 type Measurement = z.input<typeof RecordTaskPerformanceRequestSchema>["measurement"];
 export type CouncilTaskReading = Omit<Measurement, "host_unit_id" | "task_kind" | "subject_id">;
+export type CouncilTaskProgress = {
+  outcome?: Measurement["outcome"];
+  costs?: PreparedCosts;
+  completedCount?: number;
+};
+export type CouncilOwnedProcesses = { target: OwnedProcess | null; inventory: OwnedProcessInventory };
 type CouncilTaskRecording = {
   root: string;
   env: NodeJS.ProcessEnv;
@@ -102,13 +109,13 @@ export async function openCouncilTaskRecorder(input: CouncilTaskRecording) {
     }, signal));
     if (response.status !== "written") return;
     const [expected] = response.files;
-    const file = await readMachineFile({
+    const file = await readMachineFile<StoredTaskPerformanceRow>({
       root, registry, state: limits.stateRoot, path: expected.path, date, writer, ledger,
-      contract: { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION },
+      contract: TaskPerformanceRawContracts,
     });
     if (!isDeepStrictEqual(file.receipt, expected) || file.row.host_unit_id !== hostUnitId
       || file.row.task_kind !== kind || file.row.subject_id !== subject || file.row.outcome !== reading.outcome
-      || !isDeepStrictEqual(file.row, CurrentTaskPerformanceRowSchema.parse(response.row))) {
+      || !isDeepStrictEqual(ReadTaskPerformanceRowSchema.parse(file.row), response.row)) {
       throw new Error("Council task measurement does not match its receipt and host");
     }
     await retainCouncilMachineFile({ root, store, date, writer, file, ledger });
@@ -118,28 +125,28 @@ export async function openCouncilTaskRecorder(input: CouncilTaskRecording) {
 }
 
 export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecording & {
-  pid: number; signal: AbortSignal; execute: () => Promise<Result>; costs?: (result: Result) => PreparedCosts;
+  pid: number; signal: AbortSignal; readyWork?: true;
+  owned?: CouncilOwnedProcesses;
+  execute: (progress: CouncilTaskProgress) => Promise<Result>;
 }): Promise<Result> {
-  const { root, writer, kind, pid, signal, execute, warn } = input;
-  if (input.env.IDHAZH_MACHINE_API_ORIGIN === undefined) return execute();
-  let config: Awaited<ReturnType<typeof loadConfig>>;
-  try {
-    config = await loadConfig(join(root, "config", "host-probes.json"));
-  } catch {
-    warn("Machine profile settings are unavailable; work is not retried");
-    return execute();
-  }
+  const { root, writer, pid, signal, execute, warn, readyWork, owned } = input;
+  const progress: CouncilTaskProgress = {};
   const machine = await openCouncilTaskRecorder(input);
-  if (machine === undefined) return execute();
+  if (machine === undefined) return execute(progress);
   const { post, record } = machine;
   const identity = { run_id: writer.run_id, pipeline_name: COUNCIL_MACHINE_PIPELINE, task_name: writer.task_name };
 
   async function openProfile() {
     try {
-      const process = readProcessIdentity(pid, config.max_proc_bytes, {});
-      if (process.value === null) throw new Error("Task PID and start ticks are unavailable");
-      const target = { pid, start_ticks: process.value.start_ticks };
-      const started = StartTaskProfileResponseSchema.parse(await post(START_TASK_PROFILE_PATH, { identity, target }, signal));
+      const observed = owned === undefined
+        ? readProcessIdentity(pid, (await loadConfig(join(root, "config", "host-probes.json"))).max_proc_bytes, {}).value
+        : owned.target;
+      if (observed === null || observed.pid !== pid) throw new Error("Task PID and start ticks are unavailable");
+      const target = { pid, start_ticks: observed.start_ticks };
+      const started = StartTaskProfileResponseSchema.parse(await post(START_TASK_PROFILE_PATH, {
+        identity, target, ...(owned === undefined ? {} : { inventory: owned.inventory }),
+        ...(readyWork ? { measure_task_cgroup: true } : {}),
+      }, signal));
       if (started.status !== "started") return undefined;
       if (!isDeepStrictEqual(started.target, target)) throw new Error("Profile did not pin the task process");
       return started;
@@ -150,47 +157,76 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
   }
 
   const profile = await openProfile();
+  async function closeProfile(outcome: NonNullable<CouncilTaskProgress["outcome"]>) {
+    if (profile === undefined) return undefined;
+    try {
+      const stopped = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH, { handle: profile.handle, outcome }));
+      if (stopped.status !== "stopped" || stopped.handle !== profile.handle || stopped.end_reason !== "explicit_stop"
+        || stopped.profile.end_reason !== "explicit_stop" || stopped.profile.outcome !== outcome
+        || !isDeepStrictEqual(stopped.profile.identity, identity)
+        || stopped.profile.traceId !== profile.traceId || stopped.profile.spanId !== profile.spanId
+        || stopped.profile.processes.worker.closing.pid !== pid
+        || stopped.profile.processes.worker.closing.start_ticks !== profile.target.start_ticks) {
+        throw new Error("Closed profile differs from the owned worker or work outcome");
+      }
+      if (owned !== undefined) {
+        const processes = stopped.profile.process_measurements;
+        if (processes === null || processes.length !== owned.inventory.processes.length
+          || !owned.inventory.processes.every(entry => processes.some(row => row.role === entry.role && row.slot === entry.slot))) {
+          throw new Error("Closed profile does not match the owned Council inventory");
+        }
+      }
+      return summarizeClosedTaskProfile(stopped.profile);
+    } catch {
+      warn("Could not close the owned task profile");
+      return undefined;
+    }
+  }
+
   const finish = startTaskTimer();
-  let facts: PreparedCosts | undefined;
-  let outcome: Measurement["outcome"] = "error";
-  let attempted = false;
   try {
+    if (readyWork) return await execute(progress);
     signal.throwIfAborted();
-    attempted = true;
-    const result = await execute();
-    facts = input.costs?.(result);
-    outcome = facts?.outcome === "stopped_on_deadline" ? "cancelled" : "success";
+    progress.outcome = "error";
+    const result = await execute(progress);
+    progress.outcome = "success";
     return result;
-  } catch (error) {
-    if (kind === "judge" && error instanceof PreparedWorkRefused) attempted = false;
-    throw error;
   } finally {
     const timing = finish();
-    if (signal.aborted) outcome = "cancelled";
-    if (profile !== undefined) {
+    const { costs, completedCount } = progress;
+    const outcome = !readyWork && progress.outcome !== undefined && signal.aborted
+      ? "cancelled" : progress.outcome;
+    const sampled = await closeProfile(outcome ?? (signal.aborted ? "cancelled" : "error"));
+    if (outcome !== undefined && (sampled !== undefined || readyWork)) {
       try {
-        const stopped = StopTaskProfileResponseSchema.parse(await post(STOP_TASK_PROFILE_PATH, { handle: profile.handle, outcome }));
-        if (stopped.status !== "stopped" || stopped.handle !== profile.handle || stopped.end_reason !== "explicit_stop"
-          || stopped.profile.end_reason !== "explicit_stop" || stopped.profile.outcome !== outcome
-          || !isDeepStrictEqual(stopped.profile.identity, identity)
-          || stopped.profile.traceId !== profile.traceId || stopped.profile.spanId !== profile.spanId
-          || stopped.profile.processes.worker.closing.pid !== pid
-          || stopped.profile.processes.worker.closing.start_ticks !== profile.target.start_ticks) {
-          throw new Error("Closed profile differs from the owned worker or work outcome");
-        }
-        if (attempted) {
-          const costs = facts === undefined ? {} : JudgeCostsSchema.parse({
-            model_calls: facts.model_calls, tokens_in: facts.tokens_in, tokens_out: facts.tokens_out,
-            model_seconds: facts.model_seconds,
-          });
-          const rates = facts?.drawn_pairs_per_minute === undefined ? {} : JudgeWorkRatesSchema.parse({
-            drawn_pairs_per_minute: facts.drawn_pairs_per_minute,
-            cgroup_nr_throttled: facts.cgroup_nr_throttled,
-            cgroup_throttled_usec: facts.cgroup_throttled_usec,
-          });
-          await record({ ...summarizeClosedTaskProfile(stopped.profile), ...timing, ...costs, ...rates, outcome });
-        }
+        await record({
+          ...(readyWork ? sampled ?? {
+            ...timing,
+            ...(owned === undefined ? {} : {
+              process_inventory_coverage: "partial" as const,
+              process_measurements: owned.inventory.processes.map(({ role, slot }) => ({
+                role, slot, cpu_time_ms: null, rss_peak_sampled_kib: null,
+              })),
+            }),
+          } : { ...sampled, ...timing }),
+          ...(readyWork ? { work_window: "ready-work", completed_count: completedCount ?? null } : {}),
+          ...measuredModelCosts(costs), outcome,
+        });
       } catch { warn("Could not retain a verified task measurement; work was not retried"); }
     }
   }
+}
+
+function measuredModelCosts(facts: PreparedCosts | undefined) {
+  if (facts === undefined) return {};
+  const costs = JudgeCostsSchema.parse({
+    model_calls: facts.model_calls, tokens_in: facts.tokens_in, tokens_out: facts.tokens_out,
+    model_seconds: facts.model_seconds,
+  });
+  const rates = facts.drawn_pairs_per_minute === undefined ? {} : JudgeWorkRatesSchema.parse({
+    drawn_pairs_per_minute: facts.drawn_pairs_per_minute,
+    cgroup_nr_throttled: facts.cgroup_nr_throttled,
+    cgroup_throttled_usec: facts.cgroup_throttled_usec,
+  });
+  return { ...costs, ...rates };
 }

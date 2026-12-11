@@ -1,6 +1,6 @@
 # Source classification
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 How source authority tiers are configured, and what historical digests retain.
 [Classification](../../concepts/classification.md) owns article labels.
@@ -43,6 +43,11 @@ catalog has no source-to-section assignment in either list. It retains the feed
 ID, endpoint, publisher, tier, weight and lifecycle, including retired feed IDs
 needed to read older editions. Omitted entity-feed tiers still use the configured
 default. Contract modules never open configuration files.
+
+The feed planner reads each feed's configured tier from the same source file
+and writes it unchanged onto every article of the digest input
+([the private digest input](feed-harvesting.md#the-private-digest-input)). It
+does not check the tier against the registry and never uses it to select.
 
 Current configuration has no `collect.tier_weights`. The explicit historical
 reader retains the old named weight block and its omitted-field defaults, but

@@ -363,14 +363,20 @@ health file suffix to `HEALTH_SUFFIX`.
 `backend/idhazh/contracts/task_performance.py` owns `TaskPerformanceRow`. Its
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
-Task Performance validates its [HTTP command](../../reference/task-performance-api.md#record)
-separately before building a saved row. New writes carry the current stamp
-and use the exact `llamacpp:` metric names, including the prefix. Readers
-normalize the earlier `server_*` columns to those names and leave
-unobserved generation or Council measurements null. Raw retries verify the
-physical layout named by the footer before comparing normalized evidence.
-Compaction and live snapshots write the native names, retaining original
-row stamps. Ordinary reads do not rewrite files.
+Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
+from that native copy. New writes carry the current stamp and use exact
+`llamacpp:` series names. A raw file's footer stamp and exact column schema
+select its layout; the stored digest is verified before normalizing earlier
+`server_*` names or defaulting absent measurements to null. The `2026-12-10`
+native layout has neither the RAM capacity nor work-window columns. The
+`2026-12-11` stamp distinguishes paired RAM, full ready-work, and ready-work
+with the process inventory columns. The pre-sync ready-work and inventory
+layouts with `server_*` columns are distinct from their native-series
+counterparts. A new raw file always contains both inventory columns and
+`task_cgroup`, even when null; no partial layout is valid.
+Compaction checks the stored digest before validation; compaction and live
+snapshots write the native names and nullable columns while retaining each
+row's original stamp. Ordinary reads do not rewrite files.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are
@@ -393,9 +399,36 @@ Only judge rows can add drawn-pair throughput and the paired cgroup throttling
 deltas; the [interval definition](../../reference/host-metrics.md#council-judging-throughput-and-throttling)
 is separate from whole-task elapsed time.
 
-Any kind can report whole-interval CPU busy and steal percentages, minimum
-available machine memory and peak sampled worker RSS in KiB, and worker CPU
-time in milliseconds. Values are finite and nonnegative, percentages are at
+From `2026-12-11`, `work_window: "ready-work"` requires both UTC endpoints
+and is valid only on workflow and judge rows. `completed_count` is a
+nonnegative safe integer or null and must be null without a work window.
+The [Task Performance boundary](../../reference/task-performance-api.md#time-a-task)
+defines which finalized items and verdicts are counted. Both fields stay
+null on serving and other unmarked rows.
+
+`process_measurements` is null or a list of up to 16 records with a role,
+its zero-based instance slot, `cpu_time_ms`, and `rss_peak_sampled_kib`.
+Role/slot pairs are distinct. Either metric may be null independently. The
+list carries no PIDs, paths, command lines or process-lifetime readings.
+`process_inventory_coverage` is `complete` or `partial` when the list is
+present and null otherwise. Partial coverage preserves measured processes
+and explicitly unknown instances rather than dropping valid task evidence.
+Named measurements require ready-work and cannot duplicate the old flat
+worker metrics.
+
+`task_cgroup` requires ready-work. The optional struct uses whole microseconds
+and bytes; it never serializes a system identifier or raw kernel input.
+An unavailable observation cannot carry group values. See
+[private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
+for the verification, memory and limit rules.
+
+Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
+milliseconds measure the sampled worker PID over the interval, excluding its
+children; worker RSS is a sampled peak, not task-exclusive RAM. The optional
+runner-visible capacity is a positive KiB count, present only alongside an
+available minimum no greater than that total. See
+[Host Probes samples](../../reference/host-metrics.md#whole-task-typescript-samples)
+for the pairing rule. Values are finite and nonnegative, percentages are at
 most 100, and counts are exact safe integers. Unknown measurements are null,
 not zero. No process details, text or individual samples are filed.
 

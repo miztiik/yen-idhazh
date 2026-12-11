@@ -145,7 +145,7 @@ export class RecordedTransport implements HarvestTransport {
 export function source(patch: Partial<ConfiguredSource> = {}): ConfiguredSource {
   return {
     id: "recorded-news", url: "https://news.example/feed.xml", title: "Configured science news",
-    weight: 0.8, status: "active", retired_on: null, added_on: null,
+    weight: 0.8, tier: 2, status: "active", retired_on: null, added_on: null,
     retirement_reason: null, publisher_id: null, ...patch,
   };
 }

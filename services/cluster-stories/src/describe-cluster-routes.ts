@@ -29,6 +29,7 @@ export function describeClusterRoutes(settings: Settings) {
     info: {
       title: settings.host.title, version: settings.host.schema_version,
       "x-schema-changelog": [
+        { version: "2026-12-11", change: "Report merge-trigger, topology, timing and vector-cache diagnostics." },
         { version: "2026-12-08", change: "Identify the verified native text encoder." },
         { version: "2026-12-06", change: "Expose guarded membership and the bounded draw." },
       ],

@@ -6,10 +6,16 @@ import os
 import subprocess
 from pathlib import Path
 
+from idhazh.atomic_write import write_atomic
+from idhazh.telemetry.digest_processes import (
+    SHARD_MEMORY_CONTROL,
+    SHARD_MEMORY_PIN,
+    capture_process_pin,
+)
 from utilities.memory_profiling_control import resolve
 
 _LOG = Path("memory-sampler.log")
-_READY = Path("backend/var/shard-memory/ready")
+_READY = SHARD_MEMORY_CONTROL / "ready"
 _START_GRACE_SECONDS = 2.0
 _LOG_LIMIT_BYTES = 1 << 20
 _LOG_TAIL_LINES = 20
@@ -30,10 +36,12 @@ def main() -> None:
             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
             start_new_session=True, close_fds=True,
         )
+    pin = capture_process_pin(child.pid)
     try:
         child.wait(timeout=_START_GRACE_SECONDS)
     except subprocess.TimeoutExpired:
         if _READY.is_file():
+            write_atomic(SHARD_MEMORY_PIN, "null" if pin is None else pin.model_dump_json())
             print("TypeScript shard memory sampler started")
             return
         child.terminate()

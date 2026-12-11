@@ -111,7 +111,7 @@ Table A - collected measurements
 | A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps task duration, model load, and server prompt and generation counters where observed. |
 | A5 | CPU and load over an item window | Optional | Whole-window busy/steal share, busy extrema and closing one-minute load. |
 | A6 | Memory and page faults | Optional | Selected process RAM, machine RAM/swap, available-memory minimum and major page-fault delta. |
-| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS, cgroup peak and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
+| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
 | A8 | Ledger writing | Optional | Immutable files through the native writer. A pipeline chooses whether and how to publish its writes. |
 
 The live runtime is Linux with `/proc` and `/sys`, as on the Ubuntu runner.
@@ -340,12 +340,12 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest measures the Python `plan`, shard `work`, and `assemble` commands on
-their own runners, after the existing machine listener verifies readiness.
-Checkout, dependency installation, server startup and publication are not part
-of those intervals. The closed profile is recorded through the
-[Task Performance API](task-performance-api.md#record) with the declared accounting day,
-run, attempt, shard and revision.
+Digest profiles the Python `plan` and `assemble` commands on their own
+runners. For Digest shard `work` and the two Council judges, profiling instead
+brackets [admitted work through local output](task-performance-api.md#time-a-task),
+not the enclosing command. The closed profile is recorded with its declared
+accounting day, run, attempt, shard and revision. Checkout, dependency
+installation, server startup and publication are not part of those intervals.
 The memory selection governs PID and machine RAM without disabling task elapsed
 time or CPU. A task may link only to its own execution's verified native
 opening capture; measurement does not take a second fingerprint.
@@ -386,9 +386,16 @@ rebinds a reused PID. Machine idle time is shared unused time, not guaranteed
 task growth capacity: these one-core process percentages do not claim a share
 of a verified target affinity or CPU quota.
 
-With machine RAM enabled, total, free and available RAM use the existing probe.
-The result also contains sampled minimum available RAM and the endpoint
-difference in machine major page faults. Independently enabled process RAM
+With machine RAM enabled, one `/proc/meminfo` read supplies each sample.
+Host Probes keeps the first observation with the lowest `MemAvailable` and
+the `MemTotal` from that same sample, even after the sample leaves bounded
+history. Task Performance files both in KiB: `machine_memory_available_min_kib`
+and `machine_memory_total_kib`. The latter measures RAM visible to the runner,
+not a process allocation, cgroup limit or opening fingerprint. If capacity is
+missing or invalid at that minimum, the minimum still stands and total is null;
+the closing sample cannot supply a substitute. Council's verified task receipts
+show the pair when known. The profile also retains the endpoint difference
+in machine major page faults. Independently enabled process RAM
 names the calling PID by default. An optional additional server requires an
 operator-supplied PID and its kernel start ticks; there is no process search.
 Start ticks are checked before
@@ -404,6 +411,31 @@ The [generic task HTTP commands](host-probe-api.md) reuse this collector for
 an explicitly pinned external target. In those results, `processes.worker`
 names the supplied target, not the probe service. The ordinary TypeScript
 wrapper still defaults to the actual calling PID.
+
+For ready work, the launcher supplies one reading per distinct process, not
+one per API route. Digest records the article worker, native model server,
+machine listener, command supervisor, the optional private shard-memory
+probe, text-analysis listener, its resource tracker, and each spawned pool
+worker. The former text-analysis launch
+wrapper is not a second process: the launcher runs the selected interpreter
+directly. The label command has its own pre-ready observation. Its pinned
+child is sampled before input and again before its parent reaps it; a
+retained exit record can supply CPU but not RAM. A lazy pool worker registers
+before its first request, so its CPU comparison starts at that observed
+point, not at an invented zero. A missed endpoint leaves CPU null without
+discarding a valid RSS sample.
+
+Both Council judges record the scoring listener, native model server, shard
+launcher, command supervisor and machine listener. Similarity's clustering
+helper belongs to the earlier draw task, not the ready judge interval.
+The machine listener hosts probing, fingerprinting and task recording in
+one PID. Named process RSS can share pages with other processes and is never
+added to estimate a task's memory charge.
+
+The [private Linux workload-group reading](host-probe-api.md#private-workload-accounting)
+is a third scope, alongside runner and PID readings. It uses the same
+ready-work window but excludes the observer and counts CPU from descendants
+that finished before the close. None of these scopes can substitute for another.
 
 Profiles are locally validated transient metadata, separate from hardware
 rows and request journals. Their business identity retains pipeline, task and
@@ -440,9 +472,10 @@ sampled observations, never an assured whole-run minimum. Its percentage is
 unavailable if the corresponding total was not retained.
 
 Generic profile results retain explicit unavailable reasons, never zero
-substitutes. They do not add native host fields, durable request fields or
-ledger rows. The manual planner report shows the host fingerprint separately;
-it does not report process or machine RAM samples.
+substitutes. Only their summarized readings are filed through Task Performance;
+profiles do not add native host fields or ledger rows. The manual planner
+report shows the host fingerprint separately; it does not report process or
+machine RAM samples.
 
 ## Digest item windows and shard memory
 
@@ -479,14 +512,12 @@ The private shard sampler starts after model readiness and runs independently
 of individual items, until the pinned server is gone or the workflow closes
 it. The sampler reads available, total and committed machine RAM and records
 the visible Python process count and resident memory from the same census.
-It reads the runner's selected memory cgroup, not an assumed mount root:
-current charge appears in `rss-samples.jsonl` and the lifetime peak in
-`memory-peak.txt`. Unavailable group readings are not replaced with the
-root group's counters. `python-procs.jsonl` keeps the private per-process
-roll-call without executable paths or arguments. Job logs report aggregates
-only. The same shard artifact and two-day retention apply; raw
+`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
+per-process census without executable paths or arguments. Job logs report
+aggregates only. The same shard artifact and two-day retention apply; raw
 model counters remain a separate measurement in the artifact. None of these
-sample or roll-call rows enters a ledger or an HTTP response.
+sample or census rows enters a ledger or an HTTP response. The sampler does
+not read runner-group charge or its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
@@ -906,7 +937,8 @@ The same worker samples its Linux cgroup v2 `cpu.stat` at those loop boundaries.
 `cgroup_throttled_usec` records the added throttled microseconds. These are
 group-wide deltas, not per-process CPU time or a share of wall time. Both are
 null if either sample is missing, the cgroup changes, or a counter decreases.
-The existing whole-task CPU busy and steal percentages keep their own interval.
+The loop readings are not whole-work CPU or RAM; those use the ready-work
+interval and bracket verification and local export as well as inference.
 
 ## Identity names
 

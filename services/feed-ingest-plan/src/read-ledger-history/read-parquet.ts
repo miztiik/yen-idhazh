@@ -10,7 +10,7 @@ import {
 } from "@idhazh/common-contracts";
 import type { FileEnvelope, RowIdentity } from "@idhazh/common-contracts";
 import {
-  appendIdentityColumns, createFileId, createUnitId, describeObjectSchema, digestRows,
+  appendIdentityColumns, createFileId, createUnitId, describeObjectSchema, digestRows, parquetFieldMismatch,
 } from "@idhazh/ledger-file-writer";
 import type { LedgerRowContract, LogicalField, LogicalType, StoredLedgerRow } from "@idhazh/ledger-file-writer";
 import type { z } from "zod";
@@ -158,9 +158,15 @@ export async function readLedgerParquet<T extends object>(
   if (envelope.ledger !== ledger) {
     throw new LedgerHistoryReadError("Parquet ledger differs from the requested contract");
   }
-  const contract = Array.isArray(expected)
-    ? expected.find(candidate => candidate.schemaVersion === envelope.row_schema_version) : expected;
-  if (contract === undefined) throw new LedgerHistoryReadError("Parquet row schema version differs from the requested contract");
+  const table = tableFromIPC(parseParquet(() => readParquet(bytes)).intoIPCStream());
+  const layout = (schema: z.ZodType) => appendIdentityColumns(describeObjectSchema(schema).fields, envelope.version);
+  const candidates = Array.isArray(expected)
+    ? expected.filter(candidate => candidate.schemaVersion === envelope.row_schema_version
+      && parquetFieldMismatch(table.schema.fields, layout(candidate.schema)) === undefined) : [expected];
+  const contract = candidates[0];
+  if (candidates.length !== 1 || contract === undefined) {
+    throw new LedgerHistoryReadError("Parquet columns do not match one requested row layout");
+  }
   const projectionContract = "projectedFields" in contract ? contract : undefined;
   if (projectionContract !== undefined) {
     if (SchemaVersionSchema.parse(envelope.row_schema_version) > projectionContract.schemaVersion) {
@@ -180,9 +186,8 @@ export async function readLedgerParquet<T extends object>(
   if (envelope.tier === "raw" && basename(path) !== `${envelope.file_id}.parquet`) {
     throw new LedgerHistoryReadError("Raw filename differs from its envelope file identifier");
   }
-  const table = tableFromIPC(parseParquet(() => readParquet(bytes)).intoIPCStream());
   const columns = projectionContract !== undefined ? table.schema.fields.map(logicalField)
-    : appendIdentityColumns(describeObjectSchema(contract.schema).fields, envelope.version);
+    : layout(contract.schema);
   if (projectionContract === undefined) checkFields(table.schema.fields, columns);
   else {
     const described = describeObjectSchema(projectionContract.schema).fields;

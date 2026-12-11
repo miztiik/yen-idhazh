@@ -12,19 +12,16 @@ from idhazh import atomic_write, ledger
 from idhazh.contracts.file_envelope import Format, Period, Tier
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.task_performance import TASK_PERFORMANCE_VERSION, TaskPerformanceRow
-from idhazh.ledger import json_lines, paths, raw_files
-from idhazh.ledger.persist import StoredRow, _opened, load_stored
+from idhazh.contracts.task_performance import (
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
+    TaskPerformanceRow,
+)
+from idhazh.ledger import paths, raw_files
+from idhazh.ledger.persist import StoredRow, load_stored
 from idhazh.ledger.stored_output import check_compact_period
 
 _TASK = LedgerName.TASK_PERFORMANCE
-
-
-def _verified_rows(path: Path) -> list[StoredRow[TaskPerformanceRow]]:
-    envelope, cells, _ = _opened(path)
-    if hashlib.sha256(json_lines.rows_bytes(cells)).hexdigest() != envelope.content_sha256:
-        raise ValueError(f"{path.name}: task measurements differ from their recorded digest")
-    return load_stored([path], model=TaskPerformanceRow)
 
 
 def migrate_raw_day(state: Path, day: str, *, scratch: Path) -> int:
@@ -40,9 +37,9 @@ def migrate_raw_day(state: Path, day: str, *, scratch: Path) -> int:
     replacements: list[tuple[Path, Path, bytes]] = []
     for held in originals:
         footer = held.envelope
-        if footer.row_schema_version == TASK_PERFORMANCE_VERSION:
+        if footer.row_schema_version >= NATIVE_SERVING_TASK_PERFORMANCE_VERSION:
             continue
-        original = _verified_rows(held.path)
+        original = load_stored([held.path], model=TaskPerformanceRow)
         if (
             len(original) != 1 or original[0].day != day
             or original[0].identity.unit_id != str(footer.unit_id)
@@ -57,7 +54,9 @@ def migrate_raw_day(state: Path, day: str, *, scratch: Path) -> int:
             scratch, [row], ledger=_TASK, covers=day, identity=footer.identity, fmt=fmt,
         )
         target = state / replacement.relative_to(scratch)
-        if target.exists() or _verified_rows(replacement) != [StoredRow(original[0].identity, row)]:
+        if target.exists() or load_stored([replacement], model=TaskPerformanceRow) != [
+            StoredRow(original[0].identity, row)
+        ]:
             raise ValueError(f"{held.path.name}: replacement differs from original task evidence")
         replacements.append((held.path, target, replacement.read_bytes()))
 
@@ -81,14 +80,14 @@ def migrate_compact_day(state: Path, day: str, *, scratch: Path) -> int:
     if original is None:
         raise ValueError(f"{day}: Task Performance index names a missing file")
     footer = ledger.read_registered_envelope(original, ledger=_TASK)
-    if footer.row_schema_version == TASK_PERFORMANCE_VERSION:
+    if footer.row_schema_version >= NATIVE_SERVING_TASK_PERFORMANCE_VERSION:
         return 0
     if (
         entry.file_sha256 is not None
         and hashlib.sha256(original.read_bytes()).hexdigest() != entry.file_sha256
     ):
         raise ValueError(f"{day}: original Task Performance file differs from its index digest")
-    rows = _verified_rows(original)
+    rows = load_stored([original], model=TaskPerformanceRow)
     if footer.tier is not Tier.COMPACT or footer.period is not Period.DAILY:
         raise ValueError(f"{day}: Task Performance file is not a daily pack")
     built = ledger.render_period(
@@ -97,7 +96,7 @@ def migrate_compact_day(state: Path, day: str, *, scratch: Path) -> int:
     )
     checked = scratch / original.name
     atomic_write.write_atomic_bytes(checked, built.data)
-    if built.path != original or _verified_rows(checked) != rows:
+    if built.path != original or load_stored([checked], model=TaskPerformanceRow) != rows:
         raise ValueError(f"{day}: repack did not preserve the Task Performance rows")
     replacement = entry.model_copy(update={
         "bytes": len(built.data), "file_sha256": hashlib.sha256(built.data).hexdigest(),

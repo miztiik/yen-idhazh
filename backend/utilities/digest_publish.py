@@ -33,6 +33,7 @@ from idhazh.similarity.assemble_story_clusters import (
     read_story_base,
 )
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
+from idhazh.telemetry.digest_processes import DigestWorkProcesses
 from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
@@ -85,7 +86,8 @@ def _flag(args: list[str], name: str, default: str = "") -> str:
 
 
 def measure(command: list[str]) -> int:
-    return machine_task.run(command)
+    digest_work = command[:1] == ["--digest-work-cgroup"]
+    return machine_task.run(command[1:] if digest_work else command, digest_work_cgroup=digest_work)
 
 
 def identify(args: list[str], *, job: str) -> WriterIdentity:
@@ -161,6 +163,7 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
     writes: dict[Path, str] = {}
     try:
         profile: AbstractContextManager[machine_api.TaskClose | None] = nullcontext(None)
+        work_window = None
         native_host = None
         if verb in ("plan", "work", "assemble"):
             observability = config.load().app.observability
@@ -171,17 +174,35 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
                     native_host = opening.row
                 elif observability.host_fingerprint:
                     machine_api.warn("Digest work hardware unavailable: no verified opening")
-            profile = task_probe.profile(
-                task_probe.Recording.for_job(repo, opening),
-                digest_performance.task_file(identity, verb, date),
-                digest_performance.bundle(repo, identity),
+            recording = task_probe.Recording.for_job(repo, opening)
+            expected = digest_performance.task_file(identity, verb, date)
+            owned = (
+                DigestWorkProcesses(recording.client, repo)
+                if verb == "work" and recording is not None else None
             )
-        with profile as observation, completed_writes.collect() as writes:
+            measurement = task_probe.profile(
+                recording, expected,
+                digest_performance.bundle(repo, identity),
+                ready_work=verb == "work", owned=owned,
+            )
+            if verb == "work":
+                work_window = task_probe.ReadyWorkWindow(
+                    measurement, owned=owned, expected=expected,
+                )
+            else:
+                profile = measurement
+        with (
+            profile as observation,
+            (work_window or nullcontext()),
+            completed_writes.collect() as writes,
+        ):
             clustering = (
                 clustering_for(config.REPO_ROOT, date, config.load(), story_service)
                 if verb == "assemble" and story_service is not None else None
             )
-            result = cli.main(args, native_host=native_host, clustering=clustering)
+            result = cli.main(
+                args, native_host=native_host, clustering=clustering, work_window=work_window,
+            )
             if observation is not None and result:
                 observation.outcome = "error"
             return result

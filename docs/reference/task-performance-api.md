@@ -1,5 +1,7 @@
 # Task Performance API
 
+**Last Updated**: 2026-12-11
+
 How does a pipeline task record its elapsed time and resource use?
 
 `services/task-performance` owns the command. The existing loopback machine
@@ -32,14 +34,35 @@ and supply the Digest workers. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint.
 
-Council uses the shared recording command supervisor, not the single-task
-timer. Its draw and settlement listeners admit the opening UTC day and the
-selected work days; the commands still record each tenant and day themselves.
-The TypeScript judge caller files a judge row only after it closes a profile
-for the scoring worker's verified PID and start ticks. Its host link is the
-verified opening fingerprint or null. The native model owner records serving
-counters separately. If the optional listener or profile is unavailable, the
-command still runs once with its own exit status; no task receipt is invented.
+Council launches its recording listener through the shared command
+supervisor. Its draw and settlement listeners admit the opening UTC day and
+the selected work days; the commands record each tenant and day themselves.
+The native model owner records serving counters separately.
+
+Digest `work` and both Council judge callers file a `ready-work` interval.
+The window opens after input admission and model or worker readiness, and
+closes after local results or failure handling, before the receipt, serving
+scrape, teardown or upload. Digest counts finalized attempted items, including
+degraded items but not abandoned ones. Council counts verdict rows in the
+verified export, not calibration calls. A verified empty result is zero;
+an unverified count stays null. An observed deadline or cancellation files
+`cancelled`; an ordinary failure files `error`. A pre-work refusal or an
+unobserved process kill does not invent a row.
+
+The caller uses either the verified profile's endpoints, elapsed time and
+resources together or the business window's monotonic timing with that
+profile's CPU and RAM unknown. Digest's label command has its own pre-ready
+observation from launch to reply; it never shifts the work window. A disabled
+probe, lost worker, or failed profile does not prevent
+recording through a reachable listener. The host link remains the original
+verified opening fingerprint or null. Recording never retries work or
+changes its exit status.
+
+Ready-work rows may include `task_cgroup` from the matched explicit close.
+It preserves [private workload accounting](host-probe-api.md#private-workload-accounting)
+as a separate field, including a bounded reason when it was unavailable.
+Never attach group readings to fallback timing or include the private
+group's identity, paths, PIDs or control files in the recording.
 
 The [text encoder](../architecture/text-encoder.md#logs-and-task-performance)
 files workflow task `encode-texts` once after draining the verified child.
@@ -59,18 +82,31 @@ startup control. The launch owns the state root, registry and execution:
 
 The body contains `date`, `writer` (the execution identity without
 `accounting_days`, plus `task_name`) and `measurement`. A workflow task
-requires `task_kind`, terminal `outcome` and `elapsed_ms`. Unknown CPU or RAM
-is null, not zero. Memory off refuses non-null RAM readings, not elapsed time
-or CPU. A supplied `host_unit_id` must match a verified fingerprint for the
-same execution. The caller cannot set the destination or output identity.
+requires `task_kind`, terminal `outcome` and `elapsed_ms`. Supply
+`machine_memory_total_kib` only with the minimum available RAM from the same
+[Host Probes sample](host-metrics.md#whole-task-typescript-samples). Unknown
+measurements are null, not zero. Memory off refuses group and process RAM
+readings, not elapsed time or CPU. New ready-work
+rows use `process_measurements` and `process_inventory_coverage` instead of
+flat worker readings. Neither the inventory nor a reader may sum RSS to
+produce a task total. A supplied `host_unit_id` must match a verified
+fingerprint for the same execution. The caller cannot set the destination or
+output identity.
 
 `written` returns the validated `row` and its one completed `files` receipt.
 The existing work-unit producer key `host-probes` and saved row versions are
-preserved. An equal retry returns the original receipt even after restart;
-different evidence for the same task and attempt returns 409. A paused or
-retired ledger returns `skipped` with no row or files. Bad input returns 400,
+preserved. An equal retry returns the original receipt and row stamp even
+after a restart. The response uses current field names, with nulls where an
+older row lacks a measurement. Supplying a newly observed value for the same
+task and attempt is different evidence and returns 409. A paused or retired
+ledger returns `skipped` with no row or files. Bad input returns 400,
 a foreign execution returns 403, and persistence failure returns 500.
 The command refuses browser origins and bounds the JSON body.
 
 The receipt is not publication permission. Callers verify the finished file
 and deliver it through their [ordinary publisher](../architecture/publishing/committing.md#evidence-is-not-permission).
+
+## See also
+
+- [Host Probes API](host-probe-api.md) - profile and close the actual task.
+- [Task Performance contract](../architecture/contracts/schemas.md#task-performance) - read and verify stored layouts.

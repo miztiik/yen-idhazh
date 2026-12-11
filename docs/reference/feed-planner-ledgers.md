@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Which data does each feed planner ledger retain?
 
@@ -98,6 +98,8 @@ article once in memory, then serialize two representations:
 | B35 | `freshness_cutoff_at` | Article | Yes | Required UTC global-policy cutoff against D19, including when age is unknown; not proof of freshness |
 | B36 | `word_count` | Article | Yes | Required nonnegative integer count of the complete sanitized body, copied from parsing |
 | B37 | `substance_word_count` | Article | Yes | Required nonnegative integer retained-paragraph count, copied from screening; includes measured zero and must be <= B36 |
+| B38 | `tier` | Digest artifact article | No | The supplying feed's configured source tier, a positive integer registry key; the planner reads it from the configured feed so a reader needs no lookup. Never a committed column |
+| B39 | `item_id` | Digest artifact article | No | The digest item identity the shared codec derives from B3, so a reader needs no derivation of its own. Never a committed column |
 
 Unavailable history remains null in its evidence and contributes a zero
 adjustment. A measured zero pass fraction still receives the configured floor
@@ -228,7 +230,7 @@ failed runs.
 | D6 | `failure_code` | Run | Explain a run-level failure; nullable |
 | D7 | `selected_count` | Run | Explicit result, including zero; a missing selected file is not an empty result |
 | D8 | `strategy` | Run | Actual partition strategy |
-| D9 | `dispatch_count` | Run | Number of worker partitions |
+| D9 | `dispatch_count` | Run | Number of worker partitions the partition used: the requested count, or one per `partition.shard_size` selected articles within the configured bounds |
 | D10 | `selected_articles_artifact` | Run | Relative POSIX artifact path only; no traversal, absolute path, content or signed URL |
 | D11 | `api_timings[].operation` | Timing entry | Actual fetch, parse, select, partition, persist, feed-health-before-fetch or feed-health-for-selection operation |
 | D12 | `api_timings[].duration_ms` | Timing entry | Measured operation duration |

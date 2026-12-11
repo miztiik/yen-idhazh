@@ -5,9 +5,10 @@ import type { ProbeConfig } from "../config";
 import { sampleHost } from "../probe/sample-host";
 import type { ProbeContext } from "../probe/proc-reader";
 import type { TaskProfiling } from "../task-profile/task-profiler";
+import type { TaskCgroupScope } from "../task-cgroup/task-cgroup-source";
 import { CacheProbeController } from "../cache-probe/cache-controller";
 import { TaskProfileManager } from "./task-profile-manager";
-import { postTaskProfile, probeErrorResponse } from "./task-profile-route";
+import { postTaskProfile, probeErrorResponse, registerTaskProcess } from "./task-profile-route";
 import { postCacheLatency } from "./cache-latency-route";
 import { createProbeCompletionEvent, createProbeFailureEvent } from "./create-probe-event";
 import type { ProbeEventOutput } from "./create-probe-event";
@@ -19,6 +20,7 @@ export type ProbeDiagnosticOptions = { writeEvent?: ProbeEventOutput; lifetimeCo
 export const SAMPLE_PATH = "/api/2026-11-05/sample-host";
 export const START_TASK_PROFILE_PATH = "/api/2026-11-05/start-task-profile";
 export const STOP_TASK_PROFILE_PATH = "/api/2026-11-05/stop-task-profile";
+export const REGISTER_TASK_PROCESS_PATH = "/api/2026-12-11/register-task-process";
 export const START_ITEM_WINDOW_PATH = `/api/${ITEM_WINDOW_VERSION}/start-item-profile`;
 export const STOP_ITEM_WINDOW_PATH = `/api/${ITEM_WINDOW_VERSION}/stop-item-profile`;
 export const CACHE_LATENCY_PATH = "/api/2026-11-05/measure-cache-latency";
@@ -26,11 +28,14 @@ export function createSampleHandler(
   config: ProbeConfig, context: ProbeContext = {},
   report: TaskProfiling["report"] = profile => { console.error(JSON.stringify({ event: "task_profile", profile })); },
   diagnostics: ProbeDiagnosticOptions = {},
+  taskCgroup?: TaskCgroupScope,
 ) {
   const lifetime = OperationMetadataSchema.parse(diagnostics.lifetimeContext ?? createRootContext());
   const writeEvent: ProbeEventOutput = diagnostics.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
   const cache = new CacheProbeController(config.cache_probe, config.max_proc_bytes, context);
-  const profiles = new TaskProfileManager({ config, context, report, cache, writeEvent });
+  const profiles = new TaskProfileManager({
+    config, context, report, cache, writeEvent, ...(taskCgroup === undefined ? {} : { taskCgroup }),
+  });
   const handler = async (request: Request): Promise<Response> => {
     const parent = readTraceContext({
       traceparent: request.headers.get("traceparent") ?? undefined,
@@ -42,7 +47,7 @@ export function createSampleHandler(
       const path = new URL(request.url).pathname;
       const method = path === SAMPLE_PATH ? "GET"
         : [START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, START_ITEM_WINDOW_PATH, STOP_ITEM_WINDOW_PATH,
-          CACHE_LATENCY_PATH].includes(path) ? "POST" : null;
+          REGISTER_TASK_PROCESS_PATH, CACHE_LATENCY_PATH].includes(path) ? "POST" : null;
       if (method === null) return Response.json({ error: "Not found" }, { status: 404, headers: { "Cache-Control": "no-store" } });
       if (request.method !== method) {
         return Response.json({ error: "Method not allowed" }, { status: 405, headers: { Allow: method, "Cache-Control": "no-store" } });
@@ -55,6 +60,10 @@ export function createSampleHandler(
       if (path === CACHE_LATENCY_PATH) {
         return await postCacheLatency(request, cache, config.max_request_body_bytes,
           config.cache_probe.lifecycle_timeout_ms, requestDiagnostics);
+      }
+      if (path === REGISTER_TASK_PROCESS_PATH) {
+        return await registerTaskProcess(request, profiles, config.max_request_body_bytes, requestDiagnostics,
+          config.task_profile.lifecycle_timeout_ms);
       }
       return await postTaskProfile(path === START_TASK_PROFILE_PATH || path === START_ITEM_WINDOW_PATH ? "start" : "stop",
         request, profiles, config.max_request_body_bytes, requestDiagnostics,

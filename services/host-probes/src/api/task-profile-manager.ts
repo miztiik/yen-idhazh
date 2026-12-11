@@ -10,6 +10,7 @@ import type { CacheProbeController } from "../cache-probe/cache-controller";
 import type { CounterSession } from "../cache-probe/cache-counters";
 import { CACHE_API_VERSION } from "../cache-probe/cache-schema";
 import type { CacheCounters } from "../cache-probe/cache-schema";
+import type { TaskCgroupScope } from "../task-cgroup/task-cgroup-source";
 import { ProcessPinError } from "../task-profile/process-stat";
 import { startItemWindowProfile, startTaskProfile } from "../task-profile/task-profiler";
 import type { TaskProfileResult, TaskProfileSession, TaskProfiling } from "../task-profile/task-profiler";
@@ -19,7 +20,7 @@ import {
   StartItemWindowResponseSchema, StartTaskProfileResponseSchema, StopItemWindowResponseSchema, StopTaskProfileResponseSchema,
 } from "./task-command-schema";
 import type {
-  StartItemWindow, StartTaskProfile, StartProfileResponse, StopTaskProfile, StopProfileResponse,
+  RegisterTaskProcess, StartItemWindow, StartTaskProfile, StartProfileResponse, StopTaskProfile, StopProfileResponse,
 } from "./task-command-schema";
 
 export type ProfileMode = "task" | "item";
@@ -51,6 +52,7 @@ export class TaskProfileManager {
   constructor(private readonly options: {
     config: ProbeConfig; context?: ProbeContext; report: TaskProfiling["report"]; cache: CacheProbeController;
     writeEvent?: ProbeEventOutput;
+    taskCgroup?: TaskCgroupScope;
   }) {
     this.config = ProbeConfigSchema.parse(options.config);
     this.writeEvent = options.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
@@ -115,6 +117,10 @@ export class TaskProfileManager {
       const options = {
         config, context: this.options.context ?? {},
         target: input.target, ...(input.server === undefined ? {} : { server: input.server }),
+        ...("inventory" in input && input.inventory !== undefined ? { inventory: input.inventory } : {}),
+        ...("measure_task_cgroup" in input && input.measure_task_cgroup && this.options.taskCgroup !== undefined ? {
+          task_cgroup: { ...this.options.taskCgroup, max_ancestors: config.task_cgroup.max_ancestors },
+        } : {}),
         ...(parent === undefined ? {} : { parent }),
       };
       const controls = {
@@ -180,6 +186,14 @@ export class TaskProfileManager {
     const response = { status: "stopped", handle: input.handle, end_reason: profile.end_reason, profile };
     return mode === "item" ? StopItemWindowResponseSchema.parse(response)
       : StopTaskProfileResponseSchema.parse({ ...response, cache_counters: entry.cacheResult });
+  }
+
+  async register(input: RegisterTaskProcess) {
+    this.prune();
+    const entry = this.entries.get(input.handle);
+    if (this.stopping || entry === undefined || entry.mode !== "task" || entry.session === null
+      || entry.result !== null || entry.closing !== null) return { status: "closed" as const };
+    return { status: await entry.session.register(input.process) };
   }
 
   shutdown(): Promise<void> {

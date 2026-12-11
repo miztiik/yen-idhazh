@@ -85,7 +85,7 @@ from idhazh.stages import (
 from idhazh.telemetry import (
     cli as telemetry_cli,
 )
-from idhazh.telemetry import native_capture
+from idhazh.telemetry import native_capture, task_probe
 
 
 def _today() -> str:
@@ -239,6 +239,7 @@ def _planned(date: str, execution: int | None, *, run_id: str | None = None) -> 
 def main(
     argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
     clustering: AssemblyClustering | None = None,
+    work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     crash_trace.install()
     words = list(sys.argv[1:]) if argv is None else list(argv)
@@ -455,12 +456,16 @@ def main(
                 "trial run: every ledger goes to state/<tier>/%s and no published series reads it",
                 Path(*trial_segments).as_posix(),
             )
-        return _dispatch(parser, args, settings, native_host=native_host, clustering=clustering)
+        return _dispatch(
+            parser, args, settings, native_host=native_host, clustering=clustering,
+            work_window=work_window,
+        )
 
 
 def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
     *, native_host: HostHardwareRow | None = None, clustering: AssemblyClustering | None = None,
+    work_window: task_probe.ReadyWorkWindow | None = None,
 ) -> int:
     if args.stage == "derived-paths":
         # Above everything, including the config-dependent verbs: it reads one
@@ -581,6 +586,7 @@ def _dispatch(
             prepared=prepared,
             server_pid=args.server_pid,
             native_host=native_host,
+            work_window=work_window,
         )
         return 0
 

@@ -1,6 +1,7 @@
 {
-  "version": "2026-12-08",
+  "version": "2026-12-11",
   "changelog": [
+    {"version": "2026-12-11", "change": "Bound private story-vector cache entries."},
     {"version": "2026-12-08", "change": "Accept encoder startup from the native task owner."},
     {"version": "2026-12-06", "change": "Declare inactive job-local cluster operations."}
   ],
@@ -21,6 +22,7 @@
   "max_response_bytes": 8388608,
   "max_active_keys": 8192,
   "max_lifecycle_entries": 8192,
+  "max_vector_cache_entries": 8192,
   "startup_timeout_ms": 180000,
   "force_shutdown_timeout_ms": 10000,
   "request_timeout_ms": 600000,
