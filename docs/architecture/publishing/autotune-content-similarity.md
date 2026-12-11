@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -9,62 +9,111 @@ summaries using the selected encoder. Assembly projects its result onto the
 decide membership.
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "sans-serif", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f8fafc", "clusterBorder": "#94a3b8", "edgeLabelBackground": "#ffffff"}}}%%
 flowchart TD
-  start["Start each eligible report as its own cluster"] --> pair["Consider a join with at least one report on this digest day"]
-  pair --> veto{"Any cross-pair repeats a canonical URL,<br/>is too far apart across days, or clashes on headline figures?"}
-  veto -- yes --> apart["Keep apart"]
-  veto -- no --> headline{"All cross-pairs match by reduced headline?"}
-  headline -- yes --> merge["Merge the strongest valid join first"]
-  headline -- no --> title{"Title veto applies?"}
-  title -- yes --> apart
-  title -- no --> singleton{"Two single reports?"}
-  singleton -- yes --> score{"Pair clears merge floor?"}
-  singleton -- no --> members{"Weakest allowed pair, centroid and median checks pass?"}
-  score -- yes --> merge
-  score -- no --> apart
-  members -- yes --> merge
-  members -- no --> apart
-  merge --> pair
+  START["Admit eligible window reports and scale local k-neighbor hubness"] --> PAIR["Consider a join with at least one report on this digest day"]
+  PAIR --> ELIGIBLE{"Distinct canonical URLs, valid cross-day gap,<br/>and no reduced-headline figure clash?"}
+  ELIGIBLE -->|"No"| APART["Keep apart"]
+  ELIGIBLE -->|"Yes"| HEADLINE{"All cross-pairs match by reduced headline?"}
+  HEADLINE -->|"Yes"| MERGE["Merge the strongest valid join first"]
+  HEADLINE -->|"No"| STAGE1{"Stage-1 CSLS floor, title check,<br/>centroid and median pass?"}
+  STAGE1 -->|"No"| APART
+  STAGE1 -->|"Yes"| GUARDS{"Same-outlet margin, event-anchor checks,<br/>and pairwise diameter bounds pass?"}
+  GUARDS -->|"No"| APART
+  GUARDS -->|"Yes"| MERGE
+  MERGE --> PAIR
+
+  classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#161e2e;
+  classDef decision fill:#ecfeff,stroke:#0e7490,stroke-width:1.5px,color:#164e63;
+  classDef yes fill:#f0fdf4,stroke:#166534,stroke-width:1.5px,color:#14532d;
+  classDef no fill:#fef2f2,stroke:#991b1b,stroke-width:1.5px,color:#7f1d1d;
+
+  class START,PAIR stage;
+  class ELIGIBLE,HEADLINE,STAGE1,GUARDS decision;
+  class MERGE yes;
+  class APART no;
+
+  linkStyle 3,4,7,9 stroke:#15803d,stroke-width:1.5px;
+  linkStyle 2,6,8 stroke:#dc2626,stroke-width:1.5px;
 ```
 
 ## The score and the figure veto
 
 The [selected recipe](../cluster-stories.md#execution-boundary) sets
-`policy.floor_min`, the normal merge floor. The shared
-[membership policy](../cluster-stories.md#one-policy-two-callers)
-scores two different canonical URLs by cosine between their full-input
-vectors. A matching reduced headline scores 1 instead. When two headlines
-reduce to the same words and carry the same number of figures, a disagreement
-in their figures refuses the pair before either score can admit it. A figure
-missing from one headline does not veto the pair; it goes through scoring.
+`policy.floor_min`, the normal merge floor. Across windows with at least
+`policy.hubness_k + 2` distinct canonical URLs and a positive
+`policy.hubness_weight`, the cluster path applies Cross-domain Similarity
+Local Scaling (`adjust-story-hubness.ts`) before comparing against the floor:
+`csls(x, y) = cos(x, y) - hubness_weight * ((r_k(x) + r_k(y)) / 2 - window_mean_r_k)`,
+clamped to `[-1, 1]`. Each item's `r_k(x)` averages its top-`k` cross-URL
+neighbors while skipping near-identical clones at or above
+`policy.uncorroborated_merge_ceiling`, penalizing generic beat hubs without
+penalizing wide multi-outlet syndication of one event. A matching reduced
+headline scores `1` instead. When two headlines reduce to the same words and
+carry the same number of figures, a disagreement in their figures refuses the
+pair before either score can admit it; a figure missing from one headline does
+not veto the pair.
 
 For a join involving a multi-report cluster, every cross-pair that does not
-match by headline must clear `guard_member_min`. Strong agreement on both
-the title centroids and the individual title pairs can lower that minimum to
-`relax_member_min`. Weak title agreement can veto a join below
-`veto_full_ceiling`. If neither title check can run, the ordinary guard
-applies. In addition, the full centroids must clear the merge floor and the
-middle cross-pair score must clear `match_member_median_min`. If any cross-pair
-matches by headline, the centroid can instead clear the median threshold.
+match by headline must clear `guard_member_min` on its CSLS score. Strong
+agreement on both the title centroids (`match_title_centroid_min`) and the
+individual title pairs (`guard_title_pair_min`) can lower that Stage-1 minimum
+to `relax_member_min`. Weak title agreement can veto a join below
+`veto_full_ceiling`. In addition, the CSLS-shifted full centroid must clear
+the merge floor and the median cross-pair score must clear
+`match_member_median_min`; if any cross-pair matches by headline, the centroid
+can instead clear the median threshold.
+
+Candidate joins that pass Stage-1 without matching all cross-pairs by reduced
+headline must clear three deterministic event-compatibility guards in order:
+
+1. **Same-outlet margin (`policy.same_outlet_floor_delta`).** Joins whose
+   combined members belong to one masthead must clear
+   `floor_min + same_outlet_floor_delta` (and
+   `match_member_median_min + same_outlet_floor_delta` on multi-member joins)
+   and cannot use title relaxation, preventing recurring single-outlet beat
+   columns from collapsing on house style.
+2. **Asymmetric event-anchor compatibility (`extract-event-anchors.ts`, `compare-event-anchors.ts`).**
+   Pinned Unicode 15.0 extraction reads proper actors, acronyms, bound place
+   spans, unit- or currency-classed quantities, and explicit calendar dates
+   from the headline and opening summary sentences. Missing detail on either
+   side is `unknown` and never vetoes. Below `policy.anchor_override_ceiling`,
+   disjoint explicit calendar dates or disjoint quantities in the same unit or
+   ISO currency class veto the join. Below
+   `policy.uncorroborated_merge_ceiling` (checked against
+   `min(raw_cosine, csls_score)`), pairs with at least two specific named
+   anchors on each side and zero shared named anchors are refused as distinct
+   events on the same beat.
+3. **Complete-link diameter bounds (`policy.min_all_pairs_cosine`, `policy.min_all_title_pairs_cosine`).**
+   Every non-headline cross-pair in a multi-member join must clear both raw
+   cosine bounds so a roundup or bridge report cannot chain incompatible
+   endpoints.
+
 The strongest permitted join goes first. After a join, the policy recomputes
 the centers and checks proposed joins against every member again.
 
-Assembly can cluster reports from one outlet if their URLs differ. The
+Assembly can cluster reports from one outlet if their URLs differ and they
+clear the same-outlet margin and event-anchor checks. The
 [nightly draw](how-the-content-similarity-judge-follows-its-thresholds.md#which-pairs-the-draw-can-take)
 samples only cross-outlet pairs containing a report from the reviewed day. It
-uses full-input scores and reduced headlines, not the title-vector or
-cluster membership decisions. The Judge follows the selected recipe's floor
-for sampling but never changes it. `same_story_floor_applied` in the digest's
-manifest records what Assembly used; an older day is not regrouped when the
-recipe changes.
+uses unadjusted `cosine * cosine_weight` scores and reduced headlines,
+retaining anchor-vetoed cross-outlet pairs in the pool so `pair-verdicts`
+score invariants hold across slices. The Judge follows the selected recipe's
+floor for sampling but never changes it. `same_story_floor_applied` in the
+digest's manifest records what Assembly used; an older day is not regrouped
+when the recipe changes.
 
 ## The window past midnight
 
 The recipe's `window_hours` limits which earlier editions Assembly reads and
-which reports the API can consider at the request's UTC cutoff. The API skips
-reports without a usable summary, time or full vector. Cross-day pairs also
-have to fit the same window by the reports' own times. Earlier reports can
-join a cluster containing a report from this digest day; they are not
+which dated reports the API can consider at the request's UTC cutoff. The API
+skips reports without a usable summary or full vector. When
+`allow_undated_same_day` is enabled in the recipe, reports placed on the
+request's UTC day with `published_at: null` are admitted for same-day
+clustering and fresh canonical-URL settlement; earlier-day placements without
+`published_at` still skip with `MISSING_TIME`, and cross-day pairs still
+require `published_at` within `window_hours` on both sides. Earlier reports
+can join a cluster containing a report from this digest day; they are not
 clustered independently or rewritten.
 
 ## What the reader sees
@@ -76,9 +125,12 @@ clustered independently or rewritten.
 | `covered_by` | Same-day outlet links derived when serving the page, not stored on the digest. Other outlets come first, with the strongest eligible link for each outlet. |
 | `also_ran_earlier` | A bounded list of earlier mastheads with the date and address of a matching report. These links never fold a card across days. |
 
-Today's anchor prefers a report eligible for a lead, then uses rank, earlier
-run and item ID to break ties. Assembly gives the resulting membership and
-lead signals to Top Stories. Top Stories selects leads without reclustering.
+Today's anchor prefers a report eligible for a lead (`time_source: "feed"`,
+non-truncated, high or medium band, readable headline), then uses rank,
+earlier run and item ID to break ties, so undated same-day reports can fold
+into a card without displacing a feed-timed anchor or qualifying as Top
+Stories leads. Assembly gives the resulting membership and lead signals to
+Top Stories. Top Stories selects leads without reclustering.
 
 The page folds a card only when its anchor is available on the same route
 and the reader did not link directly to the folded item. Outlet links use
@@ -97,12 +149,24 @@ the matches were correct.
 
 ## Design rationale
 
-Rechecking weak links after each join keeps one strong bridge from being
-enough on its own. A separate median check allows differences in
-framing without letting a few good scores stand in for agreement across
-the cluster. Neither a similar topic nor a high score proves that two
-reports describe the same event. A false join hides a different report
-behind an anchor; a missed join leaves both cards visible.
+Rechecking weak links and raw pairwise diameters after each join keeps one
+strong bridge from chaining distinct occurrences across a cluster. A separate
+median check allows differences in framing without letting a few high scores
+stand in for agreement across members. Neither a similar topic nor a raw
+bi-encoder score proves that two reports describe the same event, and hiking
+`policy.floor_min` leaves multi-outlet wire paraphrases ungrouped. Clone-deduplicated
+CSLS local scaling lowers generic beat hubs without penalizing 10-plus-outlet
+breaking stories, while asymmetric `unknown` handling on missing dates,
+figures or short briefs preserves recall when a breaking alert joins a fuller
+follow-up. On `embeddinggemma-2-onnx-fp32` over the 22-article forensic
+benchmark, keeping `"task: sentence similarity | query: "` held
+`hubness_skewness_k10` at `0.0692` and capped same-family different-event
+cosines at `0.8762` (reaching `1.0000` guarded `b_cubed_f1` from `0.4810`
+unguarded), whereas `"task: clustering | query: "` raised
+`hubness_skewness_k10` to `0.8904` (`+0.8212`) and pushed distinct solar
+tenders to `0.9340` cosine by grouping broad topics rather than single events.
+A false join hides a different report behind an anchor; a missed join leaves
+both cards visible.
 
 ## See also
 

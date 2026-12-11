@@ -24,13 +24,21 @@ function codePoints(text: string) {
   return length;
 }
 
-export function articleSkip(article: Article, cutoff: bigint, since: bigint, maxChars: number): Skip | undefined {
+export function articleSkip(
+  article: Article,
+  cutoff: bigint,
+  since: bigint,
+  maxChars: number,
+  allowUndated = false,
+): Skip | undefined {
   const { item_id } = article;
   if (!containsPublishedAlnum(article.summary)) return { item_id, role: "full", code: "EMPTY_TEXT" };
   if (codePoints(article.title) + codePoints(article.summary) > maxChars) {
     return { item_id, role: "full", code: "TEXT_TOO_LARGE" };
   }
-  if (article.published_at === null) return { item_id, role: "full", code: "MISSING_TIME" };
+  if (article.published_at === null) {
+    return allowUndated ? undefined : { item_id, role: "full", code: "MISSING_TIME" };
+  }
   let appeared: bigint;
   try { appeared = instantMicros(article.published_at); }
   catch (error) {
@@ -76,7 +84,8 @@ export async function representArticles(
   const cutoff = instantMicros(request.cutoff);
   const since = cutoff - hoursToMicros(recipe.window_hours);
   for (const placement of request.articles) {
-    const skip = articleSkip(placement.article, cutoff, since, settings.max_article_chars);
+    const allowUndated = recipe.allow_undated_same_day && placement.day === request.date;
+    const skip = articleSkip(placement.article, cutoff, since, settings.max_article_chars, allowUndated);
     if (skip === undefined) eligible.push(placement);
     else skips.push(skip);
   }

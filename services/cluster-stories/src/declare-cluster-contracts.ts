@@ -83,6 +83,17 @@ export const MergesByTrigger = z.strictObject({
   title_relax: Count.default(0),
 });
 export type MergesByTrigger = z.infer<typeof MergesByTrigger>;
+export const MergeGuardVeto = z.enum(["anchor", "same_outlet", "diameter"]);
+export type MergeGuardVeto = z.infer<typeof MergeGuardVeto>;
+export const DEFAULT_MERGES_VETOED_BY_GUARD = Object.freeze({
+  anchor: 0, same_outlet: 0, diameter: 0,
+});
+export const MergesVetoedByGuard = z.strictObject({
+  anchor: Count.default(0),
+  same_outlet: Count.default(0),
+  diameter: Count.default(0),
+});
+export type MergesVetoedByGuard = z.infer<typeof MergesVetoedByGuard>;
 export const DEFAULT_CLUSTER_TOPOLOGY = Object.freeze({
   silhouette_grouped: null, silhouette_all: null,
   davies_bouldin_index: null, calinski_harabasz_index: null,
@@ -102,6 +113,7 @@ export const DEFAULT_CLUSTER_DIAGNOSTICS = Object.freeze({
   cluster_elapsed_ms: 0,
   vector_cache_hits: 0,
   merges_by_trigger: DEFAULT_MERGES_BY_TRIGGER,
+  merges_vetoed_by_guard: DEFAULT_MERGES_VETOED_BY_GUARD,
   topology: DEFAULT_CLUSTER_TOPOLOGY,
 });
 export const ClusterDiagnostics = z.strictObject({
@@ -109,6 +121,7 @@ export const ClusterDiagnostics = z.strictObject({
   cluster_elapsed_ms: Duration.default(0),
   vector_cache_hits: Count.default(0),
   merges_by_trigger: MergesByTrigger.default(DEFAULT_MERGES_BY_TRIGGER),
+  merges_vetoed_by_guard: MergesVetoedByGuard.default(DEFAULT_MERGES_VETOED_BY_GUARD),
   topology: ClusterTopology.default(DEFAULT_CLUSTER_TOPOLOGY),
 });
 export type ClusterDiagnostics = z.infer<typeof ClusterDiagnostics>;
