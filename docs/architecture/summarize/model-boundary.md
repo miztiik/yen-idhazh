@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-10
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -23,10 +23,10 @@ flowchart LR
     A3["the output schema<br/><i>native contract, current-item choices</i>"]
   end
 
-  subgraph shim_in["Inward shim - chat messages or rendered continuation"]
+  subgraph shim_in["Inward shim - typed chat messages"]
     direction TB
-    S1["place the system text<br/><i>its own turn, or folded into the first user turn</i>"]
-    S2["wrap every turn<br/><i>opening, closing, reply opening</i>"]
+    S1["assign explicit roles<br/><i>instructions, source, answer history</i>"]
+    S2["runtime renders the template<br/><i>model-owned turn and reasoning markers</i>"]
     S3["build the request<br/><i>schema, prompt cache, budgets</i>"]
     S1 --> S2 --> S3
   end
@@ -51,7 +51,7 @@ flowchart LR
   A1 --> S1
   A2 --> S1
   A3 --> S3
-  S3 -->|"messages or prompt bytes"| M1
+  S3 -->|"messages and response_format"| M1
   M2 -->|"reply bytes"| O1
   O3 --> OUT
 
@@ -171,24 +171,32 @@ guard against an event with no mechanism is nine lines nobody can trigger.
 
 ## The inward shim
 
-Three steps, in order, all reading the entry and never a model name.
+Three steps, all reading the entry and never a model name.
 
-1. **Place the system text.** Its own turn, or folded into the first user turn
-   behind a declared joiner. A closed choice of two, because each is a turn
-   topology and a free-form string would be a template language in config. The
-   joiner is required under the fold and refused beside a system turn, so the
-   field is never set on the case that would ignore it.
-2. **Wrap the turns.** Substitute the role into the opening, append the
-   closing, and end with the reply opening the model expects.
+1. **Assign explicit roles.** Instructions occupy the system role and sanitized,
+   fenced source occupies the user role. A follow-up carries the original roles
+   and a sanitized assistant answer, never its reasoning.
+2. **Let the runtime render.** The server's own chat template places and wraps
+   those roles and applies the entry's template variables. Derived markers
+   reconstruct captures and input fingerprints, not outbound prompt strings.
 3. **Build the request.** Attach the output schema, ask for the prompt cache,
    and set the budgets. Request-only choices may narrow the native shape: the
    answer about a chart is held to the forms and rows the request offered. The
    budget is the model file's response limit.
 
-Digest sends the summary as chat messages so the runtime applies its own
-template. Derived turn markers still reconstruct the prompt for captures and
-for the native chart continuation. The system turn takes no article, so it
+Digest sends both summary and optional chart requests as chat messages with
+strict `response_format.json_schema`, so the runtime applies its own template.
+The chart request retains the original system and user roles and follows them
+with the sanitized summary answer and evidence-bearing user turn. Derived turn
+markers reconstruct prompts for captures, measurements and input fingerprints;
+they are not outbound Digest prompts. The system turn takes no article, so it
 stays a reusable prefix across items.
+
+The existing decoder checks also post chat requests, including the optional
+visual reply check; they do not try native decoding as a fallback. Council and
+the measurement utilities also use `/v1/chat/completions`. There is no native
+request builder, native generation route or two-request reasoning executor.
+Historical native completion replies remain readable.
 
 ## The outward shim
 
@@ -206,17 +214,15 @@ existing runtime-channel flags and inline-word counts keep their meanings.
 Delimiter text inside a JSON answer stays content. An unclosed prefix supplies
 no answer and cannot become a published summary. The summary's answer and its
 capture exclude reasoning; the runtime's call totals still include its cost.
-Consumers of rendered completions that use separate reasoning spans keep
-their answer-only continuation and combined cost accounting.
 
 The artifact analyzer does not load today's model to explain an old response.
 For a historical inline reply, pass that response's pair with
 `--reasoning-delimiters '<opening>' '<closing>'`; the raw response and its
 recorded model identity stay unchanged.
 
-The envelope is also where the runtime says why the decode stopped, and the two
-routes spell that differently: the chat route writes `finish_reason`, the
-rendered-completion route writes `stop_type`. Three of `stop_type`'s words
+The envelope is also where the runtime says why the decode stopped. Live chat
+writes `finish_reason`; historical native responses write `stop_type`.
+Three of `stop_type`'s words
 translate - `limit` is `length`, and `eos` and `word` are both a decode that
 ended itself, which is `stop`. **A word not in that set is carried through as
 the server wrote it, and a reply that named no reason at all carries none.**
@@ -279,8 +285,8 @@ model list that names no trained length, or a weights file whose header cannot
 be read stops the run exactly as a disagreement does.
 
 Digest uses the [shared startup check](../../reference/ci-model-runtime.md)
-after server readiness and before the first item. The shared reply, native
-chart and summary chat probes reuse one template derivation and its sanitizer
+after server readiness and before the first item. The shared reply, visual
+and summary chat probes reuse one template derivation and its sanitizer
 check, while still checking their own reply formats.
 
 **Where each check reads its fact.** The running server answers with
@@ -310,11 +316,11 @@ not a size that follows the model - beside the `/props` filename assertion
 `digest.yml` already makes. The filename says which file; the header says what
 that file is.
 
-**The decoder check uses a one-field constant reply on each route.** The chat probe
-derives the field from the current summary schema. For a thinking preset it
+**The decoder checks use one-field constant replies on the chat route.** Each
+derives its field from the current task's reply schema. The Digest summary check
+for a thinking preset
 uses a zero-token reasoning budget, so there is room for the constrained
-answer only if the server closes reasoning. The native route keeps its
-existing probe. These are basic startup checks, not evidence that every
+answer only if the server closes reasoning. These are basic startup checks, not evidence that every
 construct of the full schema is enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
@@ -371,29 +377,17 @@ allowed to spell one. Every knob is a named field with a type and a default.
 branch on a value is configuration. A branch on an identity is a fork, and the
 second one arrives within a release of the first.
 
-**Span one drops a named set, and the set is what span two owns rather than
-what a schema is.** Deriving the thinking span by removing `json_schema` alone
-was correct while one route existed. On the route whose answer is a word, span
-one inherited the grammar - so it was allowed to write three verdict words and
-nothing else, which is a reasoning block it could not open - and inherited
-`n_probs`, asking the server for a list of alternatives at every position of a
-span nobody reads a distribution off. The rule is now the set, each member
-carrying its own reason, and a recorded reply cannot see either fault: a span
-constrained to three words comes back as a perfectly well-formed verdict.
-
-**The thinking temperature is the caller's, and null carries the answer's
-over.** Every committed entry pins 0.2, so the summariser is unaffected and no
-output moves. A caller that pins 0.0 for a one-word answer is the case this
-exists for: greedy decoding on a span whose length is uncapped by default runs
-until it repeats itself, and the repetition ends at the window rather than at
-the marker it is looping instead of writing.
+**Reasoning stays inside one bounded chat request.** The runtime closes it
+before applying the answer schema. Python never splices a thought into a second
+outbound prompt or adds the costs of two live requests. Summary and optional
+visual calls remain separate, with their existing per-call limits and timings.
 
 **The layer hands back the raw window and computes no margin.** It has no idea
 what a verdict opening is, and it must not - one caller's answer is the emitted
 token and another's is the distribution, so a single shared margin would be two
 instruments in one column. Which decoded position the answer opens at is handed
-in for the same reason: where a caller's answer starts is a fact about that
-caller's spans, not about this layer.
+in for the same reason: where a historical caller's answer starts is a fact
+about its saved response, not about this layer.
 
 Selected emission is a separate optional reading. `Completion.emitted_tokens`
 retains native selected positions in order as frozen `EmittedToken` values:
@@ -402,27 +396,31 @@ an alternatives window. Missing or malformed optional evidence does not fail
 unrelated completion consumers; the judge decides whether that absence refuses
 its reading. `raw_response` retains the exact response text for the lifetime of
 the completion. Both fields default to null for existing callers.
-`one_reply` keeps the answer span's evidence and raw response, while summing
-both spans' costs. Judge-specific validity and reasons belong to
+There is no remaining evidence reader that combines two `Completion` values.
+Judge-specific validity and reasons belong to
 [the judge](../publishing/autotune-content-similarity.md), not this transport.
 
 **The probability mode is sent rather than left to the build.** Whether the
 numbers beside the word are the model's own or the distribution after the
-grammar reshaped it decides whether renormalising them means anything, and no
-workflow pins a llama.cpp build. It is measured rather than assumed: on
+grammar reshaped it decides whether renormalising them means anything.
+It is measured rather than assumed: on
 `b10444-5f754ea0e` the window is the model's own, the build honours a request
 for 25 alternatives, and asking for the post-sampling numbers returns no window
-at all - [which probabilities the server
-returns](../../reference/benchmarks/which-probabilities-the-server-returns.md).
+at all. The current chat instrument retains the literal-word grammar only for
+non-thinking entries. Thinking entries use a strict JSON schema because a
+non-lazy raw grammar on b12359 masks the reasoning close. The first decoded
+position of a thinking/schema reply is not comparable to the historical
+literal-word opening. The response budget is unchanged. See
+[which probabilities the server returns](../../reference/benchmarks/which-probabilities-the-server-returns.md).
 
 ### Independent summary products
 
 The [summary generator](../../reference/summary-generator-api.md) reads the
-same Python-exported selected request declaration and committed native origin.
+same Python-exported selected request declaration and committed model-server origin.
 Its request JSON stays open pass-through; application-owned messages and
 decoding controls cannot be replaced by sampling entries. The API and
 [full-analysis caller](../../reference/summary-generator-caller.md) share
-native request assembly, final-content reading and one bounded, nonredirecting
+chat request assembly, final-content reading and one bounded, nonredirecting
 transport. Each API call contains only its own complete system/user request.
 The default or exact request override has a prompt digest; no classification
 suffix enters this HTTP product. The production digest's call remains a separate flow.

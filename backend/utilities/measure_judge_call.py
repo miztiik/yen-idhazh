@@ -42,7 +42,6 @@ import time
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from enum import StrEnum
-from functools import partial
 from itertools import combinations
 from pathlib import Path
 from typing import Any, Final, TextIO
@@ -56,12 +55,6 @@ from idhazh.contracts.knobs.placement import SECONDS_A_CALL
 from idhazh.llm.server import (
     Completion,
     TurnMarkers,
-    completion_url,
-    derive_turn_markers,
-    post,
-    request_timeout_seconds,
-    resolve_endpoint,
-    token_pieces,
 )
 from idhazh.similarity import judge, prompt
 from idhazh.telemetry import native_diagnostics
@@ -347,24 +340,11 @@ def judge_calls(
     The first pair is read twice in file order, back to back. Every pair after
     it is read once in each order, which is what a judging shard does.
 
-    The vocabulary check runs once before any pair, exactly as the shard runs it.
-    A verdict no returned token can be attributed to takes none of the window's
-    mass, so `first_token_margin` reports a gap between the other two, and a
-    measurement taken through a broken instrument is worse than none.
+    The production model reader binds the chat request and strict evidence
+    parser, so measurements use the same boundary as a judging shard.
     """
-    # Resolved here rather than deeper: the client below binds a derived route
-    # inside a `partial`, so an unresolved address would raise there instead.
-    base_url = base_url or resolve_endpoint(settings.app.model_server.base_url)
-    decode = judge.decode_of(settings)
-    if decode.bounded is not None:
-        reader = ModelReader.from_settings(settings, base_url=base_url)
-        client, markers = reader.client, reader.markers
-    else:
-        entry = decode.entry
-        timeout = request_timeout_seconds(entry)
-        prompt.first_token_openings(partial(token_pieces, base_url, timeout=timeout))
-        markers = derive_turn_markers(base_url, entry=entry, timeout=timeout)
-        client = partial(post, endpoint=completion_url(base_url), timeout=timeout)
+    reader = ModelReader.from_settings(settings, base_url=base_url)
+    client, markers = reader.client, reader.markers
 
     started = time.monotonic()
     index = 0

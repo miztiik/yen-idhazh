@@ -32,10 +32,6 @@ export function untrustedBlock(text: string): string {
   return `${UNTRUSTED_OPEN}\n${cleaned}\n${UNTRUSTED_CLOSE}`;
 }
 
-export function stripsTurnMarker(marker: string): boolean {
-  return [...marker.matchAll(chatControl)].length > 0 && !/[<>\[\]|\uff5c]/u.test(sanitizeText(marker));
-}
-
 export function leakedAddress(text: string): string | null {
   if (text.includes(LINK_PLACEHOLDER)) {
     return "output carries sanitized link placeholder";

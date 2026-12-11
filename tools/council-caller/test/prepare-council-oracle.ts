@@ -12,7 +12,7 @@ import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
 import { RECORDED_COUNCIL_SERVER_HELP } from "../src/bind-council-model";
-import { recordedGuardrails } from "./replay-guardrails-native";
+import { recordedGuardrails } from "./replay-guardrails-replies";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";

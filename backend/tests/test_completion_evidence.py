@@ -7,9 +7,10 @@ import json
 
 import pytest
 from support.judge_reader import native_reply
+from support.paths import FIXTURES_DIR, read_text
 
 from idhazh.llm import server
-from idhazh.llm.server import Completion, one_reply, parse_completion
+from idhazh.llm.server import Completion, parse_completion
 
 
 def test_selected_positions_are_not_ranked_alternatives() -> None:
@@ -65,15 +66,18 @@ def test_unreported_evidence_retains_compatible_defaults() -> None:
     )
 
 
-def test_one_reply_keeps_answer_evidence_and_both_spans_costs() -> None:
-    thought = parse_completion(native_reply("Reasoning", completion_tokens=5).decode())
-    answer = parse_completion(native_reply("NO", completion_tokens=2).decode())
-    reply = one_reply(thought=thought, answer=answer)
+def test_historical_alternatives_are_read_at_the_explicit_answer_position() -> None:
+    recorded = read_text(
+        FIXTURES_DIR / "completions" / "rendered" / "answer-behind-an-inline-think.json"
+    )
+    opening = parse_completion(recorded)
+    answer = parse_completion(recorded, answer_at=2)
+    past_the_end = parse_completion(recorded, answer_at=9)
 
-    assert reply.content == "NO"
-    assert reply.emitted_tokens == answer.emitted_tokens
-    assert reply.raw_response == answer.raw_response
-    assert reply.completion_tokens == 7
+    assert [choice.token for choice in opening.first_token_choices] == ["</think>", " So"]
+    assert [choice.token for choice in answer.first_token_choices] == ["NO", "YES", "UN"]
+    assert answer.first_token_choices[0].logprob == -0.88
+    assert past_the_end.first_token_choices == ()
 
 
 def test_an_explicit_answer_offset_excludes_earlier_positions() -> None:

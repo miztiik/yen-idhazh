@@ -30,8 +30,6 @@ from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
-from idhazh.contracts.taxonomy import Taxonomy
-from idhazh.contracts.visual import VisualType
 from idhazh.extract import TOKENS_PER_WORD
 from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
@@ -566,20 +564,24 @@ def test_the_call_fits_the_window_at_the_cap() -> None:
     n_ctx = window(model.server)
     enabled_forms = chart_capabilities(committed.visuals)
 
-    variants: list[tuple[str, tuple[VisualType, ...], Taxonomy | None]] = [
-        ("summary with classification", (), loaded.taxonomy),
-    ]
-    if enabled_forms:
-        variants.append(("summary with charts", enabled_forms, None))
+    from idhazh.classify.calls import visual_user_turn
 
-    for variant, forms, taxonomy in variants:
-        instructions = summary_system_prompt(
-            committed.summarize,
-            forms=forms,
-            taxonomy=taxonomy,
+    summary_instructions = summary_system_prompt(
+        committed.summarize,
+        taxonomy=loaded.taxonomy,
+        prompt_files=committed.prompt_files,
+        config_dir=CONFIG_DIR,
+    )
+    variants = [("summary with classification", summary_instructions)]
+    if enabled_forms:
+        visual_instructions = visual_user_turn(
+            enabled_forms, (),
             prompt_files=committed.prompt_files,
             config_dir=CONFIG_DIR,
         )
+        variants.append(("visual follow-up scaffold", summary_instructions + visual_instructions))
+
+    for variant, instructions in variants:
         instruction_bytes = len(instructions.encode("utf-8"))
         sequence_budget = cap + instruction_bytes + reply_limit
         assert sequence_budget <= n_ctx, (
@@ -607,17 +609,16 @@ def test_the_tables_are_held_at_a_token_a_byte_on_top_of_the_article() -> None:
     ) == 300
 
 
-@pytest.mark.parametrize("key, limit", [("n_predict", 4213), ("max_tokens", 8192)])
-def test_complete_request_accounting_uses_the_effective_response_limit(
-    key: str, limit: int,
-) -> None:
-    request = {key: limit}
-    assert dag.response_tokens(request) == limit
-    assert dag.request_tokens(request, prompt_tokens=100) == 100 + limit
+def test_complete_request_accounting_uses_the_effective_response_limit() -> None:
+    request = {"max_tokens": 8192}
+    assert dag.response_tokens(request) == 8192
+    assert dag.request_tokens(request, prompt_tokens=100) == 8292
 
 
 def test_request_accounting_refuses_ambiguous_or_unbounded_response_limits() -> None:
-    for request in ({}, {"n_predict": -1}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1}):
+    for request in (
+        {}, {"n_predict": 4213}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1},
+    ):
         with pytest.raises(ValueError, match="response-token limit"):
             dag.response_tokens(request)
 

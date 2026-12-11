@@ -2,21 +2,25 @@
 
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
 from idhazh import config
 from idhazh.anchor_mentions import Mention
 from idhazh.ask_text_analysis import Sentence
-from idhazh.classify.calls import build_summary_request
+from idhazh.classify.calls import build_digest_summary_request, build_visual_plan_request
 from idhazh.classify.chart_candidates import ChartCandidate, chart_candidates
+from idhazh.classify.dag import SummaryReplyBudget
 from idhazh.classify.plan_visual_request import chart_forms
 from idhazh.contracts.article import Article
 from idhazh.contracts.element import ElementTable
 from idhazh.contracts.knobs.extract import ElementsConfig
+from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.elements import element_table
+from idhazh.llm.server import response_limit
 
 from .models import a_markers
 from .paths import CONFIG_DIR, FIXTURES_DIR
@@ -107,12 +111,31 @@ def summary_payload(
     *,
     data: tuple[VisualType, ...] = (),
     config_dir: Path = CONFIG_DIR,
+    prompt_config: SummarizeConfig | None = None,
+    sampling: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """Build the live summary request, or its visual follow-up over real evidence."""
     settings = config.load(config_dir)
     entry = settings.models.summarizer
+    if sampling is not None:
+        entry = entry.model_copy(update={"sampling": sampling})
+    settings = replace(
+        settings,
+        app=settings.app.model_copy(update={"summarize": prompt_config or settings.app.summarize}),
+        models=settings.models.model_copy(update={"summarizer": entry}),
+    )
+    markers = a_markers()
+    summary = build_digest_summary_request(
+        article.title or "(untitled)", article.text or "",
+        settings=settings, markers=markers,
+        budget=SummaryReplyBudget(response_limit(entry.sampling), None),
+    )
+    if not data:
+        return summary.body
     table = element_table(article, config=settings.app.elements)
-    return build_summary_request(
-        article,
+    return build_visual_plan_request(
+        summary.body["messages"],
+        "{}",
         data,
         model_id=entry.id,
         server=entry.server,
