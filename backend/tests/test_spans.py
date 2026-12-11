@@ -21,7 +21,7 @@ Two sentinels, because one of them alone would be a weaker test:
 The same sweep runs over the six committed injection canaries named in
 `backend/tests/support/canaries.py`.
 
-No mocks and no network (Guardrail #7): the fetcher reads a page this file builds,
+No mocks and no network (Guardrail #7): the extractor reads a page this file builds,
 and the model is a loopback HTTP server replying with a committed completion.
 """
 
@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Final
 
+from pipeline._builders import plan, selection_read_from
 from pytest import MonkeyPatch
 from support.analysis_service import RecordedAnalysis, first_of, pointed_at
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
@@ -43,7 +44,6 @@ from support.server import render_template_response
 from idhazh import config, ledger, telemetry
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import RunPlan
 from idhazh.fetch import FetchResult
 from idhazh.stages import common
 from idhazh.stages.work import stage_work, trace_sink
@@ -233,6 +233,42 @@ def analysis_that_labels_the_planted_text() -> RecordedAnalysis:
     return RecordedAnalysis(first_of("ORG", SENTINEL_SENTENCE, SENTINEL_TOKEN))
 
 
+def work_one_planted_article(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    settings: config.Settings,
+    *,
+    page: bytes,
+    reply: tuple[bytes, ...],
+) -> None:
+    """One real work stage over one article whose headline and page carry the planted text.
+
+    The headline is the planner's, so the token goes into the plan item itself: it is the
+    one piece of source text the stage is handed outside the page.
+    """
+    monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
+    monkeypatch.setattr(common, "EVIDENCE_ROOT", tmp_path / "evidence")
+    planned = plan(item_count=1)
+    planned = planned.model_copy(
+        update={"items": [planned.items[0].model_copy(update={"title": SENTINEL_TOKEN})]}
+    )
+
+    with analysis_that_labels_the_planted_text() as service, RecordedCompletionEndpoint(
+        *reply
+    ) as server:
+        pointed = pointed_at(settings, service.base_url)
+        run_plan, prepared = selection_read_from(
+            planned, lambda _url: FetchResult(FetchOutcome.OK, status=200, body=page), pointed
+        )
+        stage_work(
+            run_plan,
+            settings=pointed,
+            scorer=None,
+            prepared=prepared,
+            model_endpoint=server.endpoint,
+        )
+
+
 def trace_a_run(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
@@ -241,20 +277,7 @@ def trace_a_run(
     reply: tuple[bytes, ...],
 ) -> list[dict[str, Any]]:
     """One real work stage over one planted page, and every span it produced."""
-    run_plan = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-    monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-    monkeypatch.setattr(common, "EVIDENCE_ROOT", tmp_path / "evidence")
-
-    with analysis_that_labels_the_planted_text() as service, RecordedCompletionEndpoint(
-        *reply
-    ) as server:
-        stage_work(
-            run_plan,
-            settings=pointed_at(traced_settings(), service.base_url),
-            scorer=None,
-            fetcher=lambda _url: FetchResult(FetchOutcome.OK, status=200, body=page),
-            model_endpoint=server.endpoint,
-        )
+    work_one_planted_article(tmp_path, monkeypatch, traced_settings(), page=page, reply=reply)
     return spans_of(ledger.tree_root(common.STATE_ROOT, LedgerName.TRACES))
 
 
@@ -314,15 +337,17 @@ def test_the_sweep_reaches_every_span_the_pipeline_opens(
     seen = {span["name"] for span in spans}
     assert {
         telemetry.SpanName.ITEM.value,
-        telemetry.SpanName.FETCH.value,
-        telemetry.SpanName.EXTRACT.value,
-        telemetry.SpanName.TAG.value,
         telemetry.SpanName.ANALYZE.value,
         telemetry.SpanName.SUMMARIZE.value,
         telemetry.SpanName.RENDER_PROMPT.value,
         telemetry.SpanName.MODEL_CALL.value,
         telemetry.SpanName.PARSE_REPLY.value,
     } <= seen
+    assert not seen & {
+        telemetry.SpanName.FETCH.value,
+        telemetry.SpanName.ROBOTS.value,
+        telemetry.SpanName.EXTRACT.value,
+    }, "the planner owns the fetch and the extraction, so the work stage opens no span for them"
     by_id = {span["span_id"]: span for span in spans}
     analysed = [span for span in spans if span["name"] == telemetry.SpanName.ANALYZE.value]
     for span in analysed:
@@ -338,9 +363,9 @@ def test_the_sweep_reaches_every_span_the_pipeline_opens(
 def test_a_sub_span_names_its_parent(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     """The nesting is the row. A flat list of spans is the ledger with more steps.
 
-    `tag` inside `extract`, and `model_call` inside `item`, are the two the
-    committed columns cannot express: `extract_ms` covers the tagger, and no
-    column says the model call happened inside the item at all.
+    `render_prompt`, `model_call` and `parse_reply` inside `summarize`, and `summarize` inside
+    `item`, are what the committed columns cannot express: `summarize_ms` covers all three
+    steps, and no column says the model call happened inside the item at all.
     """
     spans = trace_a_run(
         tmp_path,
@@ -349,13 +374,18 @@ def test_a_sub_span_names_its_parent(tmp_path: Path, monkeypatch: MonkeyPatch) -
         reply=completion_carrying(SENTINEL_REPLY),
     )
     by_id = {span["span_id"]: span for span in spans}
-    tags = [span for span in spans if span["name"] == telemetry.SpanName.TAG.value]
-    assert tags, "the tagger sub-span never opened"
-    for tag_span in tags:
-        parent = by_id[tag_span["parent_id"]]
-        assert parent["name"] == telemetry.SpanName.EXTRACT.value
-        assert by_id[parent["parent_id"]]["name"] == telemetry.SpanName.ITEM.value
-        assert parent["trace_id"] == tag_span["trace_id"]
+    summarized = [span for span in spans if span["name"] == telemetry.SpanName.SUMMARIZE.value]
+    assert summarized, "the summarize span never opened"
+    for stage in summarized:
+        parent = by_id[stage["parent_id"]]
+        assert parent["name"] == telemetry.SpanName.ITEM.value
+        assert parent["trace_id"] == stage["trace_id"]
+        inside = {span["name"] for span in spans if span["parent_id"] == stage["span_id"]}
+        assert {
+            telemetry.SpanName.RENDER_PROMPT.value,
+            telemetry.SpanName.MODEL_CALL.value,
+            telemetry.SpanName.PARSE_REPLY.value,
+        } <= inside
 
 
 def test_tracing_off_writes_nothing_at_all(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -364,26 +394,16 @@ def test_tracing_off_writes_nothing_at_all(tmp_path: Path, monkeypatch: MonkeyPa
     Tracing ships on now, so this constructs the off config rather than loading
     the committed one. With it off the sink is a NullSink, so no raw trace is written.
     """
-    run_plan = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-    monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-    monkeypatch.setattr(common, "EVIDENCE_ROOT", tmp_path / "evidence")
     settings = untraced_settings()
     assert not settings.app.observability.tracing_enabled
 
-    with analysis_that_labels_the_planted_text() as service, RecordedCompletionEndpoint(
-        *completion_carrying(SENTINEL_REPLY)
-    ) as server:
-        stage_work(
-            run_plan,
-            settings=pointed_at(settings, service.base_url),
-            scorer=None,
-            fetcher=lambda _url: FetchResult(
-                FetchOutcome.OK,
-                status=200,
-                body=page_carrying(SENTINEL_SENTENCE, title=SENTINEL_TOKEN),
-            ),
-            model_endpoint=server.endpoint,
-        )
+    work_one_planted_article(
+        tmp_path,
+        monkeypatch,
+        settings,
+        page=page_carrying(SENTINEL_SENTENCE, title=SENTINEL_TOKEN),
+        reply=completion_carrying(SENTINEL_REPLY),
+    )
 
     assert not ledger.tree_root(common.STATE_ROOT, LedgerName.TRACES).exists()
 
@@ -412,15 +432,18 @@ def test_an_attribute_that_looks_like_prose_is_refused() -> None:
         "https://example.test/a",
     ):
         try:
-            telemetry.attribute(telemetry.AttrKey.SOURCE_DIGEST, refused)
+            telemetry.attribute(telemetry.AttrKey.OUTPUT_DIGEST, refused)
         except ValueError:
             continue
         raise AssertionError(f"{refused!r} was accepted as a span attribute")
 
-    for allowed in ("0" * 64, "model_unreachable", "ai-01", "2026-08-30-1", "qwen3-8b-q4-k-m"):
+    for allowed in (
+        "0" * 64, "model_unreachable", "article-0000000000000001", "2026-08-30-1",
+        "qwen3-8b-q4-k-m",
+    ):
         assert telemetry.attribute(telemetry.AttrKey.MODEL_ID, allowed) == allowed
     assert telemetry.attribute(telemetry.AttrKey.INPUT_TOKENS, 1796) == 1796
-    assert telemetry.attribute(telemetry.AttrKey.TRUNCATED, True) is True
+    assert telemetry.attribute(telemetry.AttrKey.HIT_THE_BUDGET, True) is True
 
 
 def test_a_span_records_nothing_for_a_value_nobody_measured() -> None:
@@ -472,8 +495,12 @@ def test_the_robots_read_is_a_span_inside_the_fetch() -> None:
     sink = Collect()
     tracer = telemetry.Tracer(sink=sink, now=lambda: "2026-08-30T06:00:00Z")
     read = common.live_fetcher(config.load(CONFIG_DIR), tracer=tracer)
+    first, second = plan(item_count=2).items
 
-    with tracer.trace("2026-08-30-1-ai-01"), tracer.span(telemetry.SpanName.FETCH) as outer:
+    with (
+        tracer.trace(f"2026-08-30-1-{first.item_id}"),
+        tracer.span(telemetry.SpanName.FETCH) as outer,
+    ):
         result = read("http://127.0.0.1:9/article")
         outer.set(telemetry.AttrKey.OUTCOME, result.outcome.value)
 
@@ -486,7 +513,7 @@ def test_the_robots_read_is_a_span_inside_the_fetch() -> None:
     # the target is never asked. The span says which of the three it was.
     assert robots.attributes["robots_outcome"] == "unreachable"
 
-    with tracer.trace("2026-08-30-1-ai-02"), tracer.span(telemetry.SpanName.FETCH):
+    with tracer.trace(f"2026-08-30-1-{second.item_id}"), tracer.span(telemetry.SpanName.FETCH):
         read("http://127.0.0.1:9/another")
     assert sink.written[-2].attributes["robots_cached"] is True
 
@@ -500,9 +527,10 @@ def test_a_span_id_is_unique_across_the_two_passes_of_one_item() -> None:
     """
     sink = Collect()
     tracer = telemetry.Tracer(sink=sink, now=lambda: "2026-08-30T06:00:00Z")
+    trace_id = f"2026-08-30-1-{plan(item_count=1).items[0].item_id}"
     for _pass in (1, 2):
-        with tracer.trace("2026-08-30-1-ai-01"), tracer.span(telemetry.SpanName.ITEM):
+        with tracer.trace(trace_id), tracer.span(telemetry.SpanName.ITEM):
             pass
 
     assert len({span.span_id for span in sink.written}) == 2
-    assert {span.trace_id for span in sink.written} == {"2026-08-30-1-ai-01"}
+    assert {span.trace_id for span in sink.written} == {trace_id}

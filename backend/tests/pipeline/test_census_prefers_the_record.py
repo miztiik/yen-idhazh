@@ -50,6 +50,18 @@ SUMMARIZE_AND_PLAN_REPLY: Final = (
     FIXTURES_DIR / "completions" / "summarize-and-plan" / "summary-and-plan.json"
 )
 CAPTURED_CPU: Final = "fixture CPU"
+PLANNER_TIMED: Final = frozenset({"fetch_ms", "extract_ms"})
+
+
+def record_the_shard(run_plan: RunPlan, settings: config.Settings) -> None:
+    """The record step of the run's only shard, which the planner dealt every article."""
+    stage_record(
+        run_plan,
+        settings=settings,
+        commit_sha=SEED_COMMIT,
+        shard=0,
+        item_ids=[item.item_id for item in run_plan.items],
+    )
 
 
 def worked(
@@ -139,7 +151,7 @@ def test_every_cell_the_shard_sealed_reaches_the_days_ledger(
     run_plan, items_dir = worked(tmp_path, monkeypatch)
     state = tmp_path / "state"
 
-    stage_record(run_plan, settings=config.load(CONFIG_DIR), commit_sha=SEED_COMMIT)
+    record_the_shard(run_plan, config.load(CONFIG_DIR))
 
     kept = committed(state, run_plan.date)
     on_disk = sealed(items_dir)
@@ -163,16 +175,20 @@ def test_the_ledger_row_says_more_than_the_payloads_could(
     written here is a number that has to be edited every time a column starts
     being filled - and the day somebody edits it down is the day the ratchet
     stops holding.
+
+    The two durations the planner measured are left out of the comparison: the
+    shard seals them empty, and a row rebuilt from the payloads reads the zero
+    the summary defaults them to, so neither side is the richer one for them.
     """
     run_plan, items_dir = worked(tmp_path, monkeypatch)
     state = tmp_path / "state"
 
-    stage_record(run_plan, settings=config.load(CONFIG_DIR), commit_sha=SEED_COMMIT)
+    record_the_shard(run_plan, config.load(CONFIG_DIR))
 
     kept = committed(state, run_plan.date)
     for planned in run_plan.items:
         rebuild = rebuilt_from_payloads(items_dir, planned, run_plan)
-        assert filled(rebuild) < filled(kept[planned.item_id]), (
+        assert filled(rebuild) - PLANNER_TIMED < filled(kept[planned.item_id]), (
             f"{planned.item_id} gained nothing from the row its shard sealed"
         )
 
@@ -194,7 +210,7 @@ def test_which_writer_reaches_the_ledger_first_does_not_change_the_row(
     run_plan, _ = worked(tmp_path, monkeypatch)
     state = tmp_path / "state"
 
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    record_the_shard(run_plan, settings)
     after_the_worker = committed(state, run_plan.date)
 
     for held in ledger.list_raw_files(state, LedgerName.ITEM_HEALTH, days=[run_plan.date]):
@@ -225,7 +241,7 @@ def test_an_item_whose_shard_sealed_nothing_still_gets_a_census_line(
     orphan = run_plan.items[0]
     (items_dir / f"{orphan.item_id}{HEALTH_SUFFIX}").unlink()
 
-    stage_record(run_plan, settings=config.load(CONFIG_DIR), commit_sha=SEED_COMMIT)
+    record_the_shard(run_plan, config.load(CONFIG_DIR))
 
     kept = committed(state, run_plan.date)
     # `stage_record` runs as shard 0 of 1 in the `work` job here and stamps both
@@ -273,7 +289,7 @@ def test_work_then_assemble_leaves_one_row_per_item(
     run_plan, _ = worked(tmp_path, monkeypatch)
     state = tmp_path / "state"
 
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    record_the_shard(run_plan, settings)
     assert ledger.list_raw_files(state, LedgerName.ITEM_HEALTH, days=[run_plan.date]), (
         "the work stage filed nothing, so the rest of this proves nothing"
     )

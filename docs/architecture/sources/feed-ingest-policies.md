@@ -3,8 +3,8 @@
 **Last Updated**: 2026-12-11
 
 Which settings does the isolated planner apply to a candidate?
-`config/feed-ingest-plan.json` supplies one global policy. The production
-Python planner, source catalog and taxonomy retain their separate behavior.
+`config/feed-ingest-plan.json` supplies one global policy. The source catalog
+and taxonomy retain their separate behavior.
 
 ## Resolve a candidate
 

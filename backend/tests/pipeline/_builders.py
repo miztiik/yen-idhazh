@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, ExitStack, contextmanager
@@ -17,24 +18,27 @@ from pytest import MonkeyPatch
 from support.analysis_service import RecordedAnalysis, Span, first_of, pointed_at
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 from support.prompts import chart_reply_fields
+from support.selected_articles import selection_of
 from support.server import RecordedEndpoint, render_chat_request, render_template_response
 
-from idhazh import assemble, config
-from idhazh.contracts.article import Article
-from idhazh.contracts.base import canonical_json
+from idhazh import assemble, config, extract
+from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.base import canonical_json, derive_url_key
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.host_fingerprint import HostHardwareRow
+from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
-from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
 from idhazh.evals.score import to_eval_row
 from idhazh.fetch import FetchResult
+from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from idhazh.stages.work import stage_work
+from idhazh.stages.work import PreparedArticle, read_prepared_selection, stage_work
 from idhazh.telemetry.record import HEALTH_SUFFIX
 from idhazh.telemetry.task_probe import ReadyWorkWindow
 
@@ -50,17 +54,65 @@ def article() -> Article:
     return Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "ok.json"))
 
 
+def article_for(item: PlannedItem) -> Article:
+    """An ok article as a worker writes one for `item`: its current labels and no feed word."""
+    words = len(FULL_TEXT.split())
+    return Article.model_validate({
+        "version": Article.schema_version(), "item_id": item.item_id, "url_key": item.url_key,
+        "canonical_url": item.canonical_url, "source_id": item.source_id, "tier": item.tier,
+        "rank_score": item.rank_score, "title": item.title, "title_source": "feed",
+        "text": FULL_TEXT, "word_count": words, "source_word_count": words,
+        "token_count": words, "published_at": item.published_at,
+        "fetched_at": "2026-08-21T06:00:30Z", "status": "ok",
+        "extractor_version": "extractor-1", "sanitizer_version": "sanitizer-1",
+        "section_id": None, "tags": [],
+    })
+
+
 def summary() -> Summary:
     return Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json"))
 
 
+def summary_for(item: PlannedItem) -> Summary:
+    """The recorded summary, addressed as `item`."""
+    return summary().model_copy(update={"item_id": item.item_id, "url_key": item.url_key})
+
+
+#: The recorded day's selection, best first: where each article lives, the feed that carried
+#: it, that feed's tier, its headline, when it was published and the planner's score.
+_RECORDED_SELECTION: Final = (
+    ("blog.example-lab.org/2026/08/model-release", "lab-blog", 1,
+     "Example Lab releases a smaller model", "2026-08-21T06:00:00Z", 3.4),
+    ("blog.example-lab.org/2026/08/decoding-notes", "lab-blog", 1,
+     "Notes on decoding throughput", "2026-08-20T09:30:00Z", 1.0),
+    ("blog.example-lab.org/2026/08/supply-agreement", "lab-blog", 1,
+     "Northwind Atomics signs a supply agreement", "2026-08-21T07:15:00Z", 1.0),
+    ("trade.example-press.net/2026/08/reactor-analysis", "trade-press", 2,
+     "Analysts weigh the reactor order", "2026-08-21T08:20:00Z", 0.6),
+    ("community.example.org/t/four-cores", "community", 3,
+     "Running the new weights on four cores", "2026-08-21T09:05:00Z", 0.3),
+)
+
+
 def plan(*, item_count: int | None = None) -> RunPlan:
-    """The recorded day, optionally limited to the items a test needs."""
-    recorded = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-    if item_count is None:
-        return recorded
-    assert 0 < item_count <= len(recorded.items), "the fixture must supply every requested item"
-    return recorded.model_copy(update={"items": recorded.items[:item_count]})
+    """The recorded day's selection, optionally limited to the items a test needs."""
+    items = []
+    for number, (address, feed, tier, title, published, score) in enumerate(
+        _RECORDED_SELECTION, start=1
+    ):
+        url = f"https://{address}"
+        items.append(PlannedItem(
+            item_id=f"article-{number:016d}", url_key=derive_url_key(url), canonical_url=url,
+            source_id=feed, tier=tier, title=title, published_at=published,
+            time_source=TimeSource.FEED, rank_score=score,
+        ))
+    if item_count is not None:
+        assert 0 < item_count <= len(items), "the recorded selection must supply every requested item"
+        items = items[:item_count]
+    return RunPlan(
+        date="2026-08-21", run_id="2026-08-21-1", generated_at="2026-08-21T06:00:04Z",
+        rank_version="selected-articles-2026-12-11", shards=1, items=items,
+    )
 
 
 def row(**overrides: object) -> EvalRow:
@@ -441,6 +493,31 @@ def a_config_pointing_at(root: Path, base_url: str) -> config.Settings:
     return config.load(target)
 
 
+def selection_read_from(
+    run_plan: RunPlan, pages: Callable[[str], FetchResult], settings: config.Settings
+) -> tuple[RunPlan, dict[str, PreparedArticle]]:
+    """What the shard is handed once the planner has read `run_plan`'s addresses off `pages`.
+
+    The real extractor cuts each article's text out of its page, as the planner does, and the
+    text then travels through the planner's file, the pipeline's reader and the shard's
+    preparation, so a test starts where a production worker starts. A page that cannot be read
+    is not a case the worker sees - the planner would not have selected it - so it fails here.
+    """
+    texts = {}
+    for item in run_plan.items:
+        extracted = extract.to_article_with_source(
+            item, pages(item.canonical_url), config=settings.app.extract,
+            fetched_at=assemble.utc_now(),
+        )
+        assert extracted.article.status is ArticleStatus.OK, extracted.article.failure_detail
+        texts[item.item_id] = extracted.source_text
+    with tempfile.TemporaryDirectory() as scratch:
+        file = Path(scratch) / "selected-articles.json"
+        file.write_text(json.dumps(selection_of(run_plan, texts)), encoding="utf-8")
+        selected = read_selected_input(file)
+    return selected.plan, read_prepared_selection(selected, settings=settings, shard=0)
+
+
 def work_then_assemble(run_plan: RunPlan, settings: config.Settings) -> None:
     """One whole run over captured pages, with no usable model and no network.
 
@@ -454,20 +531,21 @@ def work_then_assemble(run_plan: RunPlan, settings: config.Settings) -> None:
         with_an_analysis_service(settings) as read,
         a_server_that_refuses_every_completion() as server,
     ):
+        worked_plan, prepared = selection_read_from(run_plan, captured_article_fetch, read)
         stage_work(
-            run_plan,
+            worked_plan,
             settings=read,
             scorer=None,
-            fetcher=captured_article_fetch,
+            prepared=prepared,
             model_endpoint=server.endpoint,
         )
-    stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
+    stage_assemble(worked_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
 
 
 def score_one_item(items_dir: Path, run_plan: RunPlan) -> None:
     """Stand in for the scorer, which needs weights this suite does not download."""
     item = run_plan.items[0]
-    scored = summary().model_copy(update={"item_id": item.item_id, "url_key": item.url_key})
+    scored = summary_for(item)
     (items_dir / f"{item.item_id}.summary.json").write_text(scored.to_json(), encoding="utf-8")
     evaluated = row(url_key=item.url_key)
     (items_dir / f"{item.item_id}.eval.json").write_text(evaluated.to_json(), encoding="utf-8")
@@ -478,7 +556,7 @@ def _work_stage(
     monkeypatch: MonkeyPatch,
     *,
     replies: tuple[bytes, ...],
-    fetcher: Callable[[str], FetchResult] = captured_article_fetch,
+    pages: Callable[[str], FetchResult] = captured_article_fetch,
     run_plan: RunPlan | None = None,
     hold_s: float = 0.0,
     server_pid: int | None = None,
@@ -493,9 +571,10 @@ def _work_stage(
     with it because it holds two different readings of the same run - how many
     requests were sent, and what was in them - and a test wants one or the other.
 
-    `run_plan` is how a caller asks for a shape the committed fixture does not
-    carry - an item the day's feeds never produced. Default is the fixture, so
-    every existing caller reads the same plan it always did.
+    `pages` is what the planner read each address off, and `selection_read_from` says how it
+    reaches the shard. `run_plan` is how a caller asks for a selection the recorded day does
+    not carry. Default is the recorded day, so every existing caller reads the same plan it
+    always did. The plan that comes back is the one the shard read from the planner's file.
 
     `hold_s` makes the server take its time answering, which is the only way to
     drive a call that waited: the recorded bytes say what the real server spent
@@ -514,12 +593,13 @@ def _work_stage(
             if settings is not None
             else stack.enter_context(with_an_analysis_service(config.load(CONFIG_DIR)))
         )
+        run_plan, prepared = selection_read_from(run_plan, pages, read)
         server = stack.enter_context(RecordedEndpoint(200, *replies, hold_s=hold_s))
         stage_work(
             run_plan,
             settings=read,
             scorer=None,
-            fetcher=fetcher,
+            prepared=prepared,
             model_endpoint=server.endpoint,
             server_pid=server_pid,
             native_host=native_host,
@@ -533,12 +613,12 @@ def worked(
     monkeypatch: MonkeyPatch,
     *,
     replies: tuple[bytes, ...],
-    fetcher: Callable[[str], FetchResult] = captured_article_fetch,
+    pages: Callable[[str], FetchResult] = captured_article_fetch,
 ) -> tuple[RunPlan, Path, int]:
     """The run, its items on disk, and how many requests the stage sent.
 
     The third value is what tells how many calls an item made without reading a
     payload any of them could produce.
     """
-    run_plan, items, server = _work_stage(tmp_path, monkeypatch, replies=replies, fetcher=fetcher)
+    run_plan, items, server = _work_stage(tmp_path, monkeypatch, replies=replies, pages=pages)
     return run_plan, items, server.served

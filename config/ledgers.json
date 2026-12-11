@@ -358,21 +358,6 @@
       ]
     },
     {
-      "name": "digest",
-      "lifecycle_status": "active",
-      "description": "The ranked plan that the digest hands to its later stages.",
-      "onboarded": "2026-12-03",
-      "ledgers": [
-        {
-          "name": "run-plan",
-          "publish_to_data_explorer": false,
-          "grain": "raw-and-compact",
-          "prefix": ["digest", "run-plan"],
-          "suffix": null
-        }
-      ]
-    },
-    {
       "name": "council-run-records",
       "lifecycle_status": "active",
       "description": "How each step of the nightly judging workflow ended, and what it cost.",

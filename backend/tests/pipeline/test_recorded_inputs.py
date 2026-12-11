@@ -25,6 +25,7 @@ from ._builders import (
     isolate_ledgers,
     plan,
     score_one_item,
+    selection_read_from,
     with_an_analysis_service,
     work_then_assemble,
 )
@@ -49,11 +50,12 @@ def test_the_work_stage_leaves_its_inputs_where_assemble_can_reach_them(
         with_an_analysis_service(settings) as read,
         a_server_that_refuses_every_completion() as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, captured_article_fetch, read)
         stage_work(
             run_plan,
             settings=read,
             scorer=None,
-            fetcher=captured_article_fetch,
+            prepared=prepared,
             model_endpoint=server.endpoint,
         )
     score_one_item(items_dir, run_plan)
@@ -190,11 +192,12 @@ def test_a_traced_work_shard_writes_separate_item_passes_and_their_children(
         with_an_analysis_service(settings) as read,
         a_server_that_refuses_every_completion() as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, captured_article_fetch, read)
         stage_work(
             run_plan,
             settings=read,
             scorer=None,
-            fetcher=captured_article_fetch,
+            prepared=prepared,
             model_endpoint=server.endpoint,
         )
 
@@ -212,11 +215,13 @@ def test_a_traced_work_shard_writes_separate_item_passes_and_their_children(
     by_id = {span.span_id: span for span in spans}
     assert len(by_id) == len(spans)
     roots = [span for span in spans if span.name is telemetry.SpanName.ITEM]
-    assert len(roots) >= 2
+    assert len(roots) == 2 * len(run_plan.items)
     assert all(span.parent_id is None for span in roots)
     children = [span for span in spans if span.parent_id is not None]
     assert children
     for span in children:
         assert span.parent_id is not None
         assert by_id[span.parent_id].trace_id == span.trace_id
-    assert telemetry.SpanName.TAG in {span.name for span in spans}
+    assert {telemetry.SpanName.ANALYZE, telemetry.SpanName.SUMMARIZE} <= {
+        span.name for span in spans
+    }

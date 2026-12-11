@@ -17,7 +17,7 @@ import re
 from collections.abc import Iterator
 from http import HTTPStatus
 from importlib.metadata import version
-from typing import Any, Final, Literal, NamedTuple, TypedDict
+from typing import Any, Final, Literal, NamedTuple
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
@@ -111,18 +111,6 @@ def _detail(message: str) -> UntrustedLine:
     return message[:_DETAIL_MAX] or "unspecified failure"
 
 
-class _ArticleLabels(TypedDict, total=False):
-    vertical: str
-    section_id: None
-    tags: list[str]
-
-
-def _initial_labels(item: PlannedItem) -> _ArticleLabels:
-    if item.vertical is not None:
-        return {"vertical": item.vertical}
-    return {"section_id": None, "tags": []}
-
-
 def _failed(
     item: PlannedItem,
     *,
@@ -136,12 +124,10 @@ def _failed(
         version=Article.schema_version(),
         item_id=item.item_id,
         url_key=item.url_key,
-        source_url=item.source_url,
         canonical_url=item.canonical_url,
         source_id=item.source_id,
         tier=item.tier,
         source_form=source_form,
-        carried_by=item.carried_by,
         rank_score=item.rank_score,
         title=item.title,
         published_at=item.published_at,
@@ -151,7 +137,8 @@ def _failed(
         failure_detail=_detail(detail),
         extractor_version=EXTRACTOR_VERSION,
         sanitizer_version=SANITIZER_VERSION,
-        **_initial_labels(item),
+        section_id=None,
+        tags=[],
     )
 
 
@@ -692,12 +679,10 @@ def to_article_with_source(
             version=Article.schema_version(),
             item_id=item.item_id,
             url_key=item.url_key,
-            source_url=item.source_url,
             canonical_url=item.canonical_url,
             source_id=item.source_id,
             tier=item.tier,
             source_form=source_form,
-            carried_by=item.carried_by,
             rank_score=item.rank_score,
             title=title,
             title_source=title_source,
@@ -719,7 +704,8 @@ def to_article_with_source(
             failure_code=signal_code,
             extractor_version=EXTRACTOR_VERSION,
             sanitizer_version=SANITIZER_VERSION,
-            **_initial_labels(item),
+            section_id=None,
+            tags=[],
         ),
         body,
     )

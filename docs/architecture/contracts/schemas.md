@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -43,8 +43,6 @@ schema. The reader builds the `RunPlan` every stage uses in memory; nothing
 persists it, and no job compares the file with another job's record of it. The
 TypeScript ledger retains signed scores; the reader adds the file's
 `rank_offset` for the native nonnegative score without changing selected order.
-Saved Python plans retain their own order and source facts; no reader reranks
-them or converts them to the current format.
 
 [`digest-content-labels.schema.ts`](../../../packages/common-contracts/src/schemas/digest-content-labels.schema.ts)
 owns the new digest content-label shapes. Import it directly from
@@ -560,16 +558,15 @@ The shapes, and where each one lives once written:
 | `Sources` | `sources` | `config/sources.json` |
 | `Taxonomy` | `taxonomy` | `config/taxonomy.json` |
 | `Watchlist` | `watchlist` | `config/watchlist.json` |
-| `RunPlan` | `run-plan` | one row of `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/`, packed under `state/compact/digest/run-plan/`; see the [cutover](state-ledgers.md#what-each-ledger-answers) |
 | `Article` | `article` | one file per item under the run directory |
 | `Summary` | `summary` | one file per item under the run directory |
 | `VisualDecision` | `visual-decision` | one file per item under the run directory |
 | `VisualPlan` | `visual-plan` | not persisted yet - the shape lands ahead of its producers (Guardrail #3), and what a plan may not carry is as much of it as what it holds ([../publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md](../publishing/what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md)) |
 | `ElementTable` | `element-table` | not persisted yet - the shape lands ahead of its producers (Guardrail #3), and where an article's elements are written is settled by the row that writes them |
 | `EvalRow` | `eval-row` | one row of `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/`, in the raw file its writer files through the ledger door, packed later under `state/compact/summary-quality-evals/` |
-| `SeenRow` | `seen-row` | one row of `state/raw/seen/<YYYY>/<MM>/<DD>/`, in the raw file the plan job files through the ledger door, packed later under `state/compact/seen/` |
+| `SeenRow` | `seen-row` | one row of `state/raw/seen/<YYYY>/<MM>/<DD>/`, in a raw file already filed through the ledger door and packed later under `state/compact/seen/`; no job files a new one |
 | `PublishedRow` | `published-row` | one row of `state/raw/published/<YYYY>/<MM>/<DD>/`, in the raw file the assemble job files through the ledger door, packed later under `state/compact/published/` |
-| `FeedHealthRow` | `feed-health-row` | one row of `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, in the raw file the plan job files through the ledger door, packed later under `state/compact/feed-health/` |
+| `FeedHealthRow` | `feed-health-row` | one row of `state/raw/feed-health/<YYYY>/<MM>/<DD>/`, in a raw file already filed through the ledger door and packed later under `state/compact/feed-health/`; no job files a new one |
 | `FeedRetirementRow` | `feed-retirement-row` | one row of `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/`, in the file its writer owns, filed under the day the address was retired |
 | `ItemHealthRow` | `item-health-row` | one row of `state/raw/item-health/<YYYY>/<MM>/<DD>/`, in the raw file its writer files through the ledger door, packed later under `state/compact/item-health/` |
 | `ItemHealthSummaryRow` | `item-health-summary-row` | one row of `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/`, filed through the ledger door and packed later under `state/compact/item-health-summary/` |
@@ -614,7 +611,7 @@ remain unchanged; [delivery](../publishing/committing.md) owns the handoff.
 
 That is not "pre-creating an empty module for later" (`CLAUDE.md` section 10). The file is the ledger, and its header is the contract's own column list; what is being avoided is a failure mode in the step that commits it.
 
-`state/feed-retirements.csv` was the third, committed as a header and no rows on 2026-09-02 - one commit before the plan stage started writing it - and keyed on `endpoint_key` alone, so what makes two of its rows one record was declared with the shape rather than with its first writer. It moved under `state/raw/` on 2026-09-28 still holding no row, and its reader now keeps the first row of each `endpoint_key` as it reads ([persistence.md](persistence.md#reading-a-raw-ledger)).
+`state/feed-retirements.csv` was the third, committed as a header and no rows on 2026-09-02 - one commit before a stage started writing it - and keyed on `endpoint_key` alone, so what makes two of its rows one record was declared with the shape rather than with its first writer. It moved under `state/raw/` on 2026-09-28 still holding no row, and its reader now keeps the first row of each `endpoint_key` as it reads ([persistence.md](persistence.md#reading-a-raw-ledger)).
 
 `state/content-similarity-judge/holdout-pairs.csv` was the fourth. It was committed as a header on 2026-09-18 and held marks from 2026-09-19, so a fresh clone got the marks rather than an empty file. Each harvest now files its marks through the ledger door under the day they were made, and the earlier marks were copied onto the door before the file was retired.
 
@@ -918,7 +915,7 @@ The shapes this subsystem owns. `CLAUDE.md` section 11 states the three rules th
 | **Stage payloads** | Each pipeline stage | The next stage, and any re-run |
 | **The eval ledger** | The record and assemble stages, through the ledger door | The dashboard, and any trend query |
 | **The fingerprint ledger** | Nothing since 2026-09-12 | Anyone reading the ten rows it already holds |
-| **The source ledgers** | Plan and assemble, appended | The next run, deciding an article's age, whether it already ran, and whether a feed should rest |
+| **The source ledgers** | The assemble stage appends the published ledger; no job files a new seen, feed-health or retirement row | The planner, deciding whether an article already ran and whether a feed should rest |
 | **The run manifest** | The assemble stage | A later run, and anyone auditing what produced what |
 | **Config** | A human | Both `backend/` and, where a surface needs it, `frontend/` |
 | **Published payloads** | The assemble stage | The published site |
@@ -930,8 +927,9 @@ that same window.
 
 - `items_planned`, `items_succeeded`, `items_failed` and `items_skipped` count
  only that run.
-- `verticals[].planned` counts the items that run planned for that vertical.
-- `verticals[].published` counts the items that run introduced into the day
+- `verticals[]` is empty on a run recorded now. On an earlier run's record,
+ `verticals[].planned` counts the items that run planned for that vertical and
+ `verticals[].published` counts the items that run introduced into the day
  payload for that vertical.
 
 The whole-day count lives in `digest.json`: `items.length` and
@@ -940,8 +938,9 @@ an earlier run's plan look larger than it was.
 
 ## Design rationale
 
-Keep the TypeScript planner and the native work plan independently valid so
-recovery can read a saved plan without the live planner. This is the best
+Keep the TypeScript planner and the Python reader of its selected-articles file
+independently valid so recovery can read the file a run's workers read without
+the live planner. This is the best
 design we know today, not a permanent limit. Evaluate a proposed improvement
 by what it changes and costs. When it holds up, update behavior, contracts,
 docs and compatibility together. Supported API versions remain binding, and

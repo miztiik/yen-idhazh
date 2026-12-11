@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 from support.selected_articles import (
     DAY,
-    PRODUCER_SHA,
     RUN_ID,
     article_row,
     selected_articles,
@@ -33,9 +32,7 @@ def test_a_file_makes_the_plan_every_stage_reads(tmp_path: Path) -> None:
     assert (plan.date, plan.run_id, plan.generated_at) == (DAY, RUN_ID, f"{DAY}T05:00:00Z")
     assert [item.item_id for item in plan.items] == [f"article-{n:016d}" for n in (1, 2, 3)]
     assert plan.shards == 2
-    assert plan.selected_input is not None
-    assert plan.selected_input.producer_sha == PRODUCER_SHA
-    assert plan.selected_input.rank_version == "selected-articles-2026-12-11"
+    assert plan.rank_version == "selected-articles-2026-12-11"
     kept, no_time, seen = plan.items
     assert kept.rank_score == 7.5 + 0.25
     assert (kept.published_at, kept.time_source) == (f"{DAY}T04:00:00Z", TimeSource.FEED)

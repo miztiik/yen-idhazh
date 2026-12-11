@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from idhazh.contracts.base import ITEM_ID_PATTERN, derive_url_key
-from idhazh.contracts.run_plan import VerticalPlan
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.rank import (
     CROCKFORD_ALPHABET,
     ITEM_ID_BYTES,

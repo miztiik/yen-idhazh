@@ -45,6 +45,7 @@ from ._builders import (
     finding_the_wind_countries,
     plan,
     publish_worker_items,
+    selection_read_from,
     split_two_turn_replies,
 )
 
@@ -87,11 +88,12 @@ def test_assemble_publishes_a_chart_from_its_decision_alone(
         finding_the_wind_countries(config.load(CONFIG_DIR)) as settings,
         RecordedEndpoint(200, turn1_reply, turn2_reply) as server,
     ):
+        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, settings)
         stage_work(
             run_plan,
             settings=settings,
             scorer=None,
-            fetcher=drawable_article_fetch,
+            prepared=prepared,
             model_endpoint=server.endpoint,
             commit_sha=identity.git_sha,
         )
@@ -204,7 +206,7 @@ def test_later_duplicate_selected_as_negative_survives_fresh_publisher_handoff(
     )
     run_plan, items, server = _work_stage(
         tmp_path / "worker", monkeypatch, run_plan=plan(item_count=1),
-        fetcher=fetched, replies=(turn1_reply, turn2_reply),
+        pages=fetched, replies=(turn1_reply, turn2_reply),
     )
     item_id = run_plan.items[0].item_id
     article = Article.read(items / f"{item_id}.article.json")

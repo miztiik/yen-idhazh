@@ -52,7 +52,6 @@ ENVELOPE_NAMED_FIELDS: Final[Mapping[LedgerName, frozenset[str]]] = {
     LedgerName.SEEN: frozenset(),
     LedgerName.PUBLISHED: frozenset(),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: frozenset(),
-    LedgerName.DIGEST_RUN_PLAN: frozenset({"run_id"}),
     LedgerName.RUN_SHARDS: frozenset({"run_id"}),
     LedgerName.COUNCIL_RUN_RECORDS: frozenset({"run_id"}),
     LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: frozenset({"run_id"}),

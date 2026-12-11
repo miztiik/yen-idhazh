@@ -69,14 +69,14 @@ def run_one_item(
     monkeypatch: MonkeyPatch,
     settings: config.Settings,
     *,
-    fetcher: Callable[[str], FetchResult] = drawable_article_fetch,
+    pages: Callable[[str], FetchResult] = drawable_article_fetch,
 ) -> tuple[Path, str, RecordedEndpoint]:
     """The items directory, the one item's id, and the model server it was read through."""
     run_plan, items, server = _work_stage(
         tmp_path,
         monkeypatch,
         replies=split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes()),
-        fetcher=fetcher,
+        pages=pages,
         run_plan=plan(item_count=1),
         settings=settings,
     )

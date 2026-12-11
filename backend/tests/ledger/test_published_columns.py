@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from pytest import CaptureFixture, mark
-from support.ledger import writer_identity
+from support.ledger import SEED_COMMIT, writer_identity
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
@@ -15,7 +15,7 @@ from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import Compression, FileEnvelope, Format, Period, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostFingerprintRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.ledger import parquet, published_columns
 from idhazh.ledger.arrow_schema import Column, ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns
@@ -98,6 +98,46 @@ def _columns_with_string_attempt() -> tuple[Column, ...]:
     )
 
 
+def _site_tree_with_task_file(tmp_path: Path, name: str) -> tuple[Path, Path]:
+    """A published task-performance file: the ledger whose cells hold nested readings."""
+    site_tree = tmp_path / name
+    row = TaskPerformanceRow.from_json(
+        read_text(CONTRACT_FIXTURES_DIR / "task-performance-row" / "terminal-phase.json")
+    )
+    identity = WriterIdentity(
+        run_id=row.run_id, attempt=1, job=None, shard=row.shard,
+        producer="tests.ledger.test_published_columns", git_sha=SEED_COMMIT,
+        pipeline_name=row.pipeline_name, task_name=row.task_name,
+    )
+    (raw,) = ledger.persist(
+        site_tree / "state", [row], ledger=LedgerName.TASK_PERFORMANCE,
+        covers=row.date, identity=identity, fmt=Format.PARQUET,
+    )
+    return site_tree, raw
+
+
+def _task_columns_without_the_child(column_name: str, absent: str) -> tuple[Column, ...]:
+    """The task-performance columns as an older build declared them: one nested child fewer."""
+    columns = file_columns(TaskPerformanceRow)
+    column = next(column for column in columns if column.name == column_name)
+    assert isinstance(column.type, LogicalType)
+    if column.type.kind == "list":
+        item = column.type.item_type
+        assert item is not None and item.kind == "struct"
+        older_type = replace(column.type, item_type=replace(
+            item, fields=tuple(field for field in item.fields if field.name != absent),
+        ))
+    else:
+        older_type = replace(
+            column.type,
+            fields=tuple(field for field in column.type.fields if field.name != absent),
+        )
+    assert older_type != column.type, f"{absent} is not a child of {column_name}"
+    return tuple(
+        replace(held, type=older_type) if held.name == column_name else held for held in columns
+    )
+
+
 def test_current_published_columns_pass(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
     site_tree = _site_tree_with_raw_and_compact_host_files(tmp_path)
 
@@ -174,59 +214,28 @@ def test_older_file_lacking_a_newer_column_passes_and_prints(
         "published-columns host-fingerprint: checked 1 file(s), current 0, "
         "history 2000-01-01: 1 file(s), missing [unit_id], extra [none]\n"
     )
-    cases: tuple[
-        tuple[
-            type[RunPlan],
-            LedgerName, str, str, str, bool,
-        ], ...
-    ] = (
-        (
-            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
-            "items", "authority_score", True,
-        ),
-        (
-            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
-            "items", "feed_reliability", True,
-        ),
-        (
-            RunPlan, LedgerName.DIGEST_RUN_PLAN, "run-plan/one-day.json",
-            "items", "rank_score", False,
-        ),
+    nested_cases = (
+        ("process_measurements", "cpu_time_ms", True),
+        ("process_measurements", "rss_peak_sampled_kib", True),
+        ("process_measurements", "slot", False),
+        ("task_cgroup", "usage_usec", True),
     )
-    for index, (model, which, fixture, column_name, absent, compatible) in enumerate(cases):
-        nested_tree = tmp_path / f"nested-{index}"
-        row = model.from_json(read_text(CONTRACT_FIXTURES_DIR / fixture))
-        (nested_file,) = ledger.persist(
-            nested_tree / "state", [row], ledger=which,
-            covers=row.date, identity=_identity(), fmt=Format.PARQUET,
-        )
-        columns = file_columns(model)
-        column = next(column for column in columns if column.name == column_name)
-        assert isinstance(column.type, LogicalType)
-        if column.type.kind == "list":
-            item = column.type.item_type
-            assert item is not None and item.kind == "struct"
-            older_type = replace(column.type, item_type=replace(
-                item, fields=tuple(field for field in item.fields if field.name != absent),
-            ))
-        else:
-            older_type = replace(
-                column.type,
-                fields=tuple(field for field in column.type.fields if field.name != absent),
-            )
-        older_columns = tuple(
-            replace(held, type=older_type) if held.name == column_name else held
-            for held in columns
-        )
+    for index, (column_name, absent, compatible) in enumerate(nested_cases):
+        nested_tree, nested_file = _site_tree_with_task_file(tmp_path, f"nested-{index}")
+        older_columns = _task_columns_without_the_child(column_name, absent)
         _rewrite_file(nested_file, columns=older_columns, schema_version="2026-01-01")
-        assert published_columns.check(nested_tree, [which]) == (0 if compatible else 1)
+        assert published_columns.check(nested_tree, [LedgerName.TASK_PERFORMANCE]) == (
+            0 if compatible else 1
+        )
         printed = capsys.readouterr().out
         expected_line = (
-            "history 2026-01-01:" if compatible else f"FAIL F2 ledger={which.value}"
+            "history 2026-01-01:" if compatible else "FAIL F2 ledger=task-performance"
         )
         assert expected_line in printed
-        _rewrite_file(nested_file, columns=older_columns, schema_version=model.schema_version())
-        assert published_columns.check(nested_tree, [which]) == 1
+        _rewrite_file(
+            nested_file, columns=older_columns, schema_version=TaskPerformanceRow.schema_version()
+        )
+        assert published_columns.check(nested_tree, [LedgerName.TASK_PERFORMANCE]) == 1
         assert f"column={column_name}" in capsys.readouterr().out
 
 
@@ -273,29 +282,22 @@ def test_f2_shared_column_with_changed_type_fails_and_prints(
         "column=attempt file_type=string contract_type=int64; fix: give the contract "
         "a new version, CLAUDE.md section 11, or re-pack the file"
     ) in printed
-    nested_tree = tmp_path / "nested-type-change"
-    row = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan/one-day.json"))
-    (nested_file,) = ledger.persist(
-        nested_tree / "state", [row], ledger=LedgerName.DIGEST_RUN_PLAN,
-        covers=row.date, identity=_identity(), fmt=Format.PARQUET,
-    )
-    columns = file_columns(RunPlan)
-    items = next(column for column in columns if column.name == "items")
-    assert isinstance(items.type, LogicalType) and items.type.item_type is not None
-    changed_items = replace(items.type, item_type=replace(
-        items.type.item_type, fields=tuple(
+    nested_tree, nested_file = _site_tree_with_task_file(tmp_path, "nested-type-change")
+    columns = file_columns(TaskPerformanceRow)
+    readings = next(column for column in columns if column.name == "process_measurements")
+    assert isinstance(readings.type, LogicalType) and readings.type.item_type is not None
+    changed_readings = replace(readings.type, item_type=replace(
+        readings.type.item_type, fields=tuple(
             replace(field, type=replace(field.type, scalar="string"))
-            if field.name == "authority_score" else field for field in items.type.item_type.fields
+            if field.name == "cpu_time_ms" else field for field in readings.type.item_type.fields
         ),
     ))
     _rewrite_file(nested_file, columns=tuple(
-        replace(column, type=changed_items) if column.name == "items" else column
+        replace(column, type=changed_readings) if column.name == "process_measurements" else column
         for column in columns
     ), schema_version="2026-01-01")
-    assert published_columns.check(
-        nested_tree, [LedgerName.DIGEST_RUN_PLAN],
-    ) == 1
-    assert "column=items" in capsys.readouterr().out
+    assert published_columns.check(nested_tree, [LedgerName.TASK_PERFORMANCE]) == 1
+    assert "column=process_measurements" in capsys.readouterr().out
 
 
 def test_f3_newer_file_fails_and_prints(

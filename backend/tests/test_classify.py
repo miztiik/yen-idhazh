@@ -1324,7 +1324,7 @@ def test_classification_propagates_to_digest_view_and_census(
     """Committed config keeps stances on all announcements; closed config still clears effective stances while keeping raw."""
     from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
-    from idhazh.contracts.base import derive_output_digest
+    from idhazh.contracts.base import derive_output_digest, derive_url_key
     from idhazh.contracts.digest_day import DigestStance
     from idhazh.contracts.digest_view import DigestView
     from idhazh.contracts.eval_row import ConfidenceBand
@@ -1396,13 +1396,10 @@ def test_classification_propagates_to_digest_view_and_census(
         DigestStance(axis=axis, value=value) for axis, value in announcement.stances.items()
     ]
 
-    assert article.vertical is not None
     planned = PlannedItem(
-        item_id=article.item_id,
-        url_key=article.url_key,
+        item_id="article-0000000000000001",
+        url_key=derive_url_key(article.canonical_url),
         canonical_url=article.canonical_url,
-        source_url=article.canonical_url,
-        vertical=article.vertical,
         source_id=article.source_id,
         tier=1,
         rank_score=0.5,

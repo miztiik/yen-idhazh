@@ -33,7 +33,6 @@ from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
-from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -175,9 +174,6 @@ COUNCIL_RUN_RECORD_KEY: Final = (
     "work_part_index",
 )
 
-
-# One plan is the settled planning answer for one execution of one UTC day.
-RUN_PLAN_KEY: Final = ("date", "run_id")
 
 #: One Pages publication record per workflow run attempt on its recorded UTC day.
 PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
@@ -351,7 +347,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.FEED_HEALTH: _DoorShape(FEED_HEALTH_KEY, FeedHealthRow),
     LedgerName.SEEN: _DoorShape(SEEN_KEY, SeenRow),
     LedgerName.PUBLISHED: _DoorShape(PUBLISHED_KEY, PublishedRow),
-    LedgerName.DIGEST_RUN_PLAN: _DoorShape(RUN_PLAN_KEY, RunPlan),
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord

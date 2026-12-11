@@ -1,6 +1,6 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-11
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
@@ -469,25 +469,24 @@ Use the composite once. For the isolated TypeScript planner, retain curated
 source weight and tier as the editorial starting priority, and replace the RSS
 reliability penalty with a normalized, source-attributed operational-waste
 penalty after its evidence rules pass. Do not stack both operational penalties.
-This is not permission to change production Python planning. A poor operational
-result does not rename a publisher or change its curated tier.
+A poor operational result does not rename a publisher or change its curated tier.
 
 | Selection input | Place in the proposed system |
 | --- | --- |
 | Permission, public-address safety and observed access restrictions | Eligibility before ordinary allocation. High scores do not supply permission or make a blocked page readable. |
 | Temporary and permanent source states | Control ordinary work, probation and due probes. Limits name the affected article, endpoint, feed or publisher scope. |
 | URL identity and article-path exclusions | Decide which offered address is a distinct, eligible candidate, before spending article resources. |
-| Freshness | A tunable article-age policy, not a requirement that every feed post daily. Today's setting is 24 hours. |
+| Freshness | A tunable article-age policy, not a requirement that every feed post daily. Today's planner default is a 36-hour ceiling ([selection rules](feed-curation.md)). |
 | Already published and same-day settled failures | Avoid repeated work. Retention, failure classes and retry conditions are explicit policy inputs. |
-| Near-duplicate detection | A tunable record-only or enforcing policy. Today's plan-stage similarity pass is record-only. |
-| Per-feed and per-publisher limits | Concentration controls around earned allocation. Today's per-feed limit is two per run and its daily share is a soft 5 percent; neither is a proposed permanent constant. |
+| Near-duplicate detection | A tunable record-only or enforcing policy. Today no selection-time similarity pass runs; [story grouping](../publishing/autotune-content-similarity.md) compares published items. |
+| Per-feed and per-publisher limits | Concentration controls around earned allocation. Today's planner discounts each further article from one feed or website within a selection ([selection rules](feed-curation.md#current-score-and-exact-choice)) and sets no fixed share; no figure is a proposed permanent constant. |
 | Minimum source counts | Coverage sufficiency, not a reason to retain useless feeds. Prefer independent-publisher counts, with explicit soft/strict behavior when supply falls short. Distinguish eligible publishers from those that actually supplied today's stories. |
 | Exploration and recovery allowance | Bounded opportunities for new, quiet and recoverable sources. A source cannot earn better evidence if allocation never lets it be observed. |
 
 Set the precedence when budgets, coverage minimums and concentration limits
-conflict. Record an unmet target rather than hiding it. The existing floor
-counts eligible feeds, including temporary rests; changing to publisher counts
-or daily participation changes its meaning and needs a contract revision.
+conflict. Record an unmet target rather than hiding it. The historical feed
+floor counted eligible feeds, including temporary rests; a floor on publisher counts
+or daily participation would change its meaning and needs a contract revision.
 
 ### Host and path exclusions
 
@@ -556,11 +555,12 @@ Validate scale with built varied catalogs and finite samples, not by treating
 copies of one feed as independent evidence.
 
 Shard and worker efficiency stay a separate question, and the maintainer raised it
-beside I Feed on 2026-09-09. One fact joins the two: on 2026-09-13 `digest.yml`
-restores the weights and starts the model before `stages.work.stage_work` fetches any
-article, and `shard_count` never returns fewer than one worker, so a day whose
-acquisition found nothing still pays a full restore and startup. What that
-should cost, and whether preparation belongs before startup, is owned by
+beside I Feed on 2026-09-09. Today the planner selects the day's articles before
+any worker starts, the worker count follows the selected count
+([partitioning](feed-partitioning.md#allocation-and-persistence)), and a worker with
+no assigned article skips model startup
+([Content refresh](../../reference/github-actions.md#content-refresh)). What a
+restore and startup should cost is owned by
 [throughput](../summarize/throughput.md), not by this page.
 
 ## Lifecycle and classification
@@ -882,8 +882,8 @@ The [feedback contract](../contracts/feed-ingest-feedback.md) defines current
 recording and the deferred admission, recovery, polling and review controls.
 These are not completed by resource reports or by deleting an execution plan.
 
-Genuine worker/model-cost, publication and lead integration remain deferred;
-production planner/worker cutover is not approved. The
+Genuine worker/model-cost, publication and lead integration remain deferred.
+The
 [planning completion boundary](feed-ingest-audit.md#partial-results-and-boundaries)
 separates isolated output proof from those downstream responsibilities.
 
@@ -915,7 +915,7 @@ Authority follows [CLAUDE.md](../../../CLAUDE.md) section 14.
 | 2 | Name the initial enabled signals and their raw units, denominators, direction, normalizers, weights, priors, half-lives and missing-data behavior. Do not enable request or model-waste ratios without complete exposure records. | Maintainer with Andre. |
 | 3 | Set the evidence unit and duplicate key. Retries spend requests; repeated reports or several assessors of one article do not create additional article support. | Fowler. |
 | 4 | Set minimum distinct evidence, time span, affected scope, pause duration, recovery requirements, probation limit and automatic versus human authority. A confirmed restriction cannot expire through score decay. | Maintainer with Fowler and Editor. |
-| 5 | Set poll, article, assessment and recovery budgets, maximum discovery delay and the permitted coverage loss. Reconcile them with today's 24-hour article age policy and feed-entry rotation. | Maintainer with Carmack and Editor. |
+| 5 | Set poll, article, assessment and recovery budgets, maximum discovery delay and the permitted coverage loss. Reconcile them with today's 36-hour article age ceiling and feed-entry rotation. | Maintainer with Carmack and Editor. |
 | 6 | Approve a single private-state writer, latest-state acquisition with pinned code, atomic snapshots and checkpoints, bounded late-event catch-up and explicit degraded behavior. Say how overlapping runs and a lost commit are recovered. | Maintainer with Fowler. |
 | 7 | Define the qualification period for score-led allocation and its activation condition. Record-only output is not completion. Every enabled estimate refreshes; not every value must move. | Maintainer with Andre and Fowler. |
 | 8 | Define the rolling review's sample units, rotation, strata, uncovered-group report and drift actions. Keep a small fixed regression set without making it the whole live learning set. | Maintainer with Andre and Editor. |
@@ -932,7 +932,7 @@ writing them as a plan earlier states decisions nobody made.
 | --- | --- |
 | [probe_feeds.py](../../../backend/utilities/probe_feeds.py) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
 | [source_health.py](../../../backend/idhazh/telemetry/publish/source_health.py) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
-| [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The native work plan records the selection; it does not make access decisions. |
+| [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
 | [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |
 | [Screening](feed-screening.md) | The isolated TypeScript host/path correction is delivered; Python matcher changes and identity-changing query cleanup are not authorized here. |
 | [test_discover.py](../../../backend/tests/test_discover.py) and [test_publish_source_health.py](../../../backend/tests/test_publish_source_health.py) | Extend bounded fixtures for the touched behavior. Add a focused report test when its contract is defined. |

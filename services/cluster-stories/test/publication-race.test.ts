@@ -50,7 +50,7 @@ binding_source = Path(payload["binding_path"])
 
 sys.path.insert(0, str(root / "backend"))
 
-from idhazh import assemble, completed_writes, config, ledger, rank
+from idhazh import assemble, completed_writes, config, ledger
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestDay
@@ -58,7 +58,7 @@ from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.summary import Summary, SummaryStatus
@@ -116,6 +116,14 @@ def an_origin(base: Path, seed_files: dict[str, str]) -> tuple[Path, Path]:
     return origin, loser_checkout
 
 
+# A day with section labels is projected for serving by its checkout's own frontend.
+PROJECTOR_FILES = (
+    "frontend/asset-base.js",
+    "frontend/scripts/stage-publication.mjs",
+    "frontend/scripts/staged-publication.mjs",
+    "frontend/src/lib/payload/project.ts",
+)
+
 origin, loser = an_origin(work, {
     "config/push-retry.json": (root / "config/push-retry.json").read_text(encoding="utf-8"),
     "config/data-delivery.json": (root / "config/data-delivery.json").read_text(encoding="utf-8"),
@@ -125,6 +133,7 @@ origin, loser = an_origin(work, {
     "frontend/public/publication.json": PublicationInventory(
         version=PublicationInventory.schema_version(), dates=[],
     ).to_json(),
+    **{name: (root / name).read_text(encoding="utf-8") for name in PROJECTOR_FILES},
 })
 winner = work / "winner"
 git(work, "clone", "--quiet", str(origin), str(winner))
@@ -201,18 +210,18 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
     items_dir = common.VAR_ROOT / stamp / "items"
     items_dir.mkdir(parents=True, exist_ok=True)
     planned_items = []
-    for vertical, source_id, title, text, url, score_val in STORIES:
+    for number, (section, source_id, title, text, url, score_val) in enumerate(STORIES, start=1):
         url_key = derive_url_key(url)
-        item_id = rank.item_id(vertical, url_key)
+        item_id = f"article-{number:016d}"
         article_obj = Article(
             version=Article.schema_version(),
             item_id=item_id,
             url_key=url_key,
-            source_url=url,
             canonical_url=url,
             source_id=source_id,
             tier=1,
-            vertical=vertical,
+            section_id=section,
+            tags=[],
             title=title,
             rank_score=score_val,
             published_at=appeared,
@@ -239,29 +248,21 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
             PlannedItem(
                 item_id=item_id,
                 url_key=url_key,
-                source_url=url,
                 canonical_url=url,
                 source_id=source_id,
                 tier=1,
-                vertical=vertical,
                 rank_score=score_val,
-                carried_by=2,
                 published_at=appeared,
                 time_source=TimeSource.FEED,
             )
         )
 
     run = RunPlan(
-        version=RunPlan.schema_version(),
         date=stamp,
         run_id=f"{stamp}-{sequence}",
         generated_at=appeared,
+        rank_version="selected-articles-2026-12-11",
         shards=1,
-        verticals=[
-            VerticalPlan(id="world", considered=3, planned=3, eligible_feeds=3),
-            VerticalPlan(id="ai", considered=1, planned=1, eligible_feeds=1),
-            VerticalPlan(id="energy", considered=1, planned=1, eligible_feeds=1),
-        ],
         items=planned_items,
     )
     identity = WriterIdentity(

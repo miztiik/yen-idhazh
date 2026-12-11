@@ -46,6 +46,8 @@ from utilities.publication_request import IntegrityError
 
 pytestmark = [pytest.mark.workflow, pytest.mark.visual]
 
+FIRST, SECOND, THIRD, FOURTH = (f"article-{number:016d}" for number in range(1, 5))
+
 
 def retained(
     root: Path,
@@ -112,12 +114,12 @@ def replay_identity(saved: RunPlan) -> WriterIdentity:
 
 
 @pytest.mark.parametrize("selection", [
-    "", "ai-01,ai-01", "../ai-01", "ai-01,", "ai-01,ai-02,ai-03,ai-04",
+    "", f"{FIRST},{FIRST}", f"../{FIRST}", f"{FIRST},", f"{FIRST},{SECOND},{THIRD},{FOURTH}",
 ])
 def test_invalid_or_overlarge_selection_is_not_an_inference_request(selection: str) -> None:
     with pytest.raises(ValueError):
         replay.select_ids(selection, limit=3)
-    assert replay.select_ids(" ai-02, ai-01 ", limit=3) == ("ai-02", "ai-01")
+    assert replay.select_ids(f" {SECOND}, {FIRST} ", limit=3) == (SECOND, FIRST)
 
 
 def test_real_item_major_calls_keep_native_assets_captures_and_provenance_private(

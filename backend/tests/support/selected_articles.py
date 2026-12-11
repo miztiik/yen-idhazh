@@ -8,10 +8,13 @@ each, so a test sees what a worker sees without a recorded file on disk.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from idhazh.contracts.base import derive_url_key
+from idhazh.contracts.item_health import TimeSource
+from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.selected_articles_file import SELECTED_ARTICLES_VERSION
 
 DAY = "2026-12-11"
@@ -72,3 +75,42 @@ def write_selected_articles(path: Path, *articles: dict[str, Any], **overrides: 
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(selected_articles(*articles, **overrides)), encoding="utf-8")
     return path
+
+
+_TIMING_BASIS = {
+    TimeSource.FEED: "published_at",
+    TimeSource.FIRST_SEEN: "first_seen",
+    TimeSource.UNKNOWN: "unavailable",
+}
+
+
+def selection_of(run_plan: RunPlan, texts: Mapping[str, str]) -> dict[str, Any]:
+    """The planner's file for the articles of `run_plan`, each carrying the text given for its id.
+
+    Every article goes to worker 0, so a test that runs one shard works all of them. An article
+    keeps its plan row's identity, source, tier, headline, score and clock, so the plan a job
+    reads back from the file is the plan the test started from.
+    """
+    rows = []
+    for number, item in enumerate(run_plan.items, start=1):
+        basis = _TIMING_BASIS[item.time_source or TimeSource.UNKNOWN]
+        rows.append(article_row(
+            number,
+            text=texts[item.item_id],
+            item_id=item.item_id,
+            url_key=item.url_key,
+            canonical_url=item.canonical_url,
+            feed_id=item.source_id,
+            tier=item.tier,
+            title=item.title or f"Story {number}",
+            ratings={"base_article_score": item.rank_score, "marginal_score": item.rank_score},
+            timing_at=None if basis == "unavailable" else item.published_at,
+            timing_basis=basis,
+        ))
+    return selected_articles(
+        *rows,
+        date=run_plan.date,
+        run_id=run_plan.run_id,
+        evaluated_at=run_plan.generated_at,
+        rank_offset=0.0,
+    )

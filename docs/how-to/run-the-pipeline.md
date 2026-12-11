@@ -46,15 +46,14 @@ article text must go only to a model process controlled by the operator
 | `backend/var/run/<date>/items/*.json` | Per-item article, summary and eval | no - gitignored |
 | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | `digest.json` and `run.json` | **yes** |
 | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/` | One row per scored item, packed later under `state/compact/summary-quality-evals/` | **yes** |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/seen/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
-| `state/raw/feed-health/` and `state/raw/feed-retirements/` | Saved Python observations and endpoint retirements | **historical** |
+| `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Saved Python observations, endpoint retirements and first-sight rows | **historical** |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | What every planned item did on every run, packed later under `state/compact/item-health/` | **yes** |
 
 **The ledgers under `state/` are the pipeline's durable memory.** The TypeScript
-planner reads bounded history before selecting; the native plan files that
-selection, and Assemble accounts for the worker payloads it received. The
+planner reads bounded history before selecting and files its selection; Assemble
+accounts for the worker payloads it received. The
 private state tree is not served to a reader
 ([../architecture/sources/freshness.md](../architecture/sources/freshness.md),
 [../architecture/sources/health.md](../architecture/sources/health.md),
@@ -165,7 +164,9 @@ and keeps the denominator next to the failure count:
 Use the gitignored payloads under `backend/var/run/<date>/items/` only for the
 next layer of evidence while the local run still exists:
 
-- `.article.json` explains fetch and extract failures.
+- `.article.json` is the prepared article the shard worked on. A page that could
+  not be fetched or extracted never reaches a shard; the
+  [planner's ledgers](../reference/feed-planner-ledgers.md) record it.
 - `.summary.json` explains summarizer failures.
 - The digest says whether the run was partial, but not why. The census says why.
 
@@ -228,8 +229,8 @@ A matrix of worker jobs each downloads that file, restores the weights once and
 works the articles assigned to its shard. The planner derives the worker count
 from what it selected, or takes the operator's chosen count on a manual
 dispatch. The matrix and its concurrency cap use that count
-([run-limits](../concepts/config/run-limits.md)). The `visuals` job uses their
-output, and assemble runs **even when a worker failed** - a run that publishes
+([run-limits](../concepts/config/run-limits.md)). Assemble runs **even when a
+worker failed** - a run that publishes
 nothing on a bad day is a run whose bad days are invisible. Each run appends to
 the day's payload rather than replacing it, so the day grows through the day.
 The workflow names and triggers are pinned in

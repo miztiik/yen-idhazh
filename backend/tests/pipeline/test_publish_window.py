@@ -4,27 +4,31 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 from pytest import MonkeyPatch
+from support.digest_fragments import day_of, fragment_of
 from support.ledger import SEED_COMMIT
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import assemble, atomic_write, config, ledger, telemetry
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, StalePayloadError
-from idhazh.contracts.digest_day import LEGACY_LABEL_FIELDS, DigestDay
-from idhazh.contracts.host_fingerprint import HostFingerprintRow
+from idhazh.contracts.digest_day import DigestDay, DigestItem
+from idhazh.contracts.eval_row import ConfidenceBand
+from idhazh.contracts.host_fingerprint import HostFingerprintRow, HostHardwareRow
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemOutcome, TimeSource
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.run_plan import RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.taxonomy import LifecycleStatus
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.stages import common
 from idhazh.stages.assemble import _published_rows, stage_assemble
@@ -33,25 +37,83 @@ from idhazh.stages.common import (
     _load_manifest,
     _next_run_n,
     _run_id,
-    shard_of,
 )
 from idhazh.stages.record import stage_record
 from idhazh.stages.work import stage_work
 from idhazh.telemetry import native_capture
 
 from ._builders import (
-    FULL_TEXT,
     a_server_that_refuses_every_completion,
     article,
+    article_for,
     captured_article_fetch,
     digest_item,
     isolate_ledgers,
     plan,
     row,
     score_one_item,
+    selection_read_from,
     summary,
+    summary_for,
     with_an_analysis_service,
 )
+
+DATE = plan().date
+MORNING = f"{DATE}T07:00:00Z"
+EVENING = f"{DATE}T19:00:00Z"
+
+
+def work_against_a_dead_server(
+    run_plan: RunPlan,
+    settings: config.Settings,
+    *,
+    dealt: slice = slice(None),
+    shard: int = 0,
+    native_host: HostHardwareRow | None = None,
+) -> None:
+    """One real work stage over the captured pages, against a server that refuses every completion.
+
+    `dealt` picks the articles of the plan the planner gave this shard, as positions in the plan.
+    """
+    with (
+        with_an_analysis_service(settings) as read,
+        a_server_that_refuses_every_completion() as server,
+    ):
+        worked_plan, prepared = selection_read_from(run_plan, captured_article_fetch, read)
+        stage_work(
+            worked_plan,
+            settings=read,
+            scorer=None,
+            prepared={item.item_id: prepared[item.item_id] for item in worked_plan.items[dealt]},
+            shard=shard,
+            model_endpoint=server.endpoint,
+            native_host=native_host,
+        )
+
+
+def record_shard(
+    run_plan: RunPlan, settings: config.Settings, *, shard: int = 0, dealt: slice = slice(None)
+) -> tuple[int, int]:
+    """What a shard files once its items are worked: the rows of the articles it was dealt."""
+    return stage_record(
+        run_plan,
+        settings=settings,
+        commit_sha=SEED_COMMIT,
+        shard=shard,
+        item_ids=[item.item_id for item in run_plan.items[dealt]],
+    )
+
+
+def published_story(item: PlannedItem, *, run_n: int = 1) -> DigestItem:
+    """The story the day publishes for one planned item, built the way the stage builds it."""
+    return assemble.to_digest_item(
+        article=article_for(item),
+        summary=summary_for(item),
+        band=ConfidenceBand.HIGH,
+        source_name="Example Lab",
+        run_n=run_n,
+        planned=item,
+    )
 
 
 def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
@@ -59,17 +121,16 @@ def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
 ) -> None:
     """`stage_assemble` writes `digest.json` and appends the published ledger tens
     of lines later, so a run that dies in that gap leaves a committed day the
-    ledger never heard of. The plan-time guard reads that ledger, so the next run
-    offers every one of those addresses again - and `build_day`'s `already` set is
-    what makes the replay cost nothing.
+    ledger never heard of. The planner's guard reads that ledger, so the next run
+    offers every one of those addresses again - and the assembly dropping a story
+    an earlier block already carries is what makes the replay cost nothing.
 
-    That is the reason the two docstrings give since 2026-09-12. The reason they
-    used to give was link stability, and it is retired: both render paths re-sort
-    the day, so the published order reaches no reader.
+    The reason is crash consistency. It is not link stability: both render paths
+    re-sort the day, so the published order reaches no reader.
 
     The crash is the on-disk state a crash leaves rather than a patched function:
     the day file stays and the day's ledger file is removed. Driven from the
-    committed run-plan fixture and never from the archive (CLAUDE.md section 13).
+    recorded selection and never from the archive (CLAUDE.md section 13).
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
@@ -77,17 +138,7 @@ def test_a_crash_before_the_published_ledger_costs_the_replay_nothing(
     items_dir = tmp_path / "run" / run_plan.date / "items"
     state = tmp_path / "state"
 
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+    work_against_a_dead_server(run_plan, settings)
     score_one_item(items_dir, run_plan)
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
 
@@ -129,17 +180,7 @@ def test_a_paused_fragment_family_files_no_block_and_the_day_still_assembles(
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
     items_dir = tmp_path / "run" / run_plan.date / "items"
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+    work_against_a_dead_server(run_plan, settings)
     score_one_item(items_dir, run_plan)
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
     blocks = assemble.fragment_dir(common.STATE_ROOT, run_plan.date)
@@ -167,29 +208,15 @@ def test_a_paused_fragment_family_files_no_block_and_the_day_still_assembles(
     )
 
 
-def stage_visual_payloads(run_plan: RunPlan, items_dir: Path, *, text: str) -> None:
-    """One article and one OK summary per planned item, sharing one body."""
+def write_item_payloads(items: Sequence[PlannedItem], items_dir: Path) -> None:
+    """One article and one OK summary per planned item, as a worker leaves them."""
     items_dir.mkdir(parents=True, exist_ok=True)
-    for item in run_plan.items:
-        base_article = article().model_copy(
-            update={
-                "item_id": item.item_id,
-                "url_key": item.url_key,
-                "canonical_url": item.canonical_url,
-                "source_url": item.canonical_url,
-                "vertical": item.vertical,
-                "rank_score": item.rank_score,
-                "text": text,
-            }
-        )
-        base_summary = summary().model_copy(
-            update={"item_id": item.item_id, "url_key": item.url_key}
-        )
+    for item in items:
         (items_dir / f"{item.item_id}.article.json").write_text(
-            base_article.to_json(), encoding="utf-8"
+            article_for(item).to_json(), encoding="utf-8"
         )
         (items_dir / f"{item.item_id}.summary.json").write_text(
-            base_summary.to_json(), encoding="utf-8"
+            summary_for(item).to_json(), encoding="utf-8"
         )
 
 
@@ -247,17 +274,15 @@ def test_truncated_items_publish_the_partial_read_sentence() -> None:
 
 
 def test_the_published_item_carries_the_plan_rows_own_ranking_signal() -> None:
-    """Nothing is recomputed at assemble: the four numbers are the plan's own.
+    """Nothing is recomputed at assemble: the score and the clock label are the plan's own.
 
     The published item is built from an article and a summary, and neither of
     them knows why the story was chosen. The plan row is the only place that
-    fact still exists by this stage.
+    fact still exists by this stage. It carries no carriage count, watchlist or
+    front-page fact, so those three publish as unknown.
     """
     planned = plan().items[0].model_copy(update={
-        "time_source": TimeSource.FEED,
-        "carried_by": 7,
-        "watchlist_hit": True,
-        "on_front_page": True,
+        "time_source": TimeSource.FIRST_SEEN,
         "rank_score": 8.25,
     })
     item = assemble.to_digest_item(
@@ -269,11 +294,11 @@ def test_the_published_item_carries_the_plan_rows_own_ranking_signal() -> None:
         planned=planned,
     )
 
-    assert item.carried_by == planned.carried_by
-    assert item.watchlist_hit == planned.watchlist_hit
-    assert item.on_front_page == planned.on_front_page
     assert item.rank_score == planned.rank_score
-    assert item.time_source is TimeSource.FEED
+    assert item.time_source is TimeSource.FIRST_SEEN
+    assert item.carried_by is None
+    assert item.watchlist_hit is None
+    assert item.on_front_page is None
 
 
 def test_an_item_built_without_a_plan_row_publishes_no_signal_at_all() -> None:
@@ -369,33 +394,21 @@ def test_an_uncut_article_of_full_length_says_nothing() -> None:
     assert assemble.reader_note(uncut) is None
 
 
-def test_a_day_publishes_even_when_items_failed() -> None:
-    """A run that publishes nothing on a bad day is a run whose bad days are invisible."""
-    day = assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=config.load(CONFIG_DIR).taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    assert day.partial
-    assert day.items_failed is not None and day.items_failed > 0
-    assert len(day.items) == 1
-
-
 def test_item_payloads_include_an_article_without_a_summary(tmp_path: Path) -> None:
+    run_plan = plan()
+    first = run_plan.items[0]
     items_dir = tmp_path / "items"
     items_dir.mkdir()
-    (items_dir / "ai-01.article.json").write_text(article().to_json(), encoding="utf-8")
+    (items_dir / f"{first.item_id}.article.json").write_text(
+        article_for(first).to_json(), encoding="utf-8"
+    )
 
-    payloads = list(_item_payloads(plan(), items_dir))
+    payloads = list(_item_payloads(run_plan, items_dir))
 
     assert [payload.planned.item_id for payload in payloads] == [
-        item.item_id for item in plan().items
+        item.item_id for item in run_plan.items
     ]
-    assert payloads[0].article == article()
+    assert payloads[0].article == article_for(first)
     assert payloads[0].summary is None
 
 
@@ -409,15 +422,18 @@ def test_an_item_written_before_a_contract_moved_says_so_at_the_stage_that_reads
     the payloads were invalid. They were not - they were written eight hundred
     seconds before the shape changed under them, and only the stamp can say so.
     """
+    run_plan = plan()
     items_dir = tmp_path / "items"
     items_dir.mkdir()
-    stale = json.loads(article().to_json())
+    stale = json.loads(article_for(run_plan.items[0]).to_json())
     stale["version"] = "2026-01-01"
     stale["body"] = stale.pop("text")
-    (items_dir / "ai-01.article.json").write_text(json.dumps(stale), encoding="utf-8")
+    (items_dir / f"{run_plan.items[0].item_id}.article.json").write_text(
+        json.dumps(stale), encoding="utf-8"
+    )
 
     with pytest.raises(StalePayloadError) as raised:
-        list(_item_payloads(plan(), items_dir))
+        list(_item_payloads(run_plan, items_dir))
 
     assert "2026-01-01" in str(raised.value)
     assert Article.schema_version() in str(raised.value)
@@ -430,13 +446,12 @@ def test_assemble_writes_one_item_health_row_per_planned_item(
     isolate_ledgers(tmp_path, monkeypatch)
     items_dir = tmp_path / "run" / run_plan.date / "items"
     items_dir.mkdir(parents=True)
-    (items_dir / f"{run_plan.items[0].item_id}.article.json").write_text(
-        article().to_json(), encoding="utf-8"
+    worked = run_plan.items[0]
+    (items_dir / f"{worked.item_id}.article.json").write_text(
+        article_for(worked).to_json(), encoding="utf-8"
     )
-    (items_dir / f"{run_plan.items[0].item_id}.summary.json").write_text(
-        summary()
-        .model_copy(update={"fetch_ms": 111, "extract_ms": 22, "summarize_ms": 333})
-        .to_json(),
+    (items_dir / f"{worked.item_id}.summary.json").write_text(
+        summary_for(worked).model_copy(update={"summarize_ms": 333}).to_json(),
         encoding="utf-8",
     )
 
@@ -461,8 +476,6 @@ def test_assemble_writes_one_item_health_row_per_planned_item(
     assert len(rows) == len(run_plan.items)
     assert ok > 0
     assert failed > 0
-    assert rows[0].fetch_ms == 111
-    assert rows[0].extract_ms == 22
     assert rows[0].summarize_ms == 333
     assert {row.code for row in rows if row.outcome is ItemOutcome.FAILED} == {
         FailureCode.NOT_ATTEMPTED
@@ -496,18 +509,8 @@ def test_a_run_that_dies_before_assemble_keeps_what_its_workers_measured(
     isolate_ledgers(tmp_path, monkeypatch)
     state = tmp_path / "state"
 
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
-    recorded, _ = stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    work_against_a_dead_server(run_plan, settings)
+    recorded, _ = record_shard(run_plan, settings)
 
     filed = ledger.list_raw_files(state, LedgerName.ITEM_HEALTH, days=[run_plan.date])
     assert [held.envelope.identity.job for held in filed] == [ServerJob.WORK], (
@@ -534,18 +537,8 @@ def test_the_assemble_that_follows_appends_nothing_the_worker_already_recorded(
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
     state = tmp_path / "state"
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    work_against_a_dead_server(run_plan, settings)
+    record_shard(run_plan, settings)
     after_the_worker = health_rows(state, run_plan.date)
 
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
@@ -564,28 +557,18 @@ def test_replaying_a_day_the_worker_already_recorded_appends_no_duplicate(
 ) -> None:
     """A run cancelled after its workers is re-run, and the day reads the same rows.
 
-    The replay reads the same saved plan and files the same work unit again,
+    The replay reads the same planner file and files the same work unit again,
     so the reader keeps its later file in place of the first rather than beside it.
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
     state = tmp_path / "state"
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    work_against_a_dead_server(run_plan, settings)
+    record_shard(run_plan, settings)
     after_one_run = health_rows(state, run_plan.date)
 
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT)
+    record_shard(run_plan, settings)
 
     assert after_one_run, "the first run recorded nothing, so the replay proves nothing"
     assert health_rows(state, run_plan.date) == after_one_run
@@ -611,15 +594,7 @@ def test_two_runs_that_start_before_either_publishes_cannot_share_a_run_id(
     date = plan().date
     frozen = assemble.day_dir(common.PUBLIC_ROOT, date)
     frozen.mkdir(parents=True, exist_ok=True)
-    day = assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
+    day = day_of(fragment_of([digest_item()], run_id=plan().run_id, completed_at=MORNING))
     atomic_write.write_atomic(frozen / "digest.json", day.to_json())
     atomic_write.write_atomic(
         frozen / "run.json",
@@ -654,29 +629,23 @@ def test_a_shard_records_its_own_items_and_nobody_else_s(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Eight workers run at once, so a shard that recorded the day would file
-    rows for items the other seven are still holding."""
+    rows for items the other seven are still holding.
+
+    Every item here is worked, so nothing but the shard's own list keeps it from
+    filing the rows of the articles the planner dealt to another worker.
+    """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            shard=0,
-            shards=2,
-            model_endpoint=server.endpoint,
-        )
+    work_against_a_dead_server(run_plan, settings)
 
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT, shard=0, shards=2)
+    mine = slice(None, None, 2)
+    record_shard(run_plan, settings, dealt=mine)
 
-    mine = [item.item_id for item in shard_of(run_plan, shard=0, shards=2)]
-    assert [row.item_id for row in health_rows(tmp_path / "state", run_plan.date)] == mine
-    assert len(mine) < len(run_plan.items)
+    assert [row.item_id for row in health_rows(tmp_path / "state", run_plan.date)] == [
+        item.item_id for item in run_plan.items[mine]
+    ]
+    assert len(run_plan.items[mine]) < len(run_plan.items)
 
 
 def test_an_item_whose_summary_is_not_written_yet_is_not_recorded(
@@ -691,18 +660,16 @@ def test_an_item_whose_summary_is_not_written_yet_is_not_recorded(
     run_plan = plan()
     isolate_ledgers(tmp_path, monkeypatch)
     items_dir = tmp_path / "run" / run_plan.date / "items"
-    stage_visual_payloads(run_plan, items_dir, text=FULL_TEXT)
+    write_item_payloads(run_plan.items, items_dir)
     interrupted = run_plan.items[1]
     (items_dir / f"{interrupted.item_id}.summary.json").unlink()
 
-    recorded, _ = stage_record(
-        run_plan, settings=config.load(CONFIG_DIR), commit_sha=SEED_COMMIT
-    )
+    recorded, _ = record_shard(run_plan, config.load(CONFIG_DIR))
 
     settled = [item.item_id for item in run_plan.items if item.item_id != interrupted.item_id]
     assert recorded == len(settled)
     assert [row.item_id for row in health_rows(tmp_path / "state", run_plan.date)] == settled
-    assert telemetry.is_final(article(), None) is False
+    assert telemetry.is_final(article_for(interrupted), None) is False
     assert telemetry.is_final(None, None) is False
 
 
@@ -715,6 +682,7 @@ def test_the_two_ledgers_agree_about_which_shards_ran(
     isolate_ledgers(tmp_path, monkeypatch)
     state = tmp_path / "state"
     for shard in (0, 1):
+        dealt = slice(shard, None, 2)
         host, paths = native_capture.file_opening(
             date=run_plan.date,
             writer=native_capture.writer_for_task(
@@ -724,21 +692,10 @@ def test_the_two_ledgers_agree_about_which_shards_ran(
             state=state, settings=settings, ask_placement=False,
         )
         assert host is not None and len(paths) == 1
-        with (
-            with_an_analysis_service(settings) as read,
-            a_server_that_refuses_every_completion() as server,
-        ):
-            stage_work(
-                run_plan,
-                settings=read,
-                scorer=None,
-                fetcher=captured_article_fetch,
-                shard=shard,
-                shards=2,
-                model_endpoint=server.endpoint,
-                native_host=host,
-            )
-        stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT, shard=shard, shards=2)
+        work_against_a_dead_server(
+            run_plan, settings, dealt=dealt, shard=shard, native_host=host
+        )
+        record_shard(run_plan, settings, shard=shard, dealt=dealt)
     rows = health_rows(state, run_plan.date)
     counted = ledger.load_days(
         state, LedgerName.HOST_FINGERPRINT, [run_plan.date], model=HostFingerprintRow
@@ -752,7 +709,7 @@ def test_the_two_ledgers_agree_about_which_shards_ran(
     } == {(run_plan.run_id, "digest", "work", 0), (run_plan.run_id, "digest", "work", 1)}
     assert len(rows) == len(run_plan.items)
     for shard in (0, 1):
-        mine = {item.item_id for item in shard_of(run_plan, shard=shard, shards=2)}
+        mine = {item.item_id for item in run_plan.items[shard::2]}
         assert {row.item_id for row in rows if row.machine_shard == shard} == mine
         assert mine, "a shard with no items would make the set comparison pass on nothing"
 
@@ -762,35 +719,23 @@ def test_the_census_assemble_adds_names_no_machine(
 ) -> None:
     """One worker of two ran, and the rows for the other half stay unclaimed.
 
-    `shard_of` is deterministic, so assemble could work out which machine each
-    missing item was meant for. It must not: the item was not worked, and a
-    number there would put items on a machine's bar that the machine never
-    touched. Empty is the honest cell, and it is the same cell every row written
-    before 2026-08-30 holds.
+    The plan names no worker for an item, and an item nobody worked has no
+    machine to name: a number there would put items on a machine's bar that the
+    machine never touched. Empty is the honest cell, and it is the same cell
+    every row written before 2026-08-30 holds.
     """
     run_plan = plan()
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
     state = tmp_path / "state"
-    with (
-        with_an_analysis_service(settings) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            shard=0,
-            shards=2,
-            model_endpoint=server.endpoint,
-        )
-    stage_record(run_plan, settings=settings, commit_sha=SEED_COMMIT, shard=0, shards=2)
+    dealt = slice(None, None, 2)
+    work_against_a_dead_server(run_plan, settings, dealt=dealt)
+    record_shard(run_plan, settings, dealt=dealt)
 
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
 
     rows = health_rows(state, run_plan.date)
-    worked = {item.item_id for item in shard_of(run_plan, shard=0, shards=2)}
+    worked = {item.item_id for item in run_plan.items[dealt]}
     assert len(rows) == len(run_plan.items)
     assert {row.item_id for row in rows if row.machine_shard == 0} == worked
     assert {row.item_id for row in rows if row.machine_shard is None} == {
@@ -808,250 +753,86 @@ def test_a_later_run_appends_and_never_reorders() -> None:
     who read at breakfast must find it where they left it. The one already
     published is dropped whole rather than published a second time.
     """
-    settings = config.load(CONFIG_DIR)
     carried = digest_item(run_n=1)
     added = digest_item(run_n=2)
-    first = assemble.build_day(
-        plan=plan(),
-        items=[carried],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
+    day = day_of(
+        fragment_of([carried], run_id=f"{DATE}-1", completed_at=MORNING),
+        fragment_of([added, carried], run_id=f"{DATE}-2", completed_at=EVENING),
     )
-    second = assemble.build_day(
-        plan=plan(),
-        items=[added, carried],
-        previous=first,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T19:00:00Z",
-        retention_window_months=-1,
-    )
-    assert [item.item_id for item in second.items] == [carried.item_id, added.item_id]
-    assert [item.introduced_by_run for item in second.items] == [1, 2], (
+    assert [item.item_id for item in day.items] == [carried.item_id, added.item_id]
+    assert [item.introduced_by_run for item in day.items] == [1, 2], (
         "the better story moved under a reader who had already read the day"
     )
-    assert second.runs[-1].items_added == 1, "an item already published is not published twice"
-
-
-def test_a_desk_publishes_why_it_ran_what_it_ran() -> None:
-    """The plan counted what the feeds offered and the day used to throw it away.
-
-    Without it a desk that published three stories and a desk whose feeds broke
-    look identical on the page, and the reader has no way to tell them apart.
-    """
-    settings = config.load(CONFIG_DIR)
-    vertical = VerticalPlan(
-        id="ai", considered=11, planned=2, eligible_feeds=4, too_old=3, below_feed_floor=False
-    )
-    day = assemble.build_day(
-        plan=plan().model_copy(update={"verticals": [vertical]}),
-        items=[digest_item(run_n=1)],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-
-    assert day.verticals is not None
-    desk = next(ref for ref in day.verticals if ref.id == "ai")
-    assert desk.considered == vertical.considered, "the day dropped what the plan already counted"
-    assert desk.too_old == vertical.too_old
-    assert desk.below_feed_floor == vertical.below_feed_floor
-
-
-def test_a_desk_no_run_ever_planned_invents_no_shortfall() -> None:
-    """Absent reads as unknown, never as zero.
-
-    A zero would say the feeds offered this desk nothing, which on a desk that
-    published a story is a claim the payload itself contradicts.
-    """
-    settings = config.load(CONFIG_DIR)
-    day = assemble.build_day(
-        plan=plan().model_copy(update={"verticals": []}),
-        items=[digest_item(run_n=1)],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-
-    assert day.verticals is not None
-    desk = next(ref for ref in day.verticals if ref.id == "ai")
-    assert desk.considered is None
-    assert desk.too_old is None
-    assert desk.below_feed_floor is None
+    assert day.runs[-1].items_added == 1, "an item already published is not published twice"
 
 
 def test_a_desk_keeps_the_strongest_shortfall_any_run_recorded() -> None:
     """The strongest and not the sum, and this is the case that says why.
 
-    Run 2 drops what run 1 published before it counts anything, so it sees a
-    smaller pool of the same back-catalogue stories. Summing the runs would
+    A block a run filed before the feed planner took over carries what that run
+    planned per desk, and the day still reads it: without it a desk that
+    published three stories and a desk whose feeds broke look identical on the
+    page. Run 2 drops what run 1 published before it counts anything, so it sees
+    a smaller pool of the same back-catalogue stories. Summing the runs would
     print a number the feeds never offered.
     """
-    settings = config.load(CONFIG_DIR)
-    base = plan()
-    wide = base.model_copy(
-        update={
-            "verticals": [
+    day = day_of(
+        fragment_of(
+            [digest_item(run_n=1)], run_id=f"{DATE}-1", completed_at=MORNING,
+            verticals=[
                 VerticalPlan(id="ai", considered=40, planned=5, eligible_feeds=3, too_old=28)
-            ]
-        }
-    )
-    narrow = base.model_copy(
-        update={
-            "verticals": [
+            ],
+        ),
+        fragment_of(
+            [digest_item(run_n=2)], run_id=f"{DATE}-2", completed_at=EVENING,
+            verticals=[
                 VerticalPlan(id="ai", considered=35, planned=0, eligible_feeds=3, too_old=31)
-            ]
-        }
+            ],
+        ),
     )
 
-    first = assemble.build_day(
-        plan=wide,
-        items=[digest_item(run_n=1)],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    second = assemble.build_day(
-        plan=narrow,
-        items=[digest_item(run_n=2)],
-        previous=first,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T19:00:00Z",
-        retention_window_months=-1,
-    )
-
-    assert second.verticals is not None
-    desk = next(ref for ref in second.verticals if ref.id == "ai")
+    assert day.verticals is not None
+    desk = next(ref for ref in day.verticals if ref.id == "ai")
     assert desk.considered == 40, "the second run's smaller pool overwrote the first"
     assert desk.too_old == 31, "a run that found more of the day stale must raise the count"
     assert desk.too_old <= desk.considered, "the sentence would name more dropped than offered"
 
 
-def test_a_second_runs_better_story_is_published_below_what_the_day_already_had() -> None:
-    """The crash of 2026-09-13, held at the stage that caused it.
-
-    The fresh story outscores the published one, which is the ordinary case: a
-    run publishes what the earlier run could not see yet. `DigestDay` refuses a
-    day whose `introduced_by_run` decreases, so an order taken over the whole
-    day fails here exactly as it failed in production - `ValidationError`, not a
-    wrong assertion.
-
-    Every field this needs comes off `digest_item`, which is the whole of the
-    control: the case is the fixture's default, so a test written next year
-    without a thought for ordering still meets it.
-    """
-    settings = config.load(CONFIG_DIR)
-    published = digest_item(run_n=1)
-    fresh = digest_item(run_n=2)
-    assert fresh.rank_score is not None and published.rank_score is not None
-    assert fresh.rank_score > published.rank_score, "the fixture stopped being the hard case"
-
-    morning = assemble.build_day(
-        plan=plan(),
-        items=[published],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    evening = assemble.build_day(
-        plan=plan(),
-        items=[fresh],
-        previous=morning,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T19:00:00Z",
-        retention_window_months=-1,
-    )
-
-    introduced = [item.introduced_by_run for item in evening.items]
-    assert introduced == [1, 2], "a story a reader read at breakfast moved under them"
-    assert [item.item_id for item in evening.items] == [published.item_id, fresh.item_id]
-
-
-def test_a_desk_retired_mid_day_keeps_the_explanation_it_already_had() -> None:
-    """A desk with items and no entry in today's plan is not a desk with no answer.
-
-    It happens when `config/taxonomy.json` retires a vertical between runs. The
-    stories stay on the day, so the sentence under them has to stay true.
-    """
-    settings = config.load(CONFIG_DIR)
-    vertical = VerticalPlan(
-        id="ai", considered=13, planned=2, eligible_feeds=4, too_old=2, below_feed_floor=False
-    )
-    base = plan().model_copy(update={"verticals": [vertical]})
-    first = assemble.build_day(
-        plan=base,
-        items=[digest_item(run_n=1)],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    second = assemble.build_day(
-        plan=base.model_copy(update={"verticals": []}),
-        items=[digest_item(run_n=2)],
-        previous=first,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T19:00:00Z",
-        retention_window_months=-1,
-    )
-
-    assert second.verticals is not None
-    desk = next(ref for ref in second.verticals if ref.id == "ai")
-    assert desk.considered == vertical.considered
-    assert desk.too_old == vertical.too_old
-    assert desk.below_feed_floor == vertical.below_feed_floor
-
-
-def test_a_run_that_comes_back_as_itself_still_produces_a_day() -> None:
+def test_a_run_that_comes_back_as_itself_still_produces_a_day(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
     """`stage_assemble` writes the day, then builds the manifest, then writes it.
 
     A run that dies in that gap leaves a day carrying its items and a manifest
-    that never heard of it, so the next run reads the same number off the
-    manifest and appends to a day that already holds work under that number.
-    The run reference has to count every item the number introduced, because
-    that is what `DigestDay` validates it against.
+    that never heard of it, so the next run comes back under the same run id and
+    finds a day that already holds work under that number. Its block replaces
+    the one it filed and keeps the clock it landed under, so a reader who read
+    the first attempt does not see a block move. The run reference has to count
+    every item the number introduced, because that is what `DigestDay` validates
+    it against.
     """
+    run_plan = plan(item_count=2)
     settings = config.load(CONFIG_DIR)
-    base = plan()
-    crashed = assemble.build_day(
-        plan=base,
-        items=[digest_item(run_n=1).model_copy(update={"item_id": base.items[0].item_id})],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    replayed = assemble.build_day(
-        plan=base,
-        items=[digest_item(run_n=1).model_copy(update={"item_id": base.items[1].item_id})],
-        previous=crashed,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T13:00:00Z",
-        retention_window_months=-1,
-    )
+    isolate_ledgers(tmp_path, monkeypatch)
+    items_dir = tmp_path / "run" / run_plan.date / "items"
+    first_item, second_item = run_plan.items
+    write_item_payloads([first_item], items_dir)
+    crashed = stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
+    write_item_payloads([second_item], items_dir)
 
+    replayed = stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
+
+    assert [item.item_id for item in crashed.items] == [first_item.item_id]
     assert len(replayed.items) == 2, "the replay keeps what its own first attempt published"
     assert [run.n for run in replayed.runs] == [1], "one attempt and its replay are one run"
     assert replayed.runs[0].items_added == 2, (
         "the reference counts what run 1 introduced, not what this attempt added"
     )
+    assert replayed.runs[0].completed_at == crashed.runs[0].completed_at, (
+        "the block moved past one a reader had already read"
+    )
+    manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
+    assert [run.n for run in manifest.runs] == [1]
 
 
 def test_a_carried_item_is_not_recorded_as_published_twice() -> None:
@@ -1062,29 +843,20 @@ def test_a_carried_item_is_not_recorded_as_published_twice() -> None:
     forward, and the plan a later run built has already dropped their addresses,
     so they fall out of the join instead of being recorded again.
     """
-    settings = config.load(CONFIG_DIR)
     base = plan()
     first, second = base.items[0], base.items[1]
     first_plan = base.model_copy(update={"items": [first]})
     later_plan = base.model_copy(update={"items": [second], "run_id": f"{base.date}-2"})
-
-    day_one = assemble.build_day(
-        plan=first_plan,
-        items=[digest_item(run_n=1).model_copy(update={"item_id": first.item_id})],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
+    morning = fragment_of(
+        [published_story(first, run_n=1)], run_id=first_plan.run_id, completed_at=MORNING
     )
-    day_two = assemble.build_day(
-        plan=later_plan,
-        items=[digest_item(run_n=2).model_copy(update={"item_id": second.item_id})],
-        previous=day_one,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T13:00:00Z",
-        retention_window_months=-1,
+
+    day_one = day_of(morning)
+    day_two = day_of(
+        morning,
+        fragment_of(
+            [published_story(second, run_n=2)], run_id=later_plan.run_id, completed_at=EVENING
+        ),
     )
 
     assert [item.item_id for item in day_two.items] == [first.item_id, second.item_id]
@@ -1100,31 +872,16 @@ def test_a_later_run_cannot_rewrite_the_words_a_reader_already_read() -> None:
     this ever stops holding, docs/architecture/publishing/layout.md is wrong and
     has to be corrected in the same commit.
     """
-    settings = config.load(CONFIG_DIR)
     original = digest_item(run_n=1)
-    first = assemble.build_day(
-        plan=plan(),
-        items=[original],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
     rewritten = original.model_copy(
         update={"summary": "Different words for the same address."}
     )
-    second = assemble.build_day(
-        plan=plan(),
-        items=[rewritten],
-        previous=first,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T19:00:00Z",
-        retention_window_months=-1,
+    day = day_of(
+        fragment_of([original], run_id=f"{DATE}-1", completed_at=MORNING),
+        fragment_of([rewritten], run_id=f"{DATE}-2", completed_at=EVENING),
     )
 
-    kept = second.items[0]
+    kept = day.items[0]
     assert kept.summary == original.summary
     assert kept.introduced_by_run == 1
     assert kept.updated_at is None
@@ -1164,15 +921,7 @@ def test_the_manifest_records_what_ran_against_what() -> None:
     settings = config.load(CONFIG_DIR)
     base = plan()
     run_plan = base.model_copy(update={"run_id": f"{base.date}-73"})
-    day = assemble.build_day(
-        plan=run_plan,
-        items=[digest_item()],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
+    day = day_of(fragment_of([digest_item()], run_id=run_plan.run_id, completed_at=MORNING))
     manifest = assemble.build_manifest(
         plan=run_plan,
         day=day,
@@ -1194,59 +943,6 @@ def test_the_manifest_records_what_ran_against_what() -> None:
     assert manifest.runs[-1].rank_version is None
 
 
-def test_a_run_records_how_many_feeds_a_desk_could_ask_and_against_what_floor() -> None:
-    """`below_feed_floor` alone says a desk went dark and neither number that decided it.
-
-    The manifest is the record a reader of the published day opens to see why a
-    desk was absent, so both numbers ride on it. Both are carried straight from
-    the plan and computed nowhere else, so the run that published cannot disagree
-    with the run that decided. A desk whose plan carried no floor writes null,
-    which is unknown rather than a floor of zero.
-    """
-    settings = config.load(CONFIG_DIR)
-    base = plan()
-    floored = base.model_copy(
-        update={
-            "verticals": [
-                VerticalPlan(id="ai", considered=4, planned=1, eligible_feeds=3, feed_floor=35),
-                VerticalPlan(id="energy", considered=2, planned=1, eligible_feeds=2, feed_floor=None),
-            ]
-        }
-    )
-    manifest = assemble.build_manifest(
-        plan=floored,
-        day=manifest_day(settings),
-        previous=None,
-        summaries=[summary()],
-        models=[],
-        commit_sha="a" * 40,
-        runner="local",
-        started_at="2026-08-21T06:00:00Z",
-        completed_at="2026-08-21T07:00:00Z",
-        config_digests=settings.digests,
-        site_bytes=1024,
-        site_files=2,
-    )
-
-    counts = {count.id: count for count in manifest.runs[-1].verticals}
-    planned = {vertical.id: vertical for vertical in floored.verticals}
-    assert counts["ai"].eligible_feeds == planned["ai"].eligible_feeds
-    assert counts["ai"].feed_floor == 35
-    assert counts["energy"].feed_floor is None
-
-
-def manifest_day(settings: config.Settings) -> DigestDay:
-    return assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-
-
 def test_the_manifest_cannot_record_one_run_twice() -> None:
     """One execution is one record, however many times it reaches this stage.
 
@@ -1256,23 +952,12 @@ def test_the_manifest_cannot_record_one_run_twice() -> None:
     second one that planned nothing - the rule the day's own run list already
     applies. The contract refuses the shape either way.
 
-    The day is built per execution here because the day is what assigns the
-    ordinal: the manifest reads it off the day rather than counting a second
-    time, so a day and a plan naming two different executions would be those
-    two files disagreeing rather than a case worth covering.
+    The day is built from the blocks of the executions here because the day is
+    what assigns the ordinal: the manifest reads it off the day rather than
+    counting a second time, so a day and a plan naming two different executions
+    would be those two files disagreeing rather than a case worth covering.
     """
     settings = config.load(CONFIG_DIR)
-
-    def day_for(run_id: str, run_n: int, previous: DigestDay | None) -> DigestDay:
-        return assemble.build_day(
-            plan=plan().model_copy(update={"run_id": run_id}),
-            items=[digest_item()],
-            previous=previous,
-            taxonomy=settings.taxonomy,
-            run_n=run_n,
-            generated_at="2026-08-21T07:00:00Z",
-            retention_window_months=-1,
-        )
 
     def manifest_after(day: DigestDay, previous: RunManifest | None, run_id: str) -> RunManifest:
         return assemble.build_manifest(
@@ -1290,16 +975,17 @@ def test_the_manifest_cannot_record_one_run_twice() -> None:
             site_files=2,
         )
 
-    first_day = day_for("2026-08-21-33270983446", 1, None)
-    first = manifest_after(first_day, None, "2026-08-21-33270983446")
-    replayed = manifest_after(first_day, first, "2026-08-21-33270983446")
+    first_run, second_run = f"{DATE}-33270983446", f"{DATE}-33274853468"
+    morning = fragment_of([digest_item()], run_id=first_run, completed_at=MORNING)
+    evening = fragment_of([digest_item()], run_id=second_run, completed_at=EVENING)
+    first_day = day_of(morning)
+    first = manifest_after(first_day, None, first_run)
+    replayed = manifest_after(first_day, first, first_run)
     assert [run.n for run in replayed.runs] == [1], "one execution and its replay are one run"
-    assert [run.run_id for run in replayed.runs] == ["2026-08-21-33270983446"]
+    assert [run.run_id for run in replayed.runs] == [first_run]
 
     # A different execution is a different run, and takes the next number.
-    second = manifest_after(
-        day_for("2026-08-21-33274853468", 2, first_day), first, "2026-08-21-33274853468"
-    )
+    second = manifest_after(day_of(morning, evening), first, second_run)
     assert [run.n for run in second.runs] == [1, 2]
 
     with pytest.raises(ValidationError, match="cannot share a run_id"):
@@ -1341,15 +1027,7 @@ def test_the_manifest_records_what_the_planner_cost() -> None:
     """
     settings = config.load(CONFIG_DIR)
     decided = VisualDecision.from_json(read_text(CONTRACT_FIXTURES_DIR / "visual-decision" / "chart-rendered.json"))
-    day = assemble.build_day(
-        plan=plan(),
-        items=[digest_item()],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
+    day = day_of(fragment_of([digest_item()], run_id=plan().run_id, completed_at=MORNING))
 
     def manifest_for(decisions: list[VisualDecision]) -> RunManifest:
         return assemble.build_manifest(
@@ -1410,109 +1088,65 @@ def test_the_manifest_records_what_the_planner_cost() -> None:
     assert timed.runs[-1].items_prefiltered == 0
 
 
-def test_a_later_manifest_counts_verticals_for_its_own_run(tmp_path: Path) -> None:
+def test_an_old_manifest_has_each_runs_vertical_counts_recounted_from_the_day(
+    tmp_path: Path,
+) -> None:
+    """A manifest written when a vertical's published count ran across the day still loads.
+
+    Such a count could exceed what one run planned, so the current contract
+    refuses the record as written. The loader recounts every run's own stories
+    off the day, and a story labelled by its section belongs to no feed cohort,
+    so it is not among them.
+    """
     settings = config.load(CONFIG_DIR)
     base_plan = plan()
-    first_item = base_plan.items[0]
-    second_item = base_plan.items[1]
-    vertical = next(held for held in base_plan.verticals if held.id == first_item.vertical)
-    first_plan = base_plan.model_copy(
-        update={
-            "items": [first_item],
-            "verticals": [vertical.model_copy(update={"planned": 1})],
-        }
-    )
+    first_plan = base_plan.model_copy(update={"items": [base_plan.items[0]]})
     second_plan = base_plan.model_copy(
-        update={
-            "items": [second_item],
-            "run_id": f"{base_plan.date}-2",
-            "verticals": [vertical.model_copy(update={"planned": 1})],
-        }
+        update={"items": [base_plan.items[1]], "run_id": f"{base_plan.date}-2"}
     )
-    first_summary = summary().model_copy(
-        update={"item_id": first_item.item_id, "url_key": first_item.url_key}
+    sectioned = published_story(base_plan.items[1], run_n=2).model_copy(
+        update={"section_id": "ai"}
     )
-    second_summary = summary().model_copy(
-        update={"item_id": second_item.item_id, "url_key": second_item.url_key}
-    )
-    first_day = assemble.build_day(
-        plan=first_plan,
-        items=[digest_item(run_n=1).model_copy(update={"item_id": first_item.item_id})],
-        previous=None,
-        taxonomy=settings.taxonomy,
-        run_n=1,
-        generated_at="2026-08-21T07:00:00Z",
-        retention_window_months=-1,
-    )
-    first_manifest = assemble.build_manifest(
-        plan=first_plan,
-        day=first_day,
-        previous=None,
-        summaries=[first_summary],
-        models=[],
-        commit_sha="a" * 40,
-        runner="local",
-        started_at="2026-08-21T06:00:00Z",
-        completed_at="2026-08-21T07:00:00Z",
-        config_digests=settings.digests,
-        site_bytes=1024,
-        site_files=2,
-    )
-    second_day = assemble.build_day(
-        plan=second_plan,
-        items=[digest_item(run_n=2).model_copy(update={"item_id": second_item.item_id})],
-        previous=first_day,
-        taxonomy=settings.taxonomy,
-        run_n=2,
-        generated_at="2026-08-21T13:00:00Z",
-        retention_window_months=-1,
-    )
-    second_manifest = assemble.build_manifest(
-        plan=second_plan,
-        day=second_day,
-        previous=first_manifest,
-        summaries=[second_summary],
-        models=[],
-        commit_sha="b" * 40,
-        runner="local",
-        started_at="2026-08-21T12:00:00Z",
-        completed_at="2026-08-21T13:00:00Z",
-        config_digests=settings.digests,
-        site_bytes=2048,
-        site_files=3,
+    day = day_of(
+        fragment_of([digest_item(run_n=1)], run_id=first_plan.run_id, completed_at=MORNING),
+        fragment_of(
+            [digest_item(run_n=2), sectioned], run_id=second_plan.run_id, completed_at=EVENING
+        ),
     )
 
-    assert len(second_day.items) == 2
-    counts = {held.id: held for held in second_manifest.runs[-1].verticals}
-    assert counts[vertical.id].planned == 1
-    assert counts[vertical.id].published == 1
+    def manifest_of(
+        run_plan: RunPlan, previous: RunManifest | None, completed_at: str
+    ) -> RunManifest:
+        return assemble.build_manifest(
+            plan=run_plan,
+            day=day,
+            previous=previous,
+            summaries=[summary()],
+            models=[],
+            commit_sha="a" * 40,
+            runner="local",
+            started_at="2026-08-21T06:00:00Z",
+            completed_at=completed_at,
+            config_digests=settings.digests,
+            site_bytes=1024,
+            site_files=2,
+        )
 
-    old_payload = second_manifest.model_dump(mode="json")
+    manifest = manifest_of(second_plan, manifest_of(first_plan, None, MORNING), EVENING)
+    old_payload = manifest.model_dump(mode="json")
     old_payload["version"] = "2026-08-21T02:00"
-    old_count = next(
-        held for held in old_payload["runs"][1]["verticals"] if held["id"] == vertical.id
-    )
-    old_count["published"] = 2
+    old_payload["runs"][0]["verticals"] = [{"id": "ai", "planned": 1, "published": 1}]
+    old_payload["runs"][1]["verticals"] = [{"id": "ai", "planned": 1, "published": 2}]
     old_path = tmp_path / "run.json"
     old_path.write_text(json.dumps(old_payload), encoding="utf-8")
 
-    day_payload = second_day.model_dump(mode="json")
-    current = {
-        key: value for key, value in day_payload["items"][-1].items()
-        if key not in LEGACY_LABEL_FIELDS
-    }
-    day_payload["items"].append({
-        **current, "item_id": "article-1111111111111111", "section_id": vertical.id, "tags": [],
-    })
-    day_payload["items_planned"] += 1
-    day_payload["runs"][-1]["items_added"] += 1
-    # The current story's section does not count towards the old feed cohort.
-    migrated = _load_manifest(old_path, day=DigestDay.model_validate(day_payload))
+    migrated = _load_manifest(old_path, day=day)
 
     assert migrated is not None
     assert migrated.version == RunManifest.schema_version()
-    migrated_counts = {held.id: held for held in migrated.runs[-1].verticals}
-    assert migrated_counts[vertical.id].published == 1
+    recounted = {run.n: {held.id: held for held in run.verticals} for run in migrated.runs}
+    assert recounted[1]["ai"].published == 1
+    assert recounted[2]["ai"].published == 1
 
 
 def test_the_committed_day_fixture_still_loads() -> None:

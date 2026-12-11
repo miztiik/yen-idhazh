@@ -18,14 +18,17 @@ operator choice it derives the count from the articles it selected, from
 ([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence));
 a manual dispatch keeps the operator's `shards` choice, from 1 to 8. The worker
 matrix and its concurrency cap both read the count the planner outputs.
-`run.shard_size` and `run.max_parallel` size nothing in the digest workflow.
+A config that still spells `run.shard_size` or `run.max_parallel` fails by name:
+they are `partition.shard_size` and `partition.max_shards` in
+`config/feed-ingest-plan.json`. A configuration dated before 2026-12-11 has them
+discarded on read.
 
 The `work` job reads its own timeout from `run.shard_timeout_minutes` from
 2026-08-27. That knob had no reader while the workflow set the job to 330
 minutes, so config said 150 and production ran 330.
 
 Treating a worker as five items is still false, and for the opposite reason:
-`shard_size` decides how few workers a small day is worth, and a full day at the
+`partition.shard_size` decides how few workers a small day is worth, and a full day at the
 item ceiling gives a worker 10 across eight workers. A model adoption measures
 the actual worker population and its own worst worker. It does not divide by
 five, and it does not assume this bound already fits it
@@ -134,7 +137,7 @@ or insufficient room selects summary-only without a retry or larger window.
 | A daily item cap as the run-shape knob | It decides how many good articles a day may have before knowing what the day contains. The safety ceiling catches the failure a cap was accidentally also catching. | Reader |
 | Using a role-level token budget as the summary length control | A length set by a token budget fails as a malformed object rather than as a long summary, so the error names the decoder instead of the prompt. The role's two budgets were retired on 2026-09-21 for a related reason: neither bounded anything the window and the timeout did not. | Andre |
 | Raising the `work` job's `timeout-minutes` so a bigger item ceiling fits | The budget is the platform, not a preference (Guardrail #2). The ceiling is the knob; the timeout is not. Since 2026-08-27 there is no `timeout-minutes` to raise - the job reads `run.shard_timeout_minutes`, and raising that needs a measured worker that does not fit. | Carmack |
-| Leaving the work fan-out a fixed four | It made `run.shard_size` read as configuration and behave as decoration, and it paid the weights restore four times on a day that needed one worker. | Fowler |
+| Leaving the work fan-out a fixed four | It made the shard-size knob read as configuration and behave as decoration, and it paid the weights restore four times on a day that needed one worker. | Fowler |
 | Deleting `run.shard_timeout_minutes` because nothing read it | It is the one number a model adoption sizes a worker against, so the fix was a reader, not a funeral. The knob-nothing-reads rule on [../config.md](../config.md#a-knob-nothing-reads-is-deleted) deletes a knob that describes a mechanism which does not exist; this one described a mechanism that did exist and was hardcoded somewhere else. | Fowler |
 | Raising `run.shard_timeout_minutes` to 330 so config matched the workflow | The same defect facing the other way. 330 was not measured either, it is more than half the six-hour platform maximum, and it is longer than the gap between two scheduled runs. | Carmack |
 | Page ceilings anywhere but `config/` | A ceiling is a limit a person chose and raises on purpose, which is what `config/` is for. The one alternative that existed - `frontend/bundle-baseline.json`, beside the recorded JavaScript weights - was deleted with that file on 2026-08-30. | Fowler |

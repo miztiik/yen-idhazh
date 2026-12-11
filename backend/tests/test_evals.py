@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from pipeline._builders import plan
 from pydantic import ValidationError
 from support.ledger import seed_scores
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
@@ -21,7 +22,7 @@ from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.evals import writer
 from idhazh.evals.hhem import (
@@ -137,9 +138,7 @@ def test_a_committed_shard_under_the_wide_header_still_parses_row_by_row() -> No
 
 def _row_for(article: Article) -> EvalRow:
     """One ledger row for one article, with everything else held still."""
-    item = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json")).items[
-        0
-    ]
+    item = plan().items[0]
     written = Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json"))
     return to_eval_row(
         item=item,
@@ -206,9 +205,7 @@ def test_the_lengths_do_not_move_when_the_scored_text_does() -> None:
     article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
     row = _row_for(article)
     other = to_eval_row(
-        item=RunPlan.from_json(
-            read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json")
-        ).items[0],
+        item=plan().items[0],
         article=article,
         summary=Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json")),
         full_text=ARTICLE,
@@ -266,13 +263,11 @@ def test_an_old_payload_that_was_never_cut_knows_its_own_length() -> None:
 _PAGE = FIXTURES_DIR / "pages" / "article.html"
 _PAGE_URL = "https://newsroom.example-grid.com/2026/08/reactor-order"
 _PAGE_ITEM = PlannedItem(
-    item_id="energy-01",
+    item_id="article-0000000000000001",
     url_key=derive_url_key(_PAGE_URL),
-    source_url=_PAGE_URL,
     canonical_url=_PAGE_URL,
     source_id="grid-newsroom",
     tier=1,
-    vertical="energy",
     title="Example Grid orders four small modular reactors",
     rank_score=1.4,
 )
