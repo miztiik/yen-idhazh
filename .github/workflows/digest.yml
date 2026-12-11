@@ -474,6 +474,14 @@ jobs:
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
           if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
 
+      - name: Prepare private work accounting
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          MEMORY=$(python3 backend/utilities/memory_profiling_control.py "${MEMORY_PROFILING:-inherit}")
+          SCOPE=$(bun run --no-install services/host-probes/src/task-cgroup/own-task-cgroup.ts prepare "$MEMORY")
+          echo "$SCOPE" >> "$GITHUB_ENV"
+
       # The service follows the fingerprint, which wants an idle runner, and
       # precedes the model server, while the runner's memory is still free. The
       # action never fails the shard: without the service the work stage still runs.
@@ -539,7 +547,7 @@ jobs:
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
-          python backend/utilities/digest_publish.py measure "${TASK[@]}"
+          python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}"
 
       # Stop the service whatever the work step did.
       - name: Stop the text-analysis service
@@ -594,9 +602,12 @@ jobs:
       - name: Finish TypeScript shard memory
         if: always()
         continue-on-error: true
-        run: |
-          bun run --no-install services/host-probes/src/index.ts --finish-shard-memory
-          if [ -f memory-peak.txt ]; then cat memory-peak.txt; fi
+        run: bun run --no-install services/host-probes/src/index.ts --finish-shard-memory
+
+      - name: Retire private work accounting
+        if: always()
+        continue-on-error: true
+        run: bun run --no-install services/host-probes/src/task-cgroup/own-task-cgroup.ts retire
 
       # The shard's deadline in config/push-retry.json leaves time to upload items.
       - name: Commit what this shard measured
@@ -658,7 +669,6 @@ jobs:
           path: |
             rss-samples.jsonl
             python-procs.jsonl
-            memory-peak.txt
             llama-metrics.prom
           retention-days: 2
           if-no-files-found: ignore

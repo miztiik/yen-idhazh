@@ -97,11 +97,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ == "host-fingerprint-row":
             expected = {"machine_memory_total_mib": None, **original}
         elif contract.__schema_stem__ == "task-performance-row":
-            expected = {
-                "server_generation_tokens": None, "server_generation_seconds": None,
-                "server_context_peak_tokens": None, "drawn_pairs_per_minute": None,
-                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None, **original,
-            }
+            expected = dict.fromkeys(contract.model_fields) | original
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":
             expected = {"tokens_in": None, "tokens_out": None, **original}
         elif contract.__schema_stem__ in (

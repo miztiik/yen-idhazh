@@ -357,11 +357,11 @@ uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance builds its [HTTP command](../../reference/task-performance-api.md#record)
 from that native copy. New writes carry the current stamp. Original raw and
 packed rows retain their original row stamps and read missing generation,
-Council, sampled RAM capacity, ready-work and process inventory as null. The
+Council, sampled RAM capacity, ready-work, process inventory and task cgroup as null. The
 `2026-12-10` raw layout has sampled RAM capacity but no work-window columns.
-The original `2026-12-11` ready-work layout does not have the process columns.
-The new layout on that same UTC day has both, even when null. Raw retries and
-delivery select the matching physical layout and verify its original digest
+The three `2026-12-11` layouts distinguish ready-work alone, both process
+columns, and both process columns plus a nullable `task_cgroup`. Raw retries
+and delivery select the matching physical layout and verify its original digest
 before filling defaults for evidence comparison or display. Compaction checks
 the stored digest before validation and can pack a mix of row versions with
 nullable columns. Reading or replaying old files does not rewrite them.
@@ -403,6 +403,12 @@ present and null otherwise. Partial coverage preserves measured processes
 and explicitly unknown instances rather than dropping valid task evidence.
 Named measurements require ready-work and cannot duplicate the old flat
 worker metrics.
+
+`task_cgroup` requires ready-work. The optional struct uses whole microseconds
+and bytes; it never serializes a system identifier or raw kernel input.
+An unavailable observation cannot carry group values. See
+[private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
+for the verification, memory and limit rules.
 
 Any kind can report machine-wide CPU busy and steal percentages. Worker CPU
 milliseconds measure the sampled worker PID over the interval, excluding its

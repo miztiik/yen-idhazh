@@ -33,6 +33,10 @@ export const ProbeConfigSchema = z.object({
   shard_memory: ShardMemoryConfigSchema.default({
     poll_interval_ms: 15_000, max_proc_entries: 8_192, max_artifact_bytes: 16_777_216,
   }),
+  task_cgroup: z.strictObject({
+    enabled: z.boolean(),
+    max_ancestors: z.int().positive(),
+  }).default({ enabled: true, max_ancestors: 64 }),
   cache_probe: CacheProbeConfigSchema,
   listen_host: z.enum(["127.0.0.1", "::1"]),
   listen_port: z.number().int().min(1).max(65535),

@@ -85,7 +85,8 @@ def _flag(args: list[str], name: str, default: str = "") -> str:
 
 
 def measure(command: list[str]) -> int:
-    return machine_task.run(command)
+    digest_work = command[:1] == ["--digest-work-cgroup"]
+    return machine_task.run(command[1:] if digest_work else command, digest_work_cgroup=digest_work)
 
 
 def identify(args: list[str], *, job: str) -> WriterIdentity:

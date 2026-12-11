@@ -17,7 +17,7 @@ from utilities import memory_profiling_control
 
 def run(
     command: list[str], *, run_id: str | None = None, days: tuple[str, ...] = (),
-    instrument: bool = True,
+    instrument: bool = True, digest_work_cgroup: bool = False,
 ) -> int:
     if not command:
         raise ValueError("a trusted workflow command is required")
@@ -35,7 +35,8 @@ def run(
             "bun", "run", "--no-install", "services/host-probes/src/api/run-recording-task.ts",
             ",".join(days), run_id, str(run_context.run_attempt()),
             env["IDHAZH_MACHINE_PIPELINE"], env["IDHAZH_MACHINE_SHARD"],
-            env["GITHUB_SHA"], "on" if memory else "off", *command,
+            env["GITHUB_SHA"], "on" if memory else "off",
+            *(["--digest-work-cgroup"] if digest_work_cgroup else []), *command,
         ]
     elif instrument and env.get("GITHUB_ACTIONS") == "true":
         print(

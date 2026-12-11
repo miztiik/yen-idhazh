@@ -5,6 +5,7 @@ import type { ProbeConfig } from "../config";
 import { sampleHost } from "../probe/sample-host";
 import type { ProbeContext } from "../probe/proc-reader";
 import type { TaskProfiling } from "../task-profile/task-profiler";
+import type { TaskCgroupScope } from "../task-cgroup/task-cgroup-source";
 import { CacheProbeController } from "../cache-probe/cache-controller";
 import { TaskProfileManager } from "./task-profile-manager";
 import { postTaskProfile, probeErrorResponse, registerTaskProcess } from "./task-profile-route";
@@ -27,11 +28,14 @@ export function createSampleHandler(
   config: ProbeConfig, context: ProbeContext = {},
   report: TaskProfiling["report"] = profile => { console.error(JSON.stringify({ event: "task_profile", profile })); },
   diagnostics: ProbeDiagnosticOptions = {},
+  taskCgroup?: TaskCgroupScope,
 ) {
   const lifetime = OperationMetadataSchema.parse(diagnostics.lifetimeContext ?? createRootContext());
   const writeEvent: ProbeEventOutput = diagnostics.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
   const cache = new CacheProbeController(config.cache_probe, config.max_proc_bytes, context);
-  const profiles = new TaskProfileManager({ config, context, report, cache, writeEvent });
+  const profiles = new TaskProfileManager({
+    config, context, report, cache, writeEvent, ...(taskCgroup === undefined ? {} : { taskCgroup }),
+  });
   const handler = async (request: Request): Promise<Response> => {
     const parent = readTraceContext({
       traceparent: request.headers.get("traceparent") ?? undefined,

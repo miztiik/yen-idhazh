@@ -208,12 +208,13 @@ def file_columns[C: LedgerContract](
 def task_performance_file_columns(
     envelope: FileEnvelope, names: Sequence[str],
 ) -> tuple[Column, ...]:
-    """Keep the original ready-work layout distinct from the same-day inventory layout."""
+    """Recognize the three physical layouts written with the ready-work date stamp."""
     columns = file_columns(TaskPerformanceRow, envelope_version=envelope.version)
-    if envelope.row_schema_version == TASK_PERFORMANCE_VERSION and not set(
-        TASK_PROCESS_COLUMNS
-    ).intersection(names):
-        return tuple(column for column in columns if column.name not in TASK_PROCESS_COLUMNS)
+    if envelope.row_schema_version == TASK_PERFORMANCE_VERSION and "task_cgroup" not in names:
+        omitted = {"task_cgroup"}
+        if not set(TASK_PROCESS_COLUMNS).intersection(names):
+            omitted.update(TASK_PROCESS_COLUMNS)
+        return tuple(column for column in columns if column.name not in omitted)
     return columns
 
 

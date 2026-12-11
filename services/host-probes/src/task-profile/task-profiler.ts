@@ -6,7 +6,7 @@ import type { OperationMetadata } from "@idhazh/common-contracts/schemas/operati
 import type { ProbeConfig } from "../config";
 import type { ProbeContext } from "../probe/proc-reader";
 import { CollectorInputSchema, CollectorMessageSchema } from "./profile-schema";
-import type { ClosedProfile, ItemWindowProfile, OwnedProcess, TaskEndReason, TaskIdentity, TaskOutcome, TaskProfile } from "./profile-schema";
+import type { ClosedProfile, CollectorInput, ItemWindowProfile, OwnedProcess, TaskEndReason, TaskIdentity, TaskOutcome, TaskProfile } from "./profile-schema";
 import { resolveClockTicks } from "./clock-ticks";
 import { ProcessPinError, verifyProcessPin } from "./process-stat";
 import type { LateProcess, OwnedProcessInventory, ProcessRegistration } from "./owned-process-schema";
@@ -17,6 +17,7 @@ export type TaskProfiling = {
   target?: OwnedProcess;
   server?: OwnedProcess;
   inventory?: OwnedProcessInventory;
+  task_cgroup?: NonNullable<CollectorInput["task_cgroup"]>;
   parent?: OperationMetadata;
   context?: ProbeContext;
 };
@@ -84,6 +85,7 @@ async function startCollector<Profile extends ClosedProfile>(
     clock_ticks_per_second, expires_after_ms: controls.expiresAfterMs ?? null,
     server: options.server ?? null, context: options.context ?? {},
     ...(options.inventory === undefined ? {} : { inventory: options.inventory }),
+    ...(options.task_cgroup === undefined ? {} : { task_cgroup: options.task_cgroup }),
     ...(itemPollMs === undefined ? {} : { item_poll_ms: itemPollMs }),
   });
   const worker = new Worker(new URL("./collector.worker.ts", import.meta.url), { workerData: input });

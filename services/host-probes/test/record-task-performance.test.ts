@@ -26,6 +26,7 @@ import {
 } from "../src/api/server";
 import { StartTaskProfileResponseSchema, StopTaskProfileResponseSchema } from "../src/api/task-command-schema";
 import { loadConfig } from "../src/config";
+import { unavailableTaskCgroup } from "../src/task-cgroup/collect-task-cgroup";
 import { parseProcessStat, readProcessIdentity } from "../src/task-profile/process-stat";
 import { summarizeClosedTaskProfile } from "../src/task-profile/summarize-closed-profile";
 
@@ -41,6 +42,7 @@ const work = {
   measurement: { task_kind: "workflow-task", outcome: "success", elapsed_ms: 10.5, model_calls: 0 },
 };
 const generation = { server_generation_tokens: 43, server_generation_seconds: 1.25 };
+const cpuOnly = { ...unavailableTaskCgroup("not_prepared"), reason: null, usage_usec: 25, memory_reason: "configured_off" };
 const settings = {
   observability: { memory_profiling_enabled: true },
   ledger: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
@@ -70,13 +72,17 @@ async function written(response: Response) {
 }
 
 async function writeHistoricalTask(
-  outputRoot: string, version: StoredTaskPerformanceRow["version"],
+  outputRoot: string, version: StoredTaskPerformanceRow["version"], inventory = false,
 ) {
-  const task_name = `recorded-${version}`;
+  const task_name = `recorded-${version}${inventory ? "-inventory" : ""}`;
   const measurement = version === TASK_PERFORMANCE_VERSION ? {
     task_kind: "workflow-task", outcome: "success", elapsed_ms: 10, work_window: "ready-work", completed_count: 7,
     started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
     machine_memory_available_min_kib: 4096, machine_memory_total_kib: 8192,
+    ...(inventory ? {
+      process_measurements: [{ role: "digest-worker", slot: 0, cpu_time_ms: 10, rss_peak_sampled_kib: null }],
+      process_inventory_coverage: "complete",
+    } : {}),
   } : version === COUNCIL_TASK_PERFORMANCE_VERSION || version === SAMPLED_RAM_TASK_PERFORMANCE_VERSION ? {
     task_kind: "judge", outcome: "success", subject_id: "summary", elapsed_ms: 10,
     drawn_pairs_per_minute: 3, cgroup_nr_throttled: 0, cgroup_throttled_usec: 0,
@@ -119,16 +125,19 @@ async function writeHistoricalTask(
   return { request: { date: DAY, writer, measurement }, row, file, pack };
 }
 
-test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION] as const)(
-  "a %s raw file keeps its layout for equal retries, not newly observed evidence", async version => {
+test.each([
+  [COUNCIL_TASK_PERFORMANCE_VERSION, false], [SAMPLED_RAM_TASK_PERFORMANCE_VERSION, false],
+  [TASK_PERFORMANCE_VERSION, false], [TASK_PERFORMANCE_VERSION, true],
+] as const)(
+  "a %s raw file (inventory=%s) keeps its exact layout on an equal retry", async (version, inventory) => {
   const outputRoot = await mkdtemp(join(tmpdir(), "idhazh-recorded-council-"));
   const config = await loadConfig();
   const launch = options(outputRoot);
   const recorder = mountTaskPerformance(config.max_request_body_bytes, launch, () => {});
   try {
-    const { request, row, file } = await writeHistoricalTask(outputRoot, version);
+    const { request, row, file } = await writeHistoricalTask(outputRoot, version, inventory);
     const retry = await written(await recorder.fetch(command({ ...request, measurement: {
-      ...request.measurement, process_measurements: null, process_inventory_coverage: null,
+      process_measurements: null, process_inventory_coverage: null, task_cgroup: null, ...request.measurement,
     } })));
     expect(retry).toEqual({ status: "written", row, files: [file] });
     await verifyTaskPerformanceReceipt({
@@ -139,8 +148,7 @@ test.each([COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSIO
     } }))).status).toBe(409);
     if (version === TASK_PERFORMANCE_VERSION) {
       expect((await recorder.fetch(command({ ...request, measurement: {
-        ...request.measurement, process_inventory_coverage: "complete",
-        process_measurements: [{ role: "digest-worker", slot: 0, cpu_time_ms: 10, rss_peak_sampled_kib: null }],
+        ...request.measurement, task_cgroup: cpuOnly,
       } }))).status).toBe(409);
     }
     expect((await recorder.fetch(command({ ...request, measurement: {
@@ -232,9 +240,22 @@ test("recording respects a paused ledger; memory off still records measured time
     expect((await memoryOff.fetch(command({ ...work, measurement: {
       ...work.measurement, machine_memory_available_min_kib: 1, machine_memory_total_kib: 2,
     } }))).status).toBe(400);
-    expect((await written(await memoryOff.fetch(command(work)))).row)
+    const ready = {
+      ...work.measurement, work_window: "ready-work",
+      started_at: `${DAY}T00:00:00Z`, finished_at: `${DAY}T00:00:00.010Z`,
+    };
+    expect((await memoryOff.fetch(command({ ...work, measurement: {
+      ...ready, task_cgroup: { ...cpuOnly, memory_reason: null, memory_baseline_bytes: 0 },
+    } }))).status).toBe(400);
+    const recorded = await written(await memoryOff.fetch(command({
+      ...work, measurement: { ...ready, task_cgroup: cpuOnly },
+    })));
+    expect(recorded.row)
       .toMatchObject({ elapsed_ms: work.measurement.elapsed_ms, worker_rss_peak_kib: null,
-        machine_memory_available_min_kib: null, machine_memory_total_kib: null });
+        machine_memory_available_min_kib: null, machine_memory_total_kib: null, task_cgroup: cpuOnly });
+    await verifyTaskPerformanceReceipt({
+      outputRoot, registryPath: launch.registryPath, writer: work.writer, row: recorded.row, receipt: recorded.files[0],
+    });
   } finally {
     await Promise.all([paused.close(), memoryOff.close()]);
     await rm(outputRoot, { recursive: true, force: true });

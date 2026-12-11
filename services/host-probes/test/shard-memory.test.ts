@@ -9,25 +9,21 @@ import { runShardMemory } from "../src/diagnostics/shard-memory-cli";
 import { PythonProcessSampleSchema, ShardSampleSchema } from "../src/diagnostics/shard-memory-schema";
 import { readProcessIdentity } from "../src/task-profile/process-stat";
 
-test("the private shard receipt seals the named artifacts with counts and one selected group's readings", async () => {
+test("the private shard receipt seals the named process and OS diagnostics", async () => {
   const root = await mkdtemp(join(tmpdir(), "idhazh-shard-memory-"));
   const config = await loadConfig();
   config.task_profile.poll_interval_ms = 10;
   config.task_profile.profile_handle_ttl_ms = 5000;
   config.shard_memory.poll_interval_ms = 60_000;
-  const procRoot = join(root, "proc"), cgroupRoot = join(root, "cgroup");
+  const procRoot = join(root, "proc");
   const context = { platform: "linux", procRoot };
   const pin = { pid: 7, start_ticks: "12" };
   try {
-    for (const name of ["proc/7", "proc/8", "proc/9", "proc/self", "cgroup/test.slice", "backend/var"]) {
+    for (const name of ["proc/7", "proc/8", "proc/9", "backend/var"]) {
       await mkdir(join(root, name), { recursive: true });
     }
     const put = (name: string, value: string) => Bun.write(join(root, name), value);
     await Promise.all([
-      put("proc/self/cgroup", "0::/test.slice\n"),
-      put("cgroup/memory.current", "999\n"),
-      put("cgroup/test.slice/memory.current", "123400\n"),
-      put("cgroup/test.slice/memory.peak", "234500\n"),
       put("proc/meminfo", "MemTotal: 16000 kB\nMemAvailable: 6000 kB\nCommitted_AS: 9500 kB\n"),
       ...[7, 8, 9].map(pid => put(`proc/${pid}/stat`, `${pid} (recorded) S 1 1 1 0 -1 0 0 0 0 0 100 200 0 0 20 0 1 0 12\n`)),
       put("proc/7/comm", "llama-server\n"),
@@ -37,7 +33,7 @@ test("the private shard receipt seals the named artifacts with counts and one se
       put("proc/9/comm", "python\n"),
       put("proc/9/status", "VmRSS: 32 kB\n"),
     ]);
-    const destination = { root, context, cgroupRoot };
+    const destination = { root, context };
     const recording = recordShardMemory(config, destination, pin);
     try {
       const sealed = await finishShardMemory(config, destination);
@@ -49,7 +45,7 @@ test("the private shard receipt seals the named artifacts with counts and one se
       const aggregate = ShardSampleSchema.parse(await Bun.file(join(root, "rss-samples.jsonl")).json());
       expect(aggregate).toMatchObject({
         llama_vmrss_kb: 4096, llama_vmhwm_kb: 8192, python_procs: 2, python_vmrss_kb: 96, python_vmhwm_kb: 128,
-        mem_total_kb: 16000, mem_available_kb: 6000, committed_as_kb: 9500, cgroup_current_bytes: 123400,
+        mem_total_kb: 16000, mem_available_kb: 6000, committed_as_kb: 9500,
       });
       expect(inspectPythonMemory(aggregate.ts, context, config.max_proc_bytes, 1,
         Buffer.alloc(config.max_proc_bytes + 1))).toBeNull();
@@ -59,7 +55,6 @@ test("the private shard receipt seals the named artifacts with counts and one se
         { version: aggregate.version, ts: aggregate.ts, pid: 8, comm: "python3", vmrss_kb: 64, vmhwm_kb: 96 },
         { version: aggregate.version, ts: aggregate.ts, pid: 9, comm: "python", vmrss_kb: 32, vmhwm_kb: null },
       ]);
-      expect(await Bun.file(join(root, "memory-peak.txt")).text()).toBe("cgroup_memory_peak_bytes=234500\n");
     } finally { await recording; }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -71,7 +66,7 @@ test("the native command does not create shard artifacts when memory is off", as
     const environment = { MEMORY_PROFILING: "off" };
     await runShardMemory("sample", config, root, environment);
     await runShardMemory("finish", config, root, environment);
-    for (const name of ["rss-samples.jsonl", "python-procs.jsonl", "memory-peak.txt"]) {
+    for (const name of ["rss-samples.jsonl", "python-procs.jsonl"]) {
       expect(await Bun.file(join(root, name)).exists()).toBe(false);
     }
   } finally { await rm(root, { recursive: true, force: true }); }
@@ -93,7 +88,6 @@ test.skipIf(process.platform !== "linux")("live Linux shard records its pinned p
       const sample = ShardSampleSchema.parse(await Bun.file(join(root, "rss-samples.jsonl")).json());
       expect(sample.llama_vmrss_kb).toBeGreaterThan(0);
       expect(sample.committed_as_kb).toBeGreaterThan(0);
-      expect(await Bun.file(join(root, "memory-peak.txt")).text()).toMatch(/^cgroup_memory_peak_bytes=(\d+|unavailable)\n$/);
     } finally { await recording; }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

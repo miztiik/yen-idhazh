@@ -22,6 +22,7 @@ from idhazh.contracts.recorded_instant import RecordedInstant
 # These integers must remain exact in the TypeScript writer and browser.
 _MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 _Count = Annotated[int, Field(strict=True, ge=0, le=_MAX_SAFE_INTEGER)]
+_PositiveCount = Annotated[_Count, Field(gt=0)]
 _Reading = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
 _Percent = Annotated[_Reading, Field(le=100)]
 
@@ -45,6 +46,70 @@ class TaskProcessReading(Model):
     rss_peak_sampled_kib: _Count | None = None
 
 
+TaskCgroupReason = Literal[
+    "configured_off", "unsupported_platform", "cgroup_view_unavailable", "setup_denied",
+    "setup_failed", "not_prepared", "ownership_unverified", "window_unverified",
+    "counter_unavailable", "counter_reset",
+]
+_LimitState = Literal["finite", "unlimited", "unknown"]
+
+
+class TaskCgroupReading(Model):
+    """Accounting from a private Linux workload group, not memory resident on the VM."""
+
+    reason: TaskCgroupReason | None
+    usage_usec: _Count | None
+    nr_throttled: _Count | None
+    throttled_usec: _Count | None
+    cpu_quota_state: _LimitState | None
+    cpu_quota_usec: _PositiveCount | None
+    cpu_period_usec: _PositiveCount | None
+    cpuset_effective_count: _PositiveCount | None
+    memory_reason: Literal["configured_off", "controller_unavailable"] | None
+    memory_baseline_bytes: _Count | None
+    memory_current_bytes: _Count | None
+    memory_peak_bytes: _Count | None
+    peak_method: Literal["exact", "sampled_lower_bound"] | None
+    memory_max_state: _LimitState | None
+    memory_max_bytes: _Count | None
+    memory_high_state: _LimitState | None
+    memory_high_bytes: _Count | None
+
+    @model_validator(mode="after")
+    def _checks_evidence(self) -> Self:
+        if self.reason is not None:
+            if any(value is not None for value in self.model_dump(exclude={"reason"}).values()):
+                raise ValueError("unverified groups cannot report readings")
+            return self
+        if self.usage_usec is None:
+            raise ValueError("verified groups require a CPU usage delta")
+        if (self.nr_throttled is None) != (self.throttled_usec is None):
+            raise ValueError("throttling deltas must be reported together")
+        if (
+            (self.cpu_quota_state == "finite") != (self.cpu_quota_usec is not None)
+            or (self.cpu_quota_usec is None) != (self.cpu_period_usec is None)
+        ):
+            raise ValueError("finite CPU quota requires an amount and period")
+        if (
+            (self.memory_max_state == "finite") != (self.memory_max_bytes is not None)
+            or (self.memory_high_state == "finite") != (self.memory_high_bytes is not None)
+        ):
+            raise ValueError("finite RAM limits require byte values")
+        memory = (
+            self.memory_baseline_bytes, self.memory_current_bytes, self.memory_peak_bytes,
+            self.peak_method, self.memory_max_state, self.memory_max_bytes,
+            self.memory_high_state, self.memory_high_bytes,
+        )
+        if self.memory_reason == "configured_off" and any(value is not None for value in memory):
+            raise ValueError("disabled group RAM cannot have readings")
+        if (self.memory_peak_bytes is None) != (self.peak_method is None):
+            raise ValueError("group peak requires its method")
+        observed = max(self.memory_baseline_bytes or 0, self.memory_current_bytes or 0)
+        if self.memory_peak_bytes is not None and self.memory_peak_bytes < observed:
+            raise ValueError("group peak cannot be below an observed endpoint")
+        return self
+
+
 class TaskPerformanceRow(Contract):
     """Terminal task measurements; unobserved cells remain null."""
 
@@ -53,8 +118,8 @@ class TaskPerformanceRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version=TASK_PERFORMANCE_VERSION,
-            change="Mark ready work, count finalized output and record named process readings.",
-            why="Distinguish shard work and individual processes from startup and teardown.",
+            change="Add ready-work counts, process readings and private group accounting.",
+            why="Distinguish private task accounting from PID and runner-wide measurements.",
         ),
         ChangelogEntry(
             version=SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
@@ -144,6 +209,7 @@ class TaskPerformanceRow(Contract):
     process_inventory_coverage: Literal["complete", "partial"] | None = Field(
         default=None, description="Whether the launcher-supplied process inventory was retained.",
     )
+    task_cgroup: TaskCgroupReading | None = None
 
     @field_validator("date")
     @classmethod
@@ -172,6 +238,8 @@ class TaskPerformanceRow(Contract):
                 raise ValueError("ready-work requires a non-serving task and both UTC endpoints")
         elif self.completed_count is not None:
             raise ValueError("completed_count requires a ready-work interval")
+        if self.task_cgroup is not None and self.work_window is None:
+            raise ValueError("task cgroup readings require a ready-work interval")
         if (self.process_measurements is None) != (self.process_inventory_coverage is None):
             raise ValueError("process readings and inventory coverage must be reported together")
         if self.process_measurements is not None:

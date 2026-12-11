@@ -7,6 +7,10 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import type { TaskPerformanceExecution } from "@idhazh/task-performance/config";
 import { loadConfig } from "../config";
+import type { ProbeConfig } from "../config";
+import { prepareTaskCgroup, retireTaskCgroup, taskCgroupCommand } from "../task-cgroup/own-task-cgroup";
+import { readTaskCgroupSource, TASK_CGROUP_ENV } from "../task-cgroup/task-cgroup-source";
+import type { TaskCgroupScope, TaskCgroupWork } from "../task-cgroup/task-cgroup-source";
 import { captureProcessPin } from "../task-profile/process-stat";
 import type { OwnedProcess } from "../task-profile/profile-schema";
 import { superviseMachineApiTask } from "./supervise-machine-api-task";
@@ -29,6 +33,7 @@ function warn(stage: string, error: unknown) {
 
 export async function withMachineRecording<T>(input: {
   root: string; env: NodeJS.ProcessEnv; scope: RecordingScope; signal?: AbortSignal;
+  taskCgroup?: TaskCgroupScope;
   request: (listener: OwnedRecording) => Promise<T>;
 }): Promise<T> {
   const { root, env } = input;
@@ -50,6 +55,7 @@ export async function withMachineRecording<T>(input: {
       startup: {
         group: "machine", nonce: randomUUID(), server, directory, state_root: stateRoot, task_performance,
         task_profile_memory_enabled: input.scope.memoryEnabled,
+        ...(input.taskCgroup === undefined ? {} : { task_cgroup: input.taskCgroup }),
         run,
       },
       request: (origin, signal, ready) => request = input.request({
@@ -74,7 +80,8 @@ export async function withMachineRecording<T>(input: {
 
 export async function runRecordingTask(input: {
   root: string; env: NodeJS.ProcessEnv; command: readonly string[];
-  configure: () => RecordingScope | undefined | Promise<RecordingScope | undefined>;
+  configure: () => (RecordingScope & { taskCgroup?: TaskCgroupWork }) | undefined
+    | Promise<(RecordingScope & { taskCgroup?: TaskCgroupWork }) | undefined>;
 }): Promise<number> {
   const { root, command } = input;
   if (command.length === 0) throw new Error("A trusted workflow command is required");
@@ -84,6 +91,9 @@ export async function runRecordingTask(input: {
   delete env.IDHAZH_MACHINE_API_TIMEOUT_MS;
   delete env.IDHAZH_MACHINE_API_MAX_RESPONSE_BYTES;
   delete env.IDHAZH_MACHINE_PROCESS_PINS;
+  delete env[TASK_CGROUP_ENV];
+  let taskCgroup: TaskCgroupScope | undefined;
+  let ownGroupConfig: ProbeConfig | undefined;
   const cancellation = new AbortController();
   let signalChild: ((signal: NodeJS.Signals) => void) | undefined;
   let commandExit: Promise<number> | undefined;
@@ -103,8 +113,11 @@ export async function runRecordingTask(input: {
     if (commandExit !== undefined) return commandExit;
     if (cancelledExit !== undefined) return Promise.resolve(cancelledExit);
     commandExit = (async () => {
-      const owned = Bun.spawn([...command], {
-        cwd: root, env: { ...env, ...settings }, stdin: "inherit", stdout: "inherit", stderr: "inherit",
+      const argv = taskCgroup === undefined ? [...command] : taskCgroupCommand(taskCgroup.source, command);
+      const owned = Bun.spawn(argv, {
+        cwd: root, env: {
+          ...env, ...settings, ...(taskCgroup === undefined ? {} : { [TASK_CGROUP_ENV]: taskCgroup.source }),
+        }, stdin: "inherit", stdout: "inherit", stderr: "inherit",
       });
       signalChild = signal => { if (owned.exitCode === null) owned.kill(signal); };
       const code = await owned.exited;
@@ -118,8 +131,19 @@ export async function runRecordingTask(input: {
     try {
       const scope = await input.configure();
       if (scope !== undefined && !cancellation.signal.aborted) {
+        if (scope.taskCgroup === "council-judge") {
+          try {
+            ownGroupConfig = await loadConfig(join(root, "config", "host-probes.json"));
+            taskCgroup = { work: scope.taskCgroup, source: prepareTaskCgroup(ownGroupConfig, env, scope.memoryEnabled) };
+          } catch {
+            taskCgroup = { work: scope.taskCgroup, source: "setup_failed" };
+          }
+        } else if (scope.taskCgroup === "digest-work") {
+          taskCgroup = { work: scope.taskCgroup, source: readTaskCgroupSource(input.env[TASK_CGROUP_ENV]) };
+        }
         return await withMachineRecording({
           root, env, scope, signal: cancellation.signal,
+          ...(taskCgroup === undefined ? {} : { taskCgroup }),
           request: ({ origin, stateRoot, timeoutMs, maxResponseBytes, pins }) => execute({
             IDHAZH_MACHINE_API_ORIGIN: origin,
             IDHAZH_MACHINE_API_STATE_ROOT: stateRoot,
@@ -136,13 +160,18 @@ export async function runRecordingTask(input: {
     }
     return await execute();
   } finally {
+    if (ownGroupConfig !== undefined && taskCgroup !== undefined) {
+      retireTaskCgroup(ownGroupConfig, env, taskCgroup.source);
+    }
     process.off("SIGINT", interrupt);
     process.off("SIGTERM", terminate);
   }
 }
 
 if (import.meta.main) {
-  const [days, runId, attempt, pipeline, shard, gitSha, memory, ...command] = Bun.argv.slice(2);
+  const [days, runId, attempt, pipeline, shard, gitSha, memory, ...args] = Bun.argv.slice(2);
+  const digestWork = args[0] === "--digest-work-cgroup";
+  const command = digestWork ? args.slice(1) : args;
   const env = process.env;
   process.exitCode = await runRecordingTask({
     root: process.cwd(), env, command,
@@ -155,6 +184,7 @@ if (import.meta.main) {
           ...(env.GITHUB_JOB === undefined ? {} : { runner_job: env.GITHUB_JOB }),
         }),
         memoryEnabled: memory === "on",
+        ...(digestWork ? { taskCgroup: "digest-work" as const } : {}),
       };
     },
   });

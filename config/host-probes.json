@@ -16,6 +16,7 @@
     "max_proc_entries": 8192,
     "max_artifact_bytes": 16777216
   },
+  "task_cgroup": { "enabled": true, "max_ancestors": 64 },
   "cache_probe": {
     "max_output_bytes": 65536,
     "lifecycle_timeout_ms": 3000,

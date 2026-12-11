@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-11-28
+**Last Updated**: 2026-12-11
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -84,6 +84,10 @@ only after its opening sample, or `closed`, `conflict`, or `overflow`. An
 identical retry keeps the original sample. Overflow keeps earlier observations
 and marks inventory coverage partial. Item windows do not accept this command.
 
+Digest work and Council judge callers request private accounting with
+`measure_task_cgroup: true`. This cannot select a group. Only the trusted
+command supervisor's private startup control can supply group identity.
+
 The identity requires only nonempty pipeline, task and run strings.
 It is business metadata, not a durable replay key.
 Each successful start creates a new, unguessable UUID `handle`.
@@ -152,6 +156,58 @@ stderr; recording the evidence is a separate command. A ready-work caller
 does not combine an automatic or mismatched close with its own timer. It
 files [timing without that profile's resource readings](task-performance-api.md#time-a-task)
 instead when the recording listener is still available.
+
+## Private workload accounting
+
+The Digest work job prepares one fresh cgroup v2 child before starting the
+text-analysis service or model. The same pre-exec launcher admits these
+processes and the article worker. The Council command supervisor prepares one
+child before launching the shard; the native model and either scoring
+listener inherit membership. Checkout, dependency installation, the machine
+listener and its command supervisor stay outside. Admission is checked
+against the pinned work processes, the cgroup and mount namespaces, and the
+owned directory at both ends. Retired descendants are counted by the kernel,
+not rediscovered by PID. No request can move a process or supply a group path.
+
+The ready-work stop returns `profile.task_cgroup` separately from the
+runner-wide and named PID readings. Null means no group observation. A
+bounded `reason` with null readings means accounting was attempted but
+could not be proved. When verified, `usage_usec` is the group CPU delta,
+and `nr_throttled` and `throttled_usec` are the private group's own paired
+throttling deltas. They do not measure an ancestor's shared throttle events.
+The tightest visible `cpu.max` is a quota and period in microseconds;
+the effective CPU-set count is not a quota. Finite, unlimited and unknown
+limits are distinct, and unknown counters are not measured zeroes.
+
+`memory_baseline_bytes` and `memory_current_bytes` are opening and closing
+`memory.current`. They include charges established before readiness, such as
+resident model allocations, plus file cache and kernel memory charged to
+that group. Previously cached files charged elsewhere are not transferred.
+`memory_peak_bytes` is exact only when the collector resets `memory.peak` at
+opening and reads through the same file descriptor at close. Otherwise the
+largest sampled charge is a `sampled_lower_bound`, or null without a charge
+sample. The kernel's lifetime peak is not an interval peak.
+`memory.max` is a hard limit; `memory.high` is a reclaim and throttling
+threshold, not an OOM limit. Neither charge nor either limit is runner
+available RAM. Memory off leaves these fields null without disabling CPU
+accounting or touching the group's memory files.
+
+`config/host-probes.json` controls `task_cgroup.enabled` and bounds the
+ancestor walk with `task_cgroup.max_ancestors`. A delegated parent can
+permit direct creation and admission. On hosted Linux, the launcher can
+also use passwordless `sudo` only for named operations on the newly created
+child and to admit the waiting shell; the workload itself keeps its UID.
+If the parent does not expose a controller, or setup or admission is
+denied, group fields degrade without retrying work. Cleanup removes only
+the empty owned group; it never kills group members.
+
+## Design rationale
+
+An owned child keeps every existing parent limit in force. Creating a
+transient service in a sibling system slice, enabling controllers on shared
+ancestors, or moving unrelated runner processes would change what is being
+measured and could change the budget. The instrument leaves unavailable
+readings null rather than making those changes or reading the parent's totals.
 
 ## Item windows
 

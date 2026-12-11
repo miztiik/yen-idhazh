@@ -10,7 +10,6 @@ import { readProcessMemory } from "../task-profile/process-memory";
 import { readPinnedProcess, verifyProcessPin } from "../task-profile/process-stat";
 import type { OwnedProcess } from "../task-profile/profile-schema";
 import { inspectPythonMemory } from "./inspect-python-memory";
-import { readGroupMemory, selectMemoryGroup } from "./inspect-runner-cgroup";
 import { ShardMemoryReceiptSchema, ShardSampleSchema, SHARD_MEMORY_VERSION } from "./shard-memory-schema";
 import type { ShardMemoryReceipt } from "./shard-memory-schema";
 
@@ -18,11 +17,11 @@ function shardFiles(root: string) {
   const control = join(root, "backend", "var", "shard-memory");
   return {
     control, ready: join(control, "ready"), stop: join(control, "stop"), receipt: join(control, "receipt.json"),
-    samples: join(root, "rss-samples.jsonl"), processes: join(root, "python-procs.jsonl"), peak: join(root, "memory-peak.txt"),
+    samples: join(root, "rss-samples.jsonl"), processes: join(root, "python-procs.jsonl"),
   };
 }
 
-type Destination = { root: string; context?: ProbeContext; cgroupRoot?: string };
+type Destination = { root: string; context?: ProbeContext };
 const line = (value: unknown) => `${JSON.stringify(value)}\n`;
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -36,7 +35,6 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
   verifyProcessPin(server, limit, context);
   const files = shardFiles(destination.root);
   mkdirSync(files.control); // One sampler per runner; do not adopt stale controls.
-  const group = selectMemoryGroup(limit, context, destination.cgroupRoot);
   const scratch = Buffer.alloc(limit + 1);
   const end = performance.now() + lifecycle.profile_handle_ttl_ms;
   const receipt: ShardMemoryReceipt = {
@@ -64,7 +62,6 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
           python_vmrss_kb: python?.reduce((sum, row) => sum + row.vmrss_kb, 0) ?? null,
           python_vmhwm_kb: python?.reduce((sum, row) => sum + (row.vmhwm_kb || row.vmrss_kb), 0) ?? null,
           ...parseShardMemory(readProcFile("meminfo", limit, context, scratch).value ?? ""),
-          cgroup_current_bytes: readGroupMemory(group, "current", limit, scratch),
         });
         const sampleLine = line(sample);
         const processLines = python?.map(line).join("") ?? "";
@@ -92,10 +89,6 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
 export async function finishShardMemory(config: ProbeConfig, destination: Destination): Promise<ShardMemoryReceipt | null> {
   const files = shardFiles(destination.root);
   const limit = config.max_proc_bytes;
-  // The runner group's lifetime peak is independent of the sampler and of any item.
-  const group = selectMemoryGroup(limit, destination.context ?? {}, destination.cgroupRoot);
-  const peak = readGroupMemory(group, "peak", limit);
-  await writeAtomically(files.peak, encode(`cgroup_memory_peak_bytes=${peak ?? "unavailable"}\n`));
   if (!existsSync(files.control)) return null;
   writeFileSync(files.stop, "");
   const deadline = performance.now() + config.task_profile.lifecycle_timeout_ms;

@@ -10,6 +10,7 @@ import type { CacheProbeController } from "../cache-probe/cache-controller";
 import type { CounterSession } from "../cache-probe/cache-counters";
 import { CACHE_API_VERSION } from "../cache-probe/cache-schema";
 import type { CacheCounters } from "../cache-probe/cache-schema";
+import type { TaskCgroupScope } from "../task-cgroup/task-cgroup-source";
 import { ProcessPinError } from "../task-profile/process-stat";
 import { startItemWindowProfile, startTaskProfile } from "../task-profile/task-profiler";
 import type { TaskProfileResult, TaskProfileSession, TaskProfiling } from "../task-profile/task-profiler";
@@ -51,6 +52,7 @@ export class TaskProfileManager {
   constructor(private readonly options: {
     config: ProbeConfig; context?: ProbeContext; report: TaskProfiling["report"]; cache: CacheProbeController;
     writeEvent?: ProbeEventOutput;
+    taskCgroup?: TaskCgroupScope;
   }) {
     this.config = ProbeConfigSchema.parse(options.config);
     this.writeEvent = options.writeEvent ?? (event => { console.error(JSON.stringify(event)); });
@@ -116,6 +118,9 @@ export class TaskProfileManager {
         config, context: this.options.context ?? {},
         target: input.target, ...(input.server === undefined ? {} : { server: input.server }),
         ...("inventory" in input && input.inventory !== undefined ? { inventory: input.inventory } : {}),
+        ...("measure_task_cgroup" in input && input.measure_task_cgroup && this.options.taskCgroup !== undefined ? {
+          task_cgroup: { ...this.options.taskCgroup, max_ancestors: config.task_cgroup.max_ancestors },
+        } : {}),
         ...(parent === undefined ? {} : { parent }),
       };
       const controls = {

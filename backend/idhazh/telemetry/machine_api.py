@@ -27,6 +27,7 @@ from idhazh.contracts.file_envelope import UnitId, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostHardwareRow
 from idhazh.contracts.task_performance import (
     MAX_TASK_PROCESSES,
+    TaskCgroupReading,
     TaskPerformanceOutcome,
     TaskPerformanceRow,
     TaskProcessReading,
@@ -180,6 +181,7 @@ class _Profile(_Projection):
         list[TaskProcessReading], Field(min_length=1, max_length=MAX_TASK_PROCESSES)
     ] | None = None
     process_inventory_coverage: Literal["complete", "partial"] | None = None
+    task_cgroup: TaskCgroupReading | None = None
 
 
 class _Stopped(_Projection):
@@ -289,11 +291,13 @@ class MachineApi:
 
     def start(
         self, identity: ProfileIdentity, *, inventory: Mapping[str, object] | None = None,
-        deadline: float | None = None,
+        deadline: float | None = None, measure_task_cgroup: bool = False,
     ) -> UUID:
         request = self._opening(identity)
         if inventory is not None:
             request["inventory"] = inventory
+        if measure_task_cgroup:
+            request["measure_task_cgroup"] = True
         return _Started.model_validate_json(self._post(_START, request, deadline=deadline)).handle
 
     def start_item_window(
@@ -358,7 +362,7 @@ class MachineApi:
                 ticks = process_start_ticks(pid)
                 target = None if ticks is None else Pin(pid=pid, start_ticks=str(ticks))
                 inventory = owned.opening(target)
-                handle = self.start(identity, inventory=inventory)
+                handle = self.start(identity, inventory=inventory, measure_task_cgroup=ready_work)
         except (OSError, ValueError, MachineApiError) as error:
             unavailable(identity.task_name, "start", error)
         result = TaskClose()
@@ -492,6 +496,9 @@ def summarize_profile(profile: _Profile) -> dict[str, object]:
         "machine_memory_total_kib": profile.machine_total_at_available_min_kb,
         "worker_rss_peak_kib": worker.sampled_rss_max_kb if named is None else None,
         "worker_cpu_time_ms": worker_cpu.cpu_time_ms if worker_cpu and named is None else None,
+        **({} if profile.task_cgroup is None else {
+            "task_cgroup": profile.task_cgroup.model_dump(mode="json"),
+        }),
         **({} if named is None else {
             "process_measurements": [reading.model_dump(mode="json") for reading in named],
             "process_inventory_coverage": profile.process_inventory_coverage,

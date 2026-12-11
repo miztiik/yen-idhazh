@@ -1,21 +1,23 @@
 /** Which body-free transient measurements describe one actual task? */
 import { z } from "zod";
-import { TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "@idhazh/common-contracts";
+import { TaskCgroupReadingSchema, TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "@idhazh/common-contracts";
 import { OperationMetadataSchema } from "@idhazh/common-contracts/schemas/operation-metadata";
 import { MAX_TIMER_DELAY_MS, TaskProfileConfigSchema } from "../config";
 import { UNAVAILABLE_REASONS } from "../probe/proc-reader";
 import { ItemPollMsSchema, ItemWindowMetadataSchema } from "./item-window-schema";
 import { LateProcessSchema, OwnedProcessInventorySchema, OwnedProcessSchema, ProcessRegistrationSchema } from "./owned-process-schema";
+import { TaskCgroupScopeSchema } from "../task-cgroup/task-cgroup-source";
 
 export { OwnedProcessSchema } from "./owned-process-schema";
 export type { OwnedProcess } from "./owned-process-schema";
 
-export const TASK_PROFILE_VERSION = "2026-11-04" as const;
+export const TASK_PROFILE_VERSION = "2026-12-11" as const;
 const profileContract = {
   version: TASK_PROFILE_VERSION,
-  readCompatibility: "current_only",
+  readCompatibility: "Older profiles omit task_cgroup; it reads as null.",
   changelog: [
-    { version: TASK_PROFILE_VERSION, change: "Retain shared operation metadata instead of duplicate identity UUIDs." },
+    { version: TASK_PROFILE_VERSION, change: "Report attempted private cgroup accounting for ready work." },
+    { version: "2026-11-04", change: "Retain shared operation metadata instead of duplicate identity UUIDs." },
   ],
 };
 const count = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -101,6 +103,7 @@ export const TaskProfileSchema = OperationMetadataSchema.safeExtend({
   processes: z.strictObject({ worker: ProcessSummarySchema, server: ProcessSummarySchema }),
   process_measurements: TaskProcessReadingsSchema.nullable().default(null),
   process_inventory_coverage: TaskProcessCoverageSchema.nullable().default(null),
+  task_cgroup: TaskCgroupReadingSchema.nullable().default(null),
   unavailable: reasons,
   samples: z.array(TaskSampleSchema).min(2),
 }).superRefine((value, context) => {
@@ -134,6 +137,7 @@ export const TaskProfileSchema = OperationMetadataSchema.safeExtend({
   if (!value.config.memory_enabled && (Object.values(value.processes).some(process =>
     process.sampled_rss_max_kb !== null || process.major_faults_delta !== null)
     || value.process_measurements?.some(process => process.rss_peak_sampled_kib !== null)
+    || (value.task_cgroup?.reason === null && value.task_cgroup.memory_reason !== "configured_off")
     || value.samples.some(sample => Object.values(sample.processes).some(process =>
       Object.values(process.memory_kb).some(reading => reading !== null) || process.major_faults !== null)))) {
     context.addIssue({ code: "custom", path: ["processes"], message: "disabled PID RAM must have no measurements" });
@@ -149,6 +153,7 @@ export const CollectorInputSchema = z.strictObject({
   expires_after_ms: z.int().positive().max(MAX_TIMER_DELAY_MS).nullable(),
   server: OwnedProcessSchema.nullable(),
   inventory: OwnedProcessInventorySchema.optional(),
+  task_cgroup: TaskCgroupScopeSchema.extend({ max_ancestors: count.positive() }).optional(),
   item_poll_ms: ItemPollMsSchema.optional(),
   context: z.strictObject({ platform: z.string().optional(), procRoot: z.string().optional() }),
 }).refine(value => value.target === null || value.target.pid === value.worker_pid, {
