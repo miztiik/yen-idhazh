@@ -149,7 +149,7 @@ export async function readSimilarityPreparationSettings(configRoot: string) {
       ]);
       const model = GuardrailsModelFileSchema.parse(preset).summarizer;
       const grammar = reading.bounded_thinking === null ? undefined
-        : similarityBoundedReading(model, reading.bounded_thinking).envelope.grammar;
+        : similarityBoundedReading(model, reading.bounded_thinking).grammar;
       return similarityReadingStamp(system, model.id, reading.judge_temperature, grammar);
     },
   };

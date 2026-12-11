@@ -288,7 +288,7 @@ def test_close_serving_observation_records_counters_without_warnings(
             child.wait(timeout=5)
     assert measurement is not None
     assert measurement["model_load_ms"] is None
-    assert measurement["server_prompt_tokens"] == 30538
+    assert measurement["llamacpp:prompt_tokens_total"] == 30538
     assert capsys.readouterr().err == ""
 
 

@@ -142,8 +142,6 @@ def test_every_folder_a_declaration_owns_is_one_the_registry_builds() -> None:
 def test_every_door_key_names_fields_its_contract_declares(member: LedgerName) -> None:
     """A key cell the contract lacks settles nothing, and an unmapped field stops the write."""
     model = keys.door_contract(member)
-    fields = list(model.model_fields)
-
     schema = model.model_json_schema()
     for name in keys.door_key(member):
         node: dict[str, Any] = schema
@@ -152,7 +150,11 @@ def test_every_door_key_names_fields_its_contract_declares(member: LedgerName) -
                 node = schema["$defs"][node["$ref"].removeprefix("#/$defs/")]
             assert segment in node["properties"], (member, name, segment)
             node = node["properties"][segment]
-    assert [column.name for column in arrow_schema.columns_of(model)] == fields
+    fields = (
+        model.model_json_schema(mode="serialization")["properties"]
+        if model.model_config.get("serialize_by_alias") else model.model_fields
+    )
+    assert [column.name for column in arrow_schema.columns_of(model)] == list(fields)
 
 
 def test_every_door_field_with_an_envelope_name_is_listed() -> None:

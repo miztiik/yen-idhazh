@@ -19,7 +19,10 @@ from idhazh.content_similarity_judge.replay_threshold_advice import (
 )
 from idhazh.contracts.base import ServerJob, derive_text_digest
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
+from idhazh.contracts.story_similarity_pair_verdict import (
+    CHAT_JUDGE_POLICY_VERSION,
+    StorySimilarityPairVerdict,
+)
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
 )
@@ -72,6 +75,24 @@ def test_fresh_slices_confirm_frozen_edges_below_the_live_count_gate() -> None:
     assert (confirmed.upper.advice.reference, confirmed.upper.advice.candidate) == (0.85, 0.83)
     assert confirmed.lower.advice.candidate == 0.65
     assert confirmed.upper.advice.supported_dates == (FIRST, LATER)
+
+
+def test_chat_readings_cannot_confirm_a_native_policy_proposal() -> None:
+    native = a_night_of_pairs(LOWER, date=FIRST)
+    proposal = advise_thresholds(AdviceReview(FIRST, 0.64, 0.85, native), config=JUDGE)
+    assert proposal.lower.advice.status == "checking"
+    fresh = a_night_of_pairs(
+        [(0.645, "NO")], date=LATER, first_index=100,
+        judge_policy_version=CHAT_JUDGE_POLICY_VERSION,
+        first_token_margin=None, first_token_probabilities=None,
+    )
+    decision = advise_thresholds(
+        AdviceReview(LATER, 0.64, 0.85, fresh, native), config=JUDGE, previous=proposal,
+    ).lower
+    assert decision.advice.reason == "confirmation_reading_changed"
+    assert decision.advice.status == "hold" and decision.advice.next_step is None
+    assert decision.pending is None
+    assert decision.advice.reference == 0.64
 
 
 @pytest.mark.parametrize(("reference", "target", "reason"), [

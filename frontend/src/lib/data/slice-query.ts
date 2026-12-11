@@ -25,8 +25,9 @@
  */
 
 import type { PageKeeper, WantedFile } from './page-keeper';
-import type { DateStamp, DaySpan, Predicate, Row, SliceOptions } from './slice-shapes';
+import type { DateStamp, DaySpan, LedgerName, Predicate, Row, SliceOptions } from './slice-shapes';
 import { tokenDeviationStatement, type TokenDeviationOptions } from './token-deviation-query';
+import { nativeServingColumns } from './serving-metric-columns';
 
 /** The cell a compacted row carries its UTC day in, where its contract has one:
  *  `ledger.keys.DATE_CELL`. */
@@ -260,7 +261,8 @@ export async function rowsFor(
 	warn: (message: string) => void,
 	tokenHistory?: { options: TokenDeviationOptions; complete: boolean },
 	jsonColumn?: 'recovered',
-	knownPresent?: ReadonlySet<string>
+	knownPresent?: ReadonlySet<string>,
+	ledger?: LedgerName
 ): Promise<Row[]> {
 	const fileNames = inputs.map((input) => typeof input === 'string' ? input : input.name);
 	const files = listOf(fileNames);
@@ -272,6 +274,12 @@ export async function rowsFor(
 		present = new Set(described.map((row) => String(row.column_name)));
 	}
 	const owned = inputs.some((input) => typeof input !== 'string');
+	const relation = owned ? ownedRows(inputs) : { sql: source(files), params: [] };
+	if (ledger === 'task-performance') {
+		const native = nativeServingColumns(relation.sql, present);
+		relation.sql = native.source;
+		present = native.columns;
+	}
 	const named = new Set([...request.columns, ...request.where.map((p) => p.column)]);
 	for (const column of named) {
 		if (!present.has(column)) warn(`no file in this span holds the column ${column}, so it reads as null`);
@@ -279,9 +287,9 @@ export async function rowsFor(
 	if (dayColumn(present) === null) {
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
-	const sourceQuery = owned
-		? selectRows(ownedRows(inputs), present, request, until, jsonColumn, FILED_DAY_COLUMN)
-		: statementFor(files, present, request, until, jsonColumn);
+	const sourceQuery = selectRows(
+		relation, present, request, until, jsonColumn, owned ? FILED_DAY_COLUMN : dayColumn(present)
+	);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery
 		: tokenDeviationStatement(sourceQuery, tokenHistory.options, tokenHistory.complete);
 	const raw = await engine.rows(sql, params);

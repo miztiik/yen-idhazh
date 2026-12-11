@@ -401,13 +401,19 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 "Absent diagnostics stay null. Stored draw_sampling must match the original "
                 "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
                 "alone is ignored. Historical pairs_abandoned counts are read unchanged; "
-                "an unrecorded split is null in pairs_timed_out."
+                "an unrecorded split is null in pairs_timed_out. Historical slopes and gaps "
+                "remain readable but are not comparable across judge models or policies."
             ),
         },
     )
 
     __schema_stem__: ClassVar[str] = "story-similarity-threshold-history-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-10",
+            change="Isolate derived slope and gap history by judge model and policy.",
+            why="Chat estimates must not inherit native-policy fit or movement evidence.",
+        ),
         ChangelogEntry(
             version="2026-11-30",
             change="Include timeouts in abandoned counts and clocks, and report their count.",
@@ -425,8 +431,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
         ),
         ChangelogEntry(
             version="2026-11-18",
-            change="Initial shape: both thresholds, the numbers behind each move, and the night.",
-            why="A threshold that follows the evidence has to show every number it followed.",
+            change="Earlier changes are in git.",
+            why="The contract history retains earlier shapes.",
         ),
     )
 
