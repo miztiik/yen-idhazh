@@ -185,10 +185,17 @@ export async function measureProfiledCouncilTask<Result>(input: CouncilTaskRecor
 
   const finish = startTaskTimer();
   try {
-    return await execute(progress);
+    if (readyWork) return await execute(progress);
+    signal.throwIfAborted();
+    progress.outcome = "error";
+    const result = await execute(progress);
+    progress.outcome = "success";
+    return result;
   } finally {
     const timing = finish();
-    const { outcome, costs, completedCount } = progress;
+    const { costs, completedCount } = progress;
+    const outcome = !readyWork && progress.outcome !== undefined && signal.aborted
+      ? "cancelled" : progress.outcome;
     const sampled = await closeProfile(outcome ?? (signal.aborted ? "cancelled" : "error"));
     if (outcome !== undefined && (sampled !== undefined || readyWork)) {
       try {

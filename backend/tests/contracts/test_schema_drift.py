@@ -99,10 +99,14 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ == "task-performance-row":
             from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS
 
-            expected = dict.fromkeys(
-                field.serialization_alias or name for name, field in contract.model_fields.items()
-            ) | {
-                LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()
+            expected = {
+                "llamacpp:tokens_predicted_total": None, "llamacpp:tokens_predicted_seconds_total": None,
+                "llamacpp:n_tokens_max": None, "drawn_pairs_per_minute": None,
+                "cgroup_nr_throttled": None, "cgroup_throttled_usec": None, "machine_memory_total_kib": None,
+                "work_window": None, "completed_count": None,
+                "process_measurements": None, "process_inventory_coverage": None,
+                "task_cgroup": None,
+                **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
         elif contract.__schema_stem__ == "story-similarity-pair-verdict":
             expected = {"tokens_in": None, "tokens_out": None, **original}
