@@ -466,7 +466,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
   });
   let delayed = false;
   const slowTransport: ModelTransport = async (url, payload, timeoutMs, signal) => {
-    if (!delayed && url.endsWith("/completions")) {
+    if (!delayed && url.endsWith("/v1/chat/completions")) {
       delayed = true;
       await Bun.sleep(1_300);
     }

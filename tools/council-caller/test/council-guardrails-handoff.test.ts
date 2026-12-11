@@ -19,7 +19,7 @@ import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { writeCouncilReport } from "../src/write-council-report";
 import { changeReadyFile, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
-import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { recordedGuardrails, replayGuardrailsReplies } from "./replay-guardrails-replies";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
 import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
 
@@ -80,7 +80,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(prepared.rows.find(row => row.canary_id === "unknown-canary")?.generated_summary)
       .toBe("first\n\nsecond\u0085third\u2028fourth\u2029last");
     const captured = await recordedGuardrails();
-    const replay = replayRecordedGuardrails(captured);
+    const replay = replayGuardrailsReplies(captured);
     const signal = new AbortController().signal;
     let last: PreparedJudgeResult | undefined;
     let idleOptOut = 0;
@@ -114,7 +114,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     })).toBe(0);
     expect(idleOptOut).toBe(1);
     expect(replay.count).toBe(captured.exchanges.length);
-    const completions = captured.exchanges.filter(exchange => exchange.path === "/completions");
+    const completions = captured.exchanges;
     expect(last).toMatchObject({
       outcome: "completed", calibration_checked: completions.length - 1, model_calls: completions.length,
       calibration_wrong: mode === "mixed" ? 2 : 0, calibration_passed: mode !== "mixed",
@@ -284,7 +284,7 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
     const cell = oracle.cellFor();
     const slots = councilShardSlots(cell, false);
     const captured = await recordedGuardrails();
-    const replay = replayRecordedGuardrails(captured);
+    const replay = replayGuardrailsReplies(captured);
     const controller = new AbortController();
     let requests = 0;
     const run = await runCouncilShard({

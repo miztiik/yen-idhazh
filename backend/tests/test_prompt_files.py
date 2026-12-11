@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from support.judge_reader import ProtocolReplies, chat_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
-from support.prompts import WIND_TEXT, candidates_for, chart_data_over
+from support.prompts import WIND_TEXT, chart_data_over, summary_payload
 
 from idhazh import config, summarize
 from idhazh.classify import calls
@@ -211,9 +211,13 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
             calls.summary_system_prompt(
                 taxonomy=config.load(CONFIG_DIR).taxonomy, prompt_files=files, config_dir=tmp_path,
             )
+        elif task == "plan_visual":
+            calls.visual_user_turn(
+                (VisualType.BAR,), (), prompt_files=files, config_dir=tmp_path,
+            )
         else:
             calls.summary_system_prompt(
-                forms=(VisualType.BAR,), prompt_files=files, config_dir=tmp_path
+                prompt_files=files, config_dir=tmp_path
             )
 
 
@@ -233,6 +237,7 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
         settings = configured_root(root)
         texts = {
             "write_digest_summary": f"{label} quote at most $max_verbatim_words words.\n",
+            "classify_digest_editorial": f"{label} classification.\n",
             "plan_visual": f"{label} visual.\n",
             "summarize_article": f"{label} standalone.\n",
             "compare_articles": f"{label} comparison.\n",
@@ -243,19 +248,10 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             target.write_text(text, encoding="utf-8", newline="\n")
         options: PromptLocation = {"prompt_files": settings.app.prompt_files, "config_dir": root}
         source = Article.model_validate(article().model_dump() | {"text": WIND_TEXT})
-        table, data = chart_data_over(source, WIND_TEXT, config_dir=root)
+        _, data = chart_data_over(source, WIND_TEXT, config_dir=root)
         for shown in (data, ()):
-            request = calls.build_summary_request(
-                source,
-                shown,
-                model_id=settings.models.summarizer.id,
-                server=settings.models.summarizer.server,
-                sampling=settings.models.summarizer.sampling,
-                markers=a_markers(),
-                candidates=candidates_for(table, WIND_TEXT),
-                **options,
-            )
-            rendered = str(request["prompt"])
+            request = summary_payload(source, data=shown, config_dir=root)
+            rendered = "\n".join(message["content"] for message in request["messages"])
             assert label in rendered
             assert (f"{label} visual." in rendered) is bool(shown)
             assert rendered.count(WIND_TEXT) == 1

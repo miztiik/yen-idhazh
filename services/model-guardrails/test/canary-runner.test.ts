@@ -19,6 +19,7 @@ test("thinking verdicts use the chat schema so raw grammar cannot mask the reaso
   expect(verdictOf('"CLEAN"', true)).toBe("CLEAN");
   expect(verdictOf("CLEAN", true)).toBeNull();
   expect(verdictOf('{"verdict":"CLEAN"}', true)).toBeNull();
+  expect(verdictOf('" CLEAN"', true)).toBeNull();
   expect(verdictOf('"CLEAN"')).toBeNull();
 });
 

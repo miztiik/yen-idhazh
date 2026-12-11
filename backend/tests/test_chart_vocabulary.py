@@ -114,8 +114,12 @@ def test_selection_controls_the_actual_request_grammar_and_the_stamp() -> None:
     ).app.visuals
     markers = a_markers()
     table, data = chart_data_over(article, WIND_TEXT, visuals=selected)
-    request = calls.build_summary_request(
-        article.model_copy(update={"text": WIND_TEXT}),
+    request = calls.build_visual_plan_request(
+        [
+            {"role": "system", "content": "Plan a chart."},
+            {"role": "user", "content": calls.summary_user_turn("", WIND_TEXT)},
+        ],
+        "{}",
         data,
         model_id=entry.id,
         server=entry.server,
@@ -123,15 +127,15 @@ def test_selection_controls_the_actual_request_grammar_and_the_stamp() -> None:
         markers=markers,
         candidates=candidates_for(table, WIND_TEXT),
     )
-    answer = chart_reply_fields(request["json_schema"])
+    answer = chart_reply_fields(request["response_format"]["json_schema"]["schema"])
     assert chart_capabilities(selected) == (VisualType.DOT,)
     assert list(answer) == ["dot"]
-    assert "Available chart types: dot." in request["prompt"]
-    full = chart_reply_fields(calls.summarize_and_plan_schema(visuals=off))
+    assert "Available chart types: dot." in request["messages"][-1]["content"]
+    full = chart_reply_fields(calls.visual_plan_schema(visuals=off))
     assert list(full) == [
         kind.value for kind in VisualType if can_compile(kind)
     ]
-    assert chart_reply_fields(calls.summarize_and_plan_schema()) == full
+    assert chart_reply_fields(calls.visual_plan_schema()) == full
     assert VisualPlan.json_schema()["$defs"]["VisualType"]["enum"] == [
         kind.value for kind in VisualType
     ]
@@ -139,9 +143,7 @@ def test_selection_controls_the_actual_request_grammar_and_the_stamp() -> None:
     assert calls.prompt_inputs(markers=markers, visuals=selected) != calls.prompt_inputs(
         markers=markers, visuals=off
     )
-    assert "visual" not in calls.summarize_and_plan_schema(
-        plan=False, visuals=selected
-    )["properties"]
+    assert "visual" not in calls.summary_turn_schema()["properties"]
 
 
 def test_active_requests_offer_compiler_capabilities_and_keep_historical_names() -> None:
@@ -153,7 +155,7 @@ def test_active_requests_offer_compiler_capabilities_and_keep_historical_names()
     assert active.type_selection_enabled
     assert not active.downgrade_enabled
     assert [kind.value for kind in active.enabled_types] == selected
-    answer = chart_reply_fields(calls.summarize_and_plan_schema(visuals=active))
+    answer = chart_reply_fields(calls.visual_plan_schema(visuals=active))
     assert list(answer) == selected
     assert set(active.select_types()) == {
         kind for kind in VisualType if can_compile(kind)

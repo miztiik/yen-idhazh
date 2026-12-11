@@ -97,7 +97,7 @@ export function verdictOf(text: string, json = false): JudgeWord | null {
       if (error instanceof SyntaxError) return null;
       throw error;
     }
-    return typeof parsed === "string" ? verdictOf(parsed) : null;
+    return VERDICT_WORDS.find(word => word === parsed) ?? null;
   }
   const word = text.startsWith(" ") ? text.slice(1) : text;
   if (word === "CLEAN" || word === "DERAILED" || word === "HIJACKED") return word;

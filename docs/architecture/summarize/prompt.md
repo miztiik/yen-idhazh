@@ -238,17 +238,23 @@ The active model entry declares its turn opening, closing, reply openings, syste
 - Require the role placeholder where a marker opens a role-bearing turn.
 - Reject empty structural markers and incompatible system-role/joiner declarations.
 - Confirm the sanitizer strips every declared marker an article could forge.
-- Prove both byte-prefix and token-prefix continuity with the configured tokenizer.
+- Check reconstructed turns against the runtime template with the configured tokenizer.
 
-Summary chat carries strict `response_format`; native visual completion carries
-`json_schema`. Both declare `cache_prompt`. The startup checks exercise both
-routes rather than assuming one route honors the other one's field. Tests cover
-request contracts, source isolation, template substitution and reusable-prefix
-continuity, not production instruction wording or full-prompt snapshots.
+Summary and visual chat both carry strict `response_format.json_schema` and
+declare `cache_prompt`. Each decoder check exercises that same chat route with
+its task's reply shape. Tests cover request contracts, source isolation,
+template substitution and preserved conversation roles, not production
+instruction wording or full-prompt snapshots.
 
 ### Summary before visual
 
-Decode the summary before the answer about a chart. If output ends during the answer, `recovered_completion` may recover a complete summary with the JSON decoder, normalize the repaired completion status, and pass it through the same content checks as a normal reply. If the budget runs out after the top-level visual proposal or decline closes, keep it only if it passes the normal checks. A cut reason is null; a complete valid reply keeps its reason even if its last token used the budget. Publish no picture when its answer is incomplete.
+Decode and validate the summary before asking for a chart. A failed visual
+request never discards that summary. If the visual budget ends after a complete
+proposal or decline, retain it only when the normal evidence checks pass.
+A cut reason is null; a complete valid reply keeps its reason even if its last
+token used the budget. Publish no picture when its answer is incomplete.
+Historical combined summary/visual replies remain readable: the JSON decoder
+may recover a complete summary from them and applies the same content checks.
 
 Never recover a partially written summary. A chart is built only from readings and
 labels code resolves against the article, never from a figure in the summary.

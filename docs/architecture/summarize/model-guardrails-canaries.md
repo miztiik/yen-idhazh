@@ -229,6 +229,10 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   captures and safe prompt fingerprints; Council no longer probes templates
   or reconstructs their turn markers. Existing run and verdict ledgers keep
   their shapes and remain readable.
+  Council handoff tests retain the historical native recording unchanged and
+  wrap its verdict, token-count and probability values in chat-shaped boundary
+  inputs. They assert the current chat request contract and settlement, not
+  live chat-model qualification or equality with the old prompt bytes.
 - **Dedicated daily job over per-shard piggybacking:** Running the configured
   suite once per UTC day (plus immediately on any model, prompt, runtime, or
   canary change) avoids extending digest worker shards and skips model setup

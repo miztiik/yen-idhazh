@@ -12,7 +12,7 @@ from contracts._fixtures import copy_config, entry_with
 from support.models import a_markers, a_sampling, a_server, active_model_file
 from support.paths import CONFIG_DIR, FIXTURES_DIR, read_text
 from support.prompts import summary_payload
-from support.server import RecordedEndpoint, render_template_response
+from support.server import RecordedEndpoint, render_chat_request, render_template_response
 
 from idhazh import config
 from idhazh.contracts.article import Article
@@ -66,7 +66,7 @@ def test_active_helpers_accept_a_new_filename_without_a_recording(
     assert a_sampling(config_dir) == settings.models.summarizer.sampling
     payload = summary_payload(article_ok, config_dir=config_dir)
     assert payload["model"] == settings.models.summarizer.id
-    assert payload["prompt"].endswith(a_markers().reply_opening)
+    assert render_chat_request(payload).endswith(a_markers().reply_opening)
 
 
 def test_helpers_reread_settings_and_do_not_share_mutable_copies(tmp_path: Path) -> None:
