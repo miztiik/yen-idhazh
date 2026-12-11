@@ -1,54 +1,58 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-10
 
 How a job gets the inference runtime and the weights, and how it proves it got
-the ones it asked for. Every value here is exact: a pin, a cache key, a digest,
+the ones it asked for. Every value here is exact: a selection, a cache key, a digest,
 a flag. The workflows that use them are in
 [github-actions.md](github-actions.md).
 
-## The inference runtime is pinned, and the cache key says which build
+## Each run selects the newest published CPU archive
 
 `digest.yml`, `llm-council.yml` and `idhazh-pipeline-tests.yaml` run one
-llama.cpp build. Each checks the archive against its digest before it unpacks
+llama.cpp build per run. Each checks the archive against its upstream digest, when published, before it unpacks
 anything, and each goes on to download weights.
 Council's TypeScript caller rebinds its admitted preset and checks the draw's
-build against the checkout before restoring the shared cache. It checks the
-complete weight set on hits and misses. Every model cell fetches the pinned
+build against the draw's release selection before restoring the shared cache. It checks the
+complete weight set on hits and misses. Every model cell fetches the selected
 runtime archive into private scratch, even on a hit: only the metadata
 lookup carries the credential. The HTTPS byte transfer carries no credential,
-and the archive digest must match before extraction. Misses still populate
+and a published archive digest must match before extraction. A missing upstream
+digest is logged explicitly, with the downloaded archive's SHA-256. Misses still populate
 `backend/bin` with the binary and relative library links so the cache layout
 stays compatible. Council executes only from a verified private extraction;
 it never executes the restored binary. Its [judging task](../architecture/publishing/llm-council.md)
 owns readiness, loaded identity, scoring and shutdown.
 The independent `yen-ai-pipeline.yml` and `ai-pipeline-tests.yml` launchers
-now use the same pinned build and shared model-server action. Their optional
+use the same selection mechanism and shared model-server action. Their optional
 `models_file` input selects a scratch config; blank reads the committed pointer.
 They no longer choose a repository, filename, quantization or server settings.
 
-| Variable | Value |
-| --- | --- |
-| `LLAMA_CPP_BUILD` | `b12359` (`llama.cpp` `v1.0.0`, commit `b1b770d90d94cad9e9ea5b993bdbc383a522fb28`) |
-| `LLAMA_CPP_ASSET` | `llama-b12359-bin-ubuntu-x64.tar.gz` |
-| `LLAMA_CPP_SHA256` | `0bc1f091e8916102b6d8f2cf944233a620e90a0f856c72d0ce41150c65c2e72e` |
+`select-runtime` reads the official release listing, bounded to its newest
+20 entries, and chooses the newest published release with an Ubuntu x64 CPU
+archive. Drafts and releases without that archive are not candidates.
+Prereleases are not excluded: there is no separate stable-release policy.
+Missing or malformed metadata fails selection; there is no fallback build.
 
-The `v1.0.0` release publishes `nightly-tag.txt` naming `b12359` at the same
-commit, which holds the prebuilt Ubuntu archive. The SHA-256 is the release
-API's own `digest` for that asset. It was confirmed on 2026-11-13 by
-downloading the 23,311,084-byte archive and hashing it.
+The planning job publishes `llama_cpp_build` and `llama_cpp_release`. The latter
+is transient JSON containing `build`, `asset`, and nullable `sha256`, validated by
+`RuntimeRelease` in `backend/utilities/runtime_release.py`. The Council's small
+Zod copy validates the same fields and build/archive relationship. Every shard
+and failed-job retry consumes that same selection through existing job outputs,
+without repeating the metadata lookup. A full rerun selects anew.
+Model-free Council selections and ordinary offline CI do not contact upstream.
 
 ### Where the model file is read, and how many places that is
 
 Cold jobs resolve the selected files through `backend/utilities/model_refs.py`.
 Runtime callers validate the same selected entry through `idhazh.config.load`.
-`backend/utilities/model_runtime.py` handles the pin, runtime install, download,
+`backend/utilities/model_runtime.py` handles release selection, runtime install, download,
 verification, server start and request projection as six verbs of one program.
 
 | Verb | What it answers |
 | --- | --- |
-| `print-pinned-build` | which llama.cpp build this run installs, as `key=value` for a step to publish |
-| `install-runtime` | put that build in `backend/bin`, archive digest checked before anything unpacks |
+| `select-runtime` | select one official CPU archive and publish its identity and optional digest |
+| `install-runtime` | put that selection in `backend/bin`, checking any published digest before unpacking |
 | `download-model-files` | fetch every file the model declares, in declared order, each proved before it counts |
 | `verify-model-files` | check every declared file against its recorded digest and its declared size |
 | `start-server` | start llama-server against one config root and prove the process survived |
@@ -70,12 +74,11 @@ formats. Both scopes derive the template once per check process. A template or
 reply check failure stops the job before it reads an article, even if `/health`
 passes.
 
-**The pin is `config/llama-cpp-pin.json`** - three keys, `build`, `asset` and
-`sha256`. It is a tunable that changes on an upgrade, so it lives in `config/`
-(Guardrail #6). Council reads it with the TypeScript caller; the shared action
-uses `print-pinned-build`;
-the cache key names the build and the cache step runs before anything is
-installed, so the pin has to be readable without downloading anything.
+There is no committed runtime build, archive name or archive SHA. The metadata
+lookup alone is authenticated. Installers construct the official archive URL
+from the validated selection and send no token to it. Standalone summary
+evaluation resolves once during asset preparation; an explicitly supplied
+`LLAMA_CPP_RELEASE` reuses an existing selection.
 
 **A step spells no URL, no filename, no digest and no flag.** It passes a config
 root and, where the platform will not let a program read it, a token. What used
@@ -85,7 +88,7 @@ every one of them a place a value could be pasted into a command.
 
 What a converted caller is refused is the VALUE, not the name: a job whose stage
 records which build decoded the bytes has to put `LLAMA_CPP_BUILD` in that
-step's environment, and taking it from the step that published the pin reads the
+step's environment, and taking it from the step that published the selection reads the
 one home rather than copying it.
 
 ### What the cache key holds
@@ -126,9 +129,9 @@ the digest (Guardrail #10).
 hashed key moves when a comment moves, which throws a multi-gigabyte entry away
 for an edit that changed no byte of what it holds.
 
-The run manifest records `runtime_build` as the build the plan job read out of
-the pin and handed to the work step, so a published day names the binary that
-decoded it. A run with nothing pinned - a developer machine - records
+The run manifest records `runtime_build` as the build the plan job selected
+and handed to the work step, so a published day names the binary that
+decoded it. A run with no recorded selection - a developer machine - records
 `build-not-recorded` rather than inventing a tag.
 
 **A miss puts the weight transfer back on the run's path.** Two things remove
@@ -139,6 +142,12 @@ the weights and reinstalls the runtime, on the publishing path. Both rules are
 in [ci-environment.md](ci-environment.md#platform-limits-that-shape-the-workflows).
 
 #### Design rationale
+
+The release is selected once, before the existing cache restore, rather than
+independently by each shard or only on a cache miss. This makes a new published
+build eligible on the next run without allowing shards or retries to disagree.
+The existing build-bearing cache key and weight verification remain unchanged.
+No live compatibility probe, source build or dependency installer is added.
 
 **The cache key is computed inside the action, from the model file, not passed
 in by the caller.** Decided 2026-09-22.
@@ -162,17 +171,12 @@ workflow-to-action boundary, which is why it is written down here.
 
 ### What the build accepts is recorded, not re-asked
 
-The pin says which binary runs. It does not say what that binary understands,
-and an entry naming a flag or a value the build cannot drive fails late and
-quietly: the server starts and the job spends its hour before anybody reads the
-flag back.
-
-So the answer is committed rather than dispatched.
-`backend/idhazh/llm/b12359-llama-server-help.txt` is the pinned build's recorded
+`backend/idhazh/llm/b12359-llama-server-help.txt` is historical recorded
 `--help`, packaged with the shared flag reader rather than read from test
-fixtures. `server_flags.py` reads that one named resource. A contract test binds
-its filename to the pin and checks every consumed spelling.
-Re-record a changed pin with `llama-server --help` from the installed build.
+fixtures. `server_flags.py` and Council read that named resource as alias
+evidence, not a release lock. The contract test still checks every consumed
+spelling; it no longer binds the fixture name to an executing build.
+Recorded native replies retain their original build identities as facts.
 
 Value-taking declarations supply aliases. Bare opposing switches remain
 separate recorded keys; a group whose polarity cannot be resolved is refused.
@@ -187,7 +191,7 @@ so a change of transport is a change to one function.
 
 | Clause | What it buys |
 | --- | --- |
-| **no request header at all** | CPython's redirect handler copies every header onto a cross-host redirect target with no host check. Both the hub and the release CDN redirect, so a bearer token added here would follow the redirect to somebody else's server. Only the release lookup sets one, and a test asserts exactly one function does |
+| **no request header at all** | CPython's redirect handler copies every header onto a cross-host redirect target with no host check. Both the hub and the release CDN redirect, so a bearer token added here would follow the redirect to somebody else's server. The transport test asserts that byte downloads receive only a bare address, not an authenticated request |
 | `urlopen` raises on any non-2xx | that is `curl -f` for free. An HTTP error body can never be written into a weights file and then saved under a cache key |
 | a socket timeout of 60 s | it bounds one blocking read. It is **not** a bound on the transfer, which is why the next two exist |
 | a wall-clock deadline of 30 min per file | a shard is killed at `run.shard_timeout_minutes`, 200 today, and a download that holds it to that ceiling costs the day a shard of stories |

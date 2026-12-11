@@ -46,20 +46,18 @@ def test_existing_runtime_utility_refuses_a_missing_token_before_network_or_asse
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = tmp_path / "config"
-    config.mkdir()
-    (config / "llama-cpp-pin.json").write_bytes(
-        (REPOSITORY / "config" / "llama-cpp-pin.json").read_bytes()
-    )
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("LLAMA_CPP_RELEASE", raising=False)
     with pytest.raises(SystemExit) as failure:
         install_runtime()
-    assert failure.value.code == "GITHUB_TOKEN must be set to look the pinned release up"
+    assert failure.value.code == "GITHUB_TOKEN must be set to look the release up"
     assert not (tmp_path / "backend").exists()
 
 
-@pytest.mark.parametrize("failure", ["missing_token", "missing_named_input", "invalid_runtime_pin"])
+@pytest.mark.parametrize(
+    "failure", ["missing_token", "missing_named_input", "invalid_runtime_release"],
+)
 def test_real_preparation_failure_is_saved_and_reported_with_both_model_phases_not_run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -85,10 +83,9 @@ def test_real_preparation_failure_is_saved_and_reported_with_both_model_phases_n
                 (tmp_path / "config" / name).write_bytes(
                     (REPOSITORY / "config" / name).read_bytes()
                 )
-            (tmp_path / "config" / "llama-cpp-pin.json").write_text(
-                json.dumps({"build": "../PrivateRuntimePinCanary"}),
-                encoding="utf-8",
-            )
+            monkeypatch.setenv("LLAMA_CPP_RELEASE", json.dumps({
+                "build": "../PrivateRuntimePinCanary", "asset": "invalid", "sha256": None,
+            }))
         code = "ASSET_FAILED"
     with pytest.raises(WorkflowError) as original:
         prepare_assets(tmp_path)

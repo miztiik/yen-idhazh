@@ -1,12 +1,7 @@
 name: Model server
-description: Prepare pinned runtime and weights, and by default start and check llama-server.
+description: Prepare the selected runtime and pinned weights, and by default start and check llama-server.
 
 inputs:
-  github_token:
-    description: >-
-      Looks the pinned llama.cpp release up. A composite action cannot read
-      `secrets`, so the caller hands it over.
-    required: true
   probe_url:
     description: >-
       Where this job's own health probes ask, as scheme, host and port. It is
@@ -19,9 +14,12 @@ inputs:
     required: false
   llama_cpp_build:
     description: >-
-      The llama.cpp build tag, as the pin step published it. It names the cache
+      The llama.cpp build tag, as the selection step published it. It names the cache
       entry here and the runtime the run manifest stamps in the caller, so the
       two cannot name different binaries.
+    required: true
+  llama_cpp_release:
+    description: Validated release JSON selected once by the caller, shared by every shard.
     required: true
   config_root:
     description: >-
@@ -99,17 +97,11 @@ runs:
         CONFIG_ROOT: ${{ inputs.config_root }}
         PREPARE_ONLY: ${{ inputs.prepare_only }}
         MODELS_FILE: ${{ inputs.models_file }}
-        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
         PROBE_URL: ${{ inputs.probe_url }}
       run: |
         set -euo pipefail
         case "$PREPARE_ONLY" in
           true)
-            EXPECTED=$(python3 backend/utilities/model_runtime.py print-pinned-build)
-            if [[ "$EXPECTED" != "llama_cpp_build=$LLAMA_CPP_BUILD" ]]; then
-              echo "llama_cpp_build does not match the committed runtime pin" >&2
-              exit 1
-            fi
             PUBLISHED=$(python3 backend/utilities/model_refs.py describe-named-model \
               --config-root "$CONFIG_ROOT" --models-file="$MODELS_FILE")
             ;;
@@ -159,15 +151,14 @@ runs:
     # digest. It reads what the model declares and fetches every file of it -
     # the weights and every companion - proving each one before it counts.
     #
-    # The lookup that finds the pinned release is authenticated, because every
-    # shard asks at once and anonymous api.github.com allows sixty requests an
-    # hour. Why the byte download carries no header at all, and why an immutable
-    # revision is named, are written in the program, once.
+    # Planning already selected one archive for every shard. Byte downloads
+    # carry no credential, including across CDN redirects.
     - name: Fetch runtime and weights
       if: steps.weights.outputs.cache-hit != 'true'
       shell: bash
       env:
-        GITHUB_TOKEN: ${{ inputs.github_token }}
+        LLAMA_CPP_RELEASE: ${{ inputs.llama_cpp_release }}
+        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
         CONFIG_ROOT: ${{ inputs.config_root }}
         PREPARE_ONLY: ${{ inputs.prepare_only }}
         MODELS_FILE: ${{ inputs.models_file }}

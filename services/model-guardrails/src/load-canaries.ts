@@ -1,4 +1,4 @@
-/** Load and validate committed canary cases, app settings, prompt template, and runtime pins. */
+/** Load committed canaries and settings with the executing job's runtime identity. */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -62,9 +62,9 @@ const AppSubsetSchema = z.object({
   }),
 });
 
-const LlamaPinSchema = z.object({
-  build: z.string().min(1).regex(/^[a-z0-9][a-z0-9_.+-]*$/),
-});
+const RuntimeBuildSchema = z.string().regex(/^[a-z0-9][a-z0-9_.+-]*$/);
+// The same absence marker as the backend runtime fingerprint.
+const UNRECORDED_BUILD = "build-not-recorded";
 
 const LedgerRegistrySchema = z.object({
   families: z.array(z.object({
@@ -129,17 +129,18 @@ function assertSafeConfigRelPath(relPath: string): void {
   }
 }
 
-export async function loadGuardrailsConfig(configRoot: string): Promise<LoadedGuardrailsConfig> {
+export async function loadGuardrailsConfig(
+  configRoot: string, env: NodeJS.ProcessEnv = process.env,
+): Promise<LoadedGuardrailsConfig> {
   const root = resolve(configRoot);
-  const [canariesRaw, appRaw, pinRaw, ledgersRaw] = await Promise.all([
+  const [canariesRaw, appRaw, ledgersRaw] = await Promise.all([
     readFile(join(root, "model-guardrails-canaries.json"), "utf8"),
     readFile(join(root, "idhazh.json"), "utf8"),
-    readFile(join(root, "llama-cpp-pin.json"), "utf8"),
     readFile(join(root, "ledgers.json"), "utf8"),
   ]);
   const canaries = ModelGuardrailsCanariesConfigSchema.parse(JSON.parse(canariesRaw));
   const app = AppSubsetSchema.parse(JSON.parse(appRaw));
-  const pin = LlamaPinSchema.parse(JSON.parse(pinRaw));
+  const build = RuntimeBuildSchema.parse(env.LLAMA_CPP_BUILD ?? UNRECORDED_BUILD);
   const registry = LedgerRegistrySchema.parse(JSON.parse(ledgersRaw));
 
   assertSafeConfigRelPath(app.models_file);
@@ -169,7 +170,7 @@ export async function loadGuardrailsConfig(configRoot: string): Promise<LoadedGu
     baseUrl: app.model_server.base_url,
     systemPrompt,
     promptSha256,
-    llamaCppBuild: pin.build,
+    llamaCppBuild: build,
     ledgerSettings: app.ledger,
     canaryRunsRegistration,
   };
