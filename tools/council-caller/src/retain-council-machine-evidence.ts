@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
   HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema,
-  TaskPerformanceRawContracts, TaskPerformanceRowSchema, WriterIdentitySchema,
+  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
@@ -102,7 +102,7 @@ export async function readCouncilTask(input: RetainedScope & {
     || (input.subject !== undefined && found.row.subject_id !== input.subject))) {
     throw new Error("Machine observation belongs to another task or opening fingerprint");
   }
-  return found === undefined ? undefined : { ...found, row: TaskPerformanceRowSchema.parse(found.row) };
+  return found === undefined ? undefined : { ...found, row: ReadTaskPerformanceRowSchema.parse(found.row) };
 }
 
 export async function verifyCouncilOpening(input: EvidenceScope & {

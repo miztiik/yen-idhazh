@@ -8,6 +8,7 @@ import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keep
 import { appendSpan, coveredDays, coveredSpans, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
 import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexSet } from './slice-reader';
+import { nativeServingColumns, SERVING_SERIES } from './serving-metric-columns';
 import { checkStatement, statementKind } from './statement';
 import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type DaySpan, type LedgerName, type QuestionCoverage, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
 
@@ -59,13 +60,19 @@ export async function dropOwnedViews(engine: QueryEngine): Promise<void> {
 // Only the serving cells the built-in throughput question reads; no fabricated task rows.
 const EMPTY_SERVING = `SELECT NULL::VARCHAR AS host_unit_id, NULL::VARCHAR AS run_id,
 	NULL::BIGINT AS attempt, NULL::VARCHAR AS pipeline_name, NULL::VARCHAR AS task_name,
-	NULL::VARCHAR AS task_kind, NULL::BIGINT AS server_prompt_tokens,
-	NULL::DOUBLE AS server_prompt_seconds WHERE FALSE`;
+	NULL::VARCHAR AS task_kind, NULL::BIGINT AS "${SERVING_SERIES.promptTokens}",
+	NULL::DOUBLE AS "${SERVING_SERIES.promptSeconds}", NULL::BIGINT AS "${SERVING_SERIES.generationTokens}",
+	NULL::DOUBLE AS "${SERVING_SERIES.generationSeconds}", NULL::BIGINT AS "${SERVING_SERIES.contextPeak}" WHERE FALSE`;
 
 export async function createOwnedView(engine: QueryEngine, ledger: LedgerName, sources: readonly HeldSource[], empty: boolean): Promise<void> {
+	const columns = ledger === 'task-performance' && sources.length > 0 ? new Set(
+		columnsOf(await engine.rows(
+			`DESCRIBE ${viewPart(sources.map(source => source.name), null)}`, []
+		)).map(column => column.name)
+	) : undefined;
 	const statement = empty && sources.length === 0 && ledger === 'task-performance'
 		? `CREATE OR REPLACE VIEW ${quoteIdent(ledger)} AS ${EMPTY_SERVING}`
-		: viewStatement(ledger, sources, empty);
+		: viewStatement(ledger, sources, empty, columns);
 	await engine.rows(statement, []);
 	let owned = ownedViews.get(engine);
 	if (owned === undefined) {
@@ -289,7 +296,9 @@ function viewPart(names: readonly string[], window: DayWindow): string {
 	return window === null ? read : `${read} WHERE "covers" >= ${dayLiteral(window.from)} AND "covers" <= ${dayLiteral(window.to)}`;
 }
 
-export function viewStatement(ledger: LedgerName, sources: readonly HeldSource[], empty: boolean): string {
+export function viewStatement(
+	ledger: LedgerName, sources: readonly HeldSource[], empty: boolean, columns?: ReadonlySet<string>
+): string {
 	const parts: string[] = [];
 	let whole: string[] = [];
 	for (const source of sources) {
@@ -303,7 +312,9 @@ export function viewStatement(ledger: LedgerName, sources: readonly HeldSource[]
 	// Older host packs can carry the retired timer; hardware-only packs never had it.
 	const visible = ledger === 'host-fingerprint'
 		? `SELECT COLUMNS(lambda column_name: lower(column_name) <> 'job_seconds') FROM (${rows})`
-		: rows;
+		: ledger === 'task-performance' && columns !== undefined
+			? `SELECT * FROM ${nativeServingColumns(`(${rows})`, columns).source}`
+			: rows;
 	return `CREATE OR REPLACE VIEW ${quoteIdent(ledger)} AS ${visible}${empty ? ' LIMIT 0' : ''}`;
 }
 

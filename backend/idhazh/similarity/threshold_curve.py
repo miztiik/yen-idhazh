@@ -106,6 +106,8 @@ def steepness_by_night(
     side: Side,
     night: str,
     window_nights: int,
+    judge_model: str | None,
+    judge_policy_version: str | None,
 ) -> list[float]:
     """The steepness one threshold's fit stored on each of the nights before `night`.
 
@@ -115,7 +117,8 @@ def steepness_by_night(
     One value a night: the newest row of a date, because two runs of one night are one
     night of history and not two. A night whose newest row stored no steepness - the fit
     failed, or the evidence was too thin to fit - adds none, so the median is over nights
-    that gave one.
+    that gave one under the current judge model and policy. A newer incompatible row
+    replaces an older row rather than reviving its stale slope.
     """
     first = (date_type.fromisoformat(night) - timedelta(days=window_nights)).isoformat()
     newest: dict[str, StorySimilarityThresholdHistoryRow] = {}
@@ -124,7 +127,13 @@ def steepness_by_night(
             newest[row.date] = row
     values: list[float] = []
     for day in sorted(newest):
-        steepness = getattr(newest[day], f"{side}_curve_steepness")
+        row = newest[day]
+        if (
+            row.judge_model != judge_model
+            or row.judge_policy_version != judge_policy_version
+        ):
+            continue
+        steepness = getattr(row, f"{side}_curve_steepness")
         if steepness is not None:
             values.append(steepness)
     return values

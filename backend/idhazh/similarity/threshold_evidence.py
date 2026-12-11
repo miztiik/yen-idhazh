@@ -138,7 +138,13 @@ def current_pairs(
     return [
         row
         for row in newest.values()
-        if row.readings_agree and meaning_stamp(row) == stamp
+        if (
+            row.grammar_applied is True
+            and row.readings_agree
+            and row.verdict is not None
+            and row.verdict == row.verdict_swapped
+            and meaning_stamp(row) == stamp
+        )
     ]
 
 

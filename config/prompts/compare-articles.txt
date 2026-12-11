@@ -8,4 +8,4 @@ YES: The evidence identifies the same main occurrence. Added details, corrected 
 NO: The evidence establishes different main occurrences. That includes separate instances of a recurring event, or a distinct action that is itself the main event. A later arrest over a fire is not the fire.
 UNCLEAR: The evidence establishes neither a match nor a difference. Knowing who did what may still leave which occurrence unresolved. Do not use UNCLEAR when the text establishes different occurrences.
 
-Keep reasoning brief. Output exactly one word: YES, NO, or UNCLEAR. No explanation.
+Keep reasoning brief. Output exactly one JSON object with only a verdict key whose value is YES, NO, or UNCLEAR. No explanation.

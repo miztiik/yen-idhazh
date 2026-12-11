@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -23,15 +24,18 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.contracts.task_performance import (
     COUNCIL_TASK_PERFORMANCE_VERSION,
-    SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
     TaskPerformanceRow,
 )
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.period_inputs import paths_for_task
 from idhazh.gardener.tasks import compaction
-from idhazh.ledger import parquet
+from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.persist import file_columns
+from utilities.migrate_task_performance_columns import migrate_raw_day
 
 pytestmark = pytest.mark.contract
 
@@ -48,7 +52,9 @@ def test_a_task_cannot_record_nonfinite_elapsed_time() -> None:
         })
 
 
-def write_raw(state: Path, attempt: int, *rows: dict[str, Any]) -> list[Path]:
+def write_raw(
+    state: Path, attempt: int, *rows: dict[str, Any], ram_only_tasks: tuple[str, ...] = (),
+) -> list[Path]:
     registry = LedgersConfig.from_json((CONFIG_DIR / "ledgers.json").read_text(encoding="utf-8"))
     family = next(family for family in registry.families if family.name == LEDGER.value)
     (held,) = family.ledgers
@@ -61,6 +67,7 @@ def write_raw(state: Path, attempt: int, *rows: dict[str, Any]) -> list[Path]:
         input=json.dumps({
             "attempt": attempt,
             "rows": rows,
+            "ramOnlyTasks": ram_only_tasks,
             "registryEntry": {
                 "name": held.name, "grain": held.grain, "prefix": held.prefix,
                 "family": family.name, "lifecycle_status": family.lifecycle_status,
@@ -76,6 +83,35 @@ def write_raw(state: Path, attempt: int, *rows: dict[str, Any]) -> list[Path]:
     )
     assert completed.returncode == 0, completed.stderr
     return [state.joinpath(*path.split("/")) for path in json.loads(completed.stdout)]
+
+
+def test_raw_migration_reissues_receipts_without_changing_measured_cells(tmp_path: Path) -> None:
+    state = tmp_path / ledger.STATE_DIRNAME
+    original, native = write_raw(state, 2, {
+        "version": COUNCIL_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
+        "pipeline_name": "council", "task_name": "serve-judge", "shard": 2,
+        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
+        "server_prompt_tokens": 0, "server_prompt_seconds": 3.25, "server_context_peak_tokens": 1927,
+    }, {
+        "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION, "date": DAY, "run_id": f"{DAY}-8",
+        "pipeline_name": "council", "task_name": "serve-other", "shard": 2,
+        "task_kind": "model-serving", "outcome": "success", "subject_id": "judge",
+        "llamacpp:prompt_tokens_total": 3, "llamacpp:prompt_seconds_total": 0.5,
+    })
+    native_bytes = native.read_bytes()
+    (prior,) = ledger.load_stored([original], model=TaskPerformanceRow)
+    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 1
+    assert not original.exists()
+    (held,) = [file for file in ledger.read_day_files(state, LEDGER, DAY) if file.path != native]
+    assert native.read_bytes() == native_bytes
+    (migrated,) = ledger.load_stored([held.path], model=TaskPerformanceRow)
+    assert migrated.identity == prior.identity
+    assert migrated.row.model_dump(exclude={"version"}) == prior.row.model_dump(exclude={"version"})
+    assert held.envelope.row_schema_version == migrated.row.version == TASK_PERFORMANCE_VERSION
+    schema = parquet.read_footer_schema(held.path)[1]
+    assert {"llamacpp:prompt_tokens_total", "llamacpp:n_tokens_max"} <= set(schema.names)
+    assert "server_prompt_tokens" not in schema.names
+    assert migrate_raw_day(state, DAY, scratch=tmp_path / "scratch") == 0
 
 
 def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_path: Path) -> None:
@@ -114,14 +150,16 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         "worker_rss_peak_kib": 2048,
         "machine_memory_available_min_kib": 4096, "machine_memory_total_kib": 16384,
     }
-    earlier = phase | {"version": SAMPLED_RAM_TASK_PERFORMANCE_VERSION, "task_name": "plan"}
+    earlier = phase | {"version": MACHINE_RAM_TASK_PERFORMANCE_VERSION, "task_name": "plan"}
     phase |= {"work_window": "ready-work", "completed_count": 5}
     serving = common | {
-        "version": COUNCIL_TASK_PERFORMANCE_VERSION,
+        "version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
         "task_kind": "model-serving", "task_name": "serve-summary", "subject_id": "summary",
-        "server_context_peak_tokens": 3072, "server_prompt_tokens": 0,
+        "llamacpp:n_tokens_max": 3072, "llamacpp:prompt_tokens_total": 0,
     }
-    phase_path, serving_path, earlier_path = write_raw(state, 1, phase, serving, earlier)
+    phase_path, serving_path, earlier_path = write_raw(
+        state, 1, phase, serving, earlier, ram_only_tasks=("plan",),
+    )
     expected_schema = parquet.schema_of(file_columns(TaskPerformanceRow))
     assert parquet.read_footer_schema(phase_path)[1].equals(expected_schema)
     assert "machine_memory_total_kib" not in parquet.read_footer_schema(serving_path)[1].names
@@ -140,8 +178,21 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
     assert initial[0].identity.unit_id != initial[1].identity.unit_id
     assert len(ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)) == 3
     metadata, cells = parquet.read(phase_path.read_bytes())
-    cells[0]["machine_memory_total_kib"] += 1
+    partial = [{key: value for key, value in cell.items() if key != "completed_count"} for cell in cells]
+    partial_columns = [column for column in file_columns(TaskPerformanceRow)
+                       if column.name != "completed_count"]
+    partial_footer = {
+        **metadata,
+        b"content_sha256": hashlib.sha256(json_lines.rows_bytes(partial)).hexdigest().encode("ascii"),
+    }
     damaged = tmp_path / phase_path.name
+    damaged.write_bytes(parquet.render(
+        partial_columns, partial, envelope=partial_footer, compression=Compression.SNAPPY,
+    ))
+    with pytest.raises(ValueError, match="task performance has an undeclared raw layout"):
+        ledger.load_stored([damaged], model=TaskPerformanceRow)
+
+    cells[0]["machine_memory_total_kib"] += 1
     damaged.write_bytes(parquet.render(
         file_columns(TaskPerformanceRow), cells, envelope=metadata, compression=Compression.SNAPPY,
     ))
@@ -167,8 +218,8 @@ def test_raw_tasks_survive_a_partial_retry_after_month_closure_and_expire(tmp_pa
         "work": 2, "serve-summary": 1, "plan": 1,
     }
     assert {held.row.task_name: held.row.version for held in packed} == {
-        "work": TaskPerformanceRow.schema_version(), "serve-summary": COUNCIL_TASK_PERFORMANCE_VERSION,
-        "plan": SAMPLED_RAM_TASK_PERFORMANCE_VERSION,
+        "work": TASK_PERFORMANCE_VERSION, "serve-summary": NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+        "plan": MACHINE_RAM_TASK_PERFORMANCE_VERSION,
     }
     current = ledger.load_days(state, LEDGER, [DAY], model=TaskPerformanceRow)
     assert {row.task_name: row for row in current} == {

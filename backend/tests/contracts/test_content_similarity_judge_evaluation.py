@@ -18,7 +18,11 @@ from idhazh.contracts.content_similarity_judge_evaluation import (
     EvaluationSet,
 )
 from idhazh.contracts.knobs.content_similarity_judge import ContentSimilarityEvaluationConfig
-from idhazh.contracts.story_similarity_pair_verdict import SameStoryVerdict
+from idhazh.contracts.story_similarity_pair_verdict import (
+    BOUNDED_JUDGE_POLICY_VERSION,
+    CHAT_JUDGE_POLICY_VERSION,
+    SameStoryVerdict,
+)
 
 pytestmark = pytest.mark.contract
 DOCUMENTS = (EvaluationSet, EvaluationLabels, EvaluationRun, EvaluationReport)
@@ -33,7 +37,7 @@ def test_named_schema_example_is_canonical_and_closed(
     document = model.model_validate(original)
     assert json.loads(document.to_json()) == original
     assert model.from_json(document.to_json()) == document
-    expected_version = "2026-11-30" if model is EvaluationRun else "2026-11-05"
+    expected_version = "2026-12-10" if model is EvaluationRun else "2026-11-05"
     assert model.json_schema()["version"] == expected_version
     with pytest.raises(ValueError):
         model.model_validate(original | {"destination": "https://invalid.test:8443"})
@@ -84,6 +88,31 @@ def test_refusal_and_completed_span_evidence_cannot_disagree() -> None:
     ):
         with pytest.raises(ValueError):
             EvaluationReading.model_validate(reading | changed)
+
+
+def test_historical_bounded_capture_keeps_diagnostics_but_chat_cannot_claim_them() -> None:
+    run = EvaluationRun.read(
+        CONTRACT_FIXTURES_DIR / EvaluationRun.__schema_stem__ / "example.json"
+    )
+    reading = {
+        "verdict": "YES", "grammar_applied": True, "refusal_reason": None,
+        "prompt_tokens": 1, "completion_tokens": 1, "elapsed_seconds": 0.1,
+        "first_token_margin": 0.5, "first_token_window": '[["YES",-0.1],["NO",-1.0]]',
+        "thinking_spans": 1, "usage_reported": True,
+        "request_json": ('{"prompt":"historical native request"}',),
+        "raw_response": ('{"content":"YES"}',),
+    }
+    historical = EvaluationRun.model_validate(run.model_dump() | {
+        "version": BOUNDED_JUDGE_POLICY_VERSION,
+        "judge_policy_version": BOUNDED_JUDGE_POLICY_VERSION,
+        "state": "incomplete",
+        "cases": [{"case_id": "a" * 64, "input_sha256": "b" * 64, "forward": reading}],
+    })
+    assert EvaluationRun.from_json(historical.to_json()) == historical
+    with pytest.raises(ValueError, match="no native diagnostics"):
+        EvaluationRun.model_validate(historical.model_dump() | {
+            "version": CHAT_JUDGE_POLICY_VERSION, "judge_policy_version": CHAT_JUDGE_POLICY_VERSION,
+        })
 
 
 def test_incomplete_documents_cannot_claim_capture_or_measurement() -> None:

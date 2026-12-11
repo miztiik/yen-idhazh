@@ -104,7 +104,14 @@ from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef
 from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, CandidateClusterIds
-from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.task_performance import (
+    CONTEXT_PEAK,
+    GENERATION_SECONDS,
+    GENERATION_TOKENS,
+    PROMPT_SECONDS,
+    PROMPT_TOKENS,
+    TaskPerformanceRow,
+)
 from idhazh.contracts.visual import VisualPlan, VisualType
 from idhazh.contracts.visual_data import (
     RENDERER_VERSION,
@@ -1615,7 +1622,7 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             "shard": shard, "pipeline_name": DIGEST_PIPELINE, "task_name": SERVE_SUMMARIZER,
             "task_kind": "model-serving", "outcome": "success", "subject_id": "summarizer",
             "host_unit_id": host.unit_id if linked else None,
-            "server_prompt_tokens": tokens, "server_prompt_seconds": seconds,
+            PROMPT_TOKENS: tokens, PROMPT_SECONDS: seconds,
         })
         ledger.persist(
             state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=day, identity=identity
@@ -1635,9 +1642,9 @@ def file_serving_fixture_rows(state: Path, *, late: bool = False) -> int:
             "shard": host.shard, "pipeline_name": identity.pipeline_name,
             "task_name": identity.task_name, "task_kind": "model-serving", "outcome": "success",
             "subject_id": "canary", "host_unit_id": host.unit_id,
-            "server_prompt_tokens": 400, "server_prompt_seconds": 10,
-            "server_generation_tokens": 120, "server_generation_seconds": 30,
-            "server_context_peak_tokens": 488,
+            PROMPT_TOKENS: 400, PROMPT_SECONDS: 10,
+            GENERATION_TOKENS: 120, GENERATION_SECONDS: 30,
+            CONTEXT_PEAK: 488,
         })
         ledger.persist(
             state, [row], ledger=LedgerName.TASK_PERFORMANCE, covers=DATE, identity=identity

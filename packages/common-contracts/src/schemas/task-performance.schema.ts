@@ -4,7 +4,8 @@ import { CountSchema, JobNameSchema, NonNegativeSchema, PositiveCountSchema, Run
 import { AccountingDaySchema, RecordedInstantSchema } from "./recorded-instant.schema";
 
 export const TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
-export const SAMPLED_RAM_TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
+const MACHINE_RAM_TASK_PERFORMANCE_VERSION = "2026-12-11" as const;
+export const NATIVE_SERVING_TASK_PERFORMANCE_VERSION = "2026-12-10" as const;
 export const COUNCIL_TASK_PERFORMANCE_VERSION = "2026-11-30" as const;
 export const GENERATION_TASK_PERFORMANCE_VERSION = "2026-11-28" as const;
 export const LEGACY_TASK_PERFORMANCE_VERSION = "2026-11-25" as const;
@@ -15,6 +16,24 @@ const instant = RecordedInstantSchema.nullable().default(null);
 const reading = NonNegativeSchema.nullable().default(null);
 const percent = NonNegativeSchema.max(100).nullable().default(null);
 const count = CountSchema.nullable().default(null);
+
+export const SERVING_SERIES = {
+  promptTokens: "llamacpp:prompt_tokens_total",
+  promptSeconds: "llamacpp:prompt_seconds_total",
+  generationTokens: "llamacpp:tokens_predicted_total",
+  generationSeconds: "llamacpp:tokens_predicted_seconds_total",
+  contextPeak: "llamacpp:n_tokens_max",
+} as const;
+const LEGACY_SERVING_COLUMNS = {
+  server_prompt_seconds: SERVING_SERIES.promptSeconds,
+  server_prompt_tokens: SERVING_SERIES.promptTokens,
+  server_generation_tokens: SERVING_SERIES.generationTokens,
+  server_generation_seconds: SERVING_SERIES.generationSeconds,
+  server_context_peak_tokens: SERVING_SERIES.contextPeak,
+} as const;
+const legacyServingVersions = [
+  LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION, COUNCIL_TASK_PERFORMANCE_VERSION,
+] as const;
 
 export const TaskPerformanceIdentitySchema = z.strictObject({
   run_id: RunIdSchema,
@@ -37,15 +56,15 @@ const measurementCells = z.strictObject({
   worker_rss_peak_kib: count,
   worker_cpu_time_ms: reading,
   model_load_ms: reading,
-  server_prompt_seconds: reading,
-  server_prompt_tokens: count,
+  [SERVING_SERIES.promptSeconds]: reading,
+  [SERVING_SERIES.promptTokens]: count,
   model_calls: count,
   tokens_in: count,
   tokens_out: count,
   model_seconds: reading,
-  server_generation_tokens: count,
-  server_generation_seconds: reading,
-  server_context_peak_tokens: PositiveCountSchema.nullable().default(null),
+  [SERVING_SERIES.generationTokens]: count,
+  [SERVING_SERIES.generationSeconds]: reading,
+  [SERVING_SERIES.contextPeak]: PositiveCountSchema.nullable().default(null),
   drawn_pairs_per_minute: reading,
   cgroup_nr_throttled: count,
   cgroup_throttled_usec: count,
@@ -71,7 +90,7 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
     && (row.machine_memory_available_min_kib === null || row.machine_memory_available_min_kib > row.machine_memory_total_kib)) {
     reject(ctx, "sampled RAM total requires a compatible available minimum", ["machine_memory_total_kib"]);
   }
-  if ((row.server_generation_tokens === null) !== (row.server_generation_seconds === null)) {
+  if ((row[SERVING_SERIES.generationTokens] === null) !== (row[SERVING_SERIES.generationSeconds] === null)) {
     reject(ctx, "server generation totals must be reported together");
   }
   if ((row.cgroup_nr_throttled === null) !== (row.cgroup_throttled_usec === null)) {
@@ -82,8 +101,8 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
     reject(ctx, "only judge tasks can report drawn-pair measurements");
   }
   const serving = [
-    row.model_load_ms, row.server_prompt_seconds, row.server_prompt_tokens,
-    row.server_generation_tokens, row.server_generation_seconds, row.server_context_peak_tokens,
+    row.model_load_ms, row[SERVING_SERIES.promptSeconds], row[SERVING_SERIES.promptTokens],
+    row[SERVING_SERIES.generationTokens], row[SERVING_SERIES.generationSeconds], row[SERVING_SERIES.contextPeak],
   ];
   if (row.task_kind === "model-serving") {
     const phase = [row.elapsed_ms, row.model_calls, row.tokens_in, row.tokens_out, row.model_seconds];
@@ -98,8 +117,7 @@ function checkMeasurement(row: z.infer<typeof measurementCells>, ctx: z.Refineme
 export const TaskPerformanceMeasurementSchema = measurementCells.superRefine(checkMeasurement);
 const taskPerformanceCells = z.strictObject({
   version: z.enum([
-    LEGACY_TASK_PERFORMANCE_VERSION, GENERATION_TASK_PERFORMANCE_VERSION,
-    COUNCIL_TASK_PERFORMANCE_VERSION, SAMPLED_RAM_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
+    ...legacyServingVersions, NATIVE_SERVING_TASK_PERFORMANCE_VERSION, TASK_PERFORMANCE_VERSION,
   ]),
   date: AccountingDaySchema,
   ...TaskPerformanceIdentitySchema.shape,
@@ -109,15 +127,15 @@ export type TaskPerformanceRow = z.infer<typeof taskPerformanceCells>;
 
 function checkTaskPerformance(row: TaskPerformanceRow, ctx: z.RefinementCtx): void {
   checkMeasurement(row, ctx);
-  if (row.version === LEGACY_TASK_PERFORMANCE_VERSION && row.server_generation_tokens !== null) {
+  if (row.version === LEGACY_TASK_PERFORMANCE_VERSION && row[SERVING_SERIES.generationTokens] !== null) {
     reject(ctx, "legacy task rows cannot report server generation totals");
   }
   if (row.version < COUNCIL_TASK_PERFORMANCE_VERSION && [
-    row.server_context_peak_tokens, row.drawn_pairs_per_minute, row.cgroup_nr_throttled, row.cgroup_throttled_usec,
+    row[SERVING_SERIES.contextPeak], row.drawn_pairs_per_minute, row.cgroup_nr_throttled, row.cgroup_throttled_usec,
   ].some(value => value !== null)) {
     reject(ctx, "legacy task rows cannot report Council performance measurements");
   }
-  if (row.version < SAMPLED_RAM_TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
+  if (row.version < MACHINE_RAM_TASK_PERFORMANCE_VERSION && row.machine_memory_total_kib !== null) {
     reject(ctx, "legacy task rows cannot report sampled machine RAM total", ["machine_memory_total_kib"]);
   }
   if (row.version < TASK_PERFORMANCE_VERSION && row.work_window !== null) {
@@ -129,44 +147,70 @@ export const TaskPerformanceRowSchema = taskPerformanceCells.superRefine(checkTa
 export const CurrentTaskPerformanceRowSchema = TaskPerformanceRowSchema.safeExtend({
   version: z.literal(TASK_PERFORMANCE_VERSION),
 });
-// Raw retries verify the original physical columns before comparing evidence.
+export const ReadTaskPerformanceRowSchema = z.preprocess(value => {
+  if (value === null || typeof value !== "object" || Array.isArray(value)
+    || !("version" in value) || !legacyServingVersions.some(version => version === value.version)) return value;
+  const native: Record<string, unknown> = { ...value };
+  for (const [older, current] of Object.entries(LEGACY_SERVING_COLUMNS)) {
+    if (!Object.hasOwn(native, older)) continue;
+    if (Object.hasOwn(native, current)) return value; // The strict reader refuses both names.
+    native[current] = native[older];
+    delete native[older];
+  }
+  return native;
+}, TaskPerformanceRowSchema);
+
+// Verify original raw layouts before normalizing their values for retry comparison.
+function checkHistoricalRow(row: unknown, ctx: z.RefinementCtx): void {
+  if (!ReadTaskPerformanceRowSchema.safeParse(row).success) {
+    reject(ctx, "historical Task Performance row has invalid measurements");
+  }
+}
 const preWorkWindowCells = taskPerformanceCells.omit({ work_window: true, completed_count: true });
-const unobservedWork = { work_window: null, completed_count: null } as const;
-const SampledRamTaskPerformanceRowSchema = preWorkWindowCells
-  .extend({ version: z.literal(SAMPLED_RAM_TASK_PERFORMANCE_VERSION) })
-  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedWork }, ctx));
+const MachineRamTaskPerformanceRowSchema = preWorkWindowCells
+  .extend({ version: z.literal(MACHINE_RAM_TASK_PERFORMANCE_VERSION) })
+  .superRefine(checkHistoricalRow);
 const preMemoryCells = preWorkWindowCells.omit({ machine_memory_total_kib: true });
-const unobservedMemory = { ...unobservedWork, machine_memory_total_kib: null } as const;
-const CouncilTaskPerformanceRowSchema = preMemoryCells
+const NativeServingTaskPerformanceRowSchema = preMemoryCells
+  .extend({ version: z.literal(NATIVE_SERVING_TASK_PERFORMANCE_VERSION) })
+  .superRefine(checkHistoricalRow);
+const renamedCells = preMemoryCells.omit({
+  [SERVING_SERIES.promptSeconds]: true, [SERVING_SERIES.promptTokens]: true,
+  [SERVING_SERIES.generationTokens]: true, [SERVING_SERIES.generationSeconds]: true, [SERVING_SERIES.contextPeak]: true,
+}).extend({
+  server_prompt_seconds: measurementCells.shape[SERVING_SERIES.promptSeconds],
+  server_prompt_tokens: measurementCells.shape[SERVING_SERIES.promptTokens],
+  server_generation_tokens: measurementCells.shape[SERVING_SERIES.generationTokens],
+  server_generation_seconds: measurementCells.shape[SERVING_SERIES.generationSeconds],
+  server_context_peak_tokens: measurementCells.shape[SERVING_SERIES.contextPeak],
+});
+export const CouncilTaskPerformanceRowSchema = renamedCells
   .extend({ version: z.literal(COUNCIL_TASK_PERFORMANCE_VERSION) })
-  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedMemory }, ctx));
-const unobservedCouncil = {
-  ...unobservedMemory,
-  server_context_peak_tokens: null, drawn_pairs_per_minute: null,
-  cgroup_nr_throttled: null, cgroup_throttled_usec: null,
-} as const;
-const preCouncilCells = preMemoryCells.omit({
+  .superRefine(checkHistoricalRow);
+const preCouncilCells = renamedCells.omit({
   server_context_peak_tokens: true, drawn_pairs_per_minute: true,
   cgroup_nr_throttled: true, cgroup_throttled_usec: true,
 });
 export const GenerationTaskPerformanceRowSchema = preCouncilCells
   .extend({ version: z.literal(GENERATION_TASK_PERFORMANCE_VERSION) })
-  .superRefine((row, ctx) => checkTaskPerformance({ ...row, ...unobservedCouncil }, ctx));
+  .superRefine(checkHistoricalRow);
 export const LegacyTaskPerformanceRowSchema = preCouncilCells
   .omit({ server_generation_tokens: true, server_generation_seconds: true })
   .extend({ version: z.literal(LEGACY_TASK_PERFORMANCE_VERSION) })
-  .superRefine((row, ctx) => checkTaskPerformance({
-    ...row, ...unobservedCouncil, server_generation_tokens: null, server_generation_seconds: null,
-  }, ctx));
+  .superRefine(checkHistoricalRow);
 
-export const StoredTaskPerformanceRowSchema = z.discriminatedUnion("version", [
-  CurrentTaskPerformanceRowSchema, SampledRamTaskPerformanceRowSchema, CouncilTaskPerformanceRowSchema,
-  GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
-]);
+const rawTaskPerformanceSchemas = [
+  CurrentTaskPerformanceRowSchema, MachineRamTaskPerformanceRowSchema, NativeServingTaskPerformanceRowSchema,
+  CouncilTaskPerformanceRowSchema, GenerationTaskPerformanceRowSchema, LegacyTaskPerformanceRowSchema,
+] as const;
+export const StoredTaskPerformanceRowSchema = z.union(rawTaskPerformanceSchemas);
 export const CurrentTaskPerformanceRowContract = {
   schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION,
 };
-export const TaskPerformanceRawContracts = StoredTaskPerformanceRowSchema.options.map(schema => ({
+export const MachineRamTaskPerformanceRowContract = {
+  schema: MachineRamTaskPerformanceRowSchema, schemaVersion: MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+};
+export const TaskPerformanceRawContracts = rawTaskPerformanceSchemas.map(schema => ({
   schema, schemaVersion: schema.shape.version.value,
 }));
 export type CurrentTaskPerformanceRow = z.infer<typeof CurrentTaskPerformanceRowSchema>;

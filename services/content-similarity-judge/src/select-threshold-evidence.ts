@@ -39,7 +39,9 @@ export function newestPairs(rows: readonly SimilarityPairRow[]) {
   return [...new Map(rows.map(row => [row.pair_key, row])).values()];
 }
 export function currentPairs(rows: readonly SimilarityPairRow[], stamp: MeaningStamp | null) {
-  return stamp === null ? [] : newestPairs(rows).filter(row => row.readings_agree && sameMeaning(meaningOf(row), stamp));
+  return stamp === null ? [] : newestPairs(rows).filter(row => row.grammar_applied === true
+    && row.verdict !== null && row.verdict === row.verdict_swapped
+    && row.readings_agree && sameMeaning(meaningOf(row), stamp));
 }
 
 function evidenceNear(pairs: readonly SimilarityPairRow[], threshold: number, width: number) {

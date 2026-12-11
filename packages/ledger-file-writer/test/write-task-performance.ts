@@ -1,22 +1,27 @@
 /** Writes named Task Performance Parquet for the Python readback gate. */
-import { StoredTaskPerformanceRowSchema, TaskPerformanceRawContracts } from "@idhazh/common-contracts";
+import {
+  MachineRamTaskPerformanceRowContract, StoredTaskPerformanceRowSchema, TaskPerformanceRawContracts,
+} from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
 
 const outputRoot = process.argv[2];
 if (outputRoot === undefined) throw new Error("a test output root is required");
-const { rows, registryEntry, ledgerSettings, attempt } = await Bun.stdin.json() as {
+const { rows, registryEntry, ledgerSettings, attempt, ramOnlyTasks } = await Bun.stdin.json() as {
   rows: unknown[];
   registryEntry: LedgerRegistration;
   ledgerSettings: LedgerSettings;
   attempt: number;
+  ramOnlyTasks: string[];
 };
 const paths = [];
 for (const input of rows) {
-  const row = StoredTaskPerformanceRowSchema.parse(input);
-  const rowContract = TaskPerformanceRawContracts.find(contract => contract.schemaVersion === row.version);
+  const parsed = StoredTaskPerformanceRowSchema.parse(input);
+  const rowContract = ramOnlyTasks.includes(parsed.task_name) ? MachineRamTaskPerformanceRowContract
+    : TaskPerformanceRawContracts.find(contract => contract.schemaVersion === parsed.version);
   if (rowContract === undefined) throw new Error("expected a versioned raw task schema");
+  const row = rowContract.schema.parse(input);
   const result = await persistLedger<StoredTaskPerformanceRow>({
     ledger: "task-performance",
     rowContract,
