@@ -73,9 +73,9 @@ scheduled and manually dispatched runs keep the committed default.
 
 ## Content refresh
 
-Plan once, then distribute the native plan across workers. Derive worker
-counts and job bounds from config before the work matrix starts. Workers do
-not plan separately.
+The TypeScript planner is the only planner. It selects the day's articles and
+derives the worker count; workers do not plan, and no job re-checks another
+job's work.
 
 The `plan-feed-ingestion` job calls the existing local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the
@@ -85,29 +85,38 @@ remains, it uploads only the
 [metadata recovery directory](../architecture/publishing/committing.md#adopting-the-publisher-in-another-workflow).
 
 Separately, when the planner verifies both completed files and the run has not
-been cancelled, the job uploads `selected-articles.json` and
-`parsed-articles.jsonl` together as `planner-article-text-<run-id>-<attempt>` for
-14 days, even if metadata delivery failed. An empty parsed export is a valid
-zero-byte file. Anyone with access to the run's artifacts can read the files.
-Neither file is committed or logged. `plan` and `work` consume the archive by
-its exact upload ID.
-The Python plan records the selected member checksum,
-producer attempt and revision; it preserves the planner's winner order and
-applies the existing native shard width. Before model startup each worker
-verifies and consumes only its assigned shard. A verified empty shard skips
-model startup. Missing or unequal input fails; rerun all jobs if a
-failed-jobs-only retry lacks this attempt's selection. The diagnostic parsed
-export does not feed workers, and assembly and recovery do not read the archive.
-A manual date must name the producer's UTC day; use retained recovery for an
-older edition.
+been cancelled, the job reads the run's controls, selects the llama.cpp build
+and uploads `selected-articles.json` and `parsed-articles.jsonl` together as
+`planner-article-text-<run-id>-<attempt>` for 14 days, even if metadata
+delivery failed. An empty parsed export is a valid zero-byte file. Anyone with
+access to the run's artifacts can read the files. Neither file is committed or
+logged.
 
-New runs use TypeScript selection even if the UTC edition already has
-Python-selected items. In-flight runs and retained replay keep their original
-plans; both formats remain readable. Changing the date is not a switch.
+The controls step (`services/feed-ingest-plan/scripts/read-digest-run-controls.ts`)
+requires a dispatched `date` to equal the planner's UTC day, reads
+`run.shard_timeout_minutes` from `config/idhazh.json`, and resolves the
+`faithfulness` input (blank runs the scorer). The job's outputs are `date`,
+`article_artifact_id`, `dispatch_count`, `matrix`, `shard_timeout_minutes`,
+`faithfulness`, `llama_cpp_build` and `llama_cpp_release`. The planner derives
+the worker count from what it selected; a dispatched `shards` count from 1 to 8
+overrides it, and `max-parallel` follows the count.
+
+`work` and `assemble` run only when the planner produced an archive, which is
+an artifact id output, and download it by that id. The planner job has
+`continue-on-error: true`, so a planner failure leaves the id empty and
+`require-selected-articles` fails the run instead. A worker takes the articles
+whose `worker_assignment` is its matrix value, and a shard with none skips model
+startup. A worker given a file works on it: no job compares a checksum, commit,
+attempt, stored plan or source list with the file. A failed-jobs-only retry
+reuses the archive the first attempt uploaded. Assembly reads the same file; the
+diagnostic parsed export feeds no job. A manual date must name the producer's
+UTC day; use retained recovery for an older edition.
+
 Legacy acquisition has been removed: rolling back to it would require the
 compatible former workflow, code and catalog together, not a planner flag.
 
-The independent `run-model-canaries` job checks whether today's raw
+The independent `run-model-canaries` job starts after `plan-feed-ingestion`, which
+gives it the date and the runtime build. It checks whether today's raw
 `state/raw/model-guardrails/canary-runs/` folder already holds a row for every
 configured `canary_id`; the model, prompt, llama.cpp build and canary-set values
 are not compared. When every id is recorded the job skips model startup; otherwise
@@ -155,17 +164,21 @@ Content refresh run's latest attempt. Supply its `source_run` ID.
 `check_only` defaults to true: assembly and all precommit checks run, but no day
 is committed. Set it to false only when the recovered day should be published.
 
-The utility validates the saved plan's native ledger envelope and rows, the
-platform artifact checksums, source run/attempt/code identity and each worker
-payload. It refuses missing successful-worker artifacts, expired or corrupt
-inputs, mixed attempts, unplanned files and foreign local bytes. Each refusal
+The utility reads the source attempt's `planner-article-text-<run-id>-<attempt>`
+artifact, of which only `selected-articles.json` is used, and builds the plan
+from it in memory. It validates the platform artifact checksums, source
+run/attempt/code identity and each worker payload against the articles the
+planner assigned to that worker. It refuses missing successful-worker artifacts,
+expired or corrupt inputs, mixed attempts, unplanned files and foreign local
+bytes. Each refusal
 the utility itself decides carries a machine-readable reason, the
 `RefusalReason` enum in
 [`digest_recovery_refusal.py`](../../backend/utilities/digest_recovery_refusal.py),
 whose value is the sentence the operator reads. Failed workers may have missing
 outputs; completed sibling outputs remain, and the normal census records
-unfinished items honestly. A source run whose artifacts expired cannot be
-completed this way.
+unfinished items honestly. A source run whose artifacts expired, or that ran
+before the planner uploaded its file, cannot be completed this way; the items
+artifacts keep 7 days, so that is the window.
 
 To reproduce assembly locally, use the workflow's command from a clean
 checkout with the publication runtime, site dependencies and pinned encoder
@@ -182,13 +195,11 @@ python backend/utilities/digest_recover.py <source-run-id> --restore-only
 Omit `--check-only` from the owned assembly command to deliver through the
 normal publisher. `--restore-only` validates and restores the retained inputs
 without assembly or publication.
-The recovery execution must differ from the source execution. The source plan,
-worker payloads and content record retain the source run and code revision.
-New raw file envelopes and publication receipts name the recovery execution,
-attempt and current code. Source attempt identity stays in the saved plan's
-envelope; it is not inferred from the recovery attempt.
-The original plan is committed unchanged if absent, under a separate exact-file
-recovery declaration. It never receives a recovery writer envelope.
+The recovery execution must differ from the source execution. The planner's
+file, worker payloads and content record retain the source run and code
+revision. New raw file envelopes and publication receipts name the recovery
+execution, attempt and current code. No plan is saved or committed for a
+recovery.
 
 Recovery does not plan, fetch source articles, start the summary model or
 rerun summaries or judges. Normal assembly's local search encoder still creates
@@ -351,10 +362,15 @@ for the reason and its check.
 
 ## Pipeline tests
 
-By default, draw one replayable article plan for all enabled cases in `config/pipeline-tests.json`.
+By default, draw one replayable set of articles for all enabled cases in
+`config/pipeline-tests.json`. The `plan` job reads each drawn page once with the
+pipeline's own fetcher and extractor and writes the planner's selected-articles
+file; every runner passes that one file to `work` and `record`, so all of them
+work the same text and record the same item ids. A page that cannot be read fails
+the draw before any runner starts a model.
 Run the real production stages with a separate model server per runner. Let sibling
 runners finish after a failure. The report must fail for an enabled case with no
-summary or with an item outside the plan. This tests execution, not model quality
+summary or with an item outside the draw. This tests execution, not model quality
 or comparative speed across different runner machines.
 
 Give each case its own trial root named `<case>` to prevent filename
@@ -362,7 +378,7 @@ collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 `state/compact/pipeline-tests/<case>/`, traces at
 `state/raw/traces/pipeline-tests/<case>/`. The case slug is separate from the shared
 `run.trial_state_dirname` root. Only the commit job has write permission; validate
-downloaded rows and config-derived paths before staging them. Gather only the plan's
+downloaded rows and config-derived paths before staging them. Gather only the draw's
 named UTC day from each declared ledger, not a trial root's accumulated history.
 Every runner names the checked-out commit in its ledger identity, so the commit
 job rejects a result made from a different code version.
@@ -430,6 +446,16 @@ and [weight rules](site-weight.md).
 - Retain the completed planner's article files as short-lived run evidence so
   operators can compare what was extracted with what was selected without
   adding article bodies to Git history or published data.
+- The planner's `selected-articles.json` is the one hand-off to workers and
+  assembly, and no job re-checks it against another job's work. It is a workflow
+  artifact that nothing writes after the planner and that is never committed, so
+  a checksum, commit, attempt, stored plan or source-list comparison between jobs
+  could only fail a run whose file is sound. Each task checks its own contract: a
+  reader validates the file it is given, and publication validates the day. The
+  planner job continues on error so a failure after the selection exists, such as
+  a lost ledger push, does not stop the day; the artifact id, not the job result,
+  says whether there is work, and `require-selected-articles` fails the run when
+  there is none.
 - The text-analysis service runs beside the model server in each job that runs
   the work stage - the digest work shards, each pipeline-test runner and the
   retained-input job - not as a job of its own. Article text then goes only to a

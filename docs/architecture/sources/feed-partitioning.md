@@ -71,7 +71,9 @@ verified empty result.
 Compaction retains each original execution and attempt, using the declared
 row key rather than generic work-unit identity. See
 [planning completion](feed-ingest-audit.md#compaction-safe-attempt-proof).
-Historical production digest workers are not switched to this handoff here.
+The digest workers and assembly read the selected-text artifact directly, with
+no checksum, commit, attempt or stored plan compared between jobs; see
+[Content refresh](../../reference/github-actions.md#content-refresh).
 
 ## Design rationale
 

@@ -151,14 +151,11 @@ item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
 replace the legacy global source-health view.
 
-Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
-explicit saved source plan. The content run retains its source code revision;
+Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
+plan its planner's selected-articles file makes, read in memory; no plan file is
+saved or committed for it. The content run retains its source code revision;
 the new raw writes and receipts carry the recovery execution's identity.
 The utility never presents the source worker as the writer of new bytes.
-Recovery alone adds independent authority to import the one validated original
-plan file unchanged, including when PLAN's push never landed. Matching committed
-bytes are retained; a different immutable file at that name refuses delivery.
-Normal assembly gains no run-plan permission.
 The [manual recovery entry](../../reference/github-actions.md#assembly-recovery)
 defines artifact validation and the checks that must precede its delivery.
 

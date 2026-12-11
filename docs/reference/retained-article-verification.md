@@ -43,25 +43,41 @@ verification budget.
 ## Source validation
 
 The plan job uses the assembly-recovery downloader for the selected run only.
-It checks completed source-attempt metadata, the successful planning job,
-platform artifact digests and artifact ownership. Native recovery readers select
-the matching plan envelope rather than the first file, check shard membership
-and validate worker payload identities.
+It checks completed source-attempt metadata, platform artifact digests and
+artifact ownership, and takes two kinds of artifact: the planner's
+`planner-article-text-<run-id>-<attempt>` and the workers' `items-<N>`. The
+run's jobs are read only to learn which workers failed; no plan artifact or
+run-plan ledger file is read. The recovery readers read the planner's
+`selected-articles.json` with the same reader the workers use, give each worker
+the articles the planner assigned to it, and validate worker payload
+identities. The planner's diagnostic `parsed-articles.jsonl` is not read.
 
-Only the selected eligible `Article` bytes and their original native plan are
-copied into the replay input tree. Old summaries, decisions, captures and
-worker provenance are not imported as new results. There is no source-page
-fetch, re-extraction, history scan, saved case manifest or replay result format.
-Both legacy and selected-input native plans remain readable. A current plan's
-selection binding records what the original worker verified; replay requires
-that saved plan and its Articles, not the planner's text archive or another
-selection. Expired or incomplete retained inputs are errors, not an invitation
-to refetch.
+Only the selected eligible `Article` bytes and the planner's file are copied
+into the replay input tree. Old summaries, decisions, captures and worker
+provenance are not imported as new results. There is no source-page fetch,
+re-extraction, history scan, saved case manifest or replay result format. The
+replay job reads the saved planner file again and each saved Article, and
+checks only that it can use them. Expired or incomplete retained inputs are
+errors, not an invitation to refetch. Both kinds of artifact expire on their own
+[retention windows](github-actions.md#content-refresh), so an older run, or one
+that ran before the planner uploaded its file, cannot be verified this way.
 
-The source plan retains the source execution, attempt and producer commit.
+No source attempt or commit passes from the plan job to the replay job.
 Preparation logs the validated platform source metadata. Fresh calls separately
 log their native `WriterIdentity`, naming the replay execution, attempt and
 checked-out commit. The old producer commit need not equal the replay commit.
+
+The two jobs call one program, `backend/utilities/replay_article_calls.py`:
+
+```text
+prepare --source-run <run> --item-ids <ids> [--candidate-models-file <file>]
+run --source-run <run> --item-ids <ids> --selection-file <file> --execution <replay run>
+```
+
+`prepare` prints, and appends to the step's outputs, `date=`,
+`selection_file=source/selected-articles.json` and `budget_minutes=`. The
+workflow hands `selection_file` to `run`. `--source-run` must be a positive run
+ID in both; only `prepare` uses it to download anything.
 
 ## Native outputs and failures
 
@@ -71,7 +87,7 @@ partial native products when generation fails. Both use the existing artifact
 retention window. All replay files stay below the private directory
 `backend/var/retained-article-verification/`:
 
-- `source/<native-plan-file>`: unchanged source plan, including its envelope.
+- `source/selected-articles.json`: the planner's file, unchanged.
 - `inputs/<item-id>.article.json`: exact selected source Article bytes.
 - `outputs/<item-id>/items/inputs.json`: native current model, runtime,
   prompt, schema and runner provenance; extraction/sanitization versions describe

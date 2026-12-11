@@ -519,8 +519,8 @@ a partial run records only the work it finished.
 
 [Content refresh](../../reference/github-actions.md#content-refresh) uses
 this same planning route with its run-wide article limit. The TypeScript
-planner chooses the articles once. The plan and work jobs verify the exact
-selected member through the private codec; workers do not call the feed API
+planner chooses the articles once. The work and assemble jobs read the exact
+selected member through its Python read copy; workers do not call the feed API
 to select or fetch those articles again. This handoff adds no public route.
 The [contract design rationale](../contracts/schemas.md#design-rationale)
 explains what an improvement must preserve.
