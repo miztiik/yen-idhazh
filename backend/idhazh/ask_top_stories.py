@@ -24,7 +24,6 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from idhazh import config
-from idhazh.assemble import StoryClusterSummary
 from idhazh.contracts.base import DateStamp, Slug
 from idhazh.contracts.digest_day import DigestItem, DigestLead
 from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
@@ -410,12 +409,47 @@ def resolve_assembly_address(
     return expected_addr
 
 
+def watchlist_and_policy_payloads(
+    *,
+    watchlist: Watchlist,
+    ui: UiConfig,
+    placement: PlacementConfig,
+) -> tuple[list[WatchlistEntryPayload], TopStoriesPolicyPayload]:
+    """Translate committed watchlist, UI, and placement knobs once for TypeScript selection."""
+    watchlist_entries = [
+        WatchlistEntryPayload(
+            id=entity.id,
+            display_name=entity.display_name,
+            terms=list(entity.aliases),
+        )
+        for entity in watchlist.entities
+        if entity.status is not LifecycleStatus.RETIRED
+    ]
+    policy = TopStoriesPolicyPayload(
+        leading_stories=ui.leading_stories,
+        leading_per_desk=ui.leading_per_desk,
+        leading_min=ui.leading_min,
+        lead_cluster_floor=ui.lead_cluster_floor,
+        lead_shared_subject_weight=ui.lead_shared_subject_weight,
+        lead_max_yesterday=ui.lead_max_yesterday,
+        lead_rank_weight=ui.lead_rank_weight,
+        lead_multi_outlet_floor=ui.lead_multi_outlet_floor,
+        lead_multi_outlet_weight=ui.lead_multi_outlet_weight,
+        lead_multi_outlet_cap=ui.lead_multi_outlet_cap,
+        lead_cluster_min_summary_words=ui.lead_cluster_min_summary_words,
+        freshness_offset_hours=placement.freshness_offset_hours,
+        freshness_scale_hours=placement.freshness_scale_hours,
+        freshness_decay_at_scale=placement.freshness_decay_at_scale,
+    )
+    return watchlist_entries, policy
+
+
 def build_selection_request(
     *,
     date: str,
     now: str,
     items: Sequence[DigestItem],
-    story_clusters: Sequence[StoryClusterSummary],
+    story_clusters: Sequence[StoryClusterPayload] = (),
     watchlist: Watchlist,
     desk_names: Mapping[str, str],
     ui: UiConfig,
@@ -441,44 +475,12 @@ def build_selection_request(
         for item in items
     ]
     cluster_signals = [
-        StoryClusterPayload(
-            anchor_item_id=cluster.anchor_item_id,
-            member_item_ids=list(cluster.member_item_ids),
-            faithful_outlets_today=cluster.faithful_outlets_today,
-            total_outlets_today=cluster.total_outlets_today,
-            earlier_outlets_36h=cluster.earlier_outlets_36h,
-            centroid_mean_cosine=cluster.centroid_mean_cosine,
-            centroid_min_cosine=cluster.centroid_min_cosine,
-            unique_summary_count=cluster.unique_summary_count,
-            median_summary_words=cluster.median_summary_words,
-        )
+        cluster
         for cluster in story_clusters
         if cluster.faithful_outlets_today >= 1
     ]
-    watchlist_entries = [
-        WatchlistEntryPayload(
-            id=entity.id,
-            display_name=entity.display_name,
-            terms=list(entity.aliases),
-        )
-        for entity in watchlist.entities
-        if entity.status is not LifecycleStatus.RETIRED
-    ]
-    policy = TopStoriesPolicyPayload(
-        leading_stories=ui.leading_stories,
-        leading_per_desk=ui.leading_per_desk,
-        leading_min=ui.leading_min,
-        lead_cluster_floor=ui.lead_cluster_floor,
-        lead_shared_subject_weight=ui.lead_shared_subject_weight,
-        lead_max_yesterday=ui.lead_max_yesterday,
-        lead_rank_weight=ui.lead_rank_weight,
-        lead_multi_outlet_floor=ui.lead_multi_outlet_floor,
-        lead_multi_outlet_weight=ui.lead_multi_outlet_weight,
-        lead_multi_outlet_cap=ui.lead_multi_outlet_cap,
-        lead_cluster_min_summary_words=ui.lead_cluster_min_summary_words,
-        freshness_offset_hours=placement.freshness_offset_hours,
-        freshness_scale_hours=placement.freshness_scale_hours,
-        freshness_decay_at_scale=placement.freshness_decay_at_scale,
+    watchlist_entries, policy = watchlist_and_policy_payloads(
+        watchlist=watchlist, ui=ui, placement=placement
     )
     return SelectTopStoriesRequestPayload(
         date=date,
@@ -529,7 +531,7 @@ def select_top_stories(
     date: str,
     now: str,
     items: Sequence[DigestItem],
-    story_clusters: Sequence[StoryClusterSummary],
+    story_clusters: Sequence[StoryClusterPayload] = (),
     watchlist: Watchlist,
     desk_names: Mapping[str, str],
     ui: UiConfig,

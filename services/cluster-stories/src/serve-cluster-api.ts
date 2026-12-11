@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRootContext } from "@idhazh/common-contracts";
 import { createClusterApp } from "./create-cluster-app";
+import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import { emitClusterEvent } from "./emit-cluster-event";
 import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
@@ -19,12 +20,17 @@ async function serveClusterApi() {
   process.on("SIGTERM", leave);
   let stop: (() => Promise<void>) | undefined;
   try {
-    const { values, tokens } = parseArgs({
-      args: Bun.argv.slice(2), tokens: true, strict: true,
-      options: { root: { type: "string" }, settings: { type: "string" }, "encoder-binding": { type: "string" } },
+    const { values, positionals } = parseArgs({
+      args: Bun.argv.slice(2), strict: true,
+      options: {
+        root: { type: "string" },
+        settings: { type: "string" },
+        "encoder-binding": { type: "string" },
+        "top-stories-origin": { type: "string" },
+      },
     });
-    if (tokens.length !== 3 || !values.root || !values.settings || !values["encoder-binding"]) {
-      throw new Error("Cluster startup requires three private config arguments");
+    if (positionals.length !== 0 || !values.root || !values.settings || !values["encoder-binding"]) {
+      throw new Error("Cluster startup requires private config arguments");
     }
     const lease = process.env.CLUSTER_STORIES_LEASE;
     delete process.env.CLUSTER_STORIES_LEASE;
@@ -33,12 +39,19 @@ async function serveClusterApi() {
     const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(settings.startup_timeout_ms)]);
     const recipe = await loadClusterRecipe(values.root, settings);
     const binding = await readEncoderBinding(values.root, recipe.encoder_preset_file, values["encoder-binding"]);
+    const topStoriesOrigin = values["top-stories-origin"] === undefined
+      ? undefined
+      : LoopbackOriginSchema.parse(values["top-stories-origin"]);
     emitClusterEvent(operation, { phase: "started" }, true);
     const encoder = await verifyClusterEncoder(values.root, binding, signal);
     signal.throwIfAborted();
     const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: binding.encoder };
-    const cacheDir = resolve(await realpath(values.root), "backend/var/cluster-stories/vector-cache");
-    const app = createClusterApp({ settings, recipe, identity, encoder, lease, context: operation, cacheDir });
+    const realRoot = await realpath(values.root);
+    const cacheDir = resolve(realRoot, "backend/var/cluster-stories/vector-cache");
+    const app = createClusterApp({
+      settings, recipe, identity, encoder, lease, context: operation,
+      cacheDir, root: realRoot, topStoriesOrigin,
+    });
     const { host, port } = settings.host.listener;
     const server = Bun.serve({
       hostname: host, port, idleTimeout: 0,

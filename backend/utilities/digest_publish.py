@@ -5,40 +5,50 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import http.client
 import json
 import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
-from datetime import UTC, datetime
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any, Final
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from idhazh import completed_writes, config, run_context, telemetry
-from idhazh.contracts.base import ServerJob
+from pydantic import BaseModel, ConfigDict, Field
+
+from idhazh import ask_top_stories, completed_writes, config, run_context, telemetry
+from idhazh.contracts.base import SHA256_PATTERN, ServerJob
+from idhazh.contracts.digest_day import DigestItem, DigestLead, EarlierStory
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.story_cluster_identity import CandidateClusterIds
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
 from idhazh.ledger import staging
-from idhazh.similarity.assemble_story_clusters import (
-    AssemblyClustering,
-    StoryClustering,
-    read_story_base,
+from idhazh.stages.assemble import (
+    PreparedStoryDay,
+    ProjectedStoryFields,
+    SettledStoryClusterState,
+    StoryDayContext,
+    StoryDayPreparer,
 )
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
 from idhazh.telemetry.digest_processes import DigestWorkProcesses
-from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import digest_performance, machine_task, model_runtime, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
 from utilities.publication_git import Repository
-from utilities.publication_inputs import ledger_window, materialize, named_entries
+from utilities.publication_inputs import materialize, named_entries
 from utilities.publication_request import (
     IntegrityError,
     PublicationRequest,
@@ -50,6 +60,308 @@ from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 INVENTORY = "frontend/public/publication.json"
+ASSEMBLE_STORY_DAY_VERSION: Final = "2026-12-10"
+ASSEMBLE_STORY_DAY_PATH: Final = f"/api/{ASSEMBLE_STORY_DAY_VERSION}/assemble-story-day"
+CLUSTER_LEASE_HEADER: Final = "x-cluster-stories-lease"
+CLUSTER_SETTINGS_FILE: Final = "cluster-stories/settings.json"
+_LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
+
+
+class _StoryServicesBindingPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    version: str = Field(pattern=r"^2026-12-10$")
+    cluster_origin: str
+    cluster_pid: int = Field(gt=0)
+    lease: str = Field(pattern=r"^(?:[0-9a-f]{2}){16,}$", repr=False)
+    recipe_sha256: str = Field(pattern=SHA256_PATTERN)
+    window_hours: float = Field(gt=0, allow_inf_nan=False)
+    max_lifecycle_entries: int = Field(gt=0)
+    request_timeout_ms: int = Field(gt=0)
+    max_response_bytes: int = Field(gt=0)
+    top_stories_origin: str
+
+
+def _parse_loopback_origin(origin: str) -> tuple[str, int]:
+    parsed = urlsplit(origin)
+    port = parsed.port
+    hostname = parsed.hostname
+    if (
+        parsed.scheme != "http"
+        or hostname not in _LOOPBACK_HOSTS
+        or port is None
+        or not (1 <= port <= 65535)
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path != ""
+        or parsed.query != ""
+        or parsed.fragment != ""
+    ):
+        raise ValueError("story services origin must be bare http loopback host:port")
+    return hostname, port
+
+
+def _committed_cluster_origin(config_dir: Path) -> str:
+    raw: Any = json.loads((config_dir / CLUSTER_SETTINGS_FILE).read_text(encoding="utf-8"))
+    listener = raw["host"]["listener"]
+    host = listener["host"]
+    port = listener["port"]
+    if (
+        not isinstance(host, str)
+        or host not in _LOOPBACK_HOSTS
+        or not isinstance(port, int)
+        or isinstance(port, bool)
+        or not (1 <= port <= 65535)
+    ):
+        raise ValueError("cluster-stories host.listener must declare a loopback host and port")
+    rendered = f"[{host}]" if ":" in host else host
+    return f"http://{rendered}:{port}"
+
+
+def _utc_iso(instant: datetime) -> str:
+    if instant.utcoffset() != timedelta(0):
+        raise ValueError("story service instants must be aware UTC")
+    return instant.isoformat().replace("+00:00", "Z")
+
+
+class StoryServicesClient:
+    """Thin loopback HTTP client for the supervisor-owned `assemble-story-day` operation."""
+
+    def __init__(
+        self,
+        repo: Path,
+        binding: _StoryServicesBindingPayload,
+        *,
+        service_root: Path | None = None,
+    ) -> None:
+        self.repo = repo.resolve(strict=True)
+        self.service_root = (
+            service_root.resolve(strict=True) if service_root is not None else self.repo
+        )
+        self.binding = binding
+        self._host, self._port = _parse_loopback_origin(binding.cluster_origin)
+        _parse_loopback_origin(binding.top_stories_origin)
+
+    @classmethod
+    def from_binding_file(
+        cls,
+        repo: Path,
+        binding_relpath: str | Path,
+        *,
+        config_dir: Path | None = None,
+        service_root: Path | None = None,
+        allow_ephemeral_loopback: bool = False,
+    ) -> StoryServicesClient:
+        resolved_repo = repo.resolve(strict=True)
+        var_root = (resolved_repo / "backend" / "var").resolve(strict=True)
+        raw_rel = Path(binding_relpath)
+        if raw_rel.is_absolute() or ".." in raw_rel.parts:
+            raise ValueError("story services binding path must be relative inside backend/var")
+        current = resolved_repo
+        for part in raw_rel.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("story services binding path must not traverse symlinks")
+        resolved_file = current.resolve(strict=True)
+        if not resolved_file.is_relative_to(var_root) or not resolved_file.is_file():
+            raise ValueError("story services binding must be a regular file inside backend/var")
+        binding = _StoryServicesBindingPayload.model_validate_json(resolved_file.read_bytes())
+        cfg_dir = config_dir if config_dir is not None else resolved_repo / "config"
+        if not allow_ephemeral_loopback:
+            if binding.cluster_origin != _committed_cluster_origin(cfg_dir):
+                raise ValueError("cluster_origin does not match committed cluster-stories settings")
+            if binding.top_stories_origin != ask_top_stories.committed_assembly_origin(cfg_dir):
+                raise ValueError("top_stories_origin does not match committed hono-server.json")
+        return cls(resolved_repo, binding, service_root=service_root)
+
+    @property
+    def window_hours(self) -> float:
+        return self.binding.window_hours
+
+    @property
+    def recipe_sha256(self) -> str:
+        return self.binding.recipe_sha256
+
+    def prepare_story_day(
+        self,
+        *,
+        date: str,
+        generated_at: str,
+        now: datetime,
+        prepared_cutoff: datetime | None,
+        publish: bool,
+        accepted_base: str,
+        source_delivery: str,
+        base_dir: Path,
+        published_window_days: int,
+        items: Sequence[DigestItem],
+        fresh_item_ids: Sequence[str],
+        desk_names: Mapping[str, str],
+        settings: config.Settings,
+        deadline: float | None,
+    ) -> PreparedStoryDay:
+        base_rel = base_dir.resolve(strict=True).relative_to(self.service_root).as_posix()
+        if not base_rel.startswith("backend/var/"):
+            raise ValueError("base_dir must reside inside backend/var")
+        top_stories_block: dict[str, object] | None = None
+        if settings.app.assemble.top_stories_api.enabled:
+            watchlist_entries, policy = ask_top_stories.watchlist_and_policy_payloads(
+                watchlist=settings.watchlist,
+                ui=settings.app.ui,
+                placement=settings.app.placement,
+            )
+            top_stories_block = {
+                "generated_at": generated_at,
+                "watchlist": [entry.model_dump(mode="json") for entry in watchlist_entries],
+                "desk_names": dict(desk_names),
+                "policy": policy.model_dump(mode="json"),
+                "request_timeout_ms": max(
+                    1, round(settings.app.assemble.top_stories_api.request_timeout_seconds * 1000)
+                ),
+                "max_response_bytes": settings.app.assemble.top_stories_api.max_response_bytes,
+            }
+        payload = {
+            "version": ASSEMBLE_STORY_DAY_VERSION,
+            "date": date,
+            "now": _utc_iso(now),
+            "prepared_cutoff": _utc_iso(prepared_cutoff) if prepared_cutoff is not None else None,
+            "publish": publish,
+            "accepted_base": accepted_base,
+            "source_delivery": source_delivery,
+            "base_dir": base_rel,
+            "published_window_days": published_window_days,
+            "items": [
+                {
+                    "item_id": item.item_id,
+                    "vertical": item.vertical,
+                    "section_id": (
+                        item.section_id
+                        if item.has_content_labels
+                        else item.desk or item.vertical
+                    ),
+                    "source_url": str(item.source_url),
+                    "source_id": item.source_id,
+                    "source_name": item.source_name,
+                    "title": item.title,
+                    "summary": item.summary,
+                    "published_at": item.published_at,
+                    "time_source": (
+                        item.time_source.value if item.time_source is not None else None
+                    ),
+                    "band": item.band.value,
+                    "truncated": item.truncated,
+                    "rank_score": item.rank_score,
+                    "introduced_by_run": item.introduced_by_run,
+                    "carried_by": item.carried_by,
+                    "same_story_as": item.same_story_as,
+                    "also_covered_by": item.also_covered_by,
+                    "also_ran_earlier": [
+                        earlier.model_dump(mode="json") for earlier in item.also_ran_earlier
+                    ],
+                }
+                for item in items
+            ],
+            "fresh_item_ids": list(fresh_item_ids),
+            "top_stories": top_stories_block,
+        }
+        timeout_seconds = self.binding.request_timeout_ms / 1000.0
+        if deadline is not None:
+            timeout_seconds = min(timeout_seconds, deadline - time.monotonic())
+            if timeout_seconds <= 0:
+                raise TimeoutError("No publication time remains for the story-day request")
+
+        body_bytes = json.dumps(payload).encode("utf-8")
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=timeout_seconds)
+        try:
+            connection.request(
+                "POST",
+                ASSEMBLE_STORY_DAY_PATH,
+                body=body_bytes,
+                headers={
+                    CLUSTER_LEASE_HEADER: self.binding.lease,
+                    "Content-Type": "application/json",
+                    "Accept-Encoding": "identity",
+                },
+            )
+            with connection.getresponse() as response:
+                if 300 <= response.status < 400:
+                    raise RuntimeError("Cluster story-day redirects are forbidden")
+                if (
+                    response.getheader("Cache-Control") != "no-store"
+                    or response.getheader("Content-Encoding", "identity") != "identity"
+                ):
+                    raise RuntimeError("Cluster story-day response transport was refused")
+                raw = response.read(self.binding.max_response_bytes + 1)
+                status = response.status
+        finally:
+            connection.close()
+
+        if len(raw) > self.binding.max_response_bytes:
+            raise RuntimeError("Cluster story-day response exceeds its bound")
+        if status != 200:
+            refusal = json.loads(raw.decode("utf-8"))
+            raise RuntimeError(f"Cluster story-day refused request: {refusal.get('code')}")
+
+        decoded: dict[str, Any] = json.loads(raw.decode("utf-8"))
+        if (
+            decoded.get("version") != ASSEMBLE_STORY_DAY_VERSION
+            or decoded.get("date") != date
+            or decoded.get("recipe", {}).get("recipe_sha256") != self.binding.recipe_sha256
+        ):
+            raise RuntimeError("Prepared story day reply differs from its admitted request")
+
+        projected = {
+            entry["item_id"]: ProjectedStoryFields(
+                item_id=entry["item_id"],
+                same_story_as=entry["same_story_as"],
+                also_covered_by=entry["also_covered_by"],
+                also_ran_earlier=tuple(
+                    EarlierStory.model_validate(earlier) for earlier in entry["also_ran_earlier"]
+                ),
+            )
+            for entry in decoded["projected_items"]
+        }
+        if [item.item_id for item in items] != [
+            entry["item_id"] for entry in decoded["projected_items"]
+        ]:
+            raise RuntimeError("Prepared story day item order differs from request")
+
+        settled_raw = decoded["candidate_cluster_state"]
+        settled_state = (
+            None
+            if settled_raw is None
+            else SettledStoryClusterState(
+                accepted_base=settled_raw["accepted_base"],
+                source_delivery=settled_raw["source_delivery"],
+                recipe_sha256=settled_raw["recipe_sha256"],
+                max_lifecycle_entries=int(settled_raw["max_lifecycle_entries"]),
+                observation_revision=int(settled_raw["observation_revision"]),
+                previous=(
+                    None
+                    if settled_raw["previous"] is None
+                    else StoryClustersRow.model_validate_json(json.dumps(settled_raw["previous"]))
+                ),
+                candidate=CandidateClusterIds.model_validate_json(
+                    json.dumps(settled_raw["candidate"])
+                ),
+                grouping_eligible_item_ids=tuple(settled_raw["grouping_eligible_item_ids"]),
+            )
+        )
+        top_obs_raw = decoded["top_stories_observations"]
+        top_obs = (
+            None
+            if top_obs_raw is None
+            else ask_top_stories.TopStoriesSelectionResult.model_validate_json(
+                json.dumps(top_obs_raw)
+            )
+        )
+        return PreparedStoryDay(
+            same_story_floor_applied=float(decoded["same_story_floor_applied"]),
+            projected_items=projected,
+            leads=tuple(DigestLead.model_validate(lead) for lead in decoded["leads"]),
+            candidate_cluster_state=settled_state,
+            top_stories_observations=top_obs,
+        )
 VERBS = {
     "plan": ("plan",),
     "work": ("work", "record"),
@@ -108,41 +420,45 @@ def _source_revision(git: Repository, head: str) -> str:
     return imported.stdout.decode().strip() if imported.returncode == 0 else head
 
 
-def clustering_for(
+@contextmanager
+def story_day_context(
     repo: Path,
     date: str,
     settings: config.Settings,
-    service: StoryClustering,
+    service: StoryDayPreparer,
     *,
     publish: bool = True,
-) -> AssemblyClustering:
-    """Read only committed credit for reports, never contents of a worktree draft."""
+) -> Iterator[StoryDayContext]:
+    """Materialize only committed Git-base inputs into backend/var, never worktree drafts."""
+    from utilities import digest_assemble
+
     git = Repository(repo)
     source = _source_revision(git, git.git("rev-parse", "HEAD").strip())
     now = datetime.now(UTC)
     workspace = repo / "backend" / "var"
     workspace.mkdir(parents=True, exist_ok=True)
-    published_days = settings.app.collect.published_window_days
     with tempfile.TemporaryDirectory(dir=workspace, prefix="story-base-") as directory:
         scratch = Path(directory)
-        if publish and date == now.date().isoformat():
-            retained = accepted_days(now.date(), config_dir=settings.config_dir)
-            materialize(
-                git, source,
-                (
-                    *ledger_window(LedgerName.PUBLISHED, through=date, days=published_days + 1),
-                    *ledger_window(LedgerName.STORY_CLUSTERS, through=date, days=len(retained)),
-                ),
-                scratch,
-            )
-        base = read_story_base(
-            scratch / "state", config_dir=settings.config_dir, revision=source, day=date,
-            published_days=published_days, now=now, publish=publish,
+        digest_assemble.materialize_story_base(
+            git,
+            source,
+            date=date,
+            now=now,
+            settings=settings,
+            window_hours=service.window_hours,
+            target=scratch,
+            publish=publish,
         )
-    return AssemblyClustering(service, base)
+        yield StoryDayContext(
+            preparer=service,
+            accepted_base=source,
+            base_dir=scratch,
+            now=now,
+            publish=publish,
+        )
 
 
-def run(args: list[str], *, story_service: StoryClustering | None = None) -> int:
+def run(args: list[str], *, story_service: StoryDayPreparer | None = None) -> int:
     """Observe one real producer invocation, including completed writes before failure."""
     from idhazh import cli
     from idhazh.stages import common
@@ -191,15 +507,17 @@ def run(args: list[str], *, story_service: StoryClustering | None = None) -> int
                 )
             else:
                 profile = measurement
+        context_manager = (
+            story_day_context(config.REPO_ROOT, date, config.load(), story_service)
+            if verb == "assemble" and story_service is not None
+            else nullcontext(None)
+        )
         with (
             profile as observation,
             (work_window or nullcontext()),
             completed_writes.collect() as writes,
+            context_manager as clustering,
         ):
-            clustering = (
-                clustering_for(config.REPO_ROOT, date, config.load(), story_service)
-                if verb == "assemble" and story_service is not None else None
-            )
             result = cli.main(
                 args, native_host=native_host, clustering=clustering, work_window=work_window,
             )
@@ -315,7 +633,7 @@ def request_for(
     date: str,
     source_plan: RunPlan | None = None,
     source_commit: str | None = None,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
     settings: config.Settings | None = None,
 ) -> PublicationRequest:
     git = Repository(repo)
@@ -498,7 +816,7 @@ def land(
     date: str,
     source_plan: RunPlan | None = None,
     source_commit: str | None = None,
-    story_service: StoryClustering | None = None,
+    story_service: StoryDayPreparer | None = None,
 ) -> PublicationResult:
     return deliver(
         repo,
@@ -602,8 +920,36 @@ def published_inputs(
     git.git("update-ref", "refs/worktree/publication-input-state", tip)
 
 
-def main(argv: list[str] | None = None, *, story_service: StoryClustering | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
+def _pop_story_services_binding(args: list[str]) -> tuple[list[str], str | None]:
+    remaining: list[str] = []
+    binding: str | None = None
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if token == "--story-services-binding":
+            if index + 1 >= len(args):
+                raise ValueError("--story-services-binding requires a path")
+            binding = args[index + 1]
+            index += 2
+            continue
+        if token.startswith("--story-services-binding="):
+            binding = token.split("=", 1)[1]
+            index += 1
+            continue
+        remaining.append(token)
+        index += 1
+    return remaining, binding
+
+
+def main(argv: list[str] | None = None, *, story_service: StoryDayPreparer | None = None) -> int:
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        args, binding_path = _pop_story_services_binding(raw_args)
+        if story_service is None and binding_path is not None:
+            story_service = StoryServicesClient.from_binding_file(Path.cwd(), binding_path)
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"publication integrity refused: {error}", file=sys.stderr)
+        return 2
     if args and args[0] == "published-inputs":
         parser = argparse.ArgumentParser(
             description="Read the published inventory's named build inputs"

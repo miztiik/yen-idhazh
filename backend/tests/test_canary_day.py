@@ -91,6 +91,10 @@ def test_the_eight_item_day_has_a_rendered_chart_after_the_canary_seed(tmp_path:
     settings = config.load()
     day = build_canary_day.build(tmp_path / "digest", settings.app.evaluation, settings.app.visuals)
     assert len(day.items) == 8
+    assert day.embeddings is not None and day.embeddings.dimensions == 384
+    assert all(item.same_story_as is None for item in day.items)
+    assert all(item.also_covered_by == 0 for item in day.items)
+    assert all(item.also_ran_earlier == () for item in day.items)
     item = next(item for item in day.items if item.item_id == "ai-04")
     assert item.visual is not None
     assert item.visual.kind == "chart"

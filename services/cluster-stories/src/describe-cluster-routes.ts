@@ -1,17 +1,20 @@
-/** Describe the two work routes and health using the same validators that admit them. */
+/** Describe the work routes and health using the same validators that admit them. */
 import { z } from "zod";
 import {
-  ClusterStoriesRequest, ClusterStoriesResult, DrawStoryPairsRequest, DrawStoryPairsResult, Health, Refusal,
+  AssembleStoryDayRequest, ClusterStoriesRequest, ClusterStoriesResult,
+  DrawStoryPairsRequest, DrawStoryPairsResult, Health, PreparedStoryDay, Refusal,
 } from "./declare-cluster-contracts";
 import type { Settings } from "./declare-cluster-contracts";
-import { CLUSTER_PATH, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "./declare-cluster-paths";
+import { ASSEMBLE_STORY_DAY_PATH, CLUSTER_PATH, DRAW_PATH, HEALTH_PATH, LEASE_HEADER } from "./declare-cluster-paths";
 
 export function describeClusterRoutes(settings: Settings) {
   const articles = ClusterStoriesRequest.shape.articles.max(settings.max_articles);
+  const items = AssembleStoryDayRequest.shape.items.max(settings.max_articles);
   const schemas = {
+    AssembleStoryDayRequest: AssembleStoryDayRequest.safeExtend({ items }),
     ClusterStoriesRequest: ClusterStoriesRequest.safeExtend({ articles }),
     DrawStoryPairsRequest: DrawStoryPairsRequest.safeExtend({ articles }),
-    ClusterStoriesResult, DrawStoryPairsResult, Health, Refusal,
+    ClusterStoriesResult, DrawStoryPairsResult, PreparedStoryDay, Health, Refusal,
   };
   const json = (name: keyof typeof schemas) => ({
     "application/json": { schema: { $ref: `#/components/schemas/${name}` } },
@@ -29,12 +32,13 @@ export function describeClusterRoutes(settings: Settings) {
     info: {
       title: settings.host.title, version: settings.host.schema_version,
       "x-schema-changelog": [
-        { version: "2026-12-11", change: "Report merge-trigger, topology, timing and vector-cache diagnostics." },
+        { version: "2026-12-11", change: "Add assemble-story-day and report diagnostics, timings, and cache hits." },
         { version: "2026-12-08", change: "Identify the verified native text encoder." },
         { version: "2026-12-06", change: "Expose guarded membership and the bounded draw." },
       ],
     },
     paths: {
+      [ASSEMBLE_STORY_DAY_PATH]: { post: operation("AssembleStoryDayRequest", "PreparedStoryDay") },
       [CLUSTER_PATH]: { post: operation("ClusterStoriesRequest", "ClusterStoriesResult") },
       [DRAW_PATH]: { post: operation("DrawStoryPairsRequest", "DrawStoryPairsResult") },
       [HEALTH_PATH]: { get: { responses: { 200: { description: "Successful Response", content: json("Health") } } } },

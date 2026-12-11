@@ -3,11 +3,20 @@ import { timingSafeEqual } from "node:crypto";
 import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { CommandBodyError, InvalidUtf8BodyError } from "@idhazh/serve-pipeline-apis/operator-command";
-import { ClusterDeadlineError, ClusterEncoderError, ClusterInputError } from "./cluster-errors";
-import { instantMicros } from "./cluster-utc";
-import { ClusterStoriesRequest, ClusterStoriesResult, DrawStoryPairsRequest, DrawStoryPairsResult, Health, Refusal } from "./declare-cluster-contracts";
+import { assembleStoryDay } from "./assemble-story-day";
+import {
+  ClusterDeadlineError, ClusterEncoderError, ClusterInputError,
+  ClusterTopStoriesError, ClusterWorkLimitError,
+} from "./cluster-errors";
+import {
+  AssembleStoryDayRequest, ClusterStoriesRequest, ClusterStoriesResult,
+  DrawStoryPairsRequest, DrawStoryPairsResult, Health, Refusal,
+} from "./declare-cluster-contracts";
 import type { ClusterErrorCode, Recipe, RecipeIdentity, Settings } from "./declare-cluster-contracts";
-import { CLUSTER_PATH, CLUSTER_VERSION, DRAW_PATH, HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH } from "./declare-cluster-paths";
+import {
+  ASSEMBLE_STORY_DAY_PATH, CLUSTER_PATH, CLUSTER_VERSION, DRAW_PATH,
+  HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
+} from "./declare-cluster-paths";
 import { describeClusterRoutes } from "./describe-cluster-routes";
 import { clusterRequestContext, emitClusterEvent } from "./emit-cluster-event";
 import type { ClusterEncoder } from "./read-cluster-encoder";
@@ -16,13 +25,19 @@ import { representArticles } from "./represent-articles";
 import { runClusterWork } from "./run-cluster-work";
 import type { ClusterWork } from "./run-cluster-work";
 
-const methods = new Map([[CLUSTER_PATH, "POST"], [DRAW_PATH, "POST"], [HEALTH_PATH, "GET"], [SCHEMA_PATH, "GET"]]);
+const methods = new Map([
+  [ASSEMBLE_STORY_DAY_PATH, "POST"],
+  [CLUSTER_PATH, "POST"],
+  [DRAW_PATH, "POST"],
+  [HEALTH_PATH, "GET"],
+  [SCHEMA_PATH, "GET"],
+]);
 
 export function createClusterApp(input: {
   settings: Settings; recipe: Recipe; identity: RecipeIdentity; encoder: ClusterEncoder; lease: string;
-  context?: OperationMetadata; cacheDir?: string;
+  context?: OperationMetadata; cacheDir?: string; root?: string; topStoriesOrigin?: string;
 }) {
-  const { settings, recipe, encoder, identity, cacheDir } = input;
+  const { settings, recipe, encoder, identity, cacheDir, root, topStoriesOrigin } = input;
   const lease = Buffer.from(input.lease, "ascii");
   const context = input.context ?? createRootContext();
   if (!/^[\x00-\x7f]+$/.test(input.lease) || lease.length !== settings.lease_bytes * 2) {
@@ -58,6 +73,54 @@ export function createClusterApp(input: {
       if (error instanceof SyntaxError) return refuse(operation, "INVALID_REQUEST", 422);
       throw error;
     }
+
+    const deadline = performance.now() + settings.request_timeout_ms;
+    const signal = AbortSignal.timeout(settings.request_timeout_ms);
+
+    if (path === ASSEMBLE_STORY_DAY_PATH) {
+      const parsed = AssembleStoryDayRequest.safeParse(body);
+      if (!parsed.success) return refuse(operation, "INVALID_REQUEST", 422);
+      if (parsed.data.items.length > settings.max_articles) return refuse(operation, "WORK_LIMIT", 422);
+      try {
+        const prepared = await assembleStoryDay({
+          root: root ?? process.cwd(),
+          request: parsed.data,
+          settings,
+          recipe,
+          identity,
+          encoder,
+          topStoriesOrigin,
+          operation,
+          deadline,
+          signal,
+          cacheDir,
+        });
+        const encoded = JSON.stringify(prepared.result);
+        if (Buffer.byteLength(encoded) > settings.max_response_bytes) {
+          return refuse(operation, "RESPONSE_TOO_LARGE", 500);
+        }
+        emitClusterEvent(operation, {
+          phase: "completed",
+          articles: prepared.articleCount,
+          skips: prepared.skipCount,
+          elapsed_ms: performance.now() - started,
+          encode_elapsed_ms: prepared.result.diagnostics.encode_elapsed_ms,
+          cluster_elapsed_ms: prepared.result.diagnostics.cluster_elapsed_ms,
+          vector_cache_hits: prepared.result.diagnostics.vector_cache_hits,
+        });
+        return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
+      } catch (error) {
+        if (error instanceof ClusterWorkLimitError) return refuse(operation, "WORK_LIMIT", 422);
+        if (error instanceof ClusterInputError) return refuse(operation, "INVALID_REQUEST", 422);
+        if (error instanceof ClusterTopStoriesError) return refuse(operation, "TOP_STORIES_FAILED", 503);
+        if (signal.aborted || error instanceof ClusterDeadlineError || error instanceof ClusterEncoderError) {
+          failed = true;
+          return refuse(operation, "ENCODER_FAILED", 503);
+        }
+        throw error;
+      }
+    }
+
     let work: ClusterWork;
     if (path === DRAW_PATH) {
       const parsed = DrawStoryPairsRequest.safeParse(body);
@@ -72,8 +135,6 @@ export function createClusterApp(input: {
     if (count > settings.max_articles || count * (count - 1) / 2 > settings.max_pairs) {
       return refuse(operation, "WORK_LIMIT", 422);
     }
-    const deadline = performance.now() + settings.request_timeout_ms;
-    const signal = AbortSignal.timeout(settings.request_timeout_ms);
     try {
       const represented = await representArticles(
         work.request, recipe, settings, encoder, operation, deadline, signal, cacheDir,

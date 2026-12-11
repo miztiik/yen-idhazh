@@ -29,7 +29,9 @@ import hashlib
 import json
 import re
 import shutil
-from collections.abc import Sequence
+import subprocess
+from array import array
+from collections.abc import Mapping, Sequence
 from datetime import date as calendar_date
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -39,12 +41,12 @@ from idhazh import config, ledger
 from idhazh.assemble import (
     build_embeddings,
     build_title_vectors,
-    collapse_same_story,
     day_dir,
     month_of,
     reader_note,
     rebuild_search_index,
     to_digest_visual,
+    vector_bytes,
 )
 from idhazh.atomic_write import write_atomic
 from idhazh.contracts.article import Article, ArticleStatus
@@ -54,11 +56,13 @@ from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
 from idhazh.contracts.digest_day import (
     DigestDay,
+    DigestEmbeddings,
     DigestItem,
     DigestLead,
     DigestRunRef,
     DigestStance,
     DigestVerticalRef,
+    EarlierStory,
 )
 from idhazh.contracts.element import ElementTable
 from idhazh.contracts.eval_row import EvalRow
@@ -805,6 +809,95 @@ def published_items(
     ]
 
 
+def _project_canary_groups(
+    items: Sequence[DigestItem],
+    embeddings: DigestEmbeddings | None,
+    *,
+    grouping: AssembleConfig,
+    title_vectors: Mapping[str, Sequence[float]] | None,
+) -> list[DigestItem]:
+    """Group and project canary items through TypeScript over 384-dim search vectors."""
+    if not items or embeddings is None or not embeddings.vectors:
+        return list(items)
+    full_vectors: dict[str, list[float]] = {}
+    for item in items:
+        encoded = embeddings.vectors.get(item.item_id)
+        if encoded is None:
+            continue
+        raw = vector_bytes(encoded, embeddings.dimensions)
+        if raw is None:
+            continue
+        signed = array("b", raw)
+        if any(signed):
+            full_vectors[item.item_id] = [float(value) for value in signed]
+    if not full_vectors:
+        return list(items)
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required to project canary story groups")
+    payload = {
+        "date": DATE,
+        "cutoff": f"{DATE}T23:59:59Z",
+        "items": [
+            {
+                "item_id": item.item_id,
+                "vertical": item.vertical,
+                "section_id": item.section_id if item.has_content_labels else (
+                    item.desk or item.vertical
+                ),
+                "source_url": str(item.source_url),
+                "source_id": item.source_id,
+                "source_name": item.source_name,
+                "title": item.title,
+                "summary": item.summary,
+                "published_at": item.published_at,
+                "time_source": item.time_source.value if item.time_source is not None else None,
+                "band": item.band.value,
+                "truncated": item.truncated,
+                "rank_score": item.rank_score,
+                "introduced_by_run": item.introduced_by_run,
+                "carried_by": item.carried_by,
+            }
+            for item in items
+        ],
+        "full_vectors": full_vectors,
+        "title_vectors": (
+            {item_id: list(vec) for item_id, vec in title_vectors.items()}
+            if title_vectors is not None
+            else {}
+        ),
+        "same_story": grouping.same_story.model_dump(mode="json"),
+        "group_identical_titles": grouping.group_identical_titles,
+        "window_hours": 36.0,
+    }
+    script = config.REPO_ROOT / "services" / "cluster-stories" / "src" / "project-story-groups.ts"
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(script)],
+        cwd=config.REPO_ROOT,
+        input=json.dumps(payload).encode("utf-8"),
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    projected_by_id = {
+        entry["item_id"]: entry
+        for entry in json.loads(completed.stdout.decode("utf-8"))["projected_items"]
+    }
+    return [
+        item.model_copy(
+            update={
+                "same_story_as": projected_by_id[item.item_id]["same_story_as"],
+                "also_covered_by": projected_by_id[item.item_id]["also_covered_by"],
+                "also_ran_earlier": tuple(
+                    EarlierStory.model_validate(earlier)
+                    for earlier in projected_by_id[item.item_id]["also_ran_earlier"]
+                ),
+            }
+        )
+        for item in items
+    ]
+
+
 def build(
     target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig, *,
     grouping: AssembleConfig | None = None, encoder: AssistConfig | None = None,
@@ -831,9 +924,8 @@ def build(
     title_vectors = (
         build_title_vectors(items, embedder) if grouping.same_story.use_title_vectors else None
     )
-    items = collapse_same_story(
-        items, embeddings, same_story=grouping.same_story,
-        group_identical_titles=grouping.group_identical_titles, title_vectors=title_vectors,
+    items = _project_canary_groups(
+        items, embeddings, grouping=grouping, title_vectors=title_vectors,
     )
     day = DigestDay(
         version=DigestDay.schema_version(),

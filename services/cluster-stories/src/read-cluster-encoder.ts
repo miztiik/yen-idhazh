@@ -10,8 +10,8 @@ import { z } from "zod";
 import {
   ENCODE_PATH, EncoderBindingSchema, EncoderHealthSchema, EncoderRefusalSchema, EncodeTextsResultSchema,
   HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
-} from "../../text-encoder/src/declare-encoder-contracts";
-import type { EncoderBinding } from "../../text-encoder/src/declare-encoder-contracts";
+} from "./declare-encoder-client-contracts";
+import type { EncoderBinding } from "./declare-encoder-client-contracts";
 import { ClusterDeadlineError, ClusterEncoderError } from "./cluster-errors";
 import { resolveClusterConfig } from "./load-cluster-settings";
 

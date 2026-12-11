@@ -361,10 +361,12 @@ reply. The collector still owns threshold review and publication.
 
 ## Current cluster-stories family
 
-The independent job-local cluster service uses the fixed HTTP date `2026-12-06`.
-Bun owns the routes and schemas under `services/cluster-stories/src/`.
-Digest and Recovery call membership through the Python HTTP client. Council
-calls the separate draw route from Bun.
+The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
+for its base membership, draw, health and schema operations and `2026-12-10`
+for story-day preparation. Bun owns the routes and schemas under
+`services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
+under `run-digest-story-task.ts`, which owns `text-encoder`, `top-stories` and
+`cluster-stories`. Council calls the separate draw route from Bun.
 
 Table M - Cluster-stories operations
 
@@ -374,8 +376,9 @@ Table M - Cluster-stories operations
 | M2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
 | M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
 | M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+| M5 | POST | `/api/2026-12-10/assemble-story-day` | Read committed Git-base state, compute guarded membership, project reader fields, request Top stories leads and settle candidate UUID state. |
 
-All four require a private job lease and return uncached responses. The
+All five require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
 job-owned routes. The Top stories contract and historical ledger addresses
