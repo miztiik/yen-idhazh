@@ -57,6 +57,10 @@ on:
         description: 'Explicit unique native item IDs, comma-separated and bounded by pipeline-tests.articles_a_dispatch. Required with retained_source_run.'
         type: string
         default: ''
+      compare_load_modes:
+        description: 'One-off, artifact-only comparison on four assigned runners using two saved articles.'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -65,7 +69,7 @@ permissions:
 # question asked twice, so the second waits for the first; two models are two
 # questions, so they run side by side.
 concurrency:
-  group: pipeline-tests-${{ inputs.candidate_models_file || 'configured-model' }}
+  group: ${{ inputs.compare_load_modes && format('load-mode-comparison-{0}', github.run_id) || format('pipeline-tests-{0}', inputs.candidate_models_file || 'configured-model') }}
   cancel-in-progress: false
 
 # No llama.cpp pin here. It is `config/llama-cpp-pin.json`, which the pin step
@@ -75,7 +79,127 @@ env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
 jobs:
+  compare-load-modes:
+    if: inputs.compare_load_modes && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - trial: 1
+            first_mode: none
+          - trial: 2
+            first_mode: mmap
+          - trial: 3
+            first_mode: none
+          - trial: 4
+            first_mode: mmap
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SOURCE_RUN: '48598443835'
+      SOURCE_ATTEMPT: '1'
+      SOURCE_COMMIT: fb103e773ec114df7980485d5d1f262e5fc68f7e
+      SOURCE_SHARD: '5'
+      SOURCE_ITEMS: 'article-cea48gf5t9epjm2j,article-jchyk2hdqs6xzbet'
+    steps:
+      - name: Record the assigned CPU without filtering it
+        run: lscpu | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Download the exact saved plan and worker input
+        uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ env.SOURCE_RUN }}
+          artifact-ids: '16432700177,16438916449'
+          path: ${{ runner.temp }}/load-mode-input
+
+      - id: assets
+        name: Read the pinned model and runtime
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py print-pinned-build >> "$GITHUB_OUTPUT"
+          python3 backend/utilities/model_refs.py describe-pinned-model >> "$GITHUB_OUTPUT"
+
+      - id: cached
+        name: Restore the existing cache without writing to it
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            backend/models
+            backend/bin
+          key: llm-${{ steps.assets.outputs.summarizer_cache_key }}-${{ steps.assets.outputs.llama_cpp_build }}-v5
+
+      - name: Download pinned assets on a cache miss
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 backend/utilities/model_runtime.py install-runtime
+          python3 backend/utilities/model_runtime.py download-model-files
+
+      - name: Verify the pinned weights
+        run: python3 backend/utilities/model_runtime.py verify-model-files
+
+      - name: Start the production text-analysis service
+        uses: ./.github/actions/text-analysis-service
+        with:
+          mode: start
+
+      - name: Replay the same two articles once per load mode
+        timeout-minutes: 36
+        env:
+          PYTHONPATH: backend
+          WEIGHTS: ${{ steps.assets.outputs.summarizer_weights_path }}
+          BUILD: ${{ steps.assets.outputs.llama_cpp_build }}
+          TRIAL: ${{ matrix.trial }}
+          FIRST_MODE: ${{ matrix.first_mode }}
+        run: |
+          set -euo pipefail
+          HOST=$(jq -er '.listener.host' config/text-analysis/settings.json)
+          PORT=$(jq -er '.listener.port' config/text-analysis/settings.json)
+          curl --disable --noproxy '*' --fail --silent --show-error --max-time 5 \
+            "http://$HOST:$PORT/api/2026-11-08/get-spacy-health" > /dev/null
+          python3 .github/scripts/compare-model-load.py \
+            --input "$RUNNER_TEMP/load-mode-input" --weights "$WEIGHTS" --build "$BUILD" \
+            --source-run "$SOURCE_RUN" --source-attempt "$SOURCE_ATTEMPT" --source-commit "$SOURCE_COMMIT" \
+            --source-shard "$SOURCE_SHARD" --article-ids "$SOURCE_ITEMS" \
+            --trial "$TRIAL" --first-mode "$FIRST_MODE" \
+            --ready-seconds 60 --trial-minutes 17 \
+            --output "$RUNNER_TEMP/load-mode-results/comparison.json"
+
+      - name: Upload only numeric comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-mode-comparison-${{ matrix.trial }}
+          path: ${{ runner.temp }}/load-mode-results/comparison.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Stop the production text-analysis service
+        if: always()
+        uses: ./.github/actions/text-analysis-service
+        with:
+          mode: stop
+
   plan:
+    if: ${{ !inputs.compare_load_modes }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -231,7 +355,7 @@ jobs:
 
   test-case:
     needs: plan
-    if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+    if: ${{ !inputs.compare_load_modes && inputs.retained_source_run == '' && inputs.retained_item_ids == '' }}
     name: ${{ matrix.test_case }} runner ${{ matrix.runner }}
     runs-on: ubuntu-latest
     # Said here rather than inherited. The `commit` job takes the write, and a
@@ -400,7 +524,7 @@ jobs:
 
   retained:
     needs: plan
-    if: inputs.retained_source_run != '' || inputs.retained_item_ids != ''
+    if: ${{ !inputs.compare_load_modes && (inputs.retained_source_run != '' || inputs.retained_item_ids != '') }}
     name: Retained production calls
     runs-on: ubuntu-latest
     permissions:
