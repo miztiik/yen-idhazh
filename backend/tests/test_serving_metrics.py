@@ -16,8 +16,8 @@ def test_generation_only_preserves_zero_and_does_not_invent_a_weights_clock() ->
     text = "llamacpp:tokens_predicted_total 0\nllamacpp:tokens_predicted_seconds_total 0.0\n"
     measured = serving_measurement(text, subject_id="summary", outcome="success")
     assert measured is not None
-    assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (0, 0.0)
-    assert (measured["server_prompt_tokens"], measured["server_prompt_seconds"]) == (None, None)
+    assert (measured["llamacpp:tokens_predicted_total"], measured["llamacpp:tokens_predicted_seconds_total"]) == (0, 0.0)
+    assert (measured["llamacpp:prompt_tokens_total"], measured["llamacpp:prompt_seconds_total"]) == (None, None)
     assert measured["model_load_ms"] is None
     assert "elapsed_ms" not in measured
 
@@ -66,8 +66,8 @@ def test_unavailable_generation_does_not_discard_prompt_totals(generation: str) 
         subject_id="summary", outcome="error",
     )
     assert measured is not None
-    assert (measured["server_prompt_tokens"], measured["server_prompt_seconds"]) == (100, 1)
-    assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (None, None)
+    assert (measured["llamacpp:prompt_tokens_total"], measured["llamacpp:prompt_seconds_total"]) == (100, 1)
+    assert (measured["llamacpp:tokens_predicted_total"], measured["llamacpp:tokens_predicted_seconds_total"]) == (None, None)
 
 
 def test_recorded_server_metrics_keep_prompt_and_generation_values() -> None:
@@ -77,8 +77,8 @@ def test_recorded_server_metrics_keep_prompt_and_generation_values() -> None:
     measured = serving_measurement(text, subject_id="summary", outcome="success")
     assert measured is not None
     assert measured["model_load_ms"] is None
-    assert (measured["server_prompt_tokens"], measured["server_prompt_seconds"]) == (30538, 2795.15)
-    assert (measured["server_generation_tokens"], measured["server_generation_seconds"]) == (8684, 1696.61)
+    assert (measured["llamacpp:prompt_tokens_total"], measured["llamacpp:prompt_seconds_total"]) == (30538, 2795.15)
+    assert (measured["llamacpp:tokens_predicted_total"], measured["llamacpp:tokens_predicted_seconds_total"]) == (8684, 1696.61)
 
 
 def test_council_context_peak_can_be_the_only_observation() -> None:
@@ -87,8 +87,8 @@ def test_council_context_peak_can_be_the_only_observation() -> None:
         observe_context_peak=True,
     )
     assert measured is not None
-    assert measured["server_context_peak_tokens"] == 1234
-    assert measured["server_prompt_tokens"] is None
+    assert measured["llamacpp:n_tokens_max"] == 1234
+    assert measured["llamacpp:prompt_tokens_total"] is None
 
 
 @pytest.mark.parametrize("peak", ["", "llamacpp:n_tokens_max 0\n", "llamacpp:n_tokens_max 20.5\n"])
@@ -98,5 +98,5 @@ def test_unobserved_context_is_not_a_peak_or_a_missing_speed(peak: str) -> None:
         subject_id="judge", outcome="success", observe_context_peak=True,
     )
     assert measured is not None
-    assert measured["server_context_peak_tokens"] is None
-    assert measured["server_prompt_tokens"] == 50
+    assert measured["llamacpp:n_tokens_max"] is None
+    assert measured["llamacpp:prompt_tokens_total"] == 50

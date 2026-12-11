@@ -355,11 +355,13 @@ The remaining native copies are bound by
 strict Zod copy in `packages/common-contracts/src/schemas/task-performance.schema.ts`
 uses the same field types, null defaults, vocabularies and explicit versions.
 Task Performance validates its [HTTP command](../../reference/task-performance-api.md#record)
-separately before building a saved row. New writes carry the current stamp.
-Original raw and packed rows read missing generation and Council measurements
-as null and retain their original row stamp. Raw retries verify each of the
-original physical layouts before comparing evidence. Reading or replaying
-these files does not rewrite, backfill or restamp them.
+separately before building a saved row. New writes carry the current stamp
+and use the exact `llamacpp:` metric names, including the prefix. Readers
+normalize the earlier `server_*` columns to those names and leave
+unobserved generation or Council measurements null. Raw retries verify the
+physical layout named by the footer before comparing normalized evidence.
+Compaction and live snapshots write the native names, retaining original
+row stamps. Ordinary reads do not rewrite files.
 
 Every terminal row carries its trusted UTC accounting `date`, `run_id`,
 `pipeline_name`, `task_name`, `shard`, `task_kind` and `outcome`. The kinds are

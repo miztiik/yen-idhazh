@@ -94,7 +94,7 @@ Table C - Host and shared operations
 | C5 | POST | `/api/2026-11-05/stop-task-profile` | Close or read the retained result for its genuine profile handle. |
 | C6 | POST | `/api/2026-11-05/measure-cache-latency` | Run the configured optional cache instrument, without a task handle. |
 | C7 | GET | `/api/2026-11-05/get-api-health` | Read the exact shared process identity, not a native module's readiness. |
-| C8 | POST | `/api/2026-11-26/record-task-performance` | File [one completed measurement](task-performance-api.md#record), with or without a resource profile. |
+| C8 | POST | `/api/2026-12-10/record-task-performance` | File [one completed measurement](task-performance-api.md#record), with or without a resource profile. |
 
 The old host operations and unversioned shared `/health` return HTTP 404,
 without aliases or redirects. Native host operations retain HTTP 405 and

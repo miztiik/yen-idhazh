@@ -172,6 +172,14 @@ discarding tasks the retry did not run. Use a
 [named month range](../publishing/ledger-compaction.md#a-late-file) for
 historical arrivals outside the scheduled rerun window.
 
+The serving-column migration replaces named raw files with new receipts for
+the same work units and repacks named compact files with refreshed index
+sizes and hashes. It preserves measured cells, attempts and host links.
+The new raw receipts carry the current stamp; packed rows keep their
+original stamps. Previous receipts remain in Git history, and readers accept
+late files from runs that started before the change. Historical
+`host-fingerprint` observations keep their separate capture contract.
+
 ### Harvest corpus runs
 
 `harvest-corpus-runs` is an active raw-and-compact family with public Explorer

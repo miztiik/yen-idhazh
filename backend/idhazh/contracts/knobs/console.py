@@ -605,8 +605,8 @@ class ConsoleConfig(Model):
                     "NULL::DOUBLE AS server_prompt_seconds WHERE FALSE\n"
                     "), serving AS (\n"
                     "  SELECT host_unit_id, run_id, attempt, count(*) AS observations,\n"
-                    "         max(server_prompt_tokens) AS tokens, "
-                    "max(server_prompt_seconds) AS seconds\n"
+                    '         max("llamacpp:prompt_tokens_total") AS tokens, '
+                    'max("llamacpp:prompt_seconds_total") AS seconds\n'
                     '  FROM "task-performance"\n'
                     "  WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'\n"
                     "    AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL\n"

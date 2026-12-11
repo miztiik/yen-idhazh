@@ -944,6 +944,8 @@ def load_stored[C: Contract](
     if model is RunShards:
         added |= {column.name for column in _COUNT_PROVENANCE_COLUMNS}
     declared = {column.name for column in _IDENTITY_COLUMNS} | set(model.model_fields)
+    if model.model_config.get("serialize_by_alias"):
+        declared.update(column.name for column in arrow_schema.columns_of(model))
     declared |= added
     held: list[StoredRow[C]] = []
     for path in paths:

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import {
   AccountingDaySchema, CommitShaSchema, CountSchema, JobNameSchema, NonNegativeSchema,
-  PositiveCountSchema, RecordedInstantSchema, RunIdSchema, UnitIdSchema, reject,
+  PositiveCountSchema, RecordedInstantSchema, RunIdSchema, SERVING_SERIES, TaskPerformanceRowSchema, UnitIdSchema, reject,
 } from "@idhazh/common-contracts";
 import { PersistedLedgerFileSchema } from "@idhazh/ledger-file-writer";
 
@@ -27,15 +27,15 @@ const measurement = z.strictObject({
   worker_rss_peak_kib: count,
   worker_cpu_time_ms: reading,
   model_load_ms: reading,
-  server_prompt_seconds: reading,
-  server_prompt_tokens: count,
+  [SERVING_SERIES.promptSeconds]: reading,
+  [SERVING_SERIES.promptTokens]: count,
   model_calls: count,
   tokens_in: count,
   tokens_out: count,
   model_seconds: reading,
-  server_generation_tokens: CountSchema.nullable().optional(),
-  server_generation_seconds: NonNegativeSchema.nullable().optional(),
-  server_context_peak_tokens: PositiveCountSchema.nullable().optional(),
+  [SERVING_SERIES.generationTokens]: CountSchema.nullable().optional(),
+  [SERVING_SERIES.generationSeconds]: NonNegativeSchema.nullable().optional(),
+  [SERVING_SERIES.contextPeak]: PositiveCountSchema.nullable().optional(),
   drawn_pairs_per_minute: NonNegativeSchema.nullable().optional(),
   cgroup_nr_throttled: CountSchema.nullable().optional(),
   cgroup_throttled_usec: CountSchema.nullable().optional(),
@@ -49,7 +49,7 @@ function checkMeasurement(value: z.infer<typeof measurement>, ctx: z.RefinementC
   if (value.task_kind !== "workflow-task" && value.subject_id === null) {
     reject(ctx, "model-serving and judge tasks require subject_id", ["subject_id"]);
   }
-  const generation = [value.server_generation_tokens ?? null, value.server_generation_seconds ?? null];
+  const generation = [value[SERVING_SERIES.generationTokens] ?? null, value[SERVING_SERIES.generationSeconds] ?? null];
   if ((generation[0] === null) !== (generation[1] === null)) {
     reject(ctx, "server generation totals must be reported together");
   }
@@ -61,8 +61,8 @@ function checkMeasurement(value: z.infer<typeof measurement>, ctx: z.RefinementC
     reject(ctx, "only judge tasks can report drawn-pair measurements");
   }
   const serving = [
-    value.model_load_ms, value.server_prompt_seconds, value.server_prompt_tokens,
-    ...generation, value.server_context_peak_tokens ?? null,
+    value.model_load_ms, value[SERVING_SERIES.promptSeconds], value[SERVING_SERIES.promptTokens],
+    ...generation, value[SERVING_SERIES.contextPeak] ?? null,
   ];
   if (value.task_kind === "model-serving") {
     const phase = [value.elapsed_ms, value.model_calls, value.tokens_in, value.tokens_out, value.model_seconds];
@@ -80,14 +80,7 @@ export const RecordTaskPerformanceRequestSchema = z.strictObject({
   measurement: measurement.superRefine(checkMeasurement),
 });
 
-const writtenRow = z.strictObject({
-  version: AccountingDaySchema,
-  date: AccountingDaySchema,
-  ...taskIdentity,
-  ...measurement.shape,
-}).superRefine(checkMeasurement);
-
 export const RecordTaskPerformanceResponseSchema = z.discriminatedUnion("status", [
-  z.strictObject({ status: z.literal("written"), row: writtenRow, files: z.tuple([PersistedLedgerFileSchema]) }),
+  z.strictObject({ status: z.literal("written"), row: TaskPerformanceRowSchema, files: z.tuple([PersistedLedgerFileSchema]) }),
   z.strictObject({ status: z.literal("skipped"), reason: z.literal("ledger_not_active"), row: z.null(), files: z.tuple([]) }),
 ]);

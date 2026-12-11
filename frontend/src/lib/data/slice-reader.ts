@@ -311,7 +311,7 @@ export async function readSlice(
 			tokenHistory === undefined ? undefined : {
 				options: tokenHistory,
 				complete: first === request.from && until === request.to && lostDays.length === 0 && Object.keys(setAside).length === 0
-			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present);
+			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present, ledger);
 	} catch (error) {
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
 	} finally {
@@ -370,7 +370,7 @@ export async function readPanelSlice(
 		);
 		return rowsFor(
 			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, assessment,
-			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present
+			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present, ledger
 		);
 	}
 	let rows: Row[];

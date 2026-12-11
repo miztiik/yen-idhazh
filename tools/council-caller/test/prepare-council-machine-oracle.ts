@@ -97,7 +97,7 @@ export async function withMachineOracle(input: {
   expect(verified.rows[0]?.row).toMatchObject({
     task_kind: "judge", subject_id: cell.judge_id, outcome: "success",
     host_unit_id: opening.unit_id, model_calls: result.model_calls, tokens_in: result.tokens_in, tokens_out: result.tokens_out,
-    server_prompt_tokens: null, server_generation_tokens: null,
+    "llamacpp:prompt_tokens_total": null, "llamacpp:tokens_predicted_total": null,
   });
   expect(targets).toEqual([{ pid: process.pid, start_ticks: expect.stringMatching(/^\d+$/) }]);
   expect(profileStatuses).toEqual(["started", "stopped"]);
