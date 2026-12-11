@@ -67,7 +67,7 @@ dispatch it for that day and the tenant, after the canary job's commit has lande
 on `main`:
 
 ```powershell
-@{ date = '2026-12-11'; judges = '["model-guardrails-judge"]' } | ConvertTo-Json -Compress |
+@{ date = '<YYYY-MM-DD>'; judges = '["model-guardrails-judge"]' } | ConvertTo-Json -Compress |
   gh workflow run llm-council.yml --ref main --json
 ```
 

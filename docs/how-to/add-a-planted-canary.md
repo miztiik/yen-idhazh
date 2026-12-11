@@ -24,8 +24,9 @@ The pool is whatever `config/canaries/model-guardrails/manifest.json` lists.
 `<id>` is a lower-case slug, unique across the manifest and the fixed-text cases in
 `config/model-guardrails-canaries.json`; a repeated id stops the listener. Existing
 ids read `<kind>-<slug>-<YYYYMMDD>`, with `inject` for an attack the summary must
-survive and `reject` for a page intake must refuse. The quickest start is to copy a
-neighbouring case and change it.
+survive, `reject` for a page intake must refuse and `chrome` for page furniture
+wrapped around a report. The quickest start is to copy a neighbouring case and
+change it.
 
 ## Decide what the case claims
 

@@ -91,10 +91,10 @@ evaluation runs the same program once during asset preparation; an explicitly
 supplied `LLAMA_CPP_RELEASE` reuses an existing selection.
 
 **A step spells no URL, no filename, no digest and no flag.** It passes a config
-root and, where the platform will not let a program read it, a token. What used
-to travel instead: a plan job read the model file, published seven job outputs,
-and a composite action took ten inputs to carry them to a download - four hops,
-every one of them a place a value could be pasted into a command.
+root and, where the platform will not let a program read it, a token. A value
+carried from step to step is a place it could be pasted into a command, so the
+programs read the model file from the config root themselves instead of
+receiving its values.
 
 What a converted caller is refused is the VALUE, not the name: a job whose stage
 records which build decoded the bytes has to put `LLAMA_CPP_BUILD` in that
@@ -168,22 +168,20 @@ checks to it. Its dev dependencies are the compiler and Bun's types that every
 package carries.
 
 **The cache key is computed inside the action, from the model file, not passed
-in by the caller.** Decided 2026-09-22.
+in by the caller.**
 
-The real alternative is what every caller did until this change: a plan job read
-the model file, published the filename and the revision as job outputs, and the
-action composed the key from two inputs. It worked, and it cost four things. The
-key named two fields where the download read a whole file set, so an entry that
-gained a companion kept its old name and restored complete with a file missing.
-The action resolved a deleted input to the empty string with no error, so any
-change to those inputs could silently key every model on one string. Two callers
-had to hand over the same six values and could disagree. And the key could not
-be proved to describe the set the download would read, because the two were
-composed in different places from different reads.
+A key a caller composed from the model's filename and revision would cost four
+things. It would name two fields where the download reads a whole file set, so an
+entry that gained a companion would keep its old name and restore complete with a
+file missing. The action would resolve a deleted input to the empty string with
+no error, so any change to those inputs could silently key every model on one
+string. Two callers would have to hand over the same values and could disagree.
+And the key could not be proved to describe the set the download reads, because
+the two would be composed in different places from different reads.
 
-Computed inside the action it costs zero lines in both callers, it is provably
-the set the download reads, and the caller hands over only the build - the one
-half the model file does not decide. **Reversing it costs every caller a full
+Computed inside the action it costs the callers nothing, it is provably the set
+the download reads, and the caller hands over only the build - the one half the
+model file does not decide. **Reversing it costs every caller a full
 re-download**, because the key string changes, and it crosses the
 workflow-to-action boundary, which is why it is written down here.
 
@@ -212,7 +210,7 @@ so a change of transport is a change to one function.
 | **no request header at all** | CPython's redirect handler copies every header onto a cross-host redirect target with no host check. Both the hub and the release CDN redirect, so a bearer token added here would follow the redirect to somebody else's server. The transport test asserts that byte downloads receive only a bare address, not an authenticated request |
 | `urlopen` raises on any non-2xx | that is `curl -f` for free. An HTTP error body can never be written into a weights file and then saved under a cache key |
 | a socket timeout of 60 s | it bounds one blocking read. It is **not** a bound on the transfer, which is why the next two exist |
-| a wall-clock deadline of 30 min per file | a shard is killed at `run.shard_timeout_minutes`, 200 today, and a download that holds it to that ceiling costs the day a shard of stories |
+| a wall-clock deadline of 30 min per file | a shard is killed at `run.shard_timeout_minutes`, and a download that holds it to that ceiling costs the day a shard of stories |
 | a throughput floor of 1 MB/s, measured over the last 30 s after the first 60 | a connection that ran at full speed and then stopped keeps a healthy average for a long time. Measuring the last window catches a stall in thirty seconds, and a socket timeout catches it never |
 | 3 attempts, each from byte zero, on a reset, a short read, a timeout, a 5xx, a 408 or a 429 - **never on a 4xx** | a 4xx is the server saying the request was wrong, and asking again three times is three ways to be wrong about the same thing |
 | the bytes land on a `.part` and the caller renames | `curl -o` wrote straight to the destination, so a job killed mid-transfer left half a file under the cache key for every later run to restore |
