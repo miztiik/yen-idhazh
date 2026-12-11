@@ -183,7 +183,7 @@ Table E - Files the route reads
 | --- | --- | --- | --- |
 | E1 | `planner_root` | `state/raw/feed-ingest-plan/rejected-articles/<YYYY>/<MM>/<DD>/<uuid>.parquet`, for the run's UTC day and the next (a run can cross midnight) | `url_key`, `reason_code` |
 | E2 | `worker_items_root` | `<item_id>.summary.json` (Python `Summary`) | `status`, `title`, `summary`, `failure_code`, `input_tokens`, `output_tokens`, `duration_ms` |
-| E3 | `worker_items_root` | `<item_id>.health.json` (Python `ItemHealthRow`) | `outcome`, `code` |
+| E3 | `worker_items_root` | `<item_id>.health.json` (Python `ItemHealthRow`, the row the census keeps) | `outcome`, `code` |
 
 The TypeScript readers (`WorkerSummaryReadSchema`, `WorkerHealthReadSchema` in
 `packages/common-contracts`) are small hand-written copies that name only those
