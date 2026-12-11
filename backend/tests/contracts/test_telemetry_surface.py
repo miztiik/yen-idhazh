@@ -132,6 +132,10 @@ DELETED_COLLECTORS: Final[frozenset[str]] = frozenset(
     {"CollectingSink", "FanOut", "roll_up_spans"}
 )
 
+#: Built a span's attributes from a labelled planned item. The planner's file
+#: carries no such labels, so the one caller that read it went with the plan stage.
+DELETED_WITH_THE_PLAN_STAGE: Final[frozenset[str]] = frozenset({"article_attributes"})
+
 #: Names added since the split, each with the row that added it and the caller
 #: that needs it. A public name is a promise, so one arrives here deliberately
 #: rather than by being noticed failing this test.
@@ -143,8 +147,9 @@ DELETED_COLLECTORS: Final[frozenset[str]] = frozenset(
 ADDED_AFTER_THE_SPLIT: Final[frozenset[str]] = frozenset({"census_row"})
 
 #: What the package re-exports today: the pre-split surface, less the four the
-#: split cut as unreached, the one a submodule took, the two the hosted sink took
-#: and the one the registry took, plus what later rows added.
+#: split cut as unreached, the one a submodule took, the two the hosted sink took,
+#: the one the registry took, the collectors and the plan stage's one, plus what
+#: later rows added.
 RE_EXPORTED: Final[frozenset[str]] = (
     BEFORE_THE_SPLIT
     - CUT_AS_UNREACHED_ALIASES
@@ -152,6 +157,7 @@ RE_EXPORTED: Final[frozenset[str]] = (
     - DELETED_WITH_THE_HOSTED_SINK
     - DELETED_FOR_THE_REGISTRY
     - DELETED_COLLECTORS
+    - DELETED_WITH_THE_PLAN_STAGE
     | ADDED_AFTER_THE_SPLIT
 )
 

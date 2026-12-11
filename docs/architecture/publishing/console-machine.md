@@ -1,6 +1,6 @@
 # What the Hardware route draws
 
-**Last Updated**: 2026-12-04
+**Last Updated**: 2026-12-11
 
 `/console/machine/` asks what machine the work actually got and how much
 resource headroom that work left.
@@ -72,7 +72,7 @@ the new one. Redraws and resizes reuse query rows.
 The maintainer approved A1 at 14:30 Europe/Berlin on 2026-10-11, after the actual
 Fowler consultation. `run-shards` has only `date`, `run_id` and nullable positive
 `shards`, beside the inherited contract version and writer envelope. It is not
-a copy of the run plan or manifest. The publisher copies whole Parquet files,
+a copy of the run manifest. The publisher copies whole Parquet files,
 so this narrow schema, not a browser column selection, is the privacy boundary.
 
 Future rows come from the exact final `RunManifest.RunRecord.shards` immediately
@@ -102,7 +102,7 @@ Native settlement keeps the latest numeric record in the original envelope's
 retained beside the count row during packing; they are not business fields.
 The compact file's new clock cannot promote an old correction. This makes
 settlement independent of file order and packing schedule. It is ledger-specific:
-`run-plan` keeps its existing first-wins policy even though its business key is
+the cleanup record keeps its first-wins policy even though its business key is
 also `(date, run_id)`. Daily packing and reopened months preserve the answer.
 
 The shipped count foundation owns the native files and publication inventory.
@@ -115,11 +115,13 @@ three days. Count foundation delivery alone does not deliver this reader.
 
 Observed host count, maximum shard index, current settings and workflow matrix
 size are never substitutes for `shards`. Since 2026-10-12, the value is the
-count decided by the plan and dispatched by its matrix, including an operator's
-choice. A partial re-run reuses that plan and count. A full re-run that plans
-again records its newer plan's count, and settlement keeps the newer numeric
-count. A manifest written before 2026-10-12 keeps the count assembly recomputed
-from its plan. This is the maintainer's ruling of 2026-10-12.
+number of workers the planner dealt articles to: the highest worker assignment
+in its selected-articles file plus one, read from the file and never recounted
+from the jobs that filed a row. A failed-jobs-only re-run reuses that file and
+count. A full re-run runs the planner again and records its newer count, and
+settlement keeps the newer numeric count. A manifest written before 2026-10-12
+keeps the count assembly recomputed from its plan. This is the maintainer's
+ruling of 2026-10-12.
 
 ## Four groups, nine comparisons
 

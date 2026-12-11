@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
@@ -82,7 +82,7 @@ Each old plan filed the URL key, first-sighting timestamp and run ID under
 `state/raw/seen/<YYYY>/<MM>/<DD>/`. A later attempt replaced its own record,
 not another run's record. Those rows record first sight, not publication.
 
-**Which day a row is filed under is the run's digest date, not `first_seen_at`.** `ledger.append_seen` is handed the run's date and files under it, and a run id is `<date>-<n>`, so the first ten characters of `first_seen_run` name the same day. `first_seen_at` is a wall clock taken at the top of the planning stage, and it crosses midnight independently of the run it belongs to. The migration to day files used the run id for that reason, and the move to the ledger door kept every row under the day its CSV file named.
+**Which day a row is filed under is the run's digest date, not `first_seen_at`.** `ledger.append_seen` was handed the run's date and filed under it, and a run id is `<date>-<n>`, so the first ten characters of `first_seen_run` name the same day. `first_seen_at` was a wall clock taken at the top of the planning stage, and it crossed midnight independently of the run it belonged to. The migration to day files used the run id for that reason, and the move to the ledger door kept every row under the day its CSV file named.
 
 The old age rule did not reject an undated article on first sight. Dropping it
 on sight would have discarded every article from a feed that omits dates.
@@ -324,10 +324,10 @@ The count is the same rule on every row: it is the days that move. Ten items is
 a rounding error on a 431-item day and a quarter of a four-item one, so the
 number that needs bounding is the share.
 
-`collect.max_source_share_per_day` is that bound. The plan job turns it into a
+`collect.max_source_share_per_day` is that bound. The Python plan job turned it into a
 count once per run - the items today's earlier runs published, plus the items
-this run's own first pass planned, times the share - and then re-plans against
-it. It never goes below `max_per_source`: a day ceiling under that would tighten
+this run's own first pass planned, times the share - and then re-planned against
+it. It never went below `max_per_source`: a day ceiling under that would tighten
 what one desk may take in one run, which is a decision about a desk rather than
 about a day, and it was refused because it starves a desk where one publication
 is genuinely the best source while still not bounding the day.
@@ -377,9 +377,9 @@ across published items.
 
 The exact-address collapse joins two feeds carrying the identical URL. It does nothing for one story told by two outlets, which is two addresses and two `url_key`s - the CBC and the Guardian on one announcement are one story to a reader and two rows to the plan.
 
-A semantic pass at the plan stage records these. After the day's desks are planned and the exact-address duplicates are collapsed, every planned story is embedded on the runner's own ONNX encoder - its headline and up to 200 characters of the feed's lead. Walking the day in descending rank, a story whose vector sits within `collect.dedup_similarity_min` (0.94) of a higher-ranked story **from a different source** is recorded as a duplicate of it. The walk is honest about a cut it has not made: a story already recorded as a would-cut is not itself offered as a match for a later one, so the count is what enforcing would remove rather than an over-count.
+The Python plan stage's semantic pass recorded these. After the day's desks were planned and the exact-address duplicates were collapsed, every planned story was embedded on the runner's own ONNX encoder - its headline and up to 200 characters of the feed's lead. Walking the day in descending rank, a story whose vector sat within `collect.dedup_similarity_min` (0.94) of a higher-ranked story **from a different source** was recorded as a duplicate of it. The walk was honest about a cut it had not made: a story already recorded as a would-cut was not itself offered as a match for a later one, so the count was what enforcing would remove rather than an over-count.
 
-Two rules bound what it touches. **A feed's own near-identical repeats are not its business** - a same-source pair is left to `max_per_source`, which already bounds one feed inside one desk. **A desk's only story is never a duplicate**, whatever it resembles: a single-carrier story scores lowest by construction, so a pass that cut the weakest would cut the exclusive story first.
+Two rules bounded what it touched. **A feed's own near-identical repeats were not its business** - a same-source pair was left to `max_per_source`, which already bounds one feed inside one desk. **A desk's only story was never a duplicate**, whatever it resembled: a single-carrier story scores lowest by construction, so a pass that cut the weakest would have cut the exclusive story first.
 
 Record-only runs logged the would-collapse pairs without removing them. The
 retired Python flag does not control current selection or grouping.
@@ -432,15 +432,15 @@ The clamp to `[reliability_floor, 1.0]` is what makes the change safe to ship wi
 
 Measured over the committed 30-day window ending 2026-09-06 (a developer machine / ): 184 feeds carried evidence-bearing reads. 157 scored a full 1.0 - dependable across the window - and 27, about one in seven, were dimmed below it, 15 of them sitting at the 0.5 floor because their record was worse than one good read in two. The median feed was untouched at 1.0, and no factor fell below the floor, so neither failure mode was anywhere near firing. The factor is a real signal - it moves 27 feeds - and a bounded one.
 
-### The plan-stage duplicate pass ships record-only, and does not yet read the published past
+### The retired plan-stage duplicate pass shipped record-only, and did not read the published past
 
-The pass records what it would collapse before it cuts anything, because a cut nobody has read the record of is a cut nobody can defend. The first scheduled run writes the day's would-collapse count to the log; the number the pass would remove on a live day is knowable from that log, not asserted here (Guardrail #10). The within-day count is bounded by the day's plan and never by the archive - the safety ceiling caps the stories walked, and the vectors are the day's own (Guardrail #12).
+The pass recorded what it would collapse before it cut anything, because a cut nobody has read the record of is a cut nobody can defend. The first scheduled run wrote the day's would-collapse count to the log; the number the pass would have removed on a live day was knowable from that log, not asserted here (Guardrail #10). The within-day count was bounded by the day's plan and never by the archive - the safety ceiling capped the stories walked, and the vectors were the day's own (Guardrail #12).
 
-**It compares a day against itself, and not against the days already published - deliberately, and for now.** The design called for a second comparison: embed the stories published in a trailing window, decayed by recency, and drop today's story if it repeats one, so a re-run of the same day cannot publish the same story twice. That step is deferred, because the ledger it would read cannot answer it. The published ledger carries `item_id`, `published_on` and `url_key` and no title, so even under a finite `collect.published_window_days` there is no text to embed. Embedding a trailing window of published stories needs a bounded, title-carrying published surface that does not exist, and creating one is a new retention surface this plan refused. The within-day collapse is the honest part today's committed state supports; the cross-day part waits for a surface that carries the text (Guardrail #12).
+**It compared a day against itself, and not against the days already published - deliberately.** The design called for a second comparison: embed the stories published in a trailing window, decayed by recency, and drop today's story if it repeats one, so a re-run of the same day cannot publish the same story twice. That step was deferred, because the ledger it would read cannot answer it. The published ledger carries `item_id`, `published_on` and `url_key` and no title, so even under a finite `collect.published_window_days` there is no text to embed. Embedding a trailing window of published stories needs a bounded, title-carrying published surface that does not exist, and creating one is a new retention surface this plan refused (Guardrail #12).
 
 `collect.dedup_similarity_min` is independent of the
 [publication merge floor](../publishing/autotune-content-similarity.md#the-score-and-the-figure-veto).
-Collection compares MiniLM vectors of feed headlines and leads. Assembly
+Collection compared MiniLM vectors of feed headlines and leads. Assembly
 compares the published headlines and summaries with its own encoder and
 recipe. A change in one cutoff does not change the other.
 
@@ -527,7 +527,7 @@ configuration change had already moved.
 
 The retired Python planner ordered eligible candidates without a score floor.
 Its per-source and run limits were counts; they did not choose what was worth
-reading. The plan job on
+reading. The Python plan job on
 2026-08-25 logged `safety ceiling reached planned=221 ceiling=200`, so what
 decided the size of that run was the crash guard and not the score
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md)). A budget
@@ -553,7 +553,7 @@ and guessing it is what this refusal is about.
 | A score floor set now rather than measured | A floor is the right control and the wrong thing to guess. It waits on the retrieval eval, which is the instrument that can say what a score is worth. |
 | Sharding `state/published.csv` by month | Refused until 2026-09-08, and then overturned. The reasoning stood while the read had no cover: every shard is opened anyway, so it adds file opens and removes nothing. Guardrail #12 made constant cost the default, the read gained `collect.published_window_days`, and the ledger moved to day files - a day rather than a month, for the three reasons in the section above. The move to the ledger door kept the day. |
 | Windowing the dedupe read without sharding the file | Filtering rows after reading them saves no I/O. A window pays only when it can decide which files to skip - which is why the partition landed before the cover did. |
-| Shipping a finite `collect.published_window_days` | The machinery is in and the value is `-1`. A finite cover forgets an address and lets it publish again, and how many days is worth forgetting is a question the refusal ages on the plan payload can answer and prose cannot. |
+| Shipping a finite `collect.published_window_days` | The machinery is in and the value is `-1`. A finite cover forgets an address and lets it publish again, and how many days is worth forgetting is a question a measured age distribution of refusals can answer and prose cannot. |
 | Pruning the published ledger | It is the only record of what a digest carried. Pruning makes a re-publish look new, which is the exact failure the ledger exists to stop. |
 | Keeping `canonical_url` on the published row for forensics | Dropped 2026-08-26. It was 48.6 percent of a row on a ledger that had no cover at the time, no reader ever opened it, and all 2,213 committed rows recover their address by joining `item_id` and `published_on` against a day payload retention may not touch. |
 

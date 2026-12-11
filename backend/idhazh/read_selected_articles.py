@@ -6,12 +6,11 @@ given and checks only that it can use it. It does not compare the file with
 another job's record of it: no checksum, commit, attempt or stored plan stands
 between the planner's file and the worker that works on it.
 
-The plan built here lives in memory only. Nothing writes it to a ledger.
+The plan built here lives in memory only. Nothing writes it down.
 """
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -19,7 +18,7 @@ from typing import Final
 from pydantic import ValidationError
 
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, SelectedInputBinding
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_articles_file import (
     SelectedArticle,
     SelectedArticlesFile,
@@ -93,17 +92,10 @@ def read_selected_input(path: Path) -> SelectedInput:
         raise ValueError("the selected-articles file leaves an article without a worker")
     try:
         plan = RunPlan(
-            version=RunPlan.schema_version(),
             date=selection.date,
             run_id=selection.run_id,
             generated_at=whole_seconds(selection.evaluated_at),
-            selected_input=SelectedInputBinding(
-                producer_sha=selection.producer_sha,
-                attempt=selection.attempt,
-                artifact_sha256=hashlib.sha256(raw).hexdigest(),
-                config_sha256=selection.config_sha256,
-                rank_version=f"selected-articles-{selection.schema_version}",
-            ),
+            rank_version=f"selected-articles-{selection.schema_version}",
             items=[
                 planned_item_of(article, rank_offset=selection.rank_offset)
                 for article in selection.articles

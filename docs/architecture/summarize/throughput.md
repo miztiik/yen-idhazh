@@ -118,8 +118,9 @@ already memory-bandwidth bound. Serving multiple concurrent slots inside one
 runner divides memory bandwidth and cache capacity without meaningful aggregate
 gain.
 
-Horizontal sharding (`run.max_parallel`) is the real wall-clock lever: each
-shard runs on its own runner with dedicated CPU cores and memory.
+Horizontal sharding (`partition.max_shards` in `config/feed-ingest-plan.json`) is
+the real wall-clock lever: each shard runs on its own runner with dedicated CPU
+cores and memory.
 
 ## CPU runtime levers that govern decode throughput
 

@@ -320,7 +320,7 @@ def settle_rows[C: Contract](
     warning.
 
     """
-    # Count corrections must not inherit the first-wins rule of run-plan,
+    # Count corrections must not inherit the first-wins rule of the other ledgers
     # whose business key is also (date, run_id).
     ledgers = {held.identity.ledger for rows in files for held in rows}
     if LedgerName.HARVEST_CORPUS_RUNS in ledgers:

@@ -131,7 +131,7 @@ def to_eval_row(
             field="title",
             absent=_UNTITLED,
         ),
-        vertical=item.vertical,
+        vertical=None,
         model_id=summary.model_id,
         summary_attempt=summary.attempt,
         hhem=hhem,

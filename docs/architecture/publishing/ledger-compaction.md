@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-11
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -1025,8 +1025,8 @@ the bundle gate's line of 2,200 gzipped bytes for a file under
 `state/compact/<ledger>/index/` in about 150 years (measured 2026-10-05: the
 155th entry crosses it). The bundle gate is the alarm: it fails the build when
 an index file crosses that line. It covers only a ledger the site publishes.
-`compact-digest-run-plan` also packs years and is not published, so its yearly index
-has no alarm yet. Fowler review, 2026-10-04; maintainer to confirm.
+A ledger that packs years and is not published has no alarm on its yearly index
+yet. Fowler review, 2026-10-04; maintainer to confirm.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |

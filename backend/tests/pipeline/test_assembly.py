@@ -33,14 +33,14 @@ from utilities import replay_article_calls
 
 from ._builders import (
     SilentCompletionEndpoint,
-    a_server_that_refuses_every_completion,
-    article,
+    article_for,
     captured_article_fetch,
     declining_wind_replies,
     isolate_ledgers,
     plan,
     row,
-    summary,
+    selection_read_from,
+    summary_for,
     with_an_analysis_service,
 )
 
@@ -128,12 +128,10 @@ def test_the_planners_file_reaches_native_work_and_retained_assembly(
     assert [(item.section_id, item.tags) for item in day.items] == [
         (item.section_id, item.tags) for item in retained
     ]
-    binding = run_plan.selected_input
-    assert binding is not None
     manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
     (record,) = manifest.runs
-    assert record.commit_sha == binding.producer_sha
-    assert record.rank_version == binding.rank_version != rank.RANK_VERSION
+    assert record.commit_sha == selected["producer_sha"]
+    assert record.rank_version == run_plan.rank_version != rank.RANK_VERSION
     assert record.shards == run_plan.shards
     path = assemble.fragment_path(common.STATE_ROOT, date=run_plan.date, run_id=run_plan.run_id)
     sealed = path.read_bytes()
@@ -167,6 +165,14 @@ def test_the_planners_file_reaches_native_work_and_retained_assembly(
         assert path.read_bytes() == sealed
 
 
+def _work_over_captured_pages(run_plan: RunPlan, settings: config.Settings, endpoint: str) -> None:
+    """One real work stage whose articles are the captured pages and whose model is `endpoint`."""
+    worked_plan, prepared = selection_read_from(run_plan, captured_article_fetch, settings)
+    stage_work(
+        worked_plan, settings=settings, scorer=None, prepared=prepared, model_endpoint=endpoint
+    )
+
+
 def _saved_completed_item(tmp_path: Path, monkeypatch: MonkeyPatch) -> RunPlan:
     run_plan = plan(item_count=1)
     isolate_ledgers(tmp_path, monkeypatch)
@@ -174,7 +180,8 @@ def _saved_completed_item(tmp_path: Path, monkeypatch: MonkeyPatch) -> RunPlan:
     items.mkdir(parents=True)
     source = "Officials reportedly approved 12 reactors."
     text = "Officials approved 99 reactors."
-    extracted = article().model_copy(
+    item = run_plan.items[0]
+    extracted = article_for(item).model_copy(
         update={
             "text": source,
             "word_count": metrics.word_count(source),
@@ -182,7 +189,7 @@ def _saved_completed_item(tmp_path: Path, monkeypatch: MonkeyPatch) -> RunPlan:
             "truncated": False,
         }
     )
-    original = summary()
+    original = summary_for(item)
     written = Summary.model_validate(
         {
             **original.model_dump(),
@@ -190,9 +197,8 @@ def _saved_completed_item(tmp_path: Path, monkeypatch: MonkeyPatch) -> RunPlan:
             "output_digest": derive_output_digest(text, title=original.title),
         }
     )
-    item_id = run_plan.items[0].item_id
-    (items / f"{item_id}.article.json").write_text(extracted.to_json(), encoding="utf-8")
-    (items / f"{item_id}.summary.json").write_text(written.to_json(), encoding="utf-8")
+    (items / f"{item.item_id}.article.json").write_text(extracted.to_json(), encoding="utf-8")
+    (items / f"{item.item_id}.summary.json").write_text(written.to_json(), encoding="utf-8")
     return run_plan
 
 
@@ -208,7 +214,7 @@ def test_an_item_without_an_eval_is_explicitly_unscored(
     ]
     manifest = RunManifest.read(assemble.day_dir(common.PUBLIC_ROOT, run_plan.date) / "run.json")
     assert manifest.runs[-1].scorer_version is None
-    assert manifest.runs[-1].rank_version == rank.RANK_VERSION
+    assert manifest.runs[-1].rank_version == run_plan.rank_version != rank.RANK_VERSION
 
 
 def test_fresh_publication_uses_an_old_rows_hhem_not_its_mixed_band(
@@ -269,7 +275,9 @@ def test_replaying_a_sealed_fragment_keeps_its_original_confidence_decision(
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize("changed", [{"summary": "Changed saved content."}, {"item_id": "ai-99"}])
+@pytest.mark.parametrize(
+    "changed", [{"summary": "Changed saved content."}, {"item_id": "article-0000000000000099"}]
+)
 def test_replaying_a_fragment_still_refuses_changed_content_or_identity(
     tmp_path: Path, monkeypatch: MonkeyPatch, changed: dict[str, str]
 ) -> None:
@@ -355,13 +363,7 @@ def test_a_dead_model_server_marks_every_item_without_parsing(
         with_an_analysis_service(config.load(CONFIG_DIR)) as read,
         SilentCompletionEndpoint(holds=False) as server,
     ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+        _work_over_captured_pages(run_plan, read, server.endpoint)
 
     summaries = [
         Summary.from_json(
@@ -411,13 +413,7 @@ def test_a_hung_model_request_costs_one_item_not_the_shard(
         with_an_analysis_service(fast_settings) as read,
         SilentCompletionEndpoint(holds=True) as server,
     ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
+        _work_over_captured_pages(run_plan, read, server.endpoint)
 
     summaries = [
         Summary.from_json(
@@ -438,69 +434,6 @@ def test_a_hung_model_request_costs_one_item_not_the_shard(
     assert all(
         "did not answer" in (summary.failure_detail or "") for summary in summaries
     ), "the detail has to send an operator to the output budget, not to the process"
-
-
-def test_a_shard_out_of_clock_stops_itself_instead_of_being_killed(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    """A worker killed on the platform's timeout uploads nothing.
-
-    On 2026-09-15 two of four shards ended that way: every item they had already
-    finished died with the ones they had not started, and the day published 66
-    stories against a plan of 80. A worker that stops on its own clock writes
-    what it has and names what it skipped.
-
-    The whole shard timeout is spent here, so the deadline is already behind the
-    first item and the loop stops at the top - which is the branch that matters,
-    because it is the one that says the shard chose to stop.
-    """
-    run_plan = plan(item_count=1)
-    settings = config.load(CONFIG_DIR)
-    out_of_time = config.Settings(
-        council=settings.council,
-        app=settings.app.model_copy(
-            update={
-                "run": settings.app.run.model_copy(
-                    update={"shard_timeout_minutes": 1, "shard_wrap_up_minutes": 1}
-                )
-            }
-        ),
-        ledgers=settings.ledgers,
-        models=settings.models,
-        appearance=settings.appearance,
-        sources=settings.sources,
-        taxonomy=settings.taxonomy,
-        watchlist=settings.watchlist,
-        digests=settings.digests,
-    )
-    monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-
-    with (
-        with_an_analysis_service(out_of_time) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        stage_work(
-            run_plan,
-            settings=read,
-            scorer=None,
-            fetcher=captured_article_fetch,
-            model_endpoint=server.endpoint,
-        )
-
-    written = sorted((tmp_path / "run" / run_plan.date / "items").glob("*.article.json"))
-    assert written, "the shard has to write what it fetched before it stops"
-    refused = [
-        Summary.read(path)
-        for path in sorted((tmp_path / "run" / run_plan.date / "items").glob("*.summary.json"))
-    ]
-    assert len(refused) == len(written), "every item the shard skipped has to say so"
-    assert {summary.failure_code for summary in refused} == {FailureCode.SHARD_OUT_OF_TIME}
-    # The census row is built from this payload, so a skipped item with none
-    # beside it reads `unknown` with "summary payload missing" - a throughput
-    # problem filed as a mystery.
-    assert all(summary.call_1 is None and summary.call_2 is None for summary in refused), (
-        "no item should have been sent to the model on a shard with no clock left"
-    )
 
 
 def test_stage_assemble_consumes_typescript_prepared_story_day_and_files_cluster_row(

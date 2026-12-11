@@ -49,12 +49,12 @@ article text must go only to a model process controlled by the operator
 | `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/feed-ingest-plan/discovered-articles/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
-| `state/raw/feed-health/` and `state/raw/feed-retirements/` | Saved Python observations and endpoint retirements | **historical** |
+| `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Saved Python observations, endpoint retirements and first-sight rows | **historical** |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | What every planned item did on every run, packed later under `state/compact/item-health/` | **yes** |
 
 **The ledgers under `state/` are the pipeline's durable memory.** The TypeScript
-planner reads bounded history before selecting; the native plan files that
-selection, and Assemble accounts for the worker payloads it received. The
+planner reads bounded history before selecting and files its selection; Assemble
+accounts for the worker payloads it received. The
 private state tree is not served to a reader
 ([../architecture/sources/freshness.md](../architecture/sources/freshness.md),
 [../architecture/sources/health.md](../architecture/sources/health.md),
@@ -165,7 +165,9 @@ and keeps the denominator next to the failure count:
 Use the gitignored payloads under `backend/var/run/<date>/items/` only for the
 next layer of evidence while the local run still exists:
 
-- `.article.json` explains fetch and extract failures.
+- `.article.json` is the prepared article the shard worked on. A page that could
+  not be fetched or extracted never reaches a shard; the
+  [planner's ledgers](../reference/feed-planner-ledgers.md) record it.
 - `.summary.json` explains summarizer failures.
 - The digest says whether the run was partial, but not why. The census says why.
 

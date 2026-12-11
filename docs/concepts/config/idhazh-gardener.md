@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -85,7 +85,7 @@ daily runs. It does not change item-health compaction or the history squash.
 
 ## The compaction declarations that ship
 
-All twenty-two production ledger declarations pack live. They keep day files until 45 whole days
+All twenty-one production ledger declarations pack live. They keep day files until 45 whole days
 after their month ends, then month files until 93 whole days after their year
 ends. Indexed year files expire 36 calendar months after that UTC year ends.
 For example, 2026 expires on 2030-01-01 at 00:00 UTC. Each declaration has
@@ -102,7 +102,7 @@ folder and then that name for a ledger filed inside its family's folder, such as
 `compact-<folder>` with `/` written `-`.
 The raw-day packing wait remains one whole day for every ledger.
 
-Table A. All twenty-two production declarations use the same packing and expiry settings.
+Table A. All twenty-one production declarations use the same packing and expiry settings.
 
 | ID | Declaration | Daily to monthly / monthly to yearly / yearly expiry |
 | --- | --- | --- |
@@ -115,19 +115,18 @@ Table A. All twenty-two production declarations use the same packing and expiry 
 | A7 | `compact-item-health` | 45 days / 93 days / 36 calendar months |
 | A8 | `compact-item-health-summary` | 45 days / 93 days / 36 calendar months |
 | A9 | `compact-published` | 45 days / 93 days / 36 calendar months |
-| A10 | `compact-digest-run-plan` | 45 days / 93 days / 36 calendar months |
-| A11 | `compact-seen` | 45 days / 93 days / 36 calendar months |
-| A12 | `compact-summary-quality-evals` | 45 days / 93 days / 36 calendar months |
-| A13 | `compact-visual-prunes` | 45 days / 93 days / 36 calendar months |
-| A14 | `compact-content-similarity-judge-holdout-pairs` | 45 days / 93 days / 36 calendar months |
-| A15 | `compact-run-shards` | 45 days / 93 days / 36 calendar months |
-| A16 | `compact-feed-ingest-plan-discovered-articles` | 45 days / 93 days / 36 calendar months |
-| A17 | `compact-feed-ingest-plan-feed-health-state` | 45 days / 93 days / 36 calendar months |
-| A18 | `compact-feed-ingest-plan-plan-runs` | 45 days / 93 days / 36 calendar months |
-| A19 | `compact-feed-ingest-plan-selected-articles` | 45 days / 93 days / 36 calendar months |
-| A20 | `compact-feed-ingest-plan-rejected-articles` | 45 days / 93 days / 36 calendar months |
-| A21 | `compact-content-similarity-judge-pair-verdicts` | 45 days / 93 days / 36 calendar months |
-| A22 | `compact-content-similarity-judge-threshold-history` | 45 days / 93 days / 36 calendar months |
+| A10 | `compact-seen` | 45 days / 93 days / 36 calendar months |
+| A11 | `compact-summary-quality-evals` | 45 days / 93 days / 36 calendar months |
+| A12 | `compact-visual-prunes` | 45 days / 93 days / 36 calendar months |
+| A13 | `compact-content-similarity-judge-holdout-pairs` | 45 days / 93 days / 36 calendar months |
+| A14 | `compact-run-shards` | 45 days / 93 days / 36 calendar months |
+| A15 | `compact-feed-ingest-plan-discovered-articles` | 45 days / 93 days / 36 calendar months |
+| A16 | `compact-feed-ingest-plan-feed-health-state` | 45 days / 93 days / 36 calendar months |
+| A17 | `compact-feed-ingest-plan-plan-runs` | 45 days / 93 days / 36 calendar months |
+| A18 | `compact-feed-ingest-plan-selected-articles` | 45 days / 93 days / 36 calendar months |
+| A19 | `compact-feed-ingest-plan-rejected-articles` | 45 days / 93 days / 36 calendar months |
+| A20 | `compact-content-similarity-judge-pair-verdicts` | 45 days / 93 days / 36 calendar months |
+| A21 | `compact-content-similarity-judge-threshold-history` | 45 days / 93 days / 36 calendar months |
 
 The two `compact-trial-*` declarations use the separate trial policy under
 their named trial roots. Only shards that run one of the five planner declarations

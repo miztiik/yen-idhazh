@@ -31,7 +31,6 @@ from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
 from idhazh.contracts.visual_prune import VisualPruneRow
@@ -421,18 +420,6 @@ def test_recursive_model_references_are_refused_at_the_full_path() -> None:
         logical_type_of(RecursiveItem, field_path="RecursiveItem")
 
 
-def test_run_plan_maps_through_the_generic_tree() -> None:
-    logical = logical_type_of(RunPlan, field_path="RunPlan")
-    fields = {field.name: field for field in logical.fields}
-
-    assert fields["items"].type.kind == "list"
-    assert fields["items"].type.item_type is not None
-    assert fields["items"].type.item_type.kind == "struct"
-    assert fields["verticals"].type.kind == "list"
-    assert fields["dropped_published_ages"].type.kind == "list"
-    assert fields["dropped_published_ages"].nullable is True
-
-
 def test_recursive_arrow_schema_keeps_nested_nullability() -> None:
     import pyarrow
 
@@ -488,28 +475,3 @@ def test_recursive_arrow_schema_keeps_nested_nullability() -> None:
             ),
         ]
     )
-
-
-def test_run_plan_values_round_trip_through_each_generic_ledger_engine(
-    tmp_path: Path,
-) -> None:
-    """Both engines write and validate the real nested contract values."""
-    from idhazh.contracts.file_envelope import Compression
-    from idhazh.ledger import json_lines, parquet
-
-    row = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-    cells = row.model_dump(mode="json")
-    envelope = {b"test": b"generic-engine"}
-
-    parquet_rows = parquet.read(
-        parquet.render(
-            columns_of(RunPlan),
-            [cells],
-            envelope=envelope,
-            compression=Compression.NONE,
-        )
-    )[1]
-    json_line_rows = json_lines.read(json_lines.render([cells], envelope=envelope))[1]
-
-    assert [RunPlan.model_validate(cells) for cells in parquet_rows] == [row]
-    assert [RunPlan.model_validate(cells) for cells in json_line_rows] == [row]

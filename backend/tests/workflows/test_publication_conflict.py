@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import subprocess
@@ -14,14 +13,14 @@ from fixture_git import command as fixture_git_command
 from gardener._garden import an_origin, git, quiet_git, write
 from support.paths import CONFIG_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
-from idhazh import assemble, completed_writes, config, ledger, rank
+from idhazh import assemble, completed_writes, config, ledger
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, SelectedInputBinding, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.publication import (
@@ -42,6 +41,9 @@ from utilities.publish_to_repo import Status
 from ._harness import _run_commit_script, _write
 
 pytestmark = pytest.mark.workflow
+
+#: The scoring name an earlier planner file carried, so the two runs of one day tell apart.
+EARLIER_RANK_VERSION = "selected-articles-2026-12-04"
 
 
 def _git(repo: Path, environment: dict[str, str], *args: str) -> str:
@@ -117,16 +119,13 @@ def _complete_digest(
     (item,) = plan.items
     items = common.VAR_ROOT / plan.date / "items"
     text = f"{item.title}: the agency announced its findings after consulting local utilities."
-    labels: dict[str, object] = (
-        {"vertical": item.vertical, "source_url": item.source_url, "carried_by": item.carried_by}
-        if item.vertical else {"section_id": None, "tags": []}
-    )
     article = Article.model_validate({
         "version": Article.schema_version(), "item_id": item.item_id, "url_key": item.url_key,
         "canonical_url": item.canonical_url, "source_id": item.source_id, "tier": item.tier,
         "rank_score": item.rank_score, "status": ArticleStatus.OK, "text": text,
         "word_count": len(text.split()), "fetched_at": plan.generated_at,
-        "extractor_version": "recorded", "sanitizer_version": "recorded", **labels,
+        "extractor_version": "recorded", "sanitizer_version": "recorded",
+        "section_id": None, "tags": [],
     })
     summary = Summary(
         version=Summary.schema_version(), item_id=item.item_id, url_key=item.url_key,
@@ -145,9 +144,9 @@ def _complete_digest(
 @pytest.mark.parametrize(("same_day", "conflict"), [
     pytest.param(False, None, id="distinct-queries"),
     pytest.param(False, "url", id="earlier-repeat"),
-    pytest.param(True, None, id="append-to-legacy-day"),
-    pytest.param(True, "url", id="legacy-repeat"),
-    pytest.param(True, "capacity", id="legacy-day-full"),
+    pytest.param(True, None, id="append-to-earlier-run"),
+    pytest.param(True, "url", id="earlier-run-repeat"),
+    pytest.param(True, "capacity", id="earlier-run-day-full"),
 ])
 def test_selected_candidate_checks_published_addresses_and_day_capacity(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same_day: bool, conflict: str | None,
@@ -162,7 +161,7 @@ def test_selected_candidate_checks_published_addresses_and_day_capacity(
     base = git(repo, "rev-parse", "HEAD").strip()
     _use_digest_checkout(repo, monkeypatch)
     day = "2026-10-09"
-    earlier = "2026-10-08"
+    earlier_day = "2026-10-08"
     selected = "https://example.test/story?item=one%26variant=two"
     distinct = "https://example.test/story?item=one&variant=two"
     result = subprocess.run(
@@ -181,13 +180,9 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
         source_id="recorded-feed", tier=2, rank_score=1.0, title="Grid planning report",
     )
     now = f"{day}T00:00:00Z"
-    checksum = hashlib.sha256(result.stdout).hexdigest()
     plan = RunPlan(
-        version=RunPlan.schema_version(), run_id=f"{day}-10", date=day, generated_at=now,
-        shards=1, items=[item], selected_input=SelectedInputBinding(
-            producer_sha=base, attempt=1, config_sha256=checksum, artifact_sha256=checksum,
-            rank_version=derived["rank"],
-        ),
+        run_id=f"{day}-10", date=day, generated_at=now, rank_version=derived["rank"],
+        shards=1, items=[item],
     )
     settings = config.load(CONFIG_DIR)
     if conflict == "capacity":
@@ -204,36 +199,35 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
     git(tmp_path, "clone", "--quiet", str(origin), str(rival))
     url = selected if conflict == "url" else distinct
     url_key = derive_url_key(url)
-    legacy: RunPlan | None = None
+    earlier_run: RunPlan | None = None
     if same_day:
+        # Filed under the id of the other spelling, so in the repeat case only the published
+        # addresses can say the new run carries a story the day already has.
         feed = settings.sources.feeds[0]
-        legacy_vertical = "world"
-        legacy_item = PlannedItem(
-            item_id=rank.item_id(legacy_vertical, url_key), url_key=url_key, canonical_url=url,
-            source_url=url, source_id=feed.id, tier=feed.tier, rank_score=1.0,
-            title="Legacy agency report", vertical=legacy_vertical,
+        earlier_item = PlannedItem(
+            item_id=derived["ids"][1], url_key=url_key, canonical_url=url, source_id=feed.id,
+            tier=feed.tier, rank_score=1.0, title="Earlier agency report",
         )
-        legacy = RunPlan(
-            version=RunPlan.schema_version(), run_id=f"{day}-9", date=day, generated_at=now,
-            shards=1, items=[legacy_item], verticals=[
-                VerticalPlan(id=legacy_vertical, considered=1, planned=1, eligible_feeds=1)
-            ],
+        earlier_run = RunPlan(
+            run_id=f"{day}-9", date=day, generated_at=now, rank_version=EARLIER_RANK_VERSION,
+            shards=1, items=[earlier_item],
         )
-        with monkeypatch.context() as legacy_checkout:
-            _use_digest_checkout(rival, legacy_checkout)
-            legacy_identity = _complete_digest(rival, legacy, settings, commit=base)
+        with monkeypatch.context() as earlier_checkout:
+            _use_digest_checkout(rival, earlier_checkout)
+            earlier_identity = _complete_digest(rival, earlier_run, settings, commit=base)
             prior = digest_publish.deliver(rival, digest_publish.request_for(
-                repo=rival, identity=legacy_identity, date=day, plan=legacy, settings=settings,
+                repo=rival, identity=earlier_identity, date=day, plan=earlier_run,
+                settings=settings,
             ))
             assert prior.status is Status.LANDED, prior
     else:
         row = PublishedRow(
-            version=PublishedRow.schema_version(), url_key=url_key, published_on=earlier,
+            version=PublishedRow.schema_version(), url_key=url_key, published_on=earlier_day,
             item_id=item.item_id if conflict == "url" else derived["ids"][1],
         )
         ledger.append_published(
-            rival / "state", earlier, [row],
-            identity=identity.model_copy(update={"run_id": f"{earlier}-3"}),
+            rival / "state", earlier_day, [row],
+            identity=identity.model_copy(update={"run_id": f"{earlier_day}-3"}),
         )
         git(rival, "add", "state")
         git(rival, "commit", "--quiet", "-m", "record another published resource")
@@ -261,21 +255,25 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
     published = f"frontend/public/digest/{day.replace('-', '/')}"
     digest = DigestDay.from_json(git(origin, "show", f"main:{published}/digest.json"))
     expected = {item.item_id: selected}
-    if legacy is not None:
-        (legacy_item,) = legacy.items
-        expected[legacy_item.item_id] = legacy_item.canonical_url
+    if earlier_run is not None:
+        (earlier_item,) = earlier_run.items
+        expected[earlier_item.item_id] = earlier_item.canonical_url
         previous = DigestDay.from_json(git(origin, "show", f"{rival_tip}:{published}/digest.json"))
         (original,) = previous.items
         new_runs = {ref.run_id: ref.n for ref in digest.runs}
         held = next(row for row in digest.items if row.item_id == original.item_id)
-        assert held == original.model_copy(update={"introduced_by_run": new_runs[legacy.run_id]})
-        fragment = assemble.fragment_path(Path("state"), date=day, run_id=legacy.run_id).as_posix()
+        assert held == original.model_copy(
+            update={"introduced_by_run": new_runs[earlier_run.run_id]}
+        )
+        fragment = assemble.fragment_path(
+            Path("state"), date=day, run_id=earlier_run.run_id
+        ).as_posix()
         assert git(origin, "rev-parse", f"main:{fragment}") == git(
             origin, "rev-parse", f"{rival_tip}:{fragment}"
         )
         manifest = RunManifest.from_json(git(origin, "show", f"main:{published}/run.json"))
         assert {row.run_id: (row.n, row.rank_version) for row in manifest.runs} == {
-            legacy.run_id: (new_runs[legacy.run_id], rank.RANK_VERSION),
+            earlier_run.run_id: (new_runs[earlier_run.run_id], EARLIER_RANK_VERSION),
             plan.run_id: (new_runs[plan.run_id], derived["rank"]),
         }
     assert {row.item_id: row.source_url for row in digest.items} == expected

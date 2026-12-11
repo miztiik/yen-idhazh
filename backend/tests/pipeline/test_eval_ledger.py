@@ -18,6 +18,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.evals import writer
 
 from ._builders import (
+    plan,
     row,
 )
 
@@ -37,7 +38,7 @@ def put(
 def test_one_writers_rows_for_a_day_share_one_file(tmp_path: Path) -> None:
     """A writer owns its file, so its whole slice of a day is written at once."""
     state = tmp_path / "state"
-    rows = [row(), row(item_id="ai-02", output_digest="b" * 64)]
+    rows = [row(), row(item_id=plan().items[1].item_id, output_digest="b" * 64)]
     assert put(state, rows) == 2
     files = ledger.list_raw_files(state, LedgerName.SUMMARY_QUALITY_EVALS)
     assert len(files) == 1, "one writer, one day, one file"
@@ -73,7 +74,7 @@ def test_a_re_observation_on_a_later_day_keeps_its_own_days_row(tmp_path: Path) 
     """
     state = tmp_path / "state"
     assert put(state, [row()]) == 1
-    again = row(date="2026-08-22", run_id="2026-08-22-1", item_id="ai-07")
+    again = row(date="2026-08-22", run_id="2026-08-22-1", item_id=plan().items[2].item_id)
     assert put(state, [again], run_id="2026-08-22-1") == 1
 
     assert ledger.held_days(state, LedgerName.SUMMARY_QUALITY_EVALS) == ["2026-08-21", "2026-08-22"]
@@ -92,7 +93,7 @@ def test_a_whole_ledger_read_keeps_one_row_across_months(tmp_path: Path) -> None
     held = row()
     assert put(state, [held]) == 1
 
-    later = row(date="2026-09-14", run_id="2026-09-14-1", item_id="ai-07")
+    later = row(date="2026-09-14", run_id="2026-09-14-1", item_id=plan().items[2].item_id)
 
     assert put(state, [later], run_id="2026-09-14-1") == 1
     assert list(writer.records(state)) == [held.csv_row()]
@@ -101,7 +102,7 @@ def test_a_whole_ledger_read_keeps_one_row_across_months(tmp_path: Path) -> None
 def test_one_write_carrying_the_same_measurement_twice_is_read_once(tmp_path: Path) -> None:
     """The settlement reads the file as well as the ledger, or a fresh ledger dodges it."""
     state = tmp_path / "state"
-    assert put(state, [row(), row(item_id="ai-09")]) == 2
+    assert put(state, [row(), row(item_id=plan().items[3].item_id)]) == 2
     assert len(list(writer.records(state))) == 1
 
 

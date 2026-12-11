@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -127,10 +127,10 @@ prose below turns on, not the complete list defined by the contract:
 | `version` | date-stamp | always | which contract wrote this row (section 11) |
 | `date` | `YYYY-MM-DD` | always | the digest day, and the day folder this row is filed under |
 | `run_id` | `<date>-<execution>` | always | which execution wrote it. The trailing field is the CI run id, and a small ordinal on rows written before 2026-08-31 |
-| `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12 and `<vertical>-<sixteen base32 symbols>` after it, derived from the address either way. Join on `url_key`, and see below |
+| `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12, `<vertical>-<sixteen base32 symbols>` after it and `article-<id>` on a row built from the planner's file, derived from the address in every case. Join on `url_key`, and see below |
 | `url_key` | sha256 | always | the stable article key. Join on this, not `item_id` |
 | `canonical_url` | URL | always | the address, after a run artifact has expired |
-| `vertical` | slug | always | which topic queue it was planned into |
+| `vertical` | slug | a row planned with a feed topic | which topic queue it was planned into. Null on a row built from the planner's file, which assigns none |
 | `source_id` | slug | always | which feed contributed it |
 | `stage` | enum | always | where it stopped: `plan`, `fetch`, `extract`, `summarize`, `publish`. The schema lists `visual` because the enum is inlined; this column refuses it |
 | `outcome` | enum | always | `ok` or `failed` |
@@ -277,7 +277,7 @@ on the runner that wrote it without failing anything.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). One shard
-is `run.shard_size` items, five today, so a shard carries about 15.6 KB of it -
+is `partition.shard_size` items (`config/feed-ingest-plan.json`), five today, so a shard carries about 15.6 KB of it -
 0.003 percent of the 500 MB artifact ceiling - and a run at the 80-item
 `run.safety_ceiling_per_run` carries about 249 KB. None of it is committed and
 none of it is published: `backend/var/` is run scratch, and this ledger under
@@ -312,7 +312,7 @@ counted, which was about three times low.
 ## Which worker wrote the row
 
 A run splits into as many as eight `work` jobs, each on its own disposable
-machine. `machine_shard` is the number `stages.common.shard_of` gave the job that
+machine. `machine_shard` is the worker the planner assigned the article to, which is the job that
 took this row's readings. The host-fingerprint ledger carries `job` and `shard`
 for the same run, so `run_id` with `machine_shard` against `shard` joins the two:
 the cells here say what the work cost, and the row there says which host paid
@@ -366,9 +366,10 @@ JOIN host_fingerprint hf
 ```
 
 **Three of the four columns are not a key, and that is why `machine_job` exists.**
-`plan`, `work`, `assemble` and `runtime` each draw their own machine and each
-write shard 0, so a lookup on `date`, `run_id` and `shard` alone finds every job
-of the run. The item row could spell three of the four and stopped there.
+`work`, `assemble` and `runtime` each draw their own machine and each write
+shard 0 - as did `plan` on a run that had one - so a lookup on `date`, `run_id`
+and `shard` alone finds every job of the run. The item row could spell three of
+the four and stopped there.
 
 **The rule is one-directional: a row that names a job names a shard too, and not
 the converse.** A job with no shard is half a key and resolves to every shard
@@ -522,6 +523,11 @@ stage that did the work.
 | `extract` | `no_text`, `no_title`, `too_short`, `not_prose`, `boilerplate`, `contaminated`, `paywalled`, `unsupported_form` |
 | `summarize` | `model_unreachable`, `model_refused`, `model_timed_out`, `shard_out_of_time`, `context_exceeded`, `output_truncated`, `labels_truncated`, `bad_shape`, `summary_too_short`, `length_out_of_range`, `copied_source`, `leaked_address` |
 | any failed stage | `unknown` |
+
+A worker takes the planner's prepared articles, so a page that could not be
+fetched or extracted never reaches one: the planner records that failure and does
+not select the article. New rows stop at `plan` (`not_attempted`), `summarize` or
+`publish`; `fetch` and `extract` rows are from earlier runs.
 
 `no_title` remains readable on historical failures. New extractions do not
 reject an acceptable body for an absent source headline; the summarizer

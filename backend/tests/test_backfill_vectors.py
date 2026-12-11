@@ -3,7 +3,7 @@
 Row #11's oracle: for every closed committed day, the vector count equals the
 count of items that earned a vector. Coverage was 439 of the 1,614 eligible
 items over the five closed days when this was written - the ranking worked and
-the corpus was part empty, because `build_day` used to replace a day's
+the corpus was part empty, because the day builder used to replace a day's
 embeddings block instead of merging it and nothing revisits a closed day.
 
 Unit tier for the detectors (which day is in scope, which day is wrong),

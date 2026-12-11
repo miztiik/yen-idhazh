@@ -26,6 +26,7 @@ from ._builders import (
     plan,
     row,
     score_one_item,
+    selection_read_from,
     with_an_analysis_service,
     work_then_assemble,
 )
@@ -173,22 +174,24 @@ def test_a_run_with_the_scorer_off_writes_no_row_and_names_no_instrument(
 def test_a_scored_run_names_the_instrument_that_wrote_its_rows(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    run_plan = plan(item_count=1)
     settings = config.load(CONFIG_DIR)
     isolate_ledgers(tmp_path, monkeypatch)
-    items_dir = tmp_path / "run" / run_plan.date / "items"
 
     with (
         with_an_analysis_service(settings) as read,
         a_server_that_refuses_every_completion() as server,
     ):
+        run_plan, prepared = selection_read_from(
+            plan(item_count=1), captured_article_fetch, read
+        )
         stage_work(
             run_plan,
             settings=read,
             scorer=None,
-            fetcher=captured_article_fetch,
+            prepared=prepared,
             model_endpoint=server.endpoint,
         )
+    items_dir = tmp_path / "run" / run_plan.date / "items"
     score_one_item(items_dir, run_plan)
     stage_assemble(run_plan, settings=settings, commit_sha="a" * 40, runner="fixture")
 

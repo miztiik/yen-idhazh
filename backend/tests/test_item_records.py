@@ -102,36 +102,23 @@ def test_a_completion_record_carries_every_column_the_census_row_declares() -> N
 
 
 def _planned(article: Article) -> PlannedItem:
-    """The plan entry the ranker would have written for this article.
+    """The plan row the planner's selection would have made for this article.
 
     Built from the article rather than restated, so the two cannot disagree
-    about which item this is, and every ranking term carries a distinct value -
-    a term left at its default proves nothing about the term beside it.
+    about which address this is. The planner addresses every article it selects
+    `article-<id>`, while the canary article is addressed as a historical day
+    addressed its stories, so the row takes the planner's form of the id.
     """
-    assert article.source_url is not None and article.vertical is not None
     return PlannedItem(
-        item_id=article.item_id,
+        item_id="article-0000000000000001",
         url_key=article.url_key,
-        source_url=article.source_url,
         canonical_url=article.canonical_url,
         source_id=article.source_id,
         tier=article.tier,
-        vertical=article.vertical,
         title=article.title,
         published_at=article.fetched_at,
         time_source=TimeSource.FEED,
-        carried_by=3,
-        watchlist_hit=True,
-        on_front_page=True,
         rank_score=0.71,
-        authority_score=0.62,
-        tier_score=0.90,
-        feed_weight=0.55,
-        feed_reliability=0.97,
-        carriage_step=0.12,
-        watchlist_bonus=0.08,
-        lens_bonus=0.04,
-        recency_bonus=0.31,
     )
 
 
@@ -191,7 +178,7 @@ def test_every_cell_the_stage_hands_over_arrives_on_the_row() -> None:
     changed = [name for name, given in handed.items() if getattr(row, name) != given]
     assert changed == ["model_quantisation"]
     assert row.model_quantisation == "q5_k_s"
-    assert len(handed) > 40, "the stage hands over more than a handful, and this proves it"
+    assert len(handed) > 30, "the stage hands over more than a handful, and this proves it"
 
 
 @pytest.mark.parametrize(

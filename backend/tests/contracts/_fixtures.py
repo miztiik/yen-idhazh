@@ -155,7 +155,6 @@ FIXTURE_FILES: Final = (
     "review-queue/published-pie-and-bubble.json",
     "run-manifest/runs-with-a-gap.json",
     "run-manifest/two-runs.json",
-    "run-plan/one-day.json",
     "search-index/one-month.json",
     "seen-row/first-sight.json",
     "selected-top-story-row/multi-outlet-lead.json",

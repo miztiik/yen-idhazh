@@ -35,7 +35,9 @@ from idhazh.contracts.item_health import ItemStage, TimeSource
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
+from idhazh.contracts.run_manifest import RunManifest, RunRecord, RunStatus
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.selected_articles_file import SELECTED_ARTICLES_VERSION
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.sources import FeedDef, PublisherDef, Sources
@@ -68,8 +70,13 @@ from utilities.publication_inputs import materialize
 from utilities.publication_request import IntegrityError, PublicationRequest, Write
 from utilities.publish_to_repo import Status, _optional_candidate, _verify_preparation
 
+from ._harness import projector_files
+
 DATASET = "corpus/test-articles"
 MANIFEST = f"{DATASET}/corpus.meta.json"
+
+#: What the planner names its scoring for a selection read from its current file.
+RANK_VERSION = f"selected-articles-{SELECTED_ARTICLES_VERSION}"
 
 
 def part_path(digest: str) -> str:
@@ -719,27 +726,26 @@ def test_an_opening_only_assemble_can_publish_without_the_planners_file(
 
 
 def save_chart_worker_output(
-    plan: RunPlan, items: Path, title: str
+    items: Path, title: str, *, date: str, at: str
 ) -> tuple[PlannedItem, VisualDecision]:
     url = f"https://example.test/{title.lower().replace(' ', '-')}"
     url_key = derive_url_key(url)
-    vertical = "energy"
-    item_id = rank.item_id(vertical, url_key)
+    item_id = f"article-{url_key[:16]}"
     identity = {
-        "item_id": item_id, "url_key": url_key, "source_url": url, "canonical_url": url,
-        "source_id": "example", "tier": 1, "vertical": vertical, "rank_score": 1.0,
+        "item_id": item_id, "url_key": url_key, "canonical_url": url,
+        "source_id": "example", "tier": 1, "rank_score": 1.0,
     }
     article = Article.model_validate(
         identity | {
             "version": Article.schema_version(), "text": "The plant generated 10 MW.",
-            "status": ArticleStatus.OK, "fetched_at": plan.generated_at,
+            "status": ArticleStatus.OK, "fetched_at": at, "section_id": "energy", "tags": [],
             "extractor_version": "test", "sanitizer_version": "test",
         }
     )
     summary = Summary(
         version=Summary.schema_version(), item_id=item_id, url_key=url_key, title=title,
         summary=article.text, output_digest=derive_output_digest(article.text, title=title),
-        model_id="test-model", generated_at=plan.generated_at, status=SummaryStatus.OK,
+        model_id="test-model", generated_at=at, status=SummaryStatus.OK,
     )
     mark = {"unit": None, "source_text": None, "derived": None}
     chart = VisualData.model_validate({
@@ -757,13 +763,52 @@ def save_chart_worker_output(
     decision = VisualDecision(
         version=VisualDecision.schema_version(), item_id=item_id, url_key=url_key,
         kind=VisualKind.CHART, visual_state=VisualState.RENDERED, spec=chart.to_json(),
-        data_path=asset_relpath(plan.date, item_id), model_id=summary.model_id,
-        decided_at=plan.generated_at,
+        data_path=asset_relpath(date, item_id), model_id=summary.model_id, decided_at=at,
     )
     write(items / f"{item_id}.article.json", article.to_json())
     write(items / f"{item_id}.summary.json", summary.to_json())
     write(items / f"{item_id}{PAYLOAD_SUFFIX}", decision.to_json())
     return PlannedItem.model_validate(identity), decision
+
+
+def land_earlier_run(
+    rival: Path, earlier: DigestRunFragment, settings: config.Settings,
+    *, files: dict[str, str] | None = None,
+) -> None:
+    """Push what an earlier run of the day leaves on main from `rival`'s checkout.
+
+    The run's block, the day made of it, the manifest and the inventory entries that name
+    them, so a candidate meets a base edition as whole as a published one. `files` are further
+    public files the run published, by their path under `frontend/public/`.
+    """
+    public = rival / "frontend" / "public"
+    day = assemble.assemble_day(
+        [earlier], taxonomy=settings.taxonomy,
+        retention_window_months=settings.app.retention.image_months,
+    )
+    folder = f"digest/{earlier.date.replace('-', '/')}"
+    write(public / folder / "digest.json", day.to_json())
+    write(
+        assemble.fragment_path(rival / "state", date=earlier.date, run_id=earlier.run_id),
+        earlier.to_json(),
+    )
+    for name, text in (files or {}).items():
+        write(public / name, text)
+    record = RunRecord(
+        run_id=earlier.run_id, n=1, started_at=earlier.completed_at,
+        completed_at=earlier.completed_at, status=RunStatus.COMPLETED,
+        commit_sha=git(rival, "rev-parse", "HEAD").strip(), runner="fixture", shards=1,
+        items_planned=earlier.items_planned, items_succeeded=len(earlier.items),
+        items_failed=earlier.items_planned - len(earlier.items), rank_version=RANK_VERSION,
+        site_bytes=0, site_files=0,
+    )
+    manifest = RunManifest(version=RunManifest.schema_version(), date=earlier.date, runs=[record])
+    write(public / folder / "run.json", manifest.to_json())
+    publication.record_day(public, day)
+    publication.record_files(public, paths=[f"{folder}/run.json"])
+    git(rival, "add", "frontend", "state")
+    git(rival, "commit", "--quiet", "-m", "publish earlier run")
+    git(rival, "push", "--quiet", "origin", "main")
 
 
 def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
@@ -775,6 +820,7 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
         "frontend/public/publication.json": PublicationInventory(
             version=PublicationInventory.schema_version(), dates=[]
         ).to_json(),
+        **projector_files(),
     })
     settings = config.load(CONFIG_DIR)
     monkeypatch.setattr(config, "REPO_ROOT", repo)
@@ -782,15 +828,19 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     monkeypatch.setattr(common, "PUBLIC_ROOT", repo / "frontend" / "public" / "digest")
     monkeypatch.setattr(common, "VAR_ROOT", repo / "backend" / "var" / "run")
     covers = "2026-10-09"
-    run = RunPlan(
-        version=RunPlan.schema_version(), date=covers, run_id=f"{covers}-2",
-        generated_at=f"{covers}T03:00:00Z", shards=1,
-    )
+    generated_at = f"{covers}T03:00:00Z"
     items = common.VAR_ROOT / covers / "items"
-    duplicate, unused = save_chart_worker_output(run, items, "Earlier chartless story")
-    retained, drawn = save_chart_worker_output(run, items, "Earlier charted story")
-    added, incoming = save_chart_worker_output(run, items, "New story")
-    run.items = [duplicate, retained, added]
+    duplicate, unused = save_chart_worker_output(
+        items, "Earlier chartless story", date=covers, at=generated_at
+    )
+    retained, drawn = save_chart_worker_output(
+        items, "Earlier charted story", date=covers, at=generated_at
+    )
+    added, incoming = save_chart_worker_output(items, "New story", date=covers, at=generated_at)
+    run = RunPlan(
+        date=covers, run_id=f"{covers}-2", generated_at=generated_at, rank_version=RANK_VERSION,
+        shards=1, items=[duplicate, retained, added],
+    )
     identity = WriterIdentity(
         run_id=run.run_id, attempt=1, job=ServerJob.ASSEMBLE, shard=0,
         producer="idhazh.stages.assemble", git_sha=git(repo, "rev-parse", "HEAD").strip(),
@@ -807,22 +857,12 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     by_id = {item.item_id: item for item in initial.items}
     earlier = DigestRunFragment(
         version=DigestRunFragment.schema_version(), date=covers, run_id=f"{covers}-1",
-        completed_at=f"{covers}T02:00:00Z", items_planned=2, verticals=[],
+        completed_at=f"{covers}T02:00:00Z", items_planned=2,
         items=[by_id[duplicate.item_id].model_copy(update={"visual": None}), by_id[retained.item_id]],
     )
-    public = rival / "frontend" / "public"
-    prior_day = assemble.assemble_day(
-        [earlier], taxonomy=settings.taxonomy, retention_window_months=settings.app.retention.image_months
-    )
-    digest_path = f"digest/{covers.replace('-', '/')}/digest.json"
-    write(public / digest_path, prior_day.to_json())
-    write(assemble.fragment_path(rival / "state", date=covers, run_id=earlier.run_id), earlier.to_json())
     saved_chart = VisualData.from_json(drawn.spec).model_copy(update={"title": "Published chart"}).to_json()
-    write(public / drawn.data_path, saved_chart)
-    publication.record_day(public, prior_day)
-    git(rival, "add", "frontend", "state")
-    git(rival, "commit", "--quiet", "-m", "publish earlier run")
-    git(rival, "push", "--quiet", "origin", "main")
+    land_earlier_run(rival, earlier, settings, files={drawn.data_path: saved_chart})
+    digest_path = f"digest/{covers.replace('-', '/')}/digest.json"
 
     result = digest_publish.land(repo=repo, identity=identity, date=covers, plan=run)
     assert result.status is Status.LANDED and result.prepared, result
@@ -858,6 +898,7 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
             "frontend/public/publication.json": PublicationInventory(
                 version=PublicationInventory.schema_version(), dates=[]
             ).to_json(),
+            **projector_files(),
         },
     )
     settings = config.load(CONFIG_DIR)
@@ -867,13 +908,7 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     monkeypatch.setattr(common, "VAR_ROOT", repo / "backend" / "var" / "run")
 
     covers = "2026-12-05"
-    run = RunPlan(
-        version=RunPlan.schema_version(),
-        date=covers,
-        run_id=f"{covers}-2",
-        generated_at=f"{covers}T12:00:00Z",
-        shards=1,
-    )
+    generated_at = f"{covers}T12:00:00Z"
     items_dir = common.VAR_ROOT / covers / "items"
     stories = (
         ("ai", "Nvidia opens regional compute cluster"),
@@ -881,10 +916,10 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
         ("energy", "Grid operator expands battery fleet"),
     )
     planned: list[PlannedItem] = []
-    for idx, (vertical, title) in enumerate(stories, start=1):
-        url = f"https://example.test/{vertical}-lead-{idx}"
+    for idx, (section, title) in enumerate(stories, start=1):
+        url = f"https://example.test/{section}-lead-{idx}"
         url_key = derive_url_key(url)
-        item_id = rank.item_id(vertical, url_key)
+        item_id = f"article-{url_key[:16]}"
         text = (
             f"{title}. Regulators published the binding schedule and funding totals "
             "for every participating utility across the grid."
@@ -893,15 +928,15 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
             version=Article.schema_version(),
             item_id=item_id,
             url_key=url_key,
-            source_url=url,
             canonical_url=url,
-            source_id=f"feed-{vertical}",
+            source_id=f"feed-{section}",
             tier=1,
-            vertical=vertical,
+            section_id=section,
+            tags=[],
             title=title,
             rank_score=1.8 - idx * 0.1,
             published_at=f"{covers}T10:00:00Z",
-            fetched_at=run.generated_at,
+            fetched_at=generated_at,
             text=text,
             status=ArticleStatus.OK,
             extractor_version="test",
@@ -915,7 +950,7 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
             summary=text,
             output_digest=derive_output_digest(text, title=title),
             model_id="test-model",
-            generated_at=run.generated_at,
+            generated_at=generated_at,
             status=SummaryStatus.OK,
         )
         write(items_dir / f"{item_id}.article.json", article_obj.to_json())
@@ -924,18 +959,22 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
             PlannedItem(
                 item_id=item_id,
                 url_key=url_key,
-                source_url=url,
                 canonical_url=url,
-                source_id=f"feed-{vertical}",
+                source_id=f"feed-{section}",
                 tier=1,
-                vertical=vertical,
                 rank_score=1.8 - idx * 0.1,
-                carried_by=2,
                 published_at=f"{covers}T10:00:00Z",
                 time_source=TimeSource.FEED,
             )
         )
-    run.items = planned
+    run = RunPlan(
+        date=covers,
+        run_id=f"{covers}-2",
+        generated_at=generated_at,
+        rank_version=RANK_VERSION,
+        shards=1,
+        items=planned,
+    )
 
     identity = WriterIdentity(
         run_id=run.run_id,
@@ -980,25 +1019,9 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
         run_id=f"{covers}-1",
         completed_at=f"{covers}T02:00:00Z",
         items_planned=1,
-        verticals=[],
         items=[initial.items[0]],
     )
-    public = rival / "frontend" / "public"
-    prior_day = assemble.assemble_day(
-        [earlier],
-        taxonomy=settings.taxonomy,
-        retention_window_months=settings.app.retention.image_months,
-    )
-    digest_subpath = f"digest/{covers.replace('-', '/')}/digest.json"
-    write(public / digest_subpath, prior_day.to_json())
-    write(
-        assemble.fragment_path(rival / "state", date=covers, run_id=earlier.run_id),
-        earlier.to_json(),
-    )
-    publication.record_day(public, prior_day)
-    git(rival, "add", "frontend", "state")
-    git(rival, "commit", "--quiet", "-m", "publish earlier run")
-    git(rival, "push", "--quiet", "origin", "main")
+    land_earlier_run(rival, earlier, settings)
 
     result = digest_publish.land(repo=repo, identity=identity, date=covers, plan=run)
     assert result.status is Status.LANDED and result.prepared, result

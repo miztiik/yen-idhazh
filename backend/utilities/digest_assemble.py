@@ -56,8 +56,6 @@ def require_selected_candidate(
     scratch: Path,
 ) -> None:
     """Check the completed selected fragment against the exact base on either path."""
-    if plan.selected_input is None:
-        return
     fragment_path = assemble.fragment_path(Path("state"), date=plan.date, run_id=plan.run_id)
     relative = fragment_path.as_posix()
     write = active.writes.get(relative)

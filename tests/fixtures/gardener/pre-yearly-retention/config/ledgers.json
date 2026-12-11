@@ -291,21 +291,6 @@
       ]
     },
     {
-      "name": "run-plan",
-      "lifecycle_status": "active",
-      "description": "The ranked plan that a UTC day hands to its later pipeline stages.",
-      "onboarded": "2026-10-05",
-      "ledgers": [
-        {
-          "name": "run-plan",
-          "publish_to_data_explorer": false,
-          "grain": "raw-and-compact",
-          "prefix": ["run-plan"],
-          "suffix": null
-        }
-      ]
-    },
-    {
       "name": "council-run-records",
       "lifecycle_status": "active",
       "description": "How each step of the nightly judging workflow ended, and what it cost.",

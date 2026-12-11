@@ -12,24 +12,30 @@ from typing import Any
 
 import pytest
 from pytest import MonkeyPatch
+from support.digest_fragments import day_of, fragment_of
 from support.paths import CONFIG_DIR
 from support.top_stories_service import closed_loopback_origin
 
-from idhazh import ask_top_stories, assemble, completed_writes, config, ledger, rank
+from idhazh import ask_top_stories, assemble, completed_writes, config, ledger
 from idhazh.contracts.base import (
     ServerJob,
     derive_output_digest,
     derive_text_digest,
     derive_url_key,
 )
-from idhazh.contracts.digest_day import EARLIER_OUTLETS_MAX, DigestEmbeddings, DigestItem
+from idhazh.contracts.digest_day import (
+    EARLIER_OUTLETS_MAX,
+    DigestEmbeddings,
+    DigestItem,
+    DigestLead,
+)
 from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.placement import PlacementConfig, SameStoryConfig, TopStoriesApiConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.summary import Summary
@@ -40,7 +46,7 @@ from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.telemetry.publish import top_stories
 
-from ._builders import article, isolate_ledgers, plan, summary
+from ._builders import article_for, isolate_ledgers, plan, summary_for
 
 DAY = "2026-12-05"
 NOW = "2026-12-05T16:00:00Z"
@@ -349,7 +355,8 @@ def test_stage_assemble_fails_fast_when_enabled_and_falls_back_when_disabled(
     items = common.VAR_ROOT / run_plan.date / "items"
     items.mkdir(parents=True)
     source = "Officials approved twelve grid substations."
-    extracted = article().model_copy(
+    item = run_plan.items[0]
+    extracted = article_for(item).model_copy(
         update={
             "text": source,
             "word_count": metrics.word_count(source),
@@ -357,7 +364,7 @@ def test_stage_assemble_fails_fast_when_enabled_and_falls_back_when_disabled(
             "truncated": False,
         }
     )
-    original = summary()
+    original = summary_for(item)
     written = Summary.model_validate(
         {
             **original.model_dump(),
@@ -365,9 +372,8 @@ def test_stage_assemble_fails_fast_when_enabled_and_falls_back_when_disabled(
             "output_digest": derive_output_digest(source, title=original.title),
         }
     )
-    item_id = run_plan.items[0].item_id
-    (items / f"{item_id}.article.json").write_text(extracted.to_json(), encoding="utf-8")
-    (items / f"{item_id}.summary.json").write_text(written.to_json(), encoding="utf-8")
+    (items / f"{item.item_id}.article.json").write_text(extracted.to_json(), encoding="utf-8")
+    (items / f"{item.item_id}.summary.json").write_text(written.to_json(), encoding="utf-8")
 
     committed = config.load(CONFIG_DIR)
     closed = closed_loopback_origin()
@@ -402,21 +408,16 @@ def test_stage_assemble_fails_fast_when_enabled_and_falls_back_when_disabled(
             top_stories_origin=closed,
         )
     assert len(day.items) == 1
+    assert day.leads == [], "the fallback chooses no lead among stories labelled by section"
     assert not ledger.raw_root(
         common.STATE_ROOT, LedgerName.TOP_STORIES_SELECTED_TOP_STORIES
     ).exists()
     fallback_run_dir = ledger.raw_root(
         common.STATE_ROOT, LedgerName.TOP_STORIES_SELECTION_RUNS
     ) / day.date.replace("-", "/")
-    (fallback_run_path,) = [
-        path for path in fallback_evidence if path.parent == fallback_run_dir
-    ]
-    (fallback_run,) = ledger.load([fallback_run_path], model=SelectionRunRow)
-    assert fallback_run.selection_mode == "fallback-legacy"
-    assert fallback_run.items_in == 1
-    assert fallback_run.selected_count == 0
-    assert fallback_run.under_leading_min is True
-    assert fallback_run.eligible_items is None
+    assert not [path for path in fallback_evidence if path.parent == fallback_run_dir], (
+        "a day of current stories has no legacy selection to record"
+    )
 
 
 @pytest.mark.parametrize(
@@ -571,39 +572,27 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
     planned_items: list[PlannedItem] = []
     items_dir = common.VAR_ROOT / day_stamp / "items"
     items_dir.mkdir(parents=True)
-    for idx, (vertical, title) in enumerate(entries, start=1):
-        url = f"https://example.test/{vertical}-{idx}"
-        url_key = derive_url_key(url)
-        item_id = rank.item_id(vertical, url_key)
-        planned_items.append(
-            PlannedItem(
-                item_id=item_id,
-                url_key=url_key,
-                source_url=url,
-                canonical_url=url,
-                source_id=f"feed-{vertical}",
-                tier=1,
-                vertical=vertical,
-                rank_score=1.8 - idx * 0.1,
-                carried_by=2,
-                published_at=f"{day_stamp}T10:00:00Z",
-                time_source=TimeSource.FEED,
-            )
+    for idx, (section, title) in enumerate(entries, start=1):
+        url = f"https://example.test/{section}-{idx}"
+        item = PlannedItem(
+            item_id=f"article-{idx:016d}",
+            url_key=derive_url_key(url),
+            canonical_url=url,
+            source_id=f"feed-{section}",
+            tier=1,
+            title=title,
+            published_at=f"{day_stamp}T10:00:00Z",
+            time_source=TimeSource.FEED,
+            rank_score=1.8 - idx * 0.1,
         )
+        planned_items.append(item)
         source_text = (
             f"{title}. Officials published the final technical schedule and budget "
             "allocations after completing regulatory reviews across participating sites."
         )
-        extracted = article().model_copy(
+        extracted = article_for(item).model_copy(
             update={
-                "item_id": item_id,
-                "url_key": url_key,
-                "source_url": url,
-                "canonical_url": url,
-                "source_id": f"feed-{vertical}",
-                "vertical": vertical,
-                "title": title,
-                "published_at": f"{day_stamp}T10:00:00Z",
+                "section_id": section,
                 "fetched_at": generated_at,
                 "text": source_text,
                 "word_count": metrics.word_count(source_text),
@@ -613,30 +602,26 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
         )
         written_summary = Summary.model_validate(
             {
-                **summary().model_dump(),
-                "item_id": item_id,
-                "url_key": url_key,
+                **summary_for(item).model_dump(),
                 "title": title,
                 "summary": source_text,
                 "output_digest": derive_output_digest(source_text, title=title),
                 "generated_at": generated_at,
             }
         )
-        (items_dir / f"{item_id}.article.json").write_text(extracted.to_json(), encoding="utf-8")
-        (items_dir / f"{item_id}.summary.json").write_text(
+        (items_dir / f"{item.item_id}.article.json").write_text(
+            extracted.to_json(), encoding="utf-8"
+        )
+        (items_dir / f"{item.item_id}.summary.json").write_text(
             written_summary.to_json(), encoding="utf-8"
         )
 
     run_plan = RunPlan(
-        version=RunPlan.schema_version(),
         date=day_stamp,
         run_id=run_id,
         generated_at=generated_at,
+        rank_version=plan().rank_version,
         shards=1,
-        verticals=[
-            VerticalPlan(id=vertical, considered=1, planned=1, eligible_feeds=1)
-            for vertical, _ in entries
-        ],
         items=planned_items,
     )
     identity = WriterIdentity(
@@ -689,8 +674,9 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
         and row.age_hours == pytest.approx(expected_age_hours)
         for row in rows
     )
-    nvidia_row = next(row for row in rows if row.desk == "ai")
-    world_row = next(row for row in rows if row.desk == "world")
+    assert all(row.desk is None for row in rows), "a lead labelled by section names no desk"
+    nvidia_row = next(row for row in rows if row.item_id == planned_items[0].item_id)
+    world_row = next(row for row in rows if row.item_id == planned_items[1].item_id)
     assert nvidia_row.primary_subject_id == "nvidia"
     assert world_row.primary_subject_id is None
 
@@ -713,7 +699,7 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
     assert run_row.eligible_items == 3
     assert run_row.candidate_count == 3
     assert run_row.selected_count == 3
-    assert run_row.real_reason_count == 3
+    assert run_row.real_reason_count == 1, "only the watchlist subject is a reason beyond the desk"
     assert run_row.from_yesterday_count == 0
     assert run_row.yesterday_overflow_count == 0
     assert run_row.under_leading_min is False
@@ -760,7 +746,7 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
             eligible_items=3,
             candidate_count=3,
             selected_count=3,
-            real_reason_count=3,
+            real_reason_count=1,
             from_yesterday_count=0,
             yesterday_overflow_count=0,
             under_leading_min=False,
@@ -898,18 +884,30 @@ def test_stage_assemble_writes_selected_top_stories_parquet_and_skips_zero_lead_
 
     legacy_state = tmp_path / "legacy-state"
     legacy_items = [
-        day.items[0].model_copy(update={"published_at": "2026-12-04T22:00:00Z"}),
-        day.items[1],
-        day.items[2],
-    ]
-    legacy_leads = [
-        day.leads[0].model_copy(update={"reason": "Nvidia is on our watchlist."}),
-        day.leads[1].model_copy(update={"reason": "The lead story on our World desk."}),
-        day.leads[2].model_copy(
-            update={"reason": "The same report reached us through two of our feeds."}
+        _item(
+            "ai-71", vertical="ai", source_id="feed-ai", source_name="AI Dispatch",
+            title="Nvidia opens regional compute hub in Europe",
+            published_at="2026-12-04T22:00:00Z",
+        ),
+        _item(
+            "world-72", source_id="feed-world", source_name="World Desk",
+            title="Parliament approves cross border energy treaty",
+        ),
+        _item(
+            "energy-73", vertical="energy", source_id="feed-energy", source_name="Energy Desk",
+            title="Grid operator expands battery storage fleet",
         ),
     ]
-    legacy_day = day.model_copy(update={"items": legacy_items, "leads": legacy_leads})
+    legacy_leads = [
+        DigestLead(item_id="ai-71", reason="Nvidia is on our watchlist."),
+        DigestLead(item_id="world-72", reason="The lead story on our World desk."),
+        DigestLead(
+            item_id="energy-73", reason="The same report reached us through two of our feeds."
+        ),
+    ]
+    legacy_day = day_of(
+        fragment_of(legacy_items, run_id=run_id, completed_at=generated_at)
+    ).model_copy(update={"leads": legacy_leads})
     legacy_json = legacy_day.to_json()
     legacy_run_path = top_stories.record_selection_run(
         legacy_state,

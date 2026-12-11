@@ -1035,6 +1035,21 @@ def test_retired_training_settings_migrate_only_from_old_configurations() -> Non
         AppConfig.model_validate(payload)
 
 
+def test_the_retired_worker_count_settings_are_refused_by_name_and_discarded_from_old_files() -> None:
+    """The planner owns the worker count now, and a file still spelling it is told where it went."""
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["run"] = {**payload["run"], "shard_size": 5, "max_parallel": 8}
+    payload["version"] = "2026-12-08"
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert {"shard_size", "max_parallel"}.isdisjoint(migrated["run"])
+    payload["version"] = AppConfig.schema_version()
+    for moved, now in (
+        ("run.shard_size", "partition.shard_size"), ("run.max_parallel", "partition.max_shards"),
+    ):
+        with pytest.raises(ValidationError, match=re.escape(f"{moved} is now {now}")):
+            AppConfig.model_validate(payload)
+
+
 def test_the_item_health_census_is_not_switchable() -> None:
     """The denominator under every rate this project publishes has no off switch.
 

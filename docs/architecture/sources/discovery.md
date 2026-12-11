@@ -109,10 +109,11 @@ Current runs use [TypeScript screening and ranking](feed-curation.md#fixed-score
 The digest keeps the verified selection order instead of ranking the articles
 again.
 
-Legacy `PlannedItem` scores combined the best carrier's authority, a flat
+Legacy Python scores combined the best carrier's authority, a flat
 carriage step, watchlist and lens bonuses, and decayed recency. Each term is
 read as recorded; null means the old producer did not record it.
-`RunRecord.rank_version` identifies the run's scoring version. The
+`RunRecord.rank_version` identifies the run's scoring version: it reads
+`selected-articles-<file schema version>` for a run recorded now. The
 [published item reference](../publishing/what-a-published-item-says-about-itself.md)
 explains what those facts mean for a reader.
 
@@ -364,7 +365,7 @@ authority, but never substitute for article evidence in the leading block.
 
 Source coverage is a catalog question, not a requirement for an article to
 receive a section. The former feed floor and per-desk counterfactual rank
-comparison survive only as evidence on their saved plans and ledgers.
+comparison survive only as evidence in saved digest blocks and ledgers.
 
 The lifecycle rules exist because the alternative was discovered the expensive way in other projects: a config edit that deletes an identifier silently invalidates every artifact that referenced it, and the breakage surfaces months later when someone loads an old payload.
 

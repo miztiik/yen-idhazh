@@ -1,6 +1,6 @@
 # One visual, one file, and the race between two runs
 
-**Last Updated**: 2026-10-25
+**Last Updated**: 2026-12-11
 
 A visual's file is named for the item it belongs to, and nothing recomputes that
 name. This page is why: two earlier naming rules each published one story's
@@ -43,7 +43,8 @@ still both plan the same item, compile it, and disagree about the bytes - the ar
 from the open web, so a source page that moved between the two fetches yields a different element
 table and a different plan. That path is now the same item on both sides, never two stories under one
 name - so there is nothing to choose between. The tip's copy is published and a reader may already
-hold that address, and `build_day` keeps the tip's item over this run's in any case, which makes this
+hold that address, and the day fold (`assemble.prepare_day`) keeps the item an
+earlier block already carries over this run's copy in any case, which makes this
 run's file the one nothing will reference. The caller-owned ASSEMBLE preparation
 in `backend/utilities/digest_assemble.py` materializes the named completed day
 from fresh main and keeps an asset already committed for that item. Incoming
