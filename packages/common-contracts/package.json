@@ -11,6 +11,7 @@
     "./schemas/operation-metadata": "./src/schemas/operation-metadata.schema.ts",
     "./schemas/similarity-holdout-pair": "./src/schemas/similarity-holdout-pair.schema.ts",
     "./schemas/similarity-judge-evaluation": "./src/schemas/similarity-judge-evaluation.schema.ts",
+    "./schemas/story-event-decision": "./src/schemas/story-event-decision.schema.ts",
     "./create-cloud-event": "./src/create-cloud-event.ts",
     "./read-cloud-event": "./src/read-cloud-event.ts",
     "./create-operation-context": "./src/create-operation-context.ts",

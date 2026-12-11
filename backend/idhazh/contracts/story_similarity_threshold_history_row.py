@@ -61,6 +61,7 @@ from idhazh.contracts.base import (
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.story_similarity_diagnostics import (
     CanaryExpectations,
+    DecisionStrataOutcomes,
     DiagnosticCount,
     DiagnosticShare,
     JudgeProbabilityEvidence,
@@ -410,6 +411,11 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __schema_stem__: ClassVar[str] = "story-similarity-threshold-history-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-11",
+            change="Add nullable decision-strata outcomes and Horvitz-Thompson merge error rates.",
+            why="Stratified draws estimate false-merge and missed-merge rates on one row.",
+        ),
+        ChangelogEntry(
             version="2026-12-10",
             change="Isolate derived slope and gap history by judge model and policy.",
             why="Chat estimates must not inherit native-policy fit or movement evidence.",
@@ -423,11 +429,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
             version="2026-11-29",
             change="Add nullable draw provenance, merge-floor support and Judge feedback.",
             why="Draw references must stay separate from the bounds the Judge learned.",
-        ),
-        ChangelogEntry(
-            version="2026-11-21",
-            change="Add nullable sample, drift, calibration and known-answer diagnostics.",
-            why="Readers can distinguish a measured night from one with no retained evidence.",
         ),
         ChangelogEntry(
             version="2026-11-18",
@@ -735,6 +736,19 @@ class StorySimilarityThresholdHistoryRow(Contract):
     )
     canary_kappa: ScoreCutoff | None = None
     canary_kappa_pairs: DiagnosticCount | None = None
+
+    decision_strata_outcomes: str | None = Field(
+        default=None,
+        description="Compact JSON of per-stratum denominators, outcomes, and HT YES rates.",
+    )
+    estimated_false_merge_rate: DiagnosticShare | None = Field(
+        default=None,
+        description="Inverse-probability-weighted false-merge rate across merged strata.",
+    )
+    estimated_missed_merge_rate: DiagnosticShare | None = Field(
+        default=None,
+        description="Inverse-probability-weighted missed-merge rate across candidate strata.",
+    )
 
     @model_validator(mode="after")
     def _each_bound_reads_coherently(self) -> Self:
@@ -1081,4 +1095,22 @@ class StorySimilarityThresholdHistoryRow(Contract):
             len(agreed) != len(expected) or len(set(agreed).union(expected.values())) == 1
         ):
             raise ValueError("canary_kappa needs complete agreeing answers and nonzero denominator")
+        return self
+
+    @model_validator(mode="after")
+    def _decision_strata_readings_match_their_evidence(self) -> Self:
+        if self.decision_strata_outcomes is None:
+            if (
+                self.estimated_false_merge_rate is not None
+                or self.estimated_missed_merge_rate is not None
+            ):
+                raise ValueError(
+                    "estimated merge error rates require decision_strata_outcomes evidence"
+                )
+            return self
+        read_diagnostic_text(
+            self.decision_strata_outcomes,
+            column="decision_strata_outcomes",
+            model=DecisionStrataOutcomes,
+        )
         return self

@@ -29,7 +29,7 @@ export const SimilarityRunnerRowSchema = z.strictObject({
 }).refine(row => row.pairs_dealt === row.pairs_valid + row.pairs_refused + row.pairs_unreadable + row.pairs_abandoned
   && (row.pairs_timed_out ?? 0) <= row.pairs_abandoned && row.pairs_agreed <= row.pairs_valid)
   .refine(row => {
-    if (!["2026-11-05", "2026-11-30", "2026-12-10"].includes(row.judge_policy_version ?? "")) return true;
+    if (!["2026-11-05", "2026-11-30", "2026-12-10", "2026-12-11"].includes(row.judge_policy_version ?? "")) return true;
     const expected = row.pairs_valid ? (row.pairs_valid - row.pairs_agreed) / row.pairs_valid : null;
     return (row.unclear_rate === null) === (row.pairs_agreed === 0)
       && (expected === null ? row.disagreement_rate === null

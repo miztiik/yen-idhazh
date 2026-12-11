@@ -39,21 +39,51 @@ export function* matchedReturns(drawn: Map<string, SimilarityPairRow>, rows: rea
     if (row.similarity_score !== original.similarity_score) throw new DrawMismatch("filed_score_mismatch");
     if (row.work_part_index !== original.work_part_index) throw new DrawMismatch("filed_shard_mismatch");
     if (sliceKey(row) !== sliceKey(original) || !sameSize(row, original)) throw new DrawMismatch("filed_slice_mismatch");
+    if (
+      row.decision_stratum !== original.decision_stratum
+      || row.stratum_eligible_count !== original.stratum_eligible_count
+      || row.stratum_sampled_count !== original.stratum_sampled_count
+    ) {
+      throw new DrawMismatch("filed_stratum_mismatch");
+    }
     yield { row, original };
   }
 }
 
 export function fillSamplingChance(rows: readonly SimilarityPairRow[]) {
   const seen = new Map<string, { row: SimilarityPairRow; usable: number }>();
+  const byStratum = new Map<string, { eligible: number; sampled: number; completed: number; agreed: number }>();
   for (const row of rows) {
     const key = sliceKey(row);
     const held = seen.get(key) ?? { row, usable: 0 };
     if (!sameSize(held.row, row)) throw new DrawMismatch("returned_slice_count_conflict");
     held.usable += Number(row.readings_agree);
     seen.set(key, held);
+
+    if (row.decision_stratum !== null) {
+      const sHeld = byStratum.get(row.decision_stratum) ?? {
+        eligible: row.stratum_eligible_count!,
+        sampled: row.stratum_sampled_count!,
+        completed: 0,
+        agreed: 0,
+      };
+      if (sHeld.eligible !== row.stratum_eligible_count || sHeld.sampled !== row.stratum_sampled_count) {
+        throw new DrawMismatch("returned_stratum_count_conflict");
+      }
+      sHeld.completed++;
+      sHeld.agreed += Number(row.readings_agree);
+      byStratum.set(row.decision_stratum, sHeld);
+    }
   }
   return rows.map(row => {
     const { usable } = seen.get(sliceKey(row))!;
-    return SimilarityPairRowSchema.parse({ ...row, slice_pairs_usable: usable, sampling_chance: usable / row.slice_pairs_available });
+    const stratumCounts = row.decision_stratum === null ? null : byStratum.get(row.decision_stratum)!;
+    return SimilarityPairRowSchema.parse({
+      ...row,
+      slice_pairs_usable: usable,
+      sampling_chance: usable / row.slice_pairs_available,
+      stratum_completed_count: stratumCounts === null ? null : stratumCounts.completed,
+      stratum_agreed_count: stratumCounts === null ? null : stratumCounts.agreed,
+    });
   });
 }

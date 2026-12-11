@@ -1,5 +1,13 @@
 /** Which native text-encoder payloads can cross an owned boundary? */
 import { z } from "zod";
+import {
+  boundedVerifyRequest,
+  VERIFY_STORY_PAIRS_PATH,
+  VerifierIdentitySchema,
+  VerifierPresetFileSchema,
+  VerifierPresetSchema,
+  VerifyStoryPairsResultSchema,
+} from "./declare-verifier-contracts";
 
 export const ENCODER_VERSION = "2026-12-08" as const;
 export const ENCODER_GROUP = "text-encoder" as const;
@@ -49,13 +57,25 @@ export const EncoderPresetSchema = z.strictObject({
 }).meta(meta);
 export type EncoderPreset = z.infer<typeof EncoderPresetSchema>;
 export const EncoderSettingsSchema = z.strictObject({
-  ...stamped, default_preset_file: PresetFileSchema, asset_timeout_ms: positive,
+  version: z.enum(["2026-12-08", "2026-12-11"]),
+  changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
+    .min(1).max(5).refine(entries =>
+      entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
+  default_preset_file: PresetFileSchema,
+  verifier_preset_file: VerifierPresetFileSchema.nullable().default(null),
+  asset_timeout_ms: positive,
   max_body_bytes: positive, body_read_timeout_ms: positive,
   max_texts: positive, max_text_chars: positive, max_work_tokens: positive,
+  max_verify_pairs: positive.default(64),
+  max_verify_pair_chars: positive.default(16384),
+  max_verify_work_tokens: positive.default(65536),
   max_response_bytes: positive, request_timeout_ms: positive, lease_bytes: positive.min(16),
   logging: z.strictObject({ level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]) }),
-}).refine(value => value.body_read_timeout_ms < value.request_timeout_ms
-  && value.max_text_chars <= value.max_body_bytes).meta(meta);
+}).refine(value =>
+  value.changelog[0]?.version === value.version
+  && value.body_read_timeout_ms < value.request_timeout_ms
+  && value.max_text_chars <= value.max_body_bytes
+  && value.max_verify_pair_chars <= value.max_body_bytes).meta(meta);
 export type EncoderSettings = z.infer<typeof EncoderSettingsSchema>;
 
 export const EncoderIdentitySchema = z.strictObject({ ...modelFields, preset_sha256: sha256 }).meta(meta);
@@ -107,7 +127,10 @@ export const EncoderHealthSchema = z.strictObject({
   version, status: z.enum(["ready", "failed"]), pid: positive, encoder: EncoderIdentitySchema,
 }).meta(meta);
 
-export function describeEncoderRoutes(request: ReturnType<typeof boundedEncodeRequest>) {
+export function describeEncoderRoutes(
+  request: ReturnType<typeof boundedEncodeRequest>,
+  verifyRequest: ReturnType<typeof boundedVerifyRequest> = boundedVerifyRequest(64),
+) {
   const security = [{ EncoderLease: [] }];
   const schema = (name: string) => ({ $ref: `#/components/schemas/${name}` });
   const content = (name: string) => ({ "application/json": { schema: schema(name) } });
@@ -120,6 +143,11 @@ export function describeEncoderRoutes(request: ReturnType<typeof boundedEncodeRe
         responses: { 200: { description: "Ordered vectors and skips", content: content("EncodeTextsResult") },
           403: refusal, 413: refusal, 422: refusal, 500: refusal, 503: refusal },
       } },
+      [VERIFY_STORY_PAIRS_PATH]: { post: {
+        security, requestBody: { required: true, content: content("VerifyStoryPairsRequest") },
+        responses: { 200: { description: "Ordered sequence-pair event verifications", content: content("VerifyStoryPairsResult") },
+          403: refusal, 413: refusal, 422: refusal, 500: refusal, 503: refusal },
+      } },
       [HEALTH_PATH]: { get: { security, responses: {
         200: { description: "Native encoder health", content: content("EncoderHealth") }, 403: refusal,
       } } },
@@ -130,6 +158,10 @@ export function describeEncoderRoutes(request: ReturnType<typeof boundedEncodeRe
       schemas: {
         EncodeTextsRequest: z.toJSONSchema(request),
         EncodeTextsResult: z.toJSONSchema(EncodeTextsResultSchema),
+        VerifyStoryPairsRequest: z.toJSONSchema(verifyRequest),
+        VerifyStoryPairsResult: z.toJSONSchema(VerifyStoryPairsResultSchema),
+        VerifierIdentity: z.toJSONSchema(VerifierIdentitySchema),
+        VerifierPreset: z.toJSONSchema(VerifierPresetSchema),
         EncoderHealth: z.toJSONSchema(EncoderHealthSchema),
         EncoderRefusal: z.toJSONSchema(EncoderRefusalSchema),
         EncoderBinding: z.toJSONSchema(EncoderBindingSchema),

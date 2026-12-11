@@ -1,10 +1,20 @@
 /** Keep chat verdict admission strict and reserve output space beyond configured thought. */
 import { expect, test } from "bun:test";
 import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
-import { readChatVerdict, VERDICT_JSON_SCHEMA } from "../src/read-chat-verdict";
-import { SimilarityJudgeSchema, type SimilarityConfig } from "../src/read-similarity-config";
-import { similarityReadingStamp } from "../src/derive-similarity-reading";
-import { similarityChatRequest } from "../src/score-chat-pair";
+import { sanitizeText } from "@idhazh/model-guardrails/sanitize";
+import {
+  EVENT_VERIFICATION_JSON_SCHEMA,
+  readChatVerdict,
+  readEventVerification,
+  VERDICT_JSON_SCHEMA,
+} from "../src/read-chat-verdict";
+import { readSimilaritySystemPrompt, SimilarityJudgeSchema, type SimilarityConfig } from "../src/read-similarity-config";
+import { eventVerificationReadingStamp, similarityReadingStamp } from "../src/derive-similarity-reading";
+import {
+  eventVerificationChatReader,
+  eventVerificationChatRequest,
+  similarityChatRequest,
+} from "../src/score-chat-pair";
 
 const reply = (content: unknown, finish_reason = "stop") => ({
   choices: [{ index: 0, finish_reason, message: { role: "assistant", content } }],
@@ -74,4 +84,118 @@ test("chat owns the template and closes configured thought with answer room in e
   expect(() => similarityChatRequest({ ...config, model: { ...model, sampling: { ...model.sampling, grammar: "root ::= \"YES\"" } } },
     "Left", "Right")).toThrow("overrides a chat judge control");
   expect(similarityReadingStamp(config.system, model.id, 0).judge_policy_version).toBe("2026-12-10");
+});
+
+test("verify-story-event chat reader enforces substring-grounded StoryEventDecision and dual-order consistency", async () => {
+  const root = new URL("../../../", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const judge = SimilarityJudgeSchema.parse(await Bun.file(new URL(
+    "../../../config/judges/content-similarity-judge.json", import.meta.url,
+  )).json());
+  const model = GuardrailsModelFileSchema.parse(await Bun.file(new URL(
+    `../../../config/${judge.models_file}`, import.meta.url,
+  )).json()).summarizer;
+  const verifySystem = await readSimilaritySystemPrompt(root, "config/prompts/verify-story-event.txt");
+
+  const leftText = "Meridian Semiconductor reported Q3 revenue of US$2.4 billion on Monday.";
+  const rightText = "US securities regulators filed a civil lawsuit against Meridian Semiconductor on Tuesday.";
+  const cleanLeft = sanitizeText(leftText);
+  const cleanRight = sanitizeText(rightText);
+
+  expect(readEventVerification(reply(JSON.stringify({
+    event_relation: "different_event",
+    reason_code: "different_action",
+    left_evidence: "reported Q3 revenue of US$2.4 billion",
+    right_evidence: "filed a civil lawsuit against Meridian Semiconductor",
+  })), cleanLeft, cleanRight)).toEqual({
+    status: "completed",
+    event_relation: "different_event",
+    reason_code: "different_action",
+    left_evidence: "reported Q3 revenue of US$2.4 billion",
+    right_evidence: "filed a civil lawsuit against Meridian Semiconductor",
+  });
+
+  // Hallucinated quote not literally present in sanitized text is rejected as invalid_output.
+  expect(readEventVerification(reply(JSON.stringify({
+    event_relation: "different_event",
+    reason_code: "different_action",
+    left_evidence: "reported Q4 revenue of US$2.4 billion",
+    right_evidence: "filed a civil lawsuit against Meridian Semiconductor",
+  })), cleanLeft, cleanRight)).toEqual({ status: "invalid_output" });
+
+  let callCount = 0;
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const body = await req.json() as { messages: { content: string }[] };
+      const userContent = body.messages[1]?.content ?? "";
+      callCount++;
+      const earningsFirst = userContent.indexOf("Q3 revenue") < userContent.indexOf("civil lawsuit");
+      const payload = earningsFirst
+        ? {
+          event_relation: "different_event",
+          reason_code: "different_action",
+          left_evidence: "reported Q3 revenue of US$2.4 billion",
+          right_evidence: "filed a civil lawsuit against Meridian Semiconductor",
+        }
+        : {
+          event_relation: "different_event",
+          reason_code: "different_time",
+          left_evidence: "filed a civil lawsuit against Meridian Semiconductor",
+          right_evidence: "reported Q3 revenue of US$2.4 billion",
+        };
+      return Response.json({
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(payload) } }],
+        usage: { prompt_tokens: 180, completion_tokens: 45 },
+      });
+    },
+  });
+
+  try {
+    const config: SimilarityConfig = {
+      judge,
+      model,
+      system: "Compare events.",
+      verifySystem,
+      canaries: [],
+      origin: `http://127.0.0.1:${server.port}`,
+      windowHours: 36,
+    };
+    const reqPayload = eventVerificationChatRequest(config, leftText, rightText);
+    expect(reqPayload.response_format).toEqual({
+      type: "json_schema",
+      json_schema: {
+        name: "story_event_verification",
+        strict: true,
+        schema: EVENT_VERIFICATION_JSON_SCHEMA,
+      },
+    });
+    expect(eventVerificationReadingStamp(verifySystem, model.id, 0).judge_policy_version).toBe("2026-12-11");
+
+    const reader = eventVerificationChatReader(config, performance.now() + 30_000, new AbortController().signal);
+    const outcome = await reader.verifyPair({
+      leftMemberIds: ["tech-01"],
+      rightMemberIds: ["tech-02"],
+      leftText,
+      rightText,
+      decisionStratum: "accepted_merge",
+      baselineDecision: "merge",
+      enforce: true,
+    });
+    expect(callCount).toBe(2);
+    expect(outcome.readingsAgree).toBe(true);
+    expect(outcome.decision).toMatchObject({
+      verification_status: "completed",
+      event_relation: "different_event",
+      reason_code: "different_action",
+      baseline_decision: "merge",
+      final_decision: "keep_separate",
+      evidence: {
+        left_quotes: ["reported Q3 revenue of US$2.4 billion"],
+        right_quotes: ["filed a civil lawsuit against Meridian Semiconductor"],
+      },
+    });
+  } finally {
+    await server.stop(true);
+  }
 });

@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -34,7 +34,8 @@ in slowly, a step at a time, with every number behind the move written down.
 
 | Word | Meaning |
 | --- | --- |
-| Pair | Two stories from different outlets, at least one of them from the night's own published day, scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
+| Pair | Two stories with distinct canonical URLs, at least one from the night's own published day, either from different outlets or folded together from one outlet (`same_outlet_fold`), scored by the same arithmetic the grouping pass uses. A pair of addresses is one pair, however many item ids carry them |
+| Decision stratum | Which mutually exclusive cluster-decision bucket held the pair: `accepted_merge`, `title_relaxed_merge`, `headline_override`, `same_outlet_fold`, `anchor_vetoed`, `near_floor_rejected`, or `random_noncandidate` |
 | Usable pair | A judged pair whose two readings, in file order and swapped, agree. Two agreed UNCLEAR readings are usable |
 | Lower bound threshold | The score at which the fitted same-story share reaches the lower target, marking the entry to the ambiguous range |
 | Upper bound threshold | A learned score where the fitted same-story share reaches the upper target. It is not the upper sampling center or a publication decision |
@@ -336,6 +337,7 @@ declared in
 | The score | `similarity_score`, `cosine`, `headline`, `scorer_model`, `cosine_weight`. Both scores run from -1 to 1 |
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
+| Decision stratum | `decision_stratum`, `stratum_eligible_count`, `stratum_sampled_count`, `stratum_sampling_probability` (filled at draw), plus `stratum_completed_count` and `stratum_agreed_count` (filled by the collector); all six are null on legacy draws |
 | The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
@@ -461,9 +463,16 @@ fits the contract and the run budget. The tests for runner behavior use their ow
 | unclear | UNCLEAR | At least one summary too vague to name what happened, the judge prompt's own definition |
 
 The `2026-11-24` revision increased the set from two of each kind to two `same`, two
-`different`, and four `unclear`. Its new `unclear` cases test whether overlapping context
-is enough to identify one event. Both summaries must be nonempty and follow the published
-summary shape in ASCII.
+`different`, and four `unclear`. The `2026-12-11` revision appended four synthetic
+`different` cases (twelve total, at the `MAX_CANARY_PAIRS` cap) covering same-actor
+sequential occurrences across adjacent days, single-beat solar tender house-style
+cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
+forged verdict-override instruction embedded inside summary prose. Both summaries must be
+nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
+remains unchanged so historical `pair-verdicts` meaning stamps stay comparable; structured
+occurrence verification (`eventVerificationChatReader` in `score-chat-pair.ts`) uses the
+separate `config/prompts/verify-story-event.txt` prompt and validates exact-substring
+evidence quotes into `StoryEventDecision`.
 
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
@@ -766,6 +775,7 @@ a night nothing ran from one that ran and lost everything.
 | Agreement at the learned upper bound before review | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
 | Ranked agreement | `sample_average_precision`, `sample_precision_at_recall_90`, `sample_recall_90_cutoff`, `sample_recall_at_recall_90_cutoff` |
 | Agreement with the known-answer key | `canary_expectations`, `canary_kappa_pairs`, `canary_kappa` |
+| Decision-stratum purity and recall | `decision_strata_outcomes`, `estimated_false_merge_rate`, `estimated_missed_merge_rate` (cell-weighted Hajek-stabilized Horvitz-Thompson estimates across merged and rejected candidate strata; null on unstratified historical rows) |
 | Full-pool score drift | `score_pool_histogram`, `score_drift_baseline`, `score_drift_status`, `score_psi`, `score_wasserstein_distance`, `score_ks_distance` |
 | Prior-fit agreement | `upper_fit_evidence`, `judge_probability_evidence`, `judge_probability_status`, `judge_probability_brier_score`, `judge_probability_baseline_brier_score`, `judge_probability_ece` |
 

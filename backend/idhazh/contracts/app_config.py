@@ -138,6 +138,14 @@ class AppConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-11",
+            change="Declare the structured event-verification prompt path.",
+            why=(
+                "Occurrence verification reads a named prompt file without altering "
+                "compare_articles."
+            ),
+        ),
+        ChangelogEntry(
             version="2026-12-08",
             change="Remove the retired feed-floor setting.",
             why="The production planner selects articles without a feed-to-section assignment.",
@@ -151,11 +159,6 @@ class AppConfig(Contract):
             version="2026-12-05",
             change="Add Top stories API, prominence knobs, and a digest summary character floor.",
             why="Absent knobs use their declared defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-03",
-            change="Remove the master host-collection switch.",
-            why="Task recording and optional resource sampling have separate controls.",
         ),
         ChangelogEntry(
             version="2026-09-28",

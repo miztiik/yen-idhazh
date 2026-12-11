@@ -1,7 +1,7 @@
 {
   "version": "2026-12-11",
   "changelog": [
-    {"version": "2026-12-11", "change": "Add hubness scaling, event-anchor guards, diameter bounds, and same-day undated admission."},
+    {"version": "2026-12-11", "change": "Add hubness scaling, event-anchor and diameter guards, undated same-day admission, and shadow Stage-2 verification."},
     {"version": "2026-12-08", "change": "Select the native FP32 ONNX text encoder."},
     {"version": "2026-12-06", "change": "Score complete headlines and summaries at the pinned encoder context."}
   ],
@@ -15,6 +15,13 @@
     "min_all_pairs_cosine": 0.78, "min_all_title_pairs_cosine": 0.58, "relax_member_min": 0.7,
     "same_outlet_floor_delta": 0.04, "uncorroborated_merge_ceiling": 0.91,
     "use_title_vectors": true, "veto_full_ceiling": 0.88, "veto_title_below": 0.55
+  },
+  "verification": {
+    "mode": "shadow",
+    "candidate_floor": 0.78,
+    "auto_accept_ceiling": 0.92,
+    "max_verified_pairs": 160,
+    "max_verify_ms": 25000
   },
   "group_identical_titles": true,
   "allow_undated_same_day": true,

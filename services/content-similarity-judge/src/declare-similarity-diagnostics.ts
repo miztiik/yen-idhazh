@@ -3,8 +3,8 @@ import { RunIdSchema, Sha256Schema, SlugSchema } from "@idhazh/common-contracts"
 import { z } from "zod";
 import { parseCompactDiagnostic } from "./canonical-similarity-json";
 import { UpperFitMeaning } from "./declare-similarity-history";
-import { Count, Share } from "./declare-similarity-pair-row";
-import { BucketSchema, Score, UtcDay } from "./declare-similarity-preparation";
+import { Count, numericallyEqual, Share } from "./declare-similarity-pair-row";
+import { BucketSchema, JUDGE_DECISION_STRATA, JudgeDecisionStratumSchema, Score, UtcDay } from "./declare-similarity-preparation";
 import { VerdictSchema } from "./read-similarity-config";
 import { MAX_FIT_PAIRS, MAX_SCORE_BASELINE_DAYS, ProbabilityBins } from "./read-similarity-preparation-settings";
 
@@ -41,6 +41,29 @@ const SliceOutcome = SliceFields.refine(part => part.low < part.high && part.dra
   && returnedFromSlice(part) <= part.drawn);
 export const SliceOutcomes = z.strictObject({ slices: z.array(SliceOutcome) }).refine(({ slices }) =>
   slices.every((part, i) => i === 0 || slices[i - 1]!.high <= part.low));
+const StratumOutcomeFields = z.strictObject({
+  stratum: JudgeDecisionStratumSchema,
+  eligible_count: Count,
+  sampled_count: Count,
+  sampling_probability: Share,
+  completed_count: Count,
+  agreed_count: Count,
+  yes: Count,
+  no: Count,
+  unclear: Count,
+  split: Count,
+  refused: Count,
+  estimated_yes_rate: Share.nullable().default(null),
+}).refine(entry =>
+  entry.sampled_count <= entry.eligible_count
+  && entry.completed_count <= entry.sampled_count
+  && numericallyEqual(entry.sampling_probability, entry.eligible_count === 0 ? 0 : entry.sampled_count / entry.eligible_count)
+  && entry.completed_count === entry.yes + entry.no + entry.unclear + entry.split + entry.refused
+  && entry.agreed_count === entry.yes + entry.no + entry.unclear);
+export type DecisionStratumOutcome = z.infer<typeof StratumOutcomeFields>;
+export const DecisionStrataOutcomes = z.strictObject({
+  strata: z.array(StratumOutcomeFields).length(JUDGE_DECISION_STRATA.length),
+}).refine(({ strata }) => strata.every((entry, idx) => entry.stratum === JUDGE_DECISION_STRATA[idx]));
 export const ScoreDriftBaseline = z.strictObject({
   sources: z.array(z.strictObject({ date: UtcDay, run_id: RunIdSchema, histogram_sha256: Sha256Schema })).max(MAX_SCORE_BASELINE_DAYS),
   required_days: Count.min(1).max(MAX_SCORE_BASELINE_DAYS),

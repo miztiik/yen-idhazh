@@ -36,6 +36,12 @@ FIXTURE = (
 THE_DRAW: dict[str, Any] = {
     "slice_pairs_usable": None,
     "sampling_chance": None,
+    "decision_stratum": None,
+    "stratum_eligible_count": None,
+    "stratum_sampled_count": None,
+    "stratum_sampling_probability": None,
+    "stratum_completed_count": None,
+    "stratum_agreed_count": None,
     "verdict": None,
     "verdict_swapped": None,
     "readings_agree": False,

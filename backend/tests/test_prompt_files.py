@@ -207,6 +207,8 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
             summarize.system_prompt(prompt_files=files, config_dir=tmp_path)
         elif task == "compare_articles":
             prompt.system_turn(prompt_files=files, config_dir=tmp_path)
+        elif task == "verify_story_event":
+            prompt.verify_event_system_turn(prompt_files=files, config_dir=tmp_path)
         elif task == "classify_digest_editorial":
             calls.summary_system_prompt(
                 taxonomy=config.load(CONFIG_DIR).taxonomy, prompt_files=files, config_dir=tmp_path,
@@ -241,6 +243,7 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             "plan_visual": f"{label} visual.\n",
             "summarize_article": f"{label} standalone.\n",
             "compare_articles": f"{label} comparison.\n",
+            "verify_story_event": f"{label} verification.\n",
         }
         for task, text in texts.items():
             target = root / getattr(settings.app.prompt_files, task)
@@ -270,11 +273,13 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
         assert all(label in body["messages"][0]["content"] for body in replies.decodes)
         stamp = stamps.judge_inputs(settings)
         assert stamp.prompt_digest == derive_text_digest(prompt.prompt_text(**options))
+        verify_digest = derive_text_digest(prompt.verify_event_system_turn(**options))
         found.append(
             (
                 summarize.prompt_inputs(settings.app.summarize, **options),
                 calls.prompt_inputs(markers=a_markers(), **options),
                 stamp.prompt_digest,
+                verify_digest,
             )
         )
     assert all(left != right for left, right in zip(*found, strict=True))
