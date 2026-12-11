@@ -163,7 +163,7 @@ test("a serving observation links to the shard opening and carries no elapsed or
         },
         reading: {
           outcome: "success", elapsed_ms: null, model_load_ms: null,
-          server_prompt_tokens: 4, server_prompt_seconds: 1, server_context_peak_tokens: 6,
+          "llamacpp:prompt_tokens_total": 4, "llamacpp:prompt_seconds_total": 1, "llamacpp:n_tokens_max": 6,
         },
       }),
     });
@@ -175,7 +175,7 @@ test("a serving observation links to the shard opening and carries no elapsed or
     });
     expect(task?.row).toMatchObject({
       host_unit_id: opening.unit_id, subject_id: alias, outcome: "success",
-      elapsed_ms: null, model_load_ms: null, server_prompt_tokens: 4, server_prompt_seconds: 1, server_context_peak_tokens: 6,
+      elapsed_ms: null, model_load_ms: null, "llamacpp:prompt_tokens_total": 4, "llamacpp:prompt_seconds_total": 1, "llamacpp:n_tokens_max": 6,
     });
   });
 });
@@ -393,7 +393,7 @@ test.each(["absent", "unverified", "lost-worker"] as const)(
         work_window: "ready-work", completed_count: null, outcome: "error", host_unit_id: null,
         elapsed_ms: expect.any(Number), worker_rss_peak_kib: null,
         worker_cpu_time_ms: target !== undefined && opening !== "lost-worker" ? expect.any(Number) : null,
-        model_calls: null, tokens_in: null, server_prompt_tokens: null,
+        model_calls: null, tokens_in: null, "llamacpp:prompt_tokens_total": null,
       });
     } finally {
       if (child.exitCode === null) await child.stdin.end();

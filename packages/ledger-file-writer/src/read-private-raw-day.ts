@@ -8,7 +8,7 @@ import { PersistedLedgerFileSchema } from "./ledger-file-receipt";
 import { buildRawDayPath, toRelativePath } from "./ledger-paths";
 import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile, StoredLedgerRow } from "./ledger-types";
 import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
-import { parquetFieldMismatch, readVerifiedParquetRows } from "./parquet/read-verified-table";
+import { decodeParquetTable, parquetFieldMismatch, verifyParquetRows } from "./parquet/read-verified-table";
 import { initializeParquetWasm } from "./parquet/wasm-serializer";
 import { validatePeriod, validateRegistration } from "./registration";
 import { buildIdentityCells } from "./row-identity";
@@ -67,19 +67,23 @@ function decodeFile<T extends object>(
     || createFileId({ unit: unit_id, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms }) !== file_id) {
     throw rawFailure("file does not match its declared identity, day and schema");
   }
-  const decoded = readVerifiedParquetRows(bytes, envelope.content_sha256, rawFailure);
-  const layouts = versions.map(({ schema }) => ({ schema, business: describeObjectSchema(schema).fields }))
-    .filter(({ business }) => parquetFieldMismatch(decoded.fields, appendIdentityColumns(business, envelope.version)) === undefined);
-  const layout = layouts[0];
-  if (layouts.length !== 1 || layout === undefined) throw rawFailure("Arrow columns do not match one declared row layout");
-  const { business, schema } = layout;
+  const table = decodeParquetTable(bytes, rawFailure);
+  const layouts = versions.map(({ schema }) => {
+    const business = describeObjectSchema(schema).fields;
+    return { schema, business, columns: appendIdentityColumns(business, envelope.version) };
+  });
+  const matches = layouts.filter(({ columns }) =>
+    parquetFieldMismatch(table.schema.fields, columns) === undefined);
+  const [layout] = matches;
+  if (layout === undefined || matches.length !== 1) throw rawFailure("Arrow columns do not match one declared row layout");
+  const decoded = verifyParquetRows(table, envelope.content_sha256, rawFailure);
   const stamped = buildIdentityCells(ledger, covers, writer, unit_id);
   const rows = decoded.rows.map(cells => {
     const identity = RowIdentitySchema.parse(Object.fromEntries(identityNames.map(name => [name, cells[name]])));
     if (Object.entries(stamped).some(([name, value]) => cells[name] !== value)) {
       throw rawFailure("row identity differs from its footer");
     }
-    const row = schema.parse(Object.fromEntries(business.map(({ name }) => [name, cells[name]])));
+    const row = layout.schema.parse(Object.fromEntries(layout.business.map(({ name }) => [name, cells[name]])));
     if ("version" in row && row.version !== envelope.row_schema_version) {
       throw rawFailure("row schema stamp differs from its footer");
     }

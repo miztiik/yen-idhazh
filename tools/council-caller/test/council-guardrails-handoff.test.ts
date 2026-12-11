@@ -134,7 +134,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
         work_window: "ready-work", outcome: "success", started_at: expect.any(String),
         finished_at: expect.any(String), elapsed_ms: expect.any(Number), completed_count: lines.length,
         model_calls: last?.model_calls, tokens_in: last?.tokens_in, tokens_out: last?.tokens_out,
-        server_prompt_tokens: null, server_generation_tokens: null,
+        "llamacpp:prompt_tokens_total": null, "llamacpp:tokens_predicted_total": null,
       });
       if (process.platform !== "linux") expect(measured.row.worker_cpu_time_ms).toBeNull();
     }

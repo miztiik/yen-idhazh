@@ -5,9 +5,9 @@ import { z } from "zod";
 import {
   CurrentTaskPerformanceRowContract,
   HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
-  TaskPerformanceRawContracts, TaskPerformanceRowSchema,
+  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
-import type { CurrentTaskPerformanceRow, StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
+import type { CurrentTaskPerformanceRow, StoredTaskPerformanceRow, TaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, readPrivateRawDay, regularLedgerPath, verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { TaskPerformanceExecutionSchema } from "./config";
@@ -29,7 +29,7 @@ export type TaskPerformanceRecordingOptions = {
   execution: TaskPerformanceExecution;
   settings: TaskPerformanceSettings;
 };
-export type TaskPerformanceRecorded = { status: "written"; row: StoredTaskPerformanceRow; files: [PersistedLedgerFile] };
+export type TaskPerformanceRecorded = { status: "written"; row: TaskPerformanceRow; files: [PersistedLedgerFile] };
 export type TaskPerformanceResult = TaskPerformanceRecorded
   | { status: "skipped"; reason: "ledger_not_active"; row: null; files: [] };
 export type TaskPerformanceWriter = Pick<WriterIdentity, "run_id" | "attempt" | "shard" | "git_sha">
@@ -55,7 +55,7 @@ export async function verifyTaskPerformanceReceipt(input: {
   outputRoot: string;
   registryPath: string;
   writer: TaskPerformanceWriter;
-  row: StoredTaskPerformanceRow;
+  row: TaskPerformanceRow;
   receipt: PersistedLedgerFile;
 }): Promise<void> {
   const { outputRoot, registryPath, writer, row, receipt } = input;
@@ -67,7 +67,7 @@ export async function verifyTaskPerformanceReceipt(input: {
   );
   if (file.rows.length !== 1 || !isDeepStrictEqual(file.receipt, receipt)
     || !isDeepStrictEqual(file.envelope.identity, { ...writer, job: null, producer: TASK_PERFORMANCE_PRODUCER })
-    || !isDeepStrictEqual(file.rows[0]?.row, row)) throw refuse();
+    || !isDeepStrictEqual(ReadTaskPerformanceRowSchema.parse(file.rows[0]?.row), row)) throw refuse();
 }
 
 function sameExecution(held: WriterIdentity, expected: TaskPerformanceWriter): boolean {
@@ -75,8 +75,8 @@ function sameExecution(held: WriterIdentity, expected: TaskPerformanceWriter): b
     && held.shard === expected.shard && held.attempt === expected.attempt;
 }
 
-function taskEvidence(row: StoredTaskPerformanceRow): string {
-  const { version: _version, ...cells } = TaskPerformanceRowSchema.parse(row);
+function taskEvidence(row: TaskPerformanceRow): string {
+  const { version: _version, ...cells } = row;
   return JSON.stringify(cells);
 }
 
@@ -93,11 +93,12 @@ async function findRecordedTask(
     if (recorded !== undefined || file.rows.length !== 1 || held?.row.date !== row.date) {
       throw new Error("A task attempt must have exactly one recorded row");
     }
+    const normalized = ReadTaskPerformanceRowSchema.parse(held.row);
     if (identity.producer !== TASK_PERFORMANCE_PRODUCER || identity.job !== null || identity.git_sha !== writer.git_sha
-      || taskEvidence(held.row) !== taskEvidence(row)) {
+      || taskEvidence(normalized) !== taskEvidence(row)) {
       throw new TaskPerformanceRequestError(409, "Task performance was already recorded with different evidence");
     }
-    recorded = { status: "written", row: held.row, files: [file.receipt] };
+    recorded = { status: "written", row: normalized, files: [file.receipt] };
   }
   return recorded;
 }

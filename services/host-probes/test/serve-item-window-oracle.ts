@@ -1,5 +1,4 @@
 /** Drive the real native profile route with two named recorded proc observations. */
-import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -30,8 +29,7 @@ const server = Bun.serve({
     return result;
   },
 });
-await Bun.write(join(root, "origin.tmp"), server.url.origin);
-await rename(join(root, "origin.tmp"), join(root, "origin"));
+console.log(server.url.origin);
 await Bun.stdin.text();
 await app.close();
 await server.stop(true);

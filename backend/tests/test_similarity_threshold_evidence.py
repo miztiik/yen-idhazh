@@ -13,6 +13,7 @@ import pytest
 from support.judged_pairs import a_judged_pair
 from support.threshold_nights import RULES
 
+from idhazh.contracts.story_similarity_pair_verdict import CHAT_JUDGE_POLICY_VERSION
 from idhazh.similarity.threshold_evidence import (
     Evidence,
     adaptive_evidence_near,
@@ -85,6 +86,23 @@ def test_only_a_pair_whose_two_readings_agree_is_usable() -> None:
     disagreed = a_judged_pair(1, score=0.71, answer=("YES", "NO"))
 
     assert current_pairs([agreed, disagreed], stamp=meaning_stamp(agreed)) == [agreed]
+
+
+def test_chat_pairs_enter_the_fit_without_native_margins() -> None:
+    agreed = a_judged_pair(
+        0, score=0.71, answer="YES", judge_policy_version=CHAT_JUDGE_POLICY_VERSION,
+        first_token_margin=None, first_token_probabilities=None,
+    )
+    disagreed = a_judged_pair(
+        1, score=0.71, answer=("YES", "NO"), judge_policy_version=CHAT_JUDGE_POLICY_VERSION,
+        first_token_margin=None, first_token_probabilities=None,
+    )
+    historical = a_judged_pair(2, score=0.71, answer="YES")
+    assert current_pairs(
+        [agreed, disagreed, historical], stamp=meaning_stamp(agreed),
+    ) == [agreed]
+    fitted = evidence_near([agreed], threshold=0.71, width=0.01)
+    assert fitted.answers == (1,) and fitted.usable_pairs_used == 1
 
 
 def test_the_pairs_near_a_threshold_are_those_within_the_width_either_side_edges_included() -> None:

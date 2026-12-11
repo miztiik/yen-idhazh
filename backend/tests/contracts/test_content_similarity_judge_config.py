@@ -9,10 +9,9 @@ from urllib.parse import urlsplit
 from urllib.request import Request
 
 import pytest
-from support.bounded_judge import CLOSE_ID, FRAME_ID, bounded_reply, bounded_settings, wire
+from support.bounded_judge import bounded_reply, bounded_settings, wire
 from support.config import canary_config
 from support.paths import CONFIG_DIR
-from support.server import render_template_response
 
 from idhazh import config
 from idhazh.content_similarity_judge import settings as judge_settings
@@ -116,20 +115,8 @@ def test_only_judge_completions_use_the_timeout_override(
         data = outbound.data
         assert isinstance(data, bytes)
         payload = json.loads(data)
-        if route == "/completions":
-            return io.BytesIO(wire(bounded_reply(payload, verdict=("YES",))))
-        if route == "/tokenize":
-            if payload.get("parse_special") is True:
-                pieces = [{"id": CLOSE_ID, "piece": "</think>"}]
-                if payload["content"] == "</think>\n\n":
-                    pieces.append({"id": FRAME_ID, "piece": "\n\n"})
-                else:
-                    assert payload["content"] == "</think>"
-                assert payload["with_pieces"] is True and payload["add_special"] is False
-                return io.BytesIO(wire({"tokens": pieces}))
-            return io.BytesIO(json.dumps({"tokens": [{"piece": payload["content"]}]}).encode())
-        assert route == "/apply-template"
-        return io.BytesIO(render_template_response(payload))
+        assert route == "/v1/chat/completions"
+        return io.BytesIO(wire(bounded_reply(payload, verdict=("YES",))))
 
     monkeypatch.setattr(server, "open_without_proxy", open_reply)
     host = tmp_path.name.replace("_", "-")
@@ -138,9 +125,7 @@ def test_only_judge_completions_use_the_timeout_override(
     result = reader.read_pair("One report.", "Another report.", settings=settings)
     assert result.verdict is SameStoryVerdict.YES and result.usable and result.calls == 2
     assert timeouts == {
-        "/apply-template": {preset_minutes * 60},
-        "/tokenize": {preset_minutes * 60},
-        "/completions": {(override_minutes if override else preset_minutes) * 60},
+        "/v1/chat/completions": {(override_minutes if override else preset_minutes) * 60},
     }
 
 

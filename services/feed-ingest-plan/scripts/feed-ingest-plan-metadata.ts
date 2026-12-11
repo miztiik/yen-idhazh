@@ -6,7 +6,7 @@ import { z } from "zod";
 import {
   DateStampSchema, HostFingerprintRowSchema, HOST_FINGERPRINT_PRODUCER,
   HOST_HARDWARE_VERSION, HostHardwareRowSchema, JobNameSchema, PlannerLedgerNameSchema, WriterIdentitySchema,
-  TaskPerformanceRawContracts,
+  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts,
 } from "../../../packages/common-contracts/src/index";
 import type { HostFingerprintRow, HostHardwareRow, StoredTaskPerformanceRow } from "../../../packages/common-contracts/src/index";
 import type { LedgerRegistration, LedgerRowContract } from "../../../packages/ledger-file-writer/src/index";
@@ -125,7 +125,7 @@ export async function verifyMetadataFile(root: string, path: string, registratio
       || row.pipeline_name !== writer.pipeline_name || row.task_name !== writer.task_name || row.task_kind !== "workflow-task") {
       throw new Error("delivery: task performance differs from its current planner execution");
     }
-    return { ...named, envelope: actual.envelope, rows: [row],
+    return { ...named, envelope: actual.envelope, rows: [ReadTaskPerformanceRowSchema.parse(row)],
       content_sha256: actual.envelope.content_sha256, row_count: actual.rows.length };
   }
   if (named.ledger === "host-fingerprint") {

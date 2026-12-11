@@ -605,7 +605,7 @@ const EXPLORER_DEFAULTS: ExplorerConfig = {
   SELECT NULL::BIGINT AS server_prompt_tokens, NULL::DOUBLE AS server_prompt_seconds WHERE FALSE
 ), serving AS (
   SELECT host_unit_id, run_id, attempt, count(*) AS observations,
-         max(server_prompt_tokens) AS tokens, max(server_prompt_seconds) AS seconds
+         max("llamacpp:prompt_tokens_total") AS tokens, max("llamacpp:prompt_seconds_total") AS seconds
   FROM "task-performance"
   WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'
     AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL

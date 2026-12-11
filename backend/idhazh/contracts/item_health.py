@@ -261,11 +261,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "visual_plan_tokens_written",
         ),
         "backend/utilities/server_memory_mark.py": ("llama_rss_peak_bytes",),
-        "backend/utilities/slot_probe.py": (
-            "slot_id",
-            "kv_tokens_at_start",
-            "prefix_shared_with_previous",
-        ),
         "backend/idhazh/visual_population.py": (
             "planned_type", "rendered_type", "downgrade_depth", "marks",
         ),
@@ -315,6 +310,9 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "how a call ended, and how much of its prompt the server already held": (
             "recovered",
+            "slot_id",
+            "kv_tokens_at_start",
+            "prefix_shared_with_previous",
             "label_cache_pct",
             "label_prefill_tokens_per_s",
             "summary_cache_pct",
