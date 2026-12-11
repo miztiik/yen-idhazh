@@ -309,7 +309,8 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
         repo=repo,
         identity=identity,
         date=stamp,
-        source_plan=run,
+        plan=run,
+        source_commit=identity.git_sha,
         story_service=service,
         settings=settings,
     )
