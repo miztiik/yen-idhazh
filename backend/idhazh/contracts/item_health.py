@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Final, Self
+from typing import Annotated, Any, ClassVar, Final, Self, get_args
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -1619,8 +1619,13 @@ class ItemHealthRow(Contract):
                 payload[current] = row.get(retired, "")
         # Derived, never listed: a hand-written roll of the nullable columns is one
         # a new nullable column gets left out of, and the row then refuses to parse.
+        # A nullable column with no default is one too: a writer must name it, and
+        # an empty cell is how a row says it has none.
         for name, field in cls.model_fields.items():
-            if payload[name] == "" and field.default is None:
+            absent = field.default is None or (
+                field.is_required() and type(None) in get_args(field.annotation)
+            )
+            if payload[name] == "" and absent:
                 payload[name] = None
         return cls.model_validate(payload)
 
