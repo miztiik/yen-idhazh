@@ -3,9 +3,10 @@ import { expect, test } from "bun:test";
 import type { z } from "zod";
 import { ClusterInputError } from "../src/cluster-errors";
 import { hoursToMicros, instantMicros, UtcCutoff, UtcInstant } from "../src/cluster-utc";
-import { Cluster, ClusterStoriesRequest, Recipe, Settings } from "../src/declare-cluster-contracts";
+import { Cluster, ClusterStoriesRequest, ClusterStoriesResult, DEFAULT_CLUSTER_DIAGNOSTICS, Recipe, Settings } from "../src/declare-cluster-contracts";
 import { CandidateClusterIds, ResolveClusterIdsRequest, type ActiveCluster } from "../src/declare-cluster-identity";
 import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "../src/declare-cluster-paths";
+import { describeClusterRoutes } from "../src/describe-cluster-routes";
 import { proposeClusterState } from "../src/propose-cluster-state";
 import { resolveClusterIds } from "../src/resolve-cluster-ids";
 
@@ -210,9 +211,10 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
     full_member_item_ids, faithful_outlets_today: 1, total_outlets_today: 1, earlier_outlets_36h: 0,
     centroid_mean_cosine: null, centroid_min_cosine: null, unique_summary_count: 1, median_summary_words: 1,
   }));
-  const stamp = { version: "2026-12-08", changelog: [{ version: "2026-12-08", change: "Fixture config." }] };
+  const recipeStamp = { version: "2026-12-08", changelog: [{ version: "2026-12-08", change: "Fixture config." }] };
+  const settingsStamp = { version: "2026-12-11", changelog: [{ version: "2026-12-11", change: "Fixture config." }] };
   const recipe = Recipe.parse({
-    ...stamp, representation: "headline-summary", vector_format: "float",
+    ...recipeStamp, representation: "headline-summary", vector_format: "float",
     encoder_preset_file: "config/text-encoder/presets/default.json", policy: {},
     group_identical_titles: true, window_hours: 48, inactivity_hours: INACTIVITY_HOURS,
     time_weight: 0, histogram_bins: 10,
@@ -223,9 +225,9 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
     },
   });
   const settings = Settings.parse({
-    ...stamp, recipe_file: "config/cluster-stories/presets/default.json", max_articles: 4, max_pairs: 6,
+    ...settingsStamp, recipe_file: "config/cluster-stories/presets/default.json", max_articles: 4, max_pairs: 6,
     max_article_chars: 100, max_work_texts: 8, max_response_bytes: 10000,
-    max_active_keys: 2, max_lifecycle_entries: 1, lease_bytes: 16,
+    max_active_keys: 2, max_lifecycle_entries: 1, max_vector_cache_entries: 0, lease_bytes: 16,
     startup_timeout_ms: 100, force_shutdown_timeout_ms: 100, request_timeout_ms: 100, probe_interval_ms: 10,
     host: {
       title: "Cluster test", schema_version: CLUSTER_VERSION, health_path: HEALTH_PATH, schema_path: SCHEMA_PATH,
@@ -233,8 +235,24 @@ test("assigns a repeated canonical URL to the earliest full placement without ad
       shutdown_timeout_ms: 100, propagate_trace_context: true,
     },
   });
-  expect(proposeClusterState(request, groups, recipe, settings).groups.map(group => group.canonical_keys))
-    .toEqual([keys]);
+  const candidate = proposeClusterState(request, groups, recipe, settings);
+  expect(candidate.groups.map(group => group.canonical_keys)).toEqual([keys]);
+  const wireWithoutDiagnostics = ClusterStoriesResult.parse({
+    version: CLUSTER_VERSION,
+    recipe: {
+      recipe_sha256: "a".repeat(64),
+      encoder: {
+        model_id: "owner/model", revision: "b".repeat(40), preset_sha256: "c".repeat(64),
+        runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 2048,
+      },
+    },
+    clusters: groups,
+    candidate,
+    skips: [],
+  });
+  expect(wireWithoutDiagnostics.diagnostics).toEqual(DEFAULT_CLUSTER_DIAGNOSTICS);
+  const openapi = describeClusterRoutes(settings);
+  expect(openapi.components.schemas.ClusterStoriesResult).toHaveProperty("properties.diagnostics");
   expect(() => proposeClusterState(request, groups, recipe, { ...settings, max_active_keys: 1 }))
     .toThrow(ClusterInputError);
 });

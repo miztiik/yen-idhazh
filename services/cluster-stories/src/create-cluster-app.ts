@@ -20,9 +20,9 @@ const methods = new Map([[CLUSTER_PATH, "POST"], [DRAW_PATH, "POST"], [HEALTH_PA
 
 export function createClusterApp(input: {
   settings: Settings; recipe: Recipe; identity: RecipeIdentity; encoder: ClusterEncoder; lease: string;
-  context?: OperationMetadata;
+  context?: OperationMetadata; cacheDir?: string;
 }) {
-  const { settings, recipe, encoder, identity } = input;
+  const { settings, recipe, encoder, identity, cacheDir } = input;
   const lease = Buffer.from(input.lease, "ascii");
   const context = input.context ?? createRootContext();
   if (!/^[\x00-\x7f]+$/.test(input.lease) || lease.length !== settings.lease_bytes * 2) {
@@ -75,7 +75,9 @@ export function createClusterApp(input: {
     const deadline = performance.now() + settings.request_timeout_ms;
     const signal = AbortSignal.timeout(settings.request_timeout_ms);
     try {
-      const represented = await representArticles(work.request, recipe, settings, encoder, operation, deadline, signal);
+      const represented = await representArticles(
+        work.request, recipe, settings, encoder, operation, deadline, signal, cacheDir,
+      );
       const scored = await runClusterWork({
         ...work, represented, recipe, identity, settings, expiresAt: performance.timeOrigin + deadline,
       }, signal);
@@ -85,11 +87,27 @@ export function createClusterApp(input: {
         throw new ClusterDeadlineError("Cluster scorer timed out");
       }
       if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
-      const result = work.route === "draw" ? DrawStoryPairsResult.parse(scored.result) : ClusterStoriesResult.parse(scored.result);
+      if (work.route === "draw") {
+        const result = DrawStoryPairsResult.parse(scored.result);
+        const encoded = JSON.stringify(result);
+        if (Buffer.byteLength(encoded) > settings.max_response_bytes) return refuse(operation, "RESPONSE_TOO_LARGE", 500);
+        emitClusterEvent(operation, {
+          phase: "completed", articles: count, skips: result.skips.length,
+          elapsed_ms: performance.now() - started,
+          encode_elapsed_ms: represented.encodeElapsedMs ?? 0,
+          vector_cache_hits: represented.vectorCacheHits ?? 0,
+        });
+        return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
+      }
+      const result = ClusterStoriesResult.parse(scored.result);
       const encoded = JSON.stringify(result);
       if (Buffer.byteLength(encoded) > settings.max_response_bytes) return refuse(operation, "RESPONSE_TOO_LARGE", 500);
       emitClusterEvent(operation, {
-        phase: "completed", articles: count, skips: result.skips.length, elapsed_ms: performance.now() - started,
+        phase: "completed", articles: count, skips: result.skips.length,
+        elapsed_ms: performance.now() - started,
+        encode_elapsed_ms: result.diagnostics.encode_elapsed_ms,
+        cluster_elapsed_ms: result.diagnostics.cluster_elapsed_ms,
+        vector_cache_hits: result.diagnostics.vector_cache_hits,
       });
       return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
     } catch (error) {
