@@ -1,7 +1,7 @@
 /** Which committed limits and recipe govern one cluster listener? */
 import { DrawKnobs } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
-import { PresetFileSchema } from "../../text-encoder/src/declare-encoder-contracts";
+import { PresetFileSchema } from "./declare-encoder-client-contracts";
 import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "./declare-cluster-paths";
 
 const positive = z.int().positive();

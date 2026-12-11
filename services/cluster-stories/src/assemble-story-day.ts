@@ -93,7 +93,7 @@ export async function resolveConfinedBaseDir(root: string, baseDirRelPath: strin
   return { realRoot, baseDir: current };
 }
 
-async function readEarlierDigestDays(
+export async function readEarlierDigestDays(
   digestRoot: string,
   date: string,
   cutoff: string,

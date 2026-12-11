@@ -4,11 +4,10 @@ import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { z } from "zod";
-import { SELECT_TOP_STORIES_PATH } from "../../top-stories/src/declare-api-paths";
 import {
-  SelectTopStoriesRequestSchema, SelectTopStoriesResponseSchema,
-} from "../../top-stories/src/declare-selection-contracts";
-import type { SelectTopStoriesResponse } from "../../top-stories/src/declare-selection-contracts";
+  SELECT_TOP_STORIES_PATH, SelectTopStoriesRequestSchema, SelectTopStoriesResponseSchema,
+} from "./declare-top-stories-client-contracts";
+import type { SelectTopStoriesResponse } from "./declare-top-stories-client-contracts";
 import { ClusterTopStoriesError } from "./cluster-errors";
 import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import type {

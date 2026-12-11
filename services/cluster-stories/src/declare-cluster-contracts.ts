@@ -5,11 +5,11 @@ import {
 } from "@idhazh/common-contracts";
 import { DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
-import { EncoderIdentitySchema, TextSkipCodeSchema } from "../../text-encoder/src/declare-encoder-contracts";
+import { EncoderIdentitySchema, TextSkipCodeSchema } from "./declare-encoder-client-contracts";
 import {
   SelectTopStoriesResponseSchema, TopStoriesPolicySchema, WatchlistEntrySchema,
-} from "../../top-stories/src/declare-selection-contracts";
-import type { SelectTopStoriesResponse } from "../../top-stories/src/declare-selection-contracts";
+} from "./declare-top-stories-client-contracts";
+import type { SelectTopStoriesResponse } from "./declare-top-stories-client-contracts";
 import { UtcCutoff, UtcInstant, instantMicros } from "./cluster-utc";
 import {
   AcceptedActiveSlice, CandidateClusterIds, LifecycleChange, ResolveClusterIdsRequest,

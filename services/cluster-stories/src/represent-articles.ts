@@ -1,6 +1,6 @@
 /** Encode complete admitted texts once per request, keeping input positions and skips. */
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import type { TextResult } from "../../text-encoder/src/declare-encoder-contracts";
+import type { TextResult } from "./declare-encoder-client-contracts";
 import { deriveVectorCacheKey, readStoryVectorCache, writeStoryVectorCache } from "./cache-story-vectors";
 import type { VectorRole } from "./cache-story-vectors";
 import { ClusterDeadlineError, ClusterInputError } from "./cluster-errors";

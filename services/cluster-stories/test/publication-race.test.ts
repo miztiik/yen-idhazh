@@ -35,9 +35,13 @@ const PYTHON_RACE_DRIVER = `
 import json
 import os
 import shutil
+import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+# Production text-encoder CI runs without pytest installed; forbid importing it here.
+sys.modules["pytest"] = None
 
 payload = json.loads(sys.stdin.read())
 root = Path(payload["root"])
@@ -45,9 +49,7 @@ work = Path(payload["work"])
 binding_source = Path(payload["binding_path"])
 
 sys.path.insert(0, str(root / "backend"))
-sys.path.insert(0, str(root / "backend/tests"))
 
-from gardener._garden import an_origin, git, write
 from idhazh import assemble, completed_writes, config, ledger, rank
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
@@ -69,7 +71,50 @@ from utilities.publication_git import Repository
 from utilities.publish_to_repo import Status
 
 os.environ["GITHUB_RUN_ATTEMPT"] = "1"
+empty_gitconfig = work / "empty.gitconfig"
+empty_gitconfig.write_text("", encoding="utf-8")
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+os.environ["GIT_CONFIG_GLOBAL"] = str(empty_gitconfig)
+os.environ["HOME"] = str(work)
+
+
+def write(target: Path, content: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8", newline="\\n")
+
+
+def git(cwd: Path, *args: str) -> str:
+    completed = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        env=os.environ,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return completed.stdout
+
+
+def an_origin(base: Path, seed_files: dict[str, str]) -> tuple[Path, Path]:
+    origin = base / "origin.git"
+    origin.mkdir(parents=True, exist_ok=True)
+    git(base, "init", "--bare", "--quiet", "--initial-branch=main", str(origin))
+    seed = base / "seed"
+    seed.mkdir(parents=True, exist_ok=True)
+    git(seed, "init", "--quiet", "--initial-branch=main")
+    git(seed, "config", "user.name", "miztiik")
+    git(seed, "config", "user.email", "miztiik@users.noreply.github.com")
+    explicit_paths = sorted(seed_files)
+    for rel_path in explicit_paths:
+        write(seed / rel_path, seed_files[rel_path])
+    git(seed, "add", "--", *explicit_paths)
+    git(seed, "commit", "--quiet", "-m", "seed")
+    git(seed, "remote", "add", "origin", str(origin))
+    git(seed, "push", "--quiet", "-u", "origin", "main")
+    loser_checkout = base / "loser"
+    git(base, "clone", "--quiet", str(origin), str(loser_checkout))
+    return origin, loser_checkout
+
 
 origin, loser = an_origin(work, {
     "config/push-retry.json": (root / "config/push-retry.json").read_text(encoding="utf-8"),

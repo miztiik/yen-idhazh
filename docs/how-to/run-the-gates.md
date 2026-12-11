@@ -75,8 +75,9 @@ test slot. A logic-only run does not probe Python packages or run pytest. It
 uses the existing Python standard-library lock helper for coordination only.
 A few logic specs still run the backend: they file a fixture night through the
 ledger door, build the canary day or read a contract schema, so the Python the
-launcher names needs the backend installed, as CI's site job installs it before
-`test:logic`.
+launcher names needs the backend installed and `services/serve-pipeline-apis`
+and `services/cluster-stories` need their locked Bun packages installed, as
+CI's site job installs them before `test:logic`.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or

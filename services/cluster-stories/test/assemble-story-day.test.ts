@@ -8,10 +8,13 @@ import { describe, expect, test } from "bun:test";
 import { createRootContext, deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
+import { assembleStoryDay, readEarlierDigestDays } from "../src/assemble-story-day";
 import { createClusterApp } from "../src/create-cluster-app";
 import {
   AcceptedStoryClustersObservation, AssembleStoryDayRequest, AssembleStoryItem, PreparedStoryDay,
 } from "../src/declare-cluster-contracts";
+import * as encoderClientContracts from "../src/declare-encoder-client-contracts";
+import * as topStoriesClientContracts from "../src/declare-top-stories-client-contracts";
 import {
   ASSEMBLE_STORY_DAY_PATH, ASSEMBLE_STORY_DAY_VERSION, CLUSTER_PATH,
   DRAW_PATH, HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
@@ -592,5 +595,122 @@ describe("assemble-story-day route and ownership checks", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  test("bounds earlier digest day reads by window_hours and skips missing archive days quietly", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "earlier-digest-window-"));
+    try {
+      const digestRoot = join(dir, "digest");
+      const writeDay = async (date: string) => {
+        const [year, month, dom] = date.split("-");
+        const folder = join(digestRoot, year!, month!, dom!);
+        await mkdir(folder, { recursive: true });
+        await writeFile(
+          join(folder, "digest.json"),
+          JSON.stringify({
+            date,
+            items: [{
+              item_id: "world-01",
+              vertical: "world",
+              source_url: `https://example.test/${date}`,
+              source_id: "feed-1",
+              source_name: "Archive Wire",
+              title: `Report for ${date}`,
+              summary: "Published summary words.",
+              published_at: `${date}T12:00:00Z`,
+              time_source: "feed",
+              band: "high",
+              truncated: false,
+              rank_score: 1.0,
+              introduced_by_run: 1,
+              carried_by: 1,
+            }],
+          }),
+        );
+      };
+
+      for (let dom = 20; dom <= 30; dom++) {
+        await writeDay(`2026-08-${String(dom).padStart(2, "0")}`);
+      }
+
+      // 36h window from 08:00 UTC on 2026-08-31 reaches 2026-08-30 and 2026-08-29 newest-first, ignoring 8 older days!
+      const thirtySix = await readEarlierDigestDays(digestRoot, "2026-08-31", "2026-08-31T08:00:00Z", 36);
+      expect(thirtySix.map(day => day.date)).toEqual(["2026-08-30", "2026-08-29"]);
+      expect(thirtySix[0]!.items).toHaveLength(1);
+      expect(thirtySix[0]!.items[0]!.item_id).toBe("world-01");
+
+      // 12h window from 2026-08-31T08:00:00Z reaches only 2026-08-30!
+      const twelve = await readEarlierDigestDays(digestRoot, "2026-08-31", "2026-08-31T08:00:00Z", 12);
+      expect(twelve.map(day => day.date)).toEqual(["2026-08-30"]);
+
+      // 0h window opens nothing at all!
+      const zero = await readEarlierDigestDays(digestRoot, "2026-08-31", "2026-08-31T08:00:00Z", 0);
+      expect(zero).toEqual([]);
+
+      // Missing day in archive is a quiet miss!
+      await rm(join(digestRoot, "2026/08/30/digest.json"));
+      const missingLatest = await readEarlierDigestDays(digestRoot, "2026-08-31", "2026-08-31T08:00:00Z", 36);
+      expect(missingLatest.map(day => day.date)).toEqual(["2026-08-29"]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("keeps local encoder and Top-stories client contracts in exact step with sibling services", async () => {
+    const encoderUrl = pathToFileURL(join(ROOT, "services/text-encoder/src/declare-encoder-contracts.ts")).href;
+    const topPathsUrl = pathToFileURL(join(ROOT, "services/top-stories/src/declare-api-paths.ts")).href;
+    const topContractsUrl = pathToFileURL(join(ROOT, "services/top-stories/src/declare-selection-contracts.ts")).href;
+    const encoderSource = await import(encoderUrl) as Record<string, unknown>;
+    const topPathsSource = await import(topPathsUrl) as Record<string, unknown>;
+    const topSource = await import(topContractsUrl) as Record<string, unknown>;
+
+    expect(encoderClientContracts.ENCODER_VERSION).toBe(encoderSource.ENCODER_VERSION as "2026-12-08");
+    expect(encoderClientContracts.ENCODE_PATH).toBe(encoderSource.ENCODE_PATH as typeof encoderClientContracts.ENCODE_PATH);
+    expect(encoderClientContracts.HEALTH_PATH).toBe(encoderSource.HEALTH_PATH as typeof encoderClientContracts.HEALTH_PATH);
+    expect(encoderClientContracts.SCHEMA_PATH).toBe(encoderSource.SCHEMA_PATH as typeof encoderClientContracts.SCHEMA_PATH);
+    expect(encoderClientContracts.LEASE_HEADER).toBe(encoderSource.LEASE_HEADER as typeof encoderClientContracts.LEASE_HEADER);
+
+    const schemaProperties = (schema: z.ZodType) => {
+      const json = z.toJSONSchema(schema, { io: "input" }) as { properties?: Record<string, unknown>; required?: string[] };
+      return {
+        keys: Object.keys(json.properties ?? {}).sort(),
+        required: [...(json.required ?? [])].sort(),
+      };
+    };
+
+    expect(schemaProperties(encoderClientContracts.EncoderIdentitySchema)).toEqual(
+      schemaProperties(encoderSource.EncoderIdentitySchema as z.ZodType),
+    );
+    expect(schemaProperties(encoderClientContracts.EncoderBindingSchema)).toEqual(
+      schemaProperties(encoderSource.EncoderBindingSchema as z.ZodType),
+    );
+    expect(schemaProperties(encoderClientContracts.EncoderHealthSchema)).toEqual(
+      schemaProperties(encoderSource.EncoderHealthSchema as z.ZodType),
+    );
+    expect(encoderClientContracts.TextSkipCodeSchema.options).toEqual(
+      (encoderSource.TextSkipCodeSchema as typeof encoderClientContracts.TextSkipCodeSchema).options,
+    );
+    expect(encoderClientContracts.EncoderErrorCodeSchema.options).toEqual(
+      (encoderSource.EncoderErrorCodeSchema as typeof encoderClientContracts.EncoderErrorCodeSchema).options,
+    );
+
+    expect(topStoriesClientContracts.SELECT_TOP_STORIES_PATH).toBe(
+      topPathsSource.SELECT_TOP_STORIES_PATH as typeof topStoriesClientContracts.SELECT_TOP_STORIES_PATH,
+    );
+    expect(topStoriesClientContracts.TOP_STORIES_CONTRACT_VERSION).toBe(
+      topSource.TOP_STORIES_CONTRACT_VERSION as "2026-12-08",
+    );
+    expect(topStoriesClientContracts.TOP_STORIES_ALGORITHM).toBe(
+      topSource.TOP_STORIES_ALGORITHM as "centroid-cluster-and-watchlist",
+    );
+    expect(schemaProperties(topStoriesClientContracts.SelectTopStoriesRequestSchema)).toEqual(
+      schemaProperties(topSource.SelectTopStoriesRequestSchema as z.ZodType),
+    );
+    expect(schemaProperties(topStoriesClientContracts.SelectTopStoriesResponseSchema)).toEqual(
+      schemaProperties(topSource.SelectTopStoriesResponseSchema as z.ZodType),
+    );
+    expect(topStoriesClientContracts.TopStoriesPolicySchema.parse({})).toEqual(
+      (topSource.TopStoriesPolicySchema as typeof topStoriesClientContracts.TopStoriesPolicySchema).parse({}),
+    );
   });
 });

@@ -9,7 +9,7 @@ import { createRootContext } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import type { ApiReady } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
-import type { EncoderBinding } from "../../text-encoder/src/declare-encoder-contracts";
+import type { EncoderBinding } from "./declare-encoder-client-contracts";
 import {
   ClusterStoriesResult, Health, PreparedStoryDay, Refusal, StoryServicesBinding,
 } from "./declare-cluster-contracts";
