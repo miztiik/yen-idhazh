@@ -68,6 +68,21 @@ This keeps completed partial metadata available after the planner exits.
 The [shared server contract](../../reference/serve-pipeline-apis.md) owns
 route groups, lifecycle evidence and failure-log filenames.
 
+By default the entry plans over the file that `inputs.sources` names, currently
+`config/sources.json`. A workflow step may set `SOURCES_FILE` to one
+checkout-relative POSIX path, such as a feed list an earlier step just wrote,
+and that invocation plans over exactly that file. The path comes from the
+workflow, never from fetched text. The file passes the same rules as the
+authored catalog: `feeds` is required, `retired` and `publishers` are optional,
+and publisher references and ids are checked. The feed entry is declared once in
+[`source.schema.ts`](../../../packages/common-contracts/src/schemas/source.schema.ts),
+so a writer and this reader share it. A blank value, an absolute path or a path
+that climbs out of the checkout fails on the `SOURCES_FILE` key; a missing or
+invalid file fails naming `SOURCES_FILE` and the file. Each fails before any
+request. The path travels to the child in the private startup settings, so both
+processes read the same file. Output stays under `RUNNER_TEMP`; naming a file
+changes no committing step.
+
 The private startup pipe carries validated effective settings and planning
 policy, a relative temporary output root and scalar execution identity.
 The child reloads named authored inputs, applies that invocation's effective
@@ -454,6 +469,15 @@ Maintainer decision, 2026-10-27 UTC: the isolated planner uses a local
 seven-day published-URL exclusion window. The global 730-day setting remains
 unchanged for its other readers. Seven days permits the same URL to be selected
 again after that window; the separate article-age limit remains unchanged.
+
+The sources file is named through the same `inputs.sources` setting the authored
+catalog uses, so the private startup settings carry it to the child and the
+planner keeps one reader and one rule set. That limits the file to the checkout,
+because the child resolves the path against its own working directory. A file
+outside the checkout would need a second startup field and a path rule that
+allows climbing; add both together if a caller ever needs one. A named file is
+read only by the invocation that follows its writer, so it carries no version
+stamp; `config/sources.json` keeps its own versioned contract.
 
 ## See also
 

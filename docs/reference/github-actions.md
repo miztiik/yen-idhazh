@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -53,6 +53,13 @@ In `ai-pipeline-tests.yml`, `feed_url` replaces the existing feed list only
 when `input_source` is `feed`. Missing, empty or whitespace-only input keeps
 the list in `.github/scripts/ai-pipeline.ts`. The `url` and `text` modes ignore
 `feed_url`.
+
+The planner entry `services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts`,
+which `digest.yml` and `feed-ingest-plan-test.yml` run, plans over
+`config/sources.json` unless a step sets `SOURCES_FILE` to one checkout-relative
+file. Neither workflow sets it. The
+[planner runner](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
+owns the rules.
 
 ## Drift review
 
