@@ -14,7 +14,6 @@ from utilities.publication_request import IntegrityError
 PIPELINE = "digest"
 SERVE = "serve-summarizer"
 TASKS = {
-    ServerJob.PLAN: ("plan",),
     ServerJob.WORK: ("work", SERVE),
     ServerJob.ASSEMBLE: ("assemble", "harvest-corpus"),
 }

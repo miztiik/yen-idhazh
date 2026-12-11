@@ -28,8 +28,13 @@ from idhazh.contracts.taxonomy import LifecycleStatus
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.stages import common
 from idhazh.stages.assemble import _published_rows, stage_assemble
-from idhazh.stages.common import _item_payloads, _load_manifest, shard_of
-from idhazh.stages.plan import _next_run_n, _run_id
+from idhazh.stages.common import (
+    _item_payloads,
+    _load_manifest,
+    _next_run_n,
+    _run_id,
+    shard_of,
+)
 from idhazh.stages.record import stage_record
 from idhazh.stages.work import stage_work
 from idhazh.telemetry import native_capture

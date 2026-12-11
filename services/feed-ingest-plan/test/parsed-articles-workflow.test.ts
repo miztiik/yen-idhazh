@@ -3,9 +3,7 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createHash } from "node:crypto";
 import { deriveDigestItemId, DigestSelectedArticlesArtifactSchema, ParsedArticleSchema, PLANNER_API_PREFIX, readSelectedArticlesArtifact } from "@idhazh/common-contracts";
-import { exportDigestInput } from "../scripts/export-digest-input";
 import { requestPlannerHttp } from "../scripts/feed-ingest-plan-http-client";
 import { verifyArticleTextArtifactPaths } from "../scripts/feed-ingest-plan-verification";
 import { readWorkflowRequest } from "../scripts/feed-ingest-plan-workflow-inputs";
@@ -126,28 +124,6 @@ test("digest selection seals the surviving extraction, not the first offered slo
     expect(chosen!.article_text).toBeTruthy();
     expect(chosen).toMatchObject({ tier: 3, item_id: deriveDigestItemId(chosen!.url_key) });
     expect(chosen!.fetched_at).toBe(f.runtime.observation_clock!().toISOString().replace(".000", ""));
-    const request = { operation: "work", member, max_items: 1,
-      max_body_bytes: f.inputs.harvest.extraction.max_body_bytes,
-      run_id: selection.run_id, date: selection.date, producer_sha: f.runtime.git_sha,
-      attempt: selection.attempt, shard: 0, shards: 1,
-      artifact_sha256: createHash("sha256").update(bytes).digest("hex"),
-    };
-    const exported = await exportDigestInput(request);
-    expect(exported).toMatchObject({
-      articles: [{ item_id: deriveDigestItemId(chosen!.url_key), article_text: chosen!.article_text }],
-    });
-    for (const change of [
-      { attempt: request.attempt + 1 }, { shard: request.shards },
-      { artifact_sha256: "0".repeat(64) }, { producer_sha: "b".repeat(40) },
-    ]) {
-      await expect(exportDigestInput({ ...request, ...change })).rejects.toBeInstanceOf(Error);
-    }
-    const { articles: _missing, ...incomplete } = selection;
-    const partial = JSON.stringify(incomplete);
-    await Bun.write(member, partial);
-    await expect(exportDigestInput({
-      ...request, artifact_sha256: createHash("sha256").update(partial).digest("hex"),
-    })).rejects.toBeInstanceOf(Error);
   } finally { await listener.close(); await f.close(); }
 });
 

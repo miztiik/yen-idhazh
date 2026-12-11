@@ -45,7 +45,7 @@ class LedgerStaging:
     says there is nothing to follow - so a filled-in `symbol` always has a
     `writer` to match.
 
-    `job_labels` is the subset of `{"plan", "work", "assemble"}` - the three
+    `job_labels` is the subset of `{"work", "assemble"}` - the two
     `digest.yml` commit labels `_harness.COMMIT_STAGED_PATHS` covers - whose
     job must stage this ledger's path, checked by
     `test_every_store_is_staged_by_the_job_whose_stage_writes_it`. Empty means
@@ -149,12 +149,12 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     LedgerName.SEEN: LedgerStaging(
         writer="Saved first-sight rows from the former Python plan stage",
         symbol="idhazh.ledger.rows.append_seen",
-        job_labels=frozenset({"plan"}),
+        job_labels=frozenset(),
     ),
     LedgerName.FEED_HEALTH: LedgerStaging(
         writer="Saved Python feed observations and the local canary",
         symbol="idhazh.ledger.persist",
-        job_labels=frozenset({"plan"}),
+        job_labels=frozenset(),
     ),
     LedgerName.ITEM_HEALTH: LedgerStaging(
         writer=(
@@ -167,7 +167,7 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     LedgerName.HOST_FINGERPRINT: LedgerStaging(
         writer="TypeScript Host Fingerprints API writes the opening hardware capture",
         symbol=None,
-        job_labels=frozenset({"plan", "work", "assemble"}),
+        job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.TASK_PERFORMANCE: LedgerStaging(
         writer="TypeScript Host Probes API; digest verifies named receipts for its raw day",
@@ -199,7 +199,7 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     LedgerName.FEED_RETIREMENTS: LedgerStaging(
         writer="Saved endpoint retirements from the former Python acquisition and yield fold",
         symbol="idhazh.telemetry.source_health.file_retirements",
-        job_labels=frozenset({"plan", "assemble"}),
+        job_labels=frozenset({"assemble"}),
     ),
     LedgerName.VISUAL_PRUNES: LedgerStaging(
         writer=(
@@ -212,12 +212,12 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
         writer="Saved ranking comparisons from the former Python plan stage",
         symbol=None,
-        job_labels=frozenset({"plan"}),
+        job_labels=frozenset(),
     ),
     LedgerName.DIGEST_RUN_PLAN: LedgerStaging(
-        writer="Record the verified selection through the ledger door",
-        symbol="idhazh.stages.plan.stage_selected_plan",
-        job_labels=frozenset({"plan"}),
+        writer="Retired; the stored plans are readable until the ledger is deleted",
+        symbol=None,
+        job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(
         writer=(

@@ -1,4 +1,4 @@
-"""Do configured source tiers bind to the selected plan without changing its rank?"""
+"""Does a malformed source-tier registry refuse to load by name?"""
 
 from __future__ import annotations
 
@@ -10,9 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from idhazh.config import load
-from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.sources import Sources
-from idhazh.stages.plan import selected_plan_from
 
 from ._fixtures import copy_config
 
@@ -48,37 +46,6 @@ def extended_config(tmp_path: Path) -> Path:
     sources["feeds"][0]["tier"] = tier_id
     write(root, "sources.json", sources)
     return root
-
-
-def test_configured_tier_binds_to_selected_rank_without_recomputing_it(tmp_path: Path) -> None:
-    root = extended_config(tmp_path)
-    settings = load(root)
-    feed = settings.sources.feeds[0]
-    url = "https://example.test/registry"
-    score = 1.25
-    selected = {
-        "date": "2026-10-20",
-        "run_id": "2026-10-20-42",
-        "generated_at": "2026-10-20T07:00:00Z",
-        "selected_input": {
-            "producer_sha": "a" * 40,
-            "attempt": 1,
-            "artifact_sha256": "b" * 64,
-            "config_sha256": "c" * 64,
-            "rank_version": "selected-test",
-        },
-        "items": [{
-            "item_id": "article-0000000000000000",
-            "url_key": derive_url_key(url),
-            "canonical_url": url,
-            "source_id": feed.id,
-            "rank_score": score,
-        }],
-    }
-    (planned,) = selected_plan_from(selected, settings=settings, shards=None).items
-    assert planned.tier == feed.tier
-    assert planned.rank_score == score
-    assert planned.tier_score is None
 
 
 @pytest.mark.parametrize(

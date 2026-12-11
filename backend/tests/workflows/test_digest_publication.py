@@ -694,7 +694,7 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
     assert (serving.row.prompt_tokens_total, serving.row.prompt_seconds_total) == (139, 2.25)
 
 
-def test_an_opening_only_assemble_can_publish_without_a_digest_plan(
+def test_an_opening_only_assemble_can_publish_without_the_planners_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
@@ -716,7 +716,6 @@ def test_an_opening_only_assemble_can_publish_without_a_digest_plan(
     remote = Repository(origin, git_dir=origin)
     committed = remote.entry("main", opening.path)
     assert committed is not None and remote.blob(committed.oid) == opening.data
-    assert not ledger.raw_root(repo / "state", LedgerName.DIGEST_RUN_PLAN).exists()
 
 
 def save_chart_worker_output(
@@ -825,7 +824,7 @@ def test_fresh_main_rebuild_publishes_only_charts_the_day_names(
     git(rival, "commit", "--quiet", "-m", "publish earlier run")
     git(rival, "push", "--quiet", "origin", "main")
 
-    result = digest_publish.land(repo=repo, identity=identity, date=covers, source_plan=run)
+    result = digest_publish.land(repo=repo, identity=identity, date=covers, plan=run)
     assert result.status is Status.LANDED and result.prepared, result
     remote = Repository(origin, git_dir=origin)
 
@@ -1001,7 +1000,7 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     git(rival, "commit", "--quiet", "-m", "publish earlier run")
     git(rival, "push", "--quiet", "origin", "main")
 
-    result = digest_publish.land(repo=repo, identity=identity, date=covers, source_plan=run)
+    result = digest_publish.land(repo=repo, identity=identity, date=covers, plan=run)
     assert result.status is Status.LANDED and result.prepared, result
 
     remote = Repository(origin, git_dir=origin)

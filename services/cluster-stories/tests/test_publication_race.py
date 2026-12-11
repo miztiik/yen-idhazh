@@ -91,8 +91,8 @@ def test_loser_rebuild_adopts_winner_uuid_without_crediting_the_same_report_twic
         row = read_accepted(repo / "state", day, config_dir=settings.config_dir)
         assert row is not None and row.observation_revision == 1
         request = digest_publish.request_for(
-            repo=repo, identity=identity, date=stamp, source_plan=run,
-            story_service=service, settings=settings,
+            repo=repo, identity=identity, date=stamp, plan=run,
+            source_commit=identity.git_sha, story_service=service, settings=settings,
         )
         (path,) = [name for name in request.writes if name.startswith(
             digest_assemble.story_clusters_scope(stamp) + "/"

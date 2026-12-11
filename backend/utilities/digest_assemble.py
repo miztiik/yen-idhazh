@@ -58,17 +58,10 @@ def require_selected_candidate(
     *,
     settings: config.Settings,
     scratch: Path,
-    source_commit: str | None,
 ) -> None:
     """Check the completed selected fragment against the exact base on either path."""
-    binding = plan.selected_input
-    if binding is None:
+    if plan.selected_input is None:
         return
-    if (
-        binding.producer_sha != (source_commit or active.identity.git_sha)
-        or (source_commit is None and binding.attempt != active.identity.attempt)
-    ):
-        raise IntegrityError("selected plan belongs to another producer execution")
     fragment_path = assemble.fragment_path(Path("state"), date=plan.date, run_id=plan.run_id)
     relative = fragment_path.as_posix()
     write = active.writes.get(relative)
@@ -478,18 +471,19 @@ def preparation(
     *,
     date: str,
     settings: config.Settings,
-    source_plan: RunPlan | None = None,
+    plan: RunPlan,
     source_commit: str | None = None,
     story_service: StoryClustering | None = None,
     prepared_cutoff: datetime | None = None,
 ) -> Callable[[str, PublicationRequest], PublicationRequest]:
-    """Keep immutable worker bytes; regenerate derived coverage on a newer accepted base."""
+    """Keep immutable worker bytes; regenerate derived coverage on a newer accepted base.
+
+    `source_commit` is set only by a recovery: the content it publishes was
+    produced by that commit's run, and the new files name the recovery's own writer.
+    """
     from idhazh.stages import common
 
     git = Repository(repo)
-    plan = common._load_plan(date, original.identity.run_id) if source_plan is None else source_plan
-    if plan is None:
-        raise IntegrityError("completed assemble has no own run plan")
     scopes = original.preparation_scopes
     def prepare(base: str, active: PublicationRequest) -> PublicationRequest:
         from idhazh.publication_checks import runner as checks
@@ -500,7 +494,6 @@ def preparation(
         try:
             require_selected_candidate(
                 git, base, plan, active, settings=settings, scratch=scratch,
-                source_commit=source_commit,
             )
             immutable = {
                 path: write
@@ -571,7 +564,9 @@ def preparation(
                         commit_sha=source_commit or original.identity.git_sha,
                         runner="ubuntu-latest",
                         regenerate_only=True,
-                        writer_identity=original.identity if source_plan is not None else None,
+                        writer_identity=(
+                            original.identity if source_commit is not None else None
+                        ),
                         clustering=story_context,
                     )
             finally:

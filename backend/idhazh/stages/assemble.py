@@ -224,14 +224,10 @@ def stage_assemble(
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
-    The plan records the count its matrix dispatched. This stage never counts
-    the work jobs that filed a row: a denominator taken from those rows could
+    The plan carries how many workers the planner gave articles to. This stage never
+    counts the work jobs that filed a row: a denominator taken from those rows could
     not disagree with them, and disagreeing is the only thing the cell is for.
     """
-    if plan.fixed_input:
-        raise ValueError("a named pipeline test plan cannot publish a digest")
-    if plan.selected_input is not None and plan.selected_input.producer_sha != commit_sha:
-        raise ValueError("selected assembly must retain the producing revision")
     publication.read_inventory(common.PUBLIC_ROOT.parent)
     items_dir = _run_dir(plan.date) / "items"
     names = assemble.source_names(settings.sources)

@@ -22,10 +22,12 @@ from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.evals import writer as eval_writer
-from idhazh.stages import plan as plan_stage
 
 SEED_COMMIT: Final = "0" * 40
 _SEED_CALLS: Final = itertools.count(1)
+
+#: The producer name saved first-sight and feed-health rows carry from the retired Python plan stage.
+PLAN_PRODUCER: Final = "stages.plan"
 
 #: The writer a compact file names: a compaction, not the rows' own writers.
 COMPACTION: Final = WriterIdentity(
@@ -153,7 +155,7 @@ def seed_feed_health(
             attempt=attempt,
             job=job,
             shard=shard,
-            producer=plan_stage.PRODUCER,
+            producer=PLAN_PRODUCER,
         ),
     )
     return len(recorded) if filed else 0
