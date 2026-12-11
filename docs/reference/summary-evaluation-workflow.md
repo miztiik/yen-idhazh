@@ -1,6 +1,6 @@
 # Summary evaluation workflow
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-11
 
 Which inputs, saved results and process outcomes belong to the manual
 `summary-eval-tests.yml` workflow. Its task programs live in
@@ -117,7 +117,8 @@ Table A - Task order
 | A5 | Retain | Upload available results/report on success or failure. Upload server diagnostics after errors or cancellation, with platform-default retention. |
 
 Only the preparation step receives the standard `GITHUB_TOKEN` secret. The
-existing runtime utility requires it for the pinned release lookup; public
+shared TypeScript runtime selection, which preparation runs when no
+`LLAMA_CPP_RELEASE` was handed over, requires it for the release lookup; public
 archive and model-byte downloads keep their existing header-free path. The
 token is neither persisted nor sent to generation, evaluation or reporting.
 Missing authentication fails before network or asset work with

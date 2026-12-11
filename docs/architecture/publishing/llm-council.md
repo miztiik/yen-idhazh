@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -51,7 +51,7 @@ records the time against the verified opening fingerprint from that runner;
 collection checks the link before admitting either observation. Planning and
 collection decode their respective output with `fromJSON` at job scope. Draw
 uses the same caller to read the shard bound. Model-running selections resolve
-one official CPU archive through the shared runtime utility; its validated
+one official CPU archive through the shared TypeScript runtime selection; its validated
 release JSON reaches every model cell through job outputs. Model-free selections
 perform no release lookup. See [the runner runtime](../../reference/ci-model-runtime.md).
 No model or tenant runs in `job_bounds`.
