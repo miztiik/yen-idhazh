@@ -518,9 +518,8 @@ class TestTheRenderedCompletionEnvelope:
     def test_the_routes_budget_word_becomes_the_one_the_ledger_carries(self) -> None:
         """`limit` here, `length` on the chat route, one meaning.
 
-        `Summary` and `recovered_completion` both key on `hit_the_budget`, so a
-        route whose word went unmapped would publish a cut reply as a finished
-        one.
+        A historical reply stopped by its limit must still read as truncated,
+        not as a finished answer.
         """
         completion = parse_completion(read_text(RENDERED_REPLY))
 

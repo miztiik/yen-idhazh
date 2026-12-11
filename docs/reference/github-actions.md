@@ -412,15 +412,16 @@ that lose the race without names; the committed cases hold one or two.
 
 Optional `retained_source_run` and `retained_item_ids` inputs instead select
 bounded native Articles from one completed Content refresh attempt. This mode
-uses the committed production model and one real call an article, with fresh private
-assets and captures. It runs no experimental case, report, ledger commit or
+uses the committed production model for a summary request and, if admitted,
+a separate visual request, with fresh private assets and captures. It runs no
+experimental case, report, ledger commit or
 publication. The [retained-input reference](retained-article-verification.md)
 defines validation, native outputs and the distinction between source and replay
 provenance. Both inputs empty preserve the random mode.
 
 A successful summary proves execution, not visual generation. The random draw
 need not contain a warranted numeric chart. To establish a
-generation repair, inspect the actual call of each named warranted positive
+generation repair, inspect the actual requests of each named warranted positive
 example and of a legitimate no-visual example, retaining their source inputs,
 code revision, committed model, runner conditions, decisions and named assets.
 Old or authored replies and forced request types are not current generation

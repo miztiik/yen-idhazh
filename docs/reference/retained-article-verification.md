@@ -21,8 +21,9 @@ Table A - Retained mode inputs
 
 Supplying either retained input selects retained mode. A missing companion,
 invalid ID, duplicate, overlarge selection or candidate-model override fails
-before model startup. Selection order is execution order. Each article is read by
-one call, and a decline never triggers another call.
+before model startup. Selection order is execution order. An admitted article
+gets a summary request, then a separate visual request only after a valid summary
+and evidence and context admission. A decline never triggers another call.
 No expected visual kind or quality assertion enters either request.
 
 Dispatch a reviewed branch or tag, then verify the run's `headSha` against the
@@ -94,9 +95,9 @@ retention window. All replay files stay below the private directory
   the retained Article, not an extraction that did not happen.
 - `outputs/<item-id>/items/<item-id>.summary.json`, `<item-id>.visual.json` and
   `<item-id>.health.json`: fresh native products, including truthful failures.
-- `outputs/<item-id>/captures/`: the actual native summary capture,
-  with its request, reply and available call cost, and `<item-id>.text-analysis.log`
-  with the caller's span diagnostics.
+- `outputs/<item-id>/captures/`: the native summary capture and, if attempted,
+  the visual capture, with prompts, available replies and call costs, plus
+  `<item-id>.text-analysis.log` with the caller's span diagnostics.
 - `outputs/<item-id>/assets/`: compiled numeric chart data at the native
   relative asset path. This directory is not a publication tree.
 - `llama-server.log`: the owned runtime's log.
@@ -115,18 +116,14 @@ must both be enabled. Existing source and output paths reject traversal,
 symlinks and junctions. A pre-existing output directory refuses a replay rather
 than mixing an older result into fresh proof.
 
-A failed summary fails verification and remains a failed native summary.
-A missing call, missing decision or failed asset write is not a legitimate
-no-visual result. A successful native decline remains visible and does not
-become an error merely because the operator hoped for a visual. Additional
-quality postconditions are observations over these saved outputs; they cannot
-force the producer to draw or weaken native validation.
-A call with no chart data references records `not_reachable` while the call ran.
-Preserve native `asked_the_model`: it stays true for the shared summary request
-even when the question about a chart was left off. Use `run_visual_decision`, which
-is true when chart references were sent, and the actual
-request to distinguish visual admission, and the capture to establish what was
-sent.
+A failed summary, missing decision or failed asset write fails replay. A
+skipped or failed visual request does not discard a successful summary.
+Distinguish `not_reachable`, a failed request and a genuine model decline in
+the native decision; a skipped or failed request is not evidence that the
+model declined. The existing `asked_the_model` field stays true because the
+summary request ran. Read `run_visual_decision` for visual admission and the
+visual capture for the prompt and any reply. These observations cannot force
+the producer to draw or weaken native validation.
 
 Only the read-only plan and replay jobs run in retained mode. Experimental
 cases, their report and the ledger-commit job are skipped. No production ledger,

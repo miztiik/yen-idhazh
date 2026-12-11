@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-11
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -170,7 +170,8 @@ not have to find category names for a chart to be considered.
 
 ### The model proposes rows; code binds the supplied readings
 
-The reply is `summary`, then `visual`, then optional `model_reason`. The model chooses the chart type
+The visual reply contains `visual` and optional `model_reason`, not a summary.
+The model chooses the chart type
 and the title, axis titles, category labels and series names. The native
 schema describes the rows, decodes reading IDs before `label`, and offers
 disjoint finite `ev` quantity IDs and `dt` date IDs.
@@ -187,18 +188,19 @@ binds an ID to the exact source occurrence and keeps display wording separate. I
 does not decide what a sentence means. A null proposal records a decline.
 The addendum asks for a reason for either choice: one plain-text line, at
 most 20 whitespace-separated words and within the untrusted-line character
-limit. Code drops a missing, invalid or unsafe reason independently of the
-summary and visual. The reason is untrusted text, not evidence or a validator
+limit. Code drops a missing, invalid or unsafe reason without discarding a
+valid proposal. The reason is untrusted text, not evidence or a validator
 verdict; only the visual decision handoff and
 [attempt ledger](../contracts/ledger-registry.md#visual-design-attempts) carry it.
 Replaying a known reply checks parsing and compilation; the
 [retained workflow](../../reference/retained-article-verification.md) shows
 what a live model selected.
 
-### Every instruction sits in front of the article
+### Instructions precede the data they govern
 
-Put shared instructions in the system turn. The user turn is source data,
-not a second instruction or a copy of the reply schema.
+Put shared instructions in the system turn. The first user turn is source
+data, not a copy of the reply schema. The visual user turn places its
+instructions before the evidence snippets.
 
 Fenced headline and article text remain untrusted data. Do not let either become a system instruction, shell argument, filename or fetch destination. Scope an instruction to the job it governs: a plan rule against inventing numbers must not forbid the summary from reporting a source figure.
 
@@ -217,8 +219,8 @@ the entire rendered block. Sentences are deduplicated and selected in source
 order; a sentence whose readings cannot fit is omitted whole, never partially
 dropped. Surrounding separator whitespace on each verified sentence is trimmed
 before slicing so snippets never bleed across sentence boundaries.
-Fewer than two offered quantities, unusable sentence spans or a combined
-request that cannot fit select the existing plain summary path. Line and
+Fewer than two offered quantities, unusable sentence spans or insufficient
+context can leave the completed summary without a visual request. Line and
 slope are omitted from both instructions and grammar unless the offered
 dates include two distinct canonical values at a common precision. Only
 date IDs in such a precision group enter time roles. Slope also requires
@@ -233,7 +235,10 @@ owns those meanings and the anchoring rules.
 
 ### What is in the prompt bytes, and who wrote each part
 
-The active model entry declares its turn opening, closing, reply openings, system-turn placement and any thinking marker. Preserve required whitespace. Validate the declaration against the model identity and the runtime's own template before processing items.
+The running template supplies the structural turn markers. The active model
+entry supplies the thinking marker and template keyword. Preserve required
+whitespace when reconstructing prompts, and check the derived envelope before
+processing items.
 
 - Require the role placeholder where a marker opens a role-bearing turn.
 - Reject empty structural markers and incompatible system-role/joiner declarations.
@@ -253,8 +258,8 @@ request never discards that summary. If the visual budget ends after a complete
 proposal or decline, retain it only when the normal evidence checks pass.
 A cut reason is null; a complete valid reply keeps its reason even if its last
 token used the budget. Publish no picture when its answer is incomplete.
-Historical combined summary/visual replies remain readable: the JSON decoder
-may recover a complete summary from them and applies the same content checks.
+The visual reader still accepts legacy combined replies for their chart
+decision. They do not supply the live summary.
 
 Never recover a partially written summary. A chart is built only from readings and
 labels code resolves against the article, never from a figure in the summary.
@@ -263,7 +268,8 @@ labels code resolves against the article, never from a figure in the summary.
 
 The answer keeps the model file's response limit. For a thinking summary,
 reserve that answer limit and room to close reasoning, then fit the reasoning
-budget into the rest of the estimated context. A request that cannot fit the
+budget into the rest of the estimated context. An explicit `sampling.max_tokens`
+also caps reasoning; otherwise reasoning can use the remaining room. A request that cannot fit the
 answer is refused before decoding. The runtime can stop reasoning without
 marking the answer as truncated. Reaching the combined output limit still
 counts as truncation. See [model-file.md](../../concepts/config/model-file.md#design-rationale).
@@ -276,16 +282,16 @@ startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
 The pre-call gate remains an estimate, not a certificate for every request: a measured
-scaffold and word rate, the UTF-8 bytes of the chart addendum, and the call's
-response limit. It sizes the summary-only call first; when only that shape
-fits, it leaves the chart question off. [Throughput](throughput.md#the-window-is-checked-before-the-call-is-sent)
+scaffold and word rate, the continuation's UTF-8 bytes, and each request's
+response limit. It sizes the summary first, then skips the second request if
+the continuation will not fit. [Throughput](throughput.md#the-window-is-checked-before-the-call-is-sent)
 owns the arithmetic and its figures.
 Conservative byte ceilings are not observed token counts. A bounded check with
 retained production replies and a constructed source-cap input measures those
 requests only; a repeated long source and its historical reply do not establish
 universal fit or present-day planning quality. Capacity diagnostics do not
 change admission, suppress a visual, reduce a response cap or replace existing
-summary-first recovery.
+summary-first handling.
 
 A reply the output budget cuts inside the summary fails as `output_truncated`; one cut
 inside the answer about a chart keeps its summary, as [above](#summary-before-visual). A retry needs a deliberate input change and a configured attempt policy; repeating an identical deterministic request is not recovery.
@@ -307,17 +313,16 @@ After parsing, `to_summary` enforces publishability.
 - If the generated title is blank, leaks an address or is longer than the payload's title field holds, discard that title and use the established fallback; do not discard a valid summary for a title failure. Publish any other title as written, whatever its length.
 - Record a typed failure and its observed values in item health. Do not infer outcomes later by scraping logs.
 
-## Two spans on one call
+## Reasoning and answer in one request
 
-Reasoning is declared by the model's closing marker. On the explicit-completion
-path, a reasoning span runs without the output grammar until that marker, the
-context limit or timeout, or the configured `max_tokens` limit when present.
-The answer span continues the same prompt with the grammar restored and its own
-reply budget, also replaced by an explicit `max_tokens` when present.
+Reasoning is enabled by the model's declared closing marker. The chat runtime
+closes the reasoning span and applies the reply schema to the answer in the
+same request. The worker does not replay reasoning as a prompt.
 
 Discard reasoning before the reply reaches a persisted payload, reader surface or later article-level continuation. With no declared marker, reject unexpected reasoning. Check both inline thinking blocks and a separate reasoning channel, and inspect every inline block rather than only the first.
 
-The chat-template path lets the runtime manage its reasoning split. It must still satisfy the same no-leakage check. Assess published summaries with the [evaluation policy](../../concepts/evaluation.md); a protocol change does not establish a quality gain.
+Assess published summaries with the [evaluation policy](../../concepts/evaluation.md);
+a protocol change does not establish a quality gain.
 
 ## Model compatibility is mechanical
 
@@ -349,11 +354,11 @@ The evaluation record identifies the article with its source headline, not a gen
 
 ## The record covers the ask
 
-`RunRecord.inputs.prompt_sha256` covers both variants of the rendered digest
-call with fixed inputs: templates, substituted policy, turn markers and order,
+`RunRecord.inputs.prompt_sha256` covers the summary and optional visual
+continuation with fixed inputs: templates, substituted policy, turn markers and order,
 and the data framing and capabilities. `output_schema_sha256` fingerprints the
 reply shapes, which are independent of any article. The exact
-article-specific request and reply remain in the native capture.
+article-specific prompt and reply remain in the native capture.
 
 Changing prompt wording or policy changes this identity. The digest makes the change observable; it is not permission to skip work or a quality verdict.
 
@@ -363,11 +368,11 @@ Prompt changes affect new work, not frozen published days. Do not rebuild the ar
 
 ## Design rationale
 
-Read the article once. The first of the two calls the pipeline used to make only labelled what
+Do not spend a model request on names alone. The first of the two calls the pipeline used to make only labelled what
 code could already find: on 66 captured articles it took 3.67 of 7.04 hours of model time
 (52 percent) and fed a chart planner that published no chart, while the local text-analysis
 service returns the same names and places with exact offsets in seconds. Dropping the call
-saves its decode because the remaining call reads the article either way.
+saves its decode because the summary already reads the article.
 
 **Why give readings without annotating the article.** Chart-specific marks
 can leak into the summary. The separate list restricts which readings can
@@ -405,12 +410,13 @@ the model emitted pipeline vocabulary (`visual_type_null`, `model_reason_null`)
 and escaped JSON as extra summary paragraphs on 30 of 260 items across 4 runs on
 2026-11-27 (0 of 400 on 2026-11-26 under `summary: str`), while also splitting
 clean prose into choppy 1-to-2 sentence paragraphs. Reverting `SummaryDraft` to
-`summary: str` closes directly into `},"visual":` with no array-comma ambiguity,
-while keeping the single-quote rule against premature JSON string closure
+`summary: str` then removed the array-comma ambiguity while keeping the
+single-quote rule against premature JSON string closure
 (42 of 400 truncated on 2026-11-26 before the rule) and explicitly instructing
 literal `\n\n` paragraph breaks across three soft depth bands so constrained
 JSON decoding produces balanced 2-to-5 sentence paragraphs without walls of
-text. Read-side compatibility for recorded `paragraphs: list[str]` payloads is
+text. The current summary request has no `visual` field. Read-side compatibility
+for recorded `paragraphs: list[str]` payloads is
 kept without touching persisted `Summary.summary`, digests, or the frontend.
 
 **Why non-prose `ev`/`dt` IDs, one-line local snippets, and `reading`-before-`label` decode order.**
