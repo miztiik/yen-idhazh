@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Readout protocol",
+    "y": "Memory capacity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jhzhra0yzbx6nknp",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "tilted reset (\u03c6 = \u03c0/2)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "amplitude damping","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "phase damping","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-317-321","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "2.36"},
+    {"derived": null,"element_id": "quantity-337-341","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "1.62"},
+    {"derived": null,"element_id": "quantity-368-372","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "0.96"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Tilted reset","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Amplitude damping","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Phase damping","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Short-term memory capacity by readout protocol (simulation)",
+  "type": "bar",
+  "version": "2026-11-25"
+}
