@@ -319,10 +319,13 @@ the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api
 
 ## Current text-encoder family
 
-The independent job-local text encoder uses the fixed HTTP date `2026-12-08`.
-Its native route constants and strict schemas live in
-`services/text-encoder/src/declare-encoder-contracts.ts`.
-The payload schema date is separately `2026-12-08`. The previous encoder
+The independent job-local text encoder uses the fixed HTTP date `2026-12-08`
+for vector encoding, health and schema, and `2026-12-11` for optional Stage-2
+sequence-pair verification. Its native route constants and strict schemas live in
+`services/text-encoder/src/declare-encoder-contracts.ts` and
+`services/text-encoder/src/declare-verifier-contracts.ts`.
+The vector payload schema date remains `2026-12-08`; the pair-verification
+payload schema date is `2026-12-11`. The previous encoder
 route family returns 404 without an alias.
 
 Table K - Text-encoder operations
@@ -332,8 +335,9 @@ Table K - Text-encoder operations
 | K1 | POST | `/api/2026-12-08/encode-texts` | Ordered text only; one finite vector or typed skip per position. |
 | K2 | GET | `/api/2026-12-08/get-text-encoder-health` | Native PID, readiness and the locked startup encoder identity. |
 | K3 | GET | `/api/2026-12-08/get-text-encoder-schema` | OpenAPI derived from the native Zod schemas; no interactive UI. |
+| K4 | POST | `/api/2026-12-11/verify-story-pairs` | Bounded bidirectional sequence-pair event verification, or HTTP 200 `unavailable` when `verifier_preset_file` is `null`. |
 
-All three require the private job lease and return uncached responses.
+All four require the private job lease and return uncached responses.
 Browser origins, foreign hosts, redirects and per-request model or purpose
 selection are refused. The encoder does not cluster stories or persist vectors;
 existing publication and search paths are unchanged.

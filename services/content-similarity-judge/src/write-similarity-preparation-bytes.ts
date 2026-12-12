@@ -2,7 +2,9 @@
 import { stringify } from "csv-stringify/sync";
 import { canonicalSimilarityJson, jsonFloat, pythonFloat } from "./canonical-similarity-json";
 import {
-  DRAW_VERSION, POOL_VERSION, ScorePoolSchema, type DrawAttempt, type DrawSampling, type DrawSlice, type ScorePool,
+  DRAW_VERSION, POOL_VERSION, ScorePoolSchema,
+  type DrawAttempt, type DrawSampling, type DrawSlice,
+  type DrawSliceStratum, type DrawStratumSummary, type ScorePool,
 } from "./declare-similarity-preparation";
 import { DRAW_COLUMNS, type DrawPair } from "./read-prepared-pairs";
 import { shaText } from "./similarity-digests";
@@ -13,7 +15,17 @@ const blankRow = Object.fromEntries(DRAW_COLUMNS.map(column => [column, ""])) as
 export const emptySimilarityCsv = () => renderCsv([]);
 
 export type PreparedDrawPair = {
-  pair: { leftUrl: string; rightUrl: string; score: number; cosine: number; headline: boolean };
+  pair: {
+    leftUrl: string;
+    rightUrl: string;
+    score: number;
+    cosine: number;
+    headline: boolean;
+    decisionStratum?: string | null;
+    stratumEligibleCount?: number | null;
+    stratumSampledCount?: number | null;
+    stratumSamplingProbability?: number | null;
+  };
   slice: DrawSlice; available: number; judged: number; shard: number;
 };
 
@@ -29,22 +41,54 @@ export function similarityCsv(
     bucket: slice.bucket, slice_low: pythonFloat(slice.low), slice_high: pythonFloat(slice.high),
     slice_pairs_available: String(available), slice_pairs_judged: String(judged),
     lower_threshold_in_force: pythonFloat(sampling.lower_threshold), upper_threshold_in_force: pythonFloat(sampling.merge_floor),
+    decision_stratum: pair.decisionStratum ?? "",
+    stratum_eligible_count: pair.stratumEligibleCount == null ? "" : String(pair.stratumEligibleCount),
+    stratum_sampled_count: pair.stratumSampledCount == null ? "" : String(pair.stratumSampledCount),
+    stratum_sampling_probability: pair.stratumSamplingProbability == null ? "" : pythonFloat(pair.stratumSamplingProbability),
     readings_agree: "False", config_versions: versions,
   })));
 }
 
-export function similaritySamplingBytes(sampling: DrawSampling): Buffer {
-  return Buffer.from(canonicalSimilarityJson({
+export function formatDrawSamplingForJson(sampling: DrawSampling) {
+  return {
     ...sampling,
-    lower_anchor: jsonFloat(sampling.lower_anchor), lower_threshold: jsonFloat(sampling.lower_threshold),
-    merge_floor: jsonFloat(sampling.merge_floor), half_width: jsonFloat(sampling.half_width),
-    slices: sampling.slices.map(({ bucket, low, high }) => ({ bucket, low: jsonFloat(low), high: jsonFloat(high) })),
-  }, true));
+    lower_anchor: jsonFloat(sampling.lower_anchor),
+    lower_threshold: jsonFloat(sampling.lower_threshold),
+    merge_floor: jsonFloat(sampling.merge_floor),
+    half_width: jsonFloat(sampling.half_width),
+    slices: sampling.slices.map(({ bucket, low, high }) => ({
+      bucket,
+      low: jsonFloat(low),
+      high: jsonFloat(high),
+    })),
+  };
 }
 
-export function similarityPoolBytes(key: DrawAttempt, histogram: ScorePool["histogram"]): Buffer {
-  const payload = ScorePoolSchema.parse({ ...key, version: POOL_VERSION, histogram });
+export function similaritySamplingBytes(sampling: DrawSampling): Buffer {
+  return Buffer.from(canonicalSimilarityJson(formatDrawSamplingForJson(sampling), true));
+}
+
+export function similarityPoolBytes(
+  key: DrawAttempt,
+  histogram: ScorePool["histogram"],
+  decisionStrata: readonly DrawStratumSummary[] | null = null,
+  sliceStrata: readonly DrawSliceStratum[] | null = null,
+): Buffer {
+  const payload = ScorePoolSchema.parse({
+    ...key,
+    version: POOL_VERSION,
+    histogram,
+    decision_strata: decisionStrata === null ? null : [...decisionStrata],
+    slice_strata: sliceStrata === null ? null : [...sliceStrata],
+  });
   return Buffer.from(canonicalSimilarityJson({
-    ...payload, histogram: { ...payload.histogram, edges: histogram.edges.map(jsonFloat) },
+    ...payload,
+    histogram: { ...payload.histogram, edges: histogram.edges.map(jsonFloat) },
+    decision_strata: payload.decision_strata === null
+      ? null
+      : payload.decision_strata.map(entry => ({
+        ...entry,
+        sampling_probability: jsonFloat(entry.sampling_probability),
+      })),
   }, true));
 }

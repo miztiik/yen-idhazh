@@ -44,7 +44,7 @@ function normalizedFloat(value: number) {
 }
 
 export function identifyClusterRecipe(recipe: Recipe) {
-  const { draw, policy } = recipe;
+  const { draw, policy, verification } = recipe;
   const normalized = JSON.stringify({
     version: recipe.version,
     changelog: recipe.changelog,
@@ -69,6 +69,13 @@ export function identifyClusterRecipe(recipe: Recipe) {
       same_outlet_floor_delta: normalizedFloat(policy.same_outlet_floor_delta),
       min_all_pairs_cosine: normalizedFloat(policy.min_all_pairs_cosine),
       min_all_title_pairs_cosine: normalizedFloat(policy.min_all_title_pairs_cosine),
+    },
+    verification: {
+      mode: verification.mode,
+      candidate_floor: normalizedFloat(verification.candidate_floor),
+      auto_accept_ceiling: normalizedFloat(verification.auto_accept_ceiling),
+      max_verified_pairs: verification.max_verified_pairs,
+      max_verify_ms: verification.max_verify_ms,
     },
     group_identical_titles: recipe.group_identical_titles,
     allow_undated_same_day: recipe.allow_undated_same_day,

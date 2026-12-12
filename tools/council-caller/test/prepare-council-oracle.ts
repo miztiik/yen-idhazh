@@ -84,6 +84,7 @@ export async function oracleArchive(scratchRoot = tmpdir()) {
     "canaries/model-guardrails/manifest.json",
     "judges/content-similarity-canaries.json", guardrails, content,
     app.models_file, app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
+    app.prompt_files.verify_story_event,
     guard.models_file, guard.self_checks_file, guard.prompt_file, similarity.models_file,
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",

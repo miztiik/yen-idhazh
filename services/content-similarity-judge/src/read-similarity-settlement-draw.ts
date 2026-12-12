@@ -52,19 +52,34 @@ async function readAdmittedDraw(root: string, input: SimilaritySettlementInput) 
     }
     verifySimilarityDrawDeal(rows, sampling, cell.shards);
   }
+  const readPoolPayload = () => {
+    const bytes = preparedFiles.get(slots.pool);
+    if (bytes === undefined) return null;
+    try {
+      const pool = ScorePoolSchema.parse(json(bytes));
+      if (sameAttempt(pool, cell)) return pool;
+    } catch { /* A declared but unreadable histogram does not erase the review. */ }
+    return null;
+  };
   return {
     sampling,
     draw: rows.map(typedPairRow),
     readHistogram() {
-      const bytes = preparedFiles.get(slots.pool);
-      if (bytes === undefined) return null;
-      try {
-        const pool = ScorePoolSchema.parse(json(bytes));
-        if (sameAttempt(pool, cell)) return pool.histogram;
-      } catch { /* A declared but unreadable histogram does not erase the review. */ }
-      console.warn(JSON.stringify({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
-        attempt: cell.attempt, reason: "no_usable_score_pool" }));
+      const pool = readPoolPayload();
+      if (pool !== null) return pool.histogram;
+      if (preparedFiles.has(slots.pool)) {
+        console.warn(JSON.stringify({ stage: "review-thresholds", date: cell.date, run_id: cell.run_id,
+          attempt: cell.attempt, reason: "no_usable_score_pool" }));
+      }
       return null;
+    },
+    readStrata() {
+      const pool = readPoolPayload();
+      if (pool === null || pool.decision_strata === null) return undefined;
+      return {
+        decision_strata: pool.decision_strata,
+        slice_strata: pool.slice_strata,
+      };
     },
   };
 }

@@ -52,12 +52,31 @@ const Policy = z.strictObject({
   && policy.guard_title_pair_min <= policy.match_title_centroid_min
   && policy.uncorroborated_merge_ceiling <= policy.anchor_override_ceiling);
 
+export const VerificationMode = z.enum(["off", "shadow", "enforce"]);
+export type VerificationMode = z.infer<typeof VerificationMode>;
+export const DEFAULT_VERIFICATION = Object.freeze({
+  mode: "shadow" as const,
+  candidate_floor: 0.78,
+  auto_accept_ceiling: 0.92,
+  max_verified_pairs: 160,
+  max_verify_ms: 25_000,
+});
+export const Verification = z.strictObject({
+  mode: VerificationMode.default(DEFAULT_VERIFICATION.mode),
+  candidate_floor: unit.default(DEFAULT_VERIFICATION.candidate_floor),
+  auto_accept_ceiling: unit.default(DEFAULT_VERIFICATION.auto_accept_ceiling),
+  max_verified_pairs: positive.max(512).default(DEFAULT_VERIFICATION.max_verified_pairs),
+  max_verify_ms: positive.max(120_000).default(DEFAULT_VERIFICATION.max_verify_ms),
+}).refine(verification => verification.candidate_floor <= verification.auto_accept_ceiling);
+export type Verification = z.infer<typeof Verification>;
+
 export const Recipe = z.strictObject({
   ...recipeStamp,
   representation: z.literal("headline-summary"),
   vector_format: z.literal("float"),
   encoder_preset_file: PresetFileSchema,
   policy: Policy,
+  verification: Verification.default(DEFAULT_VERIFICATION),
   group_identical_titles: z.boolean(),
   allow_undated_same_day: z.boolean().default(true),
   window_hours: z.number().positive(),

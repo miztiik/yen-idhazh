@@ -141,8 +141,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-11",
-            change="Remove run.shard_size and run.max_parallel.",
-            why="The feed planner decides the worker count from its own partition settings.",
+            change="Remove retired run shard knobs and add prompt_files.verify_story_event.",
+            why="Feed planning owns worker count, and event verification uses its own prompt.",
         ),
         ChangelogEntry(
             version="2026-12-08",

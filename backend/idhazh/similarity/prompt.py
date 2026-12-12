@@ -111,6 +111,16 @@ def system_turn(
     return Template(load_prompt_text(config_dir, files.compare_articles)).substitute()
 
 
+def verify_event_system_turn(
+    *,
+    prompt_files: PromptFilesConfig | None = None,
+    config_dir: Path = DEFAULT_CONFIG_DIR,
+) -> str:
+    """The structured event-verification instructions, validated against unset placeholders."""
+    files = prompt_files or PromptFilesConfig()
+    return Template(load_prompt_text(config_dir, files.verify_story_event)).substitute()
+
+
 def user_turn(left: DigestItem, right: DigestItem) -> str:
     """The two summaries, fenced as data, with the ask after both of them.
 

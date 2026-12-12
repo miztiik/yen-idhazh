@@ -1,7 +1,11 @@
 /** Validate the existing cluster HTTP draw and its admitted recipe. */
 import { DigestItemIdSchema, hasClusterPlacementAddress, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
-import { BucketSchema, DrawAttemptSchema, DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "./declare-similarity-preparation";
+import {
+  BucketSchema, DrawAttemptSchema, DrawSamplingSchema, DrawSliceSchema,
+  DrawSliceStratumSchema, DrawStratumSummarySchema, JUDGE_DECISION_STRATA,
+  JudgeDecisionStratumSchema, Score, ScorePoolHistogram, UtcDay, validateDecisionStrataCells,
+} from "./declare-similarity-preparation";
 
 const Positive = z.int().positive();
 const Unit = z.number().min(0).max(1);
@@ -47,17 +51,28 @@ export type ClusterDrawRecipe = z.infer<typeof ClusterDrawRecipe>;
 
 export const ClusterDrawResult = z.strictObject({
   version: z.literal("2026-12-06"), recipe: RecipeIdentity, histogram: ScorePoolHistogram, sampling: DrawSamplingSchema,
+  decision_strata: z.array(DrawStratumSummarySchema).length(JUDGE_DECISION_STRATA.length).nullable().default(null),
+  slice_strata: z.array(DrawSliceStratumSchema).nullable().default(null),
   pairs: z.array(z.strictObject({
     left: ItemId, right: ItemId, cosine: Score, score: Score, headline: z.boolean(), bucket: BucketSchema,
     slice_low: Score, slice_high: Score, slice_pairs_available: Positive, slice_pairs_judged: Positive,
     slice_rank: Count, deal_index: Count,
+    decision_stratum: JudgeDecisionStratumSchema.nullable().default(null),
+    stratum_eligible_count: Positive.nullable().default(null),
+    stratum_sampled_count: Positive.nullable().default(null),
+    stratum_sampling_probability: Unit.nullable().default(null),
   })),
   feedback_outcomes: z.array(z.enum(["applied", "no_eligible_target", "no_movable_slots"])).max(2),
   skips: z.array(z.strictObject({
     item_id: ItemId, role: z.enum(["full", "title"]),
     code: z.enum(["EMPTY_TEXT", "TEXT_TOO_LARGE", "TOKEN_LIMIT", "WORK_LIMIT", "OUT_OF_WINDOW", "MISSING_TIME"]),
   })),
-});
+}).refine(result => validateDecisionStrataCells(
+  result.sampling.slices.length,
+  result.sampling.pair_budget,
+  result.decision_strata,
+  result.slice_strata,
+));
 export type ClusterDrawResult = z.infer<typeof ClusterDrawResult>;
 // Dated paths and refusal codes identify the existing Python wire protocol.
 export const DRAW_PATH = "/api/2026-12-06/draw-story-pairs";

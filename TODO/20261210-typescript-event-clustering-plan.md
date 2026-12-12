@@ -39,7 +39,7 @@ Table C - Delivery rows
 | C2 | 2 | Port offline similarity-judge evaluation, replay, and holdout-sheet CLIs to TypeScript | - | A | DONE | sturdy-spoon | - | Port offline similarity judge CLIs |
 | C3 | 3 | Port Digest, Recovery, projection, and Top-stories cluster consumer to TypeScript and delete Python client | 1 | B | DONE | psychic-sniffle | - | Port Digest and Recovery cluster consume |
 | C4 | 4 | Add CSLS hubness margin, event-anchor contradiction guards, diameter bounds, and same-day undated admission | 3 | C | DONE | jubilant-lamp | - | Add CSLS hubness and event anchor guards |
-| C5 | 5 | Add Stage-2 event verification and decision-stratified nightly Judge sampling | 2, 4 | D | PENDING | - | - | - |
+| C5 | 5 | Add Stage-2 event verification and decision-stratified nightly Judge sampling | 2, 4 | D | DONE | stunning-doodle | - | Add Stage-2 event verification and Judge |
 | C6 | 6 | Ship TypeScript `story-clusters` rollups, single-source config, and 5-tab Console clustering charts | 3, 5 | E | PENDING | - | - | - |
 | C7 | 7 | Remove remaining Python clustering and similarity-judge modules, tests, workflows, and stale docs | 2, 6 | F | PENDING | - | - | - |
 
@@ -249,7 +249,7 @@ Table K - Rejected alternatives
   - Modify in `packages/common-contracts/`: `package.json`, `src/index.ts`, `src/story-draw/declare-story-draw.ts`
   - Create/modify in `services/text-encoder/`: `src/declare-verifier-contracts.ts`, `src/load-verifier-model.ts`, `src/verify-story-pairs.ts`, `src/create-encoder-app.ts`, `test/verify-story-pairs.test.ts`
   - Create/modify in `services/cluster-stories/`: `src/verify-ambiguous-joins.ts`, `src/declare-cluster-settings.ts`, `src/declare-cluster-contracts.ts`, `src/cluster-window.ts`, `src/draw-story-pairs.ts`, `test/verify-ambiguous-joins.test.ts`, `test/draw-story-pairs.test.ts`
-  - Create/modify in `services/content-similarity-judge/`: `src/declare-similarity-pair-row.ts`, `src/declare-similarity-threshold-row.ts`, `src/read-similarity-config.ts`, `src/score-native-pair.ts`, `src/derive-similarity-reading.ts`, `src/score-prepared-pairs.ts`, `src/settle-similarity.ts`, `test/score-prepared-pairs.test.ts`, `test/settle-similarity.test.ts`
+  - Create/modify in `services/content-similarity-judge/`: `src/declare-similarity-pair-row.ts`, `src/declare-similarity-threshold-row.ts`, `src/read-similarity-config.ts`, `src/score-chat-pair.ts`, `src/read-chat-verdict.ts`, `src/derive-similarity-reading.ts`, `src/score-prepared-pairs.ts`, `src/settle-similarity.ts`, `test/score-prepared-pairs.test.ts`, `test/settle-similarity.test.ts`
   - Create/modify in `config/`: `prompts/verify-story-event.txt`, `judges/content-similarity-canaries.json`, `judges/content-similarity-judge.json`, `cluster-stories/presets/initial.json`
   - Modify docs:
     - `docs/architecture/publishing/autotune-content-similarity.md`
