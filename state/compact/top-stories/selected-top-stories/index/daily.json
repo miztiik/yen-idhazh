@@ -5,7 +5,8 @@
     {"bytes": 17023,"covers": "2026-12-06","rows": 45},
     {"bytes": 16076,"covers": "2026-12-07","rows": 25},
     {"bytes": 16840,"covers": "2026-12-08","rows": 40},
-    {"bytes": 15867,"covers": "2026-12-09","rows": 25}
+    {"bytes": 15867,"covers": "2026-12-09","rows": 25},
+    {"bytes": 16261,"covers": "2026-12-10","rows": 35}
   ],
   "ledger": "selected-top-stories",
   "period": "daily",

@@ -4,7 +4,8 @@
     {"bytes": 19058,"covers": "2026-12-06","rows": 40},
     {"bytes": 17472,"covers": "2026-12-07","rows": 16},
     {"bytes": 18301,"covers": "2026-12-08","rows": 40},
-    {"bytes": 16406,"covers": "2026-12-09","rows": 8}
+    {"bytes": 16406,"covers": "2026-12-09","rows": 8},
+    {"bytes": 16516,"covers": "2026-12-10","rows": 8}
   ],
   "ledger": "canary-runs",
   "period": "daily",
