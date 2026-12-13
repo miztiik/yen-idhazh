@@ -16,7 +16,6 @@ from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.sources import FeedDef
 from idhazh.health_order import availability_evidence
-from idhazh.telemetry import source_health
 
 from ._task import run_task
 
@@ -31,7 +30,8 @@ def verify_health_order_compaction(root: Path) -> None:
     )
     day = base["date"]
     second = base["checked_at"][:-1]
-    cases = recording["cases"]
+    # A retired feed is the planner's own decision, not a fold over these rows.
+    cases = [case for case in recording["cases"] if case["expected"] != "retired"]
     threshold = recording["threshold"]
     feeds = [
         FeedDef(
@@ -66,31 +66,21 @@ def verify_health_order_compaction(root: Path) -> None:
             ),
         ))
     original = ledger.load_stored(raw_files, model=FeedHealthRow)
-    known = {derive_endpoint_key(feed.url) for feed in feeds if feed.id == "known-retired"}
 
     def decisions() -> dict[str, str]:
         rows = ledger.load_days(state, LedgerName.FEED_HEALTH, [day], model=FeedHealthRow)
-        records = source_health.endpoint_records(rows)
-        retired = known | {
-            row.endpoint_key
-            for row in source_health.retirements(
-                feeds, records=records, already=known, after_runs=threshold,
-                date=day, run_id=f"{day}-999",
-            )
-        }
         result = {}
         for feed in feeds:
             evidence = availability_evidence(
                 [row for row in rows if row.feed_id == feed.id], after_failures=threshold
             )
             result[feed.id] = (
-                "retired" if derive_endpoint_key(feed.url) in retired
-                else "resting" if evidence.resting is True
+                "resting" if evidence.resting is True
                 else "unknown" if evidence.resting is None else "eligible"
             )
         return result
 
-    expected = {case["id"]: case.get("python_expected", case["expected"]) for case in cases}
+    expected = {case["id"]: case["expected"] for case in cases}
     assert decisions() == expected
     for period, today in (
         (Period.DAILY, date(2026, 10, 25)),

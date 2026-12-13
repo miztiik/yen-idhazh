@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -193,7 +193,7 @@ a named read refusal.
 
 **The first row of a key wins, unless the key declares a preference.** Every ledger that reads this way keeps one record per key: a retirement per `endpoint_key`, a cleanup pass per `(date, run_id)`, a gardener task's pass per `(date, run_id, task)`, a census row per `(date, run_id, item_id)`, a measurement per `(url_key, output_digest, scorer_version)`, and a machine row per `(date, run_id, job, shard)`. Two stale checkouts can each file one address, as two work units, and the earlier one is kept. A key that declares a preference in `ledger/keys.py` keeps the later row where the preference says so. Item-health's does: a work shard's `record` stage files its census rows when the shard finishes, its commit step commits them once, and assemble files rows for the whole day afterwards; the row that names the machine that ran the item, `machine_job`, is kept. The hand marks' does too: of two marks of one pair of addresses, the one with the later `marked_on` is kept, and on the same day the one filed later. Either way a row is kept or dropped whole, and a cell only the dropped row filled is named in a warning.
 
-**A file this build cannot read is skipped, with one warning that names it**: a newer row shape, a row today's model refuses, a file that is not a ledger file, or one whose envelope names another ledger or another day than the folder it sits in. Only `ValueError` is caught. A missing parquet engine raises `ImportError`, and that stops the run, because skipping every file for it would read as a ledger with no history. For the retirements the direction is the safe one: a skipped file costs one request to an address that is probably still gone, and the next run files it again. **The compaction never skips**: `read_day_files` stops that day, because a file it could not read would be deleted unread.
+**A file this build cannot read is skipped, with one warning that names it**: a newer row shape, a row today's model refuses, a file that is not a ledger file, or one whose envelope names another ledger or another day than the folder it sits in. Only `ValueError` is caught. A missing parquet engine raises `ImportError`, and that stops the run, because skipping every file for it would read as a ledger with no history. **The compaction never skips**: `read_day_files` stops that day, because a file it could not read would be deleted unread.
 
 ## What an index entry says
 
@@ -310,15 +310,15 @@ Every ledger whose rows a later run settles files through the door. The table sa
 
 | Ledger | Writer now | Reader now | Files under |
 | --- | --- | --- | --- |
-| feed retirements | `telemetry.source_health.file_retirements`, the one writer; no job calls it now, so the rows already filed are the whole record | `ledger.load_retirements` | the day each address was retired, because the row has no `date` field |
+| feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, called by `telemetry.publish.source_health` when its fold is run on demand | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `ledger.persist` | `ledger.load_visual_prunes` | the day its `date` names |
 | item-health, the census | `stages.record` in each work shard as its items settle, and `stages.assemble` for the whole day afterwards, both through `ledger.persist` | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
 | summary-quality-evals, the eval ledger | `evals.writer.file_measurements`, called by the same two stages, through `ledger.persist`; a read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)) | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |
-| counterfactual scores | none now; the rows already filed stay readable | nothing | the day its `date` names |
-| seen addresses | `ledger.append_seen`; no job calls it now | `ledger.load_seen` | the day it is given, because the row has no `date` field |
+| counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
+| seen addresses | none now; the rows already filed stay readable | Data explorer, for its selected period | the run's digest date, because the row has no `date` field |
 | published items | `ledger.append_published`, called by the assemble stage | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
-| feed health | none now; the rows already filed stay readable | `ledger.load_health`, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
+| feed health | none now; the rows already filed stay readable | `ledger.load_health_history`, called by `console_band.publish` and by `telemetry.publish.source_health` when its fold is run on demand, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
 | holdout marks | `backend/utilities/sample_sheet.py --harvest`, a person's command, through `ledger.persist` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story-clusters | Digest Assembly commits the [cluster observation](ledger-registry.md#cluster-observations) with the digest | Assembly for accepted UUIDs; Summaries and Data explorer through the browser query door | the UTC digest date |

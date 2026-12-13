@@ -2,9 +2,9 @@
 
 A fixed checkout, with files on both sides of every window the committed
 config drew on `TODAY`, so the files a task takes can be held to the files the
-pass it replaced took from the same tree. Every ledger file is written by that
-ledger's own producer, so a task that read a file differently from the pass
-would read a real file differently.
+pass it replaced took from the same tree. Every ledger file is written through
+the ledger door, so a task that read a file differently from the pass would read
+a real file differently.
 
 The pass side was recorded once, before the passes were deleted, into
 `tests/fixtures/gardener/prune-oracle/removals.json`; this builder is what that
@@ -13,7 +13,7 @@ record was taken over, so changing a file here changes what the record means.
 Since then six ledgers - item-health, scores, host-fingerprint, the
 counterfactual scores, the first sights and feed health - moved off CSV onto
 the ledger door, so this tree files their rows under `state/raw/`, the way
-their writers file them now. The record's paths under their old trees name
+the door files them. The record's paths under their old trees name
 files this tree no longer holds, and `test_every_task_takes_what_its_pass_took.py`
 says what that leaves each task answering for.
 """
@@ -132,9 +132,8 @@ def _write(path: Path, text: str) -> None:
 
 
 def _seen_day(state: Path, day: str) -> None:
-    ledger.append_seen(
+    ledger.persist(
         state,
-        day,
         [
             SeenRow(
                 version=SeenRow.schema_version(),
@@ -143,6 +142,8 @@ def _seen_day(state: Path, day: str) -> None:
                 first_seen_run=f"{day}-1",
             )
         ],
+        ledger=LedgerName.SEEN,
+        covers=day,
         identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 

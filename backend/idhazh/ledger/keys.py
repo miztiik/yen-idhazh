@@ -231,7 +231,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
 
     Parsed here rather than compared cell by cell so the rule is written once,
     in the contract that owns what a feed result means. A row that no longer
-    parses keeps whatever is already on record - the same choice `load_health`
+    parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
     would cost a run the whole read or compaction this pass was called from.
     """

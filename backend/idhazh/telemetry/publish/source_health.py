@@ -1,20 +1,21 @@
-"""Fold the legacy source-health record into a browser-safe snapshot.
+"""Fold the saved source-health record into a browser-safe snapshot.
 
 Four private ledgers answer four different questions about one address, and
 until this module existed the console could re-derive two of them in TypeScript
 and simply could not see the other two. This folds all four into
 `SourceHealthView` and writes it to `frontend/public/source-health.json`.
 
-**Nothing reads it back.** Collect keeps deriving every decision from the
-private ledgers, so this file is a replaceable projection and never control
+**Nothing reads it back.** No run derives a decision from these ledgers any
+more, so this file is a replaceable projection of saved rows and never control
 state: delete it and the console loses a section while the run behaves exactly
-as it did.
+as it did. Assemble no longer folds it (`include_source_health=False`), so the
+committed file is the last fold; this module runs on demand and in the canary.
 
 **It runs the existing reducers rather than restating them.**
-`discover.settled`, `discover.streak` and `discover.resting` decide
-availability, `source_health.endpoint_records` decides permission, and the
-retirement ledger decides retirement. A second reduction over one file is how a
-page starts disagreeing with the run that produced it.
+`discover.settled` and `discover.resting` decide availability,
+`source_health.endpoint_records` decides permission, and the retirement ledger
+decides retirement. A second reduction over one file is how a page starts
+disagreeing with the console band that reads the same rows.
 
 **The publishing record is counted over complete UTC dates only.** A date the
 run is still working on has opportunities nobody has attempted yet, so counting
@@ -230,7 +231,7 @@ def retires_on(days: Sequence[DayYield], *, under: int, dwell_days: int) -> str 
     """The day a live dwell completes, counted from the newest date on the axis.
 
     **Never from a wall clock.** A console re-opened after midnight must not
-    move a date the run decided, and a run that crosses midnight must not print
+    move a date the publisher computed, and a run that crosses midnight must not print
     two different answers for one reading. `None` where no dwell is running or
     the axis is empty.
     """
@@ -263,10 +264,10 @@ def build(
 
     `health` is read twice on two different terms and that is deliberate. The
     four facts are folded out of the **settled** rows over the whole read, which
-    is the loop the quarantine runs. The reliability factor is folded out of the
-    **unsettled** rows of the narrower `collect.reliability_window_days`, which
-    is the loop the ranker ran - see `_reliability_evidence`. Publishing one
-    from the other's rows would put a number on the page that no run applied.
+    is the loop `discover.resting` runs. The reliability factor is folded out of
+    the **unsettled** rows of the narrower `collect.reliability_window_days` - see
+    `_reliability_evidence`. Publishing one from the other's rows would move a
+    published figure with no new evidence.
     """
     settled_rows = settled(health)
     by_feed: dict[str, list[FeedHealthRow]] = defaultdict(list)
@@ -373,18 +374,17 @@ def build(
 def _reliability_evidence(
     health: Sequence[FeedHealthRow], *, date: str, window: int
 ) -> dict[str, list[FeedHealthRow]]:
-    """The evidence-bearing rows the ranker reduced, per feed, out of one read.
+    """The evidence-bearing rows the factor reduces, per feed, out of one read.
 
     Three things make this a filter rather than a second load. The rows are
-    **unsettled**, because `telemetry.source_health.reliability` groups what `load_health`
-    returned and never calls `settled` - a row the settling loop would drop is a
-    row the ranker counted, and dropping it here would publish a factor no run
-    ever applied. The window is `collect.reliability_window_days` rather than
-    the wider `HEALTH_WINDOW_DAYS` this view is otherwise built from, named
-    through the same `day_partition.days_in_window` the ranker's read walks, so
-    the two select the same dates across a month boundary without either owning
-    a calendar table. And a row that preserves the streak is dropped here rather
-    than inside `telemetry.source_health.feed_reliability`, so the list that is reduced is the
+    **unsettled**, as the factor has always been computed: a row the settling
+    loop would drop is still a read, and dropping it here would move a published
+    figure with no new evidence. The window is
+    `collect.reliability_window_days` rather than the wider `HEALTH_WINDOW_DAYS`
+    this view is otherwise built from, named through `day_partition.days_in_window`
+    so it selects the same dates across a month boundary without owning a
+    calendar table. And a row that preserves the streak is dropped here rather
+    than inside `feed_reliability`, so the list that is reduced is the
     list that is counted: `reliability_reads` is the denominator of the factor
     beside it, and a second definition of evidence is how those two drift.
 
@@ -532,13 +532,12 @@ def publish(
 ) -> SourceHealthView:
     """Read the committed record, fold it, write the view, and hand it back.
 
-    The health read is the one the quarantine reads - `HEALTH_WINDOW_DAYS`
-    anchored on this run's date - because this file publishes the run's decision
-    rather than a second opinion about it. It is widened to
-    `collect.reliability_window_days` when a curator sets that wider, so the one
-    read always covers both windows and `build` narrows it rather than opening
-    the shards again: taking the maximum here is what stops a raised knob from
-    quietly publishing a factor reduced over fewer days than the ranker used.
+    The health read is `HEALTH_WINDOW_DAYS` anchored on this run's date, widened
+    to `collect.reliability_window_days` when a curator sets that wider, so the
+    one read always covers both windows and `build` narrows it rather than
+    opening the shards again: taking the maximum here is what stops a raised
+    knob from quietly publishing a factor reduced over fewer days than its
+    window names.
     The item read selects the newest `source_yield_min_complete_days` recorded
     dates first and opens only those, so a gap in the record cannot shorten the
     census and the history behind the window is never read

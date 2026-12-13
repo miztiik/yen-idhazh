@@ -1,12 +1,12 @@
 # Item Health
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
 source-grain evidence. The
 [source lifecycle flow](health.md#from-item-outcome-to-feed-rest-or-retirement)
-shows where item evidence stops and feed quarantine or retirement begins.
+shows where item evidence stops and the planner's feed rest or retirement begins.
 
 **This ledger is the pipeline's spine.** It is the most granular record the
 pipeline keeps, and every other telemetry surface is derived from it - the
@@ -689,7 +689,7 @@ all ours - so it is our budget, not a publisher writing at length.
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
 one that copied the article instead of summarizing it, and one that carried an
 address into our own words. The article was fine both times and the model wrote
-the words, so counting either against the feed would quarantine a wire service
+the words, so counting either against the feed would charge a wire service
 for a defect we own.
 
 ## Adding or removing a column

@@ -199,8 +199,8 @@ It prints every file a live run would remove and removes nothing until you add
 `--no-dry-run`. A ledger on the ledger door, as feed health is, also needs
 `--run-id` and `--commit` for that live pass, because each file it rewrites
 names the run and the commit that wrote it. `--target` takes the name of a ledger and never a path, and
-`published` and `seen` are refused by name - forgetting is the one thing those
-two may not do. Which ledgers it accepts, why those two are refused, and what
+`published` and `seen` are refused by name; each ledger's compaction declaration
+says why in its `prune_refusal`. Which ledgers it accepts and what
 makes it safe to stop half way is
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
@@ -215,8 +215,9 @@ declaration, because every eval row is kept for ever. The steps are in
 
 Selection can finish below its limit. No per-section feed floor applies and
 workers do not fetch replacements. Use
-[feed health](../architecture/sources/health.md) to tell a refused or resting
-feed from a short selection. The
+[feed health](../architecture/sources/health.md) and
+[feed rest and retirement](../architecture/sources/feed-availability.md) to tell
+a refused or resting feed from a short selection. The
 [publication checks](../architecture/publishing/committing.md#the-caller-owns-recovery-policy)
 still refuse duplicate work and enforce the day ceiling.
 
@@ -248,8 +249,8 @@ The workflow names and triggers are pinned in
 - [../reference/github-actions.md#pipeline-tests](../reference/github-actions.md#pipeline-tests) - exercising production stages in CI.
 - [../concepts/pipeline-loop.md](../concepts/pipeline-loop.md) - what each stage owns.
 - [../concepts/config.md](../concepts/config.md) - the knobs these stages read.
-- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the seen ledger, item ids, and why a day has no cap.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the feed ledger and the quarantine rule.
+- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, item ids, and the day ceiling.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view folded from it.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the item census used to read failed runs.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what fetch and extract refuse to do.
 - [../concepts/evaluation.md](../concepts/evaluation.md) - what the scores mean.

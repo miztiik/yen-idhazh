@@ -1,6 +1,6 @@
 # Adaptive Pruning
 
-**Last Updated**: 2026-11-01
+**Last Updated**: 2026-12-13
 
 One question, asked of every file this project writes:
 
@@ -167,19 +167,19 @@ is the count of month shards a console read opens, and no read opens a visual
 
 | Artefact | Policy | Age | Why that policy |
 | --- | --- | --- | --- |
-| `state/raw/seen/`, `state/compact/seen/` | Delete (lookup) | day files for 45 to 76 days, then 2 month files, the `monthly_window` of `config/gardener/compact-seen.json`. That window only reports today | `ledger.load_seen` reads the days `collect.seen_window_days` names and nothing else, so an older day answers no question anybody asks. The gardener loader refuses a compaction that keeps fewer days than that window |
-| `state/raw/feed-health/`, `state/compact/feed-health/` | Delete (lookup) | 14 months, the `monthly_window` of `config/gardener/compact-feed-health.json`. That window only reports today | a per-feed-per-run record, not a total worth keeping. The quarantine reads 31 days and the console reaches 367 inclusive days, a year and a day, and the gardener loader refuses a compaction that keeps less |
+| `state/raw/seen/`, `state/compact/seen/` | Delete (lookup) | day files until 45 whole days after their month ends, month files until 93 whole days after their year ends, then a year file that expires 36 calendar months after the year ends: the declaration `config/gardener/compact-seen.json` | no run reads these rows; the Data explorer offers what is saved until the yearly expiry. The gardener loader refuses a compaction that keeps fewer days than `collect.seen_window_days`, which assemble still stages as input |
+| `state/raw/feed-health/`, `state/compact/feed-health/` | Delete (lookup) | day files until 45 whole days after their month ends, month files until 93 whole days after their year ends, then a year file that expires 36 calendar months after the year ends: the declaration `config/gardener/compact-feed-health.json` | a per-feed-per-run record, not a total worth keeping. The console band reads the newest 90 recorded days, its widest preset, and the source-health fold, when run on demand, the newest 31. The gardener loader refuses a compaction that keeps fewer months than the 14 month shards a `console.max_window_days` window (366 days) can touch |
 | `state/raw/host-fingerprint/`, `state/compact/host-fingerprint/` | Delete (lookup) | 14 months, the `monthly_window` of `config/gardener/compact-host-fingerprint.json` | one job's silicon on one run, so a total over an old month names no machine. Native console read floors remain enforced |
-| `state/raw/counterfactual-scores/`, `state/compact/counterfactual-scores/` | Delete (lookup) | day files for 45 to 76 days, then 1 month file, the `monthly_window` of `config/gardener/compact-counterfactual-scores.json`. That window only reports today | the lens tuning that will read these scores opens `lens_weights.window_days`, 30 days, and the gardener loader refuses a compaction that keeps less |
+| `state/raw/counterfactual-scores/`, `state/compact/counterfactual-scores/` | Delete (lookup) | day files until 45 whole days after their month ends, month files until 93 whole days after their year ends, then a year file that expires 36 calendar months after the year ends: the declaration `config/gardener/compact-counterfactual-scores.json` | no run reads these rows; the Data explorer offers what is saved until the yearly expiry. The gardener loader refuses a compaction that keeps fewer days than `lens_weights.window_days`, 30 |
 | `state/traces/` | Delete (lookup) | 7 days, the window of `config/gardener/traces.json` | a trace is what an operator opens to see one recent run step by step. No committed instance yet |
 | `state/raw/item-health/`, `state/compact/item-health/` | **Fold** -> `state/raw/item-health-summary/`, packed under `state/compact/item-health-summary/` | summarised at 14 months, the `full-grain` series of `config/gardener/telemetry-aggregate.json`; the rows go at 15 months, the `monthly_window` of `config/gardener/compact-item-health.json` | every console rate divides by this census, so the daily totals have to outlive the per-item grain |
 | `state/raw/summary-quality-evals/`, `state/compact/summary-quality-evals/` | Keep | forever, the `monthly_window` of `config/gardener/compact-summary-quality-evals.json`, which may pack a month or a finished year and never drops one | the evidence behind every published quality claim, so every row is kept and a monthly figure is computed from the rows when a chart draws it ([evaluation.md](evaluation.md#design-rationale)) |
 | `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Lossless pack, then delete | 14 absorbed months plus the daily tier; `config/gardener/compact-visual-design-attempts.json` | preserve each actual attempt, including none and refusal, until expiry; no aggregate or permanent summary |
 | `state/raw/item-health-summary/`, `state/compact/item-health-summary/` | Keep | forever, the `monthly_window` of `config/gardener/compact-item-health-summary.json` | the fold costs a measured 63.8 bytes a row over four stages - about 93 KB a year against the shard's 77 MB - and deleting it would make a year-over-year comparison unanswerable. No committed instance yet |
-| `state/raw/published/`, `state/compact/published/` | Keep | forever, the `monthly_window` of `config/gardener/compact-published.json`, which may pack a month or a finished year and never drops one. The **read** carries the cover, `collect.published_window_days` | forgetting an address republishes it as new |
+| `state/raw/published/`, `state/compact/published/` | Keep | until the yearly expiry of `config/gardener/compact-published.json`, 36 calendar months after a year ends. The **read** carries the cover, `collect.published_window_days`, committed at 730 days | forgetting an address republishes it as new, so only that expiry may remove history, and the gardener loader refuses a compaction that keeps fewer days than the cover |
 | `state/day-metrics/` | Keep | none of its own | about 13 KB a day, measured 2026-09-12 over 23 committed days, and the only place a band count or an extraction census survives the fold above |
 | `state/raw/visual-prunes/` | Keep | none | it is property 5 - the record of what the prune did, including the runs it did nothing |
-| `state/raw/feed-retirements/` | Keep | never | it carries no time window at all. A run that forgot a retired address would start asking a dead one again |
+| `state/raw/feed-retirements/`, `state/compact/feed-retirements/` | Keep | until the yearly expiry of `config/gardener/compact-feed-retirements.json`, 36 calendar months after a year ends | a retirement is a fact that something happened, and the source-health fold reads the whole ledger, when run on demand, to mark each retired address, so no read has a window. The committed ledger holds no row |
 | `state/labels.csv` | **Keep, always** | never | the only ground truth here, and the one file in `state/` a person wrote rather than a machine. No committed instance yet |
 
 ### `corpus/` - the rolling training window
@@ -206,7 +206,7 @@ is the program the `history` job of `idhazh-gardener.yml` runs to do it
 | `frontend/public/digest/<Y>/<M>/<D>/digest.json`, `run.json` | **Keep, always** | never | the record that a day happened. The archive is the product, so age is not a reason to remove any of it |
 | `frontend/public/digest/<Y>/<M>/<D>/*.svg` | Delete (asset) | `retention.image_months`, **13** | the item survives without its picture, which is what makes a visual the one published thing safe to remove. Not because it is the bigger half - it is not: 491 visuals weighing 6,244,624 bytes against 24,543,254 bytes of day payload in the same tree on 2026-09-13 |
 | `frontend/public/console/band.json` | Keep | none needed | one file, rewritten whole each run. Question 1 stops here |
-| `frontend/public/source-health.json` | Keep | none needed | one file, rewritten whole each run |
+| `frontend/public/source-health.json` | Keep | none needed | one file, written whole by an on-demand fold; the committed copy is the fold of 2026-12-08 and nothing refreshes it |
 | `frontend/public/assist/index/` | **No policy** | none | see below |
 
 ## What the register found on its first pass

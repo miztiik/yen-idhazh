@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-13
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -142,7 +142,7 @@ floating into a row's context. On narrow rows the context spans the full width.
 
 The operator asks the same question of most of this console: which one is worst.
 A date sort cannot answer it - the source that cost the digest the most articles
-sits wherever it happens to fall, and the feed one run away from being rested
+sits wherever it happens to fall, and the source nearest its yield mark
 sorts below a feed that has failed harmlessly for a month.
 
 `RankedList`, `TargetBar` and `Sparkline` in
@@ -169,11 +169,12 @@ and the bar it draws come from one place.
  a status where a row has one, because colour is one signal and never the only
  one.
 - **A threshold is a marker on the track, never a subtraction the reader
- performs.** `12 failures` means nothing until the count that rests a feed is on
+ performs.** `41%` means nothing until the yield mark it is judged by is on
  the same track. `TargetBar` draws the track at the threshold's own scale, the
  fill at the value, and a rule at the threshold. It takes the confidence ramp
- only where the threshold is a health fact - quarantine is, and a policy limit
- somebody chose is not, so tinting one would invent a verdict nobody agreed to.
+ only where the threshold is a health fact - a source's yield against its mark
+ is, and a policy limit somebody chose is not, so tinting one would invent a
+ verdict nobody agreed to.
 
 The bars and the trend lines are markup, not charts. Seventy target bars in a
 feed table would be seventy chart instances, and markup is also what still draws

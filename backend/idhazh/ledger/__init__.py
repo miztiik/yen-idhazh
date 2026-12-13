@@ -121,13 +121,9 @@ from idhazh.ledger.rows import (
     HEALTH_WINDOW_DAYS,
     FeedHealthHistory,
     append_published,
-    append_seen,
-    load_health,
     load_health_history,
     load_published,
     load_retirements,
-    load_seen,
-    load_source_counts,
     load_visual_prunes,
 )
 
@@ -248,12 +244,8 @@ __all__ = [  # noqa: RUF022
     "HEALTH_WINDOW_DAYS",
     "FeedHealthHistory",
     "append_published",
-    "append_seen",
-    "load_health",
     "load_health_history",
     "load_published",
     "load_retirements",
-    "load_seen",
-    "load_source_counts",
     "load_visual_prunes",
 ]
