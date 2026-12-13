@@ -119,7 +119,7 @@ name is used for cleanup, and runner process tracking remains enabled.
 `POST /api/2026-11-07/plan-feed-ingestion` accepts optional numeric `article_limit` and `shards`,
 a configured `partition_strategy`, and the booleans `include_selected_urls` and `persist_article_text`.
 Unknown fields, strings in numeric or boolean API fields, invalid counts and
-null controls fail before work. Blank limit and partition CLI values mean
+null controls fail before work. Blank limit, worker count and partition CLI values mean
 omission. There is no date control.
 
 `response.include_selected_urls` in `config/feed-ingest-plan.json` defaults to

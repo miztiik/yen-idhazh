@@ -45,17 +45,17 @@ these declarations.
 
 | Shape | What it means | Count |
 | --- | --- | --- |
-| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 7 |
-| Read by name | The value never lands in a script. It reaches a step as an environment variable, and the program that reads it decides what it means. | 11 |
+| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 6 |
+| Read by name | The value never lands in a script. It reaches a step as an environment variable, and the program that reads it decides what it means. | 12 |
 | Matched | The workflow matches the value against an anchored pattern before anything acts on it. | 9 |
 
 The named inputs:
 
 - **Enumerated** - `backfill.commit`,
- `digest.faithfulness`, `digest.shards`,
+ `digest.faithfulness`,
  `idhazh-gardener.force`.
 - **Read by name** - `backfill.days`, `digest.date`, `digest.article_limit`,
- `candidate_models_file` on
+ `digest.shards`, `candidate_models_file` on
  `idhazh-pipeline-tests.yaml`. That value becomes a
  file path, so the step resolves it and proves it sits inside `config/` rather
  than matching its spelling, then asserts every field it republishes is one
@@ -71,13 +71,16 @@ the value as `ARTICLE_LIMIT` and refuses one that is not a positive whole number
 The articles it does plan are published like any other run's, so a test run on
 today's date adds to today's digest.
 
-**`digest.shards` fixes the worker count.** A scheduled run passes none, so the
-planner derives the count from what it selected
+**`digest.shards` fixes the worker count only when it is filled in.** Blank, which
+is what every scheduled run passes and what a manual dispatch passes by default,
+leaves the count to the planner, which derives it from what it selected
 ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
-A manual dispatch always passes one: the menu has no blank option and its default
-is its largest. The planner reads the value as `SHARDS` and refuses a count outside
-`partition.min_shards` and `partition.max_shards` in `config/feed-ingest-plan.json`.
-A short test run therefore sets `digest.shards` as well as `digest.article_limit`.
+A whole number from `partition.min_shards` to `partition.max_shards` in
+`config/feed-ingest-plan.json` fixes it instead. The input is free text because a
+menu cannot submit a blank option. The planner reads the value as `SHARDS` and
+refuses anything that is not a whole number inside those bounds, before work
+starts. A short test run sets `digest.article_limit` alone: a few selected articles
+derive a small worker count.
 
 **`candidate_models_file` selects a model configuration for pipeline tests.**
 The repository, commit, filename, digest, byte count, alias and quantisation

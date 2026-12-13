@@ -227,8 +227,8 @@ UTC schedule. The planner job loads no weights. It selects the day's articles,
 uploads `selected-articles.json` as a workflow artifact and publishes the worker
 matrix.
 A matrix of worker jobs each downloads that file, restores the weights once and
-works the articles assigned to its shard. A scheduled run's worker count comes
-from what the planner selected; a manual dispatch names its own
+works the articles assigned to its shard. A run's worker count comes from what
+the planner selected unless a manual dispatch names one
 ([dispatch inputs](../reference/ci-dispatch-inputs.md)). The matrix and its
 concurrency cap use that count
 ([run-limits](../concepts/config/run-limits.md)). Assemble reads the same file

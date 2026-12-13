@@ -11,12 +11,12 @@ one, is [../config.md](../config.md).
 
 ## The run shape, and who reads each number
 
-The feed planner decides how many workers a digest run dispatches. On a
-scheduled run it derives the count from the articles it selected:
-`partition.shard_size` articles per worker, within `partition.min_shards` and
+The feed planner decides how many workers a digest run dispatches. Unless a
+manual dispatch names a count, it derives the count from the articles it
+selected: `partition.shard_size` articles per worker, within `partition.min_shards` and
 `partition.max_shards` in `config/feed-ingest-plan.json`
 ([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
-A manual dispatch always names its own count, inside the same bounds
+A count a manual dispatch names must fall inside the same bounds
 ([dispatch inputs](../../reference/ci-dispatch-inputs.md)). The worker
 matrix and its concurrency cap both read the count the planner outputs.
 A config that still spells `run.shard_size` or `run.max_parallel` fails by name:
