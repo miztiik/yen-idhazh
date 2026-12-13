@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-13
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -37,6 +37,7 @@ Every worktree shares one blobless partial clone. Each fetch and each lazy blob 
 - Review `git diff --name-only <base>...HEAD` before publishing; a clean checkout does not prove the branch contains only your changes.
 - If `main` advances only run output, publish the fixed validated candidate rather than waiting for another data-only merge or missing-blob fetch. Check the actual diff first; reconcile relevant code or contract changes and preserve local work and any in-flight Git operation.
 - Resolve conflicts from both changes' intent. Do not take `--ours` or `--theirs` for every file without checking what it discards.
+- **A merge of `origin/main` into a branch many run-output commits behind fails unless rename detection is off.** Those commits add and delete thousands of files under `state/`; Git pairs added with deleted files to look for renames, which exceeds the rename limit and, in this blobless clone, fetches blobs one at a time. Run output is never renamed, so switch detection off: `git -c merge.renames=false merge -X no-renames origin/main`. Seen 2026-12-13 on a branch 286 commits behind: the plain merge failed, and this one finished at once with the one real code conflict left to resolve.
 - A documentation branch based on a feature branch can retain its old code after that feature is squash-merged. Merge current main, keep its tested code and verify that the final diff changes only the intended documents.
 - **A branch stacked on a squash-merged parent reports add/add conflicts on the parent's files.** Main holds the parent as one new commit, so every file the parent added reads as added on both sides, though the content is the same. The tell is an empty diff between the parent's last commit and main for exactly those files; any file that differs is a real conflict to resolve by hand. Then keep the branch's side for the identical ones:
   ```powershell
