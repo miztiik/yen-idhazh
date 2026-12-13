@@ -16,6 +16,12 @@ from idhazh.contracts.knobs.collect import (
 )
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.observability import SUPERSEDED_RETENTION_NAMES, ObservabilityConfig
+from idhazh.contracts.knobs.placement import (
+    CLUSTER_RECIPE_FILE,
+    RETIRED_ASSEMBLE_SETTINGS,
+    SUPERSEDED_ASSEMBLE_NAMES,
+    AssembleConfig,
+)
 from idhazh.contracts.taxonomy import Taxonomy
 
 pytestmark = pytest.mark.contract
@@ -203,3 +209,43 @@ def test_every_successor_a_refusal_names_exists() -> None:
             assert "source_tiers" in Taxonomy.model_fields
         elif successor:
             assert successor in CollectConfig.model_fields, f"collect.{name} -> {successor}"
+
+    cluster_recipe = json.loads(
+        read_text(CONFIG_DIR / CLUSTER_RECIPE_FILE.removeprefix("config/"))
+    )
+    suffix = f" in {CLUSTER_RECIPE_FILE}"
+    for name, successor in SUPERSEDED_ASSEMBLE_NAMES.items():
+        assert successor.endswith(suffix), f"assemble.{name} -> {successor}"
+        node = cluster_recipe
+        for part in successor.removesuffix(suffix).split("."):
+            assert part in node, f"assemble.{name} is sent to {successor!r}, which does not exist"
+            node = node[part]
+
+
+def test_retired_assemble_clustering_settings_refuse_current_and_discard_pre_2026_12_13() -> None:
+    """Story-clustering settings moved to config/cluster-stories/presets/initial.json."""
+    for name, successor in SUPERSEDED_ASSEMBLE_NAMES.items():
+        with pytest.raises(ValidationError) as raised:
+            AssembleConfig.model_validate({name: 1})
+        assert f"assemble.{name} is now {successor}" in str(raised.value)
+
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["assemble"] = {
+        **payload["assemble"],
+        "group_identical_titles": True,
+        "same_story": {"floor_min": 0.85},
+        "same_story_window_hours": 36.0,
+    }
+    payload["version"] = "2026-12-12"
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert set(RETIRED_ASSEMBLE_SETTINGS).isdisjoint(migrated["assemble"])
+
+    payload["version"] = AppConfig.schema_version()
+    for name, successor in RETIRED_ASSEMBLE_NAMES_FOR_APP.items():
+        single = {**payload, "assemble": {**migrated["assemble"], name: 1}}
+        with pytest.raises(ValidationError) as raised:
+            AppConfig.model_validate(single)
+        assert f"assemble.{name} is now {successor}" in str(raised.value)
+
+
+RETIRED_ASSEMBLE_NAMES_FOR_APP = RETIRED_ASSEMBLE_SETTINGS

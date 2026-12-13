@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -178,23 +178,6 @@ publisher checks downloaded artifacts, executed raw identities and declared
 case roots before invoking the same publisher. Empty artifacts publish
 nothing; committed UUID collisions and foreign local bytes are refused.
 
-Encoder comparison uses `encoder_publish.py`. Collection still runs when
-`commit_readings` is false; only publication is skipped. The adapter confirms
-the downloaded pair set, the generated manifest and two reading files, and
-logs named by the selected config slugs. Other dataset files are not staged.
-The ignore rule allows logs only under `corpus/encoder-comparison-1/logs/`;
-scratch logs elsewhere remain ignored.
-Reused pairs retain unselected saved readings. These comparison files are
-replaceable: unrelated main changes can be kept, but a changed target refuses
-the whole stale comparison with exit 1. Artifacts remain available on refusal.
-The publisher uses the caller's commit message unchanged, with no added
-attribution tags.
-
-Each score invocation keeps machine evidence separate from its reading and
-vectors. Its `host-record-<encoder>` artifact includes only its completed native
-fingerprint and Task Performance writes and receipts. Telemetry off produces no host
-artifact. No checkout ledger directory is used as artifact input.
-
 ## The deadline bounds retries
 
 `config/push-retry.json` supplies monotonic job deadlines and configured backoff.
@@ -354,10 +337,8 @@ does not validate output.
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
-   for Live telemetry run outcomes,
-   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py),
-   or [`encoder_publish.py`](../../../backend/utilities/encoder_publish.py) for
-   a comparison's replaceable files.
+   for Live telemetry run outcomes, or
+   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
    These already cover more than the three daily workflows.
 2. Declare the writer's owned paths and ledger prefixes independently of its
    output. Use the ledger registry's

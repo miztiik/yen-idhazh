@@ -26,7 +26,6 @@ from idhazh.contracts.story_candidates import (
     VectorManifest,
 )
 from idhazh.contracts.story_evaluation import (
-    ClusterRun,
     DevelopmentConfig,
     EvaluationReport,
     Partition,
@@ -42,7 +41,7 @@ from idhazh.story_dataset.encoding import encode_selected
 from idhazh.story_dataset.evaluation import evaluate
 from idhazh.story_dataset.pair_workers import export_pairs, import_pairs
 from idhazh.story_dataset.partitions import build_partition
-from idhazh.story_dataset.predictions import freeze_development, predict
+from idhazh.story_dataset.rank_partition_neighbors import freeze_development, predict
 from idhazh.story_dataset.sampling import add_challenges, build_pairs
 from idhazh.story_dataset.source import article_id, freeze, load_policy, validate_freeze
 from idhazh.story_dataset.status import dataset_status
@@ -88,7 +87,6 @@ def execute(args: argparse.Namespace) -> None:
             VectorSnapshot,
             Partition,
             RetrievalRun,
-            ClusterRun,
             EvaluationReport,
             StoryPolicy,
             VectorExtension,
@@ -255,7 +253,6 @@ def execute(args: argparse.Namespace) -> None:
                 if args.vectors else (read_vectors(store, vector_id) if vector_id else None),
                 read_model(args.frame, PairFrame) if args.frame else None,
                 read_model(args.retrieval, RetrievalRun) if args.retrieval else None,
-                read_model(args.clusters, ClusterRun) if args.clusters else None,
             )
             write_model(args.output, report_result)
             print(report_result.model_dump_json(indent=2))
@@ -326,7 +323,6 @@ def execute(args: argparse.Namespace) -> None:
                     args.partition,
                     args.relation,
                     policy.top_k,
-                    cluster=args.cluster,
                     block_size=policy.block_size,
                 )
                 write_model(args.output, predicted)

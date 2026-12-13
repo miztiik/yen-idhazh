@@ -12,7 +12,8 @@ const judgeFile = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
 const ClusterSettingsFileSchema = z.object({
   recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/),
 });
-const ClusterRecipeDrawBudgetSchema = z.object({
+const ClusterRecipeWindowAndDrawSchema = z.object({
+  window_hours: z.number().nonnegative(),
   draw: z.object({ pair_budget: z.int().positive() }),
 });
 export const SimilarityJudgeSchema = z.object({
@@ -47,7 +48,6 @@ export const SimilarityAppSchema = z.object({
     compare_articles: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/),
     verify_story_event: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/).default("prompts/verify-story-event.txt"),
   }),
-  assemble: z.object({ same_story_window_hours: z.number().nonnegative() }),
 });
 export const decodeUtf8 = (bytes: Uint8Array) =>
   new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -61,8 +61,8 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     json("config/idhazh.json").then(value => SimilarityAppSchema.parse(value)),
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
-  const recipeDraw = ClusterRecipeDrawBudgetSchema.parse(await json(clusterSettings.recipe_file)).draw;
-  const judge = { ...judgeBase, draw: recipeDraw };
+  const clusterRecipe = ClusterRecipeWindowAndDrawSchema.parse(await json(clusterSettings.recipe_file));
+  const judge = { ...judgeBase, draw: clusterRecipe.draw };
   const today = new Date().toISOString().slice(0, 10);
   if (judge.version > today || canaries.version > today || startup.identity.shards !== roster.shards
     || judge.lifecycle_status !== (startup.trial ? "paused" : "active")
@@ -85,7 +85,7 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     system,
     verifySystem,
     origin: new URL(app.model_server.base_url).origin,
-    windowHours: app.assemble.same_story_window_hours,
+    windowHours: clusterRecipe.window_hours,
   };
 }
 

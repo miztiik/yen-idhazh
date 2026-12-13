@@ -250,7 +250,7 @@ def test_checkpoint_declares_omitted_pair_frame_without_committing_it(work: Path
 def test_checkpoint_preserves_confirmation_exposure_without_omitted_config(work: Path) -> None:
     from idhazh.contracts.story_evaluation import DevelopmentConfig
     from idhazh.story_dataset.partitions import build_partition
-    from idhazh.story_dataset.predictions import freeze_development
+    from idhazh.story_dataset.rank_partition_neighbors import freeze_development
 
     store = seeded_store(work / "live")
     restored = Store(work / "restored")
@@ -1619,7 +1619,7 @@ def test_known_event_survives_partial_paths_and_exposure_checkpoint(
 
 
 def test_complete_qrels_metrics_and_unjudged_negative_guard() -> None:
-    from idhazh.story_dataset.metrics import neighbor_metrics
+    from idhazh.story_dataset.evaluation import neighbor_metrics
 
     assert neighbor_metrics(["relevant", "negative"], {"relevant": True, "negative": False}, 1) == {
         "precision_at_k": 1,
@@ -1632,19 +1632,6 @@ def test_complete_qrels_metrics_and_unjudged_negative_guard() -> None:
         neighbor_metrics(["relevant"], {"relevant": True}, 1)
     with pytest.raises(ValueError, match="both"):
         neighbor_metrics(["negative"], {"negative": False}, 1)
-
-
-def test_overlapping_pairwise_metrics_do_not_assume_single_partition() -> None:
-    from idhazh.story_dataset.metrics import overlap_pair_metrics
-
-    gold = {"a": {"s1", "s2"}, "b": {"s1"}, "c": {"s2"}, "d": {"s3"}}
-    metrics = overlap_pair_metrics(gold, gold)
-    assert metrics["overlap_pair_f1"] == 1
-    assert metrics["shared_gold_pairs"] == 2 and metrics["disjoint_gold_pairs"] == 4
-    predicted = {"a": {"p"}, "b": {"p"}, "c": {"q"}, "d": {"r"}}
-    assert overlap_pair_metrics(gold, predicted)["overlap_pair_recall"] == 0.5
-    with pytest.raises(ValueError, match="both"):
-        overlap_pair_metrics({"a": {"s"}, "b": {"s"}}, {"a": {"p"}, "b": {"p"}})
 
 
 def test_pipeline_reports_blocked_not_fake_perfect_scores(work: Path) -> None:
@@ -1660,11 +1647,11 @@ def test_pipeline_reports_blocked_not_fake_perfect_scores(work: Path) -> None:
         store.close()
 
 
-def test_real_saved_vector_prediction_and_overlapping_cluster_pilot(work: Path) -> None:
-    from idhazh.contracts.story_evaluation import ClusterRun, DevelopmentConfig, RetrievalRun
+def test_real_saved_vector_retrieval_prediction_and_confirmation_opening(work: Path) -> None:
+    from idhazh.contracts.story_evaluation import DevelopmentConfig
     from idhazh.story_dataset.evaluation import evaluate
     from idhazh.story_dataset.partitions import build_partition
-    from idhazh.story_dataset.predictions import freeze_development, predict
+    from idhazh.story_dataset.rank_partition_neighbors import freeze_development, predict
     from idhazh.story_dataset.vector_files import snapshot_vectors
 
     store = seeded_store(work)
@@ -1676,7 +1663,7 @@ def test_real_saved_vector_prediction_and_overlapping_cluster_pilot(work: Path) 
             source_sha256=manifest().source_sha256,
             partition_sha256=digest(partition),
             frozen_at=now(),
-            parameters={"cosine_threshold": 0.9},
+            parameters={},
             reason="Provisional engineering fixture baseline, not quality selection.",
         )
         freeze_development(store, config, partition)
@@ -1685,7 +1672,7 @@ def test_real_saved_vector_prediction_and_overlapping_cluster_pilot(work: Path) 
         retrieval = predict(
             store, partition, vectors, config, universe, "gte-small", "confirmation", "story", 1
         )
-        assert isinstance(retrieval, RetrievalRun) and len(retrieval.rankings) == len(universe)
+        assert len(retrieval.rankings) == len(universe)
         with pytest.raises(ValueError, match="already opened"):
             freeze_development(
                 store, config.model_copy(update={"reason": "Retrofitted."}), partition
@@ -1693,33 +1680,15 @@ def test_real_saved_vector_prediction_and_overlapping_cluster_pilot(work: Path) 
         report = evaluate(store, manifest(), partition, vectors, None, retrieval)
         assert report.state == "blocked" and report.metrics == {}
         assert any("qrels" in blocker for blocker in report.blockers)
-        clusters = predict(
-            store,
-            partition,
-            vectors,
-            config,
-            universe,
-            "gte-small",
-            "confirmation",
-            "story",
-            1,
-            cluster=True,
-        )
-        assert isinstance(clusters, ClusterRun)
-        cluster_report = evaluate(store, manifest(), partition, vectors, None, clusters=clusters)
-        assert cluster_report.state == "pilot-measured"
-        assert cluster_report.evaluated_articles == len(universe)
-        assert cluster_report.acceptance_status == "unapproved"
-        assert "story:overlap_pair_precision" in cluster_report.metrics
         with store.transaction():
             store.db.execute("DELETE FROM settings WHERE key='confirmation-opened'")
         assert evaluate(
-            store, manifest(), partition, vectors, None, clusters=clusters
-        ).state == "pilot-measured"
+            store, manifest(), partition, vectors, None, retrieval=retrieval
+        ).state == "blocked"
         assert store.setting("confirmation-opened") == digest(config)
         with pytest.raises(ValueError, match="already opened"):
             freeze_development(
-                store, config.model_copy(update={"parameters": {"cosine_threshold": 0.8}}),
+                store, config.model_copy(update={"parameters": {"top_k": 2}}),
                 partition,
             )
     finally:

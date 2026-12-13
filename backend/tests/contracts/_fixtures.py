@@ -271,10 +271,6 @@ def paragraph_after(text: str, lead: str) -> str:
 # The one `app-config` fixture. Its name is its invariant: every knob in it holds
 # a value the committed `config/idhazh.json` does not, so a reader that ignored
 # the file and fell back to a default would fail rather than pass.
-#
-# One knob cannot keep it: `assemble.same_story.cosine_weight` has exactly one
-# legal value since the cosine became the whole score, so this file carries the
-# committed 1.0 and the validator is what proves a reader cannot ignore it.
 APP_CONFIG_EVERY_KNOB_DIFFERS: Final = (
     CONTRACT_FIXTURES_DIR / "app-config" / "every-knob-differs-from-the-committed-config.json"
 )
@@ -320,6 +316,9 @@ def copy_config(root: Path, *, models: dict[str, Any] | None = None) -> str:
     """
     target = root / "config"
     pointer = str(AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json")).models_file)
+    cluster_recipe = str(
+        json.loads(read_text(CONFIG_DIR / "cluster-stories" / "settings.json"))["recipe_file"]
+    ).removeprefix("config/")
     for name in (
         "idhazh.json",
         "ledgers.json",
@@ -330,6 +329,8 @@ def copy_config(root: Path, *, models: dict[str, Any] | None = None) -> str:
         "llm_council.json",
         "judges/content-similarity-judge.json",
         "judges/model-guardrails-judge.json",
+        "cluster-stories/settings.json",
+        cluster_recipe,
         pointer,
     ):
         destination = target / name

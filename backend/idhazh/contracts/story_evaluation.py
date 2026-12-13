@@ -1,4 +1,4 @@
-"""When can a fresh article-neighbor or overlapping-cluster measurement be reported?"""
+"""When can a fresh article-neighbor retrieval measurement be reported?"""
 
 from typing import Annotated, Literal
 
@@ -78,20 +78,6 @@ class DevelopmentConfig(Model):
     scope: Literal["development-only-no-confirmation-labels"] = (
         "development-only-no-confirmation-labels"
     )
-
-
-class ClusterRun(Model):
-    source_sha256: Sha256
-    partition_sha256: Sha256
-    vector_manifest_sha256: Sha256
-    partition: Literal["development", "confirmation"]
-    level: Literal["topic", "event", "story"]
-    model: Nonempty
-    memberships: dict[ArticleId, Annotated[list[Nonempty], Field(min_length=1)]]
-    algorithm: Nonempty
-    development_config_sha256: Sha256
-    development_config_partition_sha256: Sha256
-    parameters_frozen_before_confirmation: Literal[True]
 
 
 class EvaluationReport(Model):

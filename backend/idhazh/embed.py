@@ -23,6 +23,7 @@ items happened to share its batch.
 from __future__ import annotations
 
 import base64
+import binascii
 import math
 import unicodedata
 from pathlib import Path
@@ -310,6 +311,20 @@ def to_base64(vector: list[float]) -> str:
 
 def from_base64(encoded: str) -> list[float]:
     return dequantise(base64.b64decode(encoded))
+
+
+def vector_bytes(encoded: str, dimensions: int) -> bytes | None:
+    """The stored vector, or nothing when it is not the width this index names.
+
+    A short vector is the one failure that must never be written: the offsets
+    after it would all be wrong by its shortfall, every one of them would decode
+    cleanly, and every score would be nonsense.
+    """
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return raw if len(raw) == dimensions else None
 
 
 def cosine(left: list[float], right: list[float]) -> float:

@@ -24,7 +24,6 @@ from idhazh.contracts.knobs.extract import ElementsConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
-from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
@@ -149,63 +148,6 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     assert legacy.summarize.min_summary_chars == defaults.min_summary_chars
     with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
-
-
-def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_order() -> None:
-    defaults = SameStoryConfig()
-    assert (
-        0.0
-        <= defaults.relax_member_min
-        <= defaults.guard_member_min
-        <= defaults.match_member_median_min
-        <= defaults.floor_min
-        <= defaults.veto_full_ceiling
-        <= 1.0
-    )
-    assert 0.0 <= defaults.veto_title_below <= defaults.match_title_centroid_min <= 1.0
-    assert 0.0 <= defaults.guard_title_pair_min <= defaults.match_title_centroid_min <= 1.0
-
-    minimal = AppConfig.model_validate({
-        "version": "2026-12-02",
-        "models_file": "models/test.json",
-        "assemble": {"same_story": {"cosine_weight": 1.0, "floor_min": 0.85}},
-    })
-    assert minimal.assemble.same_story.match_member_median_min == defaults.match_member_median_min
-    assert minimal.assemble.same_story.guard_member_min == defaults.guard_member_min
-    assert minimal.assemble.same_story.use_title_vectors is defaults.use_title_vectors
-    assert minimal.assemble.same_story.veto_title_below == defaults.veto_title_below
-    assert minimal.assemble.same_story.veto_full_ceiling == defaults.veto_full_ceiling
-    assert minimal.assemble.same_story.match_title_centroid_min == defaults.match_title_centroid_min
-    assert minimal.assemble.same_story.guard_title_pair_min == defaults.guard_title_pair_min
-    assert minimal.assemble.same_story.relax_member_min == defaults.relax_member_min
-
-    with pytest.raises(ValidationError) as stale:
-        SameStoryConfig.model_validate({"floor_min": 0.85, "member_floor_min": 0.82})
-    assert stale.value.errors()[0]["type"] == "extra_forbidden"
-    assert stale.value.errors()[0]["loc"] == ("member_floor_min",)
-
-    with pytest.raises(ValidationError, match="guard_member_min"):
-        SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.81)
-    with pytest.raises(ValidationError, match="match_member_median_min"):
-        SameStoryConfig(floor_min=0.85, match_member_median_min=0.86, guard_member_min=0.75)
-    with pytest.raises(ValidationError, match="relax_member_min"):
-        SameStoryConfig(
-            floor_min=0.85,
-            match_member_median_min=0.80,
-            guard_member_min=0.75,
-            relax_member_min=0.76,
-        )
-    with pytest.raises(ValidationError, match="veto_full_ceiling"):
-        SameStoryConfig(
-            floor_min=0.85,
-            match_member_median_min=0.80,
-            guard_member_min=0.75,
-            veto_full_ceiling=0.84,
-        )
-    with pytest.raises(ValidationError, match="veto_title_below"):
-        SameStoryConfig(veto_title_below=0.81, match_title_centroid_min=0.80)
-    with pytest.raises(ValidationError, match="guard_title_pair_min"):
-        SameStoryConfig(guard_title_pair_min=0.81, match_title_centroid_min=0.80)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:

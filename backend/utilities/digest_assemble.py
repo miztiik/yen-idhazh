@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import json
 import re
 import shutil
 from collections.abc import Callable, Mapping
@@ -155,6 +156,26 @@ def _input_window(which: LedgerName, settings: config.Settings) -> int:
     return window
 
 
+_CLUSTER_RECIPE_PATTERN = re.compile(r"^config/cluster-stories/presets/[a-z0-9-]+\.json$")
+
+
+def _cluster_window_hours(config_dir: Path) -> float:
+    """Read the active story-clustering lookback window from its committed recipe."""
+    pointer_raw = json.loads(
+        (config_dir / "cluster-stories" / "settings.json").read_text(encoding="utf-8")
+    )
+    recipe_file = pointer_raw.get("recipe_file") if isinstance(pointer_raw, dict) else None
+    if not isinstance(recipe_file, str) or not _CLUSTER_RECIPE_PATTERN.fullmatch(recipe_file):
+        raise ValueError("config/cluster-stories/settings.json must declare a valid recipe_file")
+    recipe_raw = json.loads(
+        (config_dir / recipe_file.removeprefix("config/")).read_text(encoding="utf-8")
+    )
+    window = recipe_raw.get("window_hours") if isinstance(recipe_raw, dict) else None
+    if isinstance(window, bool) or not isinstance(window, (int, float)) or window < 0:
+        raise ValueError(f"{recipe_file} must declare a non-negative window_hours")
+    return float(window)
+
+
 def input_paths(
     *, date: str, settings: config.Settings, story_window_hours: float | None = None,
 ) -> tuple[str, ...]:
@@ -167,10 +188,10 @@ def input_paths(
     for which in staging.REGISTRY:
         if paths.entry(which).grain is Grain.RAW_AND_COMPACT:
             asked.update(ledger_window(which, through=date, days=_input_window(which, settings)))
-    # Search-index rebuilding opens only this month; same-story reads an earlier
+    # Search-index rebuilding opens only this month; story clustering reads an earlier
     # configured day window. Days and manifests are concrete inputs, not the archive.
     window = (
-        settings.app.assemble.same_story_window_hours
+        _cluster_window_hours(settings.config_dir)
         if story_window_hours is None else story_window_hours
     )
     earlier = max(31, int(window // 24) + 1)

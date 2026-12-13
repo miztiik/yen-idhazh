@@ -220,12 +220,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(
         writer=(
-            "a person, running `backend/utilities/sample_sheet.py --harvest` to file the "
-            "marks of one labelling through the ledger door. A person labels when they "
-            "choose rather than when a day publishes, so no job writes it and no job "
-            "stages it"
+            "TypeScript services/content-similarity-judge/src/build-holdout-sheet-cli.ts "
+            "(--harvest) through packages/ledger-file-writer; no Python producer symbol"
         ),
-        symbol="utilities.sample_sheet.harvest",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: LedgerStaging(

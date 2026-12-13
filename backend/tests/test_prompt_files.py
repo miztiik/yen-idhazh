@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import re
 from pathlib import Path
+from string import Template
 from typing import TypedDict
 
 import pytest
 from pydantic import ValidationError
-from support.judge_reader import ProtocolReplies, chat_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
 from support.prompts import WIND_TEXT, chart_data_over, summary_payload
@@ -20,13 +19,10 @@ from idhazh.classify import calls
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import derive_text_digest, derive_url_key
-from idhazh.contracts.digest_day import DigestItem
-from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.load_prompt_text import load_prompt_text
-from idhazh.similarity import judge, prompt, stamps
 from utilities import model_runtime
 
 
@@ -71,20 +67,6 @@ def article() -> Article:
         status=ArticleStatus.OK,
         extractor_version="test",
         sanitizer_version="test",
-    )
-
-
-def item(summary: str, index: int) -> DigestItem:
-    return DigestItem(
-        item_id=f"ai-0{index}",
-        vertical="ai",
-        title="Report",
-        source_url=f"https://example.test/{index}",
-        source_id="source",
-        source_name="Source",
-        summary=summary,
-        band=ConfidenceBand.HIGH,
-        introduced_by_run=1,
     )
 
 
@@ -211,10 +193,8 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
     with pytest.raises(KeyError, match="undeclared_input"):
         if task == "summarize_article":
             summarize.system_prompt(prompt_files=files, config_dir=tmp_path)
-        elif task == "compare_articles":
-            prompt.system_turn(prompt_files=files, config_dir=tmp_path)
-        elif task == "verify_story_event":
-            prompt.verify_event_system_turn(prompt_files=files, config_dir=tmp_path)
+        elif task in ("compare_articles", "verify_story_event"):
+            Template(load_prompt_text(tmp_path, getattr(files, task))).substitute({})
         elif task == "classify_digest_editorial":
             calls.summary_system_prompt(
                 taxonomy=config.load(CONFIG_DIR).taxonomy, prompt_files=files, config_dir=tmp_path,
@@ -265,26 +245,17 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             assert (f"{label} visual." in rendered) is bool(shown)
             assert rendered.count(WIND_TEXT) == 1
         assert label in summarize.system_prompt(settings.app.summarize, **options)
-        plain = settings.models.summarizer.model_copy(update={"thinking_close": None})
-        settings = dataclasses.replace(
-            settings, models=settings.models.model_copy(update={"summarizer": plain, "judge": None}),
-            explicit_models_file=settings.app.models_file,
+        compare_digest = derive_text_digest(
+            load_prompt_text(root, settings.app.prompt_files.compare_articles)
         )
-        replies = ProtocolReplies(chat_reply("YES"))
-        left, right = item("First report.", 1), item("Second report.", 2)
-        for a, b in ((left, right), (right, left)):
-            judge.read_once(
-                a.summary, b.summary, client=replies, settings=settings, markers=a_markers()
-            )
-        assert all(label in body["messages"][0]["content"] for body in replies.decodes)
-        stamp = stamps.judge_inputs(settings)
-        assert stamp.prompt_digest == derive_text_digest(prompt.prompt_text(**options))
-        verify_digest = derive_text_digest(prompt.verify_event_system_turn(**options))
+        verify_digest = derive_text_digest(
+            load_prompt_text(root, settings.app.prompt_files.verify_story_event)
+        )
         found.append(
             (
                 summarize.prompt_inputs(settings.app.summarize, **options),
                 calls.prompt_inputs(markers=a_markers(), **options),
-                stamp.prompt_digest,
+                compare_digest,
                 verify_digest,
             )
         )

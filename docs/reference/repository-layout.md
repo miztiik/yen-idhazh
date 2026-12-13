@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -47,7 +47,8 @@ question, and the four answers do not mix.
 | `services/serve-pipeline-apis/` | Reusable local listener, health identity, private-pipe lifetime, cancellation, exact-child cleanup, safe diagnostics and typed evidence; no native API dependencies; [listener contract](serve-pipeline-apis.md) | a person | no |
 | `services/local_api_host/` | Installed neutral Python package for guarded loopback FastAPI applications and explicit complete-application assembly: strict shared bounds, native lifecycle/health/schema retention, bounded body reads, one receiving operation and exact Uvicorn exit; no provider imports or service payload/event vocabulary; [host architecture](../architecture/local-api-host.md) | a person | no |
 | `services/text-encoder/` | Native job-local API for verified text vectors, with pinned presets under `config/text-encoder/`; [encoder architecture](../architecture/text-encoder.md) | a person | no |
-| `services/cluster-stories/` | Bun membership and nightly draw API, with a Python HTTP client for Digest and Recovery; proposes UUID state but does not publish it; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
+| `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
+| `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
 | `services/summary_evaluator/` | Installed Python summary evaluator with `serve_http/`, `shared/`, `hhem/` and `unieval/` children under `src/summary_evaluator/`; one locked distribution with independent API processes, CPU workers and a locked path dependency on `services/local_api_host/`. Strict previous-settings and disabled-coverage health readers live with the serving contracts, not as a retired service. Service cases stay in `tests/`; `tests/summary_evaluator_cases/` is their recording/process harness shared with the distinct comparison workflow. Settings live in `config/summary-evals/`; existing HHEM and UniEval recordings retain their provenance | a person | no |
 | `services/text_analysis/` | Container for independent provider projects. New files belong in provider subdirectories, never directly at this root; GLiNER additions go under `services/text_analysis/gliner/`. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |
@@ -126,8 +127,8 @@ file is that no machine wrote it. See
 The similarity holdout marks were the second, until a program took the writing
 over: a labeller still reads two articles and marks them one story or two, and
 that mark is the fixed floor the merge line has to stay above, but
-`backend/utilities/sample_sheet.py --harvest` now saves each labelling through
-the ledger door, under `state/raw/content-similarity-judge/holdout-pairs/`, and
+`services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` now saves each labelling through
+`@idhazh/ledger-file-writer`, under `state/raw/content-similarity-judge/holdout-pairs/`, and
 the gardener packs it under `state/compact/content-similarity-judge/holdout-pairs/`.
 No workflow writes the marks - a person runs the harvest, and `note` says who
 made each mark. See

@@ -21,7 +21,7 @@ from idhazh.contracts.story_evaluation import DevelopmentConfig, RetrievalRun
 from idhazh.contracts.story_vectors import VectorExtensionSnapshot, VectorSnapshot
 from idhazh.story_dataset.evaluation import evaluate
 from idhazh.story_dataset.partitions import build_partition
-from idhazh.story_dataset.predictions import freeze_development, predict
+from idhazh.story_dataset.rank_partition_neighbors import freeze_development, predict
 from idhazh.story_dataset.storage import canonical, digest, file_hash, now
 from idhazh.story_dataset.vector_derivation import derive_gemma
 from idhazh.story_dataset.vectors import model_matrix, register_extension

@@ -12,11 +12,9 @@ returning reader see what is new without the page knowing anything about them.
 from __future__ import annotations
 
 import logging
-from array import array
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from datetime import date as date_type
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Literal
 
@@ -36,9 +34,8 @@ from idhazh.contracts.digest_day import (
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.fingerprint import PipelineInputs
-from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, TimeSource
-from idhazh.contracts.knobs.placement import AssembleConfig, PlacementConfig, SameStoryConfig
-from idhazh.contracts.knobs.ui import UiConfig
+from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome
+from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import (
     ConfigDigest,
@@ -52,10 +49,9 @@ from idhazh.contracts.search_index import SearchIndex, SearchIndexEntry
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.summary import Summary, SummaryStatus
-from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
+from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
-from idhazh.contracts.watchlist import Watchlist
 from idhazh.embed import (
     DIMENSIONS,
     DTYPE,
@@ -64,70 +60,15 @@ from idhazh.embed import (
     Embedder,
     text_for,
     to_base64,
+    vector_bytes,
 )
-from idhazh.placement import DeskBounds, desk_bounds, freshness_multiplier, place, secondary_desk_of
+from idhazh.placement import DeskBounds, desk_bounds, place, secondary_desk_of
 from idhazh.rank import desk_of, desks_below_floor
-from idhazh.similarity.group_story_window import (
-    EarlierDay as EarlierDay,
-)
-from idhazh.similarity.group_story_window import (
-    ScoredPair as ScoredPair,
-)
-from idhazh.similarity.group_story_window import (
-    StoryClusterSummary as StoryClusterSummary,
-)
-from idhazh.similarity.group_story_window import (
-    StoryKey as StoryKey,
-)
-from idhazh.similarity.group_story_window import (
-    _anchor_order as _anchor_order,
-)
-from idhazh.similarity.group_story_window import (
-    _has_readable_text as _has_readable_text,
-)
-from idhazh.similarity.group_story_window import (
-    _has_summary_text as _has_summary_text,
-)
-from idhazh.similarity.group_story_window import (
-    _median_int as _median_int,
-)
-from idhazh.similarity.group_story_window import (
-    _strength_order as _strength_order,
-)
-from idhazh.similarity.group_story_window import (
-    _unit_float_vector as _unit_float_vector,
-)
-from idhazh.similarity.group_story_window import (
-    collapse_same_story as collapse_same_story,
-)
-from idhazh.similarity.group_story_window import (
-    cosine_int8 as cosine_int8,
-)
-from idhazh.similarity.group_story_window import (
-    cross_source_pairs as cross_source_pairs,
-)
-from idhazh.similarity.group_story_window import (
-    group_same_story as group_same_story,
-)
-from idhazh.similarity.group_story_window import (
-    numbers_agree as numbers_agree,
-)
-from idhazh.similarity.group_story_window import (
-    vector_bytes as vector_bytes,
-)
-from idhazh.similarity.group_story_window import (
-    vector_norm as vector_norm,
-)
-from idhazh.tag import tags
 
 LOG: Final = logging.getLogger("idhazh")
 
 PUBLIC_ROOT: Final = Path("frontend/public/digest")
 INDEX_ROOT: Final = Path("frontend/public/assist/index")
-#: Whether the second joiner runs when nobody configured one, read off the
-#: contract so the default exists once. The knob is
-#: `assemble.group_identical_titles`.
-GROUP_IDENTICAL_TITLES: Final = AssembleConfig().group_identical_titles
 _UNTITLED: Final = "Untitled item"
 _ABSTRACT_NOTE: Final = "This is a summary of the source's abstract."
 _SHARE_NOTE: Final = "We could only read the first {share} percent of this page."
@@ -340,54 +281,6 @@ def build_embeddings(
     )
 
 
-def build_title_vectors(
-    items: Sequence[DigestItem], embedder: Embedder, *, batch: int = 16
-) -> dict[str, array[float]]:
-    """Ephemeral unit-normalised title vectors for build-time story clustering.
-
-    Title vectors live only in memory during assembly and are never written to
-    `digest.json` or `DigestRunFragment`. Returns an empty mapping rather than
-    raising when the encoder is unavailable or fails, degrading cleanly to
-    full-vector clustering. Headlines unreadable in the encoder's alphabet are
-    skipped so those items fall back to `guard_member_min`. Duplicate item ids
-    keep their first occurrence, and distinct readable headlines are encoded
-    once.
-    """
-    if not items or not embedder.available:
-        return {}
-    seen_items: dict[str, str] = {}
-    unique_titles: list[str] = []
-    seen_titles: set[str] = set()
-    for item in items:
-        if item.item_id in seen_items:
-            continue
-        title = item.title
-        if not title or not embedder.readable(title):
-            continue
-        seen_items[item.item_id] = title
-        if title not in seen_titles:
-            seen_titles.add(title)
-            unique_titles.append(title)
-    if not unique_titles:
-        return {}
-    try:
-        embedder.load()
-        by_title: dict[str, array[float]] = {}
-        for start in range(0, len(unique_titles), batch):
-            window = unique_titles[start : start + batch]
-            for title, vector in zip(window, embedder.encode(window), strict=True):
-                unit = _unit_float_vector(vector)
-                if unit is not None:
-                    by_title[title] = unit
-    except (OSError, RuntimeError, ValueError, ImportError):
-        return {}
-    return {
-        item_id: by_title[title]
-        for item_id, title in seen_items.items()
-        if title in by_title
-    }
-
-
 def merge_embeddings(
     previous: DigestEmbeddings | None, current: DigestEmbeddings | None
 ) -> DigestEmbeddings | None:
@@ -418,482 +311,6 @@ def merge_embeddings(
 def month_of(date: str) -> str:
     """`<YYYY-MM>` - the shard a published date belongs to."""
     return date[:7]
-
-
-# --- the day's leading stories ----------------------------------------------
-#
-# Five stories at the top of the day, chosen across the whole day rather than
-# off the head of the published order - that head is the top of whichever desk
-# sorted first in run 1, which is an accident and not an edit.
-#
-# Nothing here removes, hides or re-ranks a story. Every lead is still in
-# `items` in the published order, and every story a cap excluded still
-# publishes in the stream. The block is a way in, and the arithmetic behind it
-# is in docs/architecture/sources/discovery.md.
-
-#: Small counts read as words in a sentence a person reads. Past this the
-#: numeral is plainer, which is what ASD-STE100 asks for.
-_COUNT_WORDS: Final = (
-    "",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-)
-
-_SUBJECT_LINE: Final = "{count} of today's stories are about {subject}."
-_WATCHLIST_LINE: Final = "{subject} is on our watchlist."
-_CARRIED_LINE: Final = "The same report reached us through {count} of our feeds."
-_DESK_LINE: Final = "The lead story on our {desk} desk."
-
-#: The band a lead may hold, best first. `low` never leads.
-_LEAD_BANDS: Final = (ConfidenceBand.HIGH, ConfidenceBand.MEDIUM)
-
-
-def _spelled(count: int) -> str:
-    return _COUNT_WORDS[count] if 1 <= count < len(_COUNT_WORDS) else str(count)
-
-
-@dataclass(frozen=True, slots=True)
-class SubjectCluster:
-    """Every story of one day whose published title names one registry entity.
-
-    `sources` counts distinct feeds, not stories or publishers.
-    """
-
-    entity: str
-    display_name: str
-    item_ids: tuple[str, ...]
-    sources: frozenset[str]
-
-    def qualifies(self, floor: int) -> bool:
-        """Whether enough distinct feeds named this subject for it to count."""
-        return len(self.sources) >= floor
-
-
-def subject_clusters(
-    items: Sequence[DigestItem], watchlist: Watchlist
-) -> list[SubjectCluster]:
-    """The day's shared subjects, matched on our own published titles.
-
-    The title, never the body and never fetched text: the matcher reads words
-    we wrote and may only emit a slug the committed registry already holds, so
-    a hostile page can win a tag we already publish and can never mint one
-    (Guardrail #11).
-
-    The title alone, and not the summary, because a lead is a claim about what
-    the story is about rather than about what our paragraph happened to
-    mention. It costs coverage and the number is recorded in the row's own
-    measurements.
-    """
-    terms = watchlist.entity_terms()
-    names = {
-        entity.id: entity.display_name
-        for entity in watchlist.entities
-        if entity.status is not LifecycleStatus.RETIRED
-    }
-    members: dict[str, list[DigestItem]] = {}
-    for item in items:
-        for entity in tags(terms, item.title):
-            members.setdefault(entity, []).append(item)
-    return [
-        SubjectCluster(
-            entity=entity,
-            display_name=names.get(entity, entity),
-            item_ids=tuple(item.item_id for item in found),
-            sources=frozenset(item.source_id for item in found),
-        )
-        for entity, found in sorted(members.items())
-    ]
-
-
-@dataclass(frozen=True, slots=True)
-class LeadCandidate:
-    """One story after the eligibility rules, before any cap has spoken.
-
-    Four numbers decide where it sits: three weighted signals that add up to
-    what the story is worth, and one multiplier for what its age has done to
-    that. Every weight is config (Guardrail #6) and nothing here reads a model.
-    """
-
-    item: DigestItem
-    subjects: tuple[str, ...]
-    term: float
-    reason: str
-    from_desk_fallback: bool
-    #: What this story's age is worth at the hour the block was chosen, 1.0 down
-    #: towards 0.0. `placement.freshness_multiplier` owns the curve.
-    freshness: float
-    #: The weights this block was scored with, so `score` is arithmetic over the
-    #: candidate rather than a function of whatever config is in scope.
-    weights: UiConfig
-
-    @property
-    def covered(self) -> float:
-        """How many OTHER sources carried this story, as a number to weight.
-
-        Null is 0 rather than a guess. Null means the pass could not tell - the
-        day carries no vectors, or this item has none - and reading it as a
-        count would credit a story for corroboration nobody found.
-        """
-        return float(self.item.also_covered_by or 0)
-
-    @property
-    def score(self) -> float:
-        """A weighted sum of what the story is worth, times what its age did to it.
-
-        The sum is the plan-time score, a shared subject several sources named,
-        and how many other sources carried the story. **The weights do not have
-        to sum to anything**: unlike `same_story`, this score is never compared
-        against a floor, so there is no scale for a sum rule to protect.
-
-        Age multiplies rather than sitting inside the sum. A fresh but worthless
-        story would outrank a strong one if age were one more weighted term, and
-        that is the single failure this ordering exists to refuse.
-        """
-        worth = (
-            self.weights.lead_rank_weight * (self.item.rank_score or 0.0)
-            + self.term
-            + self.weights.lead_also_covered_weight * self.covered
-        )
-        return worth * self.freshness
-
-
-def _ordered(candidates: Sequence[LeadCandidate]) -> list[LeadCandidate]:
-    """Score, then the tie-breakers, in the order Editor set them.
-
-    Higher `carried_by`, then `high` before `medium`, then the newer story,
-    then the item id ascending. The id is derived from the address, so it
-    cannot be gamed and two builds of one day cannot disagree.
-
-    Sorts are stable, so these compose least-significant first.
-    """
-    ordered = sorted(candidates, key=lambda entry: entry.item.item_id)
-    ordered.sort(key=lambda entry: entry.item.published_at or "", reverse=True)
-    ordered.sort(key=lambda entry: _LEAD_BANDS.index(entry.item.band))
-    ordered.sort(key=lambda entry: entry.item.carried_by or 0, reverse=True)
-    ordered.sort(key=lambda entry: entry.score, reverse=True)
-    return ordered
-
-
-def _notable(item: DigestItem, clusters: Sequence[SubjectCluster], floor: int) -> bool:
-    """Whether a story's absence from the block has to be explained.
-
-    The two facts a reader could see for themselves: a subject several of our
-    sources are writing about, and an address more than two feeds carried.
-    """
-    if (item.carried_by or 0) >= 3:
-        return True
-    return any(
-        cluster.qualifies(floor) and item.item_id in cluster.item_ids for cluster in clusters
-    )
-
-
-def _reason_for(
-    item: DigestItem,
-    *,
-    clusters_by_item: Mapping[str, tuple[SubjectCluster, ...]],
-    floor: int,
-    desk_names: Mapping[str, str],
-    desk_leads: Mapping[str, str],
-) -> tuple[str | None, bool]:
-    """The strongest true sentence about this story, and whether it is the fallback.
-
-    Order of preference, and every one of them is checkable against the story
-    the reader is looking at. A lead that cannot say anything true is not a
-    lead: it stays in the stream like everything else, because a block that
-    invents its reasons is worse than no block.
-
-    Two sentences are deliberately absent. Recency gets none, because the rail
-    already prints the time. A weighted lens gets none, because it is an
-    editorial subsidy for an under-carried theme, and "this is here because it
-    mentions tariffs" tells the reader about our config rather than about the
-    news.
-    """
-    named = clusters_by_item.get(item.item_id, ())
-    running = [cluster for cluster in named if cluster.qualifies(floor)]
-    if running:
-        best = max(running, key=lambda cluster: (len(cluster.sources), cluster.entity))
-        return (
-            _SUBJECT_LINE.format(
-                count=_spelled(len(best.item_ids)).capitalize(), subject=best.display_name
-            ),
-            False,
-        )
-    if named:
-        best = max(named, key=lambda cluster: (len(cluster.sources), cluster.entity))
-        return _WATCHLIST_LINE.format(subject=best.display_name), False
-    if (item.carried_by or 0) >= 2:
-        return _CARRIED_LINE.format(count=_spelled(item.carried_by or 0)), False
-    vertical = item.require_legacy_vertical()
-    if desk_leads.get(vertical) == item.item_id:
-        return _DESK_LINE.format(desk=desk_names.get(vertical, vertical)), True
-    return None, False
-
-
-def _eligible(item: DigestItem) -> str | None:
-    """Why this story may not lead, or None when it may.
-
-    Five rules, applied before any score, and each one excludes whatever the
-    story ranked. Article kind never gates eligibility; a story excluded here
-    still publishes in the stream, marked the way every other story is.
-    """
-    if item.band not in _LEAD_BANDS:
-        return "band-low"
-    if item.truncated:
-        return "truncated"
-    if item.time_source is not TimeSource.FEED:
-        # A time we inferred is our clock, not the story's. A lead states when
-        # something happened, so it may only lead on the feed's own answer.
-        return "clock-not-the-feed"
-    if item.same_story_as is not None:
-        # Folded cluster members are hidden behind their anchor on the reading
-        # page, so pointing Top stories at one would drop the lead on screen.
-        return "folded-into-cluster"
-    if not _has_readable_text(item):
-        return "degenerate-text"
-    return None
-
-
-def leading_stories(
-    items: Sequence[DigestItem],
-    *,
-    date: str,
-    watchlist: Watchlist,
-    ui: UiConfig,
-    placement: PlacementConfig,
-    now: str,
-    desk_names: Mapping[str, str] | None = None,
-) -> list[DigestLead]:
-    """The day's leading stories, strongest first, or nothing at all.
-
-    Selection is a weighted sum of three signals the payload already carries -
-    the plan-time `rank_score`, a subject several of our sources named, and how
-    many other sources carried the story - times what the story's age is worth
-    at `now`. `LeadCandidate.score` is the whole of it and every weight is
-    config. Not the head of the published order: that head is grouped by run and
-    then by desk, so it opens on whichever desk sorted first in run 1.
-
-    **This is the only order in the day that reads a clock.** `rank_score` is
-    fixed at the run that planned the item, so a story planned at 02:20 holds
-    the freshness it earned that morning until midnight. The block is the one
-    place where a 02:20 story and an 18:20 story compete, and it is rebuilt from
-    scratch at every run, so reading the clock here moves nothing a reader has
-    already read. `placement.freshness_multiplier` owns the curve and
-    `placement.py` records why the stream may not read it.
-
-    Four caps bound the block and each answers a different question. A desk may
-    hold `leading_per_desk`. A source may hold one. A subject may hold one - a
-    running story crosses desks and sources, so the first three caps do not
-    bound it, and two of five about one subject means the day had fewer than
-    five distinct stories worth leading. And stories the feed dated to
-    yesterday may take `lead_max_yesterday` seats ahead of today's; past that
-    they only fill a seat no story dated today could take.
-
-    Below `leading_min` the block does not render at all. Four real leads beat
-    five with one filler, and a day with too few is a day that goes straight to
-    the stream.
-    """
-    if any(item.has_content_labels for item in items):
-        return []
-    clusters = subject_clusters(items, watchlist)
-    floor = ui.lead_cluster_floor
-    clusters_by_item: dict[str, tuple[SubjectCluster, ...]] = {}
-    for cluster in clusters:
-        for item_id in cluster.item_ids:
-            clusters_by_item[item_id] = (*clusters_by_item.get(item_id, ()), cluster)
-
-    desk_leads = _desk_leads(items)
-    omitted: dict[str, str] = {}
-    candidates: list[LeadCandidate] = []
-    for item in items:
-        refusal = _eligible(item)
-        if refusal is None:
-            named = clusters_by_item.get(item.item_id, ())
-            reason, fallback = _reason_for(
-                item,
-                clusters_by_item=clusters_by_item,
-                floor=floor,
-                desk_names=desk_names or {},
-                desk_leads=desk_leads,
-            )
-            if reason is None:
-                refusal = "no-true-reason"
-            else:
-                # The largest weight a story earned, never the sum. Two subjects
-                # in one title is not twice the story, and summing would let the
-                # registry outweigh the fact that two independent feeds carried
-                # an address - the rule the lens bonus already follows.
-                candidates.append(
-                    LeadCandidate(
-                        item=item,
-                        subjects=tuple(cluster.entity for cluster in named),
-                        term=(
-                            ui.lead_shared_subject_weight
-                            if any(cluster.qualifies(floor) for cluster in named)
-                            else 0.0
-                        ),
-                        reason=reason,
-                        from_desk_fallback=fallback,
-                        freshness=freshness_multiplier(
-                            item.published_at, now=now, config=placement
-                        ),
-                        weights=ui,
-                    )
-                )
-        if refusal is not None and _notable(item, clusters, floor):
-            omitted[item.item_id] = refusal
-
-    chosen, capped = _take_leads(_ordered(candidates), date=date, ui=ui)
-    for item_id, refusal in capped.items():
-        omitted.setdefault(item_id, refusal)
-
-    if len(chosen) < ui.leading_min:
-        for candidate in chosen:
-            omitted[candidate.item.item_id] = "block-under-leading-min"
-        _log_leads(date, [], omitted)
-        return []
-
-    _log_leads(date, chosen, omitted)
-    return [DigestLead(item_id=entry.item.item_id, reason=entry.reason) for entry in chosen]
-
-
-def _desk_leads(items: Sequence[DigestItem]) -> dict[str, str]:
-    """The highest-scoring story of each desk, by item id.
-
-    It is what makes "The lead story on our Energy desk." a sentence a reader
-    can check rather than a phrase every story on that desk could carry.
-    """
-
-    def strength(item: DigestItem) -> tuple[float, str]:
-        return (-(item.rank_score or 0.0), item.item_id)
-
-    best: dict[str, DigestItem] = {}
-    for item in items:
-        if item.same_story_as is not None or not _has_readable_text(item):
-            continue
-        vertical = item.require_legacy_vertical()
-        held = best.get(vertical)
-        if held is None or strength(item) < strength(held):
-            best[vertical] = item
-    return {vertical: item.item_id for vertical, item in best.items()}
-
-
-def _take_leads(
-    ordered: Sequence[LeadCandidate], *, date: str, ui: UiConfig
-) -> tuple[list[LeadCandidate], dict[str, str]]:
-    """Walk the order, take what every cap allows, and say what each cap cost.
-
-    Stories the feed dated to yesterday take at most `lead_max_yesterday` seats
-    in the walk. One it sets aside for that is not refused: once the walk is done
-    it fills a seat left empty, strongest first, under the same desk, source and
-    subject caps, so it can never displace a story dated today. That keeps the
-    block alive in the first hours of a UTC day, when almost everything the feeds
-    carried is dated yesterday.
-
-    The refusals come back with the block because a cap that turns a story away
-    silently is a cap nobody can audit. Only the notable ones are logged, and
-    that filter is the caller's.
-    """
-    yesterday = _previous_day(date)
-    taken: list[LeadCandidate] = []
-    refused: dict[str, str] = {}
-    per_desk: dict[str, int] = {}
-    used_sources: set[str] = set()
-    used_subjects: set[str] = set()
-
-    def refusal(candidate: LeadCandidate) -> str | None:
-        item = candidate.item
-        if len(taken) >= ui.leading_stories:
-            return "block-full"
-        vertical = item.require_legacy_vertical()
-        if per_desk.get(vertical, 0) >= ui.leading_per_desk:
-            return f"desk-full:{vertical}"
-        if item.source_id in used_sources:
-            return f"source-already-leading:{item.source_id}"
-        # Every subject the title names, not only the one that scored. A story
-        # about a subject already leading is the same story twice to a reader,
-        # whether or not the cluster cleared the floor.
-        clashing = [subject for subject in candidate.subjects if subject in used_subjects]
-        if clashing:
-            return f"subject-already-leading:{clashing[0]}"
-        return None
-
-    def take(candidate: LeadCandidate) -> None:
-        taken.append(candidate)
-        vertical = candidate.item.require_legacy_vertical()
-        per_desk[vertical] = per_desk.get(vertical, 0) + 1
-        used_sources.add(candidate.item.source_id)
-        used_subjects.update(candidate.subjects)
-
-    from_yesterday = 0
-    set_aside: list[LeadCandidate] = []
-    for candidate in ordered:
-        reason = refusal(candidate)
-        if reason is not None:
-            refused[candidate.item.item_id] = reason
-            continue
-        dated_yesterday = _dated_to(candidate.item, yesterday)
-        if dated_yesterday and from_yesterday >= ui.lead_max_yesterday:
-            set_aside.append(candidate)
-            continue
-        take(candidate)
-        from_yesterday += int(dated_yesterday)
-    for candidate in set_aside:
-        reason = refusal(candidate)
-        if reason is None:
-            take(candidate)
-        else:
-            refused[candidate.item.item_id] = reason
-    return taken, refused
-
-
-def _previous_day(date: str) -> str:
-    """The UTC calendar day before `date`, as the `YYYY-MM-DD` a feed date starts with."""
-    return (date_type.fromisoformat(date) - timedelta(days=1)).isoformat()
-
-
-def _dated_to(item: DigestItem, day: str) -> bool:
-    """Whether the feed dated this story to the UTC calendar day `day`."""
-    return (item.published_at or "").startswith(day)
-
-
-def _log_leads(date: str, chosen: Sequence[LeadCandidate], omitted: Mapping[str, str]) -> None:
-    """The counters this block ships with (section 1b).
-
-    Line coverage is the share of leads carrying a real reason rather than the
-    desk fallback, and it is a live risk rather than a formality: the matcher
-    reads the title alone, and entities fire on 22.1 percent of items on a
-    title-plus-body match.
-
-    `from_yesterday` is how many leads the feed dated to the previous day: the
-    catch-up seat plus every seat a thin day let yesterday's stories fill.
-
-    The omission log is the other half. No story a reader could see the case
-    for - a subject several sources are writing about, or an address more than
-    two feeds carried - is absent from the block without this line naming which
-    rule excluded it.
-    """
-    real = sum(1 for entry in chosen if not entry.from_desk_fallback)
-    yesterday = _previous_day(date)
-    LOG.info(
-        "leading stories date=%s block=%s real_reasons=%s coverage=%s from_yesterday=%s",
-        date,
-        len(chosen),
-        real,
-        f"{real / len(chosen):.2f}" if chosen else "n/a",
-        sum(1 for entry in chosen if _dated_to(entry.item, yesterday)),
-    )
-    for item_id, refusal in sorted(omitted.items()):
-        LOG.info("leading stories date=%s omitted item=%s because=%s", date, item_id, refusal)
 
 
 def days_in_month(digest_root: Path, month: str) -> list[DigestDay]:
@@ -1138,13 +555,12 @@ def run_ordinal(day: DigestDay, run_id: str) -> int:
 
 @dataclass(frozen=True, slots=True)
 class PreparedDay:
-    """Fragments merged, grouped and placed, ready for lead selection."""
+    """Fragments merged and placed, ready for TypeScript clustering and lead selection."""
 
     date: str
     generated_at: str
     ordered_fragments: tuple[DigestRunFragment, ...]
     items: tuple[DigestItem, ...]
-    clusters: tuple[StoryClusterSummary, ...]
     embeddings: DigestEmbeddings | None
     failed_item_ids: frozenset[str]
     items_planned: int
@@ -1171,17 +587,8 @@ def prepare_day(
     *,
     taxonomy: Taxonomy,
     placement: PlacementConfig | None = None,
-    same_story: SameStoryConfig | None = None,
-    group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
-    same_story_window_hours: float = 0.0,
-    earlier_days: Sequence[EarlierDay] = (),
-    title_vectors: Mapping[str, Sequence[float]] | None = None,
-    cluster_members: Callable[
-        [Sequence[DigestItem]], tuple[list[DigestItem], list[StoryClusterSummary]]
-    ] | None = None,
-    skip_grouping: bool = False,
 ) -> PreparedDay:
-    """Merge fragments, group same-story clusters and apply desk placement once."""
+    """Merge fragments and apply desk placement once."""
     ordered = sorted(fragments, key=_landing_order)
     if not ordered:
         raise ValueError("a day is assembled from at least one fragment")
@@ -1207,22 +614,6 @@ def prepare_day(
         failed.update(fragment.failed_item_ids)
         planned = max(planned, fragment.items_planned)
 
-    if skip_grouping:
-        clusters: list[StoryClusterSummary] = []
-    else:
-        combined, clusters = (
-            cluster_members(combined)
-            if cluster_members is not None
-            else group_same_story(
-                combined,
-                merged,
-                same_story=same_story,
-                group_identical_titles=group_identical_titles,
-                window_hours=same_story_window_hours,
-                earlier=earlier_days,
-                title_vectors=title_vectors,
-            )
-        )
     frame = placement or PlacementConfig()
     legacy_plan = next(
         (fragment.verticals for fragment in reversed(ordered) if fragment.verticals is not None),
@@ -1253,7 +644,6 @@ def prepare_day(
         generated_at=generated_at,
         ordered_fragments=tuple(ordered),
         items=tuple(combined),
-        clusters=tuple(clusters),
         embeddings=merged,
         failed_item_ids=frozenset(failed),
         items_planned=planned,
@@ -1339,14 +729,7 @@ def assemble_day(
     *,
     taxonomy: Taxonomy,
     retention_window_months: int,
-    watchlist: Watchlist | None = None,
-    ui: UiConfig | None = None,
     placement: PlacementConfig | None = None,
-    same_story: SameStoryConfig | None = None,
-    group_identical_titles: bool = GROUP_IDENTICAL_TITLES,
-    same_story_window_hours: float = 0.0,
-    earlier_days: Sequence[EarlierDay] = (),
-    title_vectors: Mapping[str, Sequence[float]] | None = None,
     leads: Sequence[DigestLead] | None = None,
 ) -> DigestDay:
     """Assemble one published day out of the blocks its runs filed.
@@ -1370,44 +753,22 @@ def assemble_day(
     gone, until it reloads.
 
     An item an earlier block already carried is dropped from a later one, so the
-    block that first published a story keeps it. Three passes then read the
-    finished day, in a fixed order: group, then lead, then place. Grouping comes
-    first because the leading block is a claim about the day as the reader will
-    see it, and grouping decides which item of a group the default view draws.
-    Placement orders what each run added and never moves an item across two
-    blocks, so `introduced_by_run` never decreases down the list - which is what
-    `DigestDay` refuses a payload for, and what stops a story moving under a
-    reader who already read it. When `leads` is supplied, those precomputed leads
-    are attached without re-running local lead selection.
+    block that first published a story keeps it. Placement orders what each run
+    added and never moves an item across two blocks, so `introduced_by_run`
+    never decreases down the list - which is what `DigestDay` refuses a payload
+    for, and what stops a story moving under a reader who already read it. Story
+    clustering and Top-stories lead selection run in the owned TypeScript
+    services; when `leads` is supplied, those precomputed leads are attached.
     """
-    frame = placement or PlacementConfig()
     prepared = prepare_day(
         fragments,
         taxonomy=taxonomy,
-        placement=frame,
-        same_story=same_story,
-        group_identical_titles=group_identical_titles,
-        same_story_window_hours=same_story_window_hours,
-        earlier_days=earlier_days,
-        title_vectors=title_vectors,
-    )
-    chosen_leads = (
-        list(leads)
-        if leads is not None
-        else leading_stories(
-            prepared.items,
-            date=prepared.date,
-            watchlist=watchlist or Watchlist(version=Watchlist.schema_version(), entities=[]),
-            ui=ui or UiConfig(),
-            placement=frame,
-            now=prepared.generated_at,
-            desk_names=prepared.desk_names,
-        )
+        placement=placement or PlacementConfig(),
     )
     return build_assembled_day(
         prepared,
         retention_window_months=retention_window_months,
-        leads=chosen_leads,
+        leads=list(leads) if leads is not None else [],
     )
 
 

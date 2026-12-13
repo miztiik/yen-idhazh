@@ -16,7 +16,7 @@ from support.digest_fragments import day_of, fragment_of
 from support.paths import CONFIG_DIR
 from support.top_stories_service import closed_loopback_origin
 
-from idhazh import ask_top_stories, assemble, completed_writes, config, ledger
+from idhazh import ask_top_stories, completed_writes, config, ledger
 from idhazh.contracts.base import (
     ServerJob,
     derive_output_digest,
@@ -24,15 +24,13 @@ from idhazh.contracts.base import (
     derive_url_key,
 )
 from idhazh.contracts.digest_day import (
-    EARLIER_OUTLETS_MAX,
-    DigestEmbeddings,
     DigestItem,
     DigestLead,
 )
 from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.item_health import TimeSource
-from idhazh.contracts.knobs.placement import PlacementConfig, SameStoryConfig, TopStoriesApiConfig
+from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
@@ -40,7 +38,6 @@ from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.watchlist import EntityDef, Watchlist
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
 from idhazh.evals import metrics
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
@@ -57,17 +54,6 @@ DESK_NAMES = {
     "india": "India",
     "world": "World",
 }
-
-
-def _unit_vector(degrees: float) -> str:
-    radians = math.radians(degrees)
-    return to_base64([math.cos(radians), math.sin(radians)] + [0.0] * (DIMENSIONS - 2))
-
-
-def _embeddings(vectors: dict[str, str]) -> DigestEmbeddings:
-    return DigestEmbeddings(
-        model_id=EMBEDDER_ID, dimensions=DIMENSIONS, dtype=DTYPE, vectors=vectors
-    )
 
 
 def _item(
@@ -128,77 +114,6 @@ def _reply_server(status: int, body: bytes) -> tuple[ThreadingHTTPServer, str]:
     return server, f"http://127.0.0.1:{port}"
 
 
-def test_group_same_story_prefers_lead_eligible_anchor_and_preserves_uncapped_earlier_outlets() -> None:
-    low_stronger = _item(
-        "world-01",
-        source_id="feed-low",
-        source_name="Low Wire",
-        title="Central bank raises benchmark rate",
-        rank_score=2.5,
-        band=ConfidenceBand.LOW,
-        summary_text="Central bank raised its benchmark rate by twenty five basis points today.",
-    )
-    high_member = _item(
-        "world-02",
-        source_id="feed-high",
-        source_name="High Paper",
-        title="Central bank raises benchmark rate",
-        rank_score=1.4,
-        band=ConfidenceBand.HIGH,
-        summary_text="Monetary committee approved a twenty five basis point rate increase today.",
-    )
-    medium_member = _item(
-        "world-03",
-        source_id="feed-med",
-        source_name="Medium Daily",
-        title="Central bank raises benchmark rate",
-        rank_score=1.2,
-        band=ConfidenceBand.MEDIUM,
-        summary_text="Central bank increased benchmark borrowing rates following inflation data.",
-    )
-    earlier_items = [
-        _item(
-            f"world-9{idx}",
-            source_id=f"prev-feed-{idx}",
-            source_name=f"Earlier Outlet {idx}",
-            title="Central bank raises benchmark rate",
-            published_at="2026-12-04T20:00:00Z",
-        )
-        for idx in range(5)
-    ]
-    today_items = [low_stronger, high_member, medium_member]
-    stamped, clusters = assemble.group_same_story(
-        today_items,
-        _embeddings({item.item_id: _unit_vector(idx * 2.0) for idx, item in enumerate(today_items)}),
-        same_story=SameStoryConfig(floor_min=0.85, use_title_vectors=False),
-        window_hours=36.0,
-        earlier=[
-            assemble.EarlierDay(
-                date="2026-12-04",
-                items=earlier_items,
-                embeddings=_embeddings({item.item_id: _unit_vector(0.0) for item in earlier_items}),
-            )
-        ],
-    )
-
-    assert len(clusters) == 1
-    cluster = clusters[0]
-    assert cluster.anchor_item_id == "world-02"
-    assert cluster.member_item_ids == ("world-02", "world-03", "world-01")
-    assert cluster.faithful_outlets_today == 2
-    assert cluster.total_outlets_today == 3
-    assert cluster.earlier_outlets_36h == 5
-    assert cluster.centroid_mean_cosine is not None and 0.99 < cluster.centroid_mean_cosine <= 1.0
-    assert cluster.centroid_min_cosine is not None and 0.99 < cluster.centroid_min_cosine <= 1.0
-    assert cluster.unique_summary_count == 3
-    assert cluster.median_summary_words == 11
-
-    by_id = {item.item_id: item for item in stamped}
-    assert by_id["world-02"].same_story_as is None
-    assert by_id["world-01"].same_story_as == "world-02"
-    assert len(by_id["world-02"].also_ran_earlier) == EARLIER_OUTLETS_MAX
-
-
 def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_and_boilerplate(
     live_top_stories_api: str,
 ) -> None:
@@ -212,7 +127,7 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             rank_score=2.4,
             band=ConfidenceBand.LOW,
             summary_text="Lawmakers voted to pass the grid resilience bill after overnight talks.",
-        ),
+        ).model_copy(update={"same_story_as": "world-11", "also_covered_by": 3}),
         _item(
             "world-11",
             vertical="world",
@@ -222,7 +137,7 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             rank_score=1.15,
             band=ConfidenceBand.HIGH,
             summary_text="Lawmakers approved a nationwide grid resilience pact targeting storage links.",
-        ),
+        ).model_copy(update={"same_story_as": None, "also_covered_by": 3}),
         _item(
             "world-12",
             vertical="world",
@@ -232,7 +147,7 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             rank_score=1.0,
             band=ConfidenceBand.HIGH,
             summary_text="The energy ministry confirmed passage of the grid resilience legislation today.",
-        ),
+        ).model_copy(update={"same_story_as": "world-11", "also_covered_by": 3}),
         _item(
             "world-13",
             vertical="world",
@@ -242,7 +157,7 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             rank_score=0.95,
             band=ConfidenceBand.MEDIUM,
             summary_text="Grid operators welcomed parliamentary approval of the cross-border reliability pact.",
-        ),
+        ).model_copy(update={"same_story_as": "world-11", "also_covered_by": 3}),
     ]
     boilerplate = [
         _item(
@@ -253,6 +168,11 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             title="Market notice update",
             rank_score=2.2 - idx * 0.05,
             summary_text="Short notice.",
+        ).model_copy(
+            update={
+                "same_story_as": None if idx == 0 else "energy-20",
+                "also_covered_by": 2,
+            }
         )
         for idx in range(3)
     ]
@@ -265,7 +185,7 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             title="Nvidia expands sovereign compute cluster",
             rank_score=1.55,
             carried_by=2,
-        ),
+        ).model_copy(update={"same_story_as": None, "also_covered_by": 0}),
         _item(
             "india-40",
             vertical="india",
@@ -274,39 +194,61 @@ def test_real_top_stories_api_promotes_multi_outlet_cluster_and_excludes_folded_
             title="Port authority automates coastal terminals",
             rank_score=1.45,
             carried_by=2,
+        ).model_copy(update={"same_story_as": None, "also_covered_by": 0}),
+    ]
+    stamped = [*breaking, *boilerplate, *singles]
+    clusters = [
+        ask_top_stories.StoryClusterPayload(
+            anchor_item_id="world-11",
+            member_item_ids=["world-11", "world-12", "world-13", "world-10"],
+            faithful_outlets_today=3,
+            total_outlets_today=4,
+            earlier_outlets_36h=0,
+            centroid_mean_cosine=0.999,
+            centroid_min_cosine=0.998,
+            unique_summary_count=4,
+            median_summary_words=11,
+        ),
+        ask_top_stories.StoryClusterPayload(
+            anchor_item_id="energy-20",
+            member_item_ids=["energy-20", "energy-21", "energy-22"],
+            faithful_outlets_today=3,
+            total_outlets_today=3,
+            earlier_outlets_36h=0,
+            centroid_mean_cosine=1.0,
+            centroid_min_cosine=1.0,
+            unique_summary_count=1,
+            median_summary_words=2,
+        ),
+        ask_top_stories.StoryClusterPayload(
+            anchor_item_id="ai-30",
+            member_item_ids=["ai-30"],
+            faithful_outlets_today=1,
+            total_outlets_today=1,
+            earlier_outlets_36h=0,
+            centroid_mean_cosine=1.0,
+            centroid_min_cosine=1.0,
+            unique_summary_count=1,
+            median_summary_words=17,
+        ),
+        ask_top_stories.StoryClusterPayload(
+            anchor_item_id="india-40",
+            member_item_ids=["india-40"],
+            faithful_outlets_today=1,
+            total_outlets_today=1,
+            earlier_outlets_36h=0,
+            centroid_mean_cosine=1.0,
+            centroid_min_cosine=1.0,
+            unique_summary_count=1,
+            median_summary_words=17,
         ),
     ]
-    items = [*breaking, *boilerplate, *singles]
-    vectors = {
-        **{item.item_id: _unit_vector(0.0 + idx) for idx, item in enumerate(breaking)},
-        **{item.item_id: _unit_vector(45.0) for item in boilerplate},
-        "ai-30": _unit_vector(90.0),
-        "india-40": _unit_vector(135.0),
-    }
-    stamped, clusters = assemble.group_same_story(
-        items,
-        _embeddings(vectors),
-        same_story=SameStoryConfig(floor_min=0.85, use_title_vectors=False),
-    )
 
     result = ask_top_stories.select_top_stories(
         date=DAY,
         now=NOW,
         items=stamped,
-        story_clusters=[
-            ask_top_stories.StoryClusterPayload(
-                anchor_item_id=cluster.anchor_item_id,
-                member_item_ids=list(cluster.member_item_ids),
-                faithful_outlets_today=cluster.faithful_outlets_today,
-                total_outlets_today=cluster.total_outlets_today,
-                earlier_outlets_36h=cluster.earlier_outlets_36h,
-                centroid_mean_cosine=cluster.centroid_mean_cosine,
-                centroid_min_cosine=cluster.centroid_min_cosine,
-                unique_summary_count=cluster.unique_summary_count,
-                median_summary_words=cluster.median_summary_words,
-            )
-            for cluster in clusters
-        ],
+        story_clusters=clusters,
         watchlist=Watchlist(
             version=Watchlist.schema_version(),
             entities=[EntityDef(id="nvidia", display_name="Nvidia", aliases=["nvidia"])],

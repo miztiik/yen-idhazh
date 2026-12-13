@@ -1,6 +1,6 @@
 # Placement
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-13
 
 How admitted stories are ordered and filed in a published day.
 
@@ -63,8 +63,9 @@ Age multiplies the weighted leading score; it is not an added bonus. It changes
 neither grouping nor the fixed story stream.
 [test_freshness_curve.py](../../backend/tests/placement/test_freshness_curve.py)
 checks the shoulder, the derived width and the disabled case;
-[test_leading_stories.py](../../backend/tests/test_leading_stories.py) checks
-that later assembly can change the leads without changing the stored rank scores.
+[select-top-stories.test.ts](../../services/top-stories/test/select-top-stories.test.ts)
+checks that later assembly can change the leads without changing the stored rank
+scores.
 
 ## The frame, and the three things it may never do
 

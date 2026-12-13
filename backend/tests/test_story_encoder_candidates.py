@@ -26,7 +26,7 @@ from idhazh.story_dataset.encoder_candidates import (
 from idhazh.story_dataset.evaluation import evaluate
 from idhazh.story_dataset.partitions import build_partition
 from idhazh.story_dataset.pinned_encoding import encode_pinned_selected
-from idhazh.story_dataset.predictions import freeze_development, predict
+from idhazh.story_dataset.rank_partition_neighbors import freeze_development, predict
 from idhazh.story_dataset.storage import canonical, digest, file_hash, now, write_model
 from idhazh.story_dataset.vector_files import snapshot_file
 from idhazh.story_dataset.vectors import covered_ids, model_matrix, validate_vectors

@@ -45,7 +45,12 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
-from idhazh.contracts.knobs.placement import AssembleConfig, LensWeightsConfig, PlacementConfig
+from idhazh.contracts.knobs.placement import (
+    RETIRED_ASSEMBLE_SETTINGS,
+    AssembleConfig,
+    LensWeightsConfig,
+    PlacementConfig,
+)
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
@@ -115,9 +120,6 @@ class AppConfig(Contract):
                 "additive; absent assemble.top_stories_api and ui multi-outlet lead "
                 "knobs use declared defaults; "
                 "absent archive controls use defaults; "
-                "assemble.same_story.member_floor_min was removed and replaced by "
-                "match_member_median_min, guard_member_min, and ephemeral title-vector "
-                "veto and relaxation knobs (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "the retired master host-collection setting is discarded; "
                 "absent summarize length guides and min_summary_chars use defaults; "
@@ -135,7 +137,7 @@ class AppConfig(Contract):
                 "dated before 2026-12-08; "
                 "the retired run.shard_size and run.max_parallel are discarded from "
                 "configurations dated before 2026-12-11; "
-                "the retired collect settings only the Python plan stage read are "
+                "the retired collect and assemble story-clustering settings are "
                 "discarded from configurations dated before 2026-12-13"
             )
         }
@@ -143,8 +145,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-13",
-            change="Remove the collect settings only the Python plan read.",
-            why="The feed planner owns the selection rules those settings tuned.",
+            change="Retire Python plan collect and assemble story-clustering settings.",
+            why="Feed planning and story clustering own those rules in their own configs.",
         ),
         ChangelogEntry(
             version="2026-12-11",
@@ -282,10 +284,21 @@ class AppConfig(Contract):
     def _discard_retired_plan_settings(cls, data: Any) -> Any:
         if (
             isinstance(data, dict)
-            and isinstance(version := data.get("version"), str) and version < "2026-12-13"
-            and isinstance(collect := data.get("collect"), dict)
+            and isinstance(version := data.get("version"), str)
+            and version < "2026-12-13"
         ):
-            return {**data, "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS)}
+            migrated = data
+            if isinstance(collect := migrated.get("collect"), dict):
+                migrated = {
+                    **migrated,
+                    "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS),
+                }
+            if isinstance(assemble := migrated.get("assemble"), dict):
+                migrated = {
+                    **migrated,
+                    "assemble": without_retired_keys(assemble, *RETIRED_ASSEMBLE_SETTINGS),
+                }
+            return migrated
         return data
 
     @model_validator(mode="after")

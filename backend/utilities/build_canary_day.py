@@ -40,13 +40,11 @@ from typing import Final, NamedTuple
 from idhazh import config, ledger
 from idhazh.assemble import (
     build_embeddings,
-    build_title_vectors,
     day_dir,
     month_of,
     reader_note,
     rebuild_search_index,
     to_digest_visual,
-    vector_bytes,
 )
 from idhazh.atomic_write import write_atomic
 from idhazh.contracts.article import Article, ArticleStatus
@@ -85,7 +83,6 @@ from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.models import ModelRef
-from idhazh.contracts.knobs.placement import AssembleConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_telemetry_run import (
@@ -124,7 +121,7 @@ from idhazh.contracts.visual_data import (
     VisualMark,
 )
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
-from idhazh.embed import Embedder
+from idhazh.embed import Embedder, vector_bytes
 from idhazh.evals import metrics, score, writer
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
@@ -809,11 +806,21 @@ def published_items(
     ]
 
 
+def _load_cluster_recipe(config_dir: Path) -> dict[str, object]:
+    """Read the committed story-clustering recipe for canary projection."""
+    pointer: dict[str, object] = json.loads(
+        (config_dir / "cluster-stories" / "settings.json").read_text(encoding="utf-8")
+    )
+    recipe_file = str(pointer["recipe_file"]).removeprefix("config/")
+    recipe: dict[str, object] = json.loads((config_dir / recipe_file).read_text(encoding="utf-8"))
+    return recipe
+
+
 def _project_canary_groups(
     items: Sequence[DigestItem],
     embeddings: DigestEmbeddings | None,
     *,
-    grouping: AssembleConfig,
+    recipe: Mapping[str, object],
     title_vectors: Mapping[str, Sequence[float]] | None,
 ) -> list[DigestItem]:
     """Group and project canary items through TypeScript over 384-dim search vectors."""
@@ -866,9 +873,10 @@ def _project_canary_groups(
             if title_vectors is not None
             else {}
         ),
-        "same_story": grouping.same_story.model_dump(mode="json"),
-        "group_identical_titles": grouping.group_identical_titles,
-        "window_hours": 36.0,
+        "same_story": recipe["policy"],
+        "group_identical_titles": recipe["group_identical_titles"],
+        "allow_undated_same_day": recipe["allow_undated_same_day"],
+        "window_hours": recipe["window_hours"],
     }
     script = config.REPO_ROOT / "services" / "cluster-stories" / "src" / "project-story-groups.ts"
     completed = subprocess.run(
@@ -900,7 +908,7 @@ def _project_canary_groups(
 
 def build(
     target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig, *,
-    grouping: AssembleConfig | None = None, encoder: AssistConfig | None = None,
+    encoder: AssistConfig | None = None,
     grouping_state: Path | None = None,
 ) -> DigestDay:
     items = published_items(evaluation)
@@ -914,18 +922,33 @@ def build(
         )
         for index, item in enumerate(items)
     ]
-    # The same pass `build_day` runs, so the fixture carries the two fields a
-    # real day carries. Eight items on one desk: nothing here is the same story,
-    # so every item reads 0 - which is the sentence the reader sees most.
-    grouping = grouping or AssembleConfig()
+    # Project reader fold and attribution fields through the committed cluster recipe.
+    # Eight items on one desk: nothing here is the same story, so every item reads 0 -
+    # which is the sentence the reader sees most.
+    recipe = _load_cluster_recipe(config.DEFAULT_CONFIG_DIR)
+    policy = recipe.get("policy")
     encoder = encoder or AssistConfig()
     embedder = Embedder(config.REPO_ROOT, encoder)
     embeddings = build_embeddings(items, embedder)
-    title_vectors = (
-        build_title_vectors(items, embedder) if grouping.same_story.use_title_vectors else None
-    )
+    title_vectors: dict[str, list[float]] | None = None
+    if (
+        embeddings is not None
+        and isinstance(policy, Mapping)
+        and bool(policy.get("use_title_vectors"))
+    ):
+        readable_items = [item for item in items if item.title and embedder.readable(item.title)]
+        if readable_items:
+            embedder.load()
+            title_vectors = {
+                item.item_id: [float(value) for value in vec]
+                for item, vec in zip(
+                    readable_items,
+                    embedder.encode([item.title for item in readable_items]),
+                    strict=True,
+                )
+            }
     items = _project_canary_groups(
-        items, embeddings, grouping=grouping, title_vectors=title_vectors,
+        items, embeddings, recipe=recipe, title_vectors=title_vectors,
     )
     day = DigestDay(
         version=DigestDay.schema_version(),
@@ -2303,7 +2326,7 @@ def main() -> int:
         quiet_day(args.out, date)
     file_story_clusters_fixture(args.state, first)
     day = build(
-        args.out, app.evaluation, app.visuals, grouping=app.assemble, encoder=app.assist,
+        args.out, app.evaluation, app.visuals, encoder=app.assist,
         grouping_state=args.state,
     )
     runs = manifest(args.out, len(day.items))
