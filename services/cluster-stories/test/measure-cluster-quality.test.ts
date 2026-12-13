@@ -156,8 +156,8 @@ test("reproduces closed-form analytical intrinsic and extrinsic metrics within 1
   expect(Math.abs(bridged.mixed_event_cluster_rate - 0.5)).toBeLessThan(1e-9);
 });
 
-test("matches Python story_dataset/metrics.py overlap_pair_metrics on overlapping and disjoint sets", () => {
-  // Exact overlapping membership case verified against Python overlap_pair_metrics:
+test("computes overlap_pair_metrics on overlapping and disjoint membership sets", () => {
+  // Exact overlapping membership case for binary shared-membership precision/recall/F1:
   // Articles a, b, c, d where b belongs to two gold stories (s1 and s2).
   // Gold pairs: (a,b)=1, (a,c)=0, (a,d)=0, (b,c)=1, (b,d)=0, (c,d)=0 -> shared=2, disjoint=4.
   // Predicted: a,b,c in p1; d in p2 -> (a,b)=TP, (b,c)=TP, (a,c)=FP, others=TN -> P=2/3, R=1, F1=0.8.

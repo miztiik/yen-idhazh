@@ -53,7 +53,7 @@ class _TextOwned(_Owned):
 
 _TEXT_ENTRY = TypeAdapter(_TextOwned)
 _READINGS = TypeAdapter(list[TaskProcessReading])
-_OPTIONAL_PIN = TypeAdapter(Pin | None)
+_OPTIONAL_PIN: TypeAdapter[Pin | None] = TypeAdapter(Pin | None)
 
 
 def capture_process_pin(pid: int) -> Pin | None:
