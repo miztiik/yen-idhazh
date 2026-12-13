@@ -2,13 +2,13 @@
   "addresses_considered": null,
   "date": "2026-12-13",
   "extraction": {
-    "chartable": 374,
+    "chartable": 377,
     "chartable_charted": 10,
-    "chartable_published": 356,
-    "elements_found": 9413,
-    "items": 486,
+    "chartable_published": 359,
+    "elements_found": 9468,
+    "items": 489,
     "narrative": 15,
-    "span_integrity_pass": 486,
+    "span_integrity_pass": 489,
     "unclassified": 97
   },
   "extraction_suspect": 0,
@@ -24,15 +24,15 @@
     {"column": "summary_words","stat": {"count": 459,"maximum": 476.0,"minimum": 32.0,"p25": 149.0,"p50": 184.0,"p75": 211.0,"total": 81013.0}}
   ],
   "items_failed": 21,
-  "items_planned": 486,
-  "items_published": 462,
+  "items_planned": 489,
+  "items_published": 465,
   "items_truncated": 0,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 8,
-  "runs": 8,
+  "revision": 9,
+  "runs": 9,
   "sources": [
     {"published": 20,"source_id": "abc-au-world","truncated": 0},
-    {"published": 16,"source_id": "aljazeera","truncated": 0},
+    {"published": 17,"source_id": "aljazeera","truncated": 0},
     {"published": 13,"source_id": "anadolu-world","truncated": 0},
     {"published": 1,"source_id": "balkangreen","truncated": 0},
     {"published": 6,"source_id": "bbc-business","truncated": 0},
@@ -63,8 +63,8 @@
     {"published": 22,"source_id": "free-press-journal","truncated": 0},
     {"published": 2,"source_id": "frontline","truncated": 0},
     {"published": 2,"source_id": "guardian-ai","truncated": 0},
-    {"published": 10,"source_id": "guardian-business","truncated": 0},
-    {"published": 16,"source_id": "guardian-world","truncated": 0},
+    {"published": 11,"source_id": "guardian-business","truncated": 0},
+    {"published": 17,"source_id": "guardian-world","truncated": 0},
     {"published": 23,"source_id": "hindustan-times","truncated": 0},
     {"published": 19,"source_id": "independent-world","truncated": 0},
     {"published": 14,"source_id": "india-today","truncated": 0},
@@ -97,16 +97,16 @@
   ],
   "sources_present": 63,
   "stage_timing": [
-    {"max_ms": 631342,"p50_ms": 157527,"p90_ms": 280708,"stage": "summarize","sum_ms": 84861269,"timed": 486}
+    {"max_ms": 631342,"p50_ms": 159166,"p90_ms": 282736,"stage": "summarize","sum_ms": 85747456,"timed": 489}
   ],
   "summaries_scored": 459,
   "throughput": {
-    "cached_tokens": 878948,
-    "decode_ms": 42006520,
-    "input_tokens": 1862291,
-    "items": 485,
-    "output_tokens": 175377,
-    "prefill_ms": 42807279
+    "cached_tokens": 886035,
+    "decode_ms": 42318981,
+    "input_tokens": 1876937,
+    "items": 488,
+    "output_tokens": 176651,
+    "prefill_ms": 43380618
   },
   "version": "2026-11-15",
   "visuals_rendered": 10
