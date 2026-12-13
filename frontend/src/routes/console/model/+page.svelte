@@ -286,8 +286,8 @@
 					wide={id === 'merged-stories' || id === 'top-stories-coverage' || id === 'summary-input'}
 					anchor={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? id : null}
 					heading={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? 'h3' : 'h2'}
-					chartHeading={id === 'summary-input'}
-					titleHelp={id === 'summary-input' ? summaryInputMethod : null}
+					chartHeading={id === 'summary-input' || id === 'merged-stories'}
+					titleHelp={id === 'summary-input' ? summaryInputMethod : id === 'merged-stories' ? storyClustersMethod : null}
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles."
 						: id === 'summary-input' ? 'Evaluated inputs that produced summaries. Words on a log scale.' : null}>
 					<div data-panel-question={titles[id]}
@@ -314,7 +314,7 @@
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
-								<StoryClusters {answer} {range} chart={data.chart} />
+								<StoryClusters {answer} {range} chart={data.chart} committedFloor={data.committedFloor} />
 							{/snippet}
 						</Query>
 					{:else if id === 'top-stories-coverage'}
@@ -380,6 +380,17 @@
 				or the model's full context. A cut article that produced no summary is counted below, not in the box.</p>
 			<p>Compression is the median share of post-cut input words removed by the summary, not by extraction.
 				A negative value means the median summary-to-input ratio exceeded 100%. This is not a quality score.</p>
+		{/snippet}
+	</ChartMethod>
+{/snippet}
+
+{#snippet storyClustersMethod()}
+	<ChartMethod label="How story clustering and verification work">
+		{#snippet children(_close)}
+			<strong>How story clustering and verification work</strong>
+			<p>Stage 1 compares complete headlines and summaries across a 36-hour UTC window using Cross-domain Similarity Local Scaling (CSLS) against the configured {data.committedFloor.toFixed(2)} merge floor.</p>
+			<p>Candidate joins must clear same-outlet house-style margins, calendar-date and quantity contradiction checks, and complete-link pairwise diameter bounds before Stage-2 event verification.</p>
+			<p>Nightly Judge error estimates weight sampled pairs by inverse stratum sampling probability. Dates predating the clustering telemetry update show null rather than invented zeros.</p>
 		{/snippet}
 	</ChartMethod>
 {/snippet}

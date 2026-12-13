@@ -195,10 +195,15 @@ def replace_cases(frozen: EvaluationSet, cases: tuple[EvaluationCase, ...]) -> E
 def test_capture_and_saved_evidence_validation_share_the_selected_prompt_root(
     tmp_path: Path, settings: config.Settings,
 ) -> None:
-    for name in ("content-similarity-judge.json", "content-similarity-evaluation.json"):
-        target = tmp_path / "judges" / name
+    for rel in (
+        "judges/content-similarity-judge.json",
+        "judges/content-similarity-evaluation.json",
+        "cluster-stories/settings.json",
+        "cluster-stories/presets/initial.json",
+    ):
+        target = tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes((CONFIG_DIR / "judges" / name).read_bytes())
+        target.write_bytes((CONFIG_DIR / rel).read_bytes())
     target = tmp_path / settings.app.prompt_files.compare_articles
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("Configured comparison instructions.\n", encoding="utf-8", newline="\n")

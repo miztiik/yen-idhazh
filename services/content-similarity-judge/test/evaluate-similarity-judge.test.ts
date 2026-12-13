@@ -137,6 +137,8 @@ async function createLoopbackConfigDir(baseRoot: string, port: number, promptOve
   appRaw.model_server = { base_url: `http://127.0.0.1:${port}` };
 
   const filesToCopy = [
+    ["cluster-stories/settings.json", await readFile(join(DEFAULT_CONFIG_DIR, "cluster-stories", "settings.json"))],
+    ["cluster-stories/presets/initial.json", await readFile(join(DEFAULT_CONFIG_DIR, "cluster-stories", "presets", "initial.json"))],
     ["judges/content-similarity-judge.json", await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-judge.json"))],
     ["judges/content-similarity-canaries.json", await readFile(join(DEFAULT_CONFIG_DIR, "judges", "content-similarity-canaries.json"))],
     ["judges/content-similarity-evaluation.json", Buffer.from(JSON.stringify({

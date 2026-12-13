@@ -38,12 +38,18 @@ class PromptLocation(TypedDict):
 def configured_root(root: Path) -> config.Settings:
     """Copy the loader's named configuration inputs, with no prompt directory inventory."""
     current = config.load(CONFIG_DIR)
-    for digest in current.digests:
-        named = digest.path.removeprefix("config/")
+    cluster_pointer = json.loads((CONFIG_DIR / "cluster-stories" / "settings.json").read_text(encoding="utf-8"))
+    cluster_recipe = str(cluster_pointer["recipe_file"]).removeprefix("config/")
+    named_files = (
+        *(digest.path.removeprefix("config/") for digest in current.digests),
+        "appearance.json",
+        "cluster-stories/settings.json",
+        cluster_recipe,
+    )
+    for named in named_files:
         target = root / named
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((CONFIG_DIR / named).read_bytes())
-    (root / "appearance.json").write_bytes((CONFIG_DIR / "appearance.json").read_bytes())
     return config.load(root)
 
 

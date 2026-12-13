@@ -20,7 +20,9 @@ import type { ClusterEncoder } from "./read-cluster-encoder";
 import { readCommittedTopStoriesOrigin, requestTopStories } from "./request-top-stories";
 import { representArticles } from "./represent-articles";
 import { runClusterWork } from "./run-cluster-work";
-import { resolveStoryBase, settleStoryClustersCandidate } from "./settle-story-clusters-candidate";
+import {
+  deriveStoryClustersRollup, resolveStoryBase, settleStoryClustersCandidate,
+} from "./settle-story-clusters-candidate";
 import { clusterWindowWithVerification } from "./cluster-window";
 import { proposeClusterState } from "./propose-cluster-state";
 import { CLUSTER_VERSION } from "./declare-cluster-paths";
@@ -295,6 +297,12 @@ export async function assembleStoryDay(input: {
     leads = topStoriesObservations.leads.map(lead => ({ item_id: lead.item_id, reason: lead.reason }));
   }
 
+  const rollup = deriveStoryClustersRollup({
+    clusters: clusterResult.clusters,
+    skips: clusterResult.skips,
+    todayItemIds: todayIds,
+    diagnostics: clusterResult.diagnostics,
+  });
   const candidateClusterState = settleStoryClustersCandidate({
     base,
     candidate: clusterResult.candidate,
@@ -302,6 +310,7 @@ export async function assembleStoryDay(input: {
     maxLifecycleEntries: settings.max_lifecycle_entries,
     groupingEligibleItemIds: [...assessed].sort(compareIdentities),
     projectedItems,
+    rollup,
   });
 
   return {

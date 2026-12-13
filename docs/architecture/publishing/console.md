@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-13
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -153,23 +153,46 @@ stay on Hardware.
 
 ## Summaries draws the grouping that was published
 
-The full-width **Digest grouping** section follows **How the summaries held
-up**. **Story groups in the digest** shows two daily lines on one article
-count axis: all articles in story groups and the size of the largest group.
-The second line is dotted so equal readings can share a path. Related
-articles share a card; they remain published and shareable. The count is not
-a quality verdict. The daily readout also gives published and assessed counts
-and the number of story groups.
+The full-width **Digest grouping** section follows **Article input and
+compression**. **Story groups in the digest** (`#merged-stories`) is a five-tab
+horizontal clustering workbench (`RouteTabs`) paired with a `By run | By day`
+grain selector (`SlidingGroove` over `projectRunDaySeries`) and synchronized
+selection pins (`PinChip`). Inactive tabs stay unmounted, and wide windows
+(`>= 30` days) or dates predating per-run timestamps settle automatically to
+daily grain:
 
-The browser slices the `story-clusters` ledger through the shared reader and
-adds one lead per group to the recorded folds. The largest group already
-includes its lead. The window share divides grouped articles by assessed
-articles on observed dates; assessed-versus-published coverage stays visible.
-The next live snapshot can supply a newly accepted digest before compaction or a site
-release. Packed history remains usable if the live snapshot fails. A gap does
-not move the requested dates or become a zero; days with no assessment also
-break both lines. A zero requires an assessment with no groups.
-Older digests are not replayed. See
+- **Coverage & Outlets (`coverage`):** Plots grouped articles and largest group
+  size with `recipe_sha256` setup-change markers, bridging retired
+  `story-grouping` (`2026-12-04..2026-12-07`) only onto dates absent from
+  `story-clusters`, alongside companion tracks for multi-outlet vs
+  single-outlet vs repeated-summary groups and 36-hour earlier-edition links
+  plus skip reasons.
+- **Geometry & Cohesion (`geometry`):** Plots the group-centre cosine corridor
+  (mean, P10 min and weakest min cosine) against the single-sourced
+  `policy.floor_min` from `config/cluster-stories/`, paired with grouped vs
+  all-item Silhouette (`0.25` target), DBCV (`0.15` target), Davies-Bouldin
+  (`1.5` ceiling), Calinski-Harabasz and grouped median summary words.
+- **Hubness & Guardrails (`guardrails`):** Plots top-10 neighbour hubness
+  skewness (`1.5` watch and `3.0` ceiling guides), paired with Stage-1 merge
+  triggers vs deterministic anchor, same-outlet and diameter vetoes, plus
+  Stage-2 event verification outcomes (`same_event`, `deferred`,
+  `different_event`).
+- **Judge & Purity (`purity`):** Lazily slices `threshold-history` when opened
+  to plot inverse-probability-weighted Horvitz-Thompson false-merge and
+  missed-merge rates (`<= 5%` ceiling), hard-decision sample precision, recall
+  and F0.5, per-stratum verdicts and offline confirmation partition status.
+- **Lifecycle & Runtime (`runtime`):** Plots stacked encoding, clustering and
+  Stage-2 verification latency against the 45 s Stage-2 gate and 15 min
+  conflict-retry budget, paired with vector-cache hits vs fresh forwards and
+  36-hour UUIDv5 active, merged and expired cluster counts.
+
+The browser slices `story-clusters` through the shared reader and adds one lead
+per group to the recorded folds; the largest group already includes its lead.
+The window share divides grouped articles by assessed articles on observed
+dates. Historical `2026-12-07` rows read back with `null` on unrecorded rollup
+columns rather than invented zeros. A gap never moves the requested dates or
+becomes a zero; a zero requires an assessment with no groups. Older digests are
+not replayed. See
 [the grouping observation](autotune-content-similarity.md#what-the-console-measures).
 
 ### Top stories

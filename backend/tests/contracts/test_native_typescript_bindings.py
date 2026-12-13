@@ -255,6 +255,9 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
     from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
     from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
     from idhazh.contracts.publication_inventory import PublicationEntry, PublicationInventory
+    from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, LifecycleChange
+    from idhazh.contracts.story_clusters_row import StoryClustersRow
+    from idhazh.contracts.story_grouping_row import StoryGroupingRow
 
     with pytest.raises(
         ValidationError,
@@ -270,6 +273,10 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         "TaskPerformanceRow": TaskPerformanceRow.json_schema(),
         "CanaryRunRow": CanaryRunRow.json_schema(),
         "CanaryVerdictRow": CanaryVerdictRow.json_schema(),
+        "AcceptedActiveSlice": AcceptedActiveSlice.model_json_schema(),
+        "LifecycleChange": LifecycleChange.model_json_schema(),
+        "StoryClustersRow": StoryClustersRow.json_schema(),
+        "StoryGroupingRow": StoryGroupingRow.json_schema(),
     }
     for name, native in native_schemas.items():
         typescript = typescript_schemas[name]

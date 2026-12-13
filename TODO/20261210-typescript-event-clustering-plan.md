@@ -40,7 +40,7 @@ Table C - Delivery rows
 | C3 | 3 | Port Digest, Recovery, projection, and Top-stories cluster consumer to TypeScript and delete Python client | 1 | B | DONE | psychic-sniffle | - | Port Digest and Recovery cluster consume |
 | C4 | 4 | Add CSLS hubness margin, event-anchor contradiction guards, diameter bounds, and same-day undated admission | 3 | C | DONE | jubilant-lamp | - | Add CSLS hubness and event anchor guards |
 | C5 | 5 | Add Stage-2 event verification and decision-stratified nightly Judge sampling | 2, 4 | D | DONE | stunning-doodle | - | Add Stage-2 event verification and Judge |
-| C6 | 6 | Ship TypeScript `story-clusters` rollups, single-source config, and 5-tab Console clustering charts | 3, 5 | E | PENDING | - | - | - |
+| C6 | 6 | Ship TypeScript `story-clusters` rollups, single-source config, and 5-tab Console clustering charts | 3, 5 | E | DONE | silver-bassoon | - | Ship story-clusters rollups and 5-tab Co |
 | C7 | 7 | Remove remaining Python clustering and similarity-judge modules, tests, workflows, and stale docs | 2, 6 | F | PENDING | - | - | - |
 
 ## 2. Row #1 - Add TypeScript cluster-quality metrics, forensic regression cases, and vector cache

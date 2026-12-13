@@ -41,13 +41,12 @@ export async function loadSimilaritySettlement({ root, configRoot, readLedger }:
       const { date, run_id: runId, attempt } = cell;
       const prepared = await readSimilaritySettlementDraw(root, input), { sampling, draw } = prepared;
       const scorer = draw[0]?.scorer_model;
-      let { judge } = settings;
+      const { judge } = settings;
       if (scorer !== undefined && isRecipeScorer(scorer)) {
         const recipeDraw = await readClusterDrawKnobs(config);
         if (sampling === undefined || sampling.pair_budget !== recipeDraw.pair_budget || sampling.half_width !== recipeDraw.thin_band_half_width) {
           throw new Error("Recipe-scoped settlement requires the prepared recipe's draw settings");
         }
-        judge = { ...judge, draw: { ...recipeDraw, thresholds_lookback_days: judge.draw.thresholds_lookback_days } };
       }
       const { filed, persisted, readings } = await fileSimilarityPairs(input, draw, sampling);
       const history = await readReviewHistory(readLedger, { date, run_id: runId, attempt }, judge, filed,

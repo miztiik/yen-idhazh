@@ -81,3 +81,24 @@ export const judgeCutoffTrialQuery = {
 	],
 	span: 'window'
 } as const satisfies PanelQuery;
+
+export const storyGroupingQuery = {
+	name: 'storyGroupingQuery',
+	ledger: 'story-grouping',
+	columns: [
+		'date', 'observation_revision', 'digest_revision', 'grouping_config_sha256',
+		'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds', 'largest_group_size'
+	],
+	span: 'window'
+} as const satisfies PanelQuery;
+
+export const clusterJudgePurityQuery = {
+	name: 'clusterJudgePurityQuery',
+	ledger: 'threshold-history',
+	columns: [
+		'date', 'run_id', 'attempt', 'judge_model', 'sample_status',
+		'sample_precision', 'sample_recall', 'sample_f0_5',
+		'decision_strata_outcomes', 'estimated_false_merge_rate', 'estimated_missed_merge_rate'
+	],
+	span: 'window'
+} as const satisfies PanelQuery;

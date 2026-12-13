@@ -129,6 +129,7 @@ from idhazh.evals import metrics, score, writer
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks import compaction
+from idhazh.ledger import story_clusters_bridge
 from idhazh.render import asset_relpath, render_planned_visual
 from idhazh.render.write import write_bytes_atomic
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
@@ -137,7 +138,6 @@ from idhazh.telemetry.publish import (
     day_metrics,
     series,
     source_health,
-    story_clusters,
 )
 from idhazh.visual_vocabulary import PLAN_VOCABULARY_VERSION
 
@@ -981,7 +981,7 @@ def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
     if run_id is None:
         raise ValueError("The cluster fixture must identify its delivery")
     cutoff = datetime.fromisoformat(day.generated_at)
-    story_clusters.record(
+    story_clusters_bridge.record(
         state, day, day.to_json(),
         candidate=CandidateClusterIds(
             accepted_base=FIXTURE_SHA, source_delivery=run_id, cutoff=cutoff,
@@ -991,6 +991,7 @@ def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
         previous=None, recipe_sha256=FIXTURE_SHA.ljust(64, "0"),
         identity=_fixture_writer(run_id), max_lifecycle_entries=1,
         completed_item_ids={item.item_id for item in day.items if item.also_covered_by is not None},
+        observed_at_utc=day.generated_at,
     )
 
 

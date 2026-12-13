@@ -11,6 +11,7 @@ const rewrite: Rewrite[] = [
 	['$lib/components/WindowCoverage.svelte', './WindowCoverage.server.mjs'],
 	['$lib/components/TargetBar.svelte', './TargetBar.server.mjs'],
 	['$lib/components/ShapeSwitch.svelte', './ShapeSwitch.server.mjs'],
+	['./ShapeSwitch.svelte', './ShapeSwitch.server.mjs'],
 	['./RankedList.svelte', './RankedList.server.mjs'],
 	['./Sparkline.svelte', './Sparkline.server.mjs'],
 	['./FailureRuleRanking.svelte', './FailureRuleRanking.server.mjs'],

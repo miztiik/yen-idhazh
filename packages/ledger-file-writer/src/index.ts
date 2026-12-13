@@ -37,6 +37,28 @@ export { CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./counci
 export type { CouncilLedgerSource } from "./council-ledger-source";
 export { maintainPlannerPeriod } from "./planner-maintenance";
 export {
+  acceptedStoryClusterDays,
+  compactLedgerStem,
+  daysAscending,
+  decodeVerifiedLedgerContainer,
+  DigestDayObservationInputSchema,
+  existingRegularLedgerFiles,
+  loadVerifiedCompactIndexes,
+  parseStoryClusterUtcDayMs,
+  readAcceptedStoryClusters,
+  readVerifiedRawDayContainers,
+  recordStoryClustersObservation,
+  settleStoryClusterObservations,
+  settleStoryClustersLifecycle,
+  StoryClustersLedgerError,
+} from "./story-clusters-ledger";
+export type {
+  DigestDayObservationInput,
+  RecordStoryClustersInput,
+  RecordStoryClustersResult,
+  StoredVerifiedLedgerRow,
+} from "./story-clusters-ledger";
+export {
   rawDayDirectory, compactPeriodFile, regularPlannerPath, readPlannerDayFiles, readPlannerCompactFile,
 } from "./read-planner-day-files";
 export type { PlannerRawDayFiles } from "./read-planner-day-files";

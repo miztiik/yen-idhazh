@@ -53,6 +53,8 @@ def _copy_config(target: Path, *, models_file: str | None = None) -> None:
         "llm_council.json",
         "judges/content-similarity-judge.json",
         "judges/model-guardrails-judge.json",
+        "cluster-stories/settings.json",
+        "cluster-stories/presets/initial.json",
         "sources.json",
         "taxonomy.json",
         "watchlist.json",

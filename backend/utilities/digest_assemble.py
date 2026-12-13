@@ -29,9 +29,9 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
+from idhazh.ledger.story_clusters_bridge import accepted_days
 from idhazh.path_classes import DERIVED
 from idhazh.stages.assemble import StoryDayContext, StoryDayPreparer
-from idhazh.telemetry.publish.story_clusters import accepted_days
 from utilities import publication_evidence
 from utilities.publication_git import INVOCATION_DEADLINE, Repository
 from utilities.publication_inputs import ledger_window, materialize

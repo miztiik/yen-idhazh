@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-13
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -129,12 +129,17 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 
 ### Cluster observations
 
-`story-clusters` binds the grouping counts and accepted UUID state to the exact
-digest, recipe, Assembly commit, accepted base and source run. The raw file's
+`story-clusters` binds the grouping counts, accepted UUID state and (`2026-12-13`
+onward) scalar clustering, topology, guardrail and runtime rollups to the exact
+digest, recipe, Assembly commit, accepted base and source run, written as typed
+Parquet (`idhazh_typescript.ledger.parquet`) through
+`packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw file's
 writer identity links the typed publication receipt to Task Performance when
 that reading is available. The completed count covers distinct articles in
 this digest whose full representation completed, not title passes or earlier
-articles in the request window.
+articles in the request window, and completed plus today's skipped articles sum
+to `items_published`. Historical `2026-12-07` rows remain readable with `null`
+on all rollup columns.
 
 The ledger opts in to the Data explorer for UUID lifecycle evidence. `active`
 contains SHA-256 keys of already published canonical article addresses, not
