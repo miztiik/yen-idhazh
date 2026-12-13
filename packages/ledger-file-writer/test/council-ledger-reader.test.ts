@@ -229,7 +229,7 @@ test("filters unverified raw evidence and refuses to follow a linked day", async
       stored(name, day, run, { work_part_index: 0, pair_key: "b".repeat(64), verdict: "same-story" });
     const valid = await file(state, name, day, [pair(1)], 1);
     await file(state, name, day, [pair(2)], 2, { digest: "0".repeat(64) });
-    await file(state, name, day, [pair(3)], 3, { fileVersion: "2026-12-07" });
+    await file(state, name, day, [pair(3)], 3, { fileVersion: "2026-12-12" });
     const result = await read(name, [day]);
     expect(result.complete).toBe(false);
     expect(result.rows.map(row => row.run_id)).toEqual([`${day}-1`]);

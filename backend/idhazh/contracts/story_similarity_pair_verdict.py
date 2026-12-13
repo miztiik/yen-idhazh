@@ -163,6 +163,18 @@ class PairBucket(StrEnum):
     FULLY_SIMILAR = "fully_similar"
 
 
+class DecisionStratum(StrEnum):
+    """Which mutually exclusive cluster-decision stratum a drawn pair belonged to."""
+
+    ACCEPTED_MERGE = "accepted_merge"
+    TITLE_RELAXED_MERGE = "title_relaxed_merge"
+    HEADLINE_OVERRIDE = "headline_override"
+    SAME_OUTLET_FOLD = "same_outlet_fold"
+    ANCHOR_VETOED = "anchor_vetoed"
+    NEAR_FLOOR_REJECTED = "near_floor_rejected"
+    RANDOM_NONCANDIDATE = "random_noncandidate"
+
+
 def _snapped_to_the_unit_range(value: Any) -> Any:
     """A number a rounding error past 1, or past -1, is 1, or -1; any other is untouched.
 
@@ -239,6 +251,11 @@ class StorySimilarityPairVerdict(Contract):
 
     __schema_stem__: ClassVar[str] = "story-similarity-pair-verdict"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-11",
+            change="Add nullable cluster-decision stratum and stratum sampling counts.",
+            why="Stratified draws reconstruct population false-merge and missed-merge rates.",
+        ),
         ChangelogEntry(
             version="2026-12-10",
             change="Chat JSON verdict validation replaces native proof; diagnostics stay absent.",
@@ -397,6 +414,45 @@ class StorySimilarityPairVerdict(Contract):
             "The upper bound threshold the draw followed that night, unrounded. Above it "
             "pairs are fully similar."
         ),
+    )
+    decision_stratum: DecisionStratum | None = Field(
+        default=None,
+        description=(
+            "Cluster-decision stratum assigned during stratified preparation; "
+            "null on legacy draws."
+        ),
+    )
+    stratum_eligible_count: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Total eligible canonical pairs in this pair's decision stratum "
+            "on the judged night."
+        ),
+    )
+    stratum_sampled_count: int | None = Field(
+        default=None,
+        ge=1,
+        description="Pairs drawn from this decision stratum before runner execution.",
+    )
+    stratum_sampling_probability: float | None = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Stratum draw probability (stratum_sampled_count / stratum_eligible_count).",
+    )
+    stratum_completed_count: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Returned completed rows in this stratum filed by the collector; "
+            "null before filing."
+        ),
+    )
+    stratum_agreed_count: int | None = Field(
+        default=None,
+        ge=0,
+        description="Returned rows in this stratum whose two readings agreed; null before filing.",
     )
     verdict: SameStoryVerdict | None = Field(
         default=None,
@@ -641,6 +697,53 @@ class StorySimilarityPairVerdict(Contract):
                 f"give {self.slice_pairs_usable} usable over {self.slice_pairs_available} "
                 f"available, which is {chance}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _the_stratum_counts_nest_when_recorded(self) -> Self:
+        draw_cells = (
+            self.decision_stratum,
+            self.stratum_eligible_count,
+            self.stratum_sampled_count,
+            self.stratum_sampling_probability,
+        )
+        present = sum(cell is not None for cell in draw_cells)
+        if present == 0:
+            if self.stratum_completed_count is not None or self.stratum_agreed_count is not None:
+                raise ValueError(
+                    "stratum completed and agreed counts require a recorded decision_stratum"
+                )
+            return self
+        if present != len(draw_cells):
+            raise ValueError(
+                "decision_stratum, stratum_eligible_count, stratum_sampled_count and "
+                "stratum_sampling_probability move together"
+            )
+        assert self.stratum_eligible_count is not None
+        assert self.stratum_sampled_count is not None
+        assert self.stratum_sampling_probability is not None
+        if self.stratum_sampled_count > self.stratum_eligible_count:
+            raise ValueError("stratum_sampled_count cannot exceed stratum_eligible_count")
+        expected_prob = self.stratum_sampled_count / self.stratum_eligible_count
+        if abs(self.stratum_sampling_probability - expected_prob) > RECOMPUTED_TOLERANCE:
+            raise ValueError("stratum_sampling_probability must equal sampled over eligible")
+        if (self.stratum_completed_count is None) != (self.stratum_agreed_count is None):
+            raise ValueError(
+                "stratum_completed_count and stratum_agreed_count are filled together"
+            )
+        if (self.stratum_completed_count is None) != (self.slice_pairs_usable is None):
+            raise ValueError(
+                "stratum_completed_count is filled at the same collection step as "
+                "slice_pairs_usable"
+            )
+        if self.stratum_completed_count is not None and self.stratum_agreed_count is not None:
+            if (
+                self.stratum_completed_count > self.stratum_sampled_count
+                or self.stratum_agreed_count > self.stratum_completed_count
+            ):
+                raise ValueError("stratum agreed <= completed <= sampled must hold")
+            if self.readings_agree and self.stratum_agreed_count < 1:
+                raise ValueError("an agreeing row requires stratum_agreed_count >= 1")
         return self
 
     @model_validator(mode="after")

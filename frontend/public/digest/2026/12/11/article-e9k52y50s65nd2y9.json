@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Location share or growth (%)",
+    "y": "Percentage of postings or growth"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-e9k52y50s65nd2y9",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Smaller cities and towns","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Four biggest metros combined","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Frontline postings in smaller cities","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Frontline postings in big four metros","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Delivery and driver roles, four metros","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Delivery and driver roles, smaller cities","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-419-422","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": "quantity-490-493","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "27"},
+    {"derived": null,"element_id": "quantity-592-596","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "129"},
+    {"derived": null,"element_id": "quantity-640-643","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "27"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-762-764"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-2","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "2%","text": null,"time": null,"unit": "%","value": "-2"},
+    {"derived": null,"element_id": "quantity-793-796","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "81"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Frontline job growth by location, July\u2013Sept 2025 to 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

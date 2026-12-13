@@ -18,12 +18,23 @@ export type StoryMergeCluster = {
 export type StoryMergeGuards = {
   outletById: ReadonlyMap<string, string>;
   anchorsById: ReadonlyMap<string, EventAnchors>;
+  blockedPairs?: ReadonlySet<string>;
 };
 export type StoryMergeDecision = { score: number; trigger: MergeTrigger };
 export type StoryMergeOutcome =
-  | { kind: "merge"; score: number; trigger: MergeTrigger }
+  | {
+    kind: "merge";
+    score: number;
+    trigger: MergeTrigger;
+    weakestLeft: string;
+    weakestRight: string;
+    rawCosine: number;
+    sameOutlet: boolean;
+  }
   | { kind: "veto"; guard: MergeGuardVeto; witnessLeft: string; witnessRight: string }
   | { kind: "reject" };
+
+const unorderedPairKey = (left: string, right: string) => left < right ? `${left}\0${right}` : `${right}\0${left}`;
 
 function addCentroids(left: Centroid, right: Centroid): Centroid {
   const sum = addStoryVectors(left.sum, right.sum);
@@ -84,9 +95,15 @@ export function evaluateStoryMergeOutcome(
 
   if (left.members.length === 1 && right.members.length === 1) {
     const one = left.members[0]!, other = right.members[0]!;
+    if (guards?.blockedPairs?.has(unorderedPairKey(one, other))) return { kind: "reject" };
     const terms = pair(one, other);
     if (!terms) return { kind: "reject" };
-    if (terms.headline) return { kind: "merge", score: 1, trigger: "headline" };
+    if (terms.headline) {
+      return {
+        kind: "merge", score: 1, trigger: "headline",
+        weakestLeft: one, weakestRight: other, rawCosine: terms.cosine, sameOutlet: sameOutletOnly,
+      };
+    }
     if (terms.score < policy.floor_min || titleVetoes(terms.score)) return { kind: "reject" };
 
     if (sameOutletOnly && policy.same_outlet_floor_delta > 0) {
@@ -106,7 +123,10 @@ export function evaluateStoryMergeOutcome(
         }
       }
     }
-    return { kind: "merge", score: terms.score, trigger: "singleton_cosine" };
+    return {
+      kind: "merge", score: terms.score, trigger: "singleton_cosine",
+      weakestLeft: one, weakestRight: other, rawCosine: terms.cosine, sameOutlet: sameOutletOnly,
+    };
   }
 
   const canRelaxStage1 = titleCentroid !== null && titleCentroid >= policy.match_title_centroid_min;
@@ -124,6 +144,7 @@ export function evaluateStoryMergeOutcome(
     const oneTitle = titleVectors.get(one);
     const oneAnchors = guards?.anchorsById.get(one);
     for (const other of right.members) {
+      if (guards?.blockedPairs?.has(unorderedPairKey(one, other))) return { kind: "reject" };
       const terms = pair(one, other);
       if (!terms) return { kind: "reject" };
       crossScores.push(terms.score);
@@ -160,7 +181,13 @@ export function evaluateStoryMergeOutcome(
       }
     }
   }
-  if (allHeadlines) return { kind: "merge", score: 1, trigger: "headline" };
+  if (allHeadlines) {
+    return {
+      kind: "merge", score: 1, trigger: "headline",
+      weakestLeft: left.strongest.item_id, weakestRight: right.strongest.item_id,
+      rawCosine: 1, sameOutlet: sameOutletOnly,
+    };
+  }
 
   const relaxed = weakestWithoutHeadline < policy.guard_member_min;
   if (relaxed) {
@@ -209,9 +236,25 @@ export function evaluateStoryMergeOutcome(
   }
 
   if (passesStandard) {
-    return { kind: "merge", score: centroid, trigger: relaxed ? "title_relax" : "centroid_guard" };
+    return {
+      kind: "merge",
+      score: centroid,
+      trigger: relaxed ? "title_relax" : "centroid_guard",
+      weakestLeft: rawWitnessLeft,
+      weakestRight: rawWitnessRight,
+      rawCosine: weakestRawCosine,
+      sameOutlet: sameOutletOnly,
+    };
   }
-  return { kind: "merge", score: Math.max(centroid, policy.floor_min), trigger: "headline" };
+  return {
+    kind: "merge",
+    score: Math.max(centroid, policy.floor_min),
+    trigger: "headline",
+    weakestLeft: rawWitnessLeft,
+    weakestRight: rawWitnessRight,
+    rawCosine: weakestRawCosine,
+    sameOutlet: sameOutletOnly,
+  };
 }
 
 export function evaluateStoryMergeDecision(

@@ -11,11 +11,22 @@ import { DrawSamplingSchema, sameAttempt } from "./declare-similarity-preparatio
 import { decodeUtf8 } from "./read-similarity-config";
 import { verifySimilarityDrawDeal } from "./verify-similarity-draw-deal";
 
+export const STRATUM_DRAW_COLUMNS = [
+  "decision_stratum",
+  "stratum_eligible_count",
+  "stratum_sampled_count",
+  "stratum_sampling_probability",
+  "stratum_completed_count",
+  "stratum_agreed_count",
+] as const;
+
 export const DRAW_COLUMNS = [
   "version", "date", "run_id", "work_part_index", "pair_key", "left_url_key", "right_url_key",
   "similarity_score", "cosine", "headline", "scorer_model", "cosine_weight", "bucket", "slice_low", "slice_high",
   "slice_pairs_available", "slice_pairs_judged", "slice_pairs_usable", "sampling_chance",
-  "lower_threshold_in_force", "upper_threshold_in_force", "verdict", "verdict_swapped", "readings_agree",
+  "lower_threshold_in_force", "upper_threshold_in_force",
+  ...STRATUM_DRAW_COLUMNS,
+  "verdict", "verdict_swapped", "readings_agree",
   "first_token_margin", "judge_model", "prompt_digest", "grammar_digest", "decode_seconds", "tokens_in",
   "tokens_out", "judge_temperature", "grammar_applied", "first_token_probabilities", "thinking_spans",
   "judge_policy_version", "config_versions",
@@ -39,23 +50,43 @@ export function similaritySlots(cell: CouncilCell, trial: boolean) {
   };
 }
 
-const LEGACY_DRAW_COLUMNS = DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out");
+const STRATUM_COLUMN_SET: ReadonlySet<string> = new Set(STRATUM_DRAW_COLUMNS);
+const LEGACY_37_COLUMNS = DRAW_COLUMNS.filter(name => !STRATUM_COLUMN_SET.has(name));
+const LEGACY_35_COLUMNS = LEGACY_37_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out");
+const EMPTY_STRATUM_CELLS = Object.fromEntries(STRATUM_DRAW_COLUMNS.map(name => [name, ""])) as Record<
+  (typeof STRATUM_DRAW_COLUMNS)[number],
+  string
+>;
 
 export function readPairCsv(bytes: Buffer, allowLegacy = false): DrawPair[] {
   let header = false;
-  let legacy = false;
+  let legacyKind = "none" as "none" | "37" | "35";
   const raw: unknown = parse(decodeUtf8(bytes), { columns(names: string[]) {
-    legacy = allowLegacy && names.length === LEGACY_DRAW_COLUMNS.length
-      && names.every((name, index) => name === LEGACY_DRAW_COLUMNS[index]);
-    if (!legacy && (names.length !== DRAW_COLUMNS.length || names.some((name, index) => name !== DRAW_COLUMNS[index]))) {
+    const matches = (expected: readonly string[]) =>
+      names.length === expected.length && names.every((name, index) => name === expected[index]);
+    if (matches(DRAW_COLUMNS)) {
+      legacyKind = "none";
+    } else if (allowLegacy && matches(LEGACY_37_COLUMNS)) {
+      legacyKind = "37";
+    } else if (allowLegacy && matches(LEGACY_35_COLUMNS)) {
+      legacyKind = "35";
+    } else {
       throw new PreparedWorkRefused("Similarity CSV has an unexpected field set");
     }
     header = true;
     return names;
   } });
   if (!header) throw new PreparedWorkRefused("Similarity CSV has no header");
-  if (legacy && Array.isArray(raw)) {
-    return z.array(TextCells).parse(raw.map(row => ({ ...row, tokens_in: "", tokens_out: "" })));
+  if (legacyKind === "37" && Array.isArray(raw)) {
+    return z.array(TextCells).parse(raw.map(row => ({ ...row, ...EMPTY_STRATUM_CELLS })));
+  }
+  if (legacyKind === "35" && Array.isArray(raw)) {
+    return z.array(TextCells).parse(raw.map(row => ({
+      ...row,
+      ...EMPTY_STRATUM_CELLS,
+      tokens_in: "",
+      tokens_out: "",
+    })));
   }
   return z.array(TextCells).parse(raw);
 }
@@ -70,6 +101,7 @@ export function verifyPreparedPairProvenance(rows: readonly DrawPair[], cell: Co
       || !Sha256Schema.safeParse(row.left_url_key).success || !Sha256Schema.safeParse(row.right_url_key).success
       || row.pair_key !== measureBytes(Buffer.from(row.left_url_key + row.right_url_key)).sha256
       || row.sampling_chance !== "" || row.slice_pairs_usable !== ""
+      || row.stratum_completed_count !== "" || row.stratum_agreed_count !== ""
       || VERDICT_COLUMNS.some(column => row[column] !== (column === "readings_agree" ? "False" : ""))) {
       throw new PreparedWorkRefused("Prepared similarity pair has invalid provenance or already carries a grade");
     }

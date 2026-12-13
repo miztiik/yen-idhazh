@@ -111,7 +111,7 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
           if (agrees) agreed++;
           if (agrees && forward.verdict === "UNCLEAR") unclear++;
           judged.push({
-            ...row, version: RUNNER_VERSION, ...stamp,
+            ...row, version: row.version, ...stamp,
             verdict: forward.verdict, verdict_swapped: swapped.verdict,
             readings_agree: agrees, grammar_applied: held,
             first_token_margin: forward.margin, first_token_probabilities: forward.window,

@@ -6,7 +6,7 @@
   "description": "Serve bounded local text vectors. Transformers.js and ONNX Runtime provide FP32 CPU inference without Python or published-site dependencies.",
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test test/encoder-contracts.test.ts",
+    "test": "bun test test/encoder-contracts.test.ts test/verify-story-pairs.test.ts",
     "test:owned": "bun test --timeout 300000 test/owned-encoder.test.ts",
     "prepare-assets": "bun run scripts/prepare-assets.ts",
     "run-task": "bun run src/run-text-encoder-task.ts"

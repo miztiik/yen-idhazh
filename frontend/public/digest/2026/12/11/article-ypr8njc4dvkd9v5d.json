@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share agreeing (%)",
+    "y": "AI measure"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ypr8njc4dvkd9v5d",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Independent global regulator","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Power to pull plug on UK software","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Moratorium on datacentres until consequences measured","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Plan to protect critical infrastructure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4770-4773","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "74"},
+    {"derived": null,"element_id": "quantity-4883-4886","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "81"},
+    {"derived": null,"element_id": "quantity-4987-4990","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "78"},
+    {"derived": null,"element_id": "quantity-5134-5137","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "90"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Support for proposed AI measures in citizens' assembly",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -3,7 +3,18 @@ import {
   CommitShaSchema, CountSchema, DateStampSchema, DigestItemIdSchema, hasClusterPlacementAddress,
   NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema,
 } from "@idhazh/common-contracts";
-import { DrawSamplingSchema, DrawSliceSchema, Score, ScorePoolHistogram, UtcDay } from "@idhazh/common-contracts/story-draw/contract";
+import {
+  DrawSamplingSchema,
+  DrawSliceSchema,
+  DrawSliceStratumSchema,
+  DrawStratumSummarySchema,
+  JUDGE_DECISION_STRATA,
+  JudgeDecisionStratumSchema,
+  Score,
+  ScorePoolHistogram,
+  UtcDay,
+  validateDecisionStrataCells,
+} from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
 import { EncoderIdentitySchema, TextSkipCodeSchema } from "./declare-encoder-client-contracts";
 import {
@@ -111,17 +122,25 @@ export type ClusterTopology = z.infer<typeof ClusterTopology>;
 export const DEFAULT_CLUSTER_DIAGNOSTICS = Object.freeze({
   encode_elapsed_ms: 0,
   cluster_elapsed_ms: 0,
+  verify_elapsed_ms: 0,
   vector_cache_hits: 0,
   merges_by_trigger: DEFAULT_MERGES_BY_TRIGGER,
   merges_vetoed_by_guard: DEFAULT_MERGES_VETOED_BY_GUARD,
+  merges_verified_same_event: 0,
+  merges_rejected_different_event: 0,
+  merges_deferred_stage2: 0,
   topology: DEFAULT_CLUSTER_TOPOLOGY,
 });
 export const ClusterDiagnostics = z.strictObject({
   encode_elapsed_ms: Duration.default(0),
   cluster_elapsed_ms: Duration.default(0),
+  verify_elapsed_ms: Duration.default(0),
   vector_cache_hits: Count.default(0),
   merges_by_trigger: MergesByTrigger.default(DEFAULT_MERGES_BY_TRIGGER),
   merges_vetoed_by_guard: MergesVetoedByGuard.default(DEFAULT_MERGES_VETOED_BY_GUARD),
+  merges_verified_same_event: Count.default(0),
+  merges_rejected_different_event: Count.default(0),
+  merges_deferred_stage2: Count.default(0),
   topology: ClusterTopology.default(DEFAULT_CLUSTER_TOPOLOGY),
 });
 export type ClusterDiagnostics = z.infer<typeof ClusterDiagnostics>;
@@ -351,10 +370,21 @@ export const DrawStoryPairsResult = z.strictObject({
     left: z.string(), right: z.string(), cosine: Score, headline: z.boolean(), score: Score, bucket: z.string(),
     slice_low: z.number(), slice_high: z.number(), slice_pairs_available: Count, slice_pairs_judged: Count,
     slice_rank: Count, deal_index: Count,
+    decision_stratum: JudgeDecisionStratumSchema.nullable().default(null),
+    stratum_eligible_count: Positive.nullable().default(null),
+    stratum_sampled_count: Positive.nullable().default(null),
+    stratum_sampling_probability: z.number().min(0).max(1).nullable().default(null),
   })),
   histogram: ScorePoolHistogram, sampling: DrawSamplingSchema,
+  decision_strata: z.array(DrawStratumSummarySchema).length(JUDGE_DECISION_STRATA.length).nullable().default(null),
+  slice_strata: z.array(DrawSliceStratumSchema).nullable().default(null),
   feedback_outcomes: z.array(z.string()), skips: z.array(Skip),
-});
+}).refine(result => validateDecisionStrataCells(
+  result.sampling.slices.length,
+  result.sampling.pair_budget,
+  result.decision_strata,
+  result.slice_strata,
+));
 export type DrawStoryPairsResult = z.infer<typeof DrawStoryPairsResult>;
 
 export const ClusterErrorCode = z.enum([

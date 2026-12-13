@@ -347,6 +347,7 @@
     "compare_articles": "prompts/compare-articles.txt",
     "plan_visual": "prompts/plan-visual.txt",
     "summarize_article": "prompts/generate-summary.txt",
+    "verify_story_event": "prompts/verify-story-event.txt",
     "write_digest_summary": "prompts/write-digest-summary.txt"
   },
   "reference_dataset": {

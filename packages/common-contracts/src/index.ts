@@ -23,6 +23,7 @@ export * from "./schemas/model-guardrails-canary-run.schema";
 export * from "./schemas/model-guardrails-canary-verdict.schema";
 export * from "./schemas/similarity-holdout-pair.schema";
 export * from "./schemas/similarity-judge-evaluation.schema";
+export * from "./schemas/story-event-decision.schema";
 export * from "./schemas/council-worker.schema";
 export * from "./schemas/task-performance.schema";
 export * from "./schemas/feed-health.schema";

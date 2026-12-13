@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Loan scenario",
+    "y": "Amount in rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-dks3pyesg63tk6sq",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Interest on 24-month loan","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Interest on 36-month loan","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1753-1759","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "30448"},
+    {"derived": null,"element_id": "quantity-1947-1953","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "46096"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Illustrative loan cost by tenure (Rs)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

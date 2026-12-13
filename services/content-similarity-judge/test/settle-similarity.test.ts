@@ -6,14 +6,26 @@ import { stringify } from "csv-stringify/sync";
 import { measureBytes, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import { canonicalSimilarityJson, jsonFloat } from "../src/canonical-similarity-json";
 import { cutStoryDrawGrid as cutSimilarityGrid } from "@idhazh/common-contracts/story-draw/grid";
-import { JudgeProbabilityEvidence, ScoreDriftBaseline, readDiagnostic } from "../src/declare-similarity-diagnostics";
+import {
+  DecisionStrataOutcomes,
+  JudgeProbabilityEvidence,
+  ScoreDriftBaseline,
+  readDiagnostic,
+} from "../src/declare-similarity-diagnostics";
 import { JudgeFeedback } from "../src/declare-similarity-history";
-import { DRAW_VERSION, POOL_VERSION, SAMPLING_VERSION, bisectRight } from "../src/declare-similarity-preparation";
+import {
+  DRAW_VERSION,
+  JUDGE_DECISION_STRATA,
+  POOL_VERSION,
+  SAMPLING_VERSION,
+  bisectRight,
+  type JudgeDecisionStratum,
+} from "../src/declare-similarity-preparation";
 import { RUNNER_COLUMNS } from "../src/declare-similarity-runner-row";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
 import { SimilarityThresholdRowSchema, type SimilarityThresholdRow } from "../src/declare-similarity-threshold-row";
 import { recipeScorer } from "../src/identify-similarity-score";
-import { DRAW_COLUMNS, similaritySlots } from "../src/read-prepared-pairs";
+import { DRAW_COLUMNS, STRATUM_DRAW_COLUMNS, similaritySlots } from "../src/read-prepared-pairs";
 import { CANARY_FILE, JUDGE_FILE, readSimilarityReviewSettings } from "../src/read-similarity-preparation-settings";
 import { loadSimilaritySettlement } from "../src/settle-similarity";
 import type { SimilaritySettlementInput } from "../src/settle-similarity";
@@ -49,7 +61,10 @@ function prepare(
   const groups = grid.slices.map(() => [] as number[]);
   answers.forEach(([score], index) => groups[bisectRight(edges, score) - 1]!.push(index));
   const version = options.oldColumns ? "2026-11-18" : DRAW_VERSION;
-  const columns = options.oldColumns ? DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out") : DRAW_COLUMNS;
+  const stratumSet = new Set<string>(STRATUM_DRAW_COLUMNS);
+  const columns = options.oldColumns
+    ? DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out" && !stratumSet.has(name))
+    : DRAW_COLUMNS;
   const draft = [];
   let dealt = 0;
   const config_versions = canonicalSimilarityJson({ [JUDGE_FILE]: config.version }, false);
@@ -67,7 +82,10 @@ function prepare(
         similarity_score, cosine: similarity_score, headline: false, scorer_model: options.scorer ?? "fixture-encoder", cosine_weight: 1,
         bucket: slice.bucket, slice_low: slice.low, slice_high: slice.high, slice_pairs_available: indices.length * 2,
         slice_pairs_judged: indices.length, slice_pairs_usable: null, sampling_chance: null,
-        lower_threshold_in_force: preparedLower, upper_threshold_in_force: floor, config_versions,
+        lower_threshold_in_force: preparedLower, upper_threshold_in_force: floor,
+        decision_stratum: null, stratum_eligible_count: null, stratum_sampled_count: null,
+        stratum_sampling_probability: null, stratum_completed_count: null, stratum_agreed_count: null,
+        config_versions,
       };
       const verdictCells = {
         verdict: null, verdict_swapped: null, readings_agree: false, first_token_margin: null,
@@ -267,7 +285,16 @@ test("mature bounded history moves thresholds and measures the exact returned co
       repeat: i === 3 ? { index: 13, identity: 213 } : undefined,
       pool: [100 + i, 80 + i * 2, 18, 9 + i], canaries,
     }));
-    if (i === 0) expect(pairRows[0]).toMatchObject({ version: "2026-11-18", tokens_in: null, tokens_out: null });
+    if (i === 0) {
+      expect(pairRows[0]).toMatchObject({
+        version: "2026-11-18",
+        tokens_in: null,
+        tokens_out: null,
+        decision_stratum: null,
+        stratum_completed_count: null,
+        stratum_agreed_count: null,
+      });
+    }
     if (i === 2) history.pack("threshold-history", date);
     reviews.push(row);
     lower = row.lower_threshold_after;
@@ -276,6 +303,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   expect(first).toMatchObject({
     draw_sampling: null, pairs_timed_out: null, score_drift_status: "insufficient_baseline",
     lower_held_because: "not_enough_evidence", lower_pull_centre: judge.thresholds.pull_start_steepness,
+    decision_strata_outcomes: null, estimated_false_merge_rate: null, estimated_missed_merge_rate: null,
   });
   expect(moved).toMatchObject({ lower_move_limited_by: "far_gap_step", upper_move_limited_by: "far_gap_step" });
   expect(moved.lower_threshold_after).toBeCloseTo(first.lower_threshold_before - judge.thresholds.far_gap_step, 12);
@@ -324,4 +352,250 @@ test("a mismatched learned lower threshold does not roll back pair filing", asyn
   await expect(settlement.settle({ ...legacy, save: untouched.save, shards: unrelated.shards }))
     .rejects.toBeInstanceOf(PreparedWorkRefused);
   expect(untouched.writes).toEqual([]);
+});
+
+test("computes cell-weighted Horvitz-Thompson false-merge and missed-merge rates across decision strata", async () => {
+  const { judge } = await readSimilarityReviewSettings(CONFIG);
+  const history = new PinnedHistory();
+  const settle = await nightlySettlement(CONFIG, history);
+  const cell = asCell("2026-12-10", "2026-12-11-42", 1, 2);
+  const lower = judge.thresholds.lower_start;
+  const floor = 0.85;
+  const grid = cutSimilarityGrid(lower, floor, judge.draw);
+  const edges = grid.slices.map(slice => slice.low);
+  const slots = similaritySlots(cell, false);
+  const config_versions = canonicalSimilarityJson({ [JUDGE_FILE]: judge.version }, false);
+
+  // Build stratified pairs across two slices with unequal inclusion probabilities:
+  // - accepted_merge in upper_thin [0.85, 0.86) (N_cell = 10, sampled = 2: 1 YES, 1 NO -> Y_hat = 5, F_hat = 5)
+  // - accepted_merge in fully_similar [0.91, 1.0] (N_cell = 90, sampled = 2: 2 YES, 0 NO -> Y_hat = 90, F_hat = 0)
+  // - same_outlet_fold in upper_thin [0.89, 0.90) (N_cell = 10, sampled = 2: 1 YES, 1 NO -> Y_hat = 5, F_hat = 5)
+  // - anchor_vetoed in upper_thin [0.87, 0.88) (N_cell = 20, sampled = 2: 0 YES, 2 NO -> Y_hat = 0)
+  // - near_floor_rejected in upper_thin [0.81, 0.82) (N_cell = 25, sampled = 1: 1 YES -> Y_hat = 25)
+  // Total merged: TP_merged = (5 + 90) + 5 = 100, FP_merged = (5 + 0) + 5 = 10 -> FMR = 10 / 110 = 1/11!
+  // Total rejected candidate: FN_cand = 0 + 25 = 25 -> MMR = 25 / (100 + 25) = 25 / 125 = 0.20!
+  const specs: { score: number; stratum: JudgeDecisionStratum; verdict: Answer; nCell: number }[] = [
+    { score: 0.815, stratum: "near_floor_rejected", verdict: "YES", nCell: 25 },
+    { score: 0.855, stratum: "accepted_merge", verdict: "YES", nCell: 10 },
+    { score: 0.856, stratum: "accepted_merge", verdict: "NO", nCell: 10 },
+    { score: 0.875, stratum: "anchor_vetoed", verdict: "NO", nCell: 20 },
+    { score: 0.876, stratum: "anchor_vetoed", verdict: "NO", nCell: 20 },
+    { score: 0.895, stratum: "same_outlet_fold", verdict: "YES", nCell: 10 },
+    { score: 0.896, stratum: "same_outlet_fold", verdict: "NO", nCell: 10 },
+    { score: 0.935, stratum: "accepted_merge", verdict: "YES", nCell: 90 },
+    { score: 0.945, stratum: "accepted_merge", verdict: "YES", nCell: 90 },
+  ];
+
+  const eligibleByStratum = new Map<JudgeDecisionStratum, number>([
+    ["accepted_merge", 100],
+    ["title_relaxed_merge", 0],
+    ["headline_override", 0],
+    ["same_outlet_fold", 10],
+    ["anchor_vetoed", 20],
+    ["near_floor_rejected", 25],
+    ["random_noncandidate", 0],
+  ]);
+  const sampledByStratum = new Map<JudgeDecisionStratum, number>([
+    ["accepted_merge", 4],
+    ["title_relaxed_merge", 0],
+    ["headline_override", 0],
+    ["same_outlet_fold", 2],
+    ["anchor_vetoed", 2],
+    ["near_floor_rejected", 1],
+    ["random_noncandidate", 0],
+  ]);
+
+  const bySlice = grid.slices.map(() => [] as (typeof specs[number] & { id: number })[]);
+  specs.forEach((spec, id) => {
+    const sIdx = bisectRight(edges, spec.score) - 1;
+    bySlice[sIdx]!.push({ ...spec, id });
+  });
+
+  const slice_strata: { slice_index: number; stratum: JudgeDecisionStratum; eligible_count: number; sampled_count: number }[] = [];
+  const draft: { draw: Record<string, unknown>; judged: Record<string, unknown> }[] = [];
+  let dealt = 0;
+
+  for (const [sIdx, items] of bySlice.entries()) {
+    if (items.length === 0) continue;
+    const slice = grid.slices[sIdx]!;
+    const stratumInSlice = items[0]!.stratum;
+    const nCell = items[0]!.nCell;
+    slice_strata.push({
+      slice_index: sIdx,
+      stratum: stratumInSlice,
+      eligible_count: nCell,
+      sampled_count: items.length,
+    });
+    for (const entry of items) {
+      const [left_url_key, right_url_key] = [
+        shaText(`ht-left-${entry.id}`), shaText(`ht-right-${entry.id}`),
+      ].sort() as [string, string];
+      const eligible = eligibleByStratum.get(entry.stratum)!;
+      const sampled = sampledByStratum.get(entry.stratum)!;
+      const baseRow = {
+        version: DRAW_VERSION,
+        date: cell.date,
+        run_id: cell.run_id,
+        work_part_index: dealt++ % cell.shards,
+        pair_key: shaText(left_url_key + right_url_key),
+        left_url_key,
+        right_url_key,
+        similarity_score: entry.score,
+        cosine: entry.score,
+        headline: false,
+        scorer_model: "fixture-encoder",
+        cosine_weight: 1,
+        bucket: slice.bucket,
+        slice_low: slice.low,
+        slice_high: slice.high,
+        slice_pairs_available: nCell,
+        slice_pairs_judged: items.length,
+        slice_pairs_usable: null,
+        sampling_chance: null,
+        lower_threshold_in_force: Math.max(lower, grid.lowerAnchor),
+        upper_threshold_in_force: floor,
+        decision_stratum: entry.stratum,
+        stratum_eligible_count: eligible,
+        stratum_sampled_count: sampled,
+        stratum_sampling_probability: sampled / eligible,
+        stratum_completed_count: null,
+        stratum_agreed_count: null,
+        config_versions,
+      };
+      const emptyVerdict = {
+        verdict: null, verdict_swapped: null, readings_agree: false, first_token_margin: null,
+        judge_model: null, prompt_digest: null, grammar_digest: null, decode_seconds: null,
+        tokens_in: null, tokens_out: null, judge_temperature: null, grammar_applied: null,
+        first_token_probabilities: null, thinking_spans: null, judge_policy_version: null,
+      };
+      draft.push({
+        draw: { ...baseRow, ...emptyVerdict },
+        judged: {
+          ...baseRow,
+          ...emptyVerdict,
+          verdict: entry.verdict,
+          verdict_swapped: entry.verdict,
+          readings_agree: true,
+          judge_model: "fixture-judge",
+          prompt_digest: "1".repeat(64),
+          grammar_digest: "2".repeat(64),
+          decode_seconds: 0.2,
+          tokens_in: 50,
+          tokens_out: 4,
+          judge_temperature: 0,
+          grammar_applied: true,
+          thinking_spans: 1,
+          judge_policy_version: "2026-12-10",
+        },
+      });
+    }
+  }
+
+  const decision_strata = JUDGE_DECISION_STRATA.map(stratum => {
+    const eligible = eligibleByStratum.get(stratum)!;
+    const sampled = sampledByStratum.get(stratum)!;
+    return {
+      stratum,
+      eligible_count: eligible,
+      sampled_count: sampled,
+      sampling_probability: jsonFloat(eligible === 0 ? 0 : sampled / eligible),
+    };
+  });
+
+  const drawCsv = rendered(DRAW_COLUMNS, draft.map(item => item.draw));
+  const samplingBytes = canonicalSimilarityJson({
+    version: SAMPLING_VERSION,
+    date: cell.date,
+    run_id: cell.run_id,
+    attempt: cell.attempt,
+    lower_threshold: jsonFloat(Math.max(lower, grid.lowerAnchor)),
+    merge_floor: jsonFloat(floor),
+    lower_anchor: jsonFloat(grid.lowerAnchor),
+    half_width: jsonFloat(judge.draw.thin_band_half_width),
+    pair_budget: judge.draw.pair_budget,
+    slices: grid.slices.map(slice => ({ bucket: slice.bucket, low: jsonFloat(slice.low), high: jsonFloat(slice.high) })),
+    feedback_source: null,
+  }, true);
+  const poolBytes = canonicalSimilarityJson({
+    version: POOL_VERSION,
+    date: cell.date,
+    run_id: cell.run_id,
+    attempt: cell.attempt,
+    histogram: { stamp: "3".repeat(64), edges: [-1, 0, 0.8, 0.9, 1], counts: [0, 0, 5, 4] },
+    decision_strata,
+    slice_strata,
+  }, true);
+
+  const preparedFiles = new Map([
+    [slots.draw, Buffer.from(drawCsv)],
+    [slots.sampling, Buffer.from(samplingBytes)],
+    [slots.pool, Buffer.from(poolBytes)],
+  ]);
+  const receipt = Buffer.from(JSON.stringify({
+    version: "2026-11-05",
+    date: cell.date,
+    run_id: cell.run_id,
+    attempt: cell.attempt,
+    shards: cell.shards,
+    git_sha: cell.git_sha,
+    judge_id: cell.judge_id,
+    state: "ready",
+    files: [...preparedFiles].map(([path, bytes]) => ({ path, ...measureBytes(bytes) })),
+  }));
+
+  const shards: SimilaritySettlementInput["shards"][number][] = [];
+  for (let shard = 0; shard < cell.shards; shard++) {
+    const own = draft.filter(item => item.draw.work_part_index === shard).map(item => item.judged);
+    const runner = rendered(RUNNER_COLUMNS, [{
+      date: cell.date, run_id: cell.run_id, work_part_index: shard, version: "2026-12-10",
+      judge_model: "fixture-judge", prompt_digest: "1".repeat(64), grammar_digest: "2".repeat(64),
+      judge_temperature: 0, thinking_spans: 1, judge_policy_version: "2026-12-10",
+      pairs_dealt: own.length, pairs_valid: own.length, pairs_agreed: own.length, pairs_unreadable: 0,
+      pairs_refused: 0, pairs_abandoned: 0, pairs_timed_out: 0, disagreement_rate: 0, unclear_rate: 0,
+      first_token_margin_median: null, decode_seconds_total: 0.2 * own.length, decode_seconds_max: 0.2, canary_answers: null,
+    }]);
+    const verdict = rendered(DRAW_COLUMNS, own);
+    const owner = { ...cell, shard };
+    const out = similaritySlots(owner, false);
+    shards.push({
+      cell: owner,
+      outcome: "completed",
+      files: new Map([[out.verdict, Buffer.from(verdict)], [out.runner, Buffer.from(runner)]]),
+    });
+  }
+
+  const { pairRows, row } = await settle({
+    cell,
+    trial: false,
+    preparedFiles,
+    preparationReceiptBytes: receipt,
+    preparationHash: measureBytes(receipt).sha256,
+    shards,
+  });
+
+  // Every filed pair row records exact stratum_completed_count and stratum_agreed_count.
+  const acceptedRows = pairRows.filter(r => r.decision_stratum === "accepted_merge");
+  expect(acceptedRows).toHaveLength(4);
+  expect(acceptedRows[0]).toMatchObject({
+    stratum_eligible_count: 100,
+    stratum_sampled_count: 4,
+    stratum_completed_count: 4,
+    stratum_agreed_count: 4,
+  });
+
+  // Cell-weighted HT: FMR = 10 / 110 = 1/11 (not flat 1/4 = 0.25!), MMR = 25 / 125 = 0.20.
+  expect(row.estimated_false_merge_rate).toBeCloseTo(10 / 110, 12);
+  expect(row.estimated_missed_merge_rate).toBeCloseTo(25 / 125, 12);
+
+  const outcomes = readDiagnostic(row.decision_strata_outcomes!, DecisionStrataOutcomes);
+  const accOutcome = outcomes.strata.find(s => s.stratum === "accepted_merge")!;
+  expect(accOutcome).toMatchObject({
+    eligible_count: 100,
+    sampled_count: 4,
+    completed_count: 4,
+    agreed_count: 4,
+    yes: 3,
+    no: 1,
+  });
+  expect(accOutcome.estimated_yes_rate).toBeCloseTo(0.95, 12);
 });

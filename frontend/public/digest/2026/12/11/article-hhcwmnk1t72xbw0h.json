@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "District",
+    "y": "Fresh snow depth (cm)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-hhcwmnk1t72xbw0h",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "12 cm, Keylong","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "11 cm, St. Gondhla","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "10.8 cm, Kalpa","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "8.9 cm, Kukumseri","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "7 cm, Khadrala","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "6.8 cm, Sangla","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1589-1593","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "cm","value": "12"},
+    {"derived": null,"element_id": "quantity-1638-1642","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "cm","value": "11"},
+    {"derived": null,"element_id": "quantity-1661-1667","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "cm","value": "10.8"},
+    {"derived": null,"element_id": "quantity-1679-1684","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "cm","value": "8.9"},
+    {"derived": null,"element_id": "quantity-1714-1717","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "cm","value": "7"},
+    {"derived": null,"element_id": "quantity-1740-1745","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "cm","value": "6.8"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Snowfall Across Himachal Districts on Thursday Morning",
+  "type": "bar",
+  "version": "2026-11-25"
+}
