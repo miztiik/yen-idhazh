@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -155,11 +155,11 @@ To run them now, see [run the model-guardrails canaries](../how-to/run-the-model
 These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
-- **The worker count follows the selected count.** On a scheduled run the planner
- gives each worker up to `partition.shard_size` of the selected articles, within
+- **The worker count follows the selected count.** The planner gives each worker
+ up to `partition.shard_size` of the selected articles, within
  `partition.min_shards` and `partition.max_shards`
  ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence));
- a manual dispatch names its own count
+ a manual dispatch may name a count instead
  ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
  Every extra worker pays the model-weights restore again, the largest fixed
  cost in the pipeline, so a day that needs one worker gets one. Per-item

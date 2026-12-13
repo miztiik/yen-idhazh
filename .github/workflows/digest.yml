@@ -21,18 +21,8 @@ on:
         description: 'Require this planner UTC date (YYYY-MM-DD). Blank uses the producing day.'
         default: ''
       shards:
-        description: 'Total work-shard jobs'
-        type: choice
-        default: '8'
-        options:
-          - '1'
-          - '2'
-          - '3'
-          - '4'
-          - '5'
-          - '6'
-          - '7'
-          - '8'
+        description: 'Run exactly this many work-shard jobs, 1 to 8. Blank derives the count from the selected articles.'
+        default: ''
       faithfulness:
         description: 'Run the faithfulness scorer (slow first run - downloads weights)'
         type: boolean
@@ -121,8 +111,9 @@ jobs:
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
-      # A blank article limit or shard count (every scheduled run) leaves the day to
-      # the planner, which derives the worker count from what it selected.
+      # A blank article limit or shard count (every scheduled run, and a dispatch that
+      # leaves them blank) leaves the day to the planner, which derives the worker count
+      # from what it selected.
       - name: Collect and select articles
         id: collect
         env:
