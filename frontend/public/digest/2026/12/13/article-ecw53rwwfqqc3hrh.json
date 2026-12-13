@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of tariff lines or trade value (%)",
+    "y": "Percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ecw53rwwfqqc3hrh",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Tariff lines Canada eliminates","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Export value India covers under Canadian cuts","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Duty-free tariff lines on entry into force","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Tariff lines India opens to Canada","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Trade value with India covered by Canadian access","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3749-3760","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "98"},
+    {"derived": null,"element_id": "quantity-3802-3813","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "100"},
+    {"derived": null,"element_id": "quantity-3857-3867","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "97"},
+    {"derived": null,"element_id": "quantity-4244-4254","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "84"},
+    {"derived": null,"element_id": "quantity-4288-4298","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "97"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Tariff cuts and market access under India-Canada CEPA",
+  "type": "bar",
+  "version": "2026-11-25"
+}
