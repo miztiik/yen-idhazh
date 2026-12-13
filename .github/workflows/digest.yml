@@ -253,6 +253,8 @@ jobs:
         env:
           CANARY_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
           FORCE_CANARIES: ${{ github.event_name == 'workflow_dispatch' && 'true' || 'false' }}
+          # Each row stamps this build; without it the row records build-not-recorded.
+          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           COMMIT_CANARIES: 'true'
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
 
