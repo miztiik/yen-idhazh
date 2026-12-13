@@ -119,7 +119,7 @@ topic was thin. A run recorded now plans no feed cohort, so it adds none of the 
 | Field | What it says | What it is not |
 | --- | --- | --- |
 | `considered` | Distinct addresses our feeds offered that vertical, less what the day had already published or already failed on. | **Not an upper bound on `count`.** Each run counts its own pool and the day's stories accumulate across runs, so a five-run day can publish more than any one run considered. |
-| `too_old` | How many of those were past `collect.max_age_hours`. | Not a failure. The age gate working is what this counts. |
+| `too_old` | How many of those were past the age ceiling the Python plan applied. | Not a failure. The age gate working is what this counts. |
 | `below_feed_floor` | Some run today found fewer feeds it was allowed to ask than the vertical's floor, so that run planned nothing for it. | Not a reader-facing fact. It is published for the operator surfaces and no reading page draws a sentence from it. |
 
 **The three arrive together or not at all**, and the contract refuses an entry

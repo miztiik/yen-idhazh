@@ -1,6 +1,6 @@
 # What decides a story's prominence
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-11
 
 What puts one story above another on the page, and what would make those weights
 fit themselves instead of being chosen by hand.
@@ -21,8 +21,6 @@ the values in `config/idhazh.json` as this stub is written:
 | `ui.lead_shared_subject_weight` | 0.2 | a flat step where enough sources named one entity |
 | `ui.lead_also_covered_weight` | 0.0 | other sources carrying the story, per source |
 | `placement.freshness_decay_at_scale` | 0.5 | how much age has cost by the scale hour |
-| `collect.carriage_step` | 0.25 | a flat step at two carriers or more |
-| `collect.watchlist_bonus` | 0.5 | the story names a watchlist entity |
 
 ## What this page must not claim
 

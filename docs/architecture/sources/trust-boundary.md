@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-11
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -145,7 +145,7 @@ The rules are read once per normalised origin - scheme, host and port, lower-cas
 
 The answer is a `RobotsOutcome`: `allowed`, `denied`, or `unreachable` when nobody answered. It rides on the fetch result and on the `robots` span, so the reason a page was skipped is a value the item-health classifier reads rather than a sentence it matches. The two refusal sentences are written once, in `fetch`, and read back by `telemetry` - they used to be a literal in each, where rewording one turned a refusal into `unknown` with a diagnostic sentence in the ledger, and every gate stayed green.
 
-Nothing about a refusal is persisted and no robots body is ever stored. The cache lives inside one fetcher, one fetcher lives for one run, so the next run asks the host again - which is `collect.robots_denied_recheck_runs` and `collect.robots_unreachable_recheck_runs` at their configured value of one run, honoured at no cost in stored state. A recheck on a clock was rejected: scheduled runs are irregular, a timer delays a same-day recovery, and no measurement justifies the delay it would buy.
+Nothing about a refusal is persisted and no robots body is ever stored. The cache lives inside one fetcher and one fetcher lives for one run, so the next run asks the host again, at no cost in stored state. A recheck on a clock was rejected: scheduled runs are irregular, a timer delays a same-day recovery, and no measurement justifies the delay it would buy.
 
 A denied or unknown target is **not requested**. The refusal is built without an address being read, which is asserted by recording what the socket edge was asked: only `/robots.txt` while permission is refused or unknown, then `/robots.txt` followed by the target on the run permission returns.
 

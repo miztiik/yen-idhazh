@@ -85,23 +85,26 @@ That is not an evaluation defect and no threshold fixes it. A page of short
 declarative marketing sentences is trivially entailed, so raising the
 faithfulness bar rewards the wrong source and cuts real reporting first. The only
 honest signal available before anything is spent is the address, so the control
-sits at collection: `collect.blocked_url_markers` is a list of case-insensitive
-substrings that never enter the pool.
+sits at collection: `harvest.url_exclusions` in `config/feed-ingest-plan.json`
+is a list of host and path-prefix rules, and an address that matches one never
+enters the pool ([policy settings](feed-ingest-policies.md#global-controls-and-evidence)).
 
 Two rules keep it from becoming a censorship surface:
 
-- **The entries live in `config/`, and the default is empty** (Guardrail #6). The knob
- is the shape; the list is a source-curation decision like the feed list beside
- it.
-- **The feed's health row still counts what the feed offered.** What we accept is
- the pool's business, not the feed's. A source that syndicated a promo is not a
- source that failed, and folding the two counts together would quarantine a
- working feed.
+- **The entries live in `config/`** (Guardrail #6). The list is a
+ source-curation decision like the feed list beside it, and a rule names a host
+ and a path prefix, never a word that might sit anywhere in an address.
+- **An exclusion is not a source failure.** What we accept is the pool's
+ business, not the feed's: the planner keeps the discovery and counts the
+ exclusion, and the offer never becomes a technical failure of the source
+ ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). A
+ source that syndicated a promo is not a source that failed, and folding the two
+ together would rest a working feed.
 
 **Block the narrowest thing that was measured.** `fool.com/the-ascent/` is the
 publisher's affiliate case and is blocked; `fool.com/investing/` is not, because
-no item from it has been observed to fail (Guardrail #10). A marker wide enough
-to catch what has not happened yet is a marker nobody can defend.
+no item from it has been observed to fail (Guardrail #10). A rule wide enough
+to catch what has not happened yet is a rule nobody can defend.
 
 ## Ranking is arithmetic, not judgement
 

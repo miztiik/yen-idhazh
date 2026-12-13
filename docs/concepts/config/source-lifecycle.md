@@ -1,39 +1,36 @@
 # When a feed is rested, retired, or kept out
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-11
 
-The knobs that decide how long a run keeps asking a feed that answers badly,
-when an address is given up on, and what keeps a link out of the candidate pool
+The knobs that decide how many failed reads rest a feed, when a low-yield source
+is flagged or retires itself, and what keeps a link out of the candidate pool
 before anything is fetched. They are a curator's controls rather than a tuner's:
 each one changes which sources a day is built from. What a knob is, and what is
-not one, is [../config.md](../config.md).
+not one, is [../config.md](../config.md). The planner asks feeds, rests them and
+retires addresses by the `availability` block of `config/feed-ingest-plan.json`,
+which [feed-availability.md](../../architecture/sources/feed-availability.md)
+owns.
 
 ## Source-lifecycle surface
 
-Six `collect` knobs landed on 2026-09-02 with **no reader**, and that was
-deliberate. They name four different questions that one knob had been answering
-on its own, so the changes that moved the behaviour onto them were reviewable as
-behaviour rather than as a knob and a rule at once.
-
-**Five of the six now have one.** `availability_strikes_before_rest` decides
-every rest, `feed_http_410_runs_before_retirement` decides when an address is
-retired, the two recheck cadences are answered by the run itself - nothing about
-a refusal is persisted, so the next run asks the host again - and
-`source_yield_min_complete_days` is the published record's span.
-`availability_rest_runs` is the one still unread.
+Six `collect` knobs decide a rest and the yield alarm. `availability_strikes_before_rest`
+sets the rest that the source-health view and the operator console report; the
+other five are the yield family.
 
 | Knob | Default | What it decides |
 | --- | --- | --- |
-| `availability_strikes_before_rest` | 5 | Results counting against a feed before a run stops asking it, and how many runs that rest then lasts. |
-| `availability_rest_runs` | 5 | Nothing yet. It names the length of a rest, which today comes from the knob above. |
-| `feed_http_410_runs_before_retirement` | 5 | Distinct runs that must each read `410 Gone` from one address before that address is retired. |
-| `robots_denied_recheck_runs` | 1 | Runs to wait before asking `robots.txt` again after a refusal. |
-| `robots_unreachable_recheck_runs` | 1 | The same, after a `robots.txt` we could not read at all. |
+| `availability_strikes_before_rest` | 5 | Results counting against a feed before it is rested, and how many runs that rest then lasts. |
 | `source_yield_min_complete_days` | 30 | Complete days of item-health evidence a per-source yield judgement needs before it may be made - and, since 2026-09-03, how far back the published source-health record reads. |
 | `source_yield_alarm_point` | 0.5 | The yield below which a run names a source on its own summary. A flag for a person; it moves nothing on its own. |
 | `source_yield_alarm_min_decisions` | 30 | Addresses a source must have decided before its yield may raise that flag. |
 | `source_quality_dwell_days` | 14 | Running days under the alarm point before a source retires itself. A bad week cannot retire anything. |
 | `source_quality_auto_retire` | `false` | Whether a completed dwell files a retirement, or only draws the countdown. Delete this flag once one real retirement has been reviewed and accepted. |
+
+A `collect` block that still spells a setting only the Python plan stage read is
+refused by name. The message names the knob, or the key in
+`config/feed-ingest-plan.json`, that answers the same question, or says the
+setting is gone when what it tuned is gone. A configuration dated before
+2026-12-11 has those settings discarded on read.
 
 **`quarantine_after_failures` was removed on 2026-09-03**, and a config still
 spelling it is refused with a message naming `availability_strikes_before_rest`.
@@ -41,16 +38,10 @@ Both names carried 5 in the committed file and 3 in the tuned fixture, so moving
 the reader could not move a decision - that is what made it a rename rather than
 a change of behaviour.
 
-**`availability_rest_runs` stays unread on purpose.** `discover.resting` takes
-one number and spends it twice: how many strikes start a rest, and how many
-skipped runs end it. Splitting it into two is a change to the rest rule, not a
-rename, so it did not travel with the rename. Setting this knob today changes
-nothing.
-
-**The two recheck cadences are one number in two knobs, and they still earn
-both.** A refusal is a publisher's stated policy; an unreadable `robots.txt` is
-our own failed read. One name for both means an edit meant for one silently moves
-the other, which is the defect this whole block exists to undo.
+**One number starts a rest and the same number ends it.** `discover.resting` takes
+`availability_strikes_before_rest` once and spends it twice: how many strikes
+start a rest, and how many skipped runs end it. There is one question here - how
+much evidence is enough - and a second number would be a second answer to it.
 
 **`source_yield_min_complete_days` is a floor on making a judgement, not a
 threshold on yield.** Below it any yield number is an estimate rather than a
@@ -82,12 +73,15 @@ records what it actually read, after fetching the page.
 
 ## An address may be kept out before anything is fetched
 
-`collect.blocked_url_markers` is a list of case-insensitive substrings that keep
-an address out of the candidate pool. It defaults to empty, because the entries
-are a source-curation decision and belong in `config/` rather than in the
-contract (Guardrail #6). What it is for, and why the control cannot live at the
-faithfulness score, is
-[../../architecture/sources/discovery.md](../../architecture/sources/discovery.md).
+`harvest.url_exclusions` in `config/feed-ingest-plan.json` is a list of rules that
+keep an address out of the candidate pool. A rule names a host, an absolute path
+prefix and whether subdomains match, and an address is kept out when its host
+matches and its path equals the prefix or sits under it. The entries are a
+source-curation decision and belong in `config/` rather than in the contract
+(Guardrail #6). The planner applies the list before an article is downloaded and
+screening rechecks it ([feed-screening.md](../../architecture/sources/feed-screening.md#gates-and-timing)).
+What it is for, and why the control cannot live at the faithfulness score, is
+[../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#an-address-a-healthy-feed-should-not-have-offered).
 
 An address that failed today is a different question, and its knob is a memory
 rather than a guard: `collect.settled_failure_codes` is on
@@ -109,6 +103,7 @@ registry change, not a change to automatic retirement rules.
 - [../config.md](../config.md) - what a knob is, and what is not one.
 - [../feed.md](../feed.md) - what a feed is, and what a source registers.
 - [../../architecture/sources/health.md](../../architecture/sources/health.md) - what `availability_strikes_before_rest` decides, and what the yield window costs.
-- [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md) - the scoring these knobs sit around.
+- [../../architecture/sources/feed-availability.md](../../architecture/sources/feed-availability.md) - the planner's own rest and retirement controls.
+- [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md) - why an address can be kept out before it is fetched.
 - [../../architecture/sources/freshness.md](../../architecture/sources/freshness.md) - the run cadence, and which failures are worth retrying today.
 - [../../reference/source-yield.md](../../reference/source-yield.md) - the measured yield each source has returned.

@@ -46,9 +46,7 @@ REST FEED -> write LIMIT skipped rows -> RETRY
 RETRY SUCCEEDS -> clear strike streak -> LIVE NOW
 RETRY FAILS -> REST CYCLE RESUMES
 
-CONFIGURED LIMIT = collect.feed_http_410_runs_before_retirement (currently 5)
-
-LIMIT DISTINCT RUNS READ 410 -> RETIRE ENDPOINT -> never asked again
+FIVE DISTINCT RUNS READ 410 -> RETIRE ENDPOINT -> never asked again
 RETIREMENT OUTRANKS REST
 CONFIGURED URL EDITED -> NEW ENDPOINT KEY -> eligible from a clean record
 
@@ -99,13 +97,13 @@ Measured on this developer checkout, 2026-09-02, over the committed shards: 6,57
 
 ## Fourteen cells, and two of them are still empty on every row
 
-The row gained `endpoint_key`, `robots_outcome`, `robots_checked_at`, `robots_status` and `target_attempted` on 2026-09-02. They are appended at the end of the header. The Python plan stage started filling the first, the second and the last of them the same day; the two clock cells are still empty on every row, because the recheck cadence is counted in runs rather than read off a clock ([discovery.md](discovery.md)) and no decision here reads a robots status.
+The row gained `endpoint_key`, `robots_outcome`, `robots_checked_at`, `robots_status` and `target_attempted` on 2026-09-02. They are appended at the end of the header. The Python plan stage started filling the first, the second and the last of them the same day; the two clock cells are still empty on every row, because a refusal is rechecked by the next run asking again rather than off a clock ([trust-boundary.md](trust-boundary.md#permission-is-a-value-and-a-target-without-it-is-never-requested)) and no decision here reads a robots status.
 
 | Cell | What it answers |
 | --- | --- |
 | `endpoint_key` | Which address was asked. The sha256 of the configured feed URL, so a feed whose URL is edited is a different endpoint with no inherited record. |
 | `robots_outcome` | What the site's own `robots.txt` said: `allowed`, `denied`, or `unreachable` when we could not establish permission at all. |
-| `robots_checked_at` | When permission was established, so a recheck cadence has a clock. |
+| `robots_checked_at` | When permission was established, so a recheck could be timed off a clock. |
 | `robots_status` | What `robots.txt` itself answered with, when there was a status. |
 | `target_attempted` | Whether the feed address itself was requested. False for a run that stopped at `robots.txt` or rested the feed. |
 
@@ -236,41 +234,23 @@ Saved digest blocks retain the number of eligible endpoints, the applicable floo
 resulting shortfall exactly as recorded. The current planner does not use that
 count for intake; a section is decided from article content.
 
-## Six knobs name the questions the one knob used to answer
+## Two knobs set the rest and the record's span
 
 This section describes the shared Python pipeline. The TypeScript feed planner
-does not use either shared run-count rest setting. Its current availability
+does not use the shared run-count rest setting. Its current availability
 state and controls are independent of historical health rows; see
 [the planner runner](feed-plan-runner.md).
 
 | Knob | Default | The question |
 | --- | --- | --- |
-| `collect.availability_strikes_before_rest` | 5 | How much evidence before a run stops asking - and how long is the rest? |
-| `collect.availability_rest_runs` | 5 | How long is a rest? Named, and still unread. |
-| `collect.feed_http_410_runs_before_retirement` | 5 | How many distinct runs must read `410` before an address is retired? |
-| `collect.robots_denied_recheck_runs` | 1 | How long before asking `robots.txt` again after a refusal? |
-| `collect.robots_unreachable_recheck_runs` | 1 | The same, after a `robots.txt` we could not read. |
+| `collect.availability_strikes_before_rest` | 5 | How much evidence before a feed is rested - and how long is the rest? |
 | `collect.source_yield_min_complete_days` | 30 | How many complete days of item-health evidence before a yield judgement may be made at all - and how far back the published record reads? |
 
-**Five of the six now decide something.**
-`availability_strikes_before_rest` is the rest rule below,
-`feed_http_410_runs_before_retirement` is the retirement rule above, the two
-recheck cadences are answered by the run itself (nothing about a refusal is
-persisted, so the next run asks the host again, which is those knobs at their
-configured value of one run), and `source_yield_min_complete_days` became the
-publishing record's span and its readability bar on 2026-09-03.
-
-**`availability_rest_runs` is the one still unread, and that is a decision.**
-One number starts a rest and the same number ends it, because there is one
-question here - how much evidence is enough. Splitting it in two is a change to
-the rest rule rather than a rename, so it did not travel with the rename that
-removed `quarantine_after_failures` on 2026-09-03. Both names carried 5, so
-moving the reader moved no decision.
-
-The two recheck cadences are separate because they are different facts: a refusal
-is a publisher's stated policy and an unreadable `robots.txt` is our own failed
-read. One number for both would mean an edit meant for one silently moved the
-other.
+`availability_strikes_before_rest` is the rest rule below, and
+`source_yield_min_complete_days` is the publishing record's span and its
+readability bar. A refused or unreadable `robots.txt` has no knob: nothing about a
+refusal is persisted, so the next run asks the host again
+([trust-boundary.md](trust-boundary.md#permission-is-a-value-and-a-target-without-it-is-never-requested)).
 
 ## Six outcomes, deliberately coarser than HTTP
 
@@ -600,7 +580,7 @@ rows.
 
 | Option | Why rejected |
 | --- | --- |
-| A ranked "ten most reliable feeds" | Every key it could rank on ties. A feed is read once a run, so a feed that never failed has answered on every run it was asked, and the record is about 34 runs deep. `collect.max_per_source` is 2, so what a feed may carry is capped as well. A top ten of a hundred-and-fifty-way tie is charting a constant. |
+| A ranked "ten most reliable feeds" | Every key it could rank on ties. A feed is read once a run, so a feed that never failed has answered on every run it was asked, and the record is about 34 runs deep. The Python plan also capped what one feed could carry at 2 items per desk a run, so items carried tie as well. A top ten of a hundred-and-fifty-way tie is charting a constant. |
 | Rank by items yielded | It counts entries in a feed, so it ranks the firehose rather than the reliable. |
 | A share instead of a count | The number an operator acts on is how many feeds are named below, not a percentage. `152 of 179` carries both. |
 
@@ -658,6 +638,6 @@ silencing a feed on evidence the run cannot verify.
 - [item-health.md](item-health.md) - the item-grain ledger that records planned item outcomes.
 - [trust-boundary.md](trust-boundary.md) - what happens to the bytes a healthy feed returns.
 - [../publishing/frontend.md](../publishing/frontend.md) - the console that renders this record.
-- [../../concepts/config/source-lifecycle.md](../../concepts/config/source-lifecycle.md) - where `availability_strikes_before_rest` and the five knobs beside it live.
+- [../../concepts/config/source-lifecycle.md](../../concepts/config/source-lifecycle.md) - where `availability_strikes_before_rest` and the yield knobs beside it live.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - degrade rather than fail, which is why a dead feed never fails a run.
