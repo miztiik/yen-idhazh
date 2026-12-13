@@ -2,13 +2,13 @@
   "addresses_considered": null,
   "date": "2026-12-13",
   "extraction": {
-    "chartable": 368,
+    "chartable": 374,
     "chartable_charted": 10,
-    "chartable_published": 350,
-    "elements_found": 9135,
-    "items": 480,
+    "chartable_published": 356,
+    "elements_found": 9413,
+    "items": 486,
     "narrative": 15,
-    "span_integrity_pass": 480,
+    "span_integrity_pass": 486,
     "unclassified": 97
   },
   "extraction_suspect": 0,
@@ -24,12 +24,12 @@
     {"column": "summary_words","stat": {"count": 459,"maximum": 476.0,"minimum": 32.0,"p25": 149.0,"p50": 184.0,"p75": 211.0,"total": 81013.0}}
   ],
   "items_failed": 21,
-  "items_planned": 480,
-  "items_published": 459,
+  "items_planned": 483,
+  "items_published": 462,
   "items_truncated": 0,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 6,
-  "runs": 6,
+  "revision": 7,
+  "runs": 7,
   "sources": [
     {"published": 20,"source_id": "abc-au-world","truncated": 0},
     {"published": 16,"source_id": "aljazeera","truncated": 0},
@@ -63,8 +63,8 @@
     {"published": 22,"source_id": "free-press-journal","truncated": 0},
     {"published": 2,"source_id": "frontline","truncated": 0},
     {"published": 2,"source_id": "guardian-ai","truncated": 0},
-    {"published": 9,"source_id": "guardian-business","truncated": 0},
-    {"published": 15,"source_id": "guardian-world","truncated": 0},
+    {"published": 10,"source_id": "guardian-business","truncated": 0},
+    {"published": 16,"source_id": "guardian-world","truncated": 0},
     {"published": 23,"source_id": "hindustan-times","truncated": 0},
     {"published": 19,"source_id": "independent-world","truncated": 0},
     {"published": 14,"source_id": "india-today","truncated": 0},
@@ -75,7 +75,7 @@
     {"published": 3,"source_id": "medical-xpress","truncated": 0},
     {"published": 1,"source_id": "mongabay","truncated": 0},
     {"published": 1,"source_id": "npr-business","truncated": 0},
-    {"published": 3,"source_id": "npr-world","truncated": 0},
+    {"published": 4,"source_id": "npr-world","truncated": 0},
     {"published": 2,"source_id": "oilprice","truncated": 0},
     {"published": 4,"source_id": "phys-org","truncated": 0},
     {"published": 1,"source_id": "pv-magazine","truncated": 0},
@@ -97,16 +97,16 @@
   ],
   "sources_present": 63,
   "stage_timing": [
-    {"max_ms": 631342,"p50_ms": 157055,"p90_ms": 280031,"stage": "summarize","sum_ms": 83495191,"timed": 480}
+    {"max_ms": 631342,"p50_ms": 157527,"p90_ms": 280708,"stage": "summarize","sum_ms": 84861269,"timed": 486}
   ],
   "summaries_scored": 459,
   "throughput": {
-    "cached_tokens": 854942,
-    "decode_ms": 41623637,
-    "input_tokens": 1811831,
-    "items": 479,
-    "output_tokens": 173047,
-    "prefill_ms": 41824698
+    "cached_tokens": 878948,
+    "decode_ms": 42006520,
+    "input_tokens": 1862291,
+    "items": 485,
+    "output_tokens": 175377,
+    "prefill_ms": 42807279
   },
   "version": "2026-11-15",
   "visuals_rendered": 10
