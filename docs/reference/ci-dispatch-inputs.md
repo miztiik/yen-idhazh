@@ -1,6 +1,6 @@
 # Dispatch inputs
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 What shape a `workflow_dispatch` input has to have, which shapes exist, and what
 checks each one. One of them decides a published address, which is why the list
@@ -78,9 +78,10 @@ leaves the count to the planner, which derives it from what it selected
 A whole number from `partition.min_shards` to `partition.max_shards` in
 `config/feed-ingest-plan.json` fixes it instead. The input is free text because a
 menu cannot submit a blank option. The planner reads the value as `SHARDS` and
-refuses anything that is not a whole number inside those bounds, before work
-starts. A short test run sets `digest.article_limit` alone: a few selected articles
-derive a small worker count.
+refuses anything that is not a whole number inside those bounds before it collects
+an article, so a bad value fails the planner job and no worker starts. A short test
+run sets `digest.article_limit` alone: a few selected articles derive a small
+worker count.
 
 **`candidate_models_file` selects a model configuration for pipeline tests.**
 The repository, commit, filename, digest, byte count, alias and quantisation
