@@ -10,11 +10,27 @@ import { storyNorm, unitStoryVector } from "./score-story-vectors";
 
 type Merge = {
   score: number;
+  rawCosine: number;
   trigger: MergeTrigger;
+  sameOutlet: boolean;
+  weakestLeft: string;
+  weakestRight: string;
   leftId: number;
   left: Article;
   rightId: number;
   right: Article;
+};
+export type MergeTraceStep = {
+  leftMembers: string[];
+  rightMembers: string[];
+  anchorLeft: string;
+  anchorRight: string;
+  weakestLeft: string;
+  weakestRight: string;
+  score: number;
+  rawCosine: number;
+  trigger: MergeTrigger;
+  sameOutlet: boolean;
 };
 const compareMerges = (left: Merge, right: Merge) => right.score - left.score
   || compareStoryStrength(left.left, right.left)
@@ -74,7 +90,14 @@ export function clusterStoryMembersWithTriggers(
   scoring: StoryScoring,
   rawTitleVectors: ReadonlyMap<string, readonly number[]>,
   deadline: number,
-): { groups: string[][]; mergesByTrigger: MergesByTrigger; mergesVetoedByGuard: MergesVetoedByGuard } {
+  options?: { blockedPairs?: ReadonlySet<string> },
+): {
+  groups: string[][];
+  mergesByTrigger: MergesByTrigger;
+  mergesVetoedByGuard: MergesVetoedByGuard;
+  mergeTrace: MergeTraceStep[];
+  anchorVetoPairs: Set<string>;
+} {
   const today = scoring.today.map(({ article }) => article.item_id);
   const earlier = [...scoring.earlierIds].sort();
   const ids = [...today, ...earlier];
@@ -87,11 +110,17 @@ export function clusterStoryMembersWithTriggers(
   const mergesVetoedByGuard: MergesVetoedByGuard = {
     anchor: 0, same_outlet: 0, diameter: 0,
   };
+  const mergeTrace: MergeTraceStep[] = [];
+  const anchorVetoPairs = new Set<string>();
   const seenVetoWitnesses = new Set<string>();
   const policy = scoring.recipe.policy;
   const titleVectors = readTitleUnits(scoring, rawTitleVectors);
   const { hubness, anchorsById } = prepareStoryClusterGuards(scoring);
-  const mergeGuards: StoryMergeGuards = { outletById: scoring.outletById, anchorsById };
+  const mergeGuards: StoryMergeGuards = {
+    outletById: scoring.outletById,
+    anchorsById,
+    blockedPairs: options?.blockedPairs,
+  };
   const candidateFloor = titleVectors.size ? policy.relax_member_min : policy.guard_member_min;
   let nextId = ids.length;
   ids.forEach((id, index) => {
@@ -121,6 +150,7 @@ export function clusterStoryMembersWithTriggers(
     const outcome = evaluateStoryMergeOutcome(left, right, policy, titleVectors, pair, mergeGuards);
     if (outcome.kind === "veto") {
       const witnessKey = pairKey(outcome.witnessLeft, outcome.witnessRight);
+      if (outcome.guard === "anchor") anchorVetoPairs.add(witnessKey);
       if (!seenVetoWitnesses.has(witnessKey)) {
         seenVetoWitnesses.add(witnessKey);
         mergesVetoedByGuard[outcome.guard]++;
@@ -128,10 +158,16 @@ export function clusterStoryMembersWithTriggers(
       return;
     }
     if (outcome.kind !== "merge") return;
-    const { score, trigger } = outcome;
+    const { score, rawCosine, trigger, weakestLeft, weakestRight, sameOutlet } = outcome;
     pushMerge(heap, compareStoryStrength(left.strongest, right.strongest) <= 0
-      ? { score, trigger, leftId, left: left.strongest, rightId, right: right.strongest }
-      : { score, trigger, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
+      ? {
+        score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight,
+        leftId, left: left.strongest, rightId, right: right.strongest,
+      }
+      : {
+        score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight,
+        leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest,
+      });
   }
 
   for (let leftId = 0; leftId < today.length; leftId++) {
@@ -150,11 +186,25 @@ export function clusterStoryMembersWithTriggers(
 
   while (heap.length) {
     checkStoryClusterDeadline(deadline);
-    const { leftId, rightId, trigger } = popMerge(heap);
+    const { leftId, rightId, score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight } = popMerge(heap);
     if (!active.has(leftId) || !active.has(rightId)) continue;
+    const leftCluster = active.get(leftId)!;
+    const rightCluster = active.get(rightId)!;
     mergesByTrigger[trigger]++;
+    mergeTrace.push({
+      leftMembers: [...leftCluster.members],
+      rightMembers: [...rightCluster.members],
+      anchorLeft: leftCluster.strongest.item_id,
+      anchorRight: rightCluster.strongest.item_id,
+      weakestLeft,
+      weakestRight,
+      score,
+      rawCosine,
+      trigger,
+      sameOutlet,
+    });
     const mergedId = nextId++;
-    active.set(mergedId, mergeStoryMembers(active.get(leftId)!, active.get(rightId)!));
+    active.set(mergedId, mergeStoryMembers(leftCluster, rightCluster));
     active.delete(leftId);
     active.delete(rightId);
     const neighbors = new Set([...adjacent.get(leftId)!, ...adjacent.get(rightId)!]);
@@ -173,7 +223,7 @@ export function clusterStoryMembersWithTriggers(
     }
   }
   const groups = [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
-  return { groups, mergesByTrigger, mergesVetoedByGuard };
+  return { groups, mergesByTrigger, mergesVetoedByGuard, mergeTrace, anchorVetoPairs };
 }
 
 export function clusterStoryMembers(

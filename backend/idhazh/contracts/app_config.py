@@ -133,20 +133,23 @@ class AppConfig(Contract):
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
                 "dated before 2026-12-08; "
-                "the retired run.shard_size and run.max_parallel, and the collect settings "
-                "only the Python plan stage read, are discarded from "
-                "configurations dated before 2026-12-11"
+                "the retired run.shard_size and run.max_parallel are discarded from "
+                "configurations dated before 2026-12-11; "
+                "the retired collect settings only the Python plan stage read are "
+                "discarded from configurations dated before 2026-12-13"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-13",
+            change="Remove the collect settings only the Python plan read.",
+            why="The feed planner owns the selection rules those settings tuned.",
+        ),
+        ChangelogEntry(
             version="2026-12-11",
-            change=(
-                "Remove run.shard_size, run.max_parallel and the collect settings only "
-                "the Python plan read."
-            ),
-            why="The feed planner owns the worker count and the rules those settings tuned.",
+            change="Remove retired run shard knobs and add prompt_files.verify_story_event.",
+            why="Feed planning owns worker count, and event verification uses its own prompt.",
         ),
         ChangelogEntry(
             version="2026-12-08",
@@ -160,11 +163,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-05",
-            change="Add Top stories API, prominence knobs, and a digest summary character floor.",
-            why="Absent knobs use their declared defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-03",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -270,20 +268,25 @@ class AppConfig(Contract):
 
     @model_validator(mode="before")
     @classmethod
-    def _discard_retired_plan_settings(cls, data: Any) -> Any:
-        if not (
+    def _discard_retired_worker_count_settings(cls, data: Any) -> Any:
+        if (
             isinstance(data, dict)
             and isinstance(version := data.get("version"), str) and version < "2026-12-11"
+            and isinstance(run := data.get("run"), dict)
         ):
-            return data
-        migrated = data
-        if isinstance(run := migrated.get("run"), dict):
-            migrated = {**migrated, "run": without_retired_keys(run, "shard_size", "max_parallel")}
-        if isinstance(collect := migrated.get("collect"), dict):
-            migrated = {
-                **migrated, "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS)
-            }
-        return migrated
+            return {**data, "run": without_retired_keys(run, "shard_size", "max_parallel")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_plan_settings(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-13"
+            and isinstance(collect := data.get("collect"), dict)
+        ):
+            return {**data, "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS)}
+        return data
 
     @model_validator(mode="after")
     def _the_archive_opens_on_a_span_the_presets_name(self) -> Self:

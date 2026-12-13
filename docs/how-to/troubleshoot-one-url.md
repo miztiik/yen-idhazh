@@ -10,7 +10,7 @@ project does not support local model inference or arbitrary-URL runs.
 1. Find the run that processed the item:
 
    ```powershell
-   gh run list --repo miztiik/yen-idhazh --workflow digest.yml
+   gh run list --workflow digest.yml
    ```
 
 2. Use the run's `captures-<shard>` artifacts to inspect model prompts, replies

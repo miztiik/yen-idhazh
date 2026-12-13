@@ -276,10 +276,10 @@ because narrowing either one to a list of suffixes would strand the next payload
 on the runner that wrote it without failing anything.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
-of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). One shard
-is `partition.shard_size` items (`config/feed-ingest-plan.json`), five today, so a shard carries about 15.6 KB of it -
-0.003 percent of the 500 MB artifact ceiling - and a run at the 80-item
-`run.safety_ceiling_per_run` carries about 249 KB. None of it is committed and
+of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
+carries that for each item it works, so a run at the 80-item
+`run.safety_ceiling_per_run` carries about 249 KB across all its shards - 0.05
+percent of the 500 MB artifact ceiling. None of it is committed and
 none of it is published: `backend/var/` is run scratch, and this ledger under
 `state/` is still the durable copy.
 
@@ -1023,7 +1023,7 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | A `skipped` code | A skip is not one cause. The row records the typed cause instead. |
 | Add `attempt`, `recorded_at`, `title`, or `source_url` | No query needs them. `date` and `run_id` already address the row. |
 | Parse the throughput out of the runtime log | The log is a CI artifact kept for two days, and a rate nobody can recompute later is not a measurement. The reply already carries the numbers. |
-| Record the rates instead of the counts | A stored rate cannot be re-aggregated across a day, a week, or the four workers. Record what was measured; divide on read. |
+| Record the rates instead of the counts | A stored rate cannot be re-aggregated across a day, a week, or a day's workers. Record what was measured; divide on read. |
 | Prune the ledger on a retention schedule | The rows worth keeping longest are the ones from the worst days, and those are the first a size-driven prune would take. Windows are a read-side parameter instead. |
 | Restore a public monthly telemetry mirror | Pipelines already reads native ledger files through its declared query door; a second producer and row contract would duplicate those facts. |
 | One row per item, updated as the item progresses | An update is a read-modify-write over the whole history, and two runs racing on that lose rows. Append is what makes the file safe for eight runs a day. |

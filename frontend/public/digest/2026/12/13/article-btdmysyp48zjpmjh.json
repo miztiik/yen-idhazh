@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Amount (Indian rupees)",
+    "y": "Figures cited by police report"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-btdmysyp48zjpmjh",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Rs 40 lakh received from one insurer","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Rs 6.9 crore total policy value","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Rs 20 lakh paid to the friends","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-109-116","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "4000000"},
+    {"derived": null,"element_id": "quantity-501-510","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "69000000"},
+    {"derived": null,"element_id": "quantity-1368-1375","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "2000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Money figures in Bachu Padma's insurance-murder case",
+  "type": "bar",
+  "version": "2026-11-25"
+}

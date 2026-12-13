@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -27,7 +27,7 @@ Table A - Listener settings
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
 | A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
-| A7 | `listeners.guardrails.port` | `8791`; isolates daily polluted-input canary execution on its own guardrails listener. |
+| A7 | `listeners.guardrails.port` | `8791`; isolates polluted-input canary execution, planted-canary picking and result persistence, and judging on its own guardrails listener. |
 | A8 | `idle_timeout_seconds` | The existing 30 seconds; each `ApiApplication` declares `idleTimeoutMode` (`"bounded"` keeps the 30-second cutoff with no opt-out callback, while `"per_request_opt_out"` exposes `disableIdleTimeout` / `beginPlanning` / `beginDelivery` to validated long-running routes). |
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
 | A10 | `supervision.shutdown_timeout_ms` | The existing 10000 milliseconds; allows graceful application and worker cleanup before forced exit. |
@@ -85,7 +85,7 @@ Table B - Route groups
 | B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
-| B5 | `guardrails` | Native model-guardrails canary execution (`services/model-guardrails`) and its read-only health check only. |
+| B5 | `guardrails` | Native model-guardrails routes (`services/model-guardrails`): canary runs, planted-canary picking and result persistence, judging and a read-only health check. A listener mounts the routes its mode needs ([routing reference](api-routing.md#current-model-guardrails-family)). No planner, machine or delivery handlers. |
 | B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
 | B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
@@ -96,7 +96,8 @@ no identity aliases or response wrapper. The existing
 [profile commands](host-probe-api.md) retain their own validation, operation
 metadata and resource handles. CloudEvents are diagnostic envelopes, not
 wrappers around each HTTP command.
-The current planner prefix is `/api/2026-11-05`. Its
+The planner prefix is declared once as `PLANNER_API_PREFIX`
+([routing reference](api-routing.md#current-planner-and-delivery-family)). Its
 [document and article identities](../architecture/sources/feed-operator-api.md#independent-fetch-and-parse-endpoints)
 and [combined response controls](../architecture/sources/feed-plan-runner.md#entry-points-and-controls)
 also apply on this shared listener.

@@ -24,6 +24,8 @@ Then read the one page that owns the thing you are changing.
 | Whether two items are the same story, or why one ran twice | [`../architecture/publishing/autotune-content-similarity.md`](../architecture/publishing/autotune-content-similarity.md) - the flowchart near the top is the whole rule |
 | A prompt, or anything fetched text reaches | `CLAUDE.md` Guardrail #11, then `docs/architecture/summarize/` |
 | Polluted-input model canaries, `services/model-guardrails`, or `model-guardrails-judge` | [`../architecture/summarize/model-guardrails-canaries.md`](../architecture/summarize/model-guardrails-canaries.md); planted pages that travel the real planner and worker, and their two routes: [`../architecture/summarize/model-guardrails-planted-canaries.md`](../architecture/summarize/model-guardrails-planted-canaries.md) |
+| Adding or changing a planted canary page, or running the canary jobs and the judge on demand | [`../how-to/add-a-planted-canary.md`](../how-to/add-a-planted-canary.md), [`../how-to/run-the-model-guardrails-canaries.md`](../how-to/run-the-model-guardrails-canaries.md) |
+| Which jobs one digest run has, what each reads, calls and writes, and where its measurements live | [`../concepts/pipeline-loop.md`](../concepts/pipeline-loop.md#one-digest-run-job-by-job) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |

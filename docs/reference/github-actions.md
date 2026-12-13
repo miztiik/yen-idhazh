@@ -76,7 +76,9 @@ scheduled and manually dispatched runs keep the committed default.
 
 The TypeScript planner is the only planner. It selects the day's articles and
 derives the worker count; workers do not plan, and no job re-checks another
-job's work.
+job's work. What each job reads, calls and leaves is laid out in
+[one digest run](../concepts/pipeline-loop.md#one-digest-run-job-by-job); this
+section holds the rules.
 
 The `plan-feed-ingestion` job calls the existing local feed planner API and
 commits the existing [feed planner ledgers](feed-planner-ledgers.md) for the
@@ -99,8 +101,9 @@ requires a dispatched `date` to equal the planner's UTC day, reads
 `faithfulness` input (blank runs the scorer). The job's outputs are `date`,
 `article_artifact_id`, `dispatch_count`, `matrix`, `shard_timeout_minutes`,
 `faithfulness`, `llama_cpp_build` and `llama_cpp_release`. The planner derives
-the worker count from what it selected; a dispatched `shards` count from 1 to 8
-overrides it, and `max-parallel` follows the count.
+the worker count from what it selected unless the run names one. A manual
+dispatch always does (`digest.shards`,
+[dispatch inputs](ci-dispatch-inputs.md)), and `max-parallel` follows the count.
 
 `work` and `assemble` run only when the planner produced an archive, which is
 an artifact id output, and download it by that id. The planner job has

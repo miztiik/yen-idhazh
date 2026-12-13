@@ -45,7 +45,9 @@ export function currentPairs(rows: readonly SimilarityPairRow[], stamp: MeaningS
 }
 
 function evidenceNear(pairs: readonly SimilarityPairRow[], threshold: number, width: number) {
-  const near = pairs.filter(row => !row.headline && Math.abs(row.similarity_score - threshold) <= width).sort(byDateAndPair);
+  const near = pairs.filter(
+    row => !row.headline && row.decision_stratum !== "same_outlet_fold" && Math.abs(row.similarity_score - threshold) <= width,
+  ).sort(byDateAndPair);
   return {
     scores: near.map(row => row.similarity_score), answers: near.map(row => Number(row.verdict === "YES")),
     nights: new Set(near.map(row => row.date)).size, first: near[0]?.date ?? null,

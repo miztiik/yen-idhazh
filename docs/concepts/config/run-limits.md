@@ -11,27 +11,28 @@ one, is [../config.md](../config.md).
 
 ## The run shape, and who reads each number
 
-The feed planner decides how many workers a digest run dispatches. Without an
-operator choice it derives the count from the articles it selected, from
-`partition.shard_size` and `partition.max_shards` in
-`config/feed-ingest-plan.json`
-([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence));
-a manual dispatch keeps the operator's `shards` choice, from 1 to 8. The worker
+The feed planner decides how many workers a digest run dispatches. On a
+scheduled run it derives the count from the articles it selected:
+`partition.shard_size` articles per worker, within `partition.min_shards` and
+`partition.max_shards` in `config/feed-ingest-plan.json`
+([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+A manual dispatch always names its own count, inside the same bounds
+([dispatch inputs](../../reference/ci-dispatch-inputs.md)). The worker
 matrix and its concurrency cap both read the count the planner outputs.
 A config that still spells `run.shard_size` or `run.max_parallel` fails by name:
 they are `partition.shard_size` and `partition.max_shards` in
 `config/feed-ingest-plan.json`. A configuration dated before 2026-12-11 has them
 discarded on read.
 
-The `work` job reads its own timeout from `run.shard_timeout_minutes` from
-2026-08-27. That knob had no reader while the workflow set the job to 330
-minutes, so config said 150 and production ran 330.
+The `work` job's timeout is `run.shard_timeout_minutes`: the planner job reads it
+from `config/idhazh.json` and hands every worker the same value.
 
-Treating a worker as five items is still false, and for the opposite reason:
-`partition.shard_size` decides how few workers a small day is worth, and a full day at the
-item ceiling gives a worker 10 across eight workers. A model adoption measures
-the actual worker population and its own worst worker. It does not divide by
-five, and it does not assume this bound already fits it
+Treating a worker as `partition.shard_size` items is still false, and for the
+opposite reason: `partition.shard_size` decides how few workers a small day is
+worth, and a full day at `run.safety_ceiling_per_run` spread across
+`partition.max_shards` workers gives each one more than that. A model adoption
+measures the actual worker population and its own worst worker. It does not
+divide by `partition.shard_size`, and it does not assume this bound already fits it
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
 
 ## Why the council's runner numbers are a block of their own
@@ -106,8 +107,8 @@ A guard set near the working range is the worst of both. It fires on good runs, 
 **Shard fan-out (`partition.max_shards`) is the scaling lever for wall clock.**
 Each shard runs on its own runner with its own CPUs and RAM, so widening
 `partition.max_shards` shrinks the largest shard proportionally at the cost of
-additional runner setup and model cache restores. The digest workflow dispatches
-at most eight workers.
+additional runner setup and model cache restores. A digest run dispatches at most
+`partition.max_shards` workers.
 
 **`run.safety_ceiling_per_run` and `run.shard_timeout_minutes` are sized
 together from live worst-shard readings, never from a retired model's

@@ -69,11 +69,11 @@ to false. When enabled, only failed downloaded inputs may enter the
 [separate raw-document artifact](../architecture/sources/feed-operator-api.md#failure-only-raw-document-artifact).
 
 `partition.enabled` in `config/feed-ingest-plan.json` defaults to true. A blank
-worker count is derived from the selected articles, one worker per five within
-configured bounds of one through eight; a supplied count must fall within those
-bounds. When partitioning is disabled, selection still runs but worker
-assignment is bypassed. Worker controls cannot change winners or fill missing
-article slots.
+worker count is derived from the selected articles, one worker per
+`partition.shard_size` within `partition.min_shards` and `partition.max_shards`;
+a supplied count must fall within those bounds. When partitioning is disabled,
+selection still runs but worker assignment is bypassed. Worker controls cannot
+change winners or fill missing article slots.
 The [selection rules](../architecture/sources/feed-curation.md) explain the
 global unique-URL capacity, cached scores and soft diversity adjustments.
 

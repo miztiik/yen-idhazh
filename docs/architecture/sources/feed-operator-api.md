@@ -473,7 +473,7 @@ flowchart TD
   PARTITION --> READY
   READY --> PERSIST["POST /persist-selected-articles"]
   PERSIST --> METADATA[("Body-free selected ledger")]
-  PERSIST --> TEXT["Separate selected full-text JSON artifact<br/>input to the Content refresh plan and workers"]
+  PERSIST --> TEXT["Separate selected full-text JSON artifact<br/>input to the Content refresh workers and assemble"]
   READY --> HEALTH["POST /update-feed-health<br/>record actual work and current availability"]
   HEALTH --> HEALTH_LEDGER[("feed-health-state")]
   PERSIST --> FINAL["POST /finalize-feed-collection<br/>settled status, failure cause and timings"]

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Budget amount in pounds sterling",
+    "y": "Christmas Day food spending"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rxq2841gpjhyzfjr",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Budget this year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Usual budget in previous years","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1594-1597","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "50"},
+    {"derived": null,"element_id": "quantity-1619-1623","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "150"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Sue's Christmas food budget this year versus her usual spend",
+  "type": "dot",
+  "version": "2026-11-25"
+}

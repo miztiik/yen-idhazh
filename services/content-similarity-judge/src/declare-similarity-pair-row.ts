@@ -2,7 +2,7 @@
 import { RunIdSchema, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { parseCompactDiagnostic } from "./canonical-similarity-json";
-import { BucketSchema, DRAW_VERSION, Score, UtcDay } from "./declare-similarity-preparation";
+import { BucketSchema, DRAW_VERSION, JudgeDecisionStratumSchema, Score, UtcDay } from "./declare-similarity-preparation";
 import { readPairCsv, type DrawPair } from "./read-prepared-pairs";
 import { VerdictSchema } from "./read-similarity-config";
 import { shaText } from "./similarity-digests";
@@ -50,6 +50,12 @@ export const SimilarityPairRowSchema = z.strictObject({
   sampling_chance: nullable(Share),
   lower_threshold_in_force: Score,
   upper_threshold_in_force: Score,
+  decision_stratum: nullable(JudgeDecisionStratumSchema),
+  stratum_eligible_count: nullable(PositiveCount),
+  stratum_sampled_count: nullable(PositiveCount),
+  stratum_sampling_probability: nullable(Share),
+  stratum_completed_count: nullable(Count),
+  stratum_agreed_count: nullable(Count),
   verdict: nullable(VerdictSchema),
   verdict_swapped: nullable(VerdictSchema),
   readings_agree: z.boolean().default(false),
@@ -78,6 +84,37 @@ export const SimilarityPairRowSchema = z.strictObject({
     && (!row.readings_agree || row.slice_pairs_usable >= 1)
     && numericallyEqual(row.sampling_chance!, row.slice_pairs_usable / row.slice_pairs_available))),
 "Pair identity, scoring terms, slice and chance must agree")
+  .refine(row => {
+    const drawCells = [
+      row.decision_stratum,
+      row.stratum_eligible_count,
+      row.stratum_sampled_count,
+      row.stratum_sampling_probability,
+    ];
+    const present = drawCells.filter(cell => cell !== null).length;
+    if (present === 0) {
+      return row.stratum_completed_count === null && row.stratum_agreed_count === null;
+    }
+    if (present !== drawCells.length) return false;
+    if (
+      row.stratum_sampled_count! > row.stratum_eligible_count!
+      || !numericallyEqual(row.stratum_sampling_probability!, row.stratum_sampled_count! / row.stratum_eligible_count!)
+    ) {
+      return false;
+    }
+    if ((row.stratum_completed_count === null) !== (row.stratum_agreed_count === null)) return false;
+    if ((row.stratum_completed_count === null) !== (row.slice_pairs_usable === null)) return false;
+    if (row.stratum_completed_count !== null && row.stratum_agreed_count !== null) {
+      if (
+        row.stratum_completed_count > row.stratum_sampled_count!
+        || row.stratum_agreed_count > row.stratum_completed_count
+        || (row.readings_agree && row.stratum_agreed_count < 1)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }, "Decision stratum counts and sampling probability must agree")
   .refine(row => {
     const stamps = [row.judge_model, row.prompt_digest, row.grammar_digest, row.judge_policy_version];
     const hasStamp = stamps.filter(cell => cell !== null).length;
@@ -114,6 +151,12 @@ export function typedPairRow(row: DrawPair): SimilarityPairRow {
     slice_pairs_available: numberCell(row.slice_pairs_available), slice_pairs_judged: numberCell(row.slice_pairs_judged),
     slice_pairs_usable: numberCell(row.slice_pairs_usable), sampling_chance: numberCell(row.sampling_chance),
     lower_threshold_in_force: numberCell(row.lower_threshold_in_force), upper_threshold_in_force: numberCell(row.upper_threshold_in_force),
+    decision_stratum: nullableText(row.decision_stratum),
+    stratum_eligible_count: numberCell(row.stratum_eligible_count),
+    stratum_sampled_count: numberCell(row.stratum_sampled_count),
+    stratum_sampling_probability: numberCell(row.stratum_sampling_probability),
+    stratum_completed_count: numberCell(row.stratum_completed_count),
+    stratum_agreed_count: numberCell(row.stratum_agreed_count),
     verdict: nullableText(row.verdict), verdict_swapped: nullableText(row.verdict_swapped), readings_agree: booleanCell(row.readings_agree),
     first_token_margin: numberCell(row.first_token_margin), judge_model: nullableText(row.judge_model),
     prompt_digest: nullableText(row.prompt_digest), grammar_digest: nullableText(row.grammar_digest),

@@ -30,7 +30,7 @@ and send only the summarized resource readings, not samples, PIDs or handles.
 The Digest job and API task are both named `plan-feed-ingestion`. The workflow
 times the planner's HTTP request, profiles the verified planner child, and
 files the result under pipeline `digest`. Python writes the Digest `work` and
-`assemble` tasks and no `plan` task. The standalone planner uses the same API task
+`assemble` tasks. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint. The Digest
 `run-model-guardrails-canaries` job files one task of its own name under pipeline

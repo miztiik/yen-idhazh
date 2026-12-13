@@ -11,6 +11,8 @@ from pydantic import AfterValidator, BaseModel, Field, RootModel, model_validato
 from idhazh.contracts.base import DateStamp, Model, RunId, Sha256, Slug
 from idhazh.contracts.knobs.content_similarity_canaries import MAX_CANARY_PAIRS
 from idhazh.contracts.story_similarity_pair_verdict import (
+    RECOMPUTED_TOLERANCE,
+    DecisionStratum,
     JudgeModelId,
     PairBucket,
     SameStoryVerdict,
@@ -94,6 +96,51 @@ class SliceOutcomes(Model):
     def _slices_do_not_overlap(self) -> Self:
         if any(left.high > right.low for left, right in pairwise(self.slices)):
             raise ValueError("slices must be ordered by score and must not overlap")
+        return self
+
+
+class DecisionStratumOutcome(Model):
+    """One cluster-decision stratum's draw denominator, returned verdicts, and HT YES rate."""
+
+    stratum: DecisionStratum
+    eligible_count: DiagnosticCount
+    sampled_count: DiagnosticCount
+    sampling_probability: DiagnosticShare
+    completed_count: DiagnosticCount
+    agreed_count: DiagnosticCount
+    yes: DiagnosticCount
+    no: DiagnosticCount
+    unclear: DiagnosticCount
+    split: DiagnosticCount
+    refused: DiagnosticCount
+    estimated_yes_rate: DiagnosticShare | None = None
+
+    @model_validator(mode="after")
+    def _stratum_counts_nest(self) -> Self:
+        if self.sampled_count > self.eligible_count or self.completed_count > self.sampled_count:
+            raise ValueError("stratum counts must nest: completed <= sampled <= eligible")
+        expected_prob = (
+            0.0 if self.eligible_count == 0 else self.sampled_count / self.eligible_count
+        )
+        if abs(self.sampling_probability - expected_prob) > RECOMPUTED_TOLERANCE:
+            raise ValueError("stratum sampling_probability must equal sampled over eligible")
+        if self.completed_count != self.yes + self.no + self.unclear + self.split + self.refused:
+            raise ValueError("completed_count must equal yes + no + unclear + split + refused")
+        if self.agreed_count != self.yes + self.no + self.unclear:
+            raise ValueError("agreed_count must equal yes + no + unclear")
+        return self
+
+
+class DecisionStrataOutcomes(Model):
+    """All seven cluster-decision strata in canonical enum order."""
+
+    strata: tuple[DecisionStratumOutcome, ...]
+
+    @model_validator(mode="after")
+    def _canonical_strata_order(self) -> Self:
+        expected = tuple(DecisionStratum)
+        if tuple(item.stratum for item in self.strata) != expected:
+            raise ValueError("decision_strata_outcomes must list every DecisionStratum in order")
         return self
 
 

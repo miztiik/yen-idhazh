@@ -2,8 +2,8 @@
 import { SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import {
-  CanaryAnswers, CanaryExpectations, DiagnosticText, DriftStatus, JudgeProbabilityEvidence, MergeFloorSupport, ProbabilityStatus,
-  readDiagnostic, returnedFromSlice, SampleStatus, ScoreDriftBaseline, SliceOutcomes, UpperFitEvidence,
+  CanaryAnswers, CanaryExpectations, DecisionStrataOutcomes, DiagnosticText, DriftStatus, JudgeProbabilityEvidence,
+  MergeFloorSupport, ProbabilityStatus, readDiagnostic, returnedFromSlice, SampleStatus, ScoreDriftBaseline, SliceOutcomes, UpperFitEvidence,
 } from "./declare-similarity-diagnostics";
 import { JudgeFeedback, evidenceThrough } from "./declare-similarity-history";
 import { ConfigVersionsText, Count, Nonnegative, numericallyEqual, RECOMPUTED_TOLERANCE, RowIdentity, Share } from "./declare-similarity-pair-row";
@@ -82,6 +82,9 @@ const ThresholdFields = z.strictObject({
   canary_expectations: DiagnosticText(CanaryExpectations).nullable().default(null),
   canary_kappa: Score.nullable().default(null),
   canary_kappa_pairs: Count.nullable().default(null),
+  decision_strata_outcomes: DiagnosticText(DecisionStrataOutcomes).nullable().default(null),
+  estimated_false_merge_rate: Share.nullable().default(null),
+  estimated_missed_merge_rate: Share.nullable().default(null),
 });
 export type SimilarityThresholdRow = z.infer<typeof ThresholdFields>;
 export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
@@ -95,6 +98,8 @@ export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
     && row.runners_reported <= row.runners_expected && (row.unclear_rate === null) === (row.pairs_agreed === 0)
     && (row.pairs_valid === 0 ? row.disagreement_rate === null : row.disagreement_rate !== null
       && numericallyEqual(row.disagreement_rate, (row.pairs_valid - row.pairs_agreed) / row.pairs_valid))
+    && (row.decision_strata_outcomes !== null
+      || (row.estimated_false_merge_rate === null && row.estimated_missed_merge_rate === null))
     && sampleMatches(row) && driftMatches(row) && calibrationMatches(row) && canariesMatch(row);
 }, "Threshold decisions and diagnostic evidence must agree with their stored inputs");
 export const SimilarityThresholdRowContract = { schemaVersion: THRESHOLD_ROW_VERSION, schema: SimilarityThresholdRowSchema };

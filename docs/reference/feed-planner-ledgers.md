@@ -13,8 +13,9 @@ Which data does each feed planner ledger retain?
 - `plan-runs`
 
 Selected text is written to a separate workflow artifact, not to the
-committed `selected-articles` ledger. The [Content refresh plan and workers](github-actions.md#content-refresh)
-use the exact producing attempt's selected member. The companion parsed
+committed `selected-articles` ledger. The [Content refresh](github-actions.md#content-refresh)
+workers and assemble read the selected member of the artifact the planner job
+names by id. The companion parsed
 export is diagnostic, not a substitute for the selection.
 
 The [article identity contract](../architecture/contracts/identity.md#typescript-resource-addresses)

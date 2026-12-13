@@ -1,6 +1,6 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
@@ -60,7 +60,22 @@ the full unpadded input, refuses text that does not fit, and never truncates.
 Reserved media tokens are treated as text-only inputs, not attachments.
 An admitted input gets one forward and a normalized, finite vector. The
 reply retains order and includes the actual export/preset identity and
-reconciled work counts. No previous routes or alternate model are served.
+reconciled work counts.
+
+The listener also mounts `/api/2026-12-11/verify-story-pairs`
+(`declare-verifier-contracts.ts`, `load-verifier-model.ts`,
+`verify-story-pairs.ts`) for bounded Stage-2 sequence-pair event verification.
+When `verifier_preset_file` in `config/text-encoder/settings.json` is `null`
+(the committed default until a sequence-classifier preset is staged), the route
+returns HTTP 200 with `status: "unavailable"` and zero forwards without
+marking the encoder failed. When a verified local ONNX sequence-classification
+preset is configured, `verifyStoryPairs` tokenizes both `(left, right)` and
+`(right, left)` without truncation (`context_exceeded` when either exceeds
+`max_tokens`, `budget_exhausted` past pair or time caps), maps bidirectional
+probabilities to `same_event`, `different_event` or `insufficient_evidence`
+with exact-substring evidence quotes, and emits `text-encoder.verify`
+CloudEvents containing counts and timings only. No previous routes or alternate
+model are served.
 
 The cluster recipe preserves the full 8,192-token cap including the prefix
 and special tokens. The cluster caller batches complete texts within the

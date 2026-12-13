@@ -42,10 +42,11 @@ article text must go only to a model process controlled by the operator
 
 | Path | What | Committed |
 | --- | --- | --- |
-| `selected-articles.json` | The planner's selection with each article's text and worker; a workflow artifact kept 14 days | no |
+| `selected-articles.json` | The planner's selection with each article's text and worker; a workflow artifact | no |
 | `backend/var/run/<date>/items/*.json` | Per-item article, summary and eval | no - gitignored |
 | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | `digest.json` and `run.json` | **yes** |
 | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/` | One row per scored item, packed later under `state/compact/summary-quality-evals/` | **yes** |
+| `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/feed-ingest-plan/discovered-articles/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
 | `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Saved Python observations, endpoint retirements and first-sight rows | **historical** |
@@ -226,13 +227,17 @@ UTC schedule. The planner job loads no weights. It selects the day's articles,
 uploads `selected-articles.json` as a workflow artifact and publishes the worker
 matrix.
 A matrix of worker jobs each downloads that file, restores the weights once and
-works the articles assigned to its shard. The planner derives the worker count
-from what it selected, or takes the operator's chosen count on a manual
-dispatch. The matrix and its concurrency cap use that count
-([run-limits](../concepts/config/run-limits.md)). Assemble runs **even when a
-worker failed** - a run that publishes
-nothing on a bad day is a run whose bad days are invisible. Each run appends to
-the day's payload rather than replacing it, so the day grows through the day.
+works the articles assigned to its shard. A scheduled run's worker count comes
+from what the planner selected; a manual dispatch names its own
+([dispatch inputs](../reference/ci-dispatch-inputs.md)). The matrix and its
+concurrency cap use that count
+([run-limits](../concepts/config/run-limits.md)). Assemble reads the same file
+and the workers' items, and runs **even when a worker failed** - a run that
+publishes nothing on a bad day is a run whose bad days are invisible. Two canary
+jobs run beside the digest and cannot change what it publishes
+([every job of a run](../concepts/pipeline-loop.md#one-digest-run-job-by-job)).
+Each run appends to the day's payload rather than replacing it, so the day grows
+through the day.
 The workflow names and triggers are pinned in
 [../reference/github-actions.md](../reference/github-actions.md)
 ([../architecture/publishing/layout.md](../architecture/publishing/layout.md)).

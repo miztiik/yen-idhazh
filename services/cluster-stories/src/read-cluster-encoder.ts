@@ -9,9 +9,10 @@ import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { z } from "zod";
 import {
   ENCODE_PATH, EncoderBindingSchema, EncoderHealthSchema, EncoderRefusalSchema, EncodeTextsResultSchema,
-  HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
+  HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH, VERIFY_STORY_PAIRS_PATH, VERIFY_STORY_PAIRS_VERSION,
+  VerifyStoryPairsResultSchema,
 } from "./declare-encoder-client-contracts";
-import type { EncoderBinding } from "./declare-encoder-client-contracts";
+import type { EncoderBinding, VerifyPairInput, VerifyStoryPairsResult } from "./declare-encoder-client-contracts";
 import { ClusterDeadlineError, ClusterEncoderError } from "./cluster-errors";
 import { resolveClusterConfig } from "./load-cluster-settings";
 
@@ -19,7 +20,11 @@ const positive = z.int().positive();
 const BatchBound = z.object({ components: z.object({ schemas: z.object({
   EncodeTextsRequest: z.object({ properties: z.object({ texts: z.object({ maxItems: positive }) }) }),
 }) }) });
-const EncoderBudget = z.object({ max_work_tokens: positive, max_body_bytes: positive });
+const EncoderBudget = z.object({
+  max_work_tokens: positive,
+  max_body_bytes: positive,
+  max_verify_pairs: positive.default(64),
+});
 const ENCODER_SETTINGS_FILE = "config/text-encoder/settings.json";
 
 export async function readEncoderBinding(root: string, preset: string, file: string) {
@@ -39,7 +44,8 @@ export async function readEncoderBinding(root: string, preset: string, file: str
 }
 
 async function readEncoder(
-  binding: EncoderBinding, path: typeof HEALTH_PATH | typeof SCHEMA_PATH | typeof ENCODE_PATH,
+  binding: EncoderBinding,
+  path: typeof HEALTH_PATH | typeof SCHEMA_PATH | typeof ENCODE_PATH | typeof VERIFY_STORY_PAIRS_PATH,
   signal: AbortSignal, timeoutMs: number, body?: string, operation?: OperationMetadata,
 ) {
   if (timeoutMs <= 0) throw new ClusterDeadlineError("Encoder request deadline elapsed");
@@ -83,6 +89,7 @@ export async function verifyClusterEncoder(root: string, binding: EncoderBinding
     bodyBytes: settings.max_body_bytes,
     batchTexts: Math.min(schema.components.schemas.EncodeTextsRequest.properties.texts.maxItems,
       Math.floor(settings.max_work_tokens / binding.encoder.max_tokens)),
+    batchVerifyPairs: settings.max_verify_pairs,
     async encode(texts: string[], operation: OperationMetadata, signal: AbortSignal, remainingMs: number) {
       const data = await readEncoder(binding, ENCODE_PATH, signal, remainingMs, JSON.stringify({ texts }), operation);
       const result = EncodeTextsResultSchema.safeParse(data);
@@ -92,6 +99,69 @@ export async function verifyClusterEncoder(root: string, binding: EncoderBinding
       }
       return result.data.results;
     },
+    async verifyPairs(
+      pairs: readonly VerifyPairInput[],
+      budget: { maxPairs: number; maxMs: number },
+      operation: OperationMetadata,
+      signal: AbortSignal,
+      remainingMs: number,
+    ): Promise<VerifyStoryPairsResult> {
+      const callBudgetMs = Math.min(remainingMs, budget.maxMs);
+      if (callBudgetMs <= 0) {
+        return {
+          version: VERIFY_STORY_PAIRS_VERSION,
+          status: "unavailable",
+          verifier: null,
+          results: pairs.map(() => ({ status: "budget_exhausted" as const, tokens_in: 0 })),
+          work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },
+        };
+      }
+      let data: unknown;
+      try {
+        data = await readEncoder(
+          binding,
+          VERIFY_STORY_PAIRS_PATH,
+          signal,
+          callBudgetMs,
+          JSON.stringify({
+            pairs,
+            max_verified_pairs: budget.maxPairs,
+            max_verify_ms: Math.max(1, Math.floor(callBudgetMs)),
+          }),
+          operation,
+        );
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof ClusterEncoderError && error.message.includes("NOT_FOUND")) {
+          return {
+            version: VERIFY_STORY_PAIRS_VERSION,
+            status: "unavailable",
+            verifier: null,
+            results: pairs.map(() => ({ status: "unavailable" as const, tokens_in: 0 })),
+            work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },
+          };
+        }
+        if (remainingMs > budget.maxMs) {
+          return {
+            version: VERIFY_STORY_PAIRS_VERSION,
+            status: "unavailable",
+            verifier: null,
+            results: pairs.map(() => ({ status: "budget_exhausted" as const, tokens_in: 0 })),
+            work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },
+          };
+        }
+        throw error;
+      }
+      const result = VerifyStoryPairsResultSchema.safeParse(data);
+      if (!result.success || result.data.results.length !== pairs.length) {
+        throw new ClusterEncoderError("Verifier reply differs from its admitted pair inputs");
+      }
+      return result.data;
+    },
   };
 }
-export type ClusterEncoder = Awaited<ReturnType<typeof verifyClusterEncoder>>;
+type VerifiedClusterEncoder = Awaited<ReturnType<typeof verifyClusterEncoder>>;
+export type ClusterEncoder = Omit<VerifiedClusterEncoder, "batchVerifyPairs" | "verifyPairs"> & {
+  batchVerifyPairs?: number;
+  verifyPairs?: VerifiedClusterEncoder["verifyPairs"];
+};

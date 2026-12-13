@@ -24,6 +24,8 @@ import { readClusterRequest } from "./read-cluster-request";
 import { representArticles } from "./represent-articles";
 import { runClusterWork } from "./run-cluster-work";
 import type { ClusterWork } from "./run-cluster-work";
+import { clusterWindowWithVerification } from "./cluster-window";
+import { proposeClusterState } from "./propose-cluster-state";
 
 const methods = new Map([
   [ASSEMBLE_STORY_DAY_PATH, "POST"],
@@ -106,6 +108,7 @@ export function createClusterApp(input: {
           elapsed_ms: performance.now() - started,
           encode_elapsed_ms: prepared.result.diagnostics.encode_elapsed_ms,
           cluster_elapsed_ms: prepared.result.diagnostics.cluster_elapsed_ms,
+          verify_elapsed_ms: prepared.result.diagnostics.verify_elapsed_ms,
           vector_cache_hits: prepared.result.diagnostics.vector_cache_hits,
         });
         return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
@@ -139,6 +142,38 @@ export function createClusterApp(input: {
       const represented = await representArticles(
         work.request, recipe, settings, encoder, operation, deadline, signal, cacheDir,
       );
+      if (work.route === "cluster" && recipe.verification.mode !== "off" && encoder.verifyPairs !== undefined) {
+        const verified = await clusterWindowWithVerification(
+          work.request,
+          represented,
+          recipe,
+          deadline,
+          (pairs, budget) => encoder.verifyPairs!(pairs, budget, operation, signal, deadline - performance.now()),
+          encoder.batchVerifyPairs,
+        );
+        if (performance.now() >= deadline) throw new ClusterDeadlineError("Cluster scorer timed out");
+        const candidate = proposeClusterState(work.request, verified.clusters, recipe, settings);
+        const result = ClusterStoriesResult.parse({
+          version: CLUSTER_VERSION,
+          recipe: identity,
+          clusters: verified.clusters,
+          candidate,
+          skips: represented.skips,
+          diagnostics: verified.diagnostics,
+        });
+        const encoded = JSON.stringify(result);
+        if (Buffer.byteLength(encoded) > settings.max_response_bytes) return refuse(operation, "RESPONSE_TOO_LARGE", 500);
+        emitClusterEvent(operation, {
+          phase: "completed", articles: count, skips: result.skips.length,
+          elapsed_ms: performance.now() - started,
+          encode_elapsed_ms: result.diagnostics.encode_elapsed_ms,
+          cluster_elapsed_ms: result.diagnostics.cluster_elapsed_ms,
+          verify_elapsed_ms: result.diagnostics.verify_elapsed_ms,
+          vector_cache_hits: result.diagnostics.vector_cache_hits,
+        });
+        return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
+      }
+
       const scored = await runClusterWork({
         ...work, represented, recipe, identity, settings, expiresAt: performance.timeOrigin + deadline,
       }, signal);
@@ -168,6 +203,7 @@ export function createClusterApp(input: {
         elapsed_ms: performance.now() - started,
         encode_elapsed_ms: result.diagnostics.encode_elapsed_ms,
         cluster_elapsed_ms: result.diagnostics.cluster_elapsed_ms,
+        verify_elapsed_ms: result.diagnostics.verify_elapsed_ms,
         vector_cache_hits: result.diagnostics.vector_cache_hits,
       });
       return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });

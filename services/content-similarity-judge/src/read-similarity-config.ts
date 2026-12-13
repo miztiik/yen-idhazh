@@ -37,7 +37,10 @@ export const SimilarityAppSchema = z.object({
     return url.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(url.hostname)
       && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash;
   }) }),
-  prompt_files: z.object({ compare_articles: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/) }),
+  prompt_files: z.object({
+    compare_articles: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/),
+    verify_story_event: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/).default("prompts/verify-story-event.txt"),
+  }),
   assemble: z.object({ same_story_window_hours: z.number().nonnegative() }),
 });
 export const decodeUtf8 = (bytes: Uint8Array) =>
@@ -64,10 +67,14 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
     throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
   }
-  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`);
+  const [system, verifySystem] = await Promise.all([
+    readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`),
+    readSimilaritySystemPrompt(root, `config/${app.prompt_files.verify_story_event}`),
+  ]);
   return {
     judge, model, canaries: canaries.pairs,
     system,
+    verifySystem,
     origin: new URL(app.model_server.base_url).origin,
     windowHours: app.assemble.same_story_window_hours,
   };
@@ -82,4 +89,7 @@ export async function readSimilaritySystemPrompt(root: string, path: string): Pr
   if (!system.trim()) throw new PreparedWorkRefused("Similarity system prompt is empty");
   return system;
 }
-export type SimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
+export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
+export type SimilarityConfig = Omit<LoadedSimilarityConfig, "verifySystem"> & {
+  verifySystem?: string;
+};
