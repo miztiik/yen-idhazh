@@ -1,6 +1,6 @@
 # What decides that a mention is a known entity
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 When a name in an article is the entity we already know about, when two entities
 are related, and what would make those thresholds fit themselves instead of being

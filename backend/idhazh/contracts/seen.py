@@ -1,11 +1,12 @@
 """What the pipeline has already looked at, and what it has already published.
 
-Two append-only ledgers, because they answer two different questions and are
+Two append-only ledgers, because they answer two different questions and were
 written by two different jobs.
 
 `SeenRow` answers "how old is this?" for an article whose feed gave no date.
 Most feeds that omit a date also omit it consistently, so the only honest age
-we have is the first time we saw the address. The plan stage writes it.
+we have is the first time we saw the address. The Python plan stage wrote it;
+no job writes one now and the saved rows stay readable.
 
 `PublishedRow` answers "have we already run this?" A 24-hour window alone does
 not stop a repeat: an article published at 23:00 on Monday is seven hours old

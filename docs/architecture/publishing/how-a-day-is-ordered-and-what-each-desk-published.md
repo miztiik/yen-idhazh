@@ -1,6 +1,6 @@
 # How a day is ordered, and what each desk published
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Two orders run over one day and they answer different questions: the stream is
 every story in the order each run added it, and the leading block is the day's

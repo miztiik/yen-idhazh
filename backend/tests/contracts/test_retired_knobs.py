@@ -177,15 +177,17 @@ def test_a_setting_only_the_python_plan_read_is_refused_by_name() -> None:
 
 
 def test_a_file_dated_before_the_plan_settings_left_loses_them_on_read() -> None:
+    """The day before the removal still loads; a file written after it must not spell them."""
     payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
-    payload["version"] = "2026-12-08"
     payload["collect"] = {**payload["collect"], **dict.fromkeys(RETIRED_PLAN_SETTINGS, 1)}
-    payload["run"] = {**payload["run"], "shard_size": 5, "max_parallel": 4}
 
+    payload["version"] = "2026-12-12"
     migrated = AppConfig.model_validate(payload).model_dump(mode="json")
-
     assert set(RETIRED_PLAN_SETTINGS).isdisjoint(migrated["collect"])
-    assert {"shard_size", "max_parallel"}.isdisjoint(migrated["run"])
+
+    payload["version"] = AppConfig.schema_version()
+    with pytest.raises(ValidationError, match=r"collect\.max_per_source is gone"):
+        AppConfig.model_validate(payload)
 
 
 def test_every_successor_a_refusal_names_exists() -> None:

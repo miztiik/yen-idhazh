@@ -1,6 +1,6 @@
 # Vision
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 What yen-idhazh is, what it is not, and the one-sentence product idea every other concept doc serves. This is the top of the concept tier; if a later doc contradicts this page, this page is wrong and gets fixed.
 

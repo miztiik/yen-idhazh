@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 

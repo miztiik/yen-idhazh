@@ -1,6 +1,6 @@
 # What decides a story's prominence
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 What puts one story above another on the page, and what would make those weights
 fit themselves instead of being chosen by hand.

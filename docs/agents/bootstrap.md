@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -17,7 +17,7 @@ Then read the one page that owns the thing you are changing.
 
 | What you are changing | What owns it |
 | --- | --- |
-| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` section 11, then the model under `backend/idhazh/contracts/` |
+| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then the model under `backend/idhazh/contracts/` |
 | The query door running an operator-written ledger question | [`../architecture/publishing/how-the-query-door-answers-a-written-question.md`](../architecture/publishing/how-the-query-door-answers-a-written-question.md) |
 | Live intraday telemetry snapshots, the orphan branch, or live overlay precedence | [`../architecture/publishing/live-telemetry.md`](../architecture/publishing/live-telemetry.md) |
 | A published page | [`../concepts/design-system.md`](../concepts/design-system.md), and the surface's own code |
@@ -59,7 +59,7 @@ treating it as one is how a small change costs an hour.
 
 When two defensible answers would lead to different code and the difference
 matters. Not as a gate, not for coverage, and not one per surface touched. The
-seven and what each one rules are in `CLAUDE.md` section 14.
+seven and what each one rules are in `CLAUDE.md` section 13.
 
 ## See also
 
@@ -68,4 +68,4 @@ seven and what each one rules are in `CLAUDE.md` section 14.
 - [`../how-to/execute-a-plan.md`](../how-to/execute-a-plan.md) - the execution contract.
 - [`../how-to/run-the-gates.md`](../how-to/run-the-gates.md) - what to run locally and what to leave to CI.
 - [`../../.github/agents/`](../../.github/agents/) - the seven persona advisors.
-- [`../../CLAUDE.md`](../../CLAUDE.md) - the engineering contract; section 1 is the guardrails and section 14 the authority assignment.
+- [`../../CLAUDE.md`](../../CLAUDE.md) - the engineering contract; section 1 is the guardrails and section 13 the agent roster.

@@ -40,24 +40,11 @@
   },
   "classification_encoding": null,
   "collect": {
-    "availability_rest_runs": 3,
     "availability_strikes_before_rest": 3,
-    "blocked_url_markers": [],
-    "carriage_step": 0.22,
-    "dedup_enforce": true,
-    "dedup_similarity_min": 0.9,
-    "feed_http_410_runs_before_retirement": 4,
-    "max_age_hours": 24.0,
     "max_future_hours": 6.0,
-    "max_per_source": 2,
-    "max_source_share_per_day": 0.08,
     "published_window_days": 365,
-    "recency_half_life_hours": 18.0,
-    "recency_weight": 0.6,
     "reliability_floor": 0.6,
     "reliability_window_days": 45,
-    "robots_denied_recheck_runs": 2,
-    "robots_unreachable_recheck_runs": 1,
     "seen_window_days": 90,
     "settled_failure_codes": [
       "robots_denied",
@@ -82,8 +69,7 @@
       "energy": 20,
       "india": 20,
       "world": 20
-    },
-    "watchlist_bonus": 0.75
+    }
   },
   "console": {
     "absent_hatch_degrees": 30,

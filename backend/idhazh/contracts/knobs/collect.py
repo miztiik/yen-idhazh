@@ -1,4 +1,4 @@
-"""How many stories a day gathers, from which tier of source, and how far back it looks."""
+"""What a feed's record does to it - rest, flag, retire - and how far back the run reads it."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 #: The settings the Python plan stage read and nothing reads now, each with the
 #: knob that answers the same question. An empty replacement means the setting is
-#: gone because what it tuned is gone. A configuration dated before 2026-12-11
+#: gone because what it tuned is gone. A configuration dated before 2026-12-13
 #: may still carry them and has them discarded on read; a later one is refused by
 #: name.
 RETIRED_PLAN_SETTINGS: Final[Mapping[str, str]] = MappingProxyType(

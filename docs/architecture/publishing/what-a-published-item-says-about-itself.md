@@ -1,6 +1,6 @@
 # What a published item says about itself
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Beyond its words, a published story carries five fields saying why it is on the
 page and whose clock its time came off, plus two saying whether another source

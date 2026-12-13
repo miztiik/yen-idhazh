@@ -1,6 +1,6 @@
 # Source classification
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How source authority tiers are configured, and what historical digests retain.
 [Classification](../../concepts/classification.md) owns article labels.
@@ -51,7 +51,7 @@ does not check the tier against the registry and never uses it to select.
 
 Current configuration has no `collect.tier_weights`: a configuration that still
 spells it is refused by name, pointing at `taxonomy.source_tiers`, and one dated
-before 2026-12-11 has it discarded on read. The feed probe uses configured
+before 2026-12-13 has it discarded on read. The feed probe uses configured
 defaults for an unregistered address.
 
 ## Verification

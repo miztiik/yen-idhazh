@@ -205,10 +205,10 @@ OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
 
 
 #: What makes two first-sight rows the same record. One address, first seen by
-#: one run. The plan stage files an address once, in the run that first sees it,
-#: so a second row holding both cells is that sighting written twice, cell for
-#: cell. The first row wins, and there is nothing for a preference to choose
-#: between.
+#: one run. The Python plan stage filed an address once, in the run that first
+#: saw it, so a second row holding both cells is that sighting written twice,
+#: cell for cell. The first row wins, and there is nothing for a preference to
+#: choose between.
 SEEN_KEY: Final = ("url_key", "first_seen_run")
 
 

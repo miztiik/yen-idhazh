@@ -1,6 +1,6 @@
 # Feed Health and Quarantine
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 Where to read current source outcomes and what the former Python instrument recorded.
 
 ## Current source evidence

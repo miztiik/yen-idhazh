@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition

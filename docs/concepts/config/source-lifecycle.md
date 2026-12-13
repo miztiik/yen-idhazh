@@ -1,6 +1,6 @@
 # When a feed is rested, retired, or kept out
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 The knobs that decide how many failed reads rest a feed, when a low-yield source
 is flagged or retires itself, and what keeps a link out of the candidate pool
@@ -30,7 +30,7 @@ A `collect` block that still spells a setting only the Python plan stage read is
 refused by name. The message names the knob, or the key in
 `config/feed-ingest-plan.json`, that answers the same question, or says the
 setting is gone when what it tuned is gone. A configuration dated before
-2026-12-11 has those settings discarded on read.
+2026-12-13 has those settings discarded on read.
 
 **`quarantine_after_failures` was removed on 2026-09-03**, and a config still
 spelling it is refused with a message naming `availability_strikes_before_rest`.

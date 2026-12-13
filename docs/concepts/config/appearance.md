@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-13
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -414,7 +414,8 @@ previous day may take ahead of today's; past it they only fill a seat nothing
 dated today could. None of them is handed to a browser: the block is decided before
 the page sees it, and the page draws what it is handed.
 
-Where the weight came from, and why it must stay under `collect.carriage_step`, is
+Where the weight came from, and why a shared subject is worth less than a second
+carrier, is
 [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
 
 `ui.items_per_topic` is retired. It was how many of a topic's stories the
