@@ -206,28 +206,6 @@ def resolves_to_public(host: str) -> bool:
     return all(ipaddress.ip_address(info[4][0]).is_global for info in infos)
 
 
-def robots_allows(robots_txt: str, user_agent: str, url: str) -> bool:
-    """Read the host's own answer, the same way on every Python we support.
-
-    `protego` rather than `urllib.robotparser`, because the standard library
-    disagrees with itself across the supported range: 3.12 takes the first
-    matching group and the first matching rule, 3.14 merges repeated groups and
-    applies longest-match with `*` and `$`. One file can therefore be read as
-    allowed on one runner and refused on another, which makes our own crawling
-    unreproducible. `protego` is one implementation of RFC 9309 for both.
-
-    `Protego.can_fetch` takes the URL first and the agent second, the opposite
-    order to the standard library's `RobotFileParser.can_fetch`. A swap is
-    silent - it answers every question the same way - so the fixtures assert an
-    allowance and a denial rather than only exercising the call.
-    """
-    from protego import Protego
-
-    return bool(
-        Protego.parse(robots_txt).can_fetch(encode_url_for_transport(url), user_agent)
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class RobotsRules:
     """One host's rules, parsed once and asked about every path separately.
@@ -235,6 +213,16 @@ class RobotsRules:
     A document of `None` is "nobody answered", which is not the same fact as
     "the host publishes no rules" - that one parses to an empty document that
     permits everything (RFC 9309 section 2.3.1.3).
+
+    The rules are read with `protego` rather than `urllib.robotparser`, because
+    the standard library disagrees with itself across the supported range: 3.12
+    takes the first matching group and the first matching rule, 3.14 merges
+    repeated groups and applies longest-match with `*` and `$`. One file can
+    therefore be read as allowed on one runner and refused on another, which
+    makes our own crawling unreproducible. `Protego.can_fetch` takes the URL
+    first and the agent second, the opposite order to the standard library's
+    `RobotFileParser.can_fetch`; a swap is silent, so a test asserts an
+    allowance and a denial rather than only exercising the call.
     """
 
     document: Protego | None

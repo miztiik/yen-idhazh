@@ -186,20 +186,6 @@ def candidates_from_feed(feed: FeedDef, body: str | bytes) -> list[Candidate]:
     return found
 
 
-def salience_urls(body: str | bytes) -> set[str]:
-    """Canonical URLs a salience feed voted for.
-
-    A link aggregator is a vote, not a source: these add rank to a URL already
-    in the pool and never introduce one.
-    """
-    parsed = feedparser.parse(body)
-    return {
-        canonicalise(link)
-        for entry in parsed.entries
-        if (link := (getattr(entry, "link", "") or "").strip()).lower().startswith("http")
-    }
-
-
 def settled(history: Iterable[FeedHealthRow]) -> list[FeedHealthRow]:
     """One result per feed per run, in the order the rows arrived.
 
@@ -211,8 +197,8 @@ def settled(history: Iterable[FeedHealthRow]) -> list[FeedHealthRow]:
 
     `contracts.feed_health.supersedes` picks the winner, and `settled` in
     `frontend/src/lib/feed-health.ts` is the same reduction over the same rows.
-    The console and the run have to agree about how many times a feed failed, or
-    the page contradicts the run that produced it.
+    The console and the publishers have to agree about how many times a feed
+    failed, or one page contradicts another.
     """
     kept: dict[tuple[str, str], FeedHealthRow] = {}
     for row in history:
@@ -248,17 +234,16 @@ def streak(rows: list[FeedHealthRow]) -> int | None:
 def resting(
     history: Iterable[FeedHealthRow], *, after_failures: int, history_complete: bool
 ) -> frozenset[str]:
-    """Feeds this run should not ask, decided only from what earlier runs recorded.
+    """Feeds the saved reads put in a rest, decided only from what earlier runs recorded.
 
-    Quarantine is a rest, not a retirement. Retirement is a person moving a feed
-    into `Sources.retired`; nothing here ever edits `config/sources.json`, so a
-    run can never delete a source somebody chose.
+    A rest is not a retirement. Retirement is a person moving a feed into
+    `Sources.retired`; nothing here ever edits `config/sources.json`, so a rest
+    can never delete a source somebody chose.
 
-    The rest also has to end on its own, or a bad afternoon becomes a permanent
-    removal. So a feed that has failed its last `after_failures` attempts is
-    skipped, and once it has been skipped `after_failures` times it is asked
-    again regardless. A source that came back is live on that very run; a source
-    that is still dead costs one request per cycle instead of one per run.
+    A rest also ends on its own, or a bad afternoon becomes a permanent
+    removal. So a feed that has failed its last `after_failures` attempts rests,
+    and once it has been skipped `after_failures` times it is asked again
+    regardless.
 
     Both counters come from the same knob because there is only one question
     here: how much evidence is enough. Inventing a second number would mean
@@ -276,5 +261,5 @@ def resting(
 
 
 def _rests(rows: list[FeedHealthRow], after_failures: int) -> bool | None:
-    """`rows` are oldest run first, which is the order `load_health` returns."""
+    """`rows` are oldest run first, which is the order `load_health_history` returns."""
     return availability_evidence(rows, after_failures=after_failures).resting

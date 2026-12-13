@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-13
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -185,8 +185,7 @@ URL's reliability, rest or request spend.
 
 Catalog retirement remains a curated source setting. The planner can also
 save a proven retirement decision in its existing health ledger when both
-configured recovery gates hold. It does not create another retirement store
-or modify the separate Python retirement machinery.
+configured recovery gates hold. It does not create another retirement store.
 
 Publication-URL exclusions and settled-failure checks use genuine external
 published and item-health evidence captured before fetching. Selected articles

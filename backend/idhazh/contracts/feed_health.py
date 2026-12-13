@@ -8,15 +8,15 @@ files one now and the saved rows stay readable.
 
 Two readers depend on it. The source-health view reads the recent tail to show
 whether a feed has failed often enough to be rested - a rest that lives in the
-record, never in `config/sources.json`, so no run ever edits a file a person
-owns. The published dashboard reads the same rows to show which sources
-are healthy, which is the only way a reader can tell a quiet desk from a broken
-one.
+record, never in `config/sources.json`, so nothing here edits a file a person
+owns. The console band and the Voices failure panel read the same rows to show
+which sources are healthy, which is the only way a reader can tell a quiet desk
+from a broken one.
 
 `FetchOutcome` lives here rather than in `idhazh.fetch` because it is now a
 persisted vocabulary: it is a column in this ledger and a label on a published
 page. `RobotsOutcome` is here for the same reason. Contracts are the bottom of
-the dependency graph (CLAUDE.md section 4), so the shape a run writes cannot
+the dependency graph (CLAUDE.md section 4), so the shape a row records cannot
 live in the module that produces it.
 """
 

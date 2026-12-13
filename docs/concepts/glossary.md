@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -58,7 +58,7 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **run** | One turn of the pipeline. Its UTC schedule is declared in the digest workflow | [pipeline-loop.md](pipeline-loop.md) |
 | **sampling chance** | Usable pairs over available pairs in one slice on one night. A pair's weight is one over it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-sampling-chance) |
 | **scratch config** | A temporary copy of `config/` with the model pointer moved, so pipeline tests can use another model without editing the committed tree | `backend/utilities/candidate_pointer.py` |
-| **seen ledger** | The saved ledger that answered "how old is this?" for an article whose feed carried no date. Nothing writes it now; the planner's `discovered-articles` ledger answers that question | [pipeline-loop.md](pipeline-loop.md) |
+| **seen ledger** | The saved ledger of when each address was first seen, filed by the Python plan for an article whose feed carried no date. No job writes it and no run reads it now; the planner's `discovered-articles` ledger records first sight | [../architecture/contracts/state-ledgers.md](../architecture/contracts/state-ledgers.md#what-each-ledger-answers) |
 | **segment** | The rows one writer commits into the day they record, in a file of its own: a raw file the ledger door names for its writer under `state/raw/<ledger>/<YYYY>/<MM>/<DD>/`, or a trace named `<run_id>-<attempt>-<job>-<shard>.jsonl`. Two writers never share a filename, so a lost push race cannot stack two copies of a row | `backend/idhazh/ledger/filenames.py` |
 | **shard** | The batch of articles the planner assigns to one worker, so a day's work runs in parallel. `partition.shard_size` is articles per worker | [../architecture/sources/feed-partitioning.md](../architecture/sources/feed-partitioning.md#allocation-and-persistence) |
 | **share level** | The same-story share that defines a threshold: 0.05 for the lower one and 0.90 for the upper one. The threshold is the score where the fitted curve reaches it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-estimate-and-the-gap) |

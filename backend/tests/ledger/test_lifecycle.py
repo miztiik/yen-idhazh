@@ -26,15 +26,14 @@ from support.paths import CONFIG_DIR, read_text
 from idhazh import config, ledger
 from idhazh.contracts.base import Contract, ServerJob
 from idhazh.contracts.day_metrics import DayMetrics
-from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.file_envelope import Period, RowIdentity, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
-from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import lifecycle, paths
 from idhazh.stages import common, work
-from idhazh.telemetry import FileSink, source_health
+from idhazh.telemetry import FileSink
 from idhazh.telemetry.publish import day_metrics
 from idhazh.telemetry.spans import AttrKey, SpanName, Tracer
 
@@ -179,16 +178,6 @@ def _trace(state: Path) -> bool:
 #: modules' tests.
 ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
     "persist": (LedgerName.VISUAL_PRUNES, 1, _persist),
-    "append_seen": (
-        LedgerName.SEEN,
-        1,
-        lambda s: _wrote(
-            s,
-            lambda: ledger.append_seen(
-                s, A_DAY, [_first(SeenRow)], identity=_identity(ServerJob.PLAN)
-            ),
-        ),
-    ),
     "append_published": (
         LedgerName.PUBLISHED,
         1,
@@ -196,16 +185,6 @@ ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
             s,
             lambda: ledger.append_published(
                 s, A_DAY, [_first(PublishedRow)], identity=_identity(ServerJob.ASSEMBLE)
-            ),
-        ),
-    ),
-    "file_retirements": (
-        LedgerName.FEED_RETIREMENTS,
-        1,
-        lambda s: _wrote(
-            s,
-            lambda: source_health.file_retirements(
-                s, [_first(FeedRetirementRow)], _identity(ServerJob.PLAN)
             ),
         ),
     ),

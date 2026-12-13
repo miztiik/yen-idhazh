@@ -1,6 +1,6 @@
 # What decides an article's desk and lens
 
-**Last Updated**: 2026-09-23
+**Last Updated**: 2026-12-13
 
 What puts an article on one desk rather than another, and which lenses it
 carries - and what would make those boundaries fit themselves instead of being
@@ -12,8 +12,8 @@ Anything stated as future is an intention, not a design of record.
 
 ## What is hand-set today
 
-Every vertical in `config/taxonomy.json` carries a `definition`, a `floor`, a
-`ceiling` and a collection feed floor, and every one of those is a person's judgement
+Every vertical in `config/taxonomy.json` carries a `definition`, a `floor` and a
+`ceiling`, and every one of those is a person's judgement
 written down. A lens is a named rule in the same file. Nothing measures whether a
 definition is still drawing the line where a reader would draw it.
 
@@ -34,7 +34,6 @@ a label has to be before it is used.
 
 - A judged sample of articles whose desk a person agreed, held separately from anything the fit reads.
 - A statement of what a wrong desk costs a reader, because that is what sets how cautious the fit may be.
-- A rule that a desk below its collection feed floor is never fitted onto, since a run already refuses to plan for one.
 
 ## A vocabulary edit reaches the classifier and the search index
 

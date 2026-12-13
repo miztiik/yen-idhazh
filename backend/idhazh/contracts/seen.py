@@ -40,12 +40,11 @@ class SeenRow(Contract):
     a candidate.
 
     It carries no address, for the reason `PublishedRow` carries none: nothing on
-    the read path opens one. `ledger.load_seen` reads `url_key` and
-    `first_seen_at` and returns a map of the two.
+    the read path opened one.
 
     `first_seen_run` is what says which day the row is filed under. A run id is
     `<date>-<n>`, so its first ten characters are the run's digest date, which is
-    the day `ledger.append_seen` files by. `first_seen_at` is a wall clock and
+    the day the row was filed under. `first_seen_at` is a wall clock and
     crosses midnight independently of the run it belongs to, so it names the day
     a row was written and not the day the row is filed under.
     """

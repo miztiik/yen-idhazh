@@ -36,7 +36,7 @@ Eight pages, one question each. Arrive at the one holding your question and stop
 | [config/model-file.md](config/model-file.md) | Which model runs, and what runtime settings and turn markers are declared for those exact bytes |
 | [config/appearance.md](config/appearance.md) | What a reader's page and an operator's console are drawn from, and which file owns a key two files name |
 | [config/summary-length.md](config/summary-length.md) | How much of an article is read, whether it is summarized, and what a training candidate must clear |
-| [config/source-lifecycle.md](config/source-lifecycle.md) | When a run stops asking a feed, when an address is retired, and what keeps a link out |
+| [config/source-lifecycle.md](config/source-lifecycle.md) | Which settings rest, retire or keep out a feed, and what the `collect` settings that remain tune |
 | [config/run-limits.md](config/run-limits.md) | Whether a number is a guard, an alarm or a limit - the run shape, the job bounds and the page ceilings |
 | [config/retention-ages.md](config/retention-ages.md) | Which instruments run, and how long what they write is kept |
 | [config/idhazh-gardener.md](config/idhazh-gardener.md) | What the gardener may delete and rewrite, how each of its tasks is declared, and what the loader refuses |
@@ -98,9 +98,9 @@ A third category is in `config/`, is a knob, and is still not there to be tuned:
 
 A knob that no code path reads is worse than clutter. It reads as a control, so the next person to open the file sizes the system by what the knobs claim - and eventually somebody changes one and waits for an effect that never arrives.
 
-Three were removed this way, each describing a mechanism that does not exist:
+Two were removed this way, each describing a mechanism that does not exist:
 
-- A per-feed `weight` on a salience feed. An aggregator has no subject taxonomy to be graded on, so there was nothing for a per-feed weight to express, and what a vote was worth was one number for every aggregator rather than one per feed. That number, `collect.front_page_bonus`, was itself removed on 2026-09-13 under the retirement condition it shipped with ([../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-speculative-term-ships-with-the-condition-that-retires-it)) - so a vote is now a published fact about a story and moves no score at all. **The feed weight on ordinary sources is untouched and load-bearing** - it multiplies the tier score ([../architecture/sources/discovery.md](../architecture/sources/discovery.md)).
+- A per-feed `weight` on a salience feed. An aggregator has no subject taxonomy to be graded on, so there was nothing for a per-feed weight to express, and what a vote was worth was one number for every aggregator rather than one per feed. That number, `collect.front_page_bonus`, was itself removed under the retirement condition it shipped with ([../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-speculative-term-ships-with-the-condition-that-retires-it)), and no run reads an aggregator feed now, so no vote is cast. **The feed weight on ordinary sources is untouched and load-bearing** - the planner multiplies it by `curate_articles.source_authority_weight` ([../architecture/sources/feed-ingest-policies.md](../architecture/sources/feed-ingest-policies.md#global-controls-and-evidence)).
 - `Sources.live_feeds_for`, a method with no caller that also disagreed with the code doing the job: it honoured `retired_on` and ignored `status`, so it would have read a draft feed. One concept, one home.
 
 ### The other failure: a vocabulary with no way to be applied

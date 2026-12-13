@@ -1,8 +1,8 @@
-"""The dwell: how long a source has been under the mark, and when that retires it.
+"""The dwell: how long a source has been under the mark, and the date it completes.
 
 One question a test. The share itself, the evidence floors and the alarm
-sentence are `test_source_health.py`'s; this file owns only the run length and
-the date it completes.
+sentence are `test_publish_source_health.py`'s; this file owns only the run
+length and the date it completes, and the retirement row's evidence cells.
 
 Every day is built here rather than read out of `state/`, which also buys the
 cases the archive has never produced - a run broken by one good day, a source
@@ -14,72 +14,10 @@ from __future__ import annotations
 import pytest
 
 from idhazh.contracts.feed_retirement import FeedRetirementRow, RetirementCause
-from idhazh.contracts.source_health_view import (
-    DayYield,
-    SourceAvailability,
-    SourceHealthRow,
-    SourceHealthView,
-    SourcePermission,
-)
-from idhazh.contracts.sources import FeedDef
-from idhazh.telemetry import source_health
+from idhazh.contracts.source_health_view import DayYield
 from idhazh.telemetry.publish.source_health import dwell, retires_on
 
 ALARM = 0.5
-
-FEEDS = [
-    FeedDef(
-        id="quiet-wire",
-        title="Quiet Wire",
-        url="https://quiet.test/f",
-        tier=2,
-    )
-]
-
-
-def judged_view() -> SourceHealthView:
-    """A view whose one source has cleared both floors and completed its dwell.
-
-    Built rather than read, so the case exists at all: no committed day has ever
-    carried a completed dwell, because nothing has counted one until now.
-    """
-    days = run("u", "u", start=15)
-    return SourceHealthView(
-        version=SourceHealthView.schema_version(),
-        generated_at="2026-09-16T06:20:00Z",
-        run_id="2026-09-16-2",
-        headline_sentence="One source is under the mark.",
-        reliability_floor=0.5,
-        reliability_window_days=30,
-        min_complete_days=2,
-        complete_dates=2,
-        yield_readable=True,
-        first_date="2026-09-15",
-        last_date="2026-09-16",
-        yield_alarm_point=ALARM,
-        yield_alarm_min_decisions=1,
-        dwell_days=2,
-        auto_retire=True,
-        dwell_dates=("2026-09-15", "2026-09-16"),
-        sources=[
-            SourceHealthRow(
-                source_id="quiet-wire",
-                title="Quiet Wire",
-                vertical="ai",
-                permission=SourcePermission.ALLOWED,
-                availability=SourceAvailability.ANSWERING,
-                retired=False,
-                opportunities=20,
-                publications=2,
-                source_failures=18,
-                reliability=1.0,
-                reliability_reads=4,
-                recent_days=tuple(days),
-                days_under_the_mark=2,
-                retires_on="2026-09-16",
-            )
-        ],
-    )
 
 
 def day(date: str, *, published: int, failed: int) -> DayYield:
@@ -150,50 +88,6 @@ def test_the_retirement_date_counts_from_the_newest_day_the_ledger_holds() -> No
 
 def test_no_dwell_means_no_date() -> None:
     assert retires_on(run("a", "a"), under=0, dwell_days=14) is None
-
-
-def test_a_completed_dwell_files_one_row_naming_the_days_it_rests_on() -> None:
-    """The evidence is days, because a day the schedule fired five times is one day."""
-    filed = source_health.low_yield_retirements(
-        FEEDS,
-        view=judged_view(),
-        already=(),
-        date="2026-09-16",
-        run_id="2026-09-16-2",
-    )
-
-    assert [row.feed_id for row in filed] == ["quiet-wire"]
-    assert filed[0].cause is RetirementCause.LOW_YIELD
-    assert filed[0].evidence_dates == ("2026-09-15", "2026-09-16")
-    assert filed[0].evidence_run_ids == ()
-
-
-def test_a_retirement_already_on_the_ledger_is_not_filed_twice() -> None:
-    first = source_health.low_yield_retirements(
-        FEEDS, view=judged_view(), already=(), date="2026-09-16", run_id="2026-09-16-2"
-    )
-
-    again = source_health.low_yield_retirements(
-        FEEDS,
-        view=judged_view(),
-        already={row.endpoint_key for row in first},
-        date="2026-09-16",
-        run_id="2026-09-16-3",
-    )
-
-    assert again == []
-
-
-def test_a_source_whose_date_has_not_arrived_is_not_retired() -> None:
-    filed = source_health.low_yield_retirements(
-        FEEDS,
-        view=judged_view(),
-        already=(),
-        date="2026-09-15",
-        run_id="2026-09-15-1",
-    )
-
-    assert filed == []
 
 
 def test_the_two_causes_fill_two_different_evidence_cells() -> None:
