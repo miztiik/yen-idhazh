@@ -126,6 +126,11 @@ class ServerJob(StrEnum):
     together. Six committed counters rows still carry the value, and a member
     with no producer left is the only thing that can read them back.
 
+    **`plan` is here for the rows.** `digest.yml` ran a `plan` job until its
+    TypeScript planner, `plan-feed-ingestion`, took over, and the host rows that
+    job wrote still carry the value. The gardener workflow has a `plan` job of
+    its own and files its host row under the same word.
+
     **`operator` is here for a file's writer and not for a column.** A command
     a person runs on their own machine, outside any workflow, files a door
     ledger - the similarity holdout's hand marks - and the door names every file's
@@ -149,8 +154,10 @@ class ServerJob(StrEnum):
     row.
     """
 
-    # digest.yml, in the order a run reaches them.
+    # The gardener's own plan job, and the host rows the retired digest plan job
+    # wrote. `digest.yml` has no job of this name now.
     PLAN = "plan"
+    # digest.yml, in the order a run reaches them.
     WORK = "work"
     ASSEMBLE = "assemble"
     # Retired from digest.yml on 2026-09-13. Kept for the six rows above.

@@ -6,22 +6,18 @@ import csv
 import re
 
 import pytest
-from support.config import collect_config
-from support.paths import CONFIG_DIR, FIXTURES_DIR, read_text
+from support.paths import FIXTURES_DIR, read_text
 
-from idhazh import config
-from idhazh.contracts.base import TIMESTAMP_PATTERN, derive_url_key
+from idhazh.contracts.base import TIMESTAMP_PATTERN
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome, RobotsOutcome
 from idhazh.contracts.sources import FeedDef
 from idhazh.discover import (
-    Candidate,
     candidates_from_feed,
     canonicalise,
     clean_title,
     resting,
     salience_urls,
     settled,
-    split_blocked,
     streak,
 )
 
@@ -45,7 +41,6 @@ COMMUNITY = FeedDef(
     url="https://community.example.org/feed",
     tier=3,
 )
-NOW = "2026-08-21T12:00:00Z"
 
 
 def body(name: str) -> str:
@@ -239,73 +234,6 @@ def test_a_vote_is_for_the_article_and_never_for_the_discussion_page() -> None:
     voted = salience_urls(body("front-page.xml"))
     assert "https://trade.example-press.net/2026/08/model-release-reaction" in voted
     assert not [url for url in voted if "aggregator.example.org" in url]
-
-
-def offered(url: str) -> Candidate:
-    canonical = canonicalise(url)
-    return Candidate(
-        canonical_url=canonical,
-        source_url=url,
-        url_key=derive_url_key(canonical),
-        source_id="cnn-world",
-        tier=2,
-        title="Experts: this is the best cash back card of 2022",
-        published_at=NOW,
-    )
-
-
-def test_a_promotional_address_never_enters_the_pool() -> None:
-    """A healthy news feed syndicated affiliate credit-card pages.
-
-    They scored 0.92 to 0.95 faithfulness and banded high, because a page of
-    short declarative marketing sentences is trivially entailed. No faithfulness
-    threshold catches this at any cut, so the address is the control.
-    """
-    markers = collect_config(blocked_url_markers=["fool.com/the-ascent/"]).blocked_url_markers
-    kept, blocked = split_blocked(
-        [
-            offered("https://www.cnn.com/2026/08/23/world/summit"),
-            offered("https://fool.com/the-ascent/credit-cards/landing/citi-simplicity-review"),
-            offered("https://FOOL.com/The-Ascent/credit-cards/landing/wells-fargo-reflect-review"),
-            offered("https://fool.com/investing/2026/08/23/quarterly-results"),
-        ],
-        markers=markers,
-    )
-
-    assert [candidate.canonical_url for candidate in blocked] == [
-        "https://fool.com/the-ascent/credit-cards/landing/citi-simplicity-review",
-        "https://fool.com/The-Ascent/credit-cards/landing/wells-fargo-reflect-review",
-    ]
-    # The publisher's editorial case is not blocked. The measured cut is the
-    # affiliate section, and nothing wider has been measured (Guardrail #10).
-    assert [candidate.canonical_url for candidate in kept] == [
-        "https://cnn.com/2026/08/23/world/summit",
-        "https://fool.com/investing/2026/08/23/quarterly-results",
-    ]
-
-
-def test_an_unconfigured_clone_blocks_nothing() -> None:
-    """The knob is the shape; the entries are a source list and live in config/."""
-    offering = [offered("https://fool.com/the-ascent/credit-cards/landing/anything")]
-    kept, blocked = split_blocked(offering, markers=collect_config().blocked_url_markers)
-    assert kept == offering
-    assert blocked == []
-
-
-def test_the_committed_config_blocks_the_pages_that_got_through() -> None:
-    """The three that published on 2026-08-23 and 2026-08-24 cannot publish again."""
-    settings = config.load(CONFIG_DIR)
-    _, blocked = split_blocked(
-        [
-            offered("https://fool.com/the-ascent/credit-cards/landing/citi-simplicity-review"),
-            offered(
-                "https://fool.com/the-ascent/credit-cards/landing/wells-fargo-active-cash-card-review"
-            ),
-            offered("https://fool.com/the-ascent/credit-cards/landing/wells-fargo-reflect-review"),
-        ],
-        markers=settings.app.collect.blocked_url_markers,
-    )
-    assert len(blocked) == 3
 
 
 # --- Quarantine: a rest, never a retirement ---------------------------------

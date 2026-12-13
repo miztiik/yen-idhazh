@@ -1312,9 +1312,10 @@ def _health_rows() -> list[FeedHealthRow]:
 def health(state: Path) -> int:
     """File the canary's feed results through the ledger door, one raw file a date.
 
-    Through the same call the plan stage makes, so the fixture is in the shape a
-    reader meets in production rather than in a shape only this file writes. The
-    console reads them once they are packed, which `pack_fixture_ledgers` does.
+    In the shape the saved Python feed-health rows have, under the identity of the
+    `plan` job that wrote them: no job files this ledger now, and the console still
+    reads what was saved. The console reads them once they are packed, which
+    `pack_fixture_ledgers` does.
     """
     rows = _health_rows()
     for date in (YESTERDAY, DATE):

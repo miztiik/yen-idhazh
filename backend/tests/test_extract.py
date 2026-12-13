@@ -395,8 +395,7 @@ def test_a_refused_target_is_never_asked_and_the_next_run_asks_again() -> None:
 
     Nothing about a refusal is persisted and the cache lives inside one
     `live_fetcher`, so the next run starts with an empty one and asks the host
-    again. That is `collect.robots_denied_recheck_runs` at its configured value
-    of one run, and it costs no stored state to honour.
+    again. That costs no stored state to honour.
     """
     settings = config.load(CONFIG_DIR)
     target = f"{HOST}/private/a"

@@ -135,9 +135,7 @@ def live_fetcher(
     The cache lives in the closure rather than in a module global, so a caller
     decides its lifetime instead of the interpreter deciding it. One of these
     lives for one run, which is also the recheck cadence a refusal gets: nothing
-    about a refusal is persisted, so the next run asks the host again. That is
-    `collect.robots_denied_recheck_runs` and `robots_unreachable_recheck_runs`
-    at their configured value of one run.
+    about a refusal is persisted, so the next run asks the host again.
 
     The document is cached per normalised origin rather than per `netloc`, so
     one host is asked once however it is spelled across a feed's addresses.

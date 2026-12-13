@@ -127,26 +127,11 @@
     "tokenizer_file": "tokenizer.json"
   },
   "collect": {
-    "availability_rest_runs": 5,
     "availability_strikes_before_rest": 5,
-    "blocked_url_markers": [
-      "fool.com/the-ascent/"
-    ],
-    "carriage_step": 0.25,
-    "dedup_enforce": false,
-    "dedup_similarity_min": 0.94,
-    "feed_http_410_runs_before_retirement": 5,
-    "max_age_hours": 24.0,
     "max_future_hours": 6.0,
-    "max_per_source": 2,
-    "max_source_share_per_day": 0.05,
     "published_window_days": 730,
-    "recency_half_life_hours": 18.0,
-    "recency_weight": 0.6,
     "reliability_floor": 0.5,
     "reliability_window_days": 30,
-    "robots_denied_recheck_runs": 1,
-    "robots_unreachable_recheck_runs": 1,
     "seen_window_days": 90,
     "settled_failure_codes": [
       "not_attempted",
@@ -180,8 +165,7 @@
     "source_quality_dwell_days": 14,
     "source_yield_alarm_min_decisions": 30,
     "source_yield_alarm_point": 0.5,
-    "source_yield_min_complete_days": 30,
-    "watchlist_bonus": 0.5
+    "source_yield_min_complete_days": 30
   },
   "console": {
     "default_window_days": 14,
@@ -416,7 +400,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-11",
+  "version": "2026-12-13",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

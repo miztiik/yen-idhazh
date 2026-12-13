@@ -110,16 +110,7 @@ from idhazh.similarity.group_story_window import (
     group_same_story as group_same_story,
 )
 from idhazh.similarity.group_story_window import (
-    headlines_match as headlines_match,
-)
-from idhazh.similarity.group_story_window import (
     numbers_agree as numbers_agree,
-)
-from idhazh.similarity.group_story_window import (
-    outlet_of as outlet_of,
-)
-from idhazh.similarity.group_story_window import (
-    story_key as story_key,
 )
 from idhazh.similarity.group_story_window import (
     vector_bytes as vector_bytes,

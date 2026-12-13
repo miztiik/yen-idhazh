@@ -135,8 +135,8 @@ def gated_day() -> list[DigestItem]:
     it planned nothing and will render nothing - five stories its feeds carried
     on an earlier run are in the day, relabelled onto `ai`, and sending them back
     would publish under a name this day's own payload says planned nothing.
-    `business-economy` is thin because what would have filled it was past
-    `collect.max_age_hours`, so it never became a story at all and nothing in the
+    `business-economy` is thin because what would have filled it was past the age
+    ceiling, so it never became a story at all and nothing in the
     day names that desk.
 
     The only lawful supply is the six `energy` stories relabelled onto `ai`. A

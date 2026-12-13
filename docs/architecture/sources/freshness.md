@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planning step makes before any model loads.
 
@@ -50,18 +50,15 @@ item's identity does not depend on its rank - see below.
 
 ## Age is a gate first and a weight second
 
-The legacy Python planner refused articles older than `max_age_hours` before
-ranking them. Its configured window explains saved runs, not current intake.
+The planner refuses an article whose known age is past
+`curate_articles.global_age_ceiling_hours` (36 hours) before it ranks anything.
 
-Inside that window age still moves the score:
-
-```
-recency_bonus = recency_weight * 0.5 ** (age_hours / recency_half_life_hours)
-```
-
-The configured recency weight and half-life determine how much freshness moves
-an article's score. The gate decides what may be published; the bonus decides
-the order of what is left.
+Inside that ceiling age still moves the score: `triage.recency_weight` (0.6
+points) halves every `triage.recency_half_life_hours` (18 hours). Both keys are in
+`config/feed-ingest-plan.json`, and
+[the selection formula](feed-curation.md#fixed-score-preparation) owns how an
+unknown or near-future age is treated. The gate decides what may be published;
+the bonus decides the order of what is left.
 
 **This reverses the rule that stood until 2026-08-30**, and the entry under "Design rationale" says what the measurement was.
 
@@ -301,16 +298,14 @@ The configured day ceiling protects the whole day's output while the per-run cei
 
 ## How much of a day one publication may be
 
-These are historical Python quotas. Current content selection does not use
-`max_per_source` or `collect.max_source_share_per_day`.
+No setting fixes it. The planner discounts each further article from one feed or
+website within a selection and reserves no share for any source
+([feed-curation.md](feed-curation.md#current-score-and-exact-choice)).
 
-`max_per_source` counts a desk in a run. A feed is configured against exactly
-one vertical, so a feed's ceiling for a whole day is that count times the
-scheduled runs the day had, before the global day ceiling applies. Until
-2026-08-31 nothing counted it and nothing turned it into a share.
-
-**A fixed count is a moving share, and that is the whole reason for the second
-knob.** Measured 2026-08-31 over the eleven committed days:
+**A fixed count is a moving share, so a fixed share would need its own
+measurement first.** Measured 2026-08-31 over the eleven committed days, when the
+Python plan let one feed place 2 items a run on its desk, so a five-run day
+allowed 10:
 
 | Day | Items | Heaviest feed | Its share |
 | --- | --- | --- | --- |
@@ -322,30 +317,11 @@ knob.** Measured 2026-08-31 over the eleven committed days:
 
 The count is the same rule on every row: it is the days that move. Ten items is
 a rounding error on a 431-item day and a quarter of a four-item one, so the
-number that needs bounding is the share.
-
-`collect.max_source_share_per_day` is that bound. The Python plan job turned it into a
-count once per run - the items today's earlier runs published, plus the items
-this run's own first pass planned, times the share - and then re-planned against
-it. It never went below `max_per_source`: a day ceiling under that would tighten
-what one desk may take in one run, which is a decision about a desk rather than
-about a day, and it was refused because it starves a desk where one publication
-is genuinely the best source while still not bounding the day.
-
-**A capped story is displaced, never deleted.** The slot goes to the best
-candidate `max_per_source` was already holding down on the same desk. Where the
-desk has nothing held down, the story comes back and the feed keeps its place -
-a shorter day is the one thing this may not buy, because a reader can see a
-summary that is wrong and cannot see a story that never ran.
-
-**The shipped value of 0.05 displaces nothing that has ever been published**,
-and that is deliberate. It is above the largest full-day share ever measured by
-a factor of 2.2, so it is a bound on the thin day rather than a change to the
-busy one. Any value tight enough to bind on 2026-08-30 would have displaced 126
-of its 431 items, and the runs of that day planned 106, 99, 93, 88 and 79 items
-against a 160 ceiling - so there was no reserve to repay them with. Setting the
-number lower is the maintainer's call and needs a run measured at it first
-(Guardrail #10).
+number that needs bounding is the share. A share tight enough to bind on
+2026-08-30 would have displaced 126 of its 431 items, and the runs of that day
+planned 106, 99, 93, 88 and 79 items against a 160 ceiling - so there was no
+reserve to repay them with. Setting one needs a person's decision and a run
+measured at it first (Guardrail #10).
 
 ## A feed that publishes badly stops scoring as though it did not
 
@@ -368,33 +344,14 @@ Two knobs, both under `collect`, both bounded so the factor can only ever reduce
 
 A feed with no evidence-bearing read in the window - brand new, or only ever rested and politely refused - scores 1.0. **Unknown is not the same as bad**, so an untested feed is never punished; it simply carries its tier until it has a record. The map of factors is built once per run by `telemetry.source_health.reliability` off the feed-health days the ledger door holds, and read inside `authority`; a feed absent from the map reads 1.0.
 
-## The same story at two addresses is planned once
+## The same story at two addresses is grouped after publication
 
-The Python plan-stage comparison described here is retired.
 [Candidate screening](feed-screening.md) owns current intake;
 [story grouping](../publishing/autotune-content-similarity.md) owns grouping
-across published items.
+across published items. The planner has no selection-time similarity pass and
+collapses only identical canonical addresses.
 
 The exact-address collapse joins two feeds carrying the identical URL. It does nothing for one story told by two outlets, which is two addresses and two `url_key`s - the CBC and the Guardian on one announcement are one story to a reader and two rows to the plan.
-
-The Python plan stage's semantic pass recorded these. After the day's desks were planned and the exact-address duplicates were collapsed, every planned story was embedded on the runner's own ONNX encoder - its headline and up to 200 characters of the feed's lead. Walking the day in descending rank, a story whose vector sat within `collect.dedup_similarity_min` (0.94) of a higher-ranked story **from a different source** was recorded as a duplicate of it. The walk was honest about a cut it had not made: a story already recorded as a would-cut was not itself offered as a match for a later one, so the count was what enforcing would remove rather than an over-count.
-
-Two rules bounded what it touched. **A feed's own near-identical repeats were not its business** - a same-source pair was left to `max_per_source`, which already bounds one feed inside one desk. **A desk's only story was never a duplicate**, whatever it resembled: a single-carrier story scores lowest by construction, so a pass that cut the weakest would have cut the exclusive story first.
-
-Record-only runs logged the would-collapse pairs without removing them. The
-retired Python flag does not control current selection or grouping.
-
-## One outlet never runs the identical piece twice
-
-This was a separate check in the retired Python planner.
-
-The address collapse joins two feeds carrying the identical URL. One newsroom republishing its own piece at a second address is a different shape and that pass cannot see it: two addresses, two `url_key`s, one masthead saying one thing twice. The semantic pass above cannot see it either - it refuses a same-source pair by design, and rightly, because a feed's own near-identical repeats are `max_per_source`'s business.
-
-So a third check sits between them, and it is deterministic: no encoder, no threshold, no number to tune. Two planned items are **the same piece** when they come from one outlet AND their headlines reduce to the same key. That reduction is `assemble.headlines_match` - the same function, not a second copy of the rule, so what counts as one headline at plan time is what counts as one headline on the published page ([../publishing/layout.md](../publishing/layout.md)). The words have to reduce identically and every figure in them has to agree at the coarser of the two precisions it was written with, so `$12.9 billion` and `$12.93bn` are one deal and `25 percent` and `50 percent` are two figures.
-
-**The outlet is the masthead, not the feed.** `source_id` is a feed and four of ours are CGTN, so a rule written on the feed id would miss the case it exists for. A feed whose id resolves to no name falls back to the id, which is the narrower key - two feeds of an unnamed outlet keep both copies rather than one being dropped on a guess.
-
-It runs straight after the address collapse and before everything else, so the second copy is never fetched, never summarised and never costs a slot under the safety ceiling. The strongest telling survives, on the same order the address collapse sorts on: rank first, then vertical, item id and feed id, so a re-run of one day drops the same copy every time. An item with no headline, or a headline that reduces to nothing, is never equal to anything - including another item with no headline.
 
 ## Design rationale
 
@@ -407,7 +364,7 @@ edit; the read stays bounded to the run's UTC day and tomorrow asks again.
 The early slot was chosen instead of a late-night slot. Both add an attempt and
 cost runner time, but the early slot puts the work near the start of the UTC
 day a reader is about to open. Articles from late evening remain in the pool
-until that slot, within the configured `max_age_hours`.
+until that slot, within the planner's age ceiling.
 
 The editorial daily cap was removed because it decided in advance how many good
 articles a day should contain, which cannot be known in advance. The score
@@ -415,7 +372,7 @@ orders the articles; a cap only truncates that order. Supply and score are the
 honest answer, and the operational ceiling catches the failure mode the
 editorial cap was also catching.
 
-**Reader dissented, and the dissent stays on the record.** Their case: 146 feeds produce roughly 60 fresh items a day, AI holds about a third of them, and with no per-vertical ceiling AI eats the page. They named this the one change in the set that cannot be patched later, and they brought evidence rather than a worry - the 2026-08-21 page published four items, all AI, and the words Energy, India, World and Business do not appear on it. The counter is that `max_per_source` and each vertical's collection feed floor already spread a day, and that if the prediction holds the correction is a number in `config/idhazh.json` rather than a code change. The test is falsifiable and worth running: **if most days come out one-vertical, Reader was right, and the fix belongs in the source list rather than in a cap.**
+**Reader dissented, and the dissent stays on the record.** Their case: 146 feeds produce roughly 60 fresh items a day, AI holds about a third of them, and with no per-vertical ceiling AI eats the page. They named this the one change in the set that cannot be patched later, and they brought evidence rather than a worry - the 2026-08-21 page published four items, all AI, and the words Energy, India, World and Business do not appear on it. The counter is that the per-source cap and each vertical's collection feed floor already spread a day, and that if the prediction holds the correction is a number in `config/idhazh.json` rather than a code change. The test is falsifiable and worth running: **if most days come out one-vertical, Reader was right, and the fix belongs in the source list rather than in a cap.**
 
 The supply premise in that dissent is superseded. It was written when a day was
 four items. On 2026-08-24 the day published 731 and every run planned 200, so
@@ -431,18 +388,6 @@ The factor is applied multiplicatively, `tier_weight * weight * reliability`, an
 The clamp to `[reliability_floor, 1.0]` is what makes the change safe to ship without a second guard. Because the factor can never exceed 1.0 it can only ever reduce a score, and because it can never reach 0 it can never zero a feed out; and because it scales a score rather than removing a feed, it cannot change `eligible_feeds`, which is what a vertical's collection feed floor counts. So the factor alone can neither move a score by more than the floor allows nor take a desk under its floor - the two failure modes the plan named. A floor of 0.5 caps the worst cut at two-to-one.
 
 Measured over the committed 30-day window ending 2026-09-06 (a developer machine / ): 184 feeds carried evidence-bearing reads. 157 scored a full 1.0 - dependable across the window - and 27, about one in seven, were dimmed below it, 15 of them sitting at the 0.5 floor because their record was worse than one good read in two. The median feed was untouched at 1.0, and no factor fell below the floor, so neither failure mode was anywhere near firing. The factor is a real signal - it moves 27 feeds - and a bounded one.
-
-### The retired plan-stage duplicate pass shipped record-only, and did not read the published past
-
-The pass recorded what it would collapse before it cut anything, because a cut nobody has read the record of is a cut nobody can defend. The first scheduled run wrote the day's would-collapse count to the log; the number the pass would have removed on a live day was knowable from that log, not asserted here (Guardrail #10). The within-day count was bounded by the day's plan and never by the archive - the safety ceiling capped the stories walked, and the vectors were the day's own (Guardrail #12).
-
-**It compared a day against itself, and not against the days already published - deliberately.** The design called for a second comparison: embed the stories published in a trailing window, decayed by recency, and drop today's story if it repeats one, so a re-run of the same day cannot publish the same story twice. That step was deferred, because the ledger it would read cannot answer it. The published ledger carries `item_id`, `published_on` and `url_key` and no title, so even under a finite `collect.published_window_days` there is no text to embed. Embedding a trailing window of published stories needs a bounded, title-carrying published surface that does not exist, and creating one is a new retention surface this plan refused (Guardrail #12).
-
-`collect.dedup_similarity_min` is independent of the
-[publication merge floor](../publishing/autotune-content-similarity.md#the-score-and-the-figure-veto).
-Collection compared MiniLM vectors of feed headlines and leads. Assembly
-compares the published headlines and summaries with its own encoder and
-recipe. A change in one cutoff does not change the other.
 
 ### Age became a hard gate on 2026-08-30, and the argument above is the thing it overturned
 
@@ -496,7 +441,8 @@ old paragraph has no answer to: **if a story matters, a top feed carries it
 today**, so an old item in the pool is a signal about the feed list rather than
 about the story. `too_old` on each vertical's plan summary is what makes that
 checkable - a desk that thins can say whether a gate or a dead feed did it.
-The threshold is `collect.max_age_hours` and moving it is a config edit.
+The threshold is `curate_articles.global_age_ceiling_hours` in
+`config/feed-ingest-plan.json` and moving it is a config edit.
 
 Both first-sighting and the published ledger are files under `state/` that no run edits once another run has filed them, committed by CI. That is not a preference - it is the only shape available. There is no database (Guardrail #1), and anything a later run must read has to survive as a committed file. The second one-shot migration was 2026-09-08: a program since deleted moved every row of the flat `state/published.csv` into the day file its own date names and removed the flat file, copying each row's bytes across unchanged. The third moved both ledgers from their CSV day files onto the ledger door, reading every day back cell for cell before it deleted a CSV file; that program was deleted once no CSV ledger was left.
 

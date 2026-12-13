@@ -57,7 +57,7 @@ def extended_config(tmp_path: Path) -> Path:
         "default-tier",
         "nonfinite-weight",
         "invalid-property",
-        "conflicting-legacy-weight",
+        "obsolete-tier-weights",
         "obsolete-feed-floor",
     ],
 )
@@ -77,7 +77,7 @@ def test_invalid_registry_refuses_loading_by_name(tmp_path: Path, change: str) -
         taxonomy["source_tiers"][-1]["weight"] = float("inf")
     elif change == "invalid-property":
         taxonomy["source_tiers"][-1]["invented_rule"] = True
-    elif change == "conflicting-legacy-weight":
+    elif change == "obsolete-tier-weights":
         app = read(root, "idhazh.json")
         app["collect"]["tier_weights"] = {
             "institution": 0.9,
@@ -97,7 +97,7 @@ def test_invalid_registry_refuses_loading_by_name(tmp_path: Path, change: str) -
         "default-tier": "default_entity_tier",
         "nonfinite-weight": "finite",
         "invalid-property": "invented_rule",
-        "conflicting-legacy-weight": "conflicts",
+        "obsolete-tier-weights": "collect.tier_weights",
         "obsolete-feed-floor": "collect.vertical_feed_floors",
     }[change]
     with pytest.raises((ValueError, ValidationError), match=expected_error):

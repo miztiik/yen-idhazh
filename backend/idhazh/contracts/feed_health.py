@@ -1,14 +1,15 @@
 """What every feed did, on every run.
 
-One row per feed per run, filed through the ledger door by the plan stage under
+One row per feed per run, filed through the ledger door under
 `state/raw/feed-health/` and packed later under `state/compact/feed-health/`.
-It is written whether the run publishes or not, because the days a source is
-worth measuring on are the days the run went badly.
+The Python plan stage filed it whether the run published or not, because the
+days a source is worth measuring on are the days the run went badly; no job
+files one now and the saved rows stay readable.
 
-Two readers depend on it. The plan stage reads the recent tail to decide
-whether a feed has failed often enough to be skipped - a quarantine that lives
-in the record, never in `config/sources.json`, so no run ever edits a file a
-person owns. The published dashboard reads the same rows to show which sources
+Two readers depend on it. The source-health view reads the recent tail to show
+whether a feed has failed often enough to be rested - a rest that lives in the
+record, never in `config/sources.json`, so no run ever edits a file a person
+owns. The published dashboard reads the same rows to show which sources
 are healthy, which is the only way a reader can tell a quiet desk from a broken
 one.
 

@@ -1,16 +1,6 @@
 """Config builders shared by backend tests."""
 
-from typing import Any
-
-from idhazh import config
-from idhazh.contracts.knobs.collect import CollectConfig
 from idhazh.contracts.knobs.content_similarity_canaries import ContentSimilarityCanaryConfig
-
-
-def collect_config(**values: Any) -> CollectConfig:
-    collect = CollectConfig(**values)
-    collect.bind_source_tiers(config.load().taxonomy.source_tiers)
-    return collect
 
 
 def canary_config() -> ContentSimilarityCanaryConfig:

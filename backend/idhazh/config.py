@@ -324,7 +324,6 @@ def load(config_dir: Path = DEFAULT_CONFIG_DIR, *, models_file: str | None = Non
         taxonomy=settings.taxonomy,
         sources=settings.sources,
         watchlist=settings.watchlist,
-        collect=settings.app.collect,
     )
     from idhazh.telemetry.memory_control import memory_override
 
