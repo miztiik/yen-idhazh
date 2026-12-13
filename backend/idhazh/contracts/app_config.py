@@ -37,7 +37,7 @@ from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from idhazh.contracts.base import ChangelogEntry, Contract, without_retired_keys
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
-from idhazh.contracts.knobs.collect import CollectConfig
+from idhazh.contracts.knobs.collect import RETIRED_PLAN_SETTINGS, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
@@ -133,7 +133,8 @@ class AppConfig(Contract):
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
                 "dated before 2026-12-08; "
-                "the retired run.shard_size and run.max_parallel are discarded from "
+                "the retired run.shard_size and run.max_parallel, and the collect settings "
+                "only the Python plan stage read, are discarded from "
                 "configurations dated before 2026-12-11"
             )
         }
@@ -141,8 +142,11 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-11",
-            change="Remove run.shard_size and run.max_parallel.",
-            why="The feed planner decides the worker count from its own partition settings.",
+            change=(
+                "Remove run.shard_size, run.max_parallel and the collect settings only "
+                "the Python plan read."
+            ),
+            why="The feed planner owns the worker count and the rules those settings tuned.",
         ),
         ChangelogEntry(
             version="2026-12-08",
@@ -266,14 +270,20 @@ class AppConfig(Contract):
 
     @model_validator(mode="before")
     @classmethod
-    def _discard_retired_worker_count_settings(cls, data: Any) -> Any:
-        if (
+    def _discard_retired_plan_settings(cls, data: Any) -> Any:
+        if not (
             isinstance(data, dict)
             and isinstance(version := data.get("version"), str) and version < "2026-12-11"
-            and isinstance(run := data.get("run"), dict)
         ):
-            return {**data, "run": without_retired_keys(run, "shard_size", "max_parallel")}
-        return data
+            return data
+        migrated = data
+        if isinstance(run := migrated.get("run"), dict):
+            migrated = {**migrated, "run": without_retired_keys(run, "shard_size", "max_parallel")}
+        if isinstance(collect := migrated.get("collect"), dict):
+            migrated = {
+                **migrated, "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS)
+            }
+        return migrated
 
     @model_validator(mode="after")
     def _the_archive_opens_on_a_span_the_presets_name(self) -> Self:

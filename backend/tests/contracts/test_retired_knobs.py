@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR
+from support.paths import CONFIG_DIR, read_text
 
 from idhazh.contracts.app_config import AppConfig
-from idhazh.contracts.knobs.collect import SUPERSEDED_COLLECT_NAMES, CollectConfig
+from idhazh.contracts.knobs.collect import (
+    RETIRED_PLAN_SETTINGS,
+    SUPERSEDED_COLLECT_NAMES,
+    CollectConfig,
+)
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.observability import SUPERSEDED_RETENTION_NAMES, ObservabilityConfig
+from idhazh.contracts.taxonomy import Taxonomy
 
 pytestmark = pytest.mark.contract
+
+PLANNER_FILE = " in config/feed-ingest-plan.json"
 
 
 @pytest.mark.parametrize(
@@ -105,7 +114,8 @@ def test_every_removed_name_is_sent_somewhere_or_said_to_be_gone() -> None:
     ever.
     """
     assert dict(SUPERSEDED_COLLECT_NAMES) == {
-        "quarantine_after_failures": "availability_strikes_before_rest"
+        "quarantine_after_failures": "availability_strikes_before_rest",
+        **RETIRED_PLAN_SETTINGS,
     }
     gone = {
         "public_scores_keep_months",
@@ -129,7 +139,9 @@ def test_every_removed_name_is_sent_somewhere_or_said_to_be_gone() -> None:
 def test_an_unrelated_knob_in_a_block_with_no_removed_name_is_untouched() -> None:
     """The refusal fires on the removed name and on nothing else."""
     assert ObservabilityConfig.model_validate({"sample_rate": 0.5}).sample_rate == 0.5
-    assert CollectConfig.model_validate({"max_per_source": 3}).max_per_source == 3
+    assert CollectConfig.model_validate(
+        {"availability_strikes_before_rest": 3}
+    ).availability_strikes_before_rest == 3
 
 
 def test_the_prune_block_is_refused_naming_both_collection_declarations() -> None:
@@ -150,3 +162,42 @@ def test_the_prune_block_is_refused_naming_both_collection_declarations() -> Non
     assert "config/gardener/workflow-runs.json" in refusal
     for successor in ("workflow-artifacts", "workflow-runs"):
         assert (CONFIG_DIR / "gardener" / f"{successor}.json").is_file(), successor
+
+
+def test_a_setting_only_the_python_plan_read_is_refused_by_name() -> None:
+    """A current config still spelling one is told where it went, or that it is gone."""
+    for name, successor in RETIRED_PLAN_SETTINGS.items():
+        with pytest.raises(ValidationError) as raised:
+            CollectConfig.model_validate({name: 1})
+        if not successor:
+            expected = f"collect.{name} is gone and nothing replaces it"
+        else:
+            expected = f"collect.{name} is now {successor if '.' in successor else f'collect.{successor}'}"
+        assert expected in str(raised.value)
+
+
+def test_a_file_dated_before_the_plan_settings_left_loses_them_on_read() -> None:
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["version"] = "2026-12-08"
+    payload["collect"] = {**payload["collect"], **dict.fromkeys(RETIRED_PLAN_SETTINGS, 1)}
+    payload["run"] = {**payload["run"], "shard_size": 5, "max_parallel": 4}
+
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+
+    assert set(RETIRED_PLAN_SETTINGS).isdisjoint(migrated["collect"])
+    assert {"shard_size", "max_parallel"}.isdisjoint(migrated["run"])
+
+
+def test_every_successor_a_refusal_names_exists() -> None:
+    """Pointing at a successor that does not exist is the same defect one level down."""
+    planner = json.loads(read_text(CONFIG_DIR / "feed-ingest-plan.json"))
+    for name, successor in RETIRED_PLAN_SETTINGS.items():
+        if successor.endswith(PLANNER_FILE):
+            node = planner
+            for part in successor.removesuffix(PLANNER_FILE).split("."):
+                assert part in node, f"collect.{name} is sent to {successor!r}, which does not exist"
+                node = node[part]
+        elif successor == "taxonomy.source_tiers":
+            assert "source_tiers" in Taxonomy.model_fields
+        elif successor:
+            assert successor in CollectConfig.model_fields, f"collect.{name} -> {successor}"

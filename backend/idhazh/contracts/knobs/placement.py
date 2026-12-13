@@ -420,9 +420,8 @@ class PlacementConfig(Model):
             "this many hours past the shoulder, a story keeps that much of its score. "
             "The width of the curve is derived from those two numbers rather than "
             "typed, so a person sets a sentence they can read instead of a variance "
-            "nobody can picture. 24 hours is collect.max_age_hours, the age past which "
-            "a story may not be added to the day at all, so the shipped pair says a "
-            "story that has been running for a whole admission window past its "
+            "nobody can picture. 24 hours is one day, so the shipped pair says a "
+            "story that has been running for a whole day past its "
             "shoulder is worth half."
         ),
     )
@@ -432,9 +431,8 @@ class PlacementConfig(Model):
         le=1.0,
         description=(
             "What a story is worth freshness_scale_hours past the shoulder, as a share "
-            "of what it was worth inside it. 0.5 is half, the same word "
-            "collect.recency_half_life_hours already uses at plan time, so an operator "
-            "reads one vocabulary rather than two. Exactly 1.0 switches the whole "
+            "of what it was worth inside it. 0.5 is half, so the number reads as a "
+            "half-life. Exactly 1.0 switches the whole "
             "curve off: every story scores 1.0 at every age and the leading block is "
             "ordered the way it was before the curve existed. That is the revert, and "
             "it is one edit to one line."

@@ -48,7 +48,7 @@ class VerticalPlan(Model):
         default=0,
         ge=0,
         description=(
-            "Of those considered, how many were past collect.max_age_hours. A desk "
+            "Of those considered, how many were past the age ceiling. A desk "
             "whose feeds serve a back catalogue thins for this reason and no other, "
             "and a thin desk that cannot say why reads as a broken run."
         ),
