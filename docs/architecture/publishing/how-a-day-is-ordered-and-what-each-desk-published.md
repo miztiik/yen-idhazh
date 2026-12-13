@@ -52,8 +52,8 @@ in an earlier run is ever weighed against one found in a later run.
 
 ### The weighted score that chooses the leading block
 
-When `assemble.top_stories_api.enabled` is true, `stage_assemble` sends the
-day's placed items, cluster signals from `assemble.group_same_story`, active
+When `assemble.top_stories_api.enabled` is true, Digest assembly sends the
+day's placed items, cluster signals from `services/cluster-stories`, active
 watchlist entries and selection policy to the local TypeScript service
 (`services/top-stories`, bound to `listeners.assembly` in
 `config/hono-server.json`). The request carries each recorded section, or the
@@ -68,12 +68,11 @@ legacy items, and no untrusted prose) under
 `state/raw/top-stories/selected-top-stories/`. A run that performs selection
 records one `SelectionRunRow` (keyed by `(date, run_id)`, carrying funnel,
 multi-outlet recall, closed refusal, overflow, and cap-tax boundary metrics on
-API runs, or always-known counts with null API fields on `fallback-legacy`
-runs) under `state/raw/top-stories/selection-runs/`
+API runs, or always-known counts with null API fields on historical `fallback-legacy`
+rows) under `state/raw/top-stories/selection-runs/`
 ([state-ledgers.md](../contracts/state-ledgers.md)). Both shapes are enforced by
-the TypeScript Zod schemas and Python contracts. Disabling the selector for a
-current or mixed edition leaves the lead block empty and records no selection
-observation. Legacy-only editions retain the native fallback. The score is a weighted
+the TypeScript Zod schemas and Python contracts. Disabling `assemble.top_stories_api.enabled`
+leaves the lead block empty. The score is a weighted
 sum of what the story is worth, multiplied by what its age has done to that.
 
 Assemble reads the multi-outlet floor, weight, cap, and minimum summary length
@@ -86,10 +85,10 @@ The digest renders the chosen leads without scoring them, so
 | Plan-time score | `ui.lead_rank_weight` | 1.0 | `rank_score`, the number every story in the day carries |
 | A shared subject | `ui.lead_shared_subject_weight` | 0.2 | A flat step where distinct feeds reach `ui.lead_cluster_floor`; see the [shared-subject rule](../sources/discovery.md#a-second-order-over-the-same-day-the-leading-stories) |
 | Multi-outlet cluster prominence | `ui.lead_multi_outlet_floor`, `ui.lead_multi_outlet_weight`, `ui.lead_multi_outlet_cap` | 3, 0.5, 1.5 | Sublinear capped bonus `min(cap, weight * log1p(faithful_outlets_today - floor + 1))` when `faithful_outlets_today >= floor` and the cluster clears the boilerplate guard (`ui.lead_cluster_min_summary_words`, default 10) |
-| Legacy linear coverage count | `ui.lead_also_covered_weight` | 0.0 | Retained at 0.0 for the fallback path when `assemble.top_stories_api.enabled` is false |
+| Legacy linear coverage count | `ui.lead_also_covered_weight` | 0.0 | Retained at 0.0 for historical schema compatibility |
 | Age, at the hour it was chosen | `placement.freshness_offset_hours`, `placement.freshness_scale_hours`, `placement.freshness_decay_at_scale` | 6.0, 24.0, 0.5 | A multiplier from 1.0 down. [placement.md](../../concepts/placement.md) owns the curve |
 
-**The weights do not have to sum to anything, unlike `same_story`'s.** That
+**The weights do not have to sum to anything, unlike the story-clustering policy's cosine weight.** That
 score is compared against a floor, so its scale has to be protected. This one is
 only ever compared against another candidate's, so a sum rule would be
 ceremony.
@@ -196,7 +195,7 @@ The copy, its three clauses and where the threshold lives are in
 | Re-ranking a day on a later run | Contradicts the memory of a reader who already read it. A day is published five times and run 4 can score higher than anything run 1 found, so one sort over the combined day moves a story a reader read at breakfast down the page at lunchtime. |
 | Reading a clock in the stream's own order | The same day placed again at a later hour would re-order a block somebody has already read. Only the leading block reads one, because it is the only order taken across the whole day. |
 | Age as one more weighted term in the leading score | A fresh but worthless story would outrank a strong one at some age, which is the single failure this ordering exists to refuse. As a multiplier it keeps the shape of how good a story is and moves only where that sits in time. |
-| A sum rule over the leading block's weights | That score is only ever compared against another candidate's, never against a floor, so a sum rule would be ceremony. `same_story`'s weights need one because its score meets a floor. |
+| A sum rule over the leading block's weights | That score is only ever compared against another candidate's, never against a floor, so a sum rule would be ceremony. Story-clustering policy weights need one because their score meets a floor. |
 | Uncapped linear `ui.lead_also_covered_weight` | An uncapped linear bonus on raw `also_covered_by` rewards two-outlet wire noise and lets mega-clusters drown out freshness and rank. Replaced by the floored, sublinear, capped `multi_outlet_term` over faithful outlets. |
 | Adding a day's runs together for `considered`, `too_old` or `below_feed_floor` | A later run drops what the day has already published before it counts anything, so it sees a smaller pool of the same stories - and adding the runs would print a number the feeds never offered. |
 | A pill for a desk with a `desk_count` of 0 | A pill is a way in, and one leading to an empty room is a dead end. |

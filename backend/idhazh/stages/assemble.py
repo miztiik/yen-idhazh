@@ -424,7 +424,6 @@ def stage_assemble(
             fragments,
             taxonomy=settings.taxonomy,
             placement=settings.app.placement,
-            skip_grouping=True,
         )
         top_stories_selection: ask_top_stories.TopStoriesSelectionResult | None = None
         if clustering is not None:
@@ -464,15 +463,7 @@ def stage_assemble(
                 _log_api_leads(top_stories_selection)
                 leads = list(story_day.leads)
             else:
-                leads = assemble.leading_stories(
-                    prepared.items,
-                    date=prepared.date,
-                    watchlist=settings.watchlist,
-                    ui=settings.app.ui,
-                    placement=settings.app.placement,
-                    now=prepared.generated_at,
-                    desk_names=prepared.desk_names,
-                )
+                leads = []
         elif settings.app.assemble.top_stories_api.enabled:
             origin = (
                 top_stories_origin
@@ -495,15 +486,7 @@ def stage_assemble(
             _log_api_leads(top_stories_selection)
             leads = top_stories_selection.to_digest_leads()
         else:
-            leads = assemble.leading_stories(
-                prepared.items,
-                date=prepared.date,
-                watchlist=settings.watchlist,
-                ui=settings.app.ui,
-                placement=settings.app.placement,
-                now=prepared.generated_at,
-                desk_names=prepared.desk_names,
-            )
+            leads = []
         day = assemble.build_assembled_day(
             prepared,
             retention_window_months=settings.app.retention.image_months,

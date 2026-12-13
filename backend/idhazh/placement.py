@@ -27,7 +27,7 @@ and the rule `DigestDay` refuses a payload for breaking. So the sort, the desk
 rules and the frame all run, and they run over one run's block at a time: the
 day stays the blocks in the order the runs published them, and inside a block it
 is the order this file computes. The day's best story reaching the top of the
-page is `assemble.leading_stories`' job, and it is chosen across the whole day -
+page is `services/top-stories`' job, and it is chosen across the whole day -
 a second order over the same list, which costs a reader's memory nothing.
 
 **`freshness_multiplier` is read when the page is drawn, and the leading block
@@ -39,7 +39,7 @@ across the whole day - two blocks never compete in the stream. And the stream
 may not read a clock at all: the same day placed again at a later hour would
 come back in a different order inside a block a reader has already read, which
 is the rule above. So the curve lives here, beside the config that owns it, and
-`assemble.leading_stories` is what calls it.
+`services/top-stories` mirrors the same arithmetic.
 """
 
 from __future__ import annotations

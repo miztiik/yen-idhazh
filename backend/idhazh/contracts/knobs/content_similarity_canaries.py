@@ -15,7 +15,8 @@ automatically would put fetched text into the reference set unreviewed, so a pai
 a reviewed edit that bumps `version` (Guardrail #11).
 
 **Only the checks that need no clock live here.** That `version` names a real day that has
-already arrived is checked where the file is read (`content_similarity_judge.settings`), so
+already arrived is checked where the file is read
+(`services/content-similarity-judge/src/read-similarity-config.ts`), so
 this contract stays the same on every day it is validated.
 """
 
@@ -201,7 +202,7 @@ class CanaryPair(Model):
 class ContentSimilarityCanaryConfig(Model):
     """The known-answer pairs, and the date their text last changed."""
 
-    version: DateStamp = Field(
+    version: CanaryDate = Field(
         description=(
             "UTC date (YYYY-MM-DD) of the last edit to this file that changed a value, bumped "
             "in the same commit as that edit. A night records the date of each judge-owned "

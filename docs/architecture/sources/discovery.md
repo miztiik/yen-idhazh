@@ -145,9 +145,10 @@ TypeScript service (`services/top-stories`, bound to `listeners.assembly` in
 `config/hono-server.json`) over loopback through `backend/idhazh/ask_top_stories.py`
 and fails fast on transport, contract or item-identity errors.
 
-`group_same_story` prefers lead-eligible tellings (`high` or `medium` band, not
-truncated, `feed` clock and readable text) as a cluster's anchor ahead of
-ineligible tellings so a `low`-band item cannot hide a multi-outlet story. When
+[`summarizeStoryClusters`](../../../services/cluster-stories/src/summarize-story-clusters.ts)
+prefers lead-eligible tellings (`high` or `medium` band, not truncated, `feed`
+clock and readable text) as a cluster's anchor ahead of ineligible tellings so
+a `low`-band item cannot hide a multi-outlet story. When
 `faithful_outlets_today >= ui.lead_multi_outlet_floor`, `multi_outlet_term` adds
 `min(lead_multi_outlet_cap, lead_multi_outlet_weight * log1p(faithful_outlets_today - floor + 1))`.
 A collapse guard refuses clusters with at least three outlets whose summaries
@@ -218,11 +219,10 @@ into one `date -u +%F`, so the most recent date on disk is a fraction of itself
 for most of the day - few enough candidates that the block runs short with no cap
 ever firing. So anything asking whether the block fills has to read a finished
 day, which is any date except the newest one on disk, because an earlier date can
-gain no more runs. `backend/tests/test_leading_stories.py` does exactly that, and
-it counts the pool from the line the build log already writes for every story a
-cap turned away, rather than running the selection a second time, so a day that
-ran out of stories and a cap that refused them cannot be read as the same
-failure.
+gain no more runs. `SelectionRunRow` records `candidate_count`, `selected_count`
+and every eligibility and diversity cap omission count per run without running
+selection a second time, so a day that ran out of stories and a cap that refused
+them cannot be read as the same failure.
 
 #### Why yesterday's stories fill a short block instead of being refused
 
@@ -258,7 +258,7 @@ Rejected alternatives:
 For legacy items the lead selector reads the already recorded carriage
 advantage in `rank_score`. A shared-subject bonus can reorder close scores,
 but does not erase a larger recorded difference. The
-[leading stories tests](../../../backend/tests/test_leading_stories.py)
+[Top stories selector tests](../../../services/top-stories/test/select-top-stories.test.ts)
 exercise that case using saved-score inputs, not the retired ranker.
 
 **The firing rate prices a signal; it does not by itself set the weight.** What a
