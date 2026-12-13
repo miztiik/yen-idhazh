@@ -16,6 +16,7 @@ export type RepresentedWindow = {
   skips: Skip[];
   encodeElapsedMs?: number;
   vectorCacheHits?: number;
+  vectorCacheMisses?: number;
 };
 
 function codePoints(text: string) {
@@ -172,5 +173,6 @@ export async function representArticles(
     fullVectors, titleVectors, skips,
     encodeElapsedMs: Math.max(0, performance.now() - started),
     vectorCacheHits,
+    vectorCacheMisses: Math.max(0, slots.length - vectorCacheHits),
   };
 }

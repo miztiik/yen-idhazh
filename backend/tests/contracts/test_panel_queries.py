@@ -29,6 +29,7 @@ from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_diagnostics import (
     JudgeProbabilityEvidence,
     JudgeProbabilityStatus,
@@ -92,7 +93,8 @@ EXPECTED_NAMES: Final = {
     ),
     "voices": ("feedsFailedQuery", "fetchTimeQuery", "sourceCutsQuery", "whyChosenQuery"),
     "judgement": (
-        "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery", "judgeCutoffTrialQuery",
+        "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery",
+        "judgeCutoffTrialQuery", "storyGroupingQuery", "clusterJudgePurityQuery",
     ),
     "operations": (
         "harvestCorpusRunsQuery",
@@ -150,8 +152,30 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "summary_words", "stage", "outcome", "code",
     ),
     "storyClustersQuery": (
-        "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
-        "largest_group_size", "recipe_sha256",
+        "date", "observation_revision", "digest_revision", "source_delivery", "recipe_sha256",
+        "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds", "largest_group_size",
+        "observed_at_utc", "multi_outlet_groups_today", "same_outlet_only_groups_today",
+        "faithful_outlet_coverage_sum", "total_outlet_coverage_sum",
+        "groups_with_earlier_outlets_36h", "items_linked_earlier_36h",
+        "grouped_centroid_mean_cosine", "worst_group_centroid_min_cosine", "p10_group_centroid_min_cosine",
+        "boilerplate_collapsed_groups", "grouped_median_summary_words",
+        "silhouette_grouped", "silhouette_all", "davies_bouldin_index", "calinski_harabasz_index",
+        "dbcv_index", "hubness_skewness_k10", "items_skipped_missing_time", "items_skipped_other",
+        "merges_by_headline", "merges_by_singleton_cosine", "merges_by_centroid_guard", "merges_by_title_relax",
+        "merges_vetoed_anchor", "merges_vetoed_same_outlet", "merges_vetoed_diameter",
+        "merges_verified_same_event", "merges_rejected_different_event", "merges_deferred_stage2",
+        "active_cluster_count", "lifecycle_merged_count", "lifecycle_expired_count",
+        "encode_elapsed_ms", "cluster_elapsed_ms", "verify_elapsed_ms",
+        "vector_cache_hits", "vector_cache_misses",
+    ),
+    "storyGroupingQuery": (
+        "date", "observation_revision", "digest_revision", "grouping_config_sha256",
+        "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds", "largest_group_size",
+    ),
+    "clusterJudgePurityQuery": (
+        "date", "run_id", "attempt", "judge_model", "sample_status",
+        "sample_precision", "sample_recall", "sample_f0_5",
+        "decision_strata_outcomes", "estimated_false_merge_rate", "estimated_missed_merge_rate",
     ),
     "selectionRunsQuery": (
         "date", "run_id", "digest_revision", "selection_mode", "algorithm", "algorithm_version",
@@ -341,6 +365,7 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-clusters": tuple(StoryClustersRow.model_fields),
+        "story-grouping": tuple(StoryGroupingRow.model_fields),
         "selection-runs": tuple(SelectionRunRow.model_fields),
         "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),

@@ -109,6 +109,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
                 **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
         elif contract.__schema_stem__ in (
+            "story-clusters-row",
             "story-similarity-pair-verdict",
             "story-similarity-runner-report",
             "story-similarity-threshold-history-row",

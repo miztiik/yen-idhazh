@@ -17,6 +17,7 @@ from idhazh.contracts.knobs.content_similarity_judge import (
 #: The config file a night's judge reads, as a path relative to `config/`.
 JUDGE_FILE: Final = "judges/content-similarity-judge.json"
 _JUDGE_NAME: Final = Path(JUDGE_FILE).stem
+CLUSTER_SETTINGS_FILE: Final = "cluster-stories/settings.json"
 
 #: The known-answer pairs the judge checks itself against each run, as a path relative to
 #: `config/`.
@@ -59,17 +60,59 @@ def _refuse_a_version_that_is_not_a_past_date(version: str, *, file: str) -> Non
         )
 
 
+def _load_cluster_draw_raw(root: Path) -> object:
+    settings_path = root / CLUSTER_SETTINGS_FILE
+    try:
+        cluster_raw = TypeAdapter(dict[str, object]).validate_python(
+            json.loads(settings_path.read_text(encoding="utf-8"))
+        )
+    except (ValidationError, json.JSONDecodeError, OSError) as error:
+        raise ValueError(
+            f"config/{CLUSTER_SETTINGS_FILE} is refused: {error}"
+        ) from error
+    recipe_file = cluster_raw.get("recipe_file")
+    if not isinstance(recipe_file, str) or not recipe_file.startswith("config/"):
+        raise ValueError(
+            f"config/{CLUSTER_SETTINGS_FILE} is refused: recipe_file must start with config/"
+        )
+    rel = recipe_file.removeprefix("config/")
+    segments = rel.split("/")
+    if any(not part or part in {".", ".."} or "\\" in part for part in segments):
+        raise ValueError(
+            f"config/{CLUSTER_SETTINGS_FILE} is refused: unsafe recipe_file path"
+        )
+    recipe_path = root.joinpath(*segments)
+    if recipe_path.is_symlink():
+        raise ValueError(f"{recipe_file} is refused: recipe_file cannot be a symlink")
+    try:
+        recipe_raw = TypeAdapter(dict[str, object]).validate_python(
+            json.loads(recipe_path.read_text(encoding="utf-8"))
+        )
+    except (ValidationError, json.JSONDecodeError, OSError) as error:
+        raise ValueError(f"{recipe_file} is refused: {error}") from error
+    if "draw" not in recipe_raw:
+        raise ValueError(f"{recipe_file} is refused: missing draw block")
+    return recipe_raw["draw"]
+
+
 def load(config_dir: Path | None = None) -> ContentSimilarityJudgeConfig:
-    """Read the judge's settings, not the council's lifecycle declaration."""
+    """Read the judge's settings and the single-sourced cluster recipe draw."""
     root = config.DEFAULT_CONFIG_DIR if config_dir is None else config_dir
     path = root / JUDGE_FILE
     try:
         raw = TypeAdapter(dict[str, object]).validate_python(
             json.loads(path.read_text(encoding="utf-8"))
         )
-        settings = ContentSimilarityJudgeConfig.model_validate(
-            {key: raw[key] for key in ContentSimilarityJudgeConfig.model_fields if key in raw}
-        )
+        if "draw" in raw:
+            raise ValueError("draw moved to config/cluster-stories/ recipe_file")
+        draw_raw = _load_cluster_draw_raw(root)
+        payload = {
+            key: raw[key]
+            for key in ContentSimilarityJudgeConfig.model_fields
+            if key in raw
+        }
+        payload["draw"] = draw_raw
+        settings = ContentSimilarityJudgeConfig.model_validate(payload)
     except (ValidationError, json.JSONDecodeError) as error:
         raise ValueError(f"config/{JUDGE_FILE} is refused: {error}") from error
     _refuse_a_version_that_is_not_a_past_date(settings.version, file=JUDGE_FILE)

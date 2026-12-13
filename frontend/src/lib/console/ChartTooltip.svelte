@@ -8,6 +8,7 @@
 	let tooltip = $state<HTMLElement | null>(null);
 	let size = $state({ width: 0, height: 0, gap: 0 });
 	let viewport = $state({ width: 0, height: 0 });
+	let openedScroll = { x: 0, y: 0 };
 	const position = $derived(active === null ? { left: 0, top: 0 } : hoverPosition(active, size, viewport, size.gap));
 	const clear = () => { active = null; };
 
@@ -20,12 +21,23 @@
 				if (active?.source === detail.source) clear();
 			} else if (enabled || detail.selection) {
 				viewport = { width: window.innerWidth, height: window.innerHeight };
+				openedScroll = { x: window.scrollX, y: window.scrollY };
 				active = detail;
 			}
 		};
 		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') clear(); };
 		const outside = (event: Event) => {
 			if (!(event.target instanceof Node) || !tooltip?.contains(event.target)) clear();
+		};
+		const onScroll = (event: Event) => {
+			if (
+				(event.target === document || event.target === document.documentElement || event.target === document.body) &&
+				window.scrollX === openedScroll.x &&
+				window.scrollY === openedScroll.y
+			) {
+				return;
+			}
+			outside(event);
 		};
 		const dismissSelection = (event: PointerEvent) => {
 			if (active?.selection && event.target instanceof Node && !active.source.contains(event.target)) outside(event);
@@ -34,14 +46,14 @@
 		document.addEventListener('keydown', escape);
 		document.addEventListener('focusin', outside);
 		document.addEventListener('pointerdown', dismissSelection);
-		window.addEventListener('scroll', outside, true);
+		window.addEventListener('scroll', onScroll, true);
 		window.addEventListener('resize', clear);
 		return () => {
 			document.removeEventListener(CHART_HOVER_EVENT, hover);
 			document.removeEventListener('keydown', escape);
 			document.removeEventListener('focusin', outside);
 			document.removeEventListener('pointerdown', dismissSelection);
-			window.removeEventListener('scroll', outside, true);
+			window.removeEventListener('scroll', onScroll, true);
 			window.removeEventListener('resize', clear);
 		};
 	});

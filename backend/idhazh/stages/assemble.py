@@ -44,6 +44,7 @@ from idhazh.evals import sampling, score, writer
 from idhazh.fingerprint import (
     prose_changed_alone,
 )
+from idhazh.ledger import story_clusters_bridge
 from idhazh.render import write_charts_from_decisions
 from idhazh.stages import common
 from idhazh.stages.common import (
@@ -56,7 +57,7 @@ from idhazh.stages.common import (
     _run_dir,
 )
 from idhazh.telemetry import run_shards
-from idhazh.telemetry.publish import day_metrics, dispatch, story_clusters, top_stories
+from idhazh.telemetry.publish import day_metrics, dispatch, top_stories
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,7 @@ class SettledStoryClusterState:
     previous: StoryClustersRow | None
     candidate: CandidateClusterIds
     grouping_eligible_item_ids: tuple[str, ...]
+    rollup: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -511,7 +513,7 @@ def stage_assemble(
         atomic_write.write_atomic(target / "digest.json", digest_json)
         if story_day is not None and story_day.candidate_cluster_state is not None:
             settled = story_day.candidate_cluster_state
-            story_clusters.record(
+            story_clusters_bridge.record(
                 common.STATE_ROOT,
                 day,
                 digest_json,
@@ -521,6 +523,8 @@ def stage_assemble(
                 identity=identity,
                 max_lifecycle_entries=settled.max_lifecycle_entries,
                 completed_item_ids=settled.grouping_eligible_item_ids,
+                config_dir=settings.config_dir,
+                rollup=settled.rollup,
                 reuse_draft=not regenerate_only,
             )
         top_stories.record(

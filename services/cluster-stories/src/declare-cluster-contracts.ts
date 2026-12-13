@@ -1,8 +1,10 @@
 /** Which article windows, identities and results cross the cluster HTTP boundary? */
 import {
-  CommitShaSchema, CountSchema, DateStampSchema, DigestItemIdSchema, hasClusterPlacementAddress,
-  NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema,
+  CommitShaSchema, CountSchema, DigestItemIdSchema, hasClusterPlacementAddress,
+  NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema,
+  STORY_CLUSTERS_ROW_VERSION, StoryClustersRollupSchema, StoryClustersRowSchema, TimestampSchema,
 } from "@idhazh/common-contracts";
+import type { StoryClustersRollup, StoryClustersRow } from "@idhazh/common-contracts";
 import {
   DrawSamplingSchema,
   DrawSliceSchema,
@@ -28,9 +30,9 @@ import {
 import { ASSEMBLE_STORY_DAY_VERSION, CLUSTER_VERSION } from "./declare-cluster-paths";
 
 export { Recipe, Settings } from "./declare-cluster-settings";
-export type { SelectTopStoriesResponse };
+export type { SelectTopStoriesResponse, StoryClustersRollup };
+export { STORY_CLUSTERS_ROW_VERSION, StoryClustersRollupSchema };
 export const EARLIER_OUTLETS_MAX = 3 as const;
-export const STORY_CLUSTERS_ROW_VERSION = "2026-12-07" as const;
 const Positive = z.int().positive();
 const Count = z.int().nonnegative();
 const Duration = z.number().finite().nonnegative();
@@ -124,6 +126,7 @@ export const DEFAULT_CLUSTER_DIAGNOSTICS = Object.freeze({
   cluster_elapsed_ms: 0,
   verify_elapsed_ms: 0,
   vector_cache_hits: 0,
+  vector_cache_misses: 0,
   merges_by_trigger: DEFAULT_MERGES_BY_TRIGGER,
   merges_vetoed_by_guard: DEFAULT_MERGES_VETOED_BY_GUARD,
   merges_verified_same_event: 0,
@@ -136,6 +139,7 @@ export const ClusterDiagnostics = z.strictObject({
   cluster_elapsed_ms: Duration.default(0),
   verify_elapsed_ms: Duration.default(0),
   vector_cache_hits: Count.default(0),
+  vector_cache_misses: Count.default(0),
   merges_by_trigger: MergesByTrigger.default(DEFAULT_MERGES_BY_TRIGGER),
   merges_vetoed_by_guard: MergesVetoedByGuard.default(DEFAULT_MERGES_VETOED_BY_GUARD),
   merges_verified_same_event: Count.default(0),
@@ -234,84 +238,8 @@ export const AssembleStoryDayRequest = z.strictObject({
 });
 export type AssembleStoryDayRequest = z.infer<typeof AssembleStoryDayRequest>;
 
-export const AcceptedStoryClustersObservation = z.strictObject({
-  version: z.literal(STORY_CLUSTERS_ROW_VERSION),
-  date: DateStampSchema,
-  observation_revision: Positive,
-  digest_revision: Positive,
-  digest_sha256: Sha256Schema,
-  assembly_git_sha: CommitShaSchema,
-  accepted_base: CommitShaSchema,
-  source_delivery: RunIdSchema,
-  recipe_sha256: Sha256Schema,
-  items_published: CountSchema,
-  items_grouping_eligible: CountSchema,
-  items_folded: CountSchema,
-  groups_with_folds: CountSchema,
-  largest_group_size: CountSchema,
-  active: AcceptedActiveSlice,
-  lifecycle: z.array(LifecycleChange),
-}).superRefine((row, ctx) => {
-  const { items_folded: folded, groups_with_folds: groups, largest_group_size: largest } = row;
-  if (!(folded + groups <= row.items_grouping_eligible && row.items_grouping_eligible <= row.items_published)) {
-    ctx.addIssue({ code: "custom", message: "folded and kept articles must fit the completed and published totals" });
-    return;
-  }
-  if (folded === 0) {
-    if (groups !== 0 || largest !== 0) {
-      ctx.addIssue({ code: "custom", message: "no folds means no group or largest group" });
-      return;
-    }
-  } else {
-    const minLargest = 1 + Math.floor((folded + groups - 1) / groups);
-    const maxLargest = folded - groups + 2;
-    if (!(groups >= 1 && groups <= folded && largest >= minLargest && largest <= maxLargest)) {
-      ctx.addIssue({ code: "custom", message: "the number and size of groups must fit the folded articles" });
-      return;
-    }
-  }
-  if (row.active.cutoff.slice(0, 10) !== row.date) {
-    ctx.addIssue({ code: "custom", message: "the trusted cutoff must fall on the observation's UTC date" });
-    return;
-  }
-  const active = new Map(row.active.clusters.map(cluster => [cluster.cluster_id, cluster]));
-  for (const cluster of active.values()) {
-    if (cluster.keys.some(key => !Sha256Schema.safeParse(key.canonical_key).success)) {
-      ctx.addIssue({ code: "custom", message: "active canonical keys must be derived SHA-256 identities" });
-      return;
-    }
-  }
-  const changes = new Map(row.lifecycle.map(change => [change.cluster_id, change]));
-  if (changes.size !== row.lifecycle.length) {
-    ctx.addIssue({ code: "custom", message: "each UUID has at most one settled lifecycle entry per date" });
-    return;
-  }
-  const cutoffMicros = instantMicros(row.active.cutoff);
-  for (const change of row.lifecycle) {
-    if (instantMicros(change.changed_at) > cutoffMicros) {
-      ctx.addIssue({ code: "custom", message: "lifecycle cannot be future-dated" });
-      return;
-    }
-    const cluster = active.get(change.cluster_id);
-    if ((change.state === "active") !== (cluster !== undefined)) {
-      ctx.addIssue({ code: "custom", message: "lifecycle state must agree with active UUIDs" });
-      return;
-    }
-    if (cluster !== undefined
-      && (change.last_report_at !== cluster.last_report_at || change.expires_at !== cluster.expires_at)) {
-      ctx.addIssue({ code: "custom", message: "lifecycle clocks must agree with active evidence" });
-      return;
-    }
-    if (change.survivor_id !== null && !active.has(change.survivor_id)) {
-      const survivor = changes.get(change.survivor_id);
-      if (survivor === undefined || instantMicros(survivor.changed_at) < instantMicros(change.changed_at)) {
-        ctx.addIssue({ code: "custom", message: "a merged survivor must be live or retired later in this row" });
-        return;
-      }
-    }
-  }
-});
-export type AcceptedStoryClustersObservation = z.infer<typeof AcceptedStoryClustersObservation>;
+export const AcceptedStoryClustersObservation = StoryClustersRowSchema;
+export type AcceptedStoryClustersObservation = StoryClustersRow;
 
 export const SettledStoryClusterState = z.strictObject({
   accepted_base: CommitShaSchema,
@@ -323,6 +251,7 @@ export const SettledStoryClusterState = z.strictObject({
   candidate: CandidateClusterIds,
   grouping_eligible_item_ids: z.array(DigestItemIdSchema),
   settled_lifecycle: z.array(LifecycleChange),
+  rollup: StoryClustersRollupSchema.nullable().default(null),
 });
 export type SettledStoryClusterState = z.infer<typeof SettledStoryClusterState>;
 

@@ -23,6 +23,10 @@ def bounded_settings(root: Path, *, budget: int = 64) -> config.Settings:
     target.write_text(json.dumps(raw), encoding="utf-8")
     evaluation = Path("judges/content-similarity-evaluation.json")
     (root / evaluation).write_bytes((CONFIG_DIR / evaluation).read_bytes())
+    for cluster_rel in ("cluster-stories/settings.json", "cluster-stories/presets/initial.json"):
+        cluster_dest = root / cluster_rel
+        cluster_dest.parent.mkdir(parents=True, exist_ok=True)
+        cluster_dest.write_bytes((CONFIG_DIR / cluster_rel).read_bytes())
     file = settings.app.prompt_files.compare_articles
     target = root / file
     target.parent.mkdir(parents=True, exist_ok=True)

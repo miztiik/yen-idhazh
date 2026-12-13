@@ -24,13 +24,26 @@ pytestmark = pytest.mark.contract
 
 
 def declaration(root: Path, **changes: object) -> Path:
-    """Write the named file with a lifecycle declaration and real execution knobs."""
+    """Write the named judge file and cluster recipe with real execution knobs."""
+    cluster_settings = root / "cluster-stories" / "settings.json"
+    cluster_settings.parent.mkdir(parents=True, exist_ok=True)
+    cluster_settings.write_bytes((CONFIG_DIR / "cluster-stories" / "settings.json").read_bytes())
+    preset_path = root / "cluster-stories" / "presets" / "initial.json"
+    preset_path.parent.mkdir(parents=True, exist_ok=True)
+    preset_raw = json.loads(
+        (CONFIG_DIR / "cluster-stories" / "presets" / "initial.json").read_text(encoding="utf-8")
+    )
+    judge_changes = dict(changes)
+    if "draw" in judge_changes:
+        preset_raw["draw"] = judge_changes.pop("draw")
+    preset_path.write_text(json.dumps(preset_raw), encoding="utf-8", newline="\n")
+
     path = root / "judges" / "content-similarity-judge.json"
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     raw = json.loads(
         (CONFIG_DIR / "judges" / "content-similarity-judge.json").read_text(encoding="utf-8")
     )
-    raw.update(changes)
+    raw.update(judge_changes)
     path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
     return path
 
@@ -46,28 +59,41 @@ def known_answer_pairs(root: Path, **changes: object) -> Path:
 
 
 def committed(block: str) -> dict[str, object]:
-    """One nested block of the committed judge file, for a test to change one key of."""
-    raw = json.loads(
-        (CONFIG_DIR / "judges" / "content-similarity-judge.json").read_text(encoding="utf-8")
+    """One nested block of the committed judge or cluster-recipe file."""
+    source_file = (
+        CONFIG_DIR / "cluster-stories" / "presets" / "initial.json"
+        if block == "draw"
+        else CONFIG_DIR / "judges" / "content-similarity-judge.json"
     )
+    raw = json.loads(source_file.read_text(encoding="utf-8"))
     return dict(raw[block])
 
 
-def test_the_judge_reads_its_draw_and_thresholds_from_its_own_file() -> None:
+def test_the_judge_reads_draw_from_cluster_recipe_and_thresholds_from_its_own_file(
+    tmp_path: Path,
+) -> None:
     settings = config.load(CONFIG_DIR)
     execution = judge_settings.load(CONFIG_DIR)
     raw = json.loads(
         (CONFIG_DIR / "judges" / "content-similarity-judge.json").read_text(encoding="utf-8")
     )
-    assert execution.model_dump(mode="json") == {
+    assert "draw" not in raw
+    expected = {
         name: raw[name] for name in type(execution).model_fields if name in raw
-    }
+    } | {"draw": committed("draw")}
+    assert execution.model_dump(mode="json") == expected
     digest = next(
         digest
         for digest in settings.digests
         if digest.path == "config/judges/content-similarity-judge.json"
     )
     assert len(digest.sha256) == 64
+
+    path = declaration(tmp_path)
+    duplicated = json.loads(path.read_text(encoding="utf-8")) | {"draw": committed("draw")}
+    path.write_text(json.dumps(duplicated), encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match="draw moved"):
+        judge_settings.load(tmp_path)
 
 
 def test_a_written_judge_file_changes_the_sampler_and_the_stamp_together(tmp_path: Path) -> None:
@@ -141,7 +167,7 @@ def test_the_legacy_judge_file_acquires_diagnostic_defaults_without_a_new_stamp(
 
     assert legacy.version == "2026-11-19"
     assert legacy.diagnostics.model_dump() == committed("diagnostics")
-    assert legacy.draw.model_dump() == raw["draw"]
+    assert legacy.draw.model_dump() == committed("draw")
     assert legacy.thresholds.model_dump() == raw["thresholds"]
 
 
@@ -166,9 +192,15 @@ def test_an_unset_taper_preserves_legacy_config(
 )
 def test_a_missing_owned_knob_is_refused_at_the_judge_reader(tmp_path: Path, key: str) -> None:
     path = declaration(tmp_path)
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    del raw[key]
-    path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
+    if key == "draw":
+        preset_path = tmp_path / "cluster-stories" / "presets" / "initial.json"
+        preset_raw = json.loads(preset_path.read_text(encoding="utf-8"))
+        del preset_raw["draw"]
+        preset_path.write_text(json.dumps(preset_raw), encoding="utf-8", newline="\n")
+    else:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        del raw[key]
+        path.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
     with pytest.raises(ValueError, match=key):
         judge_settings.load(tmp_path)
 

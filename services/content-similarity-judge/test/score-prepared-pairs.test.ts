@@ -49,9 +49,11 @@ test("only one normally finished assistant verdict object is admitted, without n
 });
 
 test("chat owns the template and closes configured thought with answer room in either order", async () => {
-  const judge = SimilarityJudgeSchema.parse(await Bun.file(new URL(
+  const judgeRaw = await Bun.file(new URL(
     "../../../config/judges/content-similarity-judge.json", import.meta.url,
-  )).json());
+  )).json();
+  expect(() => SimilarityJudgeSchema.parse({ ...judgeRaw, draw: { pair_budget: 150 } })).toThrow();
+  const judge = SimilarityJudgeSchema.parse(judgeRaw);
   const model = GuardrailsModelFileSchema.parse(await Bun.file(new URL(
     `../../../config/${judge.models_file}`, import.meta.url,
   )).json()).summarizer;

@@ -346,6 +346,11 @@ class StoryServicesClient:
                     json.dumps(settled_raw["candidate"])
                 ),
                 grouping_eligible_item_ids=tuple(settled_raw["grouping_eligible_item_ids"]),
+                rollup=(
+                    dict(settled_raw["rollup"])
+                    if isinstance(settled_raw.get("rollup"), dict)
+                    else None
+                ),
             )
         )
         top_obs_raw = decoded["top_stories_observations"]

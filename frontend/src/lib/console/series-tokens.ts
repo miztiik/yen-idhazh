@@ -25,6 +25,8 @@ export const SERIES_TOKENS = {
 	'hardware-read': '--chart-hardware-read',
 	'hardware-written': '--chart-hardware-written',
 	'cached-prompt': '--chart-prompt-cached',
+	'vector-cache-hit': '--chart-prompt-cached',
+	'fresh-encode': '--chart-measure',
 	'done-by-then': '--chart-histogram-completed',
 	'model-server-memory': '--chart-memory-model-server',
 	'worker-memory': '--chart-memory-worker',

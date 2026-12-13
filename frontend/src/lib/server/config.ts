@@ -516,8 +516,8 @@ const VISUALS_DEFAULTS: VisualsConfig = {
 	min_chart_points: 3,
 	number_format: NUMBER_FORMAT_DEFAULTS
 };
-// `SameStoryConfig.floor_min`'s own default, for a checkout with no config file.
-const SAME_STORY_FLOOR = 0.94;
+// `Recipe.policy.floor_min`'s committed default, for a checkout with no config file.
+const SAME_STORY_FLOOR = 0.85;
 const RETENTION_DEFAULTS: RetentionConfig = { site_budget_mb: 800 };
 // The same three values `ObservabilityConfig` declares in the contract, so a
 // checkout with no config file prices a run at the documented starting rate
@@ -711,14 +711,6 @@ interface RawConfig {
 	};
 	/** The ledger settings the site reads. */
 	ledger?: LedgerBlock;
-	/** Where the merge line's own block sits. Nested under `same_story` rather
-	 * than flat, because a knob whose legal value depends on another knob's value
-	 * belongs where a validator can see both. */
-	assemble?: {
-		same_story?: {
-			floor_min?: number;
-		};
-	};
 }
 
 /** Keys the `digest` block carries that no page reads.
@@ -975,9 +967,36 @@ export function runConfig(): RunConfig {
 	return { ...RUN_DEFAULTS, ...(raw().run ?? {}) };
 }
 
-/** The current assembly floor, shown beside the Judge's recorded sampling references. */
+interface RawClusterSettings {
+	recipe_file?: string;
+}
+
+interface RawClusterRecipe {
+	policy?: {
+		floor_min?: number;
+	};
+}
+
+const clusterSettings = once<RawClusterSettings>('config', 'cluster-stories', 'settings.json');
+
+/** The current clustering merge floor from the selected cluster recipe, shown beside Judge references. */
 export function committedFloor(): number {
-	return raw().assemble?.same_story?.floor_min ?? SAME_STORY_FLOOR;
+	const recipeFile = clusterSettings().recipe_file;
+	if (typeof recipeFile !== 'string' || !recipeFile.startsWith('config/')) {
+		return SAME_STORY_FLOOR;
+	}
+	const segments = recipeFile.split('/');
+	if (
+		segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\'))
+	) {
+		throw new Error('config/cluster-stories/settings.json recipe_file contains an invalid path.');
+	}
+	const floor = readJson<RawClusterRecipe>(...segments)?.policy?.floor_min;
+	if (floor === undefined) return SAME_STORY_FLOOR;
+	if (typeof floor !== 'number' || !Number.isFinite(floor) || floor < 0 || floor > 1) {
+		throw new Error(`${recipeFile} policy.floor_min must be a number from 0 to 1.`);
+	}
+	return floor;
 }
 
 /** The visual planner's floor, and only that.

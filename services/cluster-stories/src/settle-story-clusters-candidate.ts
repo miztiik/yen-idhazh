@@ -1,25 +1,32 @@
-/** How does the cluster service read accepted ledger state and settle candidate UUID lifecycle changes? */
-import { createHash } from "node:crypto";
-import { lstat, readdir, readFile } from "node:fs/promises";
+/** How does the cluster service read accepted ledger state, compute rollups, and settle candidate UUID lifecycle changes? */
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  CompactIndexSchema, compactPeriods, DateStampSchema,
-  DigestItemIdSchema, FileIdNameSchema, RowIdentitySchema,
-  SchemaVersionSchema, Sha256Schema,
+  compactPeriods, DateStampSchema, DigestItemIdSchema,
+  SchemaVersionSchema, Sha256Schema, StoryClustersRollupSchema,
 } from "@idhazh/common-contracts";
-import type { CompactIndex, FileEnvelope, RowIdentity } from "@idhazh/common-contracts";
+import type { CompactIndex, StoryClustersRollup } from "@idhazh/common-contracts";
 import {
-  appendIdentityColumns, buildIdentityCells, checkParquetFields, createFileId,
-  createUnitId, initializeParquetWasm, readLedgerParquetEnvelope,
-  readVerifiedLedgerJson, readVerifiedParquetRows,
+  acceptedStoryClusterDays as readAcceptedDays,
+  compactLedgerStem,
+  daysAscending as buildDaysAscending,
+  decodeVerifiedLedgerContainer,
+  existingRegularLedgerFiles,
+  loadVerifiedCompactIndexes,
+  parseStoryClusterUtcDayMs,
+  readAcceptedStoryClusters,
+  readVerifiedRawDayContainers,
+  settleStoryClustersLifecycle,
+  StoryClustersLedgerError,
 } from "@idhazh/ledger-file-writer";
+import type { StoredVerifiedLedgerRow } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { ClusterInputError } from "./cluster-errors";
 import { formatInstantMicros, instantMicros } from "./cluster-utc";
 import {
   AcceptedStoryClustersObservation, SettledStoryClusterState, STORY_CLUSTERS_ROW_VERSION,
 } from "./declare-cluster-contracts";
-import type { ProjectedStoryItem } from "./declare-cluster-contracts";
+import type { Cluster, ClusterDiagnostics, ProjectedStoryItem, Skip } from "./declare-cluster-contracts";
 import {
   AcceptedActiveSlice, CandidateClusterIds, compareIdentities,
 } from "./declare-cluster-identity";
@@ -28,9 +35,6 @@ import type { LifecycleChange } from "./declare-cluster-identity";
 export { AcceptedStoryClustersObservation as AcceptedStoryClustersRowSchema, STORY_CLUSTERS_ROW_VERSION };
 export type { AcceptedStoryClustersObservation };
 const PUBLISHED_MAX_VERSION = "2026-09-12T18:40";
-const PERIODS = ["yearly", "monthly", "daily"] as const;
-const FORMATS = [".parquet", ".json"] as const;
-const IDENTITY_NAMES = new Set(Object.keys(RowIdentitySchema.shape));
 const DAY_MS = 86_400_000;
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
@@ -41,19 +45,6 @@ const PublishedLedgerRowSchema = z.strictObject({
   item_id: DigestItemIdSchema,
 });
 type PublishedLedgerRow = z.infer<typeof PublishedLedgerRowSchema>;
-
-const RegistryFamilySchema = z.object({
-  families: z.array(z.object({
-    name: z.string(),
-    onboarded: DateStampSchema,
-  })),
-});
-
-const CompactionPolicySchema = z.object({
-  ledger: z.string(),
-  yearly_prune_enable: z.boolean(),
-  yearly_keep_months: z.int().positive().nullable(),
-});
 
 const GardenerSettingsSchema = z.object({
   first_ledger_year: z.union([z.int().positive(), z.string().regex(/^\d{4}$/)]),
@@ -69,293 +60,37 @@ export type ResolvedStoryBase = {
   active: AcceptedActiveSlice;
 };
 
-type StoredVerifiedRow<T> = {
-  identity: RowIdentity;
-  day: string;
-  row: T;
-};
-
 type Period = CompactIndex["period"];
 type CompactEntry = CompactIndex["entries"][number];
-
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
 
 function fail(message: string, cause?: unknown): never {
   throw new ClusterInputError(message, cause === undefined ? undefined : { cause });
 }
 
-function parseUtcDayMs(day: string): number {
-  const ms = Date.parse(`${day}T00:00:00Z`);
-  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== day || day.startsWith("0000-")) {
-    fail(`Invalid UTC calendar date ${day}`);
+function wrapLedgerError<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof StoryClustersLedgerError) fail(error.message, error);
+    throw error;
   }
-  return ms;
+}
+
+async function wrapAsyncLedgerError<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (error instanceof StoryClustersLedgerError) fail(error.message, error);
+    throw error;
+  }
 }
 
 export function daysAscending(firstDay: string, throughDay: string): string[] {
-  const start = parseUtcDayMs(firstDay);
-  const end = parseUtcDayMs(throughDay);
-  if (start > end) return [];
-  const days: string[] = [];
-  for (let ms = start; ms <= end; ms += DAY_MS) {
-    days.push(new Date(ms).toISOString().slice(0, 10));
-  }
-  return days;
-}
-
-function lastDayOfMonth(monthStem: string): string {
-  const [yearText, monthText] = monthStem.split("-");
-  const year = Number(yearText);
-  const month = Number(monthText);
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${monthStem}-${String(last).padStart(2, "0")}`;
-}
-
-function oldestMonthKept(todayDay: string, months: number): string {
-  if (months < 1) fail("keeping fewer than one month would delete the month being written");
-  const year = Number(todayDay.slice(0, 4));
-  const month = Number(todayDay.slice(5, 7));
-  const total = year * 12 + (month - 1) - (months - 1);
-  return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}`;
+  return wrapLedgerError(() => buildDaysAscending(firstDay, throughDay));
 }
 
 export async function acceptedStoryClusterDays(throughDay: string, configDir: string): Promise<string[]> {
-  parseUtcDayMs(throughDay);
-  const registry = RegistryFamilySchema.parse(
-    JSON.parse(utf8.decode(await readFile(join(configDir, "ledgers.json")))),
-  );
-  const family = registry.families.find(entry => entry.name === "story-clusters");
-  if (!family) fail("story-clusters is missing from config/ledgers.json");
-  const policy = CompactionPolicySchema.parse(
-    JSON.parse(utf8.decode(await readFile(join(configDir, "gardener", "compact-story-clusters.json")))),
-  );
-  if (policy.ledger !== "story-clusters" || !policy.yearly_prune_enable || policy.yearly_keep_months === null) {
-    fail("story-clusters: accepted evidence requires finite yearly retention");
-  }
-  const oldestMonth = oldestMonthKept(throughDay, policy.yearly_keep_months + 1);
-  const floorYear = Math.max(1, Number(oldestMonth.slice(0, 4)));
-  const retentionFloor = `${String(floorYear).padStart(4, "0")}-01-01`;
-  const first = family.onboarded > retentionFloor ? family.onboarded : retentionFloor;
-  return daysAscending(first, throughDay);
-}
-
-function compactStem(stateDir: string, ledger: string, period: Period, covers: string): string {
-  const parts = period === "daily"
-    ? [covers.slice(0, 4), covers.slice(5, 7), covers.slice(8, 10)]
-    : period === "monthly"
-      ? [covers.slice(0, 4), covers.slice(5, 7)]
-      : [covers, covers];
-  return join(stateDir, "compact", ledger, period, ...parts);
-}
-
-async function existingRegularFiles(stem: string): Promise<string[]> {
-  const found: string[] = [];
-  for (const suffix of FORMATS) {
-    const candidate = `${stem}${suffix}`;
-    try {
-      const info = await lstat(candidate);
-      if (!info.isFile()) fail(`Ledger file ${candidate} must be a regular file`);
-      found.push(candidate);
-    } catch (error) {
-      if (!isMissing(error)) throw error;
-    }
-  }
-  return found;
-}
-
-async function decodeLedgerContainer<T>(
-  path: string,
-  ledger: "story-clusters" | "published",
-  expected: { covers: string; period: Period | null; fileId?: string; maxSchemaVersion: string },
-  parseRow: (cells: Record<string, unknown>, day: string) => T,
-): Promise<{ envelope: FileEnvelope; bytes: number; sha256: string; rows: StoredVerifiedRow<T>[] }> {
-  const info = await lstat(path);
-  if (!info.isFile()) fail(`${ledger}: ledger container must be a regular file`);
-  const bytes = await readFile(path);
-  const sha256 = createHash("sha256").update(bytes).digest("hex");
-  let envelope: FileEnvelope;
-  let records: Record<string, unknown>[];
-  try {
-    if (bytes[0] === 0x7b) {
-      ({ envelope, rows: records } = readVerifiedLedgerJson(bytes));
-    } else {
-      await initializeParquetWasm();
-      envelope = readLedgerParquetEnvelope(bytes, (msg, cause) => new ClusterInputError(msg, { cause }));
-      const table = readVerifiedParquetRows(
-        bytes,
-        envelope.content_sha256,
-        (msg, cause) => new ClusterInputError(msg, { cause }),
-      );
-      checkParquetFields(
-        table.fields.filter(field => IDENTITY_NAMES.has(field.name)),
-        appendIdentityColumns([], envelope.version),
-        (msg, cause) => new ClusterInputError(msg, { cause }),
-      );
-      records = table.rows;
-    }
-  } catch (error) {
-    if (error instanceof ClusterInputError) throw error;
-    fail(`${ledger}: unreadable or corrupt ledger container`, error);
-  }
-
-  const raw = expected.period === null;
-  const writer = envelope.identity;
-  const unit = createUnitId({
-    ledger,
-    covers: expected.covers,
-    runId: writer.run_id,
-    job: writer.job,
-    pipelineName: writer.pipeline_name,
-    taskName: writer.task_name,
-    shard: writer.shard,
-    producer: writer.producer,
-  });
-  const fileId = createFileId({ unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms });
-  if (
-    envelope.ledger !== ledger
-    || envelope.covers !== expected.covers
-    || envelope.period !== expected.period
-    || envelope.tier !== (raw ? "raw" : "compact")
-    || envelope.row_schema_version > expected.maxSchemaVersion
-    || envelope.unit_id !== unit
-    || envelope.file_id !== fileId
-    || (raw && expected.fileId !== undefined && envelope.file_id !== expected.fileId)
-  ) {
-    fail(`${ledger}: file envelope disagrees with its registered location or writer identity`);
-  }
-
-  const rawIdentity = raw ? buildIdentityCells(ledger, envelope.covers, writer, envelope.unit_id) : undefined;
-  const rows = records.map(cells => {
-    let identity: RowIdentity;
-    try {
-      identity = RowIdentitySchema.parse(
-        Object.fromEntries([...IDENTITY_NAMES].map(name => [name, cells[name]])),
-      );
-    } catch (error) {
-      fail(`${ledger}: stored row has invalid identity cells`, error);
-    }
-    const day = identity.covers;
-    parseUtcDayMs(day);
-    const version = SchemaVersionSchema.safeParse(cells.version);
-    if (
-      !version.success
-      || identity.ledger !== ledger
-      || (day !== envelope.covers && !day.startsWith(`${envelope.covers}-`))
-      || version.data > envelope.row_schema_version
-      || (rawIdentity !== undefined && Object.entries(identity).some(([name, value]) => value !== rawIdentity[name]))
-    ) {
-      fail(`${ledger}: stored row does not belong to its container`);
-    }
-    const payloadCells = Object.fromEntries(
-      Object.entries(cells).filter(([name]) => !IDENTITY_NAMES.has(name)),
-    );
-    try {
-      return { identity, day, row: parseRow(payloadCells, day) };
-    } catch (error) {
-      if (error instanceof ClusterInputError) throw error;
-      fail(`${ledger}: stored row failed contract validation`, error);
-    }
-  });
-  return { envelope, bytes: bytes.byteLength, sha256, rows };
-}
-
-async function loadCompactIndexes(stateDir: string, ledger: "story-clusters" | "published"): Promise<{
-  yearly: CompactIndex | undefined;
-  monthly: CompactIndex | undefined;
-  daily: CompactIndex | undefined;
-}> {
-  const loaded: Partial<Record<Period, CompactIndex | undefined>> = {};
-  let presentCount = 0;
-  for (const period of PERIODS) {
-    const indexPath = join(stateDir, "compact", ledger, "index", `${period}.json`);
-    try {
-      const info = await lstat(indexPath);
-      if (!info.isFile()) fail(`${ledger}: compact index must be a regular file`);
-      presentCount++;
-      const parsed = CompactIndexSchema.parse(JSON.parse(utf8.decode(await readFile(indexPath))));
-      if (parsed.ledger !== ledger || parsed.period !== period) {
-        fail(`${ledger}: compact index declares another ledger or period`);
-      }
-      loaded[period] = parsed;
-    } catch (error) {
-      if (isMissing(error)) {
-        loaded[period] = undefined;
-        continue;
-      }
-      if (error instanceof ClusterInputError) throw error;
-      fail(`${ledger}: compact indexes are incomplete`, error);
-    }
-  }
-  if (presentCount > 0 && presentCount < PERIODS.length) {
-    fail(`${ledger}: compact indexes are incomplete`);
-  }
-  return { yearly: loaded.yearly, monthly: loaded.monthly, daily: loaded.daily };
-}
-
-async function readRawDayFiles<T>(
-  stateDir: string,
-  ledger: "story-clusters" | "published",
-  day: string,
-  maxSchemaVersion: string,
-  parseRow: (cells: Record<string, unknown>, rowDay: string) => T,
-): Promise<StoredVerifiedRow<T>[][]> {
-  const [year, month, datePart] = day.split("-");
-  const folder = join(stateDir, "raw", ledger, year!, month!, datePart!);
-  let entries;
-  try {
-    const info = await lstat(folder);
-    if (!info.isDirectory()) fail(`${ledger} ${day}: expected a raw day folder`);
-    entries = await readdir(folder, { withFileTypes: true });
-  } catch (error) {
-    if (isMissing(error)) return [];
-    if (error instanceof ClusterInputError) throw error;
-    fail(`${ledger} ${day}: cannot read raw day folder`, error);
-  }
-
-  const decoded: { envelope: FileEnvelope; rows: StoredVerifiedRow<T>[] }[] = [];
-  for (const entry of entries) {
-    if (entry.name === "index.json" && ledger === "published") continue;
-    if (!entry.isFile() || !FileIdNameSchema.safeParse(entry.name).success) {
-      fail(`${ledger} ${day}: raw folder contains an unregistered member ${entry.name}`);
-    }
-    const fileId = entry.name.slice(0, entry.name.lastIndexOf("."));
-    const container = await decodeLedgerContainer(
-      join(folder, entry.name),
-      ledger,
-      { covers: day, period: null, fileId, maxSchemaVersion },
-      parseRow,
-    );
-    decoded.push({ envelope: container.envelope, rows: container.rows });
-  }
-  decoded.sort((left, right) =>
-    left.envelope.written_at_ms - right.envelope.written_at_ms
-    || compareIdentities(left.envelope.file_id, right.envelope.file_id));
-  return decoded.map(entry => entry.rows);
-}
-
-function settleStoryClusterObservations(
-  files: readonly (readonly StoredVerifiedRow<AcceptedStoryClustersObservation>[])[],
-): AcceptedStoryClustersObservation[] {
-  const revisions = new Map<string, string>();
-  const newest = new Map<string, { revision: number; row: AcceptedStoryClustersObservation }>();
-  for (const rows of files) {
-    for (const { row } of rows) {
-      const revisionKey = `${row.date}:${row.observation_revision}`;
-      const serialized = JSON.stringify(row);
-      const incumbent = revisions.get(revisionKey);
-      if (incumbent !== undefined && incumbent !== serialized) {
-        fail(`story-clusters ${row.date} has conflicting observations at revision ${row.observation_revision}`);
-      }
-      revisions.set(revisionKey, serialized);
-      const latest = newest.get(row.date);
-      if (latest === undefined || row.observation_revision > latest.revision) {
-        newest.set(row.date, { revision: row.observation_revision, row });
-      }
-    }
-  }
-  return [...newest.values()].map(entry => entry.row);
+  return wrapAsyncLedgerError(() => readAcceptedDays(throughDay, configDir));
 }
 
 export async function readAcceptedStoryClustersRow(
@@ -363,114 +98,11 @@ export async function readAcceptedStoryClustersRow(
   throughDay: string,
   configDir: string,
 ): Promise<AcceptedStoryClustersObservation | null> {
-  const wanted = await acceptedStoryClusterDays(throughDay, configDir);
-  if (wanted.length === 0) return null;
-  const { yearly, monthly, daily } = await loadCompactIndexes(stateDir, "story-clusters");
-  const years = new Map((yearly ? compactPeriods(yearly) : []).map(entry => [entry.covers, entry]));
-  const months = new Map((monthly ? compactPeriods(monthly) : []).map(entry => [entry.covers, entry]));
-  const compactDays = new Map((daily ? compactPeriods(daily) : []).map(entry => [entry.covers, entry]));
-
-  const firsts = [
-    ...(years.size ? [`${[...years.keys()].sort()[0]!}-01-01`] : []),
-    ...(months.size ? [`${[...months.keys()].sort()[0]!}-01`] : []),
-    ...(compactDays.size ? [[...compactDays.keys()].sort()[0]!] : []),
-  ];
-  const edges = [
-    ...(years.size ? [`${[...years.keys()].sort().at(-1)!}-12-31`] : []),
-    ...(months.size ? [lastDayOfMonth([...months.keys()].sort().at(-1)!)] : []),
-    ...(compactDays.size ? [[...compactDays.keys()].sort().at(-1)!] : []),
-  ];
-
-  for (const [period, known, requested] of [
-    ["yearly", years, new Set(wanted.map(day => day.slice(0, 4)))] as const,
-    ["monthly", months, new Set(wanted.map(day => day.slice(0, 7)))] as const,
-    ["daily", compactDays, new Set(wanted)] as const,
-  ]) {
-    for (const covers of [...requested].sort()) {
-      if (!known.has(covers)) {
-        const unindexed = await existingRegularFiles(compactStem(stateDir, "story-clusters", period, covers));
-        if (unindexed.length > 0) fail(`story-clusters ${covers}: compact file has no index entry`);
-      }
-    }
-  }
-
-  const parseObservation = (cells: Record<string, unknown>, rowDay: string): AcceptedStoryClustersObservation => {
-    const row = AcceptedStoryClustersObservation.parse(cells);
-    if (row.date !== rowDay) fail("story-clusters: row date disagrees with covers");
-    return row;
-  };
-
-  const compactCache = new Map<string, StoredVerifiedRow<AcceptedStoryClustersObservation>[]>();
-  async function readAcceptedCompact(period: Period, entry: CompactEntry) {
-    const cacheKey = `${period}:${entry.covers}`;
-    const existing = compactCache.get(cacheKey);
-    if (existing !== undefined) return existing;
-    const candidates = await existingRegularFiles(compactStem(stateDir, "story-clusters", period, entry.covers));
-    const expectedCount = entry.state === "packed" ? 1 : 0;
-    if (candidates.length !== expectedCount) {
-      fail(`story-clusters ${entry.covers}: compact files disagree with the index`);
-    }
-    if (candidates.length === 0) {
-      compactCache.set(cacheKey, []);
-      return [];
-    }
-    const container = await decodeLedgerContainer(
-      candidates[0]!,
-      "story-clusters",
-      { covers: entry.covers, period, maxSchemaVersion: STORY_CLUSTERS_ROW_VERSION },
-      parseObservation,
-    );
-    if (
-      container.bytes !== entry.bytes
-      || (entry.file_sha256 != null && container.sha256 !== entry.file_sha256)
-    ) {
-      fail(`story-clusters ${entry.covers}: compact bytes disagree with the index`);
-    }
-    const distinctDays = new Set(container.rows.map(held => held.day));
-    if (container.rows.length !== entry.rows || distinctDays.size !== entry.rows) {
-      fail(`story-clusters ${entry.covers}: compact rows disagree with the index`);
-    }
-    compactCache.set(cacheKey, container.rows);
-    return container.rows;
-  }
-
-  const minFirst = firsts.length > 0 ? [...firsts].sort()[0]! : undefined;
-  const maxEdge = edges.length > 0 ? [...edges].sort().at(-1)! : undefined;
-  const settled: AcceptedStoryClustersObservation[] = [];
-
-  for (const day of wanted) {
-    const rawFiles = await readRawDayFiles(
-      stateDir, "story-clusters", day, STORY_CLUSTERS_ROW_VERSION, parseObservation,
-    );
-    const yearEntry = years.get(day.slice(0, 4));
-    const monthEntry = months.get(day.slice(0, 7));
-    const dayEntry = compactDays.get(day);
-    const match = yearEntry !== undefined ? { period: "yearly" as const, entry: yearEntry }
-      : monthEntry !== undefined ? { period: "monthly" as const, entry: monthEntry }
-      : dayEntry !== undefined ? { period: "daily" as const, entry: dayEntry }
-      : undefined;
-    if (match === undefined) {
-      if (
-        (yearly?.expired_through != null && day.slice(0, 4) <= yearly.expired_through)
-        || (minFirst !== undefined && maxEdge !== undefined && minFirst <= day && day <= maxEdge)
-      ) {
-        fail(`story-clusters ${day}: compact coverage is incomplete`);
-      }
-      settled.push(...settleStoryClusterObservations(rawFiles));
-      continue;
-    }
-    const dayLost = match.entry.state === "lost" || match.entry.lost_days.includes(day);
-    if (dayLost || match.entry.set_aside > 0) {
-      fail(`story-clusters ${day}: compact evidence was lost or set aside`);
-    }
-    const packedRows = (await readAcceptedCompact(match.period, match.entry)).filter(held => held.day === day);
-    settled.push(...settleStoryClusterObservations([packedRows, ...rawFiles]));
-  }
-  return settled.at(-1) ?? null;
+  return wrapAsyncLedgerError(() => readAcceptedStoryClusters(stateDir, throughDay, configDir));
 }
 
 function settlePublishedDayRows(
-  files: readonly (readonly StoredVerifiedRow<PublishedLedgerRow>[])[],
+  files: readonly (readonly StoredVerifiedLedgerRow<PublishedLedgerRow>[])[],
 ): PublishedLedgerRow[] {
   const bestRank = new Map<string, [number, number]>();
   for (const [position, rows] of files.entries()) {
@@ -503,7 +135,7 @@ export async function readPublishedUrlKeys(
   publishedWindowDays: number,
   configDir: string,
 ): Promise<Set<string>> {
-  const endMs = parseUtcDayMs(throughDay);
+  const endMs = wrapLedgerError(() => parseStoryClusterUtcDayMs(throughDay));
   let firstDay: string;
   if (publishedWindowDays === -1) {
     const gardener = GardenerSettingsSchema.parse(
@@ -517,7 +149,9 @@ export async function readPublishedUrlKeys(
     fail("Story admissions require a finite published-ledger window");
   }
   const wanted = daysAscending(firstDay, throughDay);
-  const { yearly, monthly, daily } = await loadCompactIndexes(stateDir, "published");
+  const { yearly, monthly, daily } = await wrapAsyncLedgerError(
+    () => loadVerifiedCompactIndexes(stateDir, "published"),
+  );
   const years = new Map((yearly ? compactPeriods(yearly) : []).map(entry => [entry.covers, entry]));
   const months = new Map((monthly ? compactPeriods(monthly) : []).map(entry => [entry.covers, entry]));
   const compactDays = new Map((daily ? compactPeriods(daily) : []).map(entry => [entry.covers, entry]));
@@ -528,7 +162,7 @@ export async function readPublishedUrlKeys(
     return row;
   };
 
-  const compactCache = new Map<string, StoredVerifiedRow<PublishedLedgerRow>[]>();
+  const compactCache = new Map<string, StoredVerifiedLedgerRow<PublishedLedgerRow>[]>();
   async function readPublishedCompact(period: Period, entry: CompactEntry) {
     const cacheKey = `${period}:${entry.covers}`;
     const existing = compactCache.get(cacheKey);
@@ -537,18 +171,20 @@ export async function readPublishedUrlKeys(
       compactCache.set(cacheKey, []);
       return [];
     }
-    const candidates = await existingRegularFiles(compactStem(stateDir, "published", period, entry.covers));
+    const candidates = await wrapAsyncLedgerError(
+      () => existingRegularLedgerFiles(compactLedgerStem(stateDir, "published", period, entry.covers)),
+    );
     if (candidates.length === 0) {
       fail("Story admissions require complete compact published evidence");
     }
-    const container = await decodeLedgerContainer(
+    const container = await wrapAsyncLedgerError(() => decodeVerifiedLedgerContainer(
       candidates[0]!,
       "published",
       { covers: entry.covers, period, maxSchemaVersion: PUBLISHED_MAX_VERSION },
       parsePublished,
-    );
+    ));
     if (
-      container.bytes !== entry.bytes
+      container.bytes.byteLength !== entry.bytes
       || container.rows.length !== entry.rows
       || (entry.file_sha256 != null && container.sha256 !== entry.file_sha256)
     ) {
@@ -574,7 +210,9 @@ export async function readPublishedUrlKeys(
       const packed = (await readPublishedCompact(match.period, match.entry)).filter(held => held.day === day);
       for (const row of settlePublishedDayRows([packed])) keys.add(row.url_key);
     }
-    const rawFiles = await readRawDayFiles(stateDir, "published", day, PUBLISHED_MAX_VERSION, parsePublished);
+    const rawFiles = (await wrapAsyncLedgerError(() => readVerifiedRawDayContainers(
+      stateDir, "published", day, PUBLISHED_MAX_VERSION, parsePublished,
+    ))).map(entry => entry.rows);
     for (const row of settlePublishedDayRows(rawFiles)) keys.add(row.url_key);
   }
   return keys;
@@ -590,7 +228,7 @@ export async function resolveStoryBase(input: {
   preparedCutoff: string | null;
   publish: boolean;
 }): Promise<ResolvedStoryBase> {
-  parseUtcDayMs(input.day);
+  wrapLedgerError(() => parseStoryClusterUtcDayMs(input.day));
   const nowMicros = instantMicros(input.now);
   const nowDay = formatInstantMicros(nowMicros).slice(0, 10);
   if (input.day > nowDay) {
@@ -650,68 +288,104 @@ export function settleLifecycleChanges(
   day: string,
   maxLifecycleEntries: number,
 ): LifecycleChange[] {
-  if (maxLifecycleEntries < 1) fail("cluster lifecycle limit must be positive");
-  const prior = new Map((previous?.active.clusters ?? []).map(cluster => [cluster.cluster_id, cluster]));
-  const active = new Set(candidate.active.clusters.map(cluster => cluster.cluster_id));
-  const changes = new Map(candidate.lifecycle.map(change => [change.cluster_id, change]));
-
-  for (const clusterId of active) {
-    if (!prior.has(clusterId) && !changes.has(clusterId)) {
-      fail("new active UUIDs must have lifecycle evidence");
-    }
-  }
-  const cutoffMicros = instantMicros(candidate.cutoff);
-  for (const [clusterId, cluster] of prior) {
-    const expired = instantMicros(cluster.expires_at) <= cutoffMicros;
-    if (active.has(clusterId)) {
-      if (expired) fail("an expired UUID cannot return to the active slice");
-      continue;
-    }
-    const change = changes.get(clusterId);
-    const expectedState = expired ? "expired" : "merged";
-    if (
-      change === undefined
-      || change.state !== expectedState
-      || change.last_report_at !== cluster.last_report_at
-      || change.expires_at !== cluster.expires_at
-    ) {
-      fail("retired UUIDs must retain their last accepted report and expiry");
-    }
-  }
-
-  const history = new Map<string, LifecycleChange>(
-    previous !== null && previous.date === day
-      ? previous.lifecycle.map(change => [change.cluster_id, change])
-      : [],
+  return wrapLedgerError(
+    () => settleStoryClustersLifecycle(candidate, previous, day, maxLifecycleEntries),
   );
-  for (const [clusterId, change] of history) {
-    if (change.state !== "active" && active.has(clusterId)) {
-      fail("a terminal UUID cannot return to the active slice");
-    }
+}
+
+export function deriveStoryClustersRollup(input: {
+  clusters: readonly Cluster[];
+  skips: readonly Skip[];
+  todayItemIds: ReadonlySet<string>;
+  diagnostics: ClusterDiagnostics;
+}): StoryClustersRollup {
+  const foldedClusters = input.clusters.filter(cluster => cluster.member_item_ids.length >= 2);
+  const multiOutletGroups = foldedClusters.filter(cluster => cluster.total_outlets_today >= 2).length;
+  const sameOutletOnlyGroups = foldedClusters.length - multiOutletGroups;
+  const faithfulSum = foldedClusters.reduce((sum, cluster) => sum + cluster.faithful_outlets_today, 0);
+  const totalSum = foldedClusters.reduce((sum, cluster) => sum + cluster.total_outlets_today, 0);
+  const boilerplateCollapsed = foldedClusters.filter(
+    cluster => cluster.unique_summary_count < cluster.member_item_ids.length,
+  ).length;
+
+  const earlierClusters = input.clusters.filter(cluster => cluster.earlier_outlets_36h > 0);
+  const groupsWithEarlier = earlierClusters.length;
+  const itemsLinkedEarlier = earlierClusters.reduce(
+    (sum, cluster) => sum + cluster.member_item_ids.length,
+    0,
+  );
+
+  let groupedMeanCosine: number | null = null;
+  let worstMinCosine: number | null = null;
+  let p10MinCosine: number | null = null;
+  let groupedMedianWords: number | null = null;
+
+  if (foldedClusters.length >= 1) {
+    const meanCosines = foldedClusters.map(cluster => cluster.centroid_mean_cosine ?? -1);
+    const minCosines = foldedClusters
+      .map(cluster => cluster.centroid_min_cosine ?? -1)
+      .sort((left, right) => left - right);
+    groupedMeanCosine = meanCosines.reduce((sum, value) => sum + value, 0) / meanCosines.length;
+    worstMinCosine = minCosines[0]!;
+    const pos = 0.1 * (minCosines.length - 1);
+    const lo = Math.floor(pos);
+    const hi = Math.ceil(pos);
+    p10MinCosine = minCosines[lo]! + (pos - lo) * (minCosines[hi]! - minCosines[lo]!);
+
+    const words = foldedClusters
+      .map(cluster => cluster.median_summary_words)
+      .sort((left, right) => left - right);
+    const mid = Math.floor(words.length / 2);
+    groupedMedianWords = words.length % 2 === 1
+      ? words[mid]!
+      : (words[mid - 1]! + words[mid]!) / 2;
   }
-  for (const change of candidate.lifecycle) {
-    const held = history.get(change.cluster_id);
-    if (held !== undefined && held.state !== "active") {
-      if (
-        held.state !== change.state
-        || held.changed_at !== change.changed_at
-        || held.last_report_at !== change.last_report_at
-        || held.expires_at !== change.expires_at
-        || held.survivor_id !== change.survivor_id
-      ) {
-        fail("a terminal lifecycle entry cannot change");
-      }
-      continue;
-    }
-    if (change.state !== "active" && !prior.has(change.cluster_id)) {
-      fail("only an accepted active UUID may be retired");
-    }
-    history.set(change.cluster_id, change);
+
+  let skippedMissingTime = 0;
+  let skippedOther = 0;
+  for (const skip of input.skips) {
+    if (skip.role !== "full" || !input.todayItemIds.has(skip.item_id)) continue;
+    if (skip.code === "MISSING_TIME") skippedMissingTime++;
+    else skippedOther++;
   }
-  if (history.size > maxLifecycleEntries) {
-    fail(`story-clusters ${day}: settled lifecycle exceeds the per-day limit`);
-  }
-  return [...history.keys()].sort(compareIdentities).map(clusterId => history.get(clusterId)!);
+
+  const { diagnostics } = input;
+  return StoryClustersRollupSchema.parse({
+    multi_outlet_groups_today: multiOutletGroups,
+    same_outlet_only_groups_today: sameOutletOnlyGroups,
+    faithful_outlet_coverage_sum: faithfulSum,
+    total_outlet_coverage_sum: totalSum,
+    groups_with_earlier_outlets_36h: groupsWithEarlier,
+    items_linked_earlier_36h: itemsLinkedEarlier,
+    grouped_centroid_mean_cosine: groupedMeanCosine,
+    worst_group_centroid_min_cosine: worstMinCosine,
+    p10_group_centroid_min_cosine: p10MinCosine,
+    boilerplate_collapsed_groups: boilerplateCollapsed,
+    grouped_median_summary_words: groupedMedianWords,
+    silhouette_grouped: diagnostics.topology.silhouette_grouped,
+    silhouette_all: diagnostics.topology.silhouette_all,
+    davies_bouldin_index: diagnostics.topology.davies_bouldin_index,
+    calinski_harabasz_index: diagnostics.topology.calinski_harabasz_index,
+    dbcv_index: diagnostics.topology.dbcv_index,
+    hubness_skewness_k10: diagnostics.topology.hubness_skewness_k10,
+    items_skipped_missing_time: skippedMissingTime,
+    items_skipped_other: skippedOther,
+    merges_by_headline: diagnostics.merges_by_trigger.headline,
+    merges_by_singleton_cosine: diagnostics.merges_by_trigger.singleton_cosine,
+    merges_by_centroid_guard: diagnostics.merges_by_trigger.centroid_guard,
+    merges_by_title_relax: diagnostics.merges_by_trigger.title_relax,
+    merges_vetoed_anchor: diagnostics.merges_vetoed_by_guard.anchor,
+    merges_vetoed_same_outlet: diagnostics.merges_vetoed_by_guard.same_outlet,
+    merges_vetoed_diameter: diagnostics.merges_vetoed_by_guard.diameter,
+    merges_verified_same_event: diagnostics.merges_verified_same_event,
+    merges_rejected_different_event: diagnostics.merges_rejected_different_event,
+    merges_deferred_stage2: diagnostics.merges_deferred_stage2,
+    encode_elapsed_ms: diagnostics.encode_elapsed_ms,
+    cluster_elapsed_ms: diagnostics.cluster_elapsed_ms,
+    verify_elapsed_ms: diagnostics.verify_elapsed_ms,
+    vector_cache_hits: diagnostics.vector_cache_hits,
+    vector_cache_misses: diagnostics.vector_cache_misses,
+  });
 }
 
 export function settleStoryClustersCandidate(input: {
@@ -721,6 +395,7 @@ export function settleStoryClustersCandidate(input: {
   maxLifecycleEntries: number;
   groupingEligibleItemIds: readonly string[];
   projectedItems: readonly ProjectedStoryItem[];
+  rollup?: StoryClustersRollup | null;
 }): SettledStoryClusterState | null {
   if (!input.base.maySettle) return null;
   const candidate = CandidateClusterIds.parse(input.candidate);
@@ -757,5 +432,6 @@ export function settleStoryClustersCandidate(input: {
     candidate,
     grouping_eligible_item_ids: [...eligible].sort(compareIdentities),
     settled_lifecycle: settledLifecycle,
+    rollup: input.rollup ?? null,
   });
 }

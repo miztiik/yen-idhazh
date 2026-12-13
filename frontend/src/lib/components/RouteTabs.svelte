@@ -168,6 +168,15 @@
 		background: var(--color-accent);
 	}
 
+	.route-tabs[data-tab-count='5'] {
+		flex-wrap: wrap;
+		overflow-x: visible;
+	}
+
+	.route-tabs[data-tab-count='5'] .route-tab {
+		padding-inline: var(--console-control-padding-inline);
+	}
+
 	@media (max-width: 639px) {
 		.route-tabs {
 			margin-block-end: var(--console-control-gap);
@@ -178,6 +187,18 @@
 			grid-template-columns: auto repeat(3, minmax(0, 1fr));
 			gap: 0;
 			overflow-x: visible;
+		}
+
+		.route-tabs[data-tab-count='5'] {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.125rem 0.25rem;
+			overflow-x: visible;
+		}
+
+		.route-tabs[data-tab-count='5'] .route-tab {
+			justify-content: flex-start;
+			padding-inline: 0.45rem;
 		}
 
 		.route-tab {
