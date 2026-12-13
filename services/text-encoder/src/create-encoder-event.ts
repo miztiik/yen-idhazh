@@ -4,6 +4,7 @@ import { CloudEventSchema, createCloudEvent, createChildContext, readTraceContex
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { ENCODER_VERSION, EncoderErrorCodeSchema, EncoderWorkSchema } from "./declare-encoder-contracts";
+import { VERIFY_STORY_PAIRS_VERSION, VerifierWorkSchema } from "./declare-verifier-contracts";
 
 const source = "/services/text-encoder";
 const LifecycleData = z.union([
@@ -18,10 +19,19 @@ const RequestData = z.union([
   z.strictObject({ version: z.literal(ENCODER_VERSION), phase: z.literal("failed"),
     code: EncoderErrorCodeSchema, work: EncoderWorkSchema }),
 ]);
+const VerifyData = z.union([
+  z.strictObject({ version: z.literal(VERIFY_STORY_PAIRS_VERSION), phase: z.literal("completed"),
+    status: z.enum(["ready", "unavailable"]), work: VerifierWorkSchema }),
+  z.strictObject({ version: z.literal(VERIFY_STORY_PAIRS_VERSION), phase: z.literal("refused"),
+    code: EncoderErrorCodeSchema }),
+  z.strictObject({ version: z.literal(VERIFY_STORY_PAIRS_VERSION), phase: z.literal("failed"),
+    code: EncoderErrorCodeSchema, work: VerifierWorkSchema }),
+]);
 const NativeEvent = CloudEventSchema.safeExtend({ source: z.literal(source) });
 export const EncoderEventSchema = z.discriminatedUnion("type", [
   NativeEvent.safeExtend({ type: z.literal("text-encoder.lifecycle"), data: LifecycleData }),
   NativeEvent.safeExtend({ type: z.literal("text-encoder.request"), data: RequestData }),
+  NativeEvent.safeExtend({ type: z.literal("text-encoder.verify"), data: VerifyData }),
 ]).meta({
   version: ENCODER_VERSION,
   readCompatibility: "current_only; diagnostics are decoded by the task that owns this encoder",
@@ -38,10 +48,21 @@ export function requestContext(request: Request, parent: OperationMetadata) {
 }
 
 export function emitEncoderEvent(
-  type: EncoderEvent["type"], data: z.input<typeof LifecycleData> | z.input<typeof RequestData>,
+  type: EncoderEvent["type"],
+  data: z.input<typeof LifecycleData> | z.input<typeof RequestData> | z.input<typeof VerifyData>,
   context: OperationMetadata,
 ) {
-  const event = EncoderEventSchema.parse(createCloudEvent({ source, type, context, data,
-    parseData: value => type === "text-encoder.lifecycle" ? LifecycleData.parse(value) : RequestData.parse(value) }));
+  const event = EncoderEventSchema.parse(createCloudEvent({
+    source,
+    type,
+    context,
+    data,
+    parseData: value =>
+      type === "text-encoder.lifecycle"
+        ? LifecycleData.parse(value)
+        : type === "text-encoder.verify"
+          ? VerifyData.parse(value)
+          : RequestData.parse(value),
+  }));
   writeSync(process.stderr.fd, `${JSON.stringify(event)}\n`);
 }

@@ -15,10 +15,10 @@ const LEDGERS = {
     family: "model-guardrails", version: CANARY_VERDICT_VERSION, key: ["canary_run_id", "canary_id"],
   },
   "pair-verdicts": {
-    family: "content-similarity-judge", version: "2026-11-30", key: ["run_id", "work_part_index", "pair_key"],
+    family: "content-similarity-judge", version: "2026-12-11", key: ["run_id", "work_part_index", "pair_key"],
   },
   "threshold-history": {
-    family: "content-similarity-judge", version: "2026-11-30", key: ["run_id"],
+    family: "content-similarity-judge", version: "2026-12-11", key: ["run_id"],
   },
 } as const;
 type CouncilLedgerName = keyof typeof LEDGERS;

@@ -17,10 +17,14 @@ flowchart TD
   ELIGIBLE -->|"Yes"| HEADLINE{"All cross-pairs match by reduced headline?"}
   HEADLINE -->|"Yes"| MERGE["Merge the strongest valid join first"]
   HEADLINE -->|"No"| STAGE1{"Stage-1 CSLS floor, title check,<br/>centroid and median pass?"}
-  STAGE1 -->|"No"| APART
+  STAGE1 -->|"No"| GREY{"Stage-2 enforce rescue in<br/>[candidate_floor, floor_min)?"}
   STAGE1 -->|"Yes"| GUARDS{"Same-outlet margin, event-anchor checks,<br/>and pairwise diameter bounds pass?"}
   GUARDS -->|"No"| APART
-  GUARDS -->|"Yes"| MERGE
+  GUARDS -->|"Yes"| STAGE2{"Auto-accepted >= auto_accept_ceiling,<br/>or Stage-2 witness check passes?"}
+  STAGE2 -->|"No"| APART
+  STAGE2 -->|"Yes"| MERGE
+  GREY -->|"Yes"| MERGE
+  GREY -->|"No"| APART
   MERGE --> PAIR
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#161e2e;
@@ -29,12 +33,12 @@ flowchart TD
   classDef no fill:#fef2f2,stroke:#991b1b,stroke-width:1.5px,color:#7f1d1d;
 
   class START,PAIR stage;
-  class ELIGIBLE,HEADLINE,STAGE1,GUARDS decision;
+  class ELIGIBLE,HEADLINE,STAGE1,GUARDS,STAGE2,GREY decision;
   class MERGE yes;
   class APART no;
 
-  linkStyle 3,4,7,9 stroke:#15803d,stroke-width:1.5px;
-  linkStyle 2,6,8 stroke:#dc2626,stroke-width:1.5px;
+  linkStyle 3,4,7,9,11,12 stroke:#15803d,stroke-width:1.5px;
+  linkStyle 2,6,8,10,13 stroke:#dc2626,stroke-width:1.5px;
 ```
 
 ## The score and the figure veto
@@ -92,16 +96,33 @@ headline must clear three deterministic event-compatibility guards in order:
 The strongest permitted join goes first. After a join, the policy recomputes
 the centers and checks proposed joins against every member again.
 
+When `verification.mode` is `"shadow"` (committed default) or `"enforce"`,
+`verify-ambiguous-joins.ts` runs a bounded two-wave Stage-2 sequence-pair pass
+through `/api/2026-12-11/verify-story-pairs` (`max_verified_pairs`,
+`max_verify_ms`). Wave 1 audits non-headline baseline joins below
+`verification.auto_accept_ceiling` across both proposed clusters' anchors and
+their lowest-cosine cross-member witness; Wave 2 checks guard-clean grey-zone
+candidates in `[verification.candidate_floor, policy.floor_min)`. In `"shadow"`
+mode, Stage-2 records `StoryEventDecision` outcomes and Stage-2 counters
+without altering published membership. In `"enforce"` mode, joins judged
+`different_event` stay apart while grey-zone candidates judged `same_event` on
+all witnesses merge. On `"unavailable"` or `"budget_exhausted"`, Stage-2
+retains the deterministic Row #4 baseline (`defer` for grey-zone candidates)
+and never undoes an already accepted cluster.
+
 Assembly can cluster reports from one outlet if their URLs differ and they
 clear the same-outlet margin and event-anchor checks. The
 [nightly draw](how-the-content-similarity-judge-follows-its-thresholds.md#which-pairs-the-draw-can-take)
-samples only cross-outlet pairs containing a report from the reviewed day. It
-uses unadjusted `cosine * cosine_weight` scores and reduced headlines,
-retaining anchor-vetoed cross-outlet pairs in the pool so `pair-verdicts`
-score invariants hold across slices. The Judge follows the selected recipe's
-floor for sampling but never changes it. `same_story_floor_applied` in the
-digest's manifest records what Assembly used; an older day is not regrouped
-when the recipe changes.
+samples cross-outlet pairs plus same-outlet folds (`same_outlet_fold`)
+containing a report from the reviewed day, stratified across `accepted_merge`,
+`title_relaxed_merge`, `same_outlet_fold`, `anchor_vetoed` and
+`near_floor_rejected`. It uses unadjusted `cosine * cosine_weight` scores and
+reduced headlines, retaining anchor-vetoed cross-outlet pairs in the pool and
+keeping the full-pool drift histogram over cross-outlet pairs so `pair-verdicts`
+score invariants and drift baselines hold across slices. The Judge follows the
+selected recipe's floor for sampling but never changes it.
+`same_story_floor_applied` in the digest's manifest records what Assembly used;
+an older day is not regrouped when the recipe changes.
 
 ## The window past midnight
 
@@ -165,8 +186,11 @@ cosines at `0.8762` (reaching `1.0000` guarded `b_cubed_f1` from `0.4810`
 unguarded), whereas `"task: clustering | query: "` raised
 `hubness_skewness_k10` to `0.8904` (`+0.8212`) and pushed distinct solar
 tenders to `0.9340` cosine by grouping broad topics rather than single events.
-A false join hides a different report behind an anchor; a missed join leaves
-both cards visible.
+Verifying both cluster anchors and the lowest-cosine cross-member witness in
+Stage-2 blocks roundup articles from bridging distinct occurrences, and rolling
+out `verification.mode: "shadow"` first measures runner latency and recall
+before enforcement alters published cards. A false join hides a different
+report behind an anchor; a missed join leaves both cards visible.
 
 ## See also
 

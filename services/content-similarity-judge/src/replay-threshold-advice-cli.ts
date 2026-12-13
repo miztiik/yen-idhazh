@@ -56,8 +56,8 @@ const LedgerRegistrySchema = z.object({
   })),
 });
 
-const KNOWN_PAIR_ROW_VERSIONS = ["2026-12-10", "2026-11-30", "2026-11-18"] as const;
-const KNOWN_THRESHOLD_ROW_VERSIONS = ["2026-12-10", "2026-11-30", "2026-11-29", "2026-11-18"] as const;
+const KNOWN_PAIR_ROW_VERSIONS = ["2026-12-11", "2026-12-10", "2026-11-30", "2026-11-18"] as const;
+const KNOWN_THRESHOLD_ROW_VERSIONS = ["2026-12-11", "2026-12-10", "2026-11-30", "2026-11-29", "2026-11-18"] as const;
 
 function makeVersionedContracts<T extends object>(
   versions: readonly string[],
