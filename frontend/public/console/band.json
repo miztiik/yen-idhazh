@@ -14,7 +14,7 @@
   },
   "compaction_lag_days": 0,
   "covers_through": "2026-12-13",
-  "generated_at": "2026-12-13T11:11:59Z",
+  "generated_at": "2026-12-13T11:22:19Z",
   "routes": [
     {"carries": "The model spent 23 h 34 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
     {"carries": "This day ran in 8 runs, 1.86x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "21 items failed"},
@@ -278,10 +278,10 @@
     "compared_from": "2026-09-15"
   },
   "size": {
-    "articles_to_cap": 458092,
-    "bytes": 105519479,
-    "cap_fraction": 0.09827267285436392,
-    "left_mb": 923.3687829971313,
+    "articles_to_cap": 458089,
+    "bytes": 105525316,
+    "cap_fraction": 0.09827810898423195,
+    "left_mb": 923.3632164001465,
     "measured_days": 88,
     "sentence": "100.6 MB of the 1 GB limit - room for about 458,000 more articles."
   },
@@ -296,9 +296,10 @@
       {"health": "amber","label": "Run 4 is worth a look"},
       {"health": "amber","label": "Run 5 is worth a look"},
       {"health": "amber","label": "Run 6 is worth a look"},
-      {"health": "amber","label": "Run 7 is worth a look"}
+      {"health": "amber","label": "Run 7 is worth a look"},
+      {"health": "amber","label": "Run 8 is worth a look"}
     ],
-    "sentence": "2026-12-13 ran 7 runs and published 462 of 483 planned items. 21 items failed."
+    "sentence": "2026-12-13 ran 8 runs and published 465 of 486 planned items. 21 items failed."
   },
   "version": "2026-10-11T21:00",
   "worst": {
