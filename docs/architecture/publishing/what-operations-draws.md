@@ -1,9 +1,9 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-13
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
-Council work, and retained Gardener writes under one UTC interval without
+Council work, Gardener task reports, and retained pack writes under one UTC interval without
 combining them into a single workflow health score. The top Console preset sets
 one UTC interval, anchored on the mounted UTC clock. No panel moves that
 interval when its evidence ends earlier. Inspecting a mark does not change the
@@ -208,8 +208,11 @@ replacement or expiry.
 
 The `gardener` ledger supplies task stops and recovery notes on their reported
 UTC work-end day, including before compaction. These reports never supply a
-pack-write mark; only a verified staged footer can do that. The marks are
-discrete: a plum diamond marks Recovery, a hollow neutral circle marks
+pack-write mark; only a verified staged footer can do that. A separate blue
+Task reports lane marks any UTC day with a filed task row, including preview
+work. It proves that report arrived, not that every task succeeded, and remains
+independent of the daily pack-read limit. The exception marks are discrete: a
+plum diamond marks Recovery, a hollow neutral circle marks
 Limit reached, an amber triangle marks Deferred, and a red square marks an
 explicit failure. The circled information control beside each task row opens its definition:
 Recovery is an exception the task recorded or handled without stopping, not

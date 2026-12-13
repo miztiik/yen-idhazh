@@ -17,6 +17,7 @@ const count = (value: Row[string] | undefined) =>
 export const GARDENER_OUTCOME_LABELS = {
 	failed: 'Failed', deferred: 'Deferred', limit: 'Limit reached', recovered: 'Recovery'
 } as const;
+export const GARDENER_REPORT_LABEL = 'Task reports';
 const MARKS = ['failed', 'deferred', 'limit', 'recovered'] as const;
 const MARK_HELP: Partial<Record<(typeof MARKS)[number], string>> = {
 	recovered: 'The task recorded or handled an exception and continued. It may not have fixed the problem.',
@@ -97,16 +98,27 @@ interface TaskReport {
 
 export function gardenerOutcomes(calendar: readonly string[], byDay: ReadonlyMap<string, readonly TaskReport[]>, noReport = 'No task report') {
 	const tracks = calendar.map((day) => {
-		const tasks = (byDay.get(day) ?? []).filter((task) => !task.dryRun);
+		const reports = byDay.get(day) ?? [];
+		const tasks = reports.filter((task) => !task.dryRun);
 		return {
-			reported: tasks.length > 0,
+			reported: reports.length,
 			failed: tasks.filter(({ stop }) => stop === 'failed'),
 			deferred: tasks.filter(({ stop }) => stop === 'deferred'),
 			limit: tasks.filter(({ stop }) => stop === 'ceiling'),
 			recovered: tasks.flatMap(({ recovery }) => recovery)
 		};
 	});
-	const lanes = MARKS.map((state) => ({
+	const reportLane = {
+		name: GARDENER_REPORT_LABEL,
+		help: 'A Gardener task report was filed on this UTC day. It does not say every task succeeded.',
+		cells: tracks.map((track) => ({
+			state: 'reported' as const, draw: track.reported > 0,
+			text: track.reported > 0
+				? `${track.reported} ${track.reported === 1 ? 'task report' : 'task reports'}`
+				: noReport
+		}))
+	} as const;
+	const outcomeLanes = MARKS.map((state) => ({
 		name: GARDENER_OUTCOME_LABELS[state],
 		help: MARK_HELP[state],
 		cells: tracks.map((track) => {
@@ -114,7 +126,7 @@ export function gardenerOutcomes(calendar: readonly string[], byDay: ReadonlyMap
 			const n = reports.length;
 			return {
 				state, draw: n > 0,
-				text: !track.reported ? noReport :
+				text: track.reported === 0 ? noReport :
 					`${n} ${state === 'recovered' ? (n === 1 ? 'recovery note' : 'recovery notes') : (n === 1 ? 'task report' : 'task reports')}`
 			};
 		})
@@ -133,5 +145,5 @@ export function gardenerOutcomes(calendar: readonly string[], byDay: ReadonlyMap
 			swatch: null
 		}));
 	}));
-	return { lanes, activityNotes };
+	return { lanes: [reportLane, ...outcomeLanes], activityNotes };
 }

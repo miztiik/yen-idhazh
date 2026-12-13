@@ -261,8 +261,10 @@ test('Gardener reconciles each day to distinct reported stops, grouped by task a
 		{ ...compact, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
 			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
 	]);
-	const { lanes: [failed, deferred, limit, recovery], activityNotes } = gardenerOutcomes(
+	const { lanes: [reports, failed, deferred, limit, recovery], activityNotes } = gardenerOutcomes(
 		['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'], byDay);
+	expect(reports.cells.map(({ draw }) => draw)).toEqual([true, true, true, false, true]);
+	expect(reports.cells[1]).toEqual({ state: 'reported', draw: true, text: '4 task reports' });
 	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false]);
 	expect(deferred.cells[1]).toEqual({ state: 'deferred', draw: true, text: '2 task reports' });
 	expect(failed.cells[1]).toEqual({ state: 'failed', draw: true, text: '1 task report' });

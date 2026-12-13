@@ -10,7 +10,7 @@
 	import type { ChartConfig, ConsoleConfig } from '$lib/server/config';
 	import { longDate } from '$lib/format';
 	import { compactActivity, gardenerWait, PERIOD_LABEL, periodLabel, utcTime, writeInstant } from './gardener-activity';
-	import { GARDENER_OUTCOME_LABELS } from './gardener-reports';
+	import { GARDENER_OUTCOME_LABELS, GARDENER_REPORT_LABEL } from './gardener-reports';
 	import type { OperationReading, PackTracks } from './operation-reads.svelte';
 	import GardenerTaskReports from './GardenerTaskReports.svelte';
 
@@ -25,7 +25,7 @@
 	const chosen = $derived(picked !== null && view?.calendar.includes(picked) ? picked : viewport?.end ?? '');
 	const selected = $derived(view?.byDay.get(chosen) ?? []);
 	const latest = $derived(selected[0] ?? (picked === null || picked !== chosen ? view?.latest ?? null : null));
-	const limited = $derived(tracks.daily !== undefined && !tracks.daily.omitted && tracks.daily.days < days);
+	const limited = $derived(tracks.daily !== undefined && (tracks.daily.omitted || tracks.daily.days < days));
 	const notPacked = $derived([...new Set(COMPACT_PERIODS.flatMap((period) => tracks[period]?.notPacked ?? []))]);
 	const undated = $derived(COMPACT_PERIODS.reduce((count, period) => count + (tracks[period]?.undated ?? 0), 0));
 	const errors = $derived(COMPACT_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
@@ -46,7 +46,7 @@
 </script>
 
 <Panel id="gardener-activity" title="Gardener" wide loading={panelLoading}>
-	<div class="maintenance" data-panel-question="When were the indexed packs written?"
+	<div class="maintenance" data-panel-question="Did Gardener report work, and when were packs written?"
 		data-model-rule-name="gardener-activity" data-model-rule="no"
 		data-model-rule-none="The record shows dated maintenance writes, not model settings.">
 		<div class="steady-slot gardener-status" data-steady-slot>
@@ -63,12 +63,20 @@
 				{#if view !== null}{@render calendar(view)}{/if}
 			</Reserved>
 		</div>
+		{#if limited}
+			<p class="note" data-gardener-pack-limit>
+				Daily pack evidence is partial:
+				{tracks.daily?.omitted ? 'no pack files fit the browser read limit' :
+					`packs for ${tracks.daily?.days} covered day${tracks.daily?.days === 1 ? '' : 's'} per ledger fit this ${days}-day window`}.
+				The Task reports row is read separately.
+			</p>
+		{/if}
 		{#if errors.length || COMPACT_PERIODS.some((period) => tracks[period]?.omitted)}
 			<details>
 				<summary>Incomplete pack evidence</summary>
 				<ul>
 					{#each COMPACT_PERIODS.filter((period) => tracks[period]?.omitted) as period (period)}
-						<li>{PERIOD_LABEL[period]} files exceed the read limit.</li>
+						<li>{PERIOD_LABEL[period]} exceed the read limit.</li>
 					{/each}
 					{#each errors as error (error.message)}<li>{error.message}</li>{/each}
 				</ul>
@@ -119,6 +127,7 @@
 		{/if}
 		<p class="note">
 			<span class="legend"><i data-key="write"></i> Pack written</span>
+			<span class="legend"><i data-key="reported" aria-hidden="true"></i> {GARDENER_REPORT_LABEL}</span>
 			{#each Object.entries(GARDENER_OUTCOME_LABELS) as [key, label] (key)}
 				<span class="legend"><i data-key={key} aria-hidden="true"></i> {label}</span>
 			{/each}
@@ -127,7 +136,6 @@
 			<summary>Pack write evidence</summary>
 			<p>A green check marks the recorded write time of a retained pack, not a workflow result.</p>
 			<p>Hatched means the check was incomplete; outlined means no write was found in the packs checked. Older daily packs can be merged or expire.</p>
-			{#if limited}<p>The read limit allowed up to {tracks.daily?.days} covered days per ledger for this {days}-day window.</p>{/if}
 		</details>
 		{#if selected.length > 1}
 			<details>
@@ -157,6 +165,7 @@
 	.written { inline-size: var(--space-3); block-size: var(--space-3); background: var(--operation-written); }
 	.legend { display: inline-flex; gap: var(--space-1); align-items: center; margin-inline-end: var(--space-3); }
 	.legend i { inline-size: var(--space-2); block-size: var(--space-2); background: var(--operation-written); }
+	.legend [data-key='reported'] { background: var(--chart-measure); }
 	.legend [data-key='failed'] { background: var(--operation-failed); }
 	.legend [data-key='deferred'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 	.legend [data-key='limit'] { background: transparent; border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }

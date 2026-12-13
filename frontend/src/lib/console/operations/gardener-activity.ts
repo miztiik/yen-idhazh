@@ -6,7 +6,9 @@ import type { CompactWrite } from '../../data/compact-write-footer';
 import { clockUtc, longDate, MONTHS } from '../../format';
 import type { Answer } from '../voices/record';
 
-export const PERIOD_LABEL: Record<Period, string> = { daily: 'Daily', monthly: 'Monthly', yearly: 'Yearly' };
+export const PERIOD_LABEL: Record<Period, string> = {
+	daily: 'Daily packs', monthly: 'Monthly packs', yearly: 'Yearly packs'
+};
 type Tracks = Partial<Record<Period, CompactWriteTrack>>;
 
 export function writeInstant(value: CompactWrite) { return new Date(value.writtenAt).toISOString(); }
