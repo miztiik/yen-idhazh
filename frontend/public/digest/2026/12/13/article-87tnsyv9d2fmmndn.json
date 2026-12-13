@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Annual interest rate (%)",
+    "y": "Amount (Rs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-87tnsyv9d2fmmndn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "12 per cent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "18 per cent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "24 per cent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "36 per cent","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4512-4523","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-4550-4561","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": "quantity-4589-4600","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "24"},
+    {"derived": null,"element_id": "quantity-4628-4639","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "36"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Interest cost rises with rate on instant loans",
+  "type": "bar",
+  "version": "2026-11-25"
+}
