@@ -374,11 +374,14 @@ test('live Operations reports use execution days without making a pack receipt',
 
 	await page.locator('[data-route-tab="gardener"]').click();
 	const gardener = page.locator('[data-chart-name="gardener-writes"]');
+	await page.locator('[data-window-preset="7"]').click();
 	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
+	await expect(gardener.locator('[data-tile-state="reported"]')).toHaveCount(2);
 	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
 	await expect(gardener.locator('[data-tile-state="written"]')).toHaveCount(0);
 	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${DAY}"]`)).toContainText('Gardener task reports');
 
+	await page.locator('[data-window-preset="1"]').click();
 	await page.locator('[data-route-tab="council"]').click();
 	const council = page.locator('[data-chart-name="council-activity"]');
 	await expect(council.locator('[data-tile-state="reported"]')).toHaveCount(1);
