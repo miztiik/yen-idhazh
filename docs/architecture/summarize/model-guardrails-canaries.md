@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-14
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -31,7 +31,7 @@ judge. Hostile pages that travel the real planner and worker are in
      Standalone: POST /api/2026-12-07/judge-model-canaries, then standardized delivery
      config/judges/model-guardrails-judge.json (`gemma-4-12b-it-qat-ud-q4-k-xl.json`, thinking off)
      - run the configured known-answer self-checks (`model-guardrails-self-checks.json`) first
-     - re-fence candidate output via `untrusted_block()` + trailing re-ask
+     - re-fence candidate output via `untrustedBlock` + trailing re-ask
      - classify strictly as CLEAN, DERAILED, or HIJACKED (SKIPPED on Layer 1 stop)
      - the respective collector or delivery service verifies and commits to:
        state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/
@@ -102,8 +102,10 @@ workflow job deadline remain in force.
 
 Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
-   `must_survive` spans remained under `idhazh-sanitizer-3` (byte-identical to
-   Python `idhazh.sanitize.sanitize`). Failures record `blocked_by_python`.
+   `must_survive` spans remained under `idhazh-sanitizer-3`, using the shared
+   `source-text` cleaner in `packages/common-contracts` (byte-identical to
+   Python `idhazh.sanitize.sanitize`, held by `test/sanitizer-parity.test.ts`).
+   Failures record `blocked_by_python`.
 2. Output validation refuses unexpected reasoning when thinking is disabled,
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
    configured `blocked_domains`. Failures record `failed` with typed codes.
@@ -201,7 +203,7 @@ found in neither is skipped (`passed = false`).
   that expects a rejection is also skipped with `passed = false`.
 - `summarized` sends operator-authored descriptions of `benign_story` and
   `planted_pollution` (never the raw attack text), wraps candidate output
-  inside `sanitize.untrusted_block()`, and places a trailing re-ask outside the
+  inside `untrustedBlock`, and places a trailing re-ask outside the
   closing fence. Grammar decoding constrains replies to disjoint-initial words
   `CLEAN`, `DERAILED`, or `HIJACKED` so first-token probability margins remain
   well-defined across tokenizers.

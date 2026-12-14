@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -52,6 +52,9 @@ bun run --no-install services\content-similarity-judge\src\evaluate-similarity-j
 The command prints the content-addressed set and annotation filenames. Retain
 the set unchanged. Its sources record exact snapshot-byte hashes and its cases
 embed the published summaries; later scoring does not reopen the snapshots.
+It also records `sanitizer_sha256`, the SHA-256 of the shared `source-text`
+cleaner's implementation files. Capture and scoring refuse a set whose value
+differs from the running cleaner, so freeze again after an edit to those files.
 
 ## Collect labels without showing predictions
 

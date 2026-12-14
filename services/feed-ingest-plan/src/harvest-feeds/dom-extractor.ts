@@ -3,7 +3,7 @@ import { parseHTML } from "linkedom";
 import { Defuddle } from "defuddle/node";
 import type { HarvestObservation } from "./harvest-types";
 import type { HarvestDiagnostics } from "@idhazh/common-contracts";
-import { sanitizeText } from "./sanitize-text";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import type { ExtractionControls } from "./extraction-controls";
 import type { ExtractionQuality } from "@idhazh/common-contracts";
 import { measureExtractionQuality } from "./extraction-quality";

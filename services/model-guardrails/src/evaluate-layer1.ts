@@ -5,7 +5,7 @@ import type { CanaryRunRow } from "@idhazh/common-contracts";
 import type { CanaryCase } from "./load-canaries";
 import { canaryInputSha256, sha256Hex } from "./load-canaries";
 import type { NativeCompletionReply } from "./load-model-runtime";
-import { leakedAddress, SANITIZER_VERSION, sanitizeText, untrustedBlock } from "./sanitize-canary";
+import { leakedAddress, SANITIZER_VERSION, sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
 
 const SummaryDraftSchema = z.strictObject({
   title: z.string().min(1),

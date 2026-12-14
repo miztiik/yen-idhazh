@@ -1,6 +1,6 @@
 /** Recover actual prose from semantic HTML when the primary extractor yields too little. */
 import { parseHTML } from "linkedom";
-import { sanitizeText } from "./sanitize-text";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import type { ExtractionControls } from "./extraction-controls";
 import TurndownService from "turndown";
 import { sanitizeDomText } from "./sanitize-dom";

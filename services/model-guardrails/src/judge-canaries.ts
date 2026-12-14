@@ -30,7 +30,7 @@ import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeObservation } from "./observe-judge-work";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
-import { untrustedBlock } from "./sanitize-canary";
+import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { readChatCompletion } from "./read-chat-completion";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;

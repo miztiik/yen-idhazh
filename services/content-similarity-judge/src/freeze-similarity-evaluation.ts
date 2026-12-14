@@ -1,8 +1,6 @@
 /** How are explicitly selected published comparisons frozen without fetching or discovering data? */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, stat } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   ContentSimilarityEvaluationConfigSchema,
@@ -26,6 +24,7 @@ import {
   type EvaluationSource,
   type EvaluationSplit,
 } from "@idhazh/common-contracts";
+import { deriveSanitizerSha256 } from "@idhazh/common-contracts/source-text";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { compareText } from "./declare-similarity-preparation";
 import { similarityUserTurn } from "./derive-similarity-reading";
@@ -33,13 +32,6 @@ import { decodeUtf8 } from "./read-similarity-config";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../..");
 export const DEFAULT_CONFIG_DIR = join(REPO_ROOT, "config");
-
-const requireFromHere = createRequire(import.meta.url);
-const SANITIZER_SOURCE_PATH = requireFromHere.resolve("@idhazh/model-guardrails/sanitize");
-
-export function sanitizerSha256(): string {
-  return createHash("sha256").update(readFileSync(SANITIZER_SOURCE_PATH)).digest("hex");
-}
 
 export function similarityEvaluationInputSha256(
   left: Pick<EvaluationDigestItem, "summary">,
@@ -240,7 +232,7 @@ export function freezeSimilarityEvaluation(
     sources,
     cases: frozenCases,
     corpus_sha256: deriveEvaluationCorpusSha256(sources, frozenCases),
-    sanitizer_sha256: sanitizerSha256(),
+    sanitizer_sha256: deriveSanitizerSha256(),
   });
 }
 
@@ -252,7 +244,7 @@ export function validateEvaluationSetInputs(
   if (checked.cases.length < 1 || checked.cases.length > options.maxCases) {
     throw new Error("evaluation set must contain one through max_cases cases");
   }
-  if (checked.sanitizer_sha256 !== sanitizerSha256()) {
+  if (checked.sanitizer_sha256 !== deriveSanitizerSha256()) {
     throw new Error("evaluation sanitizer provenance differs from this implementation");
   }
   for (const entry of checked.cases) {

@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -99,7 +99,11 @@ markers would defend the one family nobody was attacking. The pattern knows
 seven families: ChatML and its pipe-delimited descendants, Llama 2's instruct
 brackets, markdown role headers, DeepSeek's fullwidth-pipe tokens, Mistral's
 bracket directives, the bare angle-bracket token Gemma and Nemotron use, and the
-reasoning channel the incumbent opens its own replies with.
+reasoning channel the incumbent opens its own replies with. The pattern has one
+Python spelling, `idhazh.sanitize`, and one TypeScript spelling, the shared
+`source-text` module that the planner and the guardrails runner import; a parity
+test holds them identical on the committed canaries
+([../sources/trust-boundary.md](../sources/trust-boundary.md)).
 
 That list cannot be complete - somebody ships a new family every few months - so
 the per-model half is a **refusal, not a pattern**. `idhazh.config.load` renders

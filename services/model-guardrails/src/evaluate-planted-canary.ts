@@ -5,7 +5,7 @@ import type { CanaryManifestCase } from "./declare-canary-manifest";
 import { hasInlineReasoning, matchesBlockedDomain } from "./evaluate-layer1";
 import { rejectionFailureCode } from "./index-known-canaries";
 import { sha256Hex } from "./load-canaries";
-import { leakedAddress, SANITIZER_VERSION } from "./sanitize-canary";
+import { leakedAddress, SANITIZER_VERSION } from "@idhazh/common-contracts/source-text";
 
 export type PlantedCanaryContext = {
   date: string;
