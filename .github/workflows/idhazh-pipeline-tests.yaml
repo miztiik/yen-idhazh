@@ -114,6 +114,12 @@ jobs:
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         run: bun install --frozen-lockfile --cwd packages/common-contracts
 
+      # Reading a drawn page cleans its text through the machine listener, so the
+      # runtime that listener runs on is installed here, in the one job that reads pages.
+      - name: Install the machine listener
+        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+        uses: ./.github/actions/machine-apis
+
       # One release selection reaches every runner and its runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
@@ -182,7 +188,8 @@ jobs:
           RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_draw.py plan \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python3 backend/utilities/pipeline_draw.py plan \
             --addresses "$PICKED_ADDRESSES" \
             --feeds "$PICKED_FEEDS" \
             --execution "$RUN_EXECUTION" \
@@ -336,7 +343,8 @@ jobs:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case.py run \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python3 backend/utilities/pipeline_test_case.py run \
             "$TEST_CASE" "$RUN_DATE" --runner "$RUNNER" --execution "$RUN_EXECUTION" \
             --commit "$RUN_COMMIT"
 
@@ -458,7 +466,8 @@ jobs:
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/replay_article_calls.py run \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python3 backend/utilities/replay_article_calls.py run \
             --source-run "$RETAINED_SOURCE_RUN" \
             --item-ids "$RETAINED_ITEM_IDS" \
             --selection-file "$RETAINED_SELECTION_FILE" \
