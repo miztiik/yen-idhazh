@@ -1,7 +1,7 @@
 /** Keep chat verdict admission strict and reserve output space beyond configured thought. */
 import { expect, test } from "bun:test";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
-import { sanitizeText } from "@idhazh/model-guardrails/sanitize";
 import {
   EVENT_VERIFICATION_JSON_SCHEMA,
   readChatVerdict,

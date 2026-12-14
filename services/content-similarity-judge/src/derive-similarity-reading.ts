@@ -1,5 +1,5 @@
 /** Describe the judge's comparable reading without opening a model connection. */
-import { untrustedBlock } from "@idhazh/model-guardrails/sanitize";
+import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import type { SimilarityConfig } from "./read-similarity-config";
 import { EVENT_VERIFICATION_JSON_SCHEMA, VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
 import { VerdictSchema } from "./read-similarity-config";

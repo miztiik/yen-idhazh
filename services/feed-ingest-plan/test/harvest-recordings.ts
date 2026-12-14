@@ -189,8 +189,6 @@ export function context(log: HarvestContext["log"] = () => {}): HarvestContext {
 export async function readSafety() {
   const raw = await Bun.file(new URL("harvest-safety.json", fixtures)).json();
   return z.object({
-    sanitizer_version: z.string(),
-    sanitizer: z.array(z.object({ input: z.string(), expected: z.string() })),
     unsafe_targets: z.array(z.string()),
     url_exclusions: z.array(z.object({
       host: z.string(), path_prefix: z.string(), include_subdomains: z.boolean(),

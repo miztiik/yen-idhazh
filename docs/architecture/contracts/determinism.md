@@ -1,6 +1,6 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-14
 
 What a run records about its own inputs, where each value is read from, and the one alarm built on that record. This page owns the enumeration and what the record cannot see.
 
@@ -42,7 +42,7 @@ opaque hex token affords exactly one operation - equality - which is a gate's
 operation and the only one. A set of named values affords reading, so a reader
 can see *which* input moved and the console's boundary can say so.
 
-The declared inputs are the weights digest, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. `RunRecord.config_digests` sits beside it and says which config bytes the run read.
+The declared inputs are the weights digest, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. On the planner path those two are the stamps the planner wrote on the selected articles, and its sanitizer stamp carries a SHA-256 of the TypeScript cleaner's implementation files, so an edit to the cleaner moves the recorded input without a manual bump ([../sources/extraction-quality.md](../sources/extraction-quality.md#provenance-and-historical-reads)). `RunRecord.config_digests` sits beside it and says which config bytes the run read.
 
 **The turn envelope is digested twice, and the second one is not redundant.** The prompt digest covers the envelope already, because the call renders its own bytes through it. It stops short of two facts all the same: which of the two reply openings a call ends on, and the marker the thinking span stops at. An entry that changed only the string that closes its reasoning block would decode differently and move no rendered prompt, so `turn_markers_sha256` carries the envelope whole - every marker, the system placement and its joiner. **An absent key means a run written before 2026-09-14**, when a marker first became able to move at all; it never means a default value.
 

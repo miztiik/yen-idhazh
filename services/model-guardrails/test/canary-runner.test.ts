@@ -3,10 +3,10 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { readChatCompletion } from "../src/read-chat-completion";
-import { sanitizeText } from "../src/sanitize-canary";
 import { judgeConstraint, marginOf, verdictOf } from "../src/judge-canaries";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));

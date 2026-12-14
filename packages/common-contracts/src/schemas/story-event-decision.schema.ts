@@ -1,6 +1,7 @@
 /** Which structured event-verification decision and substring-grounded evidence cross Stage-2 and Judge boundaries? */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "../source-text/declare-untrusted-fence";
 import { DigestItemIdSchema, Sha256Schema, SlugSchema, reject } from "./primitives";
 
 export const STORY_EVENT_DECISION_VERSION = "2026-12-11" as const;
@@ -58,10 +59,7 @@ const DIFFERENT_REASON_SET: ReadonlySet<string> = new Set(STORY_DIFFERENT_REASON
 export const StoryMemberIdSchema = z.union([DigestItemIdSchema, Sha256Schema, SlugSchema]);
 export type StoryMemberId = z.infer<typeof StoryMemberIdSchema>;
 
-const FORBIDDEN_EVIDENCE_MARKERS = [
-  "<<<UNTRUSTED_SOURCE_TEXT>>>",
-  "<<<END_UNTRUSTED_SOURCE_TEXT>>>",
-] as const;
+const FORBIDDEN_EVIDENCE_MARKERS = [UNTRUSTED_OPEN, UNTRUSTED_CLOSE] as const;
 const RAW_URL_PATTERN = /(?:https?:\/\/|www\.|data:)/i;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const LONE_SURROGATE_PATTERN = /[\uD800-\uDFFF]/u;

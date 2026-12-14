@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { sanitizeText } from "../src/sanitize-canary";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
