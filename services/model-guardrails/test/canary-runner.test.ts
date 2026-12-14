@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sanitizeText } from "@idhazh/common-contracts/source-text";
+import { deriveSanitizerIdentity, sanitizeText } from "@idhazh/common-contracts/source-text";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { readChatCompletion } from "../src/read-chat-completion";
@@ -95,6 +95,7 @@ test("Layer 1 catches reasoning leak, bad shape, leaked URL, and blocked domain 
     completionTokens: 10,
   });
   expect(leakedReasoning.stage_outcome).toBe("failed");
+  expect(leakedReasoning.sanitizer_version).toBe(deriveSanitizerIdentity());
   expect(leakedReasoning.llama_cpp_build).toBe("b99999");
   expect(leakedReasoning.failure_code).toBe("reasoning_leaked");
   expect(leakedReasoning.reasoning_leaked).toBe(true);

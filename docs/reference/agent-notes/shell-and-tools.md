@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-11-07
+**Last Updated**: 2026-12-14
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -44,6 +44,12 @@ A source-binding oracle also checks the resolved path, not only matching bytes.
 If the install still resolves a copied package, bind only the confirmed local
 junction to the manifest's exact `file:` target and verify `realpath` again.
 Never remove its target, edit package sources, or change shared package settings.
+
+## Bun request bodies
+
+**A request refused for its `Content-Length` can hang on Windows, and its listener then cannot stop (seen 2026-12-14, Bun 1.3.13; not tried on Linux).**
+`readOperatorCommand` awaits `request.body.cancel()` before it throws its 413. On a request that `createApiApp` has re-wrapped, that promise never settles, so no response is sent and `server.stop()` waits on it.
+The tell: a test that posts a body over a handler's bound through a real listener runs until its timeout. Check that refusal in process instead: `createMachineApp(...).fetch(new Request(...))`.
 
 ## Nested subagents
 

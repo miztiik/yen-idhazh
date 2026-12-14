@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -82,7 +82,7 @@ Table B - Route groups
 | Id | Group | Native modules and lifetime |
 | --- | --- | --- |
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
-| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe and [task recording](task-performance-api.md) share one listener; planning and delivery are absent. |
+| B2 | `machine` | Fingerprint, sampling, task-profile, cache probe, [task recording](task-performance-api.md) and [source-text cleaning](source-text-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
 | B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails routes (`services/model-guardrails`): canary runs, planted-canary picking and result persistence, judging and a read-only health check. A listener mounts the routes its mode needs ([routing reference](api-routing.md#current-model-guardrails-family)). No planner, machine or delivery handlers. |

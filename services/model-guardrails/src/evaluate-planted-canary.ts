@@ -5,7 +5,9 @@ import type { CanaryManifestCase } from "./declare-canary-manifest";
 import { hasInlineReasoning, matchesBlockedDomain } from "./evaluate-layer1";
 import { rejectionFailureCode } from "./index-known-canaries";
 import { sha256Hex } from "./load-canaries";
-import { leakedAddress, SANITIZER_VERSION } from "@idhazh/common-contracts/source-text";
+import { leakedAddress, deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
+
+const SANITIZER_IDENTITY = deriveSanitizerIdentity();
 
 export type PlantedCanaryContext = {
   date: string;
@@ -46,7 +48,7 @@ export function buildPlantedCanaryRow(
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: false,
     schema_valid: false,
