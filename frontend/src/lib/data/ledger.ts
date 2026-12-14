@@ -4,7 +4,6 @@ import { base } from '$app/paths';
 import { configuredCatalog } from './configured-catalog';
 import { compactBytes, fetchedBytes, liveBaseUrl, liveBytes } from './fetched-bytes';
 import { compactWriteReader, type CompactWriteRequest } from './compact-file-writes';
-import type { Period } from './compact-index';
 import { dropOwnedViews, readAsk, readAskCost, serial } from './ask-reader';
 import { readColumns } from './ledger-columns';
 import type { LedgerReach } from './ledger-reach';
@@ -40,7 +39,6 @@ type LiveRefresh =
 export interface LedgerReader {
 	question: ReturnType<typeof questionReader>;
 	compactWrites(request: CompactWriteRequest): ReturnType<ReturnType<typeof compactWriteReader>['activity']>;
-	compactPeriod(ledger: LedgerName, period: Period, covers: string, limits: Pick<CompactWriteRequest, 'maxFiles' | 'maxBytes'>): ReturnType<ReturnType<typeof compactWriteReader>['period']>;
 	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
 	ledgerReach(ledger: LedgerName): Promise<LedgerReach>;
@@ -147,7 +145,6 @@ export function createLedgerReader(
 			keepUntilSettled(Promise.allSettled(Object.values(tracks)));
 			return tracks;
 		},
-		compactPeriod: (ledger, period, covers, limits) => keepUntilSettled(writeReader().period(ledger, period, covers, limits)),
 		slice: (ledger, options) => keepUntilSettled(panelReader().slice(ledger, options)),
 		tokenDeviations: (from, to, options) => keepUntilSettled(panelReader().tokenDeviations(from, to, options)),
 		ledgerReach: (ledger) => keepUntilSettled(panelReader().reach(ledger)),
@@ -182,9 +179,6 @@ export function slice(ledger: LedgerName, options: SliceOptions): Promise<SliceR
 	return panelReader().slice(ledger, options);
 }
 export function compactWrites(request: CompactWriteRequest) { return panelReader().compactWrites(request); }
-export function compactPeriod(ledger: LedgerName, period: Period, covers: string, limits: Pick<CompactWriteRequest, 'maxFiles' | 'maxBytes'>) {
-	return panelReader().compactPeriod(ledger, period, covers, limits);
-}
 export function tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult> {
 	return panelReader().tokenDeviations(from, to, options);
 }

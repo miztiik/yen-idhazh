@@ -7,7 +7,6 @@
 	import Panel from '$lib/components/Panel.svelte';
 	import PinChip from '$lib/components/PinChip.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
-	import { COMPACT_PERIODS } from '$lib/data/compact-index';
 	import { chartWaitText, chartWaitVisible, STATE_WORDS } from '$lib/console/waiting';
 	import type { ChartConfig, ConsoleConfig, OperationsGardenerConfig } from '$lib/server/config';
 	import { dayMonth, longDate } from '$lib/format';
@@ -53,7 +52,7 @@
 	const selected = $derived(view?.byDay.get(chosen) ?? []);
 	const notPacked = $derived([...new Set(COARSE_PERIODS.flatMap((period) => tracks[period]?.notPacked ?? []))]);
 	const undated = $derived(COARSE_PERIODS.reduce((count, period) => count + (tracks[period]?.undated ?? 0), 0));
-	const errors = $derived(COMPACT_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
+	const errors = $derived(COARSE_PERIODS.flatMap((period) => tracks[period]?.issues ?? []));
 	const coarseOmitted = $derived(COARSE_PERIODS.filter((period) => tracks[period]?.omitted));
 	const waiting = $derived(gardenerWait(tracks, reading.answer, view));
 	const pending = $derived(view === null || waiting.reserve);

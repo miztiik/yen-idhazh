@@ -1,7 +1,6 @@
 /** Keep the independent Operations reads under one route status and retry, scoped to the active tab. */
 import { onMount, untrack } from 'svelte';
-import { COMPACT_PERIODS, type Period } from '../../data/compact-index';
-import type { CompactWriteRequest, CompactWriteTrack } from '../../data/compact-file-writes';
+import { COARSE_PERIODS, type CoarsePeriod, type CompactWriteRequest, type CompactWriteTrack } from '../../data/compact-file-writes';
 import { compactWrites } from '../../data/ledger';
 import { readSession } from '../../data/read-session';
 import { partialCoverage } from '../../data/slice-shapes';
@@ -20,7 +19,7 @@ import type { OperationsTabId } from './tabs';
 
 export interface OperationReading { answer: Answer; range: Range | null }
 const pending: OperationReading = { answer: 'pending', range: null };
-export type PackTracks = Partial<Record<Period, CompactWriteTrack>>;
+export type PackTracks = Partial<Record<CoarsePeriod, CompactWriteTrack>>;
 interface PackReading {
 	state: 'ok' | 'unreachable';
 	track: CompactWriteTrack;
@@ -48,7 +47,7 @@ function standingOf(answer: Answer): QueryStanding {
 	return needsRetry(answer) ? { state: 'unreachable' } : answer;
 }
 
-export interface OperationReadOptions extends Omit<CompactWriteRequest, 'days'> {
+export interface OperationReadOptions extends CompactWriteRequest {
 	days: () => number;
 	activeTab: () => OperationsTabId;
 }
@@ -60,22 +59,21 @@ export function useOperationReads(request: OperationReadOptions) {
 	let gardener = $state.raw(pending);
 	let corpus = $state.raw(pending);
 	let corpusConfirmed = $state.raw(pending);
-	let packs = $state.raw<Partial<Record<Period, PackReading>>>({});
+	let packs = $state.raw<Partial<Record<CoarsePeriod, PackReading>>>({});
 	let retryingPacks = $state(false);
 	let mounted = $state(false);
 	const slotLoadedDays: Partial<Record<ReportSlot, number>> = {};
 	const slotLoadedGen: Partial<Record<ReportSlot, number>> = {};
-	let packLoadedDays: number | null = null;
 	let lastPackGen = -1;
 	let packTicket = 0;
 	const reportTickets = new Map<string, number>();
 	const telemetryGeneration = useTelemetryGeneration();
 	const packedGeneration = useTelemetryGeneration(false);
-	const tracks: PackTracks = $derived(Object.fromEntries(COMPACT_PERIODS.flatMap((period) => {
+	const tracks: PackTracks = $derived(Object.fromEntries(COARSE_PERIODS.flatMap((period) => {
 		const reading = packs[period];
 		return reading ? [[period, reading.track] as const] : [];
 	})));
-	const writeAnswers = $derived(COMPACT_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
+	const writeAnswers = $derived(COARSE_PERIODS.map((period): QueryStanding => packs[period] ?? 'pending'));
 	const answers = $derived.by((): QueryStanding[] => {
 		const tab = request.activeTab();
 		if (tab === 'publication') return [standingOf(pages.answer), standingOf(liveTelemetry.answer)];
@@ -123,26 +121,19 @@ export function useOperationReads(request: OperationReadOptions) {
 		});
 	}
 
-	function readPacks(periods: readonly Period[], days: number, retry = false, preserveOther = false) {
+	function readPacks(periods: readonly CoarsePeriod[], retry = false) {
 		if (periods.length === 0 || (retry && retryingPacks)) return;
 		const session = readSession();
 		const ticket = ++packTicket;
 		const current = () => mounted && session === readSession() && packTicket === ticket;
 		retryingPacks = retry;
-		if (!retry) {
-			if (preserveOther) {
-				const kept = { ...packs };
-				for (const period of periods) delete kept[period];
-				packs = kept;
-			} else {
-				packs = {};
-			}
-		}
+		if (!retry) packs = {};
+		const widest = Math.max(...request.presets);
 		const packRequest: CompactWriteRequest = {
-			days, presets: request.presets, maxFiles: request.maxFiles, maxBytes: request.maxBytes
+			presets: request.presets, maxFiles: request.maxFiles, maxBytes: request.maxBytes
 		};
 		const work = Promise.resolve().then(() => current() ? compactWrites(packRequest) : null);
-		const settled = COMPACT_PERIODS.map((period) =>
+		const settled = COARSE_PERIODS.map((period) =>
 			work.then((all) => all?.[period]).then((track) => {
 				if (track !== undefined && current() && periods.includes(period)) {
 					packs = { ...packs, [period]: { state: 'ok', track } };
@@ -154,7 +145,7 @@ export function useOperationReads(request: OperationReadOptions) {
 					state: 'unreachable',
 					track: {
 						period, candidates: 0, writes: [], undated: 0, notPacked: [],
-						spans: [], days, omitted: false,
+						spans: [], days: widest, omitted: false,
 						...packs[period]?.track,
 						issues: [{ message: `The ${period} packs could not be read.`, retryable: true }]
 					}
@@ -216,15 +207,10 @@ export function useOperationReads(request: OperationReadOptions) {
 	});
 	$effect(() => {
 		const gen = packedGeneration();
-		const activeDays = request.days();
 		const tab = request.activeTab();
-		if (!mounted || tab !== 'gardener') return;
-		const refreshed = gen !== lastPackGen;
-		if (!refreshed && packLoadedDays !== null && activeDays <= packLoadedDays) return;
-		const widening = !refreshed && packLoadedDays !== null;
+		if (!mounted || tab !== 'gardener' || gen === lastPackGen) return;
 		lastPackGen = gen;
-		packLoadedDays = activeDays;
-		untrack(() => readPacks(widening ? ['daily'] : COMPACT_PERIODS, activeDays, false, widening));
+		untrack(() => readPacks(COARSE_PERIODS));
 	});
 
 	return {
@@ -239,8 +225,7 @@ export function useOperationReads(request: OperationReadOptions) {
 		get busy() { return busy; },
 		get retryingPacks() { return retryingPacks; },
 		retryPacks() {
-			const days = packLoadedDays ?? request.days();
-			readPacks(COMPACT_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), days, true);
+			readPacks(COARSE_PERIODS.filter((period) => tracks[period]?.issues.some((issue) => issue.retryable)), true);
 		},
 		retry() {
 			const tab = request.activeTab();
@@ -269,7 +254,7 @@ export function useOperationReads(request: OperationReadOptions) {
 					retryAsks([gardenerWakeQuery]);
 					readGardener(slotLoadedDays.gardener ?? fallbackDays);
 				}
-				readPacks(COMPACT_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), packLoadedDays ?? fallbackDays, true);
+				readPacks(COARSE_PERIODS.filter((period) => packs[period]?.state === 'unreachable'), true);
 			}
 		}
 	};

@@ -1,20 +1,20 @@
 /** Place verified coarse Monthly and Yearly pack milestones by their UTC write date. */
 import { daysInWindow, type TimeWindow } from '../../charts/viewport';
 import type { Period } from '../../data/compact-index';
-import type { CompactWriteTrack } from '../../data/compact-file-writes';
+import { COARSE_PERIODS, type CoarsePeriod, type CompactWriteTrack } from '../../data/compact-file-writes';
 import type { CompactWrite } from '../../data/compact-write-footer';
 import { clockUtc, longDate, MONTHS } from '../../format';
 import type { Answer } from '../voices/record';
 
-export const COARSE_PERIODS = ['monthly', 'yearly'] as const satisfies readonly Period[];
+export { COARSE_PERIODS };
 export const PERIOD_LABEL: Record<Period, string> = {
 	daily: 'Daily packs', monthly: 'Monthly', yearly: 'Yearly'
 };
-const COARSE_HELP: Record<(typeof COARSE_PERIODS)[number], string> = {
+const COARSE_HELP: Record<CoarsePeriod, string> = {
 	monthly: 'Marks UTC days when closed calendar months were absorbed into monthly Parquet packs.',
 	yearly: 'Marks UTC days when a finished year was absorbed into yearly Parquet packs.'
 };
-type Tracks = Partial<Record<Period, CompactWriteTrack>>;
+type Tracks = Partial<Record<CoarsePeriod, CompactWriteTrack>>;
 
 export function writeInstant(value: CompactWrite) { return new Date(value.writtenAt).toISOString(); }
 export function utcTime(stamp: string) { return `${longDate(stamp.slice(0, 10))} ${clockUtc(stamp)}`; }
