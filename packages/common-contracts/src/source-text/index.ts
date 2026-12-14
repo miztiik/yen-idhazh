@@ -6,3 +6,4 @@ export * from "./explain-surviving-turn-marker";
 export * from "./fence-untrusted-text";
 export * from "./find-leaked-address";
 export * from "./derive-sanitizer-sha256";
+export * from "./derive-sanitizer-identity";

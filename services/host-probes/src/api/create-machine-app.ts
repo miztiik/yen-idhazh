@@ -1,4 +1,4 @@
-/** Mount independent machine and task recording operations on one listener. */
+/** Mount independent machine, task recording and source-text operations on one listener. */
 import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { createFingerprintHandler, FINGERPRINT_PATH, HEALTH_PATH } from "@idhazh/host-fingerprints/api";
@@ -14,6 +14,8 @@ import {
   REGISTER_TASK_PROCESS_PATH, SAMPLE_PATH, START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH, STOP_ITEM_WINDOW_PATH, STOP_TASK_PROFILE_PATH,
 } from "./server";
 import { mountTaskPerformance } from "./mount-task-performance";
+import { SOURCE_TEXT_PATHS } from "../source-text/declare-source-text-api";
+import { createSourceTextApp } from "../source-text/create-source-text-app";
 
 type FingerprintOptions = Parameters<typeof createFingerprintHandler>;
 type ProbeOptions = Parameters<typeof createSampleHandler>;
@@ -74,6 +76,7 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
   );
   const probe = createSampleHandler(config, input.probes.context, input.probes.report, input.probes.diagnostics, input.probes.taskCgroup);
   const tasks = mountTaskPerformance(config.max_request_body_bytes, input.recording, input.probes.diagnostics?.writeEvent);
+  const sourceText = createSourceTextApp({ config: config.source_text });
   app.all(FINGERPRINT_PATH, c => fingerprint(c.req.raw));
   app.all(HEALTH_PATH, c => fingerprint(c.req.raw));
   for (const path of [SAMPLE_PATH, START_TASK_PROFILE_PATH, STOP_TASK_PROFILE_PATH, START_ITEM_WINDOW_PATH,
@@ -81,14 +84,17 @@ export function createMachineApp(input: MachineApiInputs): ApiApplication {
     app.all(path, c => probe(c.req.raw));
   }
   app.all(RECORD_TASK_PERFORMANCE_PATH, c => tasks.fetch(c.req.raw));
+  for (const path of SOURCE_TEXT_PATHS) app.all(path, c => sourceText.fetch(c.req.raw));
   app.notFound(c => c.json({ code: "NOT_FOUND" }, 404));
   app.onError(error => { throw error; });
   return {
-    maxRequestBodyBytes: Math.max(input.fingerprint.config.max_input_bytes, input.probes.config.max_request_body_bytes),
+    maxRequestBodyBytes: Math.max(
+      input.fingerprint.config.max_input_bytes, input.probes.config.max_request_body_bytes, sourceText.maxRequestBodyBytes,
+    ),
     idleTimeoutMode: "bounded",
     fetch: (request, bindings) => app.fetch(request, bindings),
     async close() {
-      const results = await Promise.allSettled([probe.close(), tasks.close()]);
+      const results = await Promise.allSettled([probe.close(), tasks.close(), sourceText.close()]);
       const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
       if (failures.length) throw new AggregateError(failures, "Machine application cleanup failed");
     },

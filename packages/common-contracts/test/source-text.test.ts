@@ -1,7 +1,8 @@
 /** Does the source-text module clean source text by its recorded vectors and keep it inside its fence? */
 import { expect, test } from "bun:test";
 import {
-  explainSurvivingTurnMarker, SANITIZER_VERSION, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedBlock,
+  deriveSanitizerIdentity, explainSurvivingTurnMarker, SANITIZER_VERSION, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN,
+  untrustedBlock,
 } from "../src/source-text";
 import { stripHtmlComments } from "../src/source-text/strip-html-comments";
 
@@ -83,6 +84,12 @@ const KNOWN_TURN_MARKERS = [
   "<\uff5cUser\uff5c>", "<\uff5cAssistant\uff5c>", "<think>", "</think>", "## System:", "###  assistant :",
   "<|im_start|>assistant\n<think>\n\n</think>\n\n",
 ];
+
+test("the cleaner's identity is its version and a digest prefix, short enough for the narrowest column that stores it", () => {
+  const identity = deriveSanitizerIdentity();
+  expect(identity).toMatch(new RegExp(`^${SANITIZER_VERSION}-[0-9a-f]{16}$`));
+  expect(identity.length).toBeLessThanOrEqual(64);
+});
 
 test("every turn marker of a family the cleaner knows is removed", () => {
   for (const marker of KNOWN_TURN_MARKERS) expect(explainSurvivingTurnMarker(marker), marker).toBeNull();
