@@ -1495,6 +1495,7 @@ class TestTheServerSettlesTheEntry:
             assert sent.get("reasoning_budget_tokens") in range(PROBE_OUTPUT_TOKENS)
         else:
             assert "reasoning_budget_tokens" not in sent
+
     # The contract half: a required field on the declared shape, never on the
     # recorded one.
 
