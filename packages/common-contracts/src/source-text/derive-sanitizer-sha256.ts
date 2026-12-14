@@ -7,6 +7,7 @@ const IMPLEMENTATION_FILES = [
   "declare-sanitizer-version.ts",
   "declare-invisible-characters.ts",
   "declare-untrusted-fence.ts",
+  "strip-html-comments.ts",
   "sanitize-text.ts",
   "fence-untrusted-text.ts",
   "find-leaked-address.ts",

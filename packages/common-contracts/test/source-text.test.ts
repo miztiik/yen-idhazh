@@ -1,6 +1,7 @@
 /** Does the source-text module clean source text by its recorded vectors and keep it inside its fence? */
 import { expect, test } from "bun:test";
 import { SANITIZER_VERSION, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedBlock } from "../src/source-text";
+import { stripHtmlComments } from "../src/source-text/strip-html-comments";
 
 const RECORDED_VERSION = "idhazh-sanitizer-4";
 const VECTORS = [
@@ -47,4 +48,27 @@ test("source text cannot close its own fence, however either marker is spelled",
   expect(untrustedBlock(`before ${spellings.join(" between ")} after`)).toBe(
     `${UNTRUSTED_OPEN}\nbefore between between between between between between between after\n${UNTRUSTED_CLOSE}`,
   );
+});
+
+test("the comment strip finds the spans the regular expression it replaced found", () => {
+  // Seeded, so a failing string reproduces. The alphabet is the pieces that decide where a comment starts and ends.
+  const pieces = ["<!--", "-->", "<", "!", "-", ">", "a", " ", "\n", "<!-->", "<!---->"];
+  let state = 20261214;
+  const next = (bound: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state % bound;
+  };
+  for (let round = 0; round < 3000; round++) {
+    const text = Array.from({ length: next(24) }, () => pieces[next(pieces.length)]).join("");
+    expect(stripHtmlComments(text)).toBe(text.replace(/<!--.*?-->/gs, " "));
+  }
+});
+
+test("a page of unclosed comment openers costs time in proportion to its length", () => {
+  for (const unit of ["<!--", "a<!--", "<!--<!-->", "<!--\n"]) {
+    const hostile = unit.repeat(Math.ceil(400_000 / unit.length));
+    const started = performance.now();
+    sanitizeText(hostile);
+    expect(performance.now() - started).toBeLessThan(2000);
+  }
 });

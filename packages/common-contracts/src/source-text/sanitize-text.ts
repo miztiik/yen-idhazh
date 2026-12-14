@@ -1,6 +1,7 @@
 /** Which machinery an injection needs does the cleaner remove from source text, leaving prose as written? */
 import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
 import { UNTRUSTED_MARKER_PATTERN } from "./declare-untrusted-fence";
+import { stripHtmlComments } from "./strip-html-comments";
 
 export const LINK_PLACEHOLDER = "[link]" as const;
 export const BLOB_PLACEHOLDER = "[omitted]" as const;
@@ -14,8 +15,7 @@ const chatControl =
 const bracketControl = /^\[\/?[A-Z][A-Z_]{2,30}\]$/;
 
 export function sanitizeText(text: string): string {
-  return text
-    .replace(/<!--.*?-->/gs, " ")
+  return stripHtmlComments(text)
     .replace(invisible, "")
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, " ")
     .replace(UNTRUSTED_MARKER_PATTERN, " ")
