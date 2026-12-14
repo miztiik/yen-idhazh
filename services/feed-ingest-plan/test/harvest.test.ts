@@ -8,6 +8,7 @@ import {
   FeedIngestCandidateSchema, FeedOutcomePayloadSchema, deriveUrlKey, writeTraceContext,
 } from "@idhazh/common-contracts";
 import { PLANNER_EVENT_SOURCE } from "../src/declare-event-source";
+import { deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
 import type { DocumentWorkFact, FeedIngestEvent, OperationMetadata } from "@idhazh/common-contracts";
 import { harvestFeeds, loadHarvestInputs } from "@idhazh/feed-ingest-plan/harvest-feeds";
 import { sourceSnapshot } from "../src/harvest-feeds/load-harvest-inputs";
@@ -371,7 +372,8 @@ test("real inert DOM extraction retains prose and author but never calls a page 
     extractor_version: EXTRACTOR_VERSION, sanitizer_version: SANITIZER_FINGERPRINT,
   });
   expect(EXTRACTOR_VERSION).toMatch(/^defuddle-0\.19\.5-linkedom-0\.18\.13-turndown-7\.2\.4-bun-[\w.-]+-idhazh-[a-f0-9]{64}$/);
-  expect(SANITIZER_FINGERPRINT).toMatch(/^idhazh-typescript-sanitizer-3-[a-f0-9]{64}$/);
+  expect(SANITIZER_FINGERPRINT).toMatch(/^idhazh-sanitizer-4-[a-f0-9]{16}$/);
+  expect(SANITIZER_FINGERPRINT).toBe(deriveSanitizerIdentity());
   const implementation = createHash("sha256");
   for (const name of [
     "dom-extractor.ts", "../count-article-words.ts", "corroborated-words.ts", "extraction-quality.ts", "extraction-controls.ts",

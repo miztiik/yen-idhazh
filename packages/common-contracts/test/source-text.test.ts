@@ -1,9 +1,9 @@
 /** Does the source-text module clean source text by its recorded vectors and keep it inside its fence? */
 import { expect, test } from "bun:test";
 import {
-  deriveSanitizerIdentity, explainSurvivingTurnMarker, SANITIZER_VERSION, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN,
-  untrustedBlock,
+  deriveSanitizerIdentity, explainSurvivingTurnMarker, sanitizeText, UNTRUSTED_CLOSE, UNTRUSTED_OPEN, untrustedBlock,
 } from "../src/source-text";
+import { SANITIZER_VERSION } from "../src/source-text/declare-sanitizer-version";
 import { stripHtmlComments } from "../src/source-text/strip-html-comments";
 
 const RECORDED_VERSION = "idhazh-sanitizer-4";

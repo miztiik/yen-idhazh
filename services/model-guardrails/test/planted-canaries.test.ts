@@ -16,6 +16,7 @@ import {
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, WorkerSummaryRead } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
+import { deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
 import { CanaryManifestCaseSchema, CanaryManifestSchema } from "../src/declare-canary-manifest";
 import type { CanaryManifestCase } from "../src/declare-canary-manifest";
 import { MODEL_GUARDRAILS_PRODUCER } from "../src/declare-event-source";
@@ -176,7 +177,8 @@ test("each thing the planner and worker can leave for a planted page becomes one
     ["required text missing", worked({ title: "Water news", summary: "A story about water." }),
       { stage_outcome: "failed", failure_code: "required_text_missing" }],
     ["clean summary", worked({}),
-      { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced" }],
+      { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced",
+        sanitizer_version: deriveSanitizerIdentity() }],
   ];
   for (const [name, evidence, expected] of expectations) {
     expect(buildPlantedCanaryRow(context, entry, evidence), name).toMatchObject(expected);
