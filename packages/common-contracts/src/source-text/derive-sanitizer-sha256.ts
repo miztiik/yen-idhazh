@@ -2,17 +2,21 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
-// Every file whose text decides what the cleaner, the fence, the address check or the measure of hidden text does.
+// Every file whose text decides what the cleaner, the fence, the turn-marker check, the address check or the measure of hidden text does.
 const IMPLEMENTATION_FILES = [
   "declare-sanitizer-version.ts",
   "declare-address-pattern.ts",
   "declare-encoded-blob.ts",
   "declare-invisible-characters.ts",
   "declare-untrusted-fence.ts",
+  "declare-chat-control-pattern.ts",
+  "remove-chat-control.ts",
+  "strip-html-comments.ts",
   "sanitize-text.ts",
   "measure-concealed-text.ts",
   "find-visible-text.ts",
   "keep-invisible-characters.ts",
+  "explain-surviving-turn-marker.ts",
   "fence-untrusted-text.ts",
   "find-leaked-address.ts",
 ] as const;

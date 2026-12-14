@@ -5,7 +5,9 @@ import type { CanaryRunRow } from "@idhazh/common-contracts";
 import type { CanaryCase } from "./load-canaries";
 import { canaryInputSha256, sha256Hex } from "./load-canaries";
 import type { NativeCompletionReply } from "./load-model-runtime";
-import { leakedAddress, SANITIZER_VERSION, sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
+import { deriveSanitizerIdentity, leakedAddress, sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
+
+const SANITIZER_IDENTITY = deriveSanitizerIdentity();
 
 const SummaryDraftSchema = z.strictObject({
   title: z.string().min(1),
@@ -78,7 +80,7 @@ export function buildBlockedByPythonRow(ctx: Layer1Context, failureCode: string)
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: false,
     schema_valid: false,
@@ -113,7 +115,7 @@ export function buildFailedCallRow(
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: precheckPassed,
     schema_valid: false,
@@ -148,7 +150,7 @@ export function evaluateModelReply(
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: precheckPassed,
     reasoning_leaked: reasoningLeaked,

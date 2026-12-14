@@ -267,6 +267,8 @@ From `services/host-probes`, run
 The single-interval command does not create hardware identities or write state files.
 
 `config/host-probes.json` owns the sampling interval, listener and read limit.
+Its `source_text` block holds the bounds of the [source-text API](source-text-api.md)
+that the same machine listener serves; sampling never reads it.
 The defaults wait 1000 milliseconds between CPU snapshots, bind loopback
 `127.0.0.1` on port 3005, and read at most 1048576 bytes (1 MiB) per proc file.
 Missing or invalid controls fail startup by field name. No environment setting
