@@ -1,6 +1,7 @@
 /** Decode one RSS, Atom, RDF or JSON feed into sanitized discovery data. */
 import { parseFeed as decodeFeed, type AnyFeed, type RssFeed, type RdfFeed, type MediaNs } from "feedsmith";
 import { TimestampSchema } from "@idhazh/common-contracts";
+import { measureConcealedText } from "@idhazh/common-contracts/source-text";
 import type { FeedEntry } from "./harvest-types";
 import { cleanText } from "./dom-extractor";
 import { normalizeArticleUrlInput } from "./article-url";
@@ -10,6 +11,10 @@ export class FeedParseError extends Error {
 }
 function text(value: string | undefined): string | null {
   return cleanText(value ?? "") || null;
+}
+// The title is cleaned for the entry and measured raw first, because cleaning deletes the marks being counted.
+function title(value: string | undefined) {
+  return { title: text(value), title_concealed_text: measureConcealedText(value ?? "") };
 }
 function categories(values: readonly (string | undefined)[]): string[] {
   return values.flatMap(value => text(value) ?? []);
@@ -39,7 +44,7 @@ function identifierAddress(value: string | undefined): string | null {
 function rssEntry(entry: RssFeed.Item<string> | RdfFeed.Item<string>, entry_ordinal: number): FeedEntry {
   const guid = "guid" in entry && entry.guid?.isPermaLink !== false ? entry.guid?.value : undefined;
   return {
-    entry_ordinal, title: text(entry.title),
+    entry_ordinal, ...title(entry.title),
     link: address(entry.link) ?? identifierAddress(guid),
     categories: categories([
       ...("categories" in entry ? entry.categories?.map(category => category.name) ?? [] : []),
@@ -61,7 +66,7 @@ export async function parseFeed(body: string): Promise<FeedEntry[]> {
   catch (error) { throw new FeedParseError(error); }
   if (parsed.format === "atom") {
     return (parsed.feed.entries ?? []).map((entry, entry_ordinal) => ({
-      entry_ordinal, title: text(entry.title?.value),
+      entry_ordinal, ...title(entry.title?.value),
       link: address((entry.links?.find(link => !link.rel || link.rel === "alternate") ?? entry.links?.[0])?.href)
         ?? identifierAddress(entry.id),
       categories: categories([
@@ -75,7 +80,7 @@ export async function parseFeed(body: string): Promise<FeedEntry[]> {
   }
   if (parsed.format === "json") {
     return (parsed.feed.items ?? []).map((entry, entry_ordinal) => ({
-      entry_ordinal, title: text(entry.title), link: address(entry.url) ?? identifierAddress(entry.id),
+      entry_ordinal, ...title(entry.title), link: address(entry.url) ?? identifierAddress(entry.id),
       categories: categories(entry.tags ?? []), author: text(entry.authors?.[0]?.name),
       published_at: publishedTimestamp([entry.date_published, entry.date_modified]),
       media_types: mediaTypes(entry.attachments?.map(attachment => attachment.mime_type) ?? []),

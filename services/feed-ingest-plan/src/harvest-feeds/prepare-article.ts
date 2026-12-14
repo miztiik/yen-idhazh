@@ -1,7 +1,8 @@
 /** Apply the same pre-download gates to a feed offer in the planner and public stage APIs. */
 import { CandidateIdSchema } from "@idhazh/common-contracts";
-import type { DropReason, RejectionDetails } from "@idhazh/common-contracts";
-import type { HarvestContext, OfferedArticle, HarvestArticleResult } from "./harvest-types";
+import type { ArticleConcealedTextEvidence, DropReason, RejectionDetails } from "@idhazh/common-contracts";
+import { measureConcealedText } from "@idhazh/common-contracts/source-text";
+import type { FeedEntry, HarvestContext, OfferedArticle, HarvestArticleResult } from "./harvest-types";
 import { HarvestArticleResultSchema, utcTimestamp } from "./harvest-types";
 import type { HarvestInputs } from "./load-harvest-inputs";
 import { deriveArticleIdentity, InvalidArticleUrlError } from "./article-identity";
@@ -20,6 +21,12 @@ const pageTitleLimit = 200;
 export function resolveArticleTitle(feedTitle: string | null, pageTitle: string | null) {
   if (feedTitle) return [...feedTitle].slice(0, feedTitleLimit).join("").trim();
   return pageTitle && [...pageTitle].length <= pageTitleLimit ? pageTitle : null;
+}
+// The measured title is the one the worker receives: the feed's own when it has one, else the page's.
+export function resolveConcealedTextEvidence(
+  entry: Pick<FeedEntry, "title" | "title_concealed_text">, page: ArticleConcealedTextEvidence,
+): ArticleConcealedTextEvidence {
+  return entry.title ? { ...page, title: entry.title_concealed_text ?? measureConcealedText("") } : page;
 }
 export function prepareArticle(offered: OfferedArticle, inputs: HarvestInputs, context: HarvestContext) {
   const { source, entry } = offered;

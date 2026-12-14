@@ -12,6 +12,7 @@ import { corroborateWords } from "./corroborated-words";
 import { extractSemanticArticle } from "./semantic-extractor";
 import { sanitizeDomText } from "./sanitize-dom";
 import { measureArticleContent } from "./content-evidence";
+import { measureArticleConcealedText, measureNoConcealedText } from "./concealed-text-evidence";
 import type { ArticleContentEvidence } from "@idhazh/common-contracts";
 
 export class ArticleExtractionError extends Error {
@@ -53,14 +54,21 @@ function publisherMetadata(document: Document): { metadata: unknown[]; malformed
   return { metadata, malformed };
 }
 
-function readMetadata(document: Document, sources: ExtractionControls["semantic_fallback"]["title_sources"]): string | null {
+function readMetadataSource(
+  document: Document, sources: ExtractionControls["semantic_fallback"]["title_sources"],
+): { raw: string; text: string } | null {
   for (const source of sources) {
     for (const element of document.querySelectorAll(source.selector)) {
-      const value = cleanText((source.attribute === null ? element.textContent : element.getAttribute(source.attribute)) ?? "");
-      if (value) return value;
+      const raw = (source.attribute === null ? element.textContent : element.getAttribute(source.attribute)) ?? "";
+      const text = cleanText(raw);
+      if (text) return { raw, text };
     }
   }
   return null;
+}
+
+function readMetadata(document: Document, sources: ExtractionControls["semantic_fallback"]["title_sources"]): string | null {
+  return readMetadataSource(document, sources)?.text ?? null;
 }
 
 function paywallEvidence(document: Document, html: string, markers: readonly string[]): {
@@ -87,6 +95,7 @@ export async function extractArticle(html: string, configuredUrl: string, config
     warnings: [] as HarvestDiagnostics["warnings"],
     quality: null as ExtractionQuality | null,
     content_evidence: null as ArticleContentEvidence | null,
+    concealed_text_evidence: measureNoConcealedText(),
   };
   try { return await extractDocument(html, configuredUrl, config); }
   catch (error) {
@@ -112,9 +121,11 @@ function extractBody(document: Document, configuredUrl: string) {
 async function extractDocument(html: string, configuredUrl: string, config: ExtractionControls) {
   const { document } = parseHTML(html);
   if (!document.documentElement) throw new ArticleExtractionError("missing-document-root");
+  const titleSource = readMetadataSource(document, config.semantic_fallback.title_sources);
+  const concealed_text_evidence = measureArticleConcealedText(document, titleSource?.raw ?? "");
   const { metadata, ...paywall } = paywallEvidence(document, html, config.paywall_markers);
   const recovered = {
-    page_title: readMetadata(document, config.semantic_fallback.title_sources),
+    page_title: titleSource?.text ?? null,
     author: readMetadata(document, config.semantic_fallback.author_sources),
   };
   let corroborated: number | null = null;
@@ -153,5 +164,6 @@ async function extractDocument(html: string, configuredUrl: string, config: Extr
     ...paywall,
     quality: text && !paywall.paywall ? measureExtractionQuality(text, words, corroborated, config) : null,
     content_evidence: text ? measureArticleContent(markdown, config.press_release_filter) : null,
+    concealed_text_evidence,
   };
 }

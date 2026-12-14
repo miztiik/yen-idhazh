@@ -26,7 +26,7 @@ This is the part that is easy to get wrong, so it is stated plainly: **nothing r
 
 | Removed | Why |
 | --- | --- |
-| C0/C1 controls and every invisible character - zero-width characters, bidi controls, variation selectors, fillers and the Unicode tag block ([the four classes](#invisible-characters-fall-in-four-classes-and-the-cleaner-deletes-all-four)) | An instruction nobody can see is one nobody can review. Stripping these does not disarm the instruction - it *reveals* it. |
+| C0/C1 controls and every invisible character - zero-width characters, bidi controls, variation selectors, fillers and the Unicode tag block ([the four classes](#invisible-characters-fall-in-four-classes-and-the-cleaner-deletes-all-four)) | An instruction nobody can see is one nobody can review. Stripping these does not disarm the instruction - it *reveals* it - so a page that hides text this way is [refused before it is cleaned](#a-page-that-hides-text-is-refused-not-cleaned). |
 | HTML comments | The same hiding place, one layer up. |
 | Chat-control tokens (`<\|im_start\|>`, `[INST]`, `<<SYS>>`, `## System:`, `<start_of_turn>`, `<\|User\|>` spelled with the fullwidth pipe, `[SYSTEM_PROMPT]`, `<think>`) | These end the user's turn and open a forged operator turn. They are the only part of an injection that changes *who appears to be speaking*. |
 | Base64 and similar long encoded runs | Smuggles a payload past a human reading the extracted text. |
@@ -54,6 +54,23 @@ The cleaner deletes every code point Unicode lists as default-ignorable - the on
 All four are deleted. None draws a letter, a digit or a sign (the Hangul fillers are letters by Unicode category but draw nothing), so removing one cannot change the words a reader reads, and leaving one in place only gives text somewhere to hide. The classes differ in what an honest page does with a code point, which is what any judgement about hidden text has to rest on; the deletion is the same for all four.
 
 Python's `backend/idhazh/sanitize.py` still deletes the narrower set it always has: the soft hyphen, U+200B-U+200F, U+2028-U+202E, U+2060-U+2064, the byte-order mark and the tag block.
+
+### A page that hides text is refused, not cleaned
+
+Deleting a hidden character does not disarm the text it hid. A sentence with a zero-width character between every pair of letters is cloaked from anyone reading the raw page, and once the cleaner deletes the characters it is plain English in the middle of the article, which a model reads as such. So the planner refuses the page, with reason `CONCEALED_TEXT`, when its raw text holds marks no honest page has. The cleaner is unchanged by this: it still deletes everything above from every page that is not refused.
+
+The planner measures the raw text before it is cleaned, in the title and in the body, and keeps only numbers ([where](extraction-quality.md#concealed-text-evidence)). Four counts decide:
+
+| Count | What is counted | Why an honest page has none |
+| --- | --- | --- |
+| Invisible characters inside words | Plain invisibles between two Latin letters. A hyphenation hint is not counted. | Joiners, marks and selectors serve Indic, Arabic-script, right-to-left and emoji text, not the letters of a Latin word. One stray character happens, which is why the limit sits above one. |
+| Tag characters outside a flag | Tag characters outside a subdivision flag sequence: a waving black flag, a three to five character code, the cancel tag. England, Scotland and Wales are the flags in use. | Nothing else uses them. A payload wrapped in a black flag is longer than any flag code, so it is still counted. |
+| Bidi overrides | U+202D and U+202E | An override makes the text a person sees differ from the text a model reads. |
+| Readable encoded runs | A run of forty or more base64 characters that decodes to three words in a row | A hash, a key or a digest decodes to noise. The decode decides, never the length. |
+
+A page is refused when its title or its body reaches the configured limit for any one count ([the limits](feed-screening.md#concealed-text)). A page below every limit is cleaned and passes, so a single stray zero-width space is read as ordinary text, and Persian, Indic and emoji text, flags, soft hyphens, byte-order marks, direction marks and word-processor line breaks are kept.
+
+Two things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). And it does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`.
 
 ### The control-token pattern knows eight families, and refuses the ninth
 
@@ -361,6 +378,8 @@ One sanitizer per language, and no copy inside a language. Two copies of the rul
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 
+Hidden text is refused rather than cleaned, because the cleaner can only delete and deleting a cloaked sentence publishes it. This does not reopen detecting instruction-like prose: whether a character is invisible, a tag outside a flag, an override or a decodable run is a fact about code points, with a short list of innocent cases that the tests name, where whether a sentence is an instruction is a judgement with no list. What it costs: a page with a few stray characters passes cleaned, and invisible characters between the letters of a script other than Latin are not counted, because the joiners those scripts need make the same characters ordinary there; they are still deleted. A limit that is too low refuses an honest feed's articles, so the run report counts refusals per feed and the limits are config.
+
 An **article body** is never republished to a reader. The article is only
 hashed, the prompt that contains it stays behind its own flag, and the source
 is a link.
@@ -380,6 +399,7 @@ in a diff, as the address is, and not an environment one.
 | --- | --- | --- |
 | Instruct the model to ignore embedded instructions | A prompt is a request, not a control. It is written in the same channel as the attack and loses to a better-worded one. | Carmack |
 | Detect and strip instruction-like prose | A classifier with no ground truth, deleting legitimate quoted text, and buying false confidence that makes the fence feel optional. | Andre |
+| Refuse any page with an invisible character | Indic and Arabic-script words need joiners, emoji need joiners and selectors, England, Scotland and Wales flags are tag characters, and German text carries soft hyphens: refusing them would silence honest sources. Only the marks with no honest reading are counted. | Guardrail #11 |
 | Add the canaries after the pipeline works | Reader-before-writer: the assertion must exist before the surface it guards. | Fowler |
 | Make the sanitization bounds config knobs | A knob that weakens the trust boundary is a knob that gets widened during an incident. | Carmack |
 | Keep source URLs in the body text | The item's link comes from the feed, not the page's prose, so a body address has no legitimate reader and one hostile use. | Andre |

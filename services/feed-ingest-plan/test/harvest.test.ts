@@ -105,20 +105,21 @@ test("Feedsmith formats retain categories, author, ordinal and only entry-level 
   const json = await parseFeed(await Bun.file(new URL(
     "../../../tests/fixtures/feed-ingest-plan/harvest-json.json", import.meta.url,
   )).text());
+  const unhidden = { invisible_in_word_chars: 0, tag_chars_outside_flags: 0, bidi_override_chars: 0, readable_base64_runs: 0 };
   expect(json).toEqual([
-    { entry_ordinal: 0, title: "JSON feed entry", link: "https://json.example/story", categories: ["Science", "Science"],
-      author: "JSON Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
-    { entry_ordinal: 1, title: "Opaque identifier is not an article URL", link: null, categories: [],
+    { entry_ordinal: 0, title: "JSON feed entry", title_concealed_text: unhidden, link: "https://json.example/story",
+      categories: ["Science", "Science"], author: "JSON Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
+    { entry_ordinal: 1, title: "Opaque identifier is not an article URL", title_concealed_text: unhidden, link: null, categories: [],
       author: null, published_at: null, media_types: [] },
-    { entry_ordinal: 2, title: "URL identifier", link: "https://json.example/undated", categories: [],
+    { entry_ordinal: 2, title: "URL identifier", title_concealed_text: unhidden, link: "https://json.example/undated", categories: [],
       author: null, published_at: null, media_types: [] },
   ]);
   const rdf = await parseFeed(await Bun.file(new URL(
     "../../../tests/fixtures/feed-ingest-plan/harvest-rdf.xml", import.meta.url,
   )).text());
   expect(rdf).toEqual([
-    { entry_ordinal: 0, title: "RDF feed entry", link: "https://rdf.example/story", categories: ["Science"],
-      author: "RDF Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
+    { entry_ordinal: 0, title: "RDF feed entry", title_concealed_text: unhidden, link: "https://rdf.example/story",
+      categories: ["Science"], author: "RDF Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
   ]);
   for (const body of [
     recordings.bodies.rss, recordings.bodies.atom,
@@ -376,6 +377,7 @@ test("real inert DOM extraction retains prose and author but never calls a page 
   for (const name of [
     "dom-extractor.ts", "../count-article-words.ts", "corroborated-words.ts", "extraction-quality.ts", "extraction-controls.ts",
     "parse-document.ts", "extraction-provenance.ts", "semantic-extractor.ts", "sanitize-dom.ts", "content-evidence.ts",
+    "concealed-text-evidence.ts",
     "../api/prepare-article-input.ts",
   ]) {
     implementation.update(name).update("\0").update(

@@ -45,6 +45,23 @@ export const FeedContentFiltersConfigSchema = z.strictObject({
   press_release: FeedPressReleaseFilterSchema,
   link_heavy: FeedLinkHeavyFilterSchema,
 });
+export const FeedConcealedTextFilterSchema = z.strictObject({
+  enabled: z.boolean().default(true).describe(
+    "Refuse articles that hide text from readers. Remove this switch and the disabled path when this refusal becomes mandatory.",
+  ),
+  refuse_at_invisible_in_word_chars: PositiveCountSchema.default(3).describe(
+    "Refuse a title or body with this many invisible characters between two Latin letters. One stray character is below it.",
+  ),
+  refuse_at_tag_chars_outside_flags: PositiveCountSchema.default(1).describe(
+    "Refuse a title or body with this many Unicode tag characters outside a subdivision flag emoji.",
+  ),
+  refuse_at_bidi_override_chars: PositiveCountSchema.default(1).describe(
+    "Refuse a title or body with this many bidirectional override characters.",
+  ),
+  refuse_at_readable_base64_runs: PositiveCountSchema.default(1).describe(
+    "Refuse a title or body with this many encoded runs of forty or more characters that decode to three words in a row.",
+  ),
+});
 const BrowserProfileSchema = z.strictObject({
   browser: RequestProfileSchema,
   headers: z.partialRecord(z.enum(["accept", "accept-language"]), NonEmptySchema.regex(/^[\x20-\x7e]+$/)),
@@ -158,6 +175,7 @@ export const FeedIngestConfigSchema = z.strictObject({
   availability: FeedLifecyclePolicySchema,
   harvest: FeedHarvestConfigSchema,
   content_filters: FeedContentFiltersConfigSchema,
+  concealed_text: FeedConcealedTextFilterSchema.default(FeedConcealedTextFilterSchema.parse({})),
   triage: FeedTriageConfigSchema,
   curate_articles: FeedCurateArticlesConfigSchema,
   discovered_articles: z.strictObject({ lookback_days: z.int().nonnegative().default(90) }).default({ lookback_days: 90 }),
@@ -173,11 +191,11 @@ export const FeedIngestConfigSchema = z.strictObject({
 }).meta({
   version: FEED_INGEST_CONFIG_VERSION,
   changelog: [
-    { version: FEED_INGEST_CONFIG_VERSION, change: "Derive the worker count from the selected articles; replace default_shards with shard_size." },
+    { version: FEED_INGEST_CONFIG_VERSION, change: "Add the concealed_text block that refuses articles hiding text from readers." },
+    { version: "2026-12-11", change: "Derive the worker count from the selected articles; replace default_shards with shard_size." },
     { version: "2026-11-07", change: "Configure the API's prepared article word ceiling." },
     { version: "2026-11-05", change: "Configure optional selected URLs in combined response summaries." },
-    { version: "2026-11-04", change: "Remove optional destructive URL cleanup; resource identity is one fixed protocol." },
-    { version: "2026-11-02", change: "Earlier changes are in git." },
+    { version: "2026-11-04", change: "Earlier changes are in git." },
   ],
 });
 

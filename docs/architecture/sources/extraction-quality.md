@@ -89,6 +89,32 @@ Other refusals, rankings, source quotas and screening thresholds are unchanged.
 An acceptable body with no source title is measured, but the planner's existing
 required-title rejection remains; this increment does not change that contract.
 
+## Concealed-text evidence
+
+The parse stage also counts the marks of hidden text in the raw text it is about
+to clean: the title and the body, each as four numbers - invisible characters
+inside words, tag characters outside a flag, bidi overrides and readable encoded
+runs. The numbers are the whole evidence. No text, character or position is
+kept. [The trust boundary](trust-boundary.md#a-page-that-hides-text-is-refused-not-cleaned)
+says what each count is and why an honest page has none, and
+[screening](feed-screening.md#concealed-text) decides what a count refuses.
+
+It is measured before cleaning because cleaning deletes the marks. The title is
+the one the worker receives: the feed's own when the feed gave one, measured as
+the feed spelled it, and otherwise the page's, read from the first configured
+title source (`harvest.semantic_fallback.title_sources`). The body is the text
+of the page's elements in document order, outside scripts, styles, templates,
+embedded documents and mathematics. A run of text ends at an element that starts
+a new line - a paragraph, a list item, a table cell, a line break - so a
+character at the end of one paragraph is not counted as sitting inside a word
+with the first letter of the next. Inline elements do not end a run, so letters
+split by markup are still one word.
+
+The measure reads code points only and takes no configuration. The extraction
+fingerprint names the page walk, and the sanitizer fingerprint names the shared
+module that counts, so a change to either moves the provenance a stored result
+was made under.
+
 ## Provenance and historical reads
 
 `extractor_version` names the installed Defuddle and Linkedom versions and a
