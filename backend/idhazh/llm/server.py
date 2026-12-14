@@ -897,6 +897,12 @@ PROBE_ANSWER: Final = "probe"
 #: exactly one short document, so this is a ceiling on a shape that cannot vary,
 #: and raising it would only lengthen a refusal (Guardrail #6).
 PROBE_OUTPUT_TOKENS: Final = 32
+#: What a probe lets a model that reasons spend on reasoning: nothing. A probe
+#: asks whether the grammar binds the decode, so how long a model reasons is not
+#: under test, and a model left to reason runs to its reply limit before the
+#: schema applies. Not a tunable, for the reason the decode budget is not
+#: (Guardrail #6).
+PROBE_REASONING_BUDGET_TOKENS: Final = 0
 
 #: What every derived marker is asked about before a prompt is built from it.
 #: The keys are the marker names a refusal has to name; a forged turn is spelled
@@ -1407,6 +1413,44 @@ def token_positions(endpoint: str, text: str, *, timeout: float) -> tuple[Emitte
     return tuple(result)
 
 
+def choose_probe_reasoning_budget(markers: TurnMarkers) -> int | None:
+    """Zero tokens for a model that reasons, and no budget at all for one that does not.
+
+    A model that does not reason is sent nothing, so its request stays the one
+    it always was.
+    """
+    return PROBE_REASONING_BUDGET_TOKENS if markers.thinks else None
+
+
+def build_entry_proof_request(
+    *, model: ModelEntry, markers: TurnMarkers, schema: dict[str, Any]
+) -> dict[str, Any]:
+    """The one chat request the entry proof sends, bounded on both ends.
+
+    It asks whether the grammar binds the decode, so nothing it measures may
+    depend on how long the model's file lets a reply run, or on how long the
+    model thinks.
+
+    The answer is capped by writing `PROBE_OUTPUT_TOKENS` AFTER the model's own
+    sampling. The file declares its own `max_tokens`, the last writer wins, and
+    the other order lets the file lift the cap.
+
+    A model that reasons is also sent a reasoning budget. Without one the
+    runtime lets it reason up to its reply limit before the schema applies,
+    which is thousands of tokens of decode for a one-field document.
+    """
+    return request_payload(
+        model_id=model.id,
+        system=PROBE_SYSTEM,
+        user=PROBE_USER,
+        output_schema=schema,
+        sampling={**model.sampling, "max_tokens": PROBE_OUTPUT_TOKENS},
+        markers=markers,
+        cache_prompt=caches_the_prompt(model.server),
+        reasoning_budget_tokens=choose_probe_reasoning_budget(markers),
+    )
+
+
 def prove_the_entry(
     *,
     model: ModelEntry,
@@ -1432,15 +1476,7 @@ def prove_the_entry(
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
     schema, only = one_document_schema(output_schema)
     reply = post(
-        request_payload(
-            model_id=model.id,
-            system=PROBE_SYSTEM,
-            user=PROBE_USER,
-            output_schema=schema,
-            sampling={"max_tokens": PROBE_OUTPUT_TOKENS, **model.sampling},
-            markers=markers,
-            cache_prompt=caches_the_prompt(model.server),
-        ),
+        build_entry_proof_request(model=model, markers=markers, schema=schema),
         endpoint=_sibling(endpoint, _CHAT_PATH),
         timeout=timeout,
         reasoning_delimiters=model.reasoning_delimiters,

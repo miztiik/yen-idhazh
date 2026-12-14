@@ -45,9 +45,11 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server import (
     PROBE_ANSWER,
+    PROBE_OUTPUT_TOKENS,
     Completion,
     ProbeRefusedError,
     SystemPlacement,
+    build_entry_proof_request,
     decoding_still_constrains,
     is_context_exceeded,
     one_document_schema,
@@ -1463,6 +1465,36 @@ class TestTheServerSettlesTheEntry:
         assert "the decoder is not held to the schema it was given" in said
         assert json.dumps(only, sort_keys=True) in said
         assert "Sure! Here is the answer." in said
+
+    @pytest.mark.parametrize(
+        ("entry_file", "reasons"),
+        [("gemma-4-12b-it-qat-ud-q4-k-xl", True), ("ornith-1.5-9b-q4km", False)],
+    )
+    def test_the_proof_asks_for_one_short_answer_however_the_entry_samples_or_reasons(
+        self, entry_file: str, reasons: bool
+    ) -> None:
+        """Fails if `build_entry_proof_request` merges the model's sampling after
+        `PROBE_OUTPUT_TOKENS` (the file's own `max_tokens` lifts the cap), or stops
+        sending a reasoning budget to an entry that declares `thinking_close` (the
+        model then reasons up to its reply limit before the schema applies)."""
+        entry = config.load_models(CONFIG_DIR, f"models/{entry_file}.json").summarizer
+        markers = a_markers(
+            thinking_close=entry.thinking_close,
+            thinking_kwarg=entry.thinking_kwarg,
+            chat_template_kwargs=entry.chat_template_kwargs,
+            reasoning_delimiters=entry.reasoning_delimiters,
+        )
+        schema, _ = one_document_schema(output_schema())
+
+        sent = build_entry_proof_request(model=entry, markers=markers, schema=schema)
+
+        assert markers.thinks is reasons
+        assert response_limit(entry.sampling) > PROBE_OUTPUT_TOKENS
+        assert sent["max_tokens"] == PROBE_OUTPUT_TOKENS
+        if reasons:
+            assert sent.get("reasoning_budget_tokens") in range(PROBE_OUTPUT_TOKENS)
+        else:
+            assert "reasoning_budget_tokens" not in sent
 
     # The contract half: a required field on the declared shape, never on the
     # recorded one.

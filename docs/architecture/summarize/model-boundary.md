@@ -319,11 +319,12 @@ not a size that follows the model - beside the `/props` filename assertion
 that file is.
 
 **The decoder checks use one-field constant replies on the chat route.** Each
-derives its field from the current task's reply schema. The Digest summary check
-for a thinking preset
-uses a zero-token reasoning budget, so there is room for the constrained
-answer only if the server closes reasoning. These are basic startup checks, not evidence that every
-construct of the full schema is enforced.
+derives its field from the current task's reply schema. Every one is capped at
+`PROBE_OUTPUT_TOKENS` whatever `max_tokens` the model file declares, and each
+sends a zero-token reasoning budget to a thinking preset, so there is room for
+the constrained answer only if the server closes reasoning at once. These are
+basic startup checks, not evidence that every construct of the full schema is
+enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
 request with the selected build's native C++ converter and exercise complete valid and
@@ -383,6 +384,22 @@ second one arrives within a release of the first.
 before applying the answer schema. Python never splices a thought into a second
 outbound prompt or adds the costs of two live requests. Summary and optional
 visual calls remain separate, with their existing per-call limits and timings.
+
+**The decoder checks never wait on a model's reasoning.** Their one question is
+whether the grammar binds the decode, so each is a one-field document sent under
+two bounds the model file cannot lift. The reply is capped at
+`PROBE_OUTPUT_TOKENS`, written after the file's own sampling because the file
+declares a `max_tokens` thousands of tokens higher, and the last writer wins. A
+model that declares `thinking_close` is also sent a zero-token reasoning budget.
+Left to reason, a thinking model spends its reply limit before the schema
+applies, which on a 4 vCPU runner with no GPU is minutes of decode to answer a
+one-field document. The budget is chosen over turning reasoning off because the
+check should hold under the request shape a run sends - reasoning on, schema
+attached, the runtime closing the reasoning - and reasoning off would prove the
+grammar on a request no thinking entry ever sends. What it gives up is that a
+thinking model reasoning in full is not exercised at start-up; the items
+exercise it. If a runtime stops honouring the budget, the cap cuts the reply and
+the check refuses within seconds rather than at the request timeout.
 
 **The layer hands back the raw window and computes no margin.** It has no idea
 what a verdict opening is, and it must not - one caller's answer is the emitted
