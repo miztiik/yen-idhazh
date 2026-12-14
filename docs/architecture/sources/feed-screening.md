@@ -97,7 +97,7 @@ selection-time publication fallback never changes admission age or recency.
 A page that hides text is refused with reason `CONCEALED_TEXT`. The
 [trust boundary](trust-boundary.md#a-page-that-hides-text-is-refused-not-cleaned)
 says what is counted and why an honest page has none; the parser
-[measures it on the raw text](extraction-quality.md#concealed-text-evidence).
+[measures it before the text is cleaned](extraction-quality.md#concealed-text-evidence).
 Screening reads those numbers and decides. An article is refused when its title
 or its body reaches the limit for any one of the four counts. A count below its
 limit changes nothing, and a missing measurement is unknown, not clean.
@@ -111,7 +111,7 @@ Table A - The `concealed_text` keys
 | --- | --- | --- | --- |
 | A1 | `enabled` | `true` | `false` admits every article this rule would refuse. |
 | A2 | `refuse_at_invisible_in_word_chars` | 3 | Invisible characters between two Latin letters. One stray character is below it. |
-| A3 | `refuse_at_tag_chars_outside_flags` | 1 | Tag characters outside a subdivision flag emoji. |
+| A3 | `refuse_at_tag_chars_outside_flags` | 1 | Tag characters outside the flag emoji of England, Scotland and Wales. |
 | A4 | `refuse_at_bidi_override_chars` | 1 | Bidirectional override characters. |
 | A5 | `refuse_at_readable_base64_runs` | 1 | Encoded runs of forty or more characters that decode to three words in a row. |
 

@@ -15,9 +15,10 @@ const invisibleBetweenLatinLetters = new RegExp(
   `(?<=${latinLetter})[${HYPHENATION_HINT}${PLAIN_INVISIBLES}]+(?=${latinLetter})`, "gv",
 );
 const plainInvisible = new RegExp(`[${PLAIN_INVISIBLES}]`, "gu");
-// An emoji tag sequence for a subdivision flag: a waving black flag, an ISO 3166-2 code of three to five tag
-// letters and digits, then the cancel tag. England, Scotland and Wales are the flags in use.
-const subdivisionFlag = /\u{1f3f4}[\u{e0030}-\u{e0039}\u{e0061}-\u{e007a}]{3,5}\u{e007f}/gu;
+const tagsFor = (letters: string) => [...letters].map(letter => String.fromCodePoint(0xe0000 + letter.codePointAt(0)!)).join("");
+// The emoji tag sequences Unicode defines are the flags of England, Scotland and Wales: a waving black flag, the
+// tagged region code and the cancel tag. Any other run of tag characters is not a flag, however short.
+const subdivisionFlag = new RegExp(`\u{1f3f4}(?:${["gbeng", "gbsct", "gbwls"].map(tagsFor).join("|")})\u{e007f}`, "gu");
 const tagCharacter = new RegExp(`[${TAG_CHARACTERS}]`, "gu");
 const bidiOverride = new RegExp(`[${BIDI_OVERRIDES}]`, "gu");
 // Three words in a row, each of two letters or more: a note has them where a name or a label has one or two.

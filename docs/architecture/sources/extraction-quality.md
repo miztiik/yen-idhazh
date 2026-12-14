@@ -99,16 +99,22 @@ kept. [The trust boundary](trust-boundary.md#a-page-that-hides-text-is-refused-n
 says what each count is and why an honest page has none, and
 [screening](feed-screening.md#concealed-text) decides what a count refuses.
 
-It is measured before cleaning because cleaning deletes the marks. The title is
-the one the worker receives: the feed's own when the feed gave one, measured as
-the feed spelled it, and otherwise the page's, read from the first configured
-title source (`harvest.semantic_fallback.title_sources`). The body is the text
-of the page's elements in document order, outside scripts, styles, templates,
-embedded documents and mathematics. A run of text ends at an element that starts
+It is measured before cleaning because cleaning deletes the marks, and it covers
+every place the cleaner takes text from. The title is the one the worker
+receives: the feed's own when the feed gave one, and otherwise the page's. A
+title is measured twice, as written and as decoded, because the cleaner reads a
+title as HTML: a mark spelled as a character reference is absent from the first
+reading and present in the second. For the page's title, the larger counts of the
+first configured title source (`harvest.semantic_fallback.title_sources`) and the
+title the extractor chose are kept. The body is the text of the page's elements in
+document order, outside scripts, styles, templates and embedded documents, plus
+the extractor's own Markdown, which carries text no text node holds, such as an
+image's alt text and a link's title. A run of text ends at an element that starts
 a new line - a paragraph, a list item, a table cell, a line break - so a
 character at the end of one paragraph is not counted as sitting inside a word
 with the first letter of the next. Inline elements do not end a run, so letters
-split by markup are still one word.
+split by markup are still one word. Inside mathematics every element ends a run,
+because mathematics writes invisible operators between neighbouring elements.
 
 The measure reads code points only and takes no configuration. The extraction
 fingerprint names the page walk, and the sanitizer fingerprint names the shared

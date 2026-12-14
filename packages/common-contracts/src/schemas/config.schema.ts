@@ -53,7 +53,7 @@ export const FeedConcealedTextFilterSchema = z.strictObject({
     "Refuse a title or body with this many invisible characters between two Latin letters. One stray character is below it.",
   ),
   refuse_at_tag_chars_outside_flags: PositiveCountSchema.default(1).describe(
-    "Refuse a title or body with this many Unicode tag characters outside a subdivision flag emoji.",
+    "Refuse a title or body with this many Unicode tag characters outside the flag emoji of England, Scotland and Wales.",
   ),
   refuse_at_bidi_override_chars: PositiveCountSchema.default(1).describe(
     "Refuse a title or body with this many bidirectional override characters.",

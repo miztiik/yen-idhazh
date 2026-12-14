@@ -1,8 +1,8 @@
 /** Decode one RSS, Atom, RDF or JSON feed into sanitized discovery data. */
 import { parseFeed as decodeFeed, type AnyFeed, type RssFeed, type RdfFeed, type MediaNs } from "feedsmith";
 import { TimestampSchema } from "@idhazh/common-contracts";
-import { measureConcealedText } from "@idhazh/common-contracts/source-text";
 import type { FeedEntry } from "./harvest-types";
+import { measureTitleConcealedText } from "./concealed-text-evidence";
 import { cleanText } from "./dom-extractor";
 import { normalizeArticleUrlInput } from "./article-url";
 
@@ -12,9 +12,9 @@ export class FeedParseError extends Error {
 function text(value: string | undefined): string | null {
   return cleanText(value ?? "") || null;
 }
-// The title is cleaned for the entry and measured raw first, because cleaning deletes the marks being counted.
+// The title is cleaned for the entry and measured as written first, because cleaning deletes the marks being counted.
 function title(value: string | undefined) {
-  return { title: text(value), title_concealed_text: measureConcealedText(value ?? "") };
+  return { title: text(value), title_concealed_text: measureTitleConcealedText(value ?? "") };
 }
 function categories(values: readonly (string | undefined)[]): string[] {
   return values.flatMap(value => text(value) ?? []);

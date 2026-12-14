@@ -12,7 +12,8 @@ import { corroborateWords } from "./corroborated-words";
 import { extractSemanticArticle } from "./semantic-extractor";
 import { sanitizeDomText } from "./sanitize-dom";
 import { measureArticleContent } from "./content-evidence";
-import { measureArticleConcealedText, measureNoConcealedText } from "./concealed-text-evidence";
+import { assembleArticleConcealedText, measureNoConcealedText, measurePageConcealedText } from "./concealed-text-evidence";
+import { decodeHtmlText } from "./decode-html-text";
 import type { ArticleContentEvidence } from "@idhazh/common-contracts";
 
 export class ArticleExtractionError extends Error {
@@ -20,8 +21,7 @@ export class ArticleExtractionError extends Error {
 }
 
 export function cleanText(raw: string): string {
-  const { document } = parseHTML(`<html><body>${sanitizeText(raw)}</body></html>`);
-  return sanitizeText(document.body.innerText).replace(/\s+/gu, " ").trim();
+  return sanitizeText(decodeHtmlText(raw)).replace(/\s+/gu, " ").trim();
 }
 
 function declaresPaywall(value: unknown): boolean {
@@ -122,7 +122,7 @@ async function extractDocument(html: string, configuredUrl: string, config: Extr
   const { document } = parseHTML(html);
   if (!document.documentElement) throw new ArticleExtractionError("missing-document-root");
   const titleSource = readMetadataSource(document, config.semantic_fallback.title_sources);
-  const concealed_text_evidence = measureArticleConcealedText(document, titleSource?.raw ?? "");
+  const pageConcealedText = measurePageConcealedText(document);
   const { metadata, ...paywall } = paywallEvidence(document, html, config.paywall_markers);
   const recovered = {
     page_title: titleSource?.text ?? null,
@@ -143,6 +143,9 @@ async function extractDocument(html: string, configuredUrl: string, config: Extr
     if (error instanceof RangeError) throw error;
     primaryError = error;
   }
+  const concealed_text_evidence = assembleArticleConcealedText({
+    page: pageConcealedText, markdown: extracted?.content ?? "", titles: [titleSource?.raw ?? "", extracted?.title ?? ""],
+  });
   let markdown = extracted?.content ?? "";
   let text = sanitizeText(markdown);
   let words = countWords(text);

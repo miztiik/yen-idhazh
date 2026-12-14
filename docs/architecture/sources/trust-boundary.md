@@ -57,14 +57,14 @@ Python's `backend/idhazh/sanitize.py` still deletes the narrower set it always h
 
 ### A page that hides text is refused, not cleaned
 
-Deleting a hidden character does not disarm the text it hid. A sentence with a zero-width character between every pair of letters is cloaked from anyone reading the raw page, and once the cleaner deletes the characters it is plain English in the middle of the article, which a model reads as such. So the planner refuses the page, with reason `CONCEALED_TEXT`, when its raw text holds marks no honest page has. The cleaner is unchanged by this: it still deletes everything above from every page that is not refused.
+Deleting a hidden character does not disarm the text it hid. A sentence with a zero-width character between every pair of letters is cloaked from anyone reading the raw page, and once the cleaner deletes the characters it is plain English in the middle of the article, which a model reads as such. So the planner refuses the page, with reason `CONCEALED_TEXT`, when its text holds marks no honest page has. The cleaner is unchanged by this: it still deletes everything above from every page that is not refused.
 
-The planner measures the raw text before it is cleaned, in the title and in the body, and keeps only numbers ([where](extraction-quality.md#concealed-text-evidence)). Four counts decide:
+The planner measures the text before it is cleaned, in the title and in the body, in every place the cleaner takes text from, and keeps only numbers ([where](extraction-quality.md#concealed-text-evidence)). Four counts decide:
 
 | Count | What is counted | Why an honest page has none |
 | --- | --- | --- |
 | Invisible characters inside words | Plain invisibles between two Latin letters. A hyphenation hint is not counted. | Joiners, marks and selectors serve Indic, Arabic-script, right-to-left and emoji text, not the letters of a Latin word. One stray character happens, which is why the limit sits above one. |
-| Tag characters outside a flag | Tag characters outside a subdivision flag sequence: a waving black flag, a three to five character code, the cancel tag. England, Scotland and Wales are the flags in use. | Nothing else uses them. A payload wrapped in a black flag is longer than any flag code, so it is still counted. |
+| Tag characters outside a flag | Tag characters anywhere but inside the flag emoji of England, Scotland and Wales: a waving black flag, the tags `gbeng`, `gbsct` or `gbwls`, the cancel tag. | Nothing else uses them, and Unicode defines no other tag flag. A payload cut into flag-shaped pieces is still counted. |
 | Bidi overrides | U+202D and U+202E | An override makes the text a person sees differ from the text a model reads. |
 | Readable encoded runs | A run of forty or more base64 characters that decodes to three words in a row | A hash, a key or a digest decodes to noise. The decode decides, never the length. |
 
@@ -378,7 +378,7 @@ One sanitizer per language, and no copy inside a language. Two copies of the rul
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 
-Hidden text is refused rather than cleaned, because the cleaner can only delete and deleting a cloaked sentence publishes it. This does not reopen detecting instruction-like prose: whether a character is invisible, a tag outside a flag, an override or a decodable run is a fact about code points, with a short list of innocent cases that the tests name, where whether a sentence is an instruction is a judgement with no list. What it costs: a page with a few stray characters passes cleaned, and invisible characters between the letters of a script other than Latin are not counted, because the joiners those scripts need make the same characters ordinary there; they are still deleted. A limit that is too low refuses an honest feed's articles, so the run report counts refusals per feed and the limits are config.
+Hidden text is refused rather than cleaned, because the cleaner can only delete and deleting a cloaked sentence publishes it. This does not reopen detecting instruction-like prose: whether a character is invisible, a tag outside a flag, an override or a decodable run is a fact about code points, with a short list of innocent cases that the tests name, where whether a sentence is an instruction is a judgement with no list. What it costs: a page with a few stray characters passes cleaned, and invisible characters between the letters of a script other than Latin are not counted, because the joiners those scripts need make the same characters ordinary there; a soft hyphen is never counted either, because German and other languages carry them through whole words. All of them are still deleted. A limit that is too low refuses an honest feed's articles, so the run report counts refusals per feed and the limits are config.
 
 An **article body** is never republished to a reader. The article is only
 hashed, the prompt that contains it stays behind its own flag, and the source
