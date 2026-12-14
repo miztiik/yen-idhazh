@@ -1,6 +1,6 @@
 # Measure and record a completed task
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Which local HTTP commands measure and record an operator-owned task?
 The Bun host probe includes PID CPU and optional process and machine RAM.
@@ -35,6 +35,19 @@ A workflow launch supplies the accounting days, revision, run, attempt, pipeline
 shard and actual job. The listener refuses a capture outside that execution.
 The fingerprint's job names the runner; a completed task may have a different
 task name and must link to the runner's verified opening file.
+
+A command gets this listener from one of two launchers, which start it, wait until
+it answers, run the command and stop it afterwards.
+`src/api/run-recording-task.ts` also records the command's task performance, and it
+runs the command even when the listener does not start, so a telemetry fault never
+fails the work. `src/api/run-listener-task.ts` is for a command that needs only the
+listener's routes: it never runs the command unless the listener answered, and when
+the listener does not start it prints the cause and exits 1. Neither launcher passes
+on an `IDHAZH_MACHINE_API_*` value it did not set. The listener-only launcher sets
+none, because several Python modules start recording when that origin is present.
+A listener-only command finds the listener at `listeners.machine` in
+`config/hono-server.json`. Two commands that run together would contend for that
+port, so a job wraps one command at a time.
 
 Task commands require UTF-8 JSON and `Content-Type: application/json`.
 Unknown fields fail. No command accepts a path, executable, URL, proc root
