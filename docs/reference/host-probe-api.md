@@ -41,8 +41,9 @@ it answers, run the command and stop it afterwards.
 `src/api/run-recording-task.ts` also records the command's task performance, and it
 runs the command even when the listener does not start, so a telemetry fault never
 fails the work. `src/api/run-listener-task.ts` is for a command that needs only the
-listener's routes: it never runs the command unless the listener answered, and when
-the listener does not start it prints the cause and exits 1. Neither launcher passes
+listener's routes, such as the [source-text API](source-text-api.md): it never runs
+the command unless the listener answered, and when the listener does not start it
+prints the cause and exits 1. Neither launcher passes
 on an `IDHAZH_MACHINE_API_*` value it did not set. The listener-only launcher sets
 none, because several Python modules start recording when that origin is present.
 A listener-only command finds the listener at `listeners.machine` in
