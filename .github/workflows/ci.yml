@@ -239,6 +239,11 @@ jobs:
 
       - uses: ./.github/actions/publication-runtime
 
+      # The canary builds render charts, and charts clean text through the machine listener.
+      - uses: ./.github/actions/machine-apis
+        with:
+          publication_runtime_ready: 'true'
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'

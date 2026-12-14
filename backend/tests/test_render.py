@@ -521,13 +521,11 @@ class TestPublishedData:
         assert sorted(drawn) == sorted(mark.mark_id for mark in data.marks)
 
     def test_a_bar_nobody_can_name_is_refused_rather_than_published_blank(self) -> None:
-        """A span excerpt that sanitizes to nothing would publish an unlabelled bar.
+        """A blank span excerpt would publish an unlabelled bar.
 
         The excerpt keeps its width, because it is the verbatim slice and the
-        table checks that. What changes is what it is made of: zero-width spaces
-        are characters an article can genuinely carry and the sanitizer takes
-        every one of them out, so the name arrives empty and the bar arrives
-        with a length and no label.
+        table checks that. What changes is what it is made of: spaces only, so the
+        name arrives empty and the bar arrives with a length and no label.
         """
         table = ElementTable.read(BAR_TABLE)
         plan = VisualPlan.read(BAR_PLAN)
@@ -538,7 +536,7 @@ class TestPublishedData:
                 "elements": [
                     row
                     | (
-                        {"span_excerpt": "\u200b" * (row["span_end"] - row["span_start"])}
+                        {"span_excerpt": " " * (row["span_end"] - row["span_start"])}
                         if row["element_id"] == blank
                         else {}
                     )
@@ -547,7 +545,7 @@ class TestPublishedData:
             }
         )
 
-        with pytest.raises(CompileError, match="nothing after sanitizing"):
+        with pytest.raises(CompileError, match="has no text"):
             compile_bar(plan, rewritten, visuals=committed_visuals())
 
 

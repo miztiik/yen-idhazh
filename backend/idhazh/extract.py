@@ -32,7 +32,7 @@ from idhazh.discover import clean_title
 from idhazh.evals.metrics import _SENTENCE_SPLIT
 from idhazh.fetch import FetchResult
 from idhazh.measured import TOKENS_A_WORD_AT_THE_CUT
-from idhazh.sanitize import SANITIZER_VERSION, sanitize
+from idhazh.sanitize import sanitize, sanitizer_version
 
 #: Bumped when extraction changes shape. It is a fingerprint input, because a
 #: different extractor over the same page is a different input to the model.
@@ -136,7 +136,7 @@ def _failed(
         failure_code=failure_code,
         failure_detail=_detail(detail),
         extractor_version=EXTRACTOR_VERSION,
-        sanitizer_version=SANITIZER_VERSION,
+        sanitizer_version=sanitizer_version(),
         section_id=None,
         tags=[],
     )
@@ -703,7 +703,7 @@ def to_article_with_source(
             status=ArticleStatus.OK,
             failure_code=signal_code,
             extractor_version=EXTRACTOR_VERSION,
-            sanitizer_version=SANITIZER_VERSION,
+            sanitizer_version=sanitizer_version(),
             section_id=None,
             tags=[],
         ),

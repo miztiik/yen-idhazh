@@ -80,6 +80,11 @@ python backend/utilities/build_reference_dataset.py split
 python backend/utilities/build_reference_dataset.py verify
 ```
 
+`plan` and `fetch` record the cleaner's identity, and `fetch` cleans each article, so
+run both under the machine listener that serves the cleaner:
+`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py fetch`
+([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
+
 - **`plan`** walks every committed day, subtracts the fine-tuning window and its
   holdout, and takes at most `reference_dataset.rows_per_domain_max` articles
   from each registrable domain, round-robin. Without that cap the set is the two

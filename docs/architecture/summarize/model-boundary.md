@@ -100,18 +100,17 @@ seven families: ChatML and its pipe-delimited descendants, Llama 2's instruct
 brackets, markdown role headers, DeepSeek's fullwidth-pipe tokens, Mistral's
 bracket directives, the bare angle-bracket token Gemma and Nemotron use, and the
 reasoning channel the incumbent opens its own replies with. The pattern has one
-Python spelling, `idhazh.sanitize`, and one TypeScript spelling, the shared
-`source-text` module that the planner and the guardrails runner import; a parity
-test holds them identical on the committed canaries
+spelling, in the shared `source-text` module that the planner and the guardrails
+runner import and that Python reaches over the machine listener
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)).
 
 That list cannot be complete - somebody ships a new family every few months - so
-the per-model half is a **refusal, not a pattern**. `idhazh.config.load` renders
-every marker the entry declares, asks
-`idhazh.sanitize.why_a_forged_turn_would_survive` whether the pattern strips it,
-and stops the run naming the marker when it does not. An unknown family is then
-a config error before anything is fetched rather than an open turn boundary on
-the first article.
+the per-model half is a **refusal, not a pattern**. The model-server entry proof
+renders every marker the model's own template writes, asks the cleaner
+(`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route)
+whether the pattern strips it, and stops the run naming the marker when it does
+not. An unknown family is then refused before the first article rather than an
+open turn boundary on it.
 
 It asks two questions, because either alone lets a marker through. **Is the
 marker recognised at all** - one the pattern never matches is one an article may

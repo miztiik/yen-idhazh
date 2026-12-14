@@ -910,8 +910,9 @@ PROBE_REASONING_BUDGET_TOKENS: Final = 0
 #: opening carries a role, so it is checked once per role.
 _BOUNDARY_ADVICE: Final = (
     "An article carrying that marker would reach this model with the turn "
-    "boundary intact. Teach the family to backend/idhazh/sanitize.py and move "
-    "SANITIZER_VERSION with it, or name a model whose markers it already strips"
+    "boundary intact. Teach the family to the cleaner's chat-control pattern in "
+    "packages/common-contracts/src/source-text/declare-chat-control-pattern.ts, "
+    "which moves its identity with it, or name a model whose markers it already strips"
 )
 
 
@@ -1120,7 +1121,7 @@ def _folded_role_placeholder(user_opening: str, *, model_id: str) -> Template:
 def _the_boundary_can_hold(markers: TurnMarkers, *, model_id: str) -> None:
     """Every marker a forged turn could be spelled with, asked of the sanitizer.
 
-    The control-token pattern in `idhazh.sanitize` is what keeps a forged turn
+    The control-token pattern in the cleaner is what keeps a forged turn
     out of an article (Guardrail #11), and it knows the families it was written
     for. A server may load weights from a family it does not - and then the
     first article carrying that family's markers is what finds out, which is

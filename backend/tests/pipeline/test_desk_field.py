@@ -18,7 +18,7 @@ from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.taxonomy import LifecycleStatus
-from idhazh.sanitize import SANITIZER_VERSION
+from idhazh.sanitize import sanitizer_version
 from idhazh.stages.work import (
     PreparedArticle,
     _bind_label_reply,
@@ -178,7 +178,7 @@ def _prepared(item: PlannedItem, *, title: str, body: str) -> PreparedArticle:
         "source_id": item.source_id, "tier": item.tier, "rank_score": item.rank_score,
         "title": title, "text": body, "word_count": len(body.split()),
         "status": ArticleStatus.OK, "fetched_at": article().fetched_at,
-        "extractor_version": extract.EXTRACTOR_VERSION, "sanitizer_version": SANITIZER_VERSION,
+        "extractor_version": extract.EXTRACTOR_VERSION, "sanitizer_version": sanitizer_version(),
     }, body)
 
 

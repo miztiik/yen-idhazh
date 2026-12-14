@@ -9,8 +9,10 @@ from pathlib import Path
 import origin_template
 import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
+from support.source_text_service import SourceTextServer
 from support.top_stories_service import TopStoriesServer
 
+from idhazh import source_text_client
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.summary import Summary
@@ -55,6 +57,26 @@ def isolate_committed_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def isolate_run_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the hosting CI attempt out of tests unless they select another."""
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
+
+
+@pytest.fixture(scope="session")
+def source_text_server() -> Iterator[SourceTextServer]:
+    """One real source-text listener per pytest worker, started by the first test that cleans text."""
+    server = SourceTextServer()
+    try:
+        yield server
+    finally:
+        server.stop()
+
+
+@pytest.fixture(autouse=True)
+def clean_text_through_the_real_listener(source_text_server: SourceTextServer) -> Iterator[None]:
+    """Point every cleaning call at this worker's listener, and put the seam back afterwards."""
+    source_text_client.use_test_listener(source_text_server.origin)
+    try:
+        yield
+    finally:
+        source_text_client.use_test_listener(None)
 
 
 @pytest.fixture(scope="session")

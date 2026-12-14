@@ -139,9 +139,8 @@ Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
    `must_survive` spans remained under the cleaner's identity
    (`idhazh-sanitizer-4-` and 16 hex digits, recorded as `sanitizer_version`), using the shared
-   `source-text` cleaner in `packages/common-contracts` (identical to Python
-   `idhazh.sanitize.sanitize` apart from the invisible characters only TypeScript
-   deletes, held by `test/sanitizer-parity.test.ts`).
+   `source-text` cleaner in `packages/common-contracts`, the one cleaner Python reaches too
+   over the machine listener.
    Failures record `blocked_by_python`.
 2. Output validation refuses unexpected reasoning when thinking is disabled,
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
