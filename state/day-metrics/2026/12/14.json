@@ -2,13 +2,13 @@
   "addresses_considered": null,
   "date": "2026-12-14",
   "extraction": {
-    "chartable": 320,
+    "chartable": 323,
     "chartable_charted": 10,
-    "chartable_published": 310,
-    "elements_found": 8932,
-    "items": 400,
+    "chartable_published": 313,
+    "elements_found": 9061,
+    "items": 403,
     "narrative": 10,
-    "span_integrity_pass": 400,
+    "span_integrity_pass": 403,
     "unclassified": 70
   },
   "extraction_suspect": 0,
@@ -24,12 +24,12 @@
     {"column": "summary_words","stat": {"count": 386,"maximum": 430.0,"minimum": 20.0,"p25": 157.0,"p50": 186.0,"p75": 215.0,"total": 71068.0}}
   ],
   "items_failed": 14,
-  "items_planned": 400,
-  "items_published": 386,
+  "items_planned": 403,
+  "items_published": 389,
   "items_truncated": 0,
   "model_id": "ornith-1-5-9b-q4-k-m",
-  "revision": 5,
-  "runs": 5,
+  "revision": 6,
+  "runs": 6,
   "sources": [
     {"published": 14,"source_id": "abc-au-world","truncated": 0},
     {"published": 15,"source_id": "aljazeera","truncated": 0},
@@ -68,10 +68,11 @@
     {"published": 1,"source_id": "greentech","truncated": 0},
     {"published": 3,"source_id": "guardian-ai","truncated": 0},
     {"published": 8,"source_id": "guardian-business","truncated": 0},
-    {"published": 11,"source_id": "guardian-world","truncated": 0},
+    {"published": 12,"source_id": "guardian-world","truncated": 0},
     {"published": 20,"source_id": "hindustan-times","truncated": 0},
     {"published": 12,"source_id": "independent-world","truncated": 0},
     {"published": 14,"source_id": "india-today","truncated": 0},
+    {"published": 1,"source_id": "inside-climate-news","truncated": 0},
     {"published": 15,"source_id": "japan-times","truncated": 0},
     {"published": 1,"source_id": "kr-asia","truncated": 0},
     {"published": 11,"source_id": "livemint","truncated": 0},
@@ -80,7 +81,7 @@
     {"published": 4,"source_id": "mongabay","truncated": 0},
     {"published": 1,"source_id": "mongabay-india","truncated": 0},
     {"published": 1,"source_id": "naked-capitalism","truncated": 0},
-    {"published": 6,"source_id": "npr-world","truncated": 0},
+    {"published": 7,"source_id": "npr-world","truncated": 0},
     {"published": 1,"source_id": "oilprice","truncated": 0},
     {"published": 4,"source_id": "pv-magazine","truncated": 0},
     {"published": 2,"source_id": "register-ai-ml","truncated": 0},
@@ -101,18 +102,18 @@
     {"published": 7,"source_id": "toi-top","truncated": 0},
     {"published": 1,"source_id": "wolf-street","truncated": 0}
   ],
-  "sources_present": 69,
+  "sources_present": 70,
   "stage_timing": [
-    {"max_ms": 526096,"p50_ms": 197308,"p90_ms": 338286,"stage": "summarize","sum_ms": 84131754,"timed": 400}
+    {"max_ms": 526096,"p50_ms": 197338,"p90_ms": 339779,"stage": "summarize","sum_ms": 84926087,"timed": 403}
   ],
   "summaries_scored": 386,
   "throughput": {
-    "cached_tokens": 786654,
-    "decode_ms": 34368043,
-    "input_tokens": 1665091,
-    "items": 400,
-    "output_tokens": 152278,
-    "prefill_ms": 49719477
+    "cached_tokens": 798993,
+    "decode_ms": 34539275,
+    "input_tokens": 1690486,
+    "items": 403,
+    "output_tokens": 153216,
+    "prefill_ms": 50342254
   },
   "version": "2026-11-15",
   "visuals_rendered": 10
