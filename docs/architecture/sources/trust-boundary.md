@@ -18,7 +18,7 @@ Three things are controls, because none of them are the model's to reinterpret:
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
 
-Each language has one sanitizer and one fence, and no service keeps a copy. Python's is `backend/idhazh/sanitize.py`. TypeScript's is the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the fence, the check for an address in model text and the version name. The feed planner, the model-guardrails runner and the content-similarity judge import it. `services/model-guardrails/test/sanitizer-parity.test.ts` holds the two languages byte-identical on every committed canary.
+Each language has one sanitizer and one fence, and no service keeps a copy. Python's is `backend/idhazh/sanitize.py`. TypeScript's is the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the invisible-character classes, the fence, the check for an address in model text and the version name. The feed planner, the model-guardrails runner and the content-similarity judge import it. `services/model-guardrails/test/sanitizer-parity.test.ts` holds the two languages identical on every committed canary and on every single invisible, control or whitespace character, once the invisible characters only TypeScript deletes (listed in that test) are taken out of Python's input.
 
 ## The sanitizer removes machinery, not English
 
@@ -26,7 +26,7 @@ This is the part that is easy to get wrong, so it is stated plainly: **nothing r
 
 | Removed | Why |
 | --- | --- |
-| C0/C1 controls, the zero-width family, bidi overrides, and the Unicode tag block | An instruction nobody can see is one nobody can review. Stripping these does not disarm the instruction - it *reveals* it. |
+| C0/C1 controls and every invisible character - zero-width characters, bidi controls, variation selectors, fillers and the Unicode tag block ([the four classes](#invisible-characters-fall-in-four-classes-and-the-cleaner-deletes-all-four)) | An instruction nobody can see is one nobody can review. Stripping these does not disarm the instruction - it *reveals* it. |
 | HTML comments | The same hiding place, one layer up. |
 | Chat-control tokens (`<\|im_start\|>`, `[INST]`, `<<SYS>>`, `## System:`, `<start_of_turn>`, `<\|User\|>` spelled with the fullwidth pipe, `[SYSTEM_PROMPT]`, `<think>`) | These end the user's turn and open a forged operator turn. They are the only part of an injection that changes *who appears to be speaking*. |
 | Base64 and similar long encoded runs | Smuggles a payload past a human reading the extracted text. |
@@ -37,6 +37,23 @@ Legitimate prose survives, and that is asserted: every canary declares text that
 The transformation is **idempotent**, so a defensive second pass at the prompt boundary costs nothing and no caller has to remember the order.
 
 Its bounds are structural, not tunable. A knob that weakens the trust boundary is a knob that gets widened during an incident.
+
+### Invisible characters fall in four classes, and the cleaner deletes all four
+
+The cleaner deletes every code point Unicode lists as default-ignorable - the ones a renderer shows nothing for - and the line and paragraph separators it has always deleted. The set is Unicode's own rather than a list of known tricks, because a page that can hide a letter in one code point the cleaner leaves standing has beaten the cleaner. A test walks every code point the runtime knows and fails on any default-ignorable one that survives, so a Unicode update that adds one is caught rather than inherited.
+
+`source-text/declare-invisible-characters.ts` declares the classes once. The cleaner builds its removal pattern from them, and anything that measures hidden text reads the same definitions rather than keeping a second list. The classes follow what an honest page does with a code point, because that is what tells a character that is merely there from one that was put there:
+
+| Class | Code points | What an honest page uses it for |
+| --- | --- | --- |
+| Hyphenation hint | U+00AD soft hyphen | Marking where a long word may break, as in German compounds. |
+| Line breaks | U+2028, U+2029 | The soft line and paragraph breaks that word processors export. |
+| Plain invisibles | U+034F, U+061C, U+115F-U+1160, U+17B4-U+17B5, U+180B-U+180F, U+200B-U+200F, U+202A-U+202C, U+2060-U+206F, U+3164, U+FE00-U+FE0F, U+FEFF, U+FFA0, U+FFF0-U+FFF8, U+1BCA0-U+1BCA3, U+1D173-U+1D17A, U+E0080-U+E0FFF | Joiners inside Indic and Arabic-script words and between emoji; the left and right marks, the Arabic letter mark, embeddings and isolates in right-to-left text; a variation selector after an emoji or an ideograph, including the supplement; Hangul and Khmer fillers; Mongolian selectors; a byte-order mark at the start of a file; invisible operators in mathematics. Code points Unicode has reserved for this use sit here too, so a later assignment is not a new hiding place. |
+| Concealing invisibles | U+202D and U+202E, the bidi overrides; U+E0000-U+E007F, the tag characters | Only the tag characters inside the flags of England, Scotland and Wales, which spell the region after a waving black flag. An override makes the displayed text differ from the text a model reads, and tag characters spell ASCII that renders as nothing, so nothing else in prose has a use for either. |
+
+All four are deleted. None draws a letter, a digit or a sign (the Hangul fillers are letters by Unicode category but draw nothing), so removing one cannot change the words a reader reads, and leaving one in place only gives text somewhere to hide. The classes differ in what an honest page does with a code point, which is what any judgement about hidden text has to rest on; the deletion is the same for all four.
+
+Python's `backend/idhazh/sanitize.py` still deletes the narrower set it always has: the soft hyphen, U+200B-U+200F, U+2028-U+202E, U+2060-U+2064, the byte-order mark and the tag block.
 
 ### The control-token pattern knows eight families, and refuses the ninth
 
@@ -340,7 +357,7 @@ The output shape and address rejection are checked directly:
 
 Splitting the sanitizer into its own module rather than burying it in the extractor lets extraction and prompt assembly apply the same control. Its version is a fingerprint input. The extractor imports it; it does not own it. Authority: Fowler ([../../../.github/agents/fowler.agent.md](../../../.github/agents/fowler.agent.md)).
 
-One sanitizer per language, and no copy inside a language. Two copies of the rules can drift, and a drift cleans one article two ways while both claim `idhazh-sanitizer-3`; the Python parity test sees only the committed canaries, not every article. So the planner, the guardrails runner and the similarity judge import the one `source-text` module, and the marker pattern is derived from the marker constants rather than typed again. What it costs: the module is a shared dependency, so an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together.
+One sanitizer per language, and no copy inside a language. Two copies of the rules can drift, and a drift cleans one article two ways while both claim the same version; the Python parity test sees only the committed canaries and the single-character cases, not every article. So the planner, the guardrails runner and the similarity judge import the one `source-text` module, and the marker pattern and the invisible-character classes are derived from one declaration rather than typed again. What it costs: the module is a shared dependency, so an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together.
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 

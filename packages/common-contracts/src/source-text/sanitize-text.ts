@@ -1,8 +1,11 @@
 /** Which machinery an injection needs does the cleaner remove from source text, leaving prose as written? */
+import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
 import { UNTRUSTED_MARKER_PATTERN } from "./declare-untrusted-fence";
 
 export const LINK_PLACEHOLDER = "[link]" as const;
 export const BLOB_PLACEHOLDER = "[omitted]" as const;
+
+const invisible = new RegExp(`[${INVISIBLE_CHARACTERS}]`, "gu");
 
 // Python's case-insensitive ASCII letter classes also match these four Unicode letters.
 const chatControl =
@@ -13,7 +16,7 @@ const bracketControl = /^\[\/?[A-Z][A-Z_]{2,30}\]$/;
 export function sanitizeText(text: string): string {
   return text
     .replace(/<!--.*?-->/gs, " ")
-    .replace(/[\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu, "")
+    .replace(invisible, "")
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, " ")
     .replace(UNTRUSTED_MARKER_PATTERN, " ")
     .replace(chatControl, match => (match.startsWith("[") && !bracketControl.test(match) ? match : " "))
