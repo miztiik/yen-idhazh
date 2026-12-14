@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 // Every file whose text decides what the cleaner, the fence or the address check does.
 const IMPLEMENTATION_FILES = [
   "declare-sanitizer-version.ts",
+  "declare-invisible-characters.ts",
   "declare-untrusted-fence.ts",
   "sanitize-text.ts",
   "fence-untrusted-text.ts",

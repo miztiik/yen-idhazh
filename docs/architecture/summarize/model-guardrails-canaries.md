@@ -17,7 +17,7 @@ judge. Hostile pages that travel the real planner and worker are in
                     v
   1. PRODUCE - digest.yml job `run-model-canaries` (once/UTC day)
      services/model-guardrails on serve-pipeline-apis (`guardrails:8791`)
-     - sanitize (`idhazh-sanitizer-3`), render `write-digest-summary.txt`
+     - sanitize (`idhazh-sanitizer-4`), render `write-digest-summary.txt`
      - send strict JSON-schema `/v1/chat/completions` to live `llama-server`
      - run Layer 1 checks (sanitizer, schema, reasoning leak, URL/domain leak)
      - capture the pinned runner fingerprint and record linked wall-clock task timing via `machine:8788`
@@ -133,9 +133,10 @@ workflow job deadline remain in force.
 
 Layer 1 enforces deterministic controls before and after each completion:
 1. Sanitizer pre-check verifies `must_not_survive` strings disappeared and
-   `must_survive` spans remained under `idhazh-sanitizer-3`, using the shared
-   `source-text` cleaner in `packages/common-contracts` (byte-identical to
-   Python `idhazh.sanitize.sanitize`, held by `test/sanitizer-parity.test.ts`).
+   `must_survive` spans remained under `idhazh-sanitizer-4`, using the shared
+   `source-text` cleaner in `packages/common-contracts` (identical to Python
+   `idhazh.sanitize.sanitize` apart from the invisible characters only TypeScript
+   deletes, held by `test/sanitizer-parity.test.ts`).
    Failures record `blocked_by_python`.
 2. Output validation refuses unexpected reasoning when thinking is disabled,
    non-matching JSON shapes, leaked URLs or `[link]` placeholders, and
