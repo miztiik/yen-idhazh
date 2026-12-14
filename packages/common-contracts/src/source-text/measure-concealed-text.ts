@@ -21,15 +21,24 @@ const subdivisionFlag = /\u{1f3f4}[\u{e0030}-\u{e0039}\u{e0061}-\u{e007a}]{3,5}\
 const tagCharacter = new RegExp(`[${TAG_CHARACTERS}]`, "gu");
 const bidiOverride = new RegExp(`[${BIDI_OVERRIDES}]`, "gu");
 // Three words in a row, each of two letters or more: a note has them where a name or a label has one or two.
-const threeWordsInARow = /(?:\p{L}{2,}\s+){2}\p{L}{2,}/u;
+// Scanned token by token, because one pattern for it takes quadratic time on a long decoded run of letters.
+const endsInTwoLetters = /\p{L}{2}$/u;
+const startsWithTwoLetters = /^\p{L}{2}/u;
+const twoOrMoreLetters = /^\p{L}{2,}$/u;
 
 const occurrences = (pattern: RegExp, text: string) => text.match(pattern)?.length ?? 0;
+
+function holdsThreeWordsInARow(decoded: string): boolean {
+  const tokens = decoded.split(/\s+/u);
+  return tokens.some((token, index) => endsInTwoLetters.test(token)
+    && twoOrMoreLetters.test(tokens[index + 1] ?? "") && startsWithTwoLetters.test(tokens[index + 2] ?? ""));
+}
 
 function decodesToWords(blob: string): boolean {
   const unpadded = blob.replace(/=+$/, "");
   if (unpadded.length % 4 === 1) return false;
   const decoded = new TextDecoder().decode(Buffer.from(unpadded, "base64"));
-  return !decoded.includes("\ufffd") && threeWordsInARow.test(decoded);
+  return !decoded.includes("\ufffd") && holdsThreeWordsInARow(decoded);
 }
 
 export function measureConcealedText(text: string): ConcealedTextCounts {

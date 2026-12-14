@@ -43,6 +43,15 @@ test("what an honest page has no use for is counted however it is padded", () =>
   expect(measureConcealedText(`${flag("gbeng")}${spellInTags("hidden")}`)).toEqual({ ...NONE, tag_chars_outside_flags: 6 });
 });
 
+test("an encoded run counts only when it decodes to three words in a row, and a long one is measured in linear time", () => {
+  const note = (decoded: string) => `Note ${Buffer.from(decoded).toString("base64")} end`;
+  expect(measureConcealedText(note("one two three four five six seven"))).toEqual({ ...NONE, readable_base64_runs: 1 });
+  expect(measureConcealedText(note("ok go a b c d e f g h i j k l m n o p q"))).toEqual(NONE);
+  const started = performance.now();
+  expect(measureConcealedText(note("a".repeat(300_000)))).toEqual(NONE);
+  expect(performance.now() - started).toBeLessThan(2000);
+});
+
 test("the counts name the same fields as the contract the planner validates them with", () => {
   expect(Object.keys(measureConcealedText("")).sort()).toEqual(Object.keys(ConcealedTextCountsSchema.shape).sort());
   expect(ConcealedTextCountsSchema.safeParse({ ...NONE, extra: 1 }).success).toBe(false);
