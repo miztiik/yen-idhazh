@@ -1,6 +1,6 @@
 # Measured extraction quality
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Which article-shape signals did the TypeScript parser measure, and what do
 they change? The shared `parseDocument` stage serves both `/parse` and `/plan`.
@@ -95,10 +95,12 @@ required-title rejection remains; this increment does not change that contract.
 SHA-256 fingerprint of the fixed named extraction source files.
 The list includes the shared article word counter so a change to its definition
 also changes extraction provenance.
-`sanitizer_version` identifies the TypeScript sanitizer implementation and its
-source fingerprint, not a claim that Python executed.
 The named fingerprint also includes API word shortening because it changes
 prepared candidate content without changing the extractor's source readings.
+`sanitizer_version` identifies the TypeScript sanitizer implementation, not a
+claim that Python executed. It is `idhazh-typescript-sanitizer-3-` followed by a
+SHA-256 of the implementation files of the shared `source-text` module in
+`packages/common-contracts`, which every TypeScript consumer imports.
 Source line endings are normalized before hashing so identical behavior has
 the same identity on Windows and Ubuntu. Provenance participates in the
 harvest configuration fingerprint and durable operation configuration check.

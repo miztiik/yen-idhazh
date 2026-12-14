@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
+import { deriveSanitizerSha256 } from "@idhazh/common-contracts/source-text";
 import { z } from "zod";
 
 function fingerprint(paths: readonly string[]): string {
@@ -27,4 +28,4 @@ export const EXTRACTOR_VERSION = `defuddle-${libraryVersion("defuddle")}-linkedo
   "parse-document.ts", "extraction-provenance.ts", "semantic-extractor.ts", "sanitize-dom.ts", "content-evidence.ts",
   "../api/prepare-article-input.ts",
 ])}`;
-export const SANITIZER_FINGERPRINT = `idhazh-typescript-sanitizer-3-${fingerprint(["sanitize-text.ts"])}`;
+export const SANITIZER_FINGERPRINT = `idhazh-typescript-sanitizer-3-${deriveSanitizerSha256()}`;

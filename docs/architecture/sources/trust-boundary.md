@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-14
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -17,6 +17,8 @@ Three things are controls, because none of them are the model's to reinterpret:
 | **The sanitizer** | The machinery an injection needs: invisibility, forged chat framing, encoding, and outbound addresses. |
 | **The fence** | The authority. Source text sits in the user turn, labelled as data, inside markers it cannot close. |
 | **The output schema** | The reach. The response shape is pinned by constrained decoding, so content is all an attack can move. |
+
+Each language has one sanitizer and one fence, and no service keeps a copy. Python's is `backend/idhazh/sanitize.py`. TypeScript's is the `source-text` module in `packages/common-contracts/src/source-text/`: the cleaning rules, the fence, the check for an address in model text and the version name. The feed planner, the model-guardrails runner and the content-similarity judge import it. `services/model-guardrails/test/sanitizer-parity.test.ts` holds the two languages byte-identical on every committed canary.
 
 ## The sanitizer removes machinery, not English
 
@@ -63,9 +65,9 @@ It asks two questions, because either alone lets a marker through. **Is the mark
 
 ## The fence is guaranteed, not requested
 
-`untrusted_block` is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it.
+`untrusted_block` (TypeScript: `untrustedBlock`) is the only way source text is ever handed to a model. It applies sanitization itself rather than trusting a caller to have done it earlier, and sanitization removes the fence markers - so the text inside can never close the fence around it. The TypeScript pattern that removes the markers is built from the two marker constants, matching any letter case and a long s wherever a marker has an `S`, so a marker cannot be changed in one place and still survive in the other. The evidence-quote contract in `story-event-decision.schema.ts` refuses the same two constants.
 
-The version string, `SANITIZER_VERSION`, is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). Changing the transformation without bumping it would leave every prior summary looking current.
+The version string, `SANITIZER_VERSION`, is a recorded pipeline input ([../contracts/determinism.md](../contracts/determinism.md)). Changing the transformation without bumping it would leave every prior summary looking current. The TypeScript module does not rest on that discipline alone. Its implementation files are hashed with SHA-256; the planner stamps every article, and its configuration digest, with `idhazh-typescript-sanitizer-3-` and that hash, and a frozen similarity evaluation set records the same hash as `sanitizer_sha256`. An edit to those files therefore changes the planner's configuration digest, and a set frozen before the edit is refused until it is frozen again.
 
 ## The address is untrusted before the text is
 
@@ -337,6 +339,8 @@ The output shape and address rejection are checked directly:
 ## Design rationale
 
 Splitting the sanitizer into its own module rather than burying it in the extractor lets extraction and prompt assembly apply the same control. Its version is a fingerprint input. The extractor imports it; it does not own it. Authority: Fowler ([../../../.github/agents/fowler.agent.md](../../../.github/agents/fowler.agent.md)).
+
+One sanitizer per language, and no copy inside a language. Two copies of the rules can drift, and a drift cleans one article two ways while both claim `idhazh-sanitizer-3`; the Python parity test sees only the committed canaries, not every article. So the planner, the guardrails runner and the similarity judge import the one `source-text` module, and the marker pattern is derived from the marker constants rather than typed again. What it costs: the module is a shared dependency, so an edit to its implementation files moves the planner's stamp and invalidates every frozen similarity evaluation set together.
 
 Accepting that prose instructions survive - and saying so - is the honest position. A sanitizer that tried to detect and remove instructions would be a classifier with no ground truth, would delete legitimate quoted text, and would create exactly the false confidence that makes the fence feel optional. Authority: Andre ([../../../.github/agents/andre.agent.md](../../../.github/agents/andre.agent.md)).
 

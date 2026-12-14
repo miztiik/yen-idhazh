@@ -1,7 +1,6 @@
-/** Exercise recorded address, sanitization and target-request failure boundaries. */
+/** Exercise recorded address and target-request failure boundaries. */
 import { expect, test } from "bun:test";
 import { createCandidateId, FeedUrlExclusionSchema, PlannerWorkflowFailureDataSchema } from "@idhazh/common-contracts";
-import { sanitizeText, SANITIZER_VERSION } from "../src/harvest-feeds/sanitize-text";
 import { isPublicAddress, validateTargetName } from "../src/harvest-feeds/safe-target";
 import { createSourceFetcher } from "../src/harvest-feeds/fetch-source";
 import type { FetchAttemptMeasurement } from "../src/harvest-feeds/fetch-source";
@@ -21,15 +20,6 @@ import { harvestArticle } from "../src/harvest-feeds/harvest-article";
 import { sourceSnapshot } from "../src/harvest-feeds/load-harvest-inputs";
 import { recordedPlan } from "./plan-recordings";
 import { runFeedPlan } from "../src/run-feed-plan";
-
-test("recorded sanitizer vectors match sanitizer-3, keep prose and are idempotent", async () => {
-  const fixture = await readSafety();
-  expect(SANITIZER_VERSION).toBe(fixture.sanitizer_version);
-  for (const vector of fixture.sanitizer) {
-    expect(sanitizeText(vector.input)).toBe(vector.expected);
-    expect(sanitizeText(sanitizeText(vector.input))).toBe(vector.expected);
-  }
-});
 
 test("literal, encoded and named unsafe addresses fail before transport", async () => {
   const safety = await readSafety();

@@ -3,7 +3,7 @@
   "version": "2026.10.20",
   "private": true,
   "type": "module",
-  "description": "Native payload contracts, event and operation metadata, and observation-order rules. Browser callers import only the framework-free observation-order module.",
+  "description": "Native payload contracts, event and operation metadata, observation-order rules and the one source-text cleaner. Browser callers import only the framework-free observation-order module.",
   "exports": {
     ".": "./src/index.ts",
     "./schemas/cloud-event": "./src/schemas/cloud-event.schema.ts",
@@ -18,6 +18,7 @@
     "./propagate-trace-context": "./src/propagate-trace-context.ts",
     "./observation-order": "./src/observation-order.ts",
     "./python-float": "./src/spell-python-float.ts",
+    "./source-text": "./src/source-text/index.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
     "./story-draw/grid": "./src/story-draw/cut-story-draw-grid.ts",
     "./story-draw/ratio": "./src/story-draw/exact-story-draw-ratio.ts"

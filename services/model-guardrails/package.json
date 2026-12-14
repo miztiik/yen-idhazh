@@ -16,7 +16,6 @@
     "./model-runtime": "./src/load-model-runtime.ts",
     "./startup": "./scripts/serve-guardrails-api.ts",
     "./canaries": "./src/load-canaries.ts",
-    "./sanitize": "./src/sanitize-canary.ts",
     "./evaluate": "./src/evaluate-layer1.ts",
     "./run": "./src/run-canaries.ts"
   },

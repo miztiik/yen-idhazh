@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-14
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -134,7 +134,9 @@ The source hash covers exact snapshot bytes. The corpus hash covers canonical
 source declarations and complete frozen cases. Input hashes cover both ordered,
 sanitized production user turns; case hashes additionally bind the ordered
 canonical article identities and explicit parent/mutation identity. Consumers
-recompute these identities and the named sanitizer implementation hash.
+recompute these identities and `sanitizer_sha256`, the SHA-256 of the
+implementation files of the shared `source-text` cleaner; a set frozen under
+other cleaner files is refused.
 Labels bind the canonical set and exact rubric; reports bind the canonical set,
 labels and run, including their recorded versions. Omitted labels are identified
 by the canonical JSON null hash and an explicit `missing_labels` blocker.

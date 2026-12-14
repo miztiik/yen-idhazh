@@ -8,8 +8,8 @@ import {
   type StoryMergeAction,
 } from "@idhazh/common-contracts";
 import { z } from "zod";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
-import { sanitizeText } from "@idhazh/model-guardrails/sanitize";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import {
   EVENT_VERIFICATION_JSON_SCHEMA,
