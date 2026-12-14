@@ -1,4 +1,5 @@
 /** How many invisible characters, tag characters, bidi overrides and readable encoded notes does one text hold, counted without keeping any of it? */
+import { ADDRESS_PATTERN } from "./declare-address-pattern";
 import { ENCODED_BLOB } from "./declare-encoded-blob";
 import { BIDI_OVERRIDES, HYPHENATION_HINT, PLAIN_INVISIBLES, TAG_CHARACTERS } from "./declare-invisible-characters";
 
@@ -43,12 +44,15 @@ function decodesToWords(blob: string): boolean {
 }
 
 export function measureConcealedText(text: string): ConcealedTextCounts {
+  // The cleaner replaces an address whole, so what an address holds never reaches a model as words and is not read here.
+  // Tag characters and overrides have no innocent reading anywhere, so they are counted in the address too.
+  const prose = text.replace(ADDRESS_PATTERN, " ");
   let invisibleInWords = 0;
-  for (const run of text.matchAll(invisibleBetweenLatinLetters)) invisibleInWords += occurrences(plainInvisible, run[0]);
+  for (const run of prose.matchAll(invisibleBetweenLatinLetters)) invisibleInWords += occurrences(plainInvisible, run[0]);
   return {
     invisible_in_word_chars: invisibleInWords,
     tag_chars_outside_flags: occurrences(tagCharacter, text.replace(subdivisionFlag, "")),
     bidi_override_chars: occurrences(bidiOverride, text),
-    readable_base64_runs: [...text.matchAll(ENCODED_BLOB)].filter(blob => decodesToWords(blob[0])).length,
+    readable_base64_runs: [...prose.matchAll(ENCODED_BLOB)].filter(blob => decodesToWords(blob[0])).length,
   };
 }

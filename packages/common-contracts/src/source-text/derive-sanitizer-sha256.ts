@@ -5,11 +5,13 @@ import { readFileSync } from "node:fs";
 // Every file whose text decides what the cleaner, the fence, the address check or the measure of hidden text does.
 const IMPLEMENTATION_FILES = [
   "declare-sanitizer-version.ts",
+  "declare-address-pattern.ts",
   "declare-encoded-blob.ts",
   "declare-invisible-characters.ts",
   "declare-untrusted-fence.ts",
   "sanitize-text.ts",
   "measure-concealed-text.ts",
+  "find-visible-text.ts",
   "fence-untrusted-text.ts",
   "find-leaked-address.ts",
 ] as const;

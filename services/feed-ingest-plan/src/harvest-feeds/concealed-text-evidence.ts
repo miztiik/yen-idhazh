@@ -1,21 +1,18 @@
-/** Measure the text a page hands the cleaner for the marks of hidden text, before the cleaner deletes them. */
+/** How many marks of hidden text do a page's title and body hold, as the cleaner is about to read them? */
 import { ArticleConcealedTextEvidenceSchema, ConcealedTextCountsSchema } from "@idhazh/common-contracts";
 import type { ArticleConcealedTextEvidence, ConcealedTextCounts } from "@idhazh/common-contracts";
-import { measureConcealedText } from "@idhazh/common-contracts/source-text";
+import { holdsVisibleText, measureConcealedText } from "@idhazh/common-contracts/source-text";
 import { decodeHtmlText } from "./decode-html-text";
 
-// The HTML elements that start a new line of text. Text on either side of one is not the same word, so a run of
-// text ends there. These are the HTML specification's names and cannot vary.
+// The HTML elements that start a new line of text. These are the HTML specification's names and cannot vary.
 const LINE_STARTING = new Set([
   "ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "BODY", "BR", "CAPTION", "DD", "DETAILS", "DIALOG", "DIV", "DL", "DT",
   "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HGROUP", "HR",
   "LI", "MAIN", "MENU", "NAV", "OL", "OPTION", "P", "PRE", "SECTION", "SUMMARY", "TABLE", "TBODY", "TD", "TFOOT", "TH",
   "THEAD", "TR", "UL",
 ]);
-// Elements whose text is code or styling, which the extractor removes before it reads the page.
+// Code and styling, which the extractor removes before it reads the page.
 const NOT_PROSE = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "IFRAME", "OBJECT", "EMBED"]);
-// Mathematics writes invisible operators between the letters of neighbouring elements, so every element inside it
-// ends a run: a mark inside one run of text is counted, and a mark between two elements is not.
 const MATHEMATICS = "MATH";
 
 const COUNT_NAMES = ConcealedTextCountsSchema.keyof().options;
@@ -28,60 +25,97 @@ function combine(counts: readonly ConcealedTextCounts[], join: (total: number, n
   ));
 }
 
-function textRuns(root: Node): string[] {
-  const runs: string[] = [];
-  let current = "";
-  const end = () => {
-    if (current !== "") runs.push(current);
-    current = "";
-  };
+function sumConcealedText(counts: readonly ConcealedTextCounts[]): ConcealedTextCounts {
+  return combine(counts, add);
+}
+
+// Elements a reader is not shown. The extractor removes them and joins the text on either side.
+const hiddenFromReaders = (element: Element) => element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true";
+
+type Frame = { next: Node | null; block: boolean; visible: boolean; mathematics: boolean; start: number };
+
+// The text of one subtree as runs: stretches of text a reader meets without a line break between them. The extractor
+// joins text across an element that holds nothing a reader can see, so such a block neither ends a run nor keeps its
+// whitespace, and a block that holds visible text ends a run on both sides. Inside mathematics every element is read as
+// a block, because mathematics writes invisible operators between neighbouring elements.
+function readRuns(root: Node, isDeferred: (element: Element) => boolean, deferred: Element[]): string[] {
+  const tokens: (string | Frame)[] = [];
   // Children are followed by sibling links: indexing a live child list rebuilds it on every access.
-  const stack: { next: Node | null; startsLine: boolean; inMathematics: boolean }[] = [
-    { next: root.firstChild, startsLine: true, inMathematics: false },
-  ];
+  const stack: Frame[] = [{ next: root.firstChild, block: false, visible: false, mathematics: false, start: -1 }];
   while (stack.length > 0) {
     const frame = stack[stack.length - 1]!;
     const child = frame.next;
     if (child === null) {
-      if (frame.startsLine) end();
       stack.pop();
+      if (frame.block) tokens.push(frame);
+      if (frame.visible && stack.length > 0) stack[stack.length - 1]!.visible = true;
       continue;
     }
     frame.next = child.nextSibling;
     if (child.nodeType === child.TEXT_NODE) {
-      current += child.textContent ?? "";
+      const text = child.textContent ?? "";
+      tokens.push(text);
+      if (holdsVisibleText(text)) frame.visible = true;
     } else if (child.nodeType === child.ELEMENT_NODE) {
-      const name = (child as Element).tagName;
-      if (NOT_PROSE.has(name)) continue;
-      const inMathematics = frame.inMathematics || name === MATHEMATICS;
-      const startsLine = inMathematics || LINE_STARTING.has(name);
-      if (startsLine) end();
-      stack.push({ next: child.firstChild, startsLine, inMathematics });
+      const element = child as Element;
+      const name = element.tagName;
+      if (NOT_PROSE.has(name) || hiddenFromReaders(element)) continue;
+      if (isDeferred(element)) {
+        deferred.push(element);
+        continue;
+      }
+      const mathematics = frame.mathematics || name === MATHEMATICS;
+      const block = mathematics || LINE_STARTING.has(name);
+      const opened: Frame = {
+        next: element.firstChild, block, visible: name === "BR" || name === "HR", mathematics, start: tokens.length,
+      };
+      if (block) tokens.push(opened);
+      stack.push(opened);
     }
   }
+  const runs: string[] = [];
+  let current = "";
+  let withoutVisibleText = 0;
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (typeof token === "string") current += withoutVisibleText > 0 ? token.replace(/\s+/gu, "") : token;
+    else if (token.visible) {
+      if (current !== "") runs.push(current);
+      current = "";
+    } else withoutVisibleText += index === token.start ? 1 : -1;
+  }
+  if (current !== "") runs.push(current);
   return runs;
 }
 
-// The text nodes of the page as the parser decoded them, before anything is cleaned.
-export function measurePageConcealedText(document: Document): ConcealedTextCounts {
-  return combine(textRuns(document.body ?? document.documentElement).map(measureConcealedText), add);
+// The text nodes of the page as the parser decoded them, before anything is cleaned. Elements the planner removes as
+// not being the article are read apart: their own text is measured, but they do not separate the text around them.
+export function measurePageConcealedText(document: Document, removable: ReadonlySet<Element>): ConcealedTextCounts {
+  const deferred: Element[] = [];
+  const isDeferred = (element: Element) => removable.has(element);
+  const runs = readRuns(document.body ?? document.documentElement, isDeferred, deferred);
+  for (let index = 0; index < deferred.length; index += 1) {
+    for (const run of readRuns(deferred[index]!, isDeferred, deferred)) runs.push(run);
+  }
+  return sumConcealedText(runs.map(measureConcealedText));
 }
 
 // A title is read as HTML before it is cleaned, so a mark written as a character reference exists only after that
 // read. The marks present as written and the marks the read reveals are different marks, so they add.
 export function measureTitleConcealedText(raw: string): ConcealedTextCounts {
-  return combine([measureConcealedText(raw), measureConcealedText(decodeHtmlText(raw))], add);
+  return sumConcealedText([measureConcealedText(raw), measureConcealedText(decodeHtmlText(raw))]);
 }
 
 // The body is the page's text nodes plus what the extractor takes from attributes such as an image's alt text, which
-// is in its Markdown and not in a text node, so the two add. The title is one of several candidate strings for the
-// same field, so the largest counts.
+// is in its Markdown and not in a text node, so the two add. The extractor can choose a title that no single source
+// names, so every candidate string is measured and the largest count of each kind is kept: they are alternatives for
+// one field, not parts of it.
 export function assembleArticleConcealedText(
   parts: { page: ConcealedTextCounts; markdown: string; titles: readonly string[] },
 ): ArticleConcealedTextEvidence {
   return ArticleConcealedTextEvidenceSchema.parse({
     title: combine(parts.titles.map(measureTitleConcealedText), Math.max),
-    body: combine([parts.page, measureConcealedText(parts.markdown)], add),
+    body: sumConcealedText([parts.page, measureConcealedText(parts.markdown)]),
   });
 }
 

@@ -104,19 +104,41 @@ every place the cleaner takes text from. The title is the one the worker
 receives: the feed's own when the feed gave one, and otherwise the page's. A
 title is measured twice, as written and as decoded, because the cleaner reads a
 title as HTML: a mark spelled as a character reference is absent from the first
-reading and present in the second. For the page's title, the larger counts of the
-first configured title source (`harvest.semantic_fallback.title_sources`) and the
-title the extractor chose are kept. The body is the text of the page's elements in
-document order, outside scripts, styles, templates and embedded documents, plus
-the extractor's own Markdown, which carries text no text node holds, such as an
-image's alt text and a link's title. A run of text ends at an element that starts
-a new line - a paragraph, a list item, a table cell, a line break - so a
-character at the end of one paragraph is not counted as sitting inside a word
-with the first letter of the next. Inline elements do not end a run, so letters
-split by markup are still one word. Inside mathematics every element ends a run,
-because mathematics writes invisible operators between neighbouring elements.
+reading and present in the second. For the page's title, every configured title
+source (`harvest.semantic_fallback.title_sources`) and the title the extractor
+chose are measured and the largest count of each kind is kept, because the
+extractor can choose a title that no single source names.
 
-The measure reads code points only and takes no configuration. The extraction
+The body is the page's text nodes in document order, plus the extractor's own
+Markdown, which carries text no text node holds, such as an image's alt text and a
+link's title. An address is read as nothing in either, because the cleaner
+replaces it whole. The extractor joins text before the cleaner deletes the marks
+in it, so the page is read the way the extractor joins it:
+
+- A run of text ends at an element that starts a new line and holds text a reader
+  can see - a paragraph, a list item, a table cell, a line break. So a character at
+  the end of one paragraph is not counted as sitting inside a word with the first
+  letter of the next. A block that holds nothing a reader can see ends no run, and
+  its whitespace is dropped, because the extractor removes such an element and
+  joins the text on either side.
+- Elements a reader is not shown (`hidden`, `aria-hidden="true"`), code, styling
+  and embedded documents are not read, and they do not separate the text around
+  them, because the extractor removes them. This also keeps rendered mathematics,
+  which hides a zero-width copy of itself, from counting.
+- Elements the planner removes as not being the article
+  (`harvest.semantic_fallback.remove_elements`) are read apart: their own text is
+  measured, but they do not separate the text around them.
+- Inline elements do not end a run, so letters split by markup are still one word.
+  Inside mathematics every element is read as a block, because mathematics writes
+  invisible operators between neighbouring elements.
+
+Three joins are not followed: the letters of a word set in separate elements of one
+formula; text separated only by an element that the primary extractor removes by its
+own rules and `remove_elements` does not list; and a join made only by the fallback
+extractor, whose line breaks differ from the primary extractor's.
+
+The measure reads code points and has no knobs of its own: which elements are read
+apart comes from the fallback extraction's `remove_elements`. The extraction
 fingerprint names the page walk, and the sanitizer fingerprint names the shared
 module that counts, so a change to either moves the provenance a stored result
 was made under.

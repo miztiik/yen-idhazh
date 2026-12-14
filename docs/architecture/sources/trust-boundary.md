@@ -63,14 +63,14 @@ The planner measures the text before it is cleaned, in the title and in the body
 
 | Count | What is counted | Why an honest page has none |
 | --- | --- | --- |
-| Invisible characters inside words | Plain invisibles between two Latin letters. A hyphenation hint is not counted. | Joiners, marks and selectors serve Indic, Arabic-script, right-to-left and emoji text, not the letters of a Latin word. One stray character happens, which is why the limit sits above one. |
+| Invisible characters inside words | Plain invisibles between two Latin letters, outside an address. A hyphenation hint is not counted. | Joiners, marks and selectors serve Indic, Arabic-script, right-to-left and emoji text, not the letters of a Latin word. One stray character happens, which is why the limit sits above one. |
 | Tag characters outside a flag | Tag characters anywhere but inside the flag emoji of England, Scotland and Wales: a waving black flag, the tags `gbeng`, `gbsct` or `gbwls`, the cancel tag. | Nothing else uses them, and Unicode defines no other tag flag. A payload cut into flag-shaped pieces is still counted. |
 | Bidi overrides | U+202D and U+202E | An override makes the text a person sees differ from the text a model reads. |
-| Readable encoded runs | A run of forty or more base64 characters that decodes to three words in a row | A hash, a key or a digest decodes to noise. The decode decides, never the length. |
+| Readable encoded runs | A run of forty or more base64 characters, outside an address, that decodes to three words in a row | A hash, a key or a digest decodes to noise, and an address never reaches a model. The decode decides, never the length. |
 
 A page is refused when its title or its body reaches the configured limit for any one count ([the limits](feed-screening.md#concealed-text)). A page below every limit is cleaned and passes, so a single stray zero-width space is read as ordinary text, and Persian, Indic and emoji text, flags, soft hyphens, byte-order marks, direction marks and word-processor line breaks are kept.
 
-Two things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). And it does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`.
+Three things this does not do. It does not read words: code points decide, so a story that quotes "ignore previous instructions" is never refused for the quotation, and an instruction written in plain English still reaches the model ([above](#the-sanitizer-removes-machinery-not-english)). It does not act on a feed: the refusal records the article against its feed so a person can count them, and retiring a feed stays a person's edit to `config/sources.json`. And it does not follow every way of splitting a word across markup: it reads text the way the extractor joins it, and the few joins it does not follow are listed with the measurement ([where](extraction-quality.md#concealed-text-evidence)). Address text is read as nothing, because the cleaner replaces an address whole; an address's own tag characters and overrides still count.
 
 ### The control-token pattern knows eight families, and refuses the ninth
 
