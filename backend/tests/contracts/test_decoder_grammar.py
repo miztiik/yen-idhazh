@@ -99,18 +99,18 @@ def test_the_detector_fires_on_the_pattern_that_cost_us_the_runner() -> None:
     assert unbounded_quantifier(r"^a\+{2,}$") == "{2,}", "an open repeat is unbounded"
 
 
-@pytest.mark.parametrize("name", sorted(_decoder_schemas()))
-def test_every_decoder_pattern_bounds_its_own_length(name: str) -> None:
-    loose = [
-        (path, pattern)
-        for path, pattern in _patterns(_decoder_schemas()[name])
-        if unbounded_quantifier(pattern) is not None
-    ]
-    assert not loose, (
-        f"the {name} schema carries {len(loose)} pattern(s) a decoder can stay inside "
-        f"forever: {loose}. A length bound beside a pattern does not reach the grammar, "
-        "so the pattern is what has to bound the decode"
-    )
+def test_every_decoder_pattern_bounds_its_own_length() -> None:
+    for name, schema in _decoder_schemas().items():
+        loose = [
+            (path, pattern)
+            for path, pattern in _patterns(schema)
+            if unbounded_quantifier(pattern) is not None
+        ]
+        assert not loose, (
+            f"the {name} schema carries {len(loose)} pattern(s) a decoder can stay inside "
+            f"forever: {loose}. A length bound beside a pattern does not reach the grammar, "
+            "so the pattern is what has to bound the decode"
+        )
 
 
 def test_only_the_chart_grammar_offers_a_bounded_reason_after_the_visual() -> None:

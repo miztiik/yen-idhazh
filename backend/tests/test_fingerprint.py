@@ -30,8 +30,9 @@ from typing import Final
 import pytest
 from support.models import a_sampling, a_server
 from support.paths import CONFIG_DIR
+from support.source_text import FENCE_CLOSE, FENCE_OPEN
 
-from idhazh import config, sanitize
+from idhazh import config
 from idhazh.classify import calls
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.knobs.model_server import ModelServerConfig
@@ -203,16 +204,12 @@ def test_the_kinds_a_run_may_plan_move_the_stamp() -> None:
     ) != calls.prompt_inputs(markers=markers, visuals=VisualsConfig(enabled_kinds=[]))
 
 
-def test_the_words_code_writes_around_the_data_move_the_stamp(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The fixed framing is part of both rendered variants."""
-    markers = a_built_envelope()
-    before = calls.prompt_inputs(markers=markers)
+def test_the_fence_the_cleaner_writes_around_the_data_is_in_the_stamped_prompt() -> None:
+    """The fixed framing is part of both rendered variants, and the fence is the cleaner's."""
+    stamped = calls.prompt_inputs(markers=a_built_envelope())
 
-    monkeypatch.setattr(sanitize, "FENCE_OPEN", "Other source boundary:")
-
-    assert calls.prompt_inputs(markers=markers) != before
+    assert FENCE_OPEN in stamped
+    assert FENCE_CLOSE in stamped
 
 
 def test_the_envelope_digest_sees_what_a_rendered_prompt_cannot() -> None:
