@@ -1,8 +1,8 @@
-/** Does a text hold a character a reader can see? */
-import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
+/** Does a text hold anything the cleaner leaves behind? */
+import { sanitizeText } from "./sanitize-text";
 
-const visible = new RegExp(`[^\\s${INVISIBLE_CHARACTERS}]`, "u");
-
+// A text of whitespace, invisible characters, controls, chat tokens and comments is empty once cleaned, so a reader and
+// an extractor meet nothing in it.
 export function holdsVisibleText(text: string): boolean {
-  return visible.test(text);
+  return sanitizeText(text) !== "";
 }

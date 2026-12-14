@@ -1,7 +1,7 @@
 /** How many marks of hidden text do a page's title and body hold, as the cleaner is about to read them? */
 import { ArticleConcealedTextEvidenceSchema, ConcealedTextCountsSchema } from "@idhazh/common-contracts";
 import type { ArticleConcealedTextEvidence, ConcealedTextCounts } from "@idhazh/common-contracts";
-import { holdsVisibleText, measureConcealedText } from "@idhazh/common-contracts/source-text";
+import { holdsVisibleText, keepInvisibleCharacters, measureConcealedText } from "@idhazh/common-contracts/source-text";
 import { decodeHtmlText } from "./decode-html-text";
 
 // The HTML elements that start a new line of text. These are the HTML specification's names and cannot vary.
@@ -29,19 +29,25 @@ function sumConcealedText(counts: readonly ConcealedTextCounts[]): ConcealedText
   return combine(counts, add);
 }
 
-// Elements a reader is not shown. The extractor removes them and joins the text on either side.
+// Elements a reader is not shown. The extractor removes most of them and joins the text on either side, but it keeps a
+// hidden preformatted block or code, so their text is read apart rather than skipped: it is measured, and it does not
+// separate the text around it.
 const hiddenFromReaders = (element: Element) => element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true";
 
-type Frame = { next: Node | null; block: boolean; visible: boolean; mathematics: boolean; start: number };
+type Frame = { next: Node | null; block: boolean; visible: boolean; everyElementIsABlock: boolean; start: number };
+type Subtree = { root: Node; everyElementIsABlock: boolean };
 
 // The text of one subtree as runs: stretches of text a reader meets without a line break between them. The extractor
-// joins text across an element that holds nothing a reader can see, so such a block neither ends a run nor keeps its
-// whitespace, and a block that holds visible text ends a run on both sides. Inside mathematics every element is read as
-// a block, because mathematics writes invisible operators between neighbouring elements.
-function readRuns(root: Node, isDeferred: (element: Element) => boolean, deferred: Element[]): string[] {
+// joins text across an element that holds nothing a reader can see, so such a block neither ends a run nor keeps anything
+// but its invisible characters, and a block that holds visible text ends a run on both sides. Inside mathematics and
+// inside text read apart every element is read as a block, because rendered mathematics writes invisible characters
+// between neighbouring elements and hides a copy of itself from readers.
+function readRuns(subtree: Subtree, isDeferred: (element: Element) => boolean, deferred: Subtree[]): string[] {
   const tokens: (string | Frame)[] = [];
   // Children are followed by sibling links: indexing a live child list rebuilds it on every access.
-  const stack: Frame[] = [{ next: root.firstChild, block: false, visible: false, mathematics: false, start: -1 }];
+  const stack: Frame[] = [{
+    next: subtree.root.firstChild, block: false, visible: false, everyElementIsABlock: subtree.everyElementIsABlock, start: -1,
+  }];
   while (stack.length > 0) {
     const frame = stack[stack.length - 1]!;
     const child = frame.next;
@@ -59,15 +65,15 @@ function readRuns(root: Node, isDeferred: (element: Element) => boolean, deferre
     } else if (child.nodeType === child.ELEMENT_NODE) {
       const element = child as Element;
       const name = element.tagName;
-      if (NOT_PROSE.has(name) || hiddenFromReaders(element)) continue;
-      if (isDeferred(element)) {
-        deferred.push(element);
+      if (NOT_PROSE.has(name)) continue;
+      if (hiddenFromReaders(element) || isDeferred(element)) {
+        deferred.push({ root: element, everyElementIsABlock: frame.everyElementIsABlock || hiddenFromReaders(element) });
         continue;
       }
-      const mathematics = frame.mathematics || name === MATHEMATICS;
-      const block = mathematics || LINE_STARTING.has(name);
+      const everyElementIsABlock = frame.everyElementIsABlock || name === MATHEMATICS;
+      const block = everyElementIsABlock || LINE_STARTING.has(name);
       const opened: Frame = {
-        next: element.firstChild, block, visible: name === "BR" || name === "HR", mathematics, start: tokens.length,
+        next: element.firstChild, block, visible: name === "BR" || name === "HR", everyElementIsABlock, start: tokens.length,
       };
       if (block) tokens.push(opened);
       stack.push(opened);
@@ -78,7 +84,7 @@ function readRuns(root: Node, isDeferred: (element: Element) => boolean, deferre
   let withoutVisibleText = 0;
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]!;
-    if (typeof token === "string") current += withoutVisibleText > 0 ? token.replace(/\s+/gu, "") : token;
+    if (typeof token === "string") current += withoutVisibleText > 0 ? keepInvisibleCharacters(token) : token;
     else if (token.visible) {
       if (current !== "") runs.push(current);
       current = "";
@@ -91,9 +97,9 @@ function readRuns(root: Node, isDeferred: (element: Element) => boolean, deferre
 // The text nodes of the page as the parser decoded them, before anything is cleaned. Elements the planner removes as
 // not being the article are read apart: their own text is measured, but they do not separate the text around them.
 export function measurePageConcealedText(document: Document, removable: ReadonlySet<Element>): ConcealedTextCounts {
-  const deferred: Element[] = [];
+  const deferred: Subtree[] = [{ root: document.body ?? document.documentElement, everyElementIsABlock: false }];
   const isDeferred = (element: Element) => removable.has(element);
-  const runs = readRuns(document.body ?? document.documentElement, isDeferred, deferred);
+  const runs: string[] = [];
   for (let index = 0; index < deferred.length; index += 1) {
     for (const run of readRuns(deferred[index]!, isDeferred, deferred)) runs.push(run);
   }

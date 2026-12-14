@@ -12,6 +12,7 @@ const IMPLEMENTATION_FILES = [
   "sanitize-text.ts",
   "measure-concealed-text.ts",
   "find-visible-text.ts",
+  "keep-invisible-characters.ts",
   "fence-untrusted-text.ts",
   "find-leaked-address.ts",
 ] as const;

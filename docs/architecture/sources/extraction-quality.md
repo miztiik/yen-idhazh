@@ -111,23 +111,28 @@ extractor can choose a title that no single source names.
 
 The body is the page's text nodes in document order, plus the extractor's own
 Markdown, which carries text no text node holds, such as an image's alt text and a
-link's title. An address is read as nothing in either, because the cleaner
-replaces it whole. The extractor joins text before the cleaner deletes the marks
-in it, so the page is read the way the extractor joins it:
+link's title. An address is not read for encoded notes, because the cleaner
+replaces it whole; every other count reads it. The extractor joins text before the
+cleaner deletes the marks in it, so the page is read the way the extractor joins it:
 
 - A run of text ends at an element that starts a new line and holds text a reader
   can see - a paragraph, a list item, a table cell, a line break. So a character at
   the end of one paragraph is not counted as sitting inside a word with the first
-  letter of the next. A block that holds nothing a reader can see ends no run, and
-  its whitespace is dropped, because the extractor removes such an element and
-  joins the text on either side.
-- Elements a reader is not shown (`hidden`, `aria-hidden="true"`), code, styling
-  and embedded documents are not read, and they do not separate the text around
-  them, because the extractor removes them. This also keeps rendered mathematics,
-  which hides a zero-width copy of itself, from counting.
-- Elements the planner removes as not being the article
+  letter of the next. Text a reader can see is text the cleaner leaves: a block
+  holding only whitespace, invisible characters, control characters or chat tokens
+  ends no run and keeps only its invisible characters, because the extractor removes
+  such an element and joins the text on either side.
+- Code, styling and embedded documents are not read, because the extractor removes
+  them.
+- Elements a reader is not shown (`hidden`, `aria-hidden="true"`) and elements the
+  planner removes as not being the article
   (`harvest.semantic_fallback.remove_elements`) are read apart: their own text is
-  measured, but they do not separate the text around them.
+  measured, but they do not separate the text around them, because the extractor
+  removes most of them and joins the text on either side. It keeps some, such as a
+  hidden preformatted block, which is why they are measured and not skipped. Inside
+  them every element is read as a block, so a mark between two neighbouring elements
+  is not counted: rendered mathematics hides a zero-width copy of itself in such an
+  element.
 - Inline elements do not end a run, so letters split by markup are still one word.
   Inside mathematics every element is read as a block, because mathematics writes
   invisible operators between neighbouring elements.
