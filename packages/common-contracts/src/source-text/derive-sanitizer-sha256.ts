@@ -7,6 +7,8 @@ const IMPLEMENTATION_FILES = [
   "declare-sanitizer-version.ts",
   "declare-invisible-characters.ts",
   "declare-untrusted-fence.ts",
+  "declare-chat-control-pattern.ts",
+  "remove-chat-control.ts",
   "strip-html-comments.ts",
   "sanitize-text.ts",
   "fence-untrusted-text.ts",
