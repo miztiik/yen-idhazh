@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -371,10 +371,10 @@ ledger ([evaluation.md](../../concepts/evaluation.md)).
 **The judge is handed the two summaries and nothing else.** Not the score, which would hand
 it the number its answers are used to place a threshold against. Not the source names, which
 invite a verdict about publishers rather than about events. Not the publication times, which
-answer the question by proxy. `render_user_turn` in
-[prompt.py](../../../backend/idhazh/similarity/prompt.py) is the only place the ask is laid
-out: a published item reaches it through `user_turn` and a known-answer pair through its own
-summaries, so no pair has a second way to reach the model, and the digest of the prompt
+answer the question by proxy. `renderSimilarityUserPrompt` in
+[`score-chat-pair.ts`](../../../services/content-similarity-judge/src/score-chat-pair.ts) is the only place the ask is laid
+out: a published item and a known-answer pair both pass through the same user-turn builder,
+so no pair has a second way to reach the model, and the digest of the prompt
 describes the layout the model reads. Each summary goes in fenced as untrusted data, like
 every other piece of text that came off the open web
 ([trust-boundary.md](../sources/trust-boundary.md)), and the ask is repeated after both, so
@@ -409,9 +409,10 @@ There is no retry or fallback to the retired native decoder.
 independently, leaves a refused order null, sets `grammar_applied` and `readings_agree` false
 for the pair, and reads the next pair. One valid order survives beside a refusal in the other,
 and two refusals never become agreement. The shared
-[model reader](../../../backend/idhazh/content_similarity_judge/model_reader.py) keeps
+[chat pair scorer](../../../services/content-similarity-judge/src/score-chat-pair.ts) and
+[verdict reader](../../../services/content-similarity-judge/src/read-chat-verdict.ts) keep
 production endpoint resolution, request construction and verdict validation;
-replay supplies concrete responses at that same boundary.
+offline evaluation and tests supply recorded responses at that same boundary.
 
 **Native token diagnostics are historical only.** New chat readings leave
 `first_token_margin` and `first_token_probabilities` empty, including runner and
@@ -519,7 +520,7 @@ The plan-time guard counts them. The busiest runner judges
 `ceil(draw / runners) + ceil(known-answer pairs / runners)` pairs. With 150 drawn pairs
 and eight known-answer pairs on eight runners, that is 19 + 1 = 20 pairs. The guard
 checks that worst-shard count against `SECONDS_A_JUDGED_PAIR` in
-`backend/idhazh/similarity/budget.py` and the
+[`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) and the
 [Council work window](llm-council.md#the-clock-a-unit-stops-on-and-the-upload-that-runs-either-way);
 check live `pair-verdicts` `decode_seconds` and `task-performance` whenever the judge
 preset changes. A file that does not load stops the night in the planning job, before
@@ -538,13 +539,14 @@ config file and no clock, and one stage that joins them:
 
 | Question | Module |
 | --- | --- |
-| Which pairs are evidence? | [`threshold_evidence.py`](../../../backend/idhazh/similarity/threshold_evidence.py) |
-| Where does the curve through them reach a level? | [`threshold_curve.py`](../../../backend/idhazh/similarity/threshold_curve.py) |
-| What does the gap let the night do? | [`threshold_move.py`](../../../backend/idhazh/similarity/threshold_move.py) |
-| What do the night's lightly sampled ends and runners add up to? | [`night_totals.py`](../../../backend/idhazh/similarity/night_totals.py) |
+| Which pairs are evidence? | [`select-threshold-evidence.ts`](../../../services/content-similarity-judge/src/select-threshold-evidence.ts) |
+| Where does the curve through them reach a level? | [`fit-threshold-curve.ts`](../../../services/content-similarity-judge/src/fit-threshold-curve.ts) |
+| What does the gap let the night do? | [`decide-threshold-move.ts`](../../../services/content-similarity-judge/src/decide-threshold-move.ts) |
+| What do the night's lightly sampled ends and runners add up to? | [`reduce-similarity-night.ts`](../../../services/content-similarity-judge/src/reduce-similarity-night.ts) |
 | Which rows does a night read, and what does it file? | [`settle-similarity.ts`](../../../services/content-similarity-judge/src/settle-similarity.ts) |
 
-`build_threshold_row` in the stage is the whole of the joining and takes rows already
+[`build-similarity-threshold-row.ts`](../../../services/content-similarity-judge/src/build-similarity-threshold-row.ts)
+is the whole of the joining and takes rows already
 read, so a night can be worked again from its row and `pair-verdicts` alone.
 
 ### The evidence
@@ -1107,7 +1109,7 @@ changing a setting still takes an edit that bumps its file's `version`
 | First ordinary settlement with sample readings | Read the named `threshold-history` partition while the draw and verdict artifacts are available. Match the run and attempt, count the draw and returned rows, close each drawn slice, and compare the four agreement counts at `evaluated_cutoff`. | Inspect which attempt's draw and verdict rows were filed. A mismatch does not warrant rerunning the pipeline as a merge check. |
 | First ordinary settlement with a pool histogram | Match the histogram count to the picker's `available` count, not to the draw. Until the baseline fills there are no distances. Once it fills, check the saved earlier dates, runs and histogram digests against the configured number of comparable pools. | Check the declaration and scoring stamp. Missing comparators do not warrant a production rerun or backfill. |
 | First ordinary settlement with a comparable prior fit | Check that the reference names an earlier digest and earlier Council run. Before a fit with exact keys is retained, no reference is expected. | Check the stored training settings, keys and support against the current attempt. Do not reconstruct an old fit or rerun the judge. |
-| First council run | Every drawn pair names at least one item of the night's published day | Inspect the [shared pair policy](../../../backend/idhazh/similarity/group_story_window.py); do not expand the draw to earlier-only pairs |
+| First council run | Every drawn pair names at least one item of the night's published day | Inspect the [pair draw policy](../../../services/cluster-stories/src/draw-story-pairs.ts); do not expand the draw to earlier-only pairs |
 | First council run | `canary_answers` on the night's `threshold-history` row holds each configured id once, and a lost runner's ids are absent. Read each answer against its expected one | A wrong answer may point at the model, runtime, prompt, grammar or label. Nothing holds or re-runs the night, so a person reads it. For a missing id when every runner reported, check the runner log for an error or deadline ([the check](#the-known-answer-pairs)) |
 | First council run | Older nights with no `pair-verdicts` row are named one a night, newest first, until the 7-night window has slid past the rest | A night that has rows and is named again is a fault in the scheduler's read ([which nights](#which-nights-the-judge-is-behind-on)) |
 | First gardener run | Three compaction tasks for this judge: `pair-verdicts`, `threshold-history` and `holdout-pairs` | A ledger missing from the list is never packed: its compaction declaration or its name in the gardener's task list is missing ([adding a ledger](../contracts/ledger-registry.md#onboarding-and-offboarding)) |
@@ -1127,7 +1129,7 @@ Each is left out on purpose. None is a gap to fill unasked.
 | Using a judge threshold to decide what publishes | The site groups stories at its [separate configured floor](autotune-content-similarity.md#the-score-and-the-figure-veto) while the judge tracks the evidence, so the two can disagree | A request naming which threshold the site follows and which mistake costs more, merging two stories or publishing a duplicate; then a plan |
 | A trend of threshold moves or known-answer results | Read the full threshold history and known-answer records in Data explorer. [Judgement](console.md#judgement-draws-the-nightly-judge-record) shows known-answer results for the selected digest. | A request naming the question a trend would answer; then a design consult |
 | Remembering judged pairs from earlier nights | A pair drawn again is judged again | Count repeats by `pair_key` and compatible meaning stamp over a named span of `pair-verdicts` before adding another lookup |
-| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) uses a fixed planning constant in `budget.py` rather than live per-model timings | Read recent `decode_seconds` from `pair-verdicts` and `task-performance` ([pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)) |
+| Re-measuring the seconds a pair is budgeted at (`SECONDS_A_JUDGED_PAIR`) | The [fit check](#the-known-answer-pairs) uses a fixed planning constant in [`prepare-similarity.ts`](../../../services/content-similarity-judge/src/prepare-similarity.ts) rather than live per-model timings | Read recent `decode_seconds` from `pair-verdicts` and `task-performance` ([pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)) |
 | Dating the other config files | A night's rows name the judge's own two files and no other tuning | A plan that gives every config file a `version` and a bump rule ([the rule so far](../../concepts/config.md#judge-config-files-carry-a-revision-date)) |
 
 Three more are stated with their reasons under [Design rationale](#design-rationale): reacting

@@ -1,6 +1,6 @@
 # What our sources give us
 
-**Last Updated**: 2026-12-03
+**Last Updated**: 2026-12-13
 
 What our sources actually give us, and what the rules around them cost: how many
 configured feeds resolve, what the `robots.txt` policy recovered, what the robots
@@ -227,7 +227,7 @@ movement count.
 
 - [pipeline-cost.md](pipeline-cost.md) - the producer: the model, the runner, memory and throughput.
 - [site-weight.md](site-weight.md) - what the reader downloads.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the feed ledger and the quarantine rule these figures feed.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed rows and the source-health view that record how a source behaved.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - the robots rule the parser enforces.
-- [../concepts/config/source-lifecycle.md](../concepts/config/source-lifecycle.md) - the source list and its floors.
+- [../concepts/config/source-lifecycle.md](../concepts/config/source-lifecycle.md) - the settings that rest, retire or keep out a feed, and what the remaining `collect` settings tune.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #8 (a dependency names its cost) and Guardrail #10 (measured, not estimated).

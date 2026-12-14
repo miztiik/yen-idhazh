@@ -7,7 +7,6 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 from support.paths import FIXTURES_DIR
 
-from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import Contract, field_column
 from idhazh.contracts.digest_day import DigestDay, DigestItem
@@ -80,15 +79,6 @@ def test_omitted_historical_fields_keep_their_original_meaning() -> None:
     assert EntityFeed(id="old-feed", title="Old feed", url="https://example.test/rss").tier == 1
 
 
-def test_legacy_config_weights_are_read_without_rewriting_the_fixture() -> None:
-    path = FIXTURES_DIR / "gardener/pre-yearly-retention/config/idhazh.json"
-    app = AppConfig.from_json(path.read_text(encoding="utf-8"))
-    legacy = app.collect.legacy_tier_weights
-    assert legacy is not None
-    assert (legacy.institution, legacy.trade_press, legacy.community) == (1.0, 0.6, 0.3)
-    assert "tier_weights" not in json.loads(app.to_json())["collect"]
-
-
 def test_historical_taxonomy_does_not_gain_unrecorded_registry_fields() -> None:
     path = FIXTURES_DIR / "contracts/taxonomy/with-tombstones.json"
     recorded = path.read_text(encoding="utf-8")
@@ -97,15 +87,3 @@ def test_historical_taxonomy_does_not_gain_unrecorded_registry_fields() -> None:
     assert json.loads(written) == json.loads(recorded)
     assert Taxonomy.from_json(written).to_json() == written
     assert taxonomy.source_tiers == []
-
-
-@pytest.mark.parametrize(("weights", "institution"), [({}, 1.0), ({"institution": 0.5}, 0.5)])
-def test_legacy_weight_defaults_keep_their_original_meaning(
-    weights: dict[str, float], institution: float
-) -> None:
-    path = FIXTURES_DIR / "gardener/pre-yearly-retention/config/idhazh.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["collect"]["tier_weights"] = weights
-    legacy = AppConfig.model_validate(payload).collect.legacy_tier_weights
-    assert legacy is not None
-    assert (legacy.institution, legacy.trade_press, legacy.community) == (institution, 0.6, 0.3)

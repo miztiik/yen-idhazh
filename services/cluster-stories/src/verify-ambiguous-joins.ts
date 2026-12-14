@@ -385,6 +385,7 @@ export async function verifyAmbiguousJoins(input: {
         cluster_elapsed_ms: baseClusterElapsedMs + extraClusterMs + postSummarizeMs,
         verify_elapsed_ms: stage2.verifyElapsedMs,
         vector_cache_hits: represented.vectorCacheHits ?? 0,
+        vector_cache_misses: represented.vectorCacheMisses ?? 0,
         merges_by_trigger: mergesByTrigger,
         merges_vetoed_by_guard: mergesVetoedByGuard,
         merges_verified_same_event: stage2.verifiedSameEvent,

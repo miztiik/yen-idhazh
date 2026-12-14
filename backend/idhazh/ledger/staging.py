@@ -39,19 +39,20 @@ class LedgerStaging:
     resolves it with `importlib` - a renamed or deleted writer fails that test
     rather than going unchecked. `symbol` is `None` only where there is no
     single resolvable attribute to point at: a person's own run, a writer in
-    another language, or a capability still ahead of its writer (Guardrail
+    another language, a ledger whose writer was removed and whose saved rows stay
+    readable, or a capability still ahead of its writer (Guardrail
     #3). The two fields can
     disagree in only one direction - `symbol` is `None` only when `writer`
     says there is nothing to follow - so a filled-in `symbol` always has a
     `writer` to match.
 
     `job_labels` is the subset of `{"work", "assemble"}` - the two
-    `digest.yml` commit labels `_harness.COMMIT_STAGED_PATHS` covers - whose
-    job must stage this ledger's path, checked by
-    `test_every_store_is_staged_by_the_job_whose_stage_writes_it`. Empty means
+    `digest.yml` commit labels - whose job may stage this ledger's path:
+    `utilities.digest_publish.permissions` reads it. Empty means
     no `digest.yml` commit job writes it today: a council tenant resolved from
-    config, a gardener task (its own workflow, not a commit label here), or a
-    person's own run. `job_labels` and `symbol` are independent facts - a
+    config, a gardener task (its own workflow, not a commit label here), a
+    person's own run, or a ledger nobody writes. `job_labels` and `symbol` are
+    independent facts - a
     ledger can be written by resolvable Python and still carry no job label,
     because the module that calls it is reached only through a tenant or a
     gardener task rather than through a `digest.yml` job.
@@ -131,8 +132,11 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.STORY_CLUSTERS: LedgerStaging(
-        writer="Digest publisher binds accepted cluster state to the exact Assembly digest",
-        symbol="idhazh.telemetry.publish.story_clusters.record",
+        writer=(
+            "TypeScript packages/ledger-file-writer/src/story-clusters-ledger.ts binds "
+            "accepted cluster state to the exact Assembly digest; no Python producer symbol"
+        ),
+        symbol=None,
         # The publisher must verify the row as part of the digest, not as a generic raw write.
         job_labels=frozenset(),
     ),
@@ -147,8 +151,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.SEEN: LedgerStaging(
-        writer="Saved first-sight rows from the former Python plan stage",
-        symbol="idhazh.ledger.rows.append_seen",
+        writer="No writer; the saved first-sight rows stay readable and the gardener packs them",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.FEED_HEALTH: LedgerStaging(
@@ -197,9 +201,9 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.FEED_RETIREMENTS: LedgerStaging(
-        writer="Saved endpoint retirements from the former Python acquisition and yield fold",
-        symbol="idhazh.telemetry.source_health.file_retirements",
-        job_labels=frozenset({"assemble"}),
+        writer="No writer; the saved retirements stay readable and the gardener packs them",
+        symbol=None,
+        job_labels=frozenset(),
     ),
     LedgerName.VISUAL_PRUNES: LedgerStaging(
         writer=(
@@ -210,18 +214,16 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
-        writer="Saved ranking comparisons from the former Python plan stage",
+        writer="No writer; the saved comparisons stay readable and the gardener packs them",
         symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(
         writer=(
-            "a person, running `backend/utilities/sample_sheet.py --harvest` to file the "
-            "marks of one labelling through the ledger door. A person labels when they "
-            "choose rather than when a day publishes, so no job writes it and no job "
-            "stages it"
+            "TypeScript services/content-similarity-judge/src/build-holdout-sheet-cli.ts "
+            "(--harvest) through packages/ledger-file-writer; no Python producer symbol"
         ),
-        symbol="utilities.sample_sheet.harvest",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: LedgerStaging(

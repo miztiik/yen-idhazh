@@ -1,8 +1,9 @@
 /** Read only the exact approved Summaries declarations through the ledger door. */
 import * as queries from '../queries/model';
+import { clusterJudgePurityQuery, storyGroupingQuery } from '../queries/judgement';
 import { sliceOnce, type PanelQuery, type Range } from '../queries/window';
 import { coalesceLedgerQueries, type CoalescedAsk, type CoalescedRead } from '../coalesce-ledger-queries';
-import { groupingReadings } from './story-grouping';
+import { groupingReadings, storyGroupingReadings } from './story-grouping';
 import { selectedTopStoryReadings, selectionRunReadings } from './top-stories-rows';
 import type { SliceResult } from '../../data/ledger';
 
@@ -16,6 +17,8 @@ const approvedQueries: Readonly<Record<string, PanelQuery>> = {
 	summaryInputQuery: queries.summaryInputQuery,
 	articleInputCutsQuery: queries.articleInputCutsQuery,
 	storyClustersQuery: queries.storyClustersQuery,
+	storyGroupingQuery,
+	clusterJudgePurityQuery,
 	selectionRunsQuery: queries.selectionRunsQuery,
 	selectedTopStoriesQuery: queries.selectedTopStoriesQuery
 };
@@ -30,6 +33,10 @@ export function validateModelSlice(query: PanelQuery, range: Range, answer: Slic
 	if (answer.state !== 'ok') return answer;
 	if (query.name === 'storyClustersQuery' && groupingReadings(answer.rows) === null) {
 		console.warn('[ledger] story-clusters contains invalid or repeated observations for the requested UTC period.');
+		return { state: 'unreachable', rows: [], at: range.from, fault: null };
+	}
+	if (query.name === 'storyGroupingQuery' && storyGroupingReadings(answer.rows) === null) {
+		console.warn('[ledger] story-grouping contains invalid or repeated observations for the requested UTC period.');
 		return { state: 'unreachable', rows: [], at: range.from, fault: null };
 	}
 	if (query.name === 'selectionRunsQuery' && selectionRunReadings(answer.rows) === null) {
@@ -59,6 +66,10 @@ export function modelSlice(query: PanelQuery, range: Range): Promise<SliceResult
 		case 'articleInputCutsQuery': return sliceOnce(queries.articleInputCutsQuery, range);
 		case 'storyClustersQuery': return sliceOnce(queries.storyClustersQuery, range).then((answer) =>
 			validateModelSlice(queries.storyClustersQuery, range, answer));
+		case 'storyGroupingQuery': return sliceOnce(storyGroupingQuery, range).then((answer) =>
+			validateModelSlice(storyGroupingQuery, range, answer));
+		case 'clusterJudgePurityQuery': return sliceOnce(clusterJudgePurityQuery, range).then((answer) =>
+			validateModelSlice(clusterJudgePurityQuery, range, answer));
 		case 'selectionRunsQuery': return sliceOnce(queries.selectionRunsQuery, range).then((answer) =>
 			validateModelSlice(queries.selectionRunsQuery, range, answer));
 		case 'selectedTopStoriesQuery': return sliceOnce(queries.selectedTopStoriesQuery, range).then((answer) =>

@@ -1,6 +1,6 @@
 /** Validates, groups, renders, and writes new raw ledger rows. */
 import { DateStampSchema } from "@idhazh/common-contracts";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { PersistLedgerInput, PersistLedgerResult } from "./ledger-types";
 import { writeAtomically } from "./atomic-file";
@@ -100,6 +100,17 @@ export async function persistRawLedger<T extends object>(
           || existing.envelope.content_sha256 !== file.content_sha256
           || existing.rows.length !== file.row_count) {
           throw new Error("existing rejected-article file differs from its replayed rows");
+        }
+        continue;
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      }
+    }
+    if (context.ledger === "story-clusters") {
+      try {
+        const existingBytes = await readFile(target);
+        if (Buffer.compare(existingBytes, data) !== 0) {
+          throw new Error("existing story-clusters raw file differs from its replayed bytes");
         }
         continue;
       } catch (error) {

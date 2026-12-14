@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -102,8 +102,9 @@ requires a dispatched `date` to equal the planner's UTC day, reads
 `article_artifact_id`, `dispatch_count`, `matrix`, `shard_timeout_minutes`,
 `faithfulness`, `llama_cpp_build` and `llama_cpp_release`. The planner derives
 the worker count from what it selected unless the run names one. A manual
-dispatch always does (`digest.shards`,
-[dispatch inputs](ci-dispatch-inputs.md)), and `max-parallel` follows the count.
+dispatch names one only when `digest.shards` is filled in, and it is blank by
+default ([dispatch inputs](ci-dispatch-inputs.md)); `max-parallel` follows the
+count.
 
 `work` and `assemble` run only when the planner produced an archive, which is
 an artifact id output, and download it by that id. The planner job has

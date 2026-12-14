@@ -1,6 +1,6 @@
 # Run the model-guardrails canaries
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Run the canary jobs and the judge now, and read their rows. Every digest run
 already runs both canary jobs, so this is for checking a change - to the model,
@@ -16,16 +16,17 @@ The canary jobs are jobs of `digest.yml`, so dispatching it runs them. They star
 after the planner job has left its file. Keep the run short:
 
 ```powershell
-@{ article_limit = '3'; shards = '1'; faithfulness = 'false' } | ConvertTo-Json -Compress |
+@{ article_limit = '3'; faithfulness = 'false' } | ConvertTo-Json -Compress |
   gh workflow run digest.yml --ref main --json
 ```
 
 - `article_limit` plans at most that many articles, best first. It does not change
   how many pages the planted job plants: that is `model_guardrails_canary_limit`
   in `config/model-guardrails-canaries.json`, which has no dispatch input.
-- `shards` `1` runs one worker. A manual dispatch always names a worker count and
-  its default is the largest, so leaving it out opens the full matrix for three
-  articles ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
+- `shards` is left out: the planner derives the worker count from the selected
+  articles, one worker per `partition.shard_size` of them, so three articles do not
+  open the full matrix. Set `shards` to a whole number only to force a count
+  ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
 - `faithfulness` `false` skips the scorer and its first-run weights download.
 - A dispatch forces the fixed-text job to run every case, even a case that already
   has a row for the day.

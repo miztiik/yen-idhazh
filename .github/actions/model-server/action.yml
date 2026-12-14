@@ -81,10 +81,10 @@ outputs:
 runs:
   using: composite
   steps:
-    # What the model declares, read once, here. It used to be read in a plan job
-    # and relayed through seven job outputs and ten action inputs to reach the
-    # step that downloaded it; every hop was a place a value could be pasted
-    # into a command, and the cache key was composed from two of them.
+    # What the model declares, read once, here, and never relayed through job
+    # outputs and action inputs to the step that downloads it: every hop is a
+    # place a value could be pasted into a command, and the cache key would be
+    # composed from two of them.
     #
     # Captured and then appended, never appended straight: a reader that died
     # part way through writing would leave half its keys in `$GITHUB_OUTPUT`,

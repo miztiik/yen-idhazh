@@ -69,6 +69,12 @@ test("CLI blanks are absent; typed API strings, nulls, unknown fields and invali
     { partition_strategy: "none", shards: 2 }, { shards: config.partition.max_shards + 1 },
     { shards: 0 }, { article_limit: 0 },
   ]) expect(() => resolvePlanRequest(value, config)).toThrow();
+  try {
+    resolvePlanRequest({ shards: config.partition.max_shards + 1 }, config);
+    throw new Error("a worker count above the configured maximum was accepted");
+  } catch (error) {
+    expect(describePlanError(error)).toMatchObject({ code: "INVALID_REQUEST", issues: [{ field: "shards" }] });
+  }
 });
 
 test("one captured UTC day determines identity while independent runs have distinct numeric IDs", async () => {

@@ -1,6 +1,6 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
@@ -957,6 +957,6 @@ to rerun live feed probes or the application suite to edit these documents.
 - [../../../CLAUDE.md](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.
 - [../../reference/i-feed-research.md](../../reference/i-feed-research.md) - supporting papers, assumptions and limits.
 - [discovery.md](discovery.md) - current admission, identity and selection behavior.
-- [health.md](health.md) - current health, warning and retirement behavior.
+- [health.md](health.md) - the saved feed rows and the source-health view; no run decides from them.
 - [freshness.md](freshness.md) - current age, history and ranking policy.
 - [../../how-to/run-the-gates.md](../../how-to/run-the-gates.md) - verification appropriate to an implemented change.

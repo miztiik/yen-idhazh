@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -43,11 +43,11 @@ Multiplying rather than adding is what makes the weight mean something: a weight
 
 The weight is also the reversible half of retirement. Drop a source to 0.5, watch what changes, then retire it - one field, no payload touched.
 
-The consequence worth stating plainly: **a link aggregator is a vote, not a source.** It contributes rank to a URL already in the pool. It never discovers, because a site with no subject taxonomy cannot be asked for a subject.
+The consequence worth stating plainly: **a link aggregator is never a source of articles.** `config/sources.json` lists the two aggregator feeds under `salience`, apart from `feeds`, and no run reads them now. The former Python collection read each one only to vote for a URL already in the pool, and a saved item's `on_front_page` records that vote (null on new items). It never discovered, because a site with no subject taxonomy cannot be asked for a subject.
 
 ### A speculative term ships with the condition that retires it
 
-A signal nobody has measured may still be worth trying, and the honest way to try one is to write down what would kill it before it ships. The aggregator vote is the worked example: it was added with the condition "retire it if it fires on under 1 percent of planned items", the condition fired, and `collect.front_page_bonus` is gone. A vote is now a published fact about a story and moves no score at all.
+A signal nobody has measured may still be worth trying, and the honest way to try one is to write down what would kill it before it ships. The aggregator vote is the worked example: it was added with the condition "retire it if it fires on under 1 percent of planned items", the condition fired, and `collect.front_page_bonus` is gone. Nothing reads an aggregator feed now, so the vote itself is gone too.
 
 Two things make this a rule rather than one decision.
 
@@ -55,8 +55,6 @@ Two things make this a rule rather than one decision.
 - **A bonus nothing earns is still a moving part.** It has to be read, tested and reasoned about on every later change, and it pays for none of that.
 
 Raising a weight is never the repair here. A story on an aggregator's front page *and* in our pool is by definition well carried, and `reach` already scores it.
-
-`backend/tests/test_discover.py::test_a_vote_is_for_the_article_and_never_for_the_discussion_page` pins the half that is easy to break: an aggregator also offers a feed form whose `link` is the discussion page, and reading that would cast every vote for an address no feed can offer. It would fail silently, because a vote for a URL we do not hold looks exactly like no vote.
 
 ## One address per story
 
@@ -85,23 +83,26 @@ That is not an evaluation defect and no threshold fixes it. A page of short
 declarative marketing sentences is trivially entailed, so raising the
 faithfulness bar rewards the wrong source and cuts real reporting first. The only
 honest signal available before anything is spent is the address, so the control
-sits at collection: `collect.blocked_url_markers` is a list of case-insensitive
-substrings that never enter the pool.
+sits at collection: `harvest.url_exclusions` in `config/feed-ingest-plan.json`
+is a list of host and path-prefix rules, and an address that matches one never
+enters the pool ([policy settings](feed-ingest-policies.md#global-controls-and-evidence)).
 
 Two rules keep it from becoming a censorship surface:
 
-- **The entries live in `config/`, and the default is empty** (Guardrail #6). The knob
- is the shape; the list is a source-curation decision like the feed list beside
- it.
-- **The feed's health row still counts what the feed offered.** What we accept is
- the pool's business, not the feed's. A source that syndicated a promo is not a
- source that failed, and folding the two counts together would quarantine a
- working feed.
+- **The entries live in `config/`** (Guardrail #6). The list is a
+ source-curation decision like the feed list beside it, and a rule names a host
+ and a path prefix, never a word that might sit anywhere in an address.
+- **An exclusion is not a source failure.** What we accept is the pool's
+ business, not the feed's: the planner keeps the discovery and counts the
+ exclusion, and the offer never becomes a technical failure of the source
+ ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). A
+ source that syndicated a promo is not a source that failed, and folding the two
+ together would rest a working feed.
 
 **Block the narrowest thing that was measured.** `fool.com/the-ascent/` is the
 publisher's affiliate case and is blocked; `fool.com/investing/` is not, because
-no item from it has been observed to fail (Guardrail #10). A marker wide enough
-to catch what has not happened yet is a marker nobody can defend.
+no item from it has been observed to fail (Guardrail #10). A rule wide enough
+to catch what has not happened yet is a rule nobody can defend.
 
 ## Ranking is arithmetic, not judgement
 
@@ -144,9 +145,10 @@ TypeScript service (`services/top-stories`, bound to `listeners.assembly` in
 `config/hono-server.json`) over loopback through `backend/idhazh/ask_top_stories.py`
 and fails fast on transport, contract or item-identity errors.
 
-`group_same_story` prefers lead-eligible tellings (`high` or `medium` band, not
-truncated, `feed` clock and readable text) as a cluster's anchor ahead of
-ineligible tellings so a `low`-band item cannot hide a multi-outlet story. When
+[`summarizeStoryClusters`](../../../services/cluster-stories/src/summarize-story-clusters.ts)
+prefers lead-eligible tellings (`high` or `medium` band, not truncated, `feed`
+clock and readable text) as a cluster's anchor ahead of ineligible tellings so
+a `low`-band item cannot hide a multi-outlet story. When
 `faithful_outlets_today >= ui.lead_multi_outlet_floor`, `multi_outlet_term` adds
 `min(lead_multi_outlet_cap, lead_multi_outlet_weight * log1p(faithful_outlets_today - floor + 1))`.
 A collapse guard refuses clusters with at least three outlets whose summaries
@@ -217,11 +219,10 @@ into one `date -u +%F`, so the most recent date on disk is a fraction of itself
 for most of the day - few enough candidates that the block runs short with no cap
 ever firing. So anything asking whether the block fills has to read a finished
 day, which is any date except the newest one on disk, because an earlier date can
-gain no more runs. `backend/tests/test_leading_stories.py` does exactly that, and
-it counts the pool from the line the build log already writes for every story a
-cap turned away, rather than running the selection a second time, so a day that
-ran out of stories and a cap that refused them cannot be read as the same
-failure.
+gain no more runs. `SelectionRunRow` records `candidate_count`, `selected_count`
+and every eligibility and diversity cap omission count per run without running
+selection a second time, so a day that ran out of stories and a cap that refused
+them cannot be read as the same failure.
 
 #### Why yesterday's stories fill a short block instead of being refused
 
@@ -257,7 +258,7 @@ Rejected alternatives:
 For legacy items the lead selector reads the already recorded carriage
 advantage in `rank_score`. A shared-subject bonus can reorder close scores,
 but does not erase a larger recorded difference. The
-[leading stories tests](../../../backend/tests/test_leading_stories.py)
+[Top stories selector tests](../../../services/top-stories/test/select-top-stories.test.ts)
 exercise that case using saved-score inputs, not the retired ranker.
 
 **The firing rate prices a signal; it does not by itself set the weight.** What a
@@ -330,7 +331,8 @@ bun run --cwd packages/feed-probe probe-feeds --from-config feeds --id <feed-id>
 
 Admission remains a curator's decision. Ongoing feed availability and article
 yield answer different questions and have different controls; see
-[health.md](health.md).
+[feed-availability.md](feed-availability.md) for the planner's rest and
+retirement, and [health.md](health.md) for the saved yield record.
 
 ### Three things a green probe does not tell you
 
@@ -383,7 +385,7 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 | Blocking `fool.com` entirely | The publisher's editorial case has not been observed to fail. The measured cut is the affiliate section, and nothing wider has been measured. |
 | Taking the leading block from the first N of the published order | It ships the accident instead of the edit. That head is the top of whichever desk sorted first in run 1, which is a property of how the plan is assembled and not a judgement about the news. |
 | A heat score for the leading block, computed in the browser | Read-time re-ranking makes a shared link show the recipient a different page from the one the sender saw, and the number behind it would be one nobody measured (Guardrail #10). Carmack, 2026-08-31. |
-| `Front page at <source>.` as a lead's sentence | False. `on_front_page` says a salience feed voted, and more than one aggregator can be a salience feed - so naming the front page is wrong whenever the other one voted. |
+| `Front page at <source>.` as a lead's sentence | False. `on_front_page` on a saved item says a salience feed voted, and either of two aggregator feeds could have - so naming the front page is wrong whenever the other one voted. |
 | `Three sources covered this.` as a lead's sentence | Historical `carried_by` counts syndication of one address, not independent reporting on one story. The shipped sentence says how the report reached us. |
 | An `events`-based consequence proxy in the lead score | `events` names the kind of event and never its size - a seed round and a multi-billion acquisition both read `funding`. It would make every acquisition outrank every research paper, which is a rule about grammar rather than about importance. |
 | Asking the summarizer for the lens, event and entity tags | A tag decides what a reader is shown under a filter, so a page that picks its own tags writes its own index entry - fetched text steering a control (Guardrail #11). It also adds decode tokens to the one stage that already dominates the run. A deterministic matcher costs no model time and returns the same answer on every re-run, which is the property the rest of this page's arithmetic already has. Andre, consulted 2026-08-26. |
@@ -394,7 +396,8 @@ The lifecycle rules exist because the alternative was discovered the expensive w
 - [freshness.md](freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../publishing/autotune-entity-linking.md](../publishing/autotune-entity-linking.md) - **the watchlist is a term list a person writes, so an alias nobody wrote down is an entity nobody finds.** That page is where a fitted match would be argued, and it records that relationships between entities have no definition yet; it is a stub today.
 - [../../concepts/placement.md](../../concepts/placement.md) - what the day does with these scores: one order over every story, and the frame over its head.
-- [health.md](health.md) - what every feed did on every run, and the quarantine that reads it.
+- [health.md](health.md) - what the saved feed rows say, and what the saved source-health view folds from them.
+- [feed-availability.md](feed-availability.md) - the planner's rest and retirement rules.
 - [trust-boundary.md](trust-boundary.md) - what happens to the text once a discovered link is fetched.
 - [../../concepts/pipeline-loop.md](../../concepts/pipeline-loop.md) - the Collect stage and the invariants that hold across all stages.
 - [../../concepts/config.md](../../concepts/config.md) - where the feed lists and caps live, and the knob-versus-identifier rule.

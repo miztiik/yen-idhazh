@@ -40,8 +40,8 @@ Table C - Delivery rows
 | C3 | 3 | Port Digest, Recovery, projection, and Top-stories cluster consumer to TypeScript and delete Python client | 1 | B | DONE | psychic-sniffle | - | Port Digest and Recovery cluster consume |
 | C4 | 4 | Add CSLS hubness margin, event-anchor contradiction guards, diameter bounds, and same-day undated admission | 3 | C | DONE | jubilant-lamp | - | Add CSLS hubness and event anchor guards |
 | C5 | 5 | Add Stage-2 event verification and decision-stratified nightly Judge sampling | 2, 4 | D | DONE | stunning-doodle | - | Add Stage-2 event verification and Judge |
-| C6 | 6 | Ship TypeScript `story-clusters` rollups, single-source config, and 5-tab Console clustering charts | 3, 5 | E | PENDING | - | - | - |
-| C7 | 7 | Remove remaining Python clustering and similarity-judge modules, tests, workflows, and stale docs | 2, 6 | F | PENDING | - | - | - |
+| C6 | 6 | Ship TypeScript `story-clusters` rollups, single-source config, and 5-tab Console clustering charts | 3, 5 | E | DONE | silver-bassoon | - | Ship story-clusters rollups and 5-tab Co |
+| C7 | 7 | Remove remaining Python clustering and similarity-judge modules, tests, workflows, and stale docs | 2, 6 | F | DONE | bookish-disco | - | Remove Python clustering modules and rec |
 
 ## 2. Row #1 - Add TypeScript cluster-quality metrics, forensic regression cases, and vector cache
 
@@ -341,17 +341,28 @@ Table O - Rejected alternatives
 
 - **Scope:** Move the shared `vector_bytes` search helper to `backend/idhazh/embed.py`, delete all remaining Python clustering, similarity-judge, and encoder-comparison code/tests/workflows/knobs, and reconcile living documentation and test-scope selectors.
 - **Files touched:**
-  - Move `vector_bytes` and clean Python shared modules/configs:
+  - Move `vector_bytes` and clean Python/TypeScript shared modules/configs:
     - `backend/idhazh/embed.py`
     - `backend/idhazh/assemble.py`
+    - `backend/idhazh/placement.py`
     - `backend/idhazh/stages/assemble.py`
-    - `backend/idhazh/ask_top_stories.py`
-    - `backend/idhazh/cli.py`
+    - `backend/idhazh/ledger/staging.py`
+    - `backend/idhazh/contracts/app_config.py`
+    - `backend/idhazh/contracts/base.py`
+    - `backend/idhazh/contracts/knobs/content_similarity_canaries.py`
     - `backend/idhazh/contracts/knobs/placement.py`
+    - `backend/idhazh/contracts/story_evaluation.py`
+    - `backend/idhazh/story_dataset/rank_partition_neighbors.py` (extracted retrieval-only `freeze_development` and `predict` before deleting `predictions.py`)
     - `backend/idhazh/story_dataset/cli.py`
     - `backend/idhazh/story_dataset/commands.py`
-    - `backend/idhazh/story_dataset/evaluation.py`
+    - `backend/idhazh/story_dataset/evaluation.py` (retaining `neighbor_metrics` for `RetrievalRun` before deleting `metrics.py`)
+    - `backend/utilities/build_canary_day.py`
+    - `backend/utilities/digest_assemble.py`
+    - `services/content-similarity-judge/src/read-similarity-config.ts`
+    - `services/cluster-stories/test/publication-race.test.ts`
+    - `services/cluster-stories/test/measure-cluster-quality.test.ts`
     - `config/idhazh.json`
+    - `tests/fixtures/contracts/app-config/every-knob-differs-from-the-committed-config.json`
   - Delete Python clustering, similarity-judge, and superseded utility modules:
     - `backend/idhazh/similarity/__init__.py`
     - `backend/idhazh/similarity/group_story_window.py`
@@ -373,6 +384,7 @@ Table O - Rejected alternatives
     - `backend/idhazh/content_similarity_judge/run_evaluation.py`
     - `backend/idhazh/content_similarity_judge/score_evaluation.py`
     - `backend/idhazh/content_similarity_judge/settings.py`
+    - `backend/idhazh/contracts/encoder_evaluation.py`
     - `backend/idhazh/telemetry/publish/story_clusters.py`
     - `backend/idhazh/story_dataset/predictions.py`
     - `backend/idhazh/story_dataset/metrics.py`
@@ -383,6 +395,10 @@ Table O - Rejected alternatives
     - `backend/utilities/compare_summary_encoders.py`
     - `backend/utilities/evaluate_encoder_judgments.py`
     - `backend/utilities/encoder_publish.py`
+    - `backend/utilities/encoder_host_record.py`
+    - `backend/utilities/encoder_reading_table.py`
+    - `backend/utilities/encoder_judgment_audit.py`
+    - `backend/utilities/encoder_judgment_metrics.py`
     - `.github/workflows/encoder-comparison.yml`
   - Delete superseded Python tests and test helpers:
     - `backend/tests/test_same_story.py`
@@ -398,35 +414,43 @@ Table O - Rejected alternatives
     - `backend/tests/test_content_similarity_judge_evaluation_events.py`
     - `backend/tests/test_measure_judge_call.py`
     - `backend/tests/test_sample_sheet.py`
+    - `backend/tests/test_holdout_marks.py`
     - `backend/tests/test_selected_encoder_comparison.py`
+    - `backend/tests/test_evaluate_encoder_judgments.py`
+    - `backend/tests/workflows/test_encoder_publisher.py`
+    - `backend/tests/contracts/test_content_similarity_judge_config.py`
     - `backend/tests/support/bounded_judge.py`
     - `backend/tests/support/judge_reader.py`
     - `backend/tests/support/judged_pairs.py`
     - `backend/tests/support/threshold_nights.py`
   - Update surviving tests, selectors, and living docs:
     - `backend/tests/test_assemble_embeddings.py`
-    - `backend/tests/test_search_index.py`
-    - `backend/tests/test_backfill_vectors.py`
+    - `backend/tests/test_completion_evidence.py`
     - `backend/tests/test_story_dataset.py`
+    - `backend/tests/test_story_encoder_candidates.py`
+    - `backend/tests/test_story_vector_derivation.py`
     - `backend/tests/test_named_utility_inputs.py`
     - `backend/tests/test_prompt_files.py`
+    - `backend/tests/contracts/_fixtures.py`
     - `backend/tests/contracts/test_app_config.py`
-    - `backend/tests/contracts/test_top_stories_binding.py`
-    - `backend/tests/support/config.py`
+    - `backend/tests/contracts/test_content_similarity_canary_config.py`
+    - `backend/tests/contracts/test_encoder_reading.py`
+    - `backend/tests/contracts/test_retired_knobs.py`
+    - `backend/tests/contracts/test_similarity_holdout_mark.py`
+    - `backend/tests/pipeline/test_top_stories_api.py`
+    - `backend/tests/support/copy_config.py`
     - `frontend/scripts/test-scope.ts`
-    - `frontend/scripts/tests/test-scope.test.mjs`
-    - `docs/architecture/cluster-stories.md`
-    - `docs/architecture/publishing/autotune-content-similarity.md`
+    - `docs/architecture/contracts/ledger-registry.md`
+    - `docs/architecture/contracts/persistence.md`
     - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
     - `docs/architecture/publishing/committing.md`
     - `docs/architecture/publishing/how-a-day-is-ordered-and-what-each-desk-published.md`
-    - `docs/architecture/publishing/the-on-device-encoder-and-its-vectors.md`
+    - `docs/architecture/sources/discovery.md`
     - `docs/concepts/config.md`
-    - `docs/concepts/evaluation.md`
-    - `docs/concepts/search-quality.md`
+    - `docs/concepts/growing-reads.md`
+    - `docs/concepts/partitions.md`
+    - `docs/concepts/placement.md`
     - `docs/reference/repository-layout.md`
-    - `docs/reference/github-actions.md`
-    - `docs/how-to/run-the-gates.md`
     - `TODO/20261008-63-topic-event-story-clustering-plan.md`
     - `TODO/20261210-typescript-event-clustering-plan.md`
 - **Acceptance gates:**

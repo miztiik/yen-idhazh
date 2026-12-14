@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -212,7 +212,7 @@ The engineering half is driven by arithmetic rather than preference. Segmented d
 
 The CSV append every state ledger once used wrote every row it was handed, and a read kept every one. The eval ledger's reader keeps one row per address, words and scorer version a day. That looked like one of them being wrong, and it is not: **the two write different kinds of row.** An eval row is a measurement, so re-measuring an item nothing changed about has nothing new to say. A state row is a fact about a run - this feed answered at this hour, this item finished - and a run that runs twice did happen twice. Collapsing those would turn a count of runs into a count of days.
 
-So the blind path stayed blind until the last ledger left it, and each caller that owns a repeat is named next to it. The seen and published ledgers absorb a repeat at read time: `load_seen` and `load_published` keep the earliest of two rows, so a row two runs file for one address costs bytes and never moves a date. The health pair does not, and that is stated rather than guarded: `discover.resting` counts failures to decide a quarantine, so a duplicated failure counts twice. Measured on this checkout 2026-08-27, the published ledger held 2,097 rows and 2,097 distinct addresses in the flat file it has since moved off.
+So the blind path stayed blind until the last ledger left it, and each caller that owns a repeat is named next to it. The published ledger absorbs a repeat at read time: `load_published` keeps the earliest of two rows, so a row two runs file for one address costs bytes and never moves a date. The health ledgers settle a repeat by their own key and never across runs: the feed-health reader keeps one row per feed per run, so a feed that answered in two runs answered twice and a run recorded twice counts once ([persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
 `stages.assemble._published_rows` joins the assembled day's items to this run's plan, excluding carried items absent from that plan. The publish checkout cannot see an earlier overlapping run's edition, so an item the merge drops can be filed again under the same date. Published readers keep the earliest row for an address; the repeat costs bytes without moving its publication date.
 
@@ -241,7 +241,7 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 | A title-derived slug in a URL | Titles originate in fetched text, and fetched text never becomes a URL (Guardrail #11). |
 | Filing the run blocks under `frontend/public/` | Everything in that tree is copied verbatim into the deploy, so they would be served, crawlable, and a second whole copy of every story on a site Pages refuses over 1 GB. |
 | A wall-clock `generated_at` on the folded day | Two folds of one set of blocks would emit different bytes, which puts an add/add conflict back on the one file every reader opens. |
-| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the number `discover.resting` reads to decide a quarantine. |
+| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count `discover.resting` reads to show a feed as resting on the console band and in the source-health fold. |
 | A duplicate-run guard in `build_manifest` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
 | Reusing the render-failure state to mark a prune | One field carrying two different facts, which is the band-aid Guardrail #5 forbids. |
 

@@ -11,11 +11,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from idhazh.contracts.base import ServerJob
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.contracts.feed_health import FeedHealthRow
-from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationEntry, PublicationInventory
 from idhazh.publication import (
     PUBLICATION_FILENAME,
@@ -23,7 +19,6 @@ from idhazh.publication import (
     initialize_inventory,
     read_inventory,
     record_day,
-    record_feed_health,
     record_files,
     record_month,
     record_state_files,
@@ -328,33 +323,6 @@ def test_state_seed_reads_only_named_state_files(tmp_path: Path) -> None:
     assert inventory.total_bytes == 0
 
 
-def test_feed_health_registers_the_raw_file_returned_by_the_ledger(tmp_path: Path) -> None:
-    from idhazh import ledger
-
-    public = tmp_path / "public"
-    state = tmp_path / "state"
-    empty_inventory(public)
-    row = FeedHealthRow.read(CONTRACT_FIXTURES_DIR / "feed-health-row" / "answered.json")
-    files = ledger.persist(
-        state,
-        [row],
-        ledger=LedgerName.FEED_HEALTH,
-        covers=row.date,
-        identity=WriterIdentity(
-            run_id=row.run_id,
-            attempt=1,
-            job=ServerJob.PLAN,
-            shard=0,
-            producer="tests.publication_inventory",
-            git_sha="a" * 40,
-        ),
-    )
-    names = [path.relative_to(state).as_posix() for path in files]
-    inventory = record_feed_health(public, state, paths=names)
-    assert paths(inventory, "state") == names
-    assert names[0].startswith("raw/feed-health/2026/08/23/")
-
-
 def test_measured_inventory_without_roots_upgrades_by_its_named_list(tmp_path: Path) -> None:
     day = DigestDay.read(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json")
     name = f"digest/{day.date.replace('-', '/')}/digest.json"
@@ -377,38 +345,6 @@ def test_measured_inventory_without_roots_upgrades_by_its_named_list(tmp_path: P
     assert inventory.total_items == len(day.items)
     assert paths(inventory, "state") == []
     assert read_inventory(tmp_path) == inventory
-
-
-def test_feed_health_registration_happens_after_real_writer_creates_rows(tmp_path: Path) -> None:
-    from idhazh import ledger
-
-    public, state = tmp_path / "public", tmp_path / "state"
-    empty_inventory(public)
-    row = FeedHealthRow.read(CONTRACT_FIXTURES_DIR / "feed-health-row" / "answered.json")
-    before = record_feed_health(public, state, paths=[])
-    assert paths(before, "state") == []
-    files = ledger.persist(
-        state,
-        [row],
-        ledger=LedgerName.FEED_HEALTH,
-        covers=row.date,
-        identity=WriterIdentity(
-            run_id=row.run_id,
-            attempt=1,
-            job=ServerJob.PLAN,
-            shard=0,
-            producer="tests.publication_inventory",
-            git_sha="a" * 40,
-        ),
-    )
-    names = [path.relative_to(state).as_posix() for path in files]
-    inventory = record_feed_health(public, state, paths=names)
-    assert len(paths(inventory, "state")) == 1
-    name = paths(inventory, "state")[0]
-    assert name.startswith("raw/feed-health/2026/08/23/")
-    assert (state / name).is_file()
-    assert inventory.entries[0].bytes == (state / name).stat().st_size
-    assert inventory.total_bytes == 0
 
 
 def test_concurrent_public_and_state_writers_preserve_all_entries(tmp_path: Path) -> None:

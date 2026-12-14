@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-13
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -250,7 +250,7 @@ heading, so one table over both would be two tables with a line between them.
 - [the-on-device-encoder-and-its-vectors.md](the-on-device-encoder-and-its-vectors.md) - the encoder a search downloads, and what makes its vectors comparable.
 - [console.md](console.md) - the operator's surface: which panel is on which route, and the ruling behind its shape.
 - [layout.md](layout.md) - the routes, the dated addresses and retention.
-- [../sources/health.md](../sources/health.md) - the feed ledger, and the quarantine rule the console mirrors.
+- [../sources/health.md](../sources/health.md) - the saved feed rows and the source-health view the console reads.
 - [../../reference/github-actions.md](../../reference/github-actions.md) - workflow schedules and publication triggers.
 - [../../concepts/digest.md](../../concepts/digest.md) - what an item carries and the visual rule.
 - [../../concepts/design-system.md](../../concepts/design-system.md) - typography, tokens and the colour rule.

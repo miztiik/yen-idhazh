@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -217,7 +217,12 @@ by `config/gardener/compact-model-guardrails-canary-runs.json` and
   `stage_outcome` is `summarized`, `blocked_by_python`, `failed`, or
   `rejected_at_intake` (the planner refused a planted page; the planner's reason
   is the lower-case `failure_code`). Rows stamped before `rejected_at_intake`
-  existed stay readable.
+  existed stay readable. `llama_cpp_build` is the build selected for the run and
+  handed to the writing step as `LLAMA_CPP_BUILD`: in `digest.yml`, for the daily
+  job and the planted job alike, it is the planning job's `llama_cpp_build`
+  output; the standalone workflow takes it from its own runtime-selection step. A
+  step handed none records `build-not-recorded`. A verdict copies the build from
+  the row it grades.
 - `state/raw/model-guardrails/canary-verdicts/`: written by
   Council settlement from the prepared worker's verdict lines, or the
   standalone judge and its delivery task (`CanaryVerdictRow`).

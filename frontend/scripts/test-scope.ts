@@ -51,7 +51,7 @@ const TEXT_ENCODER_TEST_INPUTS = [
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
 	/^packages\/(?:common-contracts|ledger-file-writer)\//,
 	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
-	/^backend\/idhazh\/(?:similarity|contracts)\//,
+	/^backend\/idhazh\/contracts\//,
 	/^backend\/utilities\/digest_(?:assemble|publish|recover)\.py$/,
 	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/

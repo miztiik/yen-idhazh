@@ -264,6 +264,10 @@ test("mature bounded history moves thresholds and measures the exact returned co
   await mkdir(dirname(join(configRoot, JUDGE_FILE)), { recursive: true });
   await writeFile(join(configRoot, JUDGE_FILE), JSON.stringify(config));
   await writeFile(join(configRoot, CANARY_FILE), await readFile(join(CONFIG, CANARY_FILE)));
+  for (const rel of ["cluster-stories/settings.json", "cluster-stories/presets/initial.json"]) {
+    await mkdir(dirname(join(configRoot, rel)), { recursive: true });
+    await writeFile(join(configRoot, rel), await readFile(join(CONFIG, rel)));
+  }
   const settings = await readSimilarityReviewSettings(configRoot);
   const { judge } = settings, history = new PinnedHistory();
   const settle = await nightlySettlement(configRoot, history);

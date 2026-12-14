@@ -9,20 +9,27 @@ import type { SimilarityStartup } from "./declare-similarity-shard";
 
 export const VerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
 const judgeFile = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
+const ClusterSettingsFileSchema = z.object({
+  recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/),
+});
+const ClusterRecipeWindowAndDrawSchema = z.object({
+  window_hours: z.number().nonnegative(),
+  draw: z.object({ pair_budget: z.int().positive() }),
+});
 export const SimilarityJudgeSchema = z.object({
   version: z.iso.date(),
   lifecycle_status: z.enum(["active", "paused"]),
   runs_model: z.literal(true),
   models_file: SelectedModelSchema.shape.models_file,
   server_overrides: SelectedModelSchema.shape.server_overrides,
-  draw: z.object({ pair_budget: z.int().positive() }),
+  draw: z.never().optional(),
   flush_every_pairs: z.int().positive(),
   judge_temperature: z.literal(0),
   request_timeout_minutes: z.number().positive().nullable().default(null),
   bounded_thinking: z.strictObject({
     max_reasoning_tokens: z.int().positive(),
   }),
-});
+}).transform(({ draw: _draw, ...rest }) => rest);
 const SourceSummary = z.object({ summary: z.string() });
 const CanariesSchema = z.object({
   version: z.iso.date(),
@@ -41,19 +48,21 @@ export const SimilarityAppSchema = z.object({
     compare_articles: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/),
     verify_story_event: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/).default("prompts/verify-story-event.txt"),
   }),
-  assemble: z.object({ same_story_window_hours: z.number().nonnegative() }),
 });
 export const decodeUtf8 = (bytes: Uint8Array) =>
   new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 
 export async function loadSimilarityConfig(root: string, startup: SimilarityStartup) {
   const json = async (path: string): Promise<unknown> => JSON.parse(decodeUtf8(await readCouncilFile(root, path)));
-  const [judge, canaries, app, roster] = await Promise.all([
+  const [judgeBase, clusterSettings, canaries, app, roster] = await Promise.all([
     json(judgeFile).then(value => SimilarityJudgeSchema.parse(value)),
+    json("config/cluster-stories/settings.json").then(value => ClusterSettingsFileSchema.parse(value)),
     json("config/judges/content-similarity-canaries.json").then(value => CanariesSchema.parse(value)),
     json("config/idhazh.json").then(value => SimilarityAppSchema.parse(value)),
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
+  const clusterRecipe = ClusterRecipeWindowAndDrawSchema.parse(await json(clusterSettings.recipe_file));
+  const judge = { ...judgeBase, draw: clusterRecipe.draw };
   const today = new Date().toISOString().slice(0, 10);
   if (judge.version > today || canaries.version > today || startup.identity.shards !== roster.shards
     || judge.lifecycle_status !== (startup.trial ? "paused" : "active")
@@ -76,7 +85,7 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     system,
     verifySystem,
     origin: new URL(app.model_server.base_url).origin,
-    windowHours: app.assemble.same_story_window_hours,
+    windowHours: clusterRecipe.window_hours,
   };
 }
 
@@ -90,6 +99,7 @@ export async function readSimilaritySystemPrompt(root: string, path: string): Pr
   return system;
 }
 export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
-export type SimilarityConfig = Omit<LoadedSimilarityConfig, "verifySystem"> & {
+export type SimilarityConfig = Omit<LoadedSimilarityConfig, "verifySystem" | "judge"> & {
+  judge: Omit<LoadedSimilarityConfig["judge"], "draw"> & { draw?: { pair_budget: number } };
   verifySystem?: string;
 };

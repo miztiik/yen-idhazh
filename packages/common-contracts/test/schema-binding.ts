@@ -25,6 +25,7 @@ import {
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
   FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
+  AcceptedActiveSliceSchema, LifecycleChangeSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
   WorkerSummaryReadSchema, WorkerHealthReadSchema, WORKER_SUMMARY_SUFFIX, WORKER_HEALTH_SUFFIX,
 } from "../src/index";
 
@@ -38,6 +39,10 @@ export const runtimeSchemas = {
   PlannerFileEnvelope: PlannerFileEnvelopeSchema, FeedHealthRow: FeedHealthRowSchema,
   TaskPerformanceRow: TaskPerformanceRowSchema, CanaryRunRow: CanaryRunRowSchema,
   CanaryVerdictRow: CanaryVerdictRowSchema,
+  AcceptedActiveSlice: AcceptedActiveSliceSchema,
+  LifecycleChange: LifecycleChangeSchema,
+  StoryClustersRow: StoryClustersRowSchema,
+  StoryGroupingRow: StoryGroupingRowSchema,
   FetchedDocument: FetchedDocumentSchema,
   SourceArticleOutcome: SourceArticleOutcomeSchema, RejectedArticleRow: RejectedArticleRowSchema,
   ExtractionQuality: ExtractionQualitySchema, PlannerStageContext: PlannerStageContextSchema,

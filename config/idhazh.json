@@ -1,19 +1,5 @@
 {
   "assemble": {
-    "group_identical_titles": true,
-    "same_story": {
-      "cosine_weight": 1.0,
-      "floor_min": 0.85,
-      "guard_member_min": 0.75,
-      "guard_title_pair_min": 0.65,
-      "match_member_median_min": 0.8,
-      "match_title_centroid_min": 0.8,
-      "relax_member_min": 0.7,
-      "use_title_vectors": true,
-      "veto_full_ceiling": 0.88,
-      "veto_title_below": 0.55
-    },
-    "same_story_window_hours": 36.0,
     "top_stories_api": {
       "enabled": true,
       "max_response_bytes": 1048576,
@@ -127,26 +113,11 @@
     "tokenizer_file": "tokenizer.json"
   },
   "collect": {
-    "availability_rest_runs": 5,
     "availability_strikes_before_rest": 5,
-    "blocked_url_markers": [
-      "fool.com/the-ascent/"
-    ],
-    "carriage_step": 0.25,
-    "dedup_enforce": false,
-    "dedup_similarity_min": 0.94,
-    "feed_http_410_runs_before_retirement": 5,
-    "max_age_hours": 24.0,
     "max_future_hours": 6.0,
-    "max_per_source": 2,
-    "max_source_share_per_day": 0.05,
     "published_window_days": 730,
-    "recency_half_life_hours": 18.0,
-    "recency_weight": 0.6,
     "reliability_floor": 0.5,
     "reliability_window_days": 30,
-    "robots_denied_recheck_runs": 1,
-    "robots_unreachable_recheck_runs": 1,
     "seen_window_days": 90,
     "settled_failure_codes": [
       "not_attempted",
@@ -180,8 +151,7 @@
     "source_quality_dwell_days": 14,
     "source_yield_alarm_min_decisions": 30,
     "source_yield_alarm_point": 0.5,
-    "source_yield_min_complete_days": 30,
-    "watchlist_bonus": 0.5
+    "source_yield_min_complete_days": 30
   },
   "console": {
     "default_window_days": 14,
@@ -416,7 +386,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-11",
+  "version": "2026-12-13",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

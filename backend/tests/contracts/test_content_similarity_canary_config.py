@@ -7,18 +7,14 @@ valid in-memory example, so a case goes red only for the rule it names, and one 
 
 from __future__ import annotations
 
-import json
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import pytest
 from support.config import canary_config
 from support.paths import CONFIG_DIR
 
-from idhazh.content_similarity_judge import settings as judge_settings
 from idhazh.contracts.knobs.content_similarity_canaries import (
     ANSWER_OF_KIND,
     MAX_CANARY_PAIRS,
@@ -59,7 +55,7 @@ def refusal_of(raw: dict[str, Any]) -> str:
 
 def test_the_committed_file_is_ascii_and_holds_one_pair_of_every_kind_at_least() -> None:
     raw_bytes = COMMITTED_FILE.read_bytes()
-    pairs = judge_settings.load_canaries(CONFIG_DIR).pairs
+    pairs = ContentSimilarityCanaryConfig.model_validate_json(raw_bytes).pairs
 
     assert raw_bytes.isascii(), "the repository's files are ASCII, and this one holds summaries"
     assert b"\r" not in raw_bytes
@@ -222,33 +218,15 @@ def test_a_basis_is_one_line_of_ascii() -> None:
 
 @pytest.mark.parametrize(
     "version",
-    [20261118, "2026-02-30", "9999-12-31"],
-    ids=["an integer", "a day that does not exist", "a day to come"],
+    [20261118, "2026-02-30"],
+    ids=["an integer", "a day that does not exist"],
 )
-def test_a_version_that_is_not_a_past_date_is_refused_by_the_reader(
-    tmp_path: Path, version: object
-) -> None:
-    raw = example()
-    raw["version"] = version
-    target = tmp_path / "judges" / "content-similarity-canaries.json"
-    target.parent.mkdir(parents=True)
-    target.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
-
-    with pytest.raises(ValueError, match=re.escape("content-similarity-canaries.json is refused")):
-        judge_settings.load_canaries(tmp_path)
+def test_a_version_that_is_not_a_calendar_date_is_refused(version: object) -> None:
+    raw = example() | {"version": version}
+    assert "version" in refusal_of(raw)
 
 
-def test_a_version_of_today_is_read_and_a_file_that_breaks_a_rule_names_itself(
-    tmp_path: Path,
-) -> None:
+def test_a_version_of_today_is_accepted() -> None:
     today = datetime.now(UTC).date().isoformat()
     raw = example() | {"version": today}
-    target = tmp_path / "judges" / "content-similarity-canaries.json"
-    target.parent.mkdir(parents=True)
-    target.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
-    assert judge_settings.load_canaries(tmp_path).version == today
-
-    repeat_an_id(raw)
-    target.write_text(json.dumps(raw), encoding="utf-8", newline="\n")
-    with pytest.raises(ValueError, match=re.escape("config/judges/content-similarity-canaries.json")):
-        judge_settings.load_canaries(tmp_path)
+    assert ContentSimilarityCanaryConfig.model_validate(raw).version == today

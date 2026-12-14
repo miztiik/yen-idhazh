@@ -1,6 +1,6 @@
 # The ledgers under state/
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 `state/` is the only memory this pipeline has. Every run starts on a fresh machine with a fresh checkout, so anything one run needs to tell the next is committed (CLAUDE.md Guardrail #1). This page says what each committed ledger answers and why it files at the grain it does.
 
@@ -21,17 +21,17 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 
 | Ledger | Answers | Grain | Read window |
 | --- | --- | --- | --- |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How old is this? - for an article whose feed carried no date. Rows already filed; no job files a new one | raw and compact | `collect.seen_window_days` |
+| `state/raw/seen/<YYYY>/<MM>/<DD>/<file_id>.parquet` | When did the Python plan first see this address, for an article whose feed carried no date? Rows already filed under the run's digest date, the newest from 2026-12-08; no job files a new one and no run reads one. The Data explorer may offer them | raw and compact | none; `collect.seen_window_days` is the fewest days its compaction may keep, and the number of days of it that the assemble step stages as input |
 | `state/raw/published/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Have we already run this? One file per assemble job | raw and compact | `collect.published_window_days` |
-| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed; no job files a new one | raw and compact | `HEALTH_WINDOW_DAYS` |
+| `state/raw/feed-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this source still working? One row per feed per run, in files already filed, the newest from 2026-12-08; no job files a new one | raw and compact | `HEALTH_WINDOW_DAYS` |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did every planned item do? One row per planned item per run, one file per writer | raw and compact | the console window, through compact indexes |
 | `state/raw/item-health-summary/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What is left of an item-health month. One row per date and stage, filed through the ledger door | raw and compact | the folded month |
-| `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this address gone for good? One file per writer, under the day the address was retired | raw and compact | the whole tree |
+| `state/raw/feed-retirements/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is this address gone for good? A row files under the day the address was retired; no job files one, and the committed ledger holds none | raw and compact | the whole tree |
 | `state/raw/visual-prunes/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Is the picture backlog shrinking? One file per run | raw and compact | the whole tree |
 | `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each actual visual-design attempt request and deliver, or why did it refuse? Includes none and render failure | raw and compact, lossless | named UTC days within the configured retention window |
 | `state/raw/gardener/<YYYY>/<MM>/<DD>/<file_id>.parquet` | What did each gardener task see, take and leave at one wake? One file per shard | raw and compact | none yet |
 | `state/raw/run-shards/<YYYY>/<MM>/<DD>/<file_id>.parquet` | How many shards did the manifest record for this run? Only date, run identity and nullable count | raw and compact | the widest console window |
-| `state/raw/story-clusters/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which grouping counts and UUID changes did Assembly accept with the digest? See [Cluster observations](ledger-registry.md#cluster-observations) | raw and compact | named UTC dates within configured retention |
+| `state/raw/story-clusters/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which grouping counts, UUID lifecycle changes and clustering/topology/guardrail/runtime rollups did Assembly accept with the digest? Filed by TypeScript via `@idhazh/ledger-file-writer`. See [Cluster observations](ledger-registry.md#cluster-observations) | raw and compact | named UTC dates within configured retention |
 | `state/raw/story-grouping/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Historical grouping counts and provenance, with no UUID, article or pair data | raw and compact, read-only | named UTC dates within configured retention |
 | `state/raw/council-run-records/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which step ran for each hosted judge, how it ended and what it cost | raw and compact | the judged UTC day |
 | `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/<file_id>.parquet` | When was this canonical URL first seen globally? | raw and compact | configured named discovery days |
@@ -44,8 +44,6 @@ A window lets the reader name the files it wants and skip the rest. Without one 
 | `state/raw/model-guardrails/canary-verdicts/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Did the cross-family council judge grade each canary run CLEAN, DERAILED, HIJACKED, SKIPPED, or REFUSED, and did self-checks pass? | raw and compact | Data Explorer window and judge lookback |
 | `state/raw/top-stories/selected-top-stories/<YYYY>/<MM>/<DD>/<file_id>.parquet` | Which front-page Top stories each assemble run selected, their scoring signals, attribution and digest provenance; zero rows on zero-lead runs and no article prose | raw and compact | Data Explorer window and assemble run replay |
 | `state/raw/top-stories/selection-runs/<YYYY>/<MM>/<DD>/<file_id>.parquet` | One per-run Top stories funnel, multi-outlet recall, closed refusal, overflow and cap-tax boundary summary per assemble run, including zero-lead and legacy-fallback runs; no article prose | raw and compact | Data Explorer window and assemble run replay |
-
-The seen ledger has no published mirror at all, so unlike the two health ledgers there is no second grain anywhere near it.
 
 Visual attempts are not a census of planned stories or published pictures.
 The [registry entry](ledger-registry.md#visual-design-attempts) defines their
@@ -130,7 +128,7 @@ indexes; new raw rows wait for compaction. There is no monthly public telemetry
 projection. Backend windowed reads still use `ledger.load_days`
 ([persistence.md](persistence.md#reading-a-whole-ledger)).
 
-`state/raw/feed-retirements/` is read whole because a retirement has no time bound. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: a row records an address a server reported permanently gone on five distinct runs, and none had been written when it moved under `state/raw/` on 2026-09-28.
+`state/raw/feed-retirements/` is read whole, by `ledger.load_retirements`, because a retirement has no time bound; `telemetry.publish.source_health` calls it when its fold is run on demand. It files by day anyway, for the reason the section on the two whole-read ledgers gives below. It is also the smallest: no job files a row and the committed ledger holds none.
 
 ## The gardener
 
@@ -142,14 +140,14 @@ Two tasks read it: `workflow-runs` and `workflow-artifacts` each read their own 
 
 The published ledger files by the day the published tree itself uses. The assemble job files one raw file under `state/raw/published/` for the day its own rows name, and writes no other day.
 
-Its read carries `collect.published_window_days`, and the committed config sets that to `-1`. So today every day is read, one held month at a time, and the answer is every address ever published. **The day grain is what makes a finite cover possible at all**: it names the days in range and reads those days and no others. Until a window is set, the grain buys a file of its own for every writer, and not a faster read.
+Its read carries `collect.published_window_days`, which the committed config sets to 730, or two years: `ledger.load_published` names the days in range and reads those days and no others. A cover of `-1` reads every held month instead, one at a time. **The day grain is what makes a finite cover possible**: a reader opens the days its window names and skips the rest.
 
 Size it from the configured ceilings. The per-run and per-day limits live in
 [`config/idhazh.json`](../../../config/idhazh.json), and the scheduled triggers
 live in [the digest workflow](../../../.github/workflows/digest.yml). The
 published ledger's maximum daily size follows the configured day ceiling.
 
-The whole read folds one held month into the answer before it reads the next, whatever the history holds. `backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time` builds six months and checks that the unbounded path asks for each held month. This is a behavior check, not a peak-memory measurement. See [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
+The unbounded read folds one held month into the answer before it reads the next, whatever the history holds. `backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time` builds six months and checks that the unbounded path asks for each held month. This is a behavior check, not a peak-memory measurement. See [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
 ## The item-health summary keeps a month but files through the door
 
@@ -169,7 +167,7 @@ A cleanup row is written on every run, including the runs where the policy is sw
 
 ## A missing file is an answer, not a failure
 
-No reader fails on a missing file. A fresh clone has no history, and a run with no history is a run where nothing was seen, nothing was published and no feed has a record yet - which is exactly what an empty result says.
+No reader fails on a missing file. A fresh clone has no history, and a run with no history is a run where nothing was published and no feed has a record yet - which is exactly what an empty result says.
 
 Callers pass the state directory and never the file name. The layout is one fact, and it lives in `config/ledgers.json`, which [ledger-registry.md](ledger-registry.md) explains.
 

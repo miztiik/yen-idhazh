@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-13
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -129,12 +129,17 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 
 ### Cluster observations
 
-`story-clusters` binds the grouping counts and accepted UUID state to the exact
-digest, recipe, Assembly commit, accepted base and source run. The raw file's
+`story-clusters` binds the grouping counts, accepted UUID state and (`2026-12-13`
+onward) scalar clustering, topology, guardrail and runtime rollups to the exact
+digest, recipe, Assembly commit, accepted base and source run, written as typed
+Parquet (`idhazh_typescript.ledger.parquet`) through
+`packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw file's
 writer identity links the typed publication receipt to Task Performance when
 that reading is available. The completed count covers distinct articles in
 this digest whose full representation completed, not title passes or earlier
-articles in the request window.
+articles in the request window, and completed plus today's skipped articles sum
+to `items_published`. Historical `2026-12-07` rows remain readable with `null`
+on all rollup columns.
 
 The ledger opts in to the Data explorer for UUID lifecycle evidence. `active`
 contains SHA-256 keys of already published canonical article addresses, not
@@ -210,7 +215,7 @@ digest can publish without a corpus update. See
 
 A judge ledger is one the council or the similarity judge's code writes: the council's own record of each step of its night, and the `content-similarity-judge` ledgers its code writes - `pair-verdicts` and `threshold-history`. All of them follow the rule below, so a reader who joins two of them meets one vocabulary.
 
-`holdout-pairs`, the hand marks, sits in the same folder and files through the door too, but a person writes it with `backend/utilities/sample_sheet.py --harvest`, so only the first two lines of the rule reach it: its row declares none of the door's names, and it has no `shard` field. Its key is the pair, `left_url` and `right_url`, never a run, because a pair marked again is still one pair, read with its newest mark ([persistence.md](persistence.md#reading-a-whole-ledger)). It files under the day the marks were made.
+`holdout-pairs`, the hand marks, sits in the same folder and files through the door too, but a person writes it with `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` through `@idhazh/ledger-file-writer`, so only the first two lines of the rule reach it: its row declares none of the door's names, and it has no `shard` field. Its key is the pair, `left_url` and `right_url`, never a run, because a pair marked again is still one pair, read with its newest mark ([persistence.md](persistence.md#reading-a-whole-ledger)). It files under the day the marks were made.
 
 The council's own record has its door row contract: `CouncilRunRecord` in `backend/idhazh/contracts/council_run_record.py`. It names a step and a part. Its rows cross from one council job to the next in a scratch CSV file, which reads only this current shape; a row already filed keeps the schema stamp it was written under. The TypeScript collector files each judged date through the shared ledger writer in `save_council_results`.
 

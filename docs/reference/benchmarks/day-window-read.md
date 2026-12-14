@@ -1,23 +1,23 @@
-# A 90-day window at month grain against day grain, 2026-09-11
+# A 90-day window at month grain against day grain
 
-**Last Updated**: 2026-09-15
-Living, one question one answer. The reading below was taken on one day and
-the date is in the title; a re-run of this measurement REPLACES this page and
-moves **Last Updated**, and git history holds what it said.
+**Last Updated**: 2026-12-13
 
-Five `state/` ledgers are moving from one file a month to one file a day
-([`../../../TODO/20260910-24-day-sharded-ledgers-plan.md`](../../../TODO/20260910-24-day-sharded-ledgers-plan.md)),
-and nobody had priced what that does to a windowed read. The trade is **more
-file handles for fewer bytes**: `collect.seen_window_days` is 90, so
-`ledger.load_seen` opens at most 4 month files and would open at most 91 day
-files - and 4 month shards can hold up to 120 days of rows where 91 day files
-hold exactly 90.
+Living, one question one answer: what does a 90-day windowed read cost over
+month files against day files? The reading below was taken on 2026-09-11. It
+measured the seen ledger's reader, `ledger.load_seen`, which has since been
+removed; its instrument went with the CSV reader it measured, and git history
+holds both. A re-run of this measurement REPLACES this page and moves
+**Last Updated**.
+
+The trade is **more file handles for fewer bytes**: a 90-day cover opens at most
+4 month files or 91 day files, and 4 month shards can hold up to 120 days of rows
+where the 91 day files hold only the days the window names.
 
 ## Conditions
 
 | | |
 | --- | --- |
-| Instrument | `backend/utilities/measure_day_window.py`, default arguments. It was deleted when the seen ledger moved to the ledger door; git history holds it |
+| Instrument | `backend/utilities/measure_day_window.py`, default arguments; deleted, git history holds it |
 | Runtime | CPython 3.14.2, Windows 11 (26200) |
 | Box | A developer machine, not a runner. Nothing else heavy was running |
 | Fixture | 120 consecutive days, 3,152 sight rows a day, 378,240 rows in all |
@@ -25,27 +25,19 @@ hold exactly 90.
 | Passes | 9 a case, **interleaved** - month, day, month, day, in one process |
 
 The 3,152 rows a day is the median day of the committed sight ledger on
-2026-09-11 (67,205 rows over 20 days), so the fixture is the shape this read
-meets rather than a number somebody liked.
+2026-09-11 (67,205 rows over 20 days), so the fixture is the shape the read met
+rather than a number somebody liked.
 
 **Both cases read one row list written twice.** The rows are identical and only
 the layout differs, so a difference between the cases is the layout and cannot be
-the data. The month case is `ledger.load_seen` itself. The day case is the same
-reduction over `<YYYY>/<MM>/<DD>.csv`, written inside the instrument because no
-ledger files sight rows by day yet - which is the change being priced.
-
-**The seen ledger has moved twice since, and the reading above did not move.**
-It filed by day on 2026-09-13, and later moved to the ledger door, where its
-rows are read through `ledger.load_days`; the instrument was deleted with the
-CSV reader it measured. Neither move says anything about what either case cost -
-both read the same rows with the same reduction, which is the property this
-record rests on. The numbers below stand as taken.
+the data. The month case ran `ledger.load_seen` itself. The day case ran the same
+reduction over `<YYYY>/<MM>/<DD>.csv` files the instrument wrote, which was the
+layout being priced.
 
 **The cases are interleaved because a stopwatch here measures the page cache.**
-The same bounded reads over one fixture came out 16.6 percent apart minutes
-apart on this project, and every case that writes more files makes the tree
-warmer for whatever runs next
-([`../agent-notes/gates-and-builds.md`](../agent-notes/gates-and-builds.md)).
+The same bounded reads over one fixture came out 16.6 percent apart minutes apart
+on this project
+([`../../concepts/growing-reads.md`](../../concepts/growing-reads.md#what-the-cover-bought)).
 Running one case to completion and then the other measures the order they ran in.
 
 ## The cases
@@ -73,19 +65,17 @@ rows of reading on this box.
 
 ## What it does not settle
 
-- **Nothing about a runner.** A duration taken on a developer machine is an
-  order-of-magnitude check ([`../pipeline-cost.md`](../pipeline-cost.md)). The
-  file and row counts are arithmetic and do travel; the milliseconds do not.
-- **Nothing about the other four ledgers.** Sight rows are 118.5 bytes; the
-  score row is wider and the seen row is the narrowest of the five, so the
-  bytes-saved side of the trade is smallest here and the handle side is the
-  same. This is the case least favourable to the day grain, which is why it was
-  the one measured.
+- **Nothing about a runner.** A duration taken on a developer machine does not
+  travel to a runner. The file and row counts are arithmetic and do travel; the
+  milliseconds do not.
+- **Nothing about a wider row.** A sight row is 118.5 bytes, so the bytes-saved
+  side of the trade is small here while the handle side is the same for any
+  ledger; a wider row saves more bytes for each day skipped.
 - **Nothing about a window that is not 90 days.** A 31-day window opens 32 day
   files against at most 2 month shards, so the handle ratio is different.
 
 ## See also
 
-- [`../pipeline-cost.md`](../pipeline-cost.md) - the instrument log, which carries the figure now in force and links here.
+- [`../pipeline-cost.md`](../pipeline-cost.md) - how a measured reading is recorded, with its hardware and date.
 - [`../../concepts/partitions.md`](../../concepts/partitions.md) - what a partition is at either grain.
 - [`../../../CLAUDE.md`](../../../CLAUDE.md) Guardrail #12 - every read must have a fixed-size input.

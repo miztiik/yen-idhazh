@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -37,7 +37,7 @@ In order, with what each one owns:
 
 | Stage | Owns | Emits |
 | --- | --- | --- |
-| **Collect** | Which sources are consulted and which candidate links survive the filters, including the address markers that keep a syndicated promotional page out of the pool. Honours `robots.txt`; never touches a paywalled or login-walled source. It also decides which feeds to stop asking: a rest that lifts itself after repeated failures, and a retirement after repeated confirmed failures on recovery checks. Both are rows under `state/`; neither edits the curated source list. See [../architecture/sources/discovery.md](../architecture/sources/discovery.md), [../architecture/sources/feed-availability.md](../architecture/sources/feed-availability.md) and [../architecture/sources/health.md](../architecture/sources/health.md). | The day's candidate list. |
+| **Collect** | Which feeds are asked and which candidate links survive the filters, including the URL exclusions that keep a syndicated promotional page out of the pool. It also decides which feeds to stop asking: a rest that lifts itself after repeated failures, and a retirement after repeated confirmed failures on recovery checks. The planner saves both as rows in its own `feed-health-state` ledger under `state/`; neither edits the curated source list. See [../architecture/sources/feed-plan-runner.md](../architecture/sources/feed-plan-runner.md), [../architecture/sources/feed-availability.md](../architecture/sources/feed-availability.md) and [../architecture/sources/discovery.md](../architecture/sources/discovery.md). | The day's candidate list. |
 | **Extract** | Turning a page into readable text, and **the trust boundary**. This is where a stranger's bytes are sanitized, exactly once. See [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md). Also where an over-long body is truncated and *flagged* as truncated - never silently dropped. Short or list-shaped text is recorded as a signal and still publishes by default. Publisher-declared paywalls and unsupported forms do not publish. | One article payload per item, including the failure cases and recorded shape signals. |
 | **Summarize** | Turning article text into a summary of a pinned shape, deterministically. The output shape is enforced by the decoder, not requested in the prompt. Also writes the item's title: a headline is written to win a click, so the digest publishes its own. If the job's model server is down, Summarize records `model_unreachable` on the item rather than blaming the source or the model reply. See [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md). | One summary payload per item. |
 | **Evaluate** | Scoring the summary, and knowing what each score cannot see. See [evaluation.md](evaluation.md). | One eval row per item, appended to the committed ledger. |
@@ -155,11 +155,11 @@ To run them now, see [run the model-guardrails canaries](../how-to/run-the-model
 These invariants hold regardless of how the batches are sized:
 
 - **A worker failure is contained to its batch**, and does not cancel its siblings.
-- **The worker count follows the selected count.** On a scheduled run the planner
- gives each worker up to `partition.shard_size` of the selected articles, within
+- **The worker count follows the selected count.** The planner gives each worker
+ up to `partition.shard_size` of the selected articles, within
  `partition.min_shards` and `partition.max_shards`
  ([partitioning](../architecture/sources/feed-partitioning.md#allocation-and-persistence));
- a manual dispatch names its own count
+ a manual dispatch may name a count instead
  ([dispatch inputs](../reference/ci-dispatch-inputs.md)).
  Every extra worker pays the model-weights restore again, the largest fixed
  cost in the pipeline, so a day that needs one worker gets one. Per-item
@@ -232,7 +232,7 @@ lists every ledger:
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Assemble | Have we already published this address? |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | the worker, then Assemble | What did every planned item do in this run? |
 | `state/raw/model-guardrails/canary-runs/<YYYY>/<MM>/<DD>/` | the canary jobs | What did the pipeline do with each planted hostile input? |
-| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | How old was an undated article, what did every feed do, and which addresses were gone for good, as the Python Collect stage recorded them |
+| `state/raw/seen/`, `state/raw/feed-health/` and `state/raw/feed-retirements/`, each under `<YYYY>/<MM>/<DD>/` | no job; the saved rows stay readable | When each address was first seen, what every feed did, and which addresses were gone for good, as the Python Collect stage recorded them. No run decides from them: the console band and the Voices page read the feed-health rows, the source-health fold reads the feed rows when it is run on demand, and the Data explorer offers the seen rows |
 
 Three rules hold for all of them:
 
@@ -301,7 +301,7 @@ with no reader on the other end.
 - [../reference/github-actions.md](../reference/github-actions.md) - workflow names and exact triggers.
 - [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the canary job that sends planted hostile pages through the planner and a worker.
 - [../how-to/run-the-model-guardrails-canaries.md](../how-to/run-the-model-guardrails-canaries.md) - run the canary jobs and the judge now, and read their results.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - what every feed did on every run, and the quarantine that reads it.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record, and the source-health view folded from it.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what Extract does to a stranger's bytes, and the tests that check source and output handling.
 - [../architecture/summarize/prompt.md](../architecture/summarize/prompt.md) - what Summarize asks a model for, and where every number in that ask comes from.
 - [../architecture/publishing/layout.md](../architecture/publishing/layout.md) - what Assemble writes, the reader's routes, and retention.

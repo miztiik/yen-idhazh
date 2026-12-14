@@ -5,7 +5,7 @@ import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtim
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { z } from "zod";
 import { MAX_SCORE_BINS, Score, UtcDay } from "./declare-similarity-preparation";
-import { decodeUtf8, readSimilaritySystemPrompt, SimilarityAppSchema, SimilarityJudgeSchema } from "./read-similarity-config";
+import { decodeUtf8, readSimilaritySystemPrompt, SimilarityAppSchema } from "./read-similarity-config";
 import { similarityBoundedReading, similarityReadingStamp } from "./derive-similarity-reading";
 
 export const JUDGE_FILE = "judges/content-similarity-judge.json";
@@ -21,6 +21,16 @@ const BoundStarts = z.object({
   lower_start: Score, upper_start: Score, lower_share_level: Share, upper_share_level: Share,
 }).refine(rules => rules.lower_start < rules.upper_start && rules.lower_share_level < rules.upper_share_level);
 const ScoreBins = z.int().min(2).max(MAX_SCORE_BINS).default(40);
+const ClusterPointer = z.object({
+  recipe_file: z.string().regex(/^config\/cluster-stories\/presets\/[a-z0-9-]+\.json$/),
+});
+const ClusterRecipeDraw = z.object({ draw: DrawKnobs });
+const JudgeFile = z.object({
+  version: UtcDay,
+  draw: z.never().optional(),
+  thresholds: BoundStarts,
+  diagnostics: z.object({ score_bins: ScoreBins }).default({ score_bins: 40 }),
+}).transform(({ draw: _draw, ...rest }) => rest);
 const Judge = z.object({
   version: UtcDay,
   draw: DrawKnobs,
@@ -65,12 +75,22 @@ const ReviewThresholds = BoundStarts.safeExtend({
 export type ReviewThresholdKnobs = z.infer<typeof ReviewThresholds>;
 export type ReviewDiagnosticKnobs = z.infer<typeof ReviewDiagnostics>;
 export const maxEvidenceDays = (rules: ReviewThresholdKnobs) => rules.max_window_nights ?? rules.window_nights;
+const ReviewJudgeFile = z.object({
+  version: UtcDay,
+  draw: z.never().optional(),
+  thresholds: ReviewThresholds,
+  diagnostics: ReviewDiagnostics.prefault({}),
+  flush_every_pairs: PositiveCount,
+  judge_temperature: z.number().min(0).max(2),
+  bounded_thinking: z.object({ max_reasoning_tokens: PositiveCount }).strict().nullable().default(null),
+  request_timeout_minutes: Positive.nullable().default(null),
+}).transform(({ draw: _draw, ...rest }) => rest);
 const ReviewJudge = Judge.extend({
   thresholds: ReviewThresholds,
   diagnostics: ReviewDiagnostics.prefault({}),
   flush_every_pairs: PositiveCount,
   judge_temperature: z.number().min(0).max(2),
-  bounded_thinking: SimilarityJudgeSchema.shape.bounded_thinking.nullable().default(null),
+  bounded_thinking: z.object({ max_reasoning_tokens: PositiveCount }).strict().nullable().default(null),
   request_timeout_minutes: Positive.nullable().default(null),
 }).refine(({ draw, thresholds: rules, bounded_thinking, judge_temperature }) => {
   const perUnit = Math.round(1 / draw.slice_width), halfTicks = Math.round(draw.thin_band_half_width / draw.slice_width);
@@ -88,7 +108,7 @@ export type ReviewJudgeKnobs = z.infer<typeof ReviewJudge>;
 const ReadingSettings = z.object({
   models_file: SelectedModelSchema.shape.models_file,
   judge_temperature: z.number().min(0).max(2),
-  bounded_thinking: SimilarityJudgeSchema.shape.bounded_thinking.nullable().default(null),
+  bounded_thinking: z.object({ max_reasoning_tokens: PositiveCount }).strict().nullable().default(null),
 });
 export type ThresholdKnobs = z.infer<typeof Judge>["thresholds"];
 const CanarySide = z.strictObject({
@@ -118,8 +138,18 @@ function checkVersions(...versions: string[]) {
   if (versions.some(version => version > today)) throw new Error("Similarity configuration revision is in the future");
 }
 
+async function readSelectedRecipeDraw(configRoot: string): Promise<DrawKnobs> {
+  const pointer = ClusterPointer.parse(await namedConfig(configRoot, "cluster-stories/settings.json"));
+  const recipeRel = pointer.recipe_file.slice("config/".length);
+  return ClusterRecipeDraw.parse(await namedConfig(configRoot, recipeRel)).draw;
+}
+
 export async function readSimilarityReviewSettings(configRoot: string) {
-  const judge = ReviewJudge.parse(await namedConfig(configRoot, JUDGE_FILE));
+  const [judgeFile, draw] = await Promise.all([
+    namedConfig(configRoot, JUDGE_FILE).then(raw => ReviewJudgeFile.parse(raw)),
+    readSelectedRecipeDraw(configRoot),
+  ]);
+  const judge = ReviewJudge.parse({ ...judgeFile, draw });
   checkVersions(judge.version);
   return {
     judge,
@@ -133,10 +163,10 @@ export async function readSimilarityReviewSettings(configRoot: string) {
 
 export async function readSimilarityPreparationSettings(configRoot: string) {
   const readJson = (path: string) => namedConfig(configRoot, path);
-  const [judgeRaw, canariesRaw, appRaw] = await Promise.all([
-    readJson(JUDGE_FILE), readJson(CANARY_FILE), readJson("idhazh.json"),
+  const [judgeRaw, draw, canariesRaw, appRaw] = await Promise.all([
+    readJson(JUDGE_FILE), readSelectedRecipeDraw(configRoot), readJson(CANARY_FILE), readJson("idhazh.json"),
   ]);
-  const judge = Judge.parse(judgeRaw);
+  const judge = Judge.parse({ ...JudgeFile.parse(judgeRaw), draw });
   const canaries = Canaries.parse(canariesRaw);
   checkVersions(judge.version, canaries.version);
   return {

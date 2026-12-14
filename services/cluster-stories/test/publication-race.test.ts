@@ -62,9 +62,9 @@ from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.summary import Summary, SummaryStatus
+from idhazh.ledger.story_clusters_bridge import read_accepted
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from idhazh.telemetry.publish.story_clusters import read_accepted
 from utilities import digest_assemble, digest_publish, digest_recover, publication_evidence
 from utilities.digest_recovery_download import SourceRun
 from utilities.publication_git import Repository

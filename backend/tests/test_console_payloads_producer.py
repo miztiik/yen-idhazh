@@ -531,7 +531,9 @@ def test_a_failed_run_outranks_a_resting_feed_at_the_same_severity(
         stopped.to_json(), encoding="utf-8"
     )
 
-    feeds = ledger.load_health(state, today=NEWEST_DAY, within_days=max(CONSOLE.window_presets))
+    feeds = ledger.load_health_history(
+        state, today=NEWEST_DAY, within_days=max(CONSOLE.window_presets)
+    ).rows
     resting = console_band.feed_trouble(feeds, COLLECT.availability_strikes_before_rest).rested
     assert resting == 1, "no feed is resting, so the tie this names was never put"
 

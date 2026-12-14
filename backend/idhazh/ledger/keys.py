@@ -205,10 +205,10 @@ OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
 
 
 #: What makes two first-sight rows the same record. One address, first seen by
-#: one run. The plan stage files an address once, in the run that first sees it,
-#: so a second row holding both cells is that sighting written twice, cell for
-#: cell. The first row wins, and there is nothing for a preference to choose
-#: between.
+#: one run. The Python plan stage filed an address once, in the run that first
+#: saw it, so a second row holding both cells is that sighting written twice,
+#: cell for cell. The first row wins, and there is nothing for a preference to
+#: choose between.
 SEEN_KEY: Final = ("url_key", "first_seen_run")
 
 
@@ -231,7 +231,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
 
     Parsed here rather than compared cell by cell so the rule is written once,
     in the contract that owns what a feed result means. A row that no longer
-    parses keeps whatever is already on record - the same choice `load_health`
+    parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
     would cost a run the whole read or compaction this pass was called from.
     """

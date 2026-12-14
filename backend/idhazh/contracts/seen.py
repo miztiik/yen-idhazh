@@ -1,11 +1,12 @@
 """What the pipeline has already looked at, and what it has already published.
 
-Two append-only ledgers, because they answer two different questions and are
+Two append-only ledgers, because they answer two different questions and were
 written by two different jobs.
 
 `SeenRow` answers "how old is this?" for an article whose feed gave no date.
 Most feeds that omit a date also omit it consistently, so the only honest age
-we have is the first time we saw the address. The plan stage writes it.
+we have is the first time we saw the address. The Python plan stage wrote it;
+no job writes one now and the saved rows stay readable.
 
 `PublishedRow` answers "have we already run this?" A 24-hour window alone does
 not stop a repeat: an article published at 23:00 on Monday is seven hours old
@@ -39,12 +40,11 @@ class SeenRow(Contract):
     a candidate.
 
     It carries no address, for the reason `PublishedRow` carries none: nothing on
-    the read path opens one. `ledger.load_seen` reads `url_key` and
-    `first_seen_at` and returns a map of the two.
+    the read path opened one.
 
     `first_seen_run` is what says which day the row is filed under. A run id is
     `<date>-<n>`, so its first ten characters are the run's digest date, which is
-    the day `ledger.append_seen` files by. `first_seen_at` is a wall clock and
+    the day the row was filed under. `first_seen_at` is a wall clock and
     crosses midnight independently of the run it belongs to, so it names the day
     a row was written and not the day the row is filed under.
     """

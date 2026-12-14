@@ -36,6 +36,7 @@ export function clusterWindowWithDiagnostics(
       cluster_elapsed_ms: Math.max(0, performance.now() - started),
       verify_elapsed_ms: 0,
       vector_cache_hits: represented.vectorCacheHits ?? 0,
+      vector_cache_misses: represented.vectorCacheMisses ?? 0,
       merges_by_trigger: mergesByTrigger,
       merges_vetoed_by_guard: mergesVetoedByGuard,
       merges_verified_same_event: 0,

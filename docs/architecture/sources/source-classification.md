@@ -1,6 +1,6 @@
 # Source classification
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How source authority tiers are configured, and what historical digests retain.
 [Classification](../../concepts/classification.md) owns article labels.
@@ -49,13 +49,10 @@ and writes it unchanged onto every article of the digest input
 ([the private digest input](feed-harvesting.md#the-private-digest-input)). It
 does not check the tier against the registry and never uses it to select.
 
-Current configuration has no `collect.tier_weights`. The explicit historical
-reader retains the old named weight block and its omitted-field defaults, but
-refuses a conflict with a supplied registry. Those fixed defaults describe
-historical input only. It never writes that legacy block back. Missing live
-weights fail by tier ID. The feed probe uses configured defaults for an
-unregistered address; corpus reconstruction resolves retired feed IDs too and
-uses the lowest configured active weight only for an unknown historical feed.
+Current configuration has no `collect.tier_weights`: a configuration that still
+spells it is refused by name, pointing at `taxonomy.source_tiers`, and one dated
+before 2026-12-13 has it discarded on read. The feed probe uses configured
+defaults for an unregistered address.
 
 ## Verification
 

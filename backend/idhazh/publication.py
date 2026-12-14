@@ -204,16 +204,6 @@ def record_state_files(
     return inventory
 
 
-def record_feed_health(
-    public_root: Path,
-    state_root: Path,
-    *,
-    paths: Iterable[str],
-) -> PublicationInventory:
-    """Register the raw feed-health paths returned by the ledger door."""
-    return record_state_files(public_root, state_root, paths=paths)
-
-
 def record_day(public_root: Path, day: DigestDay) -> PublicationInventory:
     """Record one day and recompute each visual filename from its validated item identity."""
     prefix = f"digest/{day.date.replace('-', '/')}"

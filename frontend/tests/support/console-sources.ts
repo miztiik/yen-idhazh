@@ -56,7 +56,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'band.ts', 'chrome.ts', 'completeness.ts', 'compute-day-delta.ts', 'console-destinations.ts', 'console-style.ts', 'council-runs.ts', 'daily-figures.ts',
 		'duration-cohort.ts', 'eval-instruments.ts', 'failure-rules.ts',
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
-		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts',
+		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts', 'project-run-day-series.ts',
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
@@ -80,7 +80,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'summary-input-days.ts', 'article-input-cuts.ts', 'summary-input-chart.ts', 'summary-input-readout.ts',
 		'model-throughput.ts', 'model-rule.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
 		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
-		'story-grouping.ts', 'StoryClusters.svelte',
+		'story-grouping.ts', 'story-cluster-tabs.ts', 'story-cluster-charts.ts', 'StoryClusters.svelte',
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [

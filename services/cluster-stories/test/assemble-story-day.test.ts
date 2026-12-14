@@ -454,6 +454,20 @@ describe("assemble-story-day route and ownership checks", () => {
       ].sort());
       // Prior active UUID preserved across shared earlier-grid member!
       expect(settled!.candidate.active.clusters.map(c => c.cluster_id)).toContain(priorUuid);
+      expect(settled!.rollup).toMatchObject({
+        multi_outlet_groups_today: 1,
+        same_outlet_only_groups_today: 0,
+        faithful_outlet_coverage_sum: 3,
+        total_outlet_coverage_sum: 3,
+        groups_with_earlier_outlets_36h: 1,
+        items_linked_earlier_36h: 3,
+        boilerplate_collapsed_groups: 0,
+        items_skipped_missing_time: 0,
+        items_skipped_other: 1,
+        vector_cache_hits: 0,
+        vector_cache_misses: 12,
+      });
+      expect(settled!.rollup!.grouped_centroid_mean_cosine).not.toBeNull();
 
       // Check-only mode suppresses candidate_cluster_state and clocks:
       const checkOnlyReply = await app.fetch(new Request(`http://127.0.0.1:8797${ASSEMBLE_STORY_DAY_PATH}`, {

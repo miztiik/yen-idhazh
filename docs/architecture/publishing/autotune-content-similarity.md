@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -163,10 +163,20 @@ without altering membership or search.
 
 [Summaries](console.md#summaries-draws-the-grouping-that-was-published)
 reads the accepted [cluster observation](../contracts/ledger-registry.md#cluster-observations)
-for each digest day. The observation counts published, assessed and folded
-articles; the largest group includes its anchor. An earlier-day link folds
-nothing. These are counts of the published result, not measures of whether
-the matches were correct.
+for each digest revision and settles daily views to each UTC day's highest
+`observation_revision` while offering per-run projection (`By run | By day`)
+over `observed_at_utc`. Alongside published, assessed, folded and largest-group
+counts, the `2026-12-13` observation persists scalar rollups for multi-outlet
+vs single-outlet corroboration, repeated-summary groups, 36-hour earlier-edition
+links, skip reasons, group-centre cosine extremes (mean, P10 min, weakest min),
+intrinsic geometry (`silhouette_grouped`, `silhouette_all`,
+`davies_bouldin_index`, `calinski_harabasz_index`, `dbcv_index`,
+`hubness_skewness_k10`), Stage-1 triggers, deterministic guard vetoes, Stage-2
+verification counts, 36-hour UUIDv5 churn, stage latencies and vector-cache
+reuse. Historical `2026-12-07` rows read back with `null` on those rollup
+columns rather than fake zeros, and both the Console merge-floor guide and the
+nightly Judge's `draw` allocation read the single-sourced cluster recipe under
+`config/cluster-stories/`.
 
 ## Design rationale
 

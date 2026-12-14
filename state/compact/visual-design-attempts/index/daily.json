@@ -43,7 +43,8 @@
     {"bytes": 36707,"covers": "2026-12-07","rows": 280},
     {"bytes": 58411,"covers": "2026-12-08","rows": 548},
     {"bytes": 59603,"covers": "2026-12-09","rows": 544},
-    {"bytes": 61332,"covers": "2026-12-10","rows": 544}
+    {"bytes": 61332,"covers": "2026-12-10","rows": 544},
+    {"bytes": 68348,"covers": "2026-12-11","rows": 624}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",

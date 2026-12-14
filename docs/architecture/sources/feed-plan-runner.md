@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The digest workers read the selected-articles file
@@ -119,7 +119,7 @@ name is used for cleanup, and runner process tracking remains enabled.
 `POST /api/2026-11-07/plan-feed-ingestion` accepts optional numeric `article_limit` and `shards`,
 a configured `partition_strategy`, and the booleans `include_selected_urls` and `persist_article_text`.
 Unknown fields, strings in numeric or boolean API fields, invalid counts and
-null controls fail before work. Blank limit and partition CLI values mean
+null controls fail before work. Blank limit, worker count and partition CLI values mean
 omission. There is no date control.
 
 `response.include_selected_urls` in `config/feed-ingest-plan.json` defaults to

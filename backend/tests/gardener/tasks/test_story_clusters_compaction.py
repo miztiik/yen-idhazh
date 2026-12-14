@@ -26,7 +26,7 @@ from idhazh.contracts.story_cluster_identity import (
     LifecycleChange,
 )
 from idhazh.contracts.story_clusters_row import StoryClustersRow
-from idhazh.telemetry.publish import story_clusters
+from idhazh.ledger import story_clusters_bridge as story_clusters
 
 from ._task import run_task
 

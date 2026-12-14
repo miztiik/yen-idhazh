@@ -236,7 +236,7 @@ class DigestVerticalRef(Model):
         default=None,
         ge=0,
         description=(
-            "Of those, how many were past collect.max_age_hours. A vertical fed by a "
+            "Of those, how many were past the age ceiling. A vertical fed by a "
             "back catalogue thins for this reason and no other, and a thin topic that "
             "cannot say why reads as a broken run."
         ),

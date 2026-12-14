@@ -17,10 +17,9 @@ owns it, never re-derived from a wider one:
 
 - the runs and site size come from native manifests; published-item counts come
   from each day's state day-metrics record, never from `digest.json`;
-- the feed trouble comes from the feed-health ledger through `discover.settled`,
-  `discover.streak` and `discover.resting`, because those are the reducers the
-  pipeline itself rested a feed by, and a page that ran its own would contradict
-  the run that produced it;
+- the feed trouble comes from the feed-health ledger through `discover.settled`
+  and `discover.resting`, the reducers the source-health view runs too, so the
+  two pages cannot disagree about a rest;
 - the model facts come from one day of the item-health ledger and that day's
   own day-metrics record, each keyed to the newest day the manifests hold;
 - the free-swap pair comes from that same item-health day, which is the only
@@ -1293,7 +1292,7 @@ def publish(
     - native manifest discovery over the named months, including the whole
       planning month; then the widest span's native manifests and state
       day-metrics records, for the runs, size and published-item counts;
-    - the feed-health days the widest span reaches, through `ledger.load_health`,
+    - the feed-health days the widest span reaches, through `ledger.load_health_history`,
       which opens the files of the newest days the ledger holds and no others;
     - the newest day's item-health rows through `ledger.load_days`, which opens
       that one day's files, and its day-metrics record, one file;

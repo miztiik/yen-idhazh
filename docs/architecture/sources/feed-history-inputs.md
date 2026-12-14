@@ -1,6 +1,6 @@
 # Discovering native feed-health inputs
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How does the TypeScript planner find existing health observations without
 scanning directories or copying rows into another state file?
@@ -40,7 +40,7 @@ remain the existing caller's responsibility, not another discovery store.
 Python's health-day selection is more specific than "days with a row".
 `ledger_files.held_days` includes raw-folder dates and nonempty daily entries.
 A nonempty monthly or yearly entry contributes every calendar day it covers,
-including dates with no health rows. `load_health` takes the newest requested
+including dates with no health rows. `load_health_history` takes the newest requested
 number from that union, then reads the rows of those dates. TypeScript
 reproduces this selection; it does not replace it with a count of row-bearing
 dates. The lifecycle reader needs 31 selected dates, or the configured

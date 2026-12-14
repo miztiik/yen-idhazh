@@ -5,18 +5,16 @@ describe, never a file name, and each takes contracts rather than dicts - so no
 cell reaches a committed file without a model having read it.
 
 Every writer here that records new rows asks `lifecycle.accepts_new_rows` first,
-and writes nothing into a paused or retired family; `append_seen` and
-`append_published` ask through `persist`, which asks for every pipeline write.
+and writes nothing into a paused or retired family; `append_published` asks
+through `persist`, which asks for every pipeline write.
 
-Six readers here read a ledger that lives under `state/raw/` and
-`state/compact/` - `load_seen`, `load_published`,
-`load_health`, `load_retirements`, `load_visual_prunes`, and the item-health
-reader `load_source_counts` - and all six read it
+Four readers here read a ledger that lives under `state/raw/` and
+`state/compact/` - `load_published`,
+`load_health_history`, `load_retirements` and `load_visual_prunes` - and all four read it
 through `ledger/ledger_files.py`, which reads the yearly files, then the monthly
 files, then the daily files, then the raw days no compact index names, each date
-from exactly one of them. Two of their writers are here, `append_seen` and
-`append_published`, and both file through `persist`; every other producer hands
-its rows to `persist` itself.
+from exactly one of them. One of their writers is here, `append_published`, and it
+files through `persist`; every other producer hands its rows to `persist` itself.
 """
 
 from __future__ import annotations
@@ -30,18 +28,17 @@ from idhazh import day_partition
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.recorded_instant import instant_bounds
-from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import ledger_files
 from idhazh.ledger.persist import persist
 
 #: How far back a health read looks, in days the ledger holds. Not a policy - just
-#: enough history to reach into last month, so a quarantine decided on the first
-#: of the month can still see the failures that caused it.
+#: enough history to reach into last month, so the source-health view and the
+#: console band can fold the failures a feed ran up across a month boundary.
 HEALTH_WINDOW_DAYS: Final = 31
 
 
@@ -51,19 +48,6 @@ class FeedHealthHistory:
 
     rows: tuple[FeedHealthRow, ...]
     complete: bool
-
-
-def append_seen(
-    state_dir: Path, date: str, rows: Iterable[SeenRow], *, identity: WriterIdentity
-) -> int:
-    """File first sights under the day the plan stage ran for. Returns how many it filed.
-
-    A first sight carries no date of its own, so `date` is the day its rows are
-    filed under, and the day a reader's window names to find them again.
-    """
-    recorded = list(rows)
-    filed = persist(state_dir, recorded, ledger=LedgerName.SEEN, covers=date, identity=identity)
-    return len(recorded) if filed else 0
 
 
 def append_published(
@@ -82,26 +66,6 @@ def append_published(
     return len(recorded) if filed else 0
 
 
-def load_seen(state_dir: Path, *, today: str, within_days: int) -> dict[str, str]:
-    """Address -> the timestamp we first saw it, over the window only.
-
-    Older days stay committed and stay readable; they are simply not consulted,
-    because an address first seen four months ago is not evidence about today.
-    The earliest sight wins when two days disagree, which is what "first" means.
-
-    `day_partition.days_in_window` names both ends, so a cover of `n` days reads
-    exactly `n + 1` days through the door's bounded reader, whatever the ledger
-    holds beside them. A day with no row is not a fault: a run that met no new
-    address that day filed nothing that day.
-    """
-    first_seen: dict[str, str] = {}
-    days = day_partition.days_in_window(today, within_days)
-    for row in ledger_files.load_days(state_dir, LedgerName.SEEN, days, model=SeenRow):
-        if row.url_key not in first_seen or row.first_seen_at < first_seen[row.url_key]:
-            first_seen[row.url_key] = row.first_seen_at
-    return first_seen
-
-
 def load_published(state_dir: Path, *, today: str | None, within_days: int) -> dict[str, str]:
     """Address -> the digest date it ran on, over the cover the config sets.
 
@@ -114,10 +78,8 @@ def load_published(state_dir: Path, *, today: str | None, within_days: int) -> d
       folded into the answer before the next month is read. `today` is not read
       on this path, and a caller with no cover passes `None` to say so.
     - **Finite.** The days in range and no others. A day outside the cover is
-      never read, so an address only that day holds is forgotten and can be
-      planned again. That is the point of a cover, and it is why
-      `CollectConfig` refuses a value that is not wider than
-      `collect.seen_window_days`.
+      never read, so an address only that day holds is forgotten. That is the
+      point of a cover.
 
     A month at a time, because this is the read over the ledger with no natural
     bound, and the history is what grows: the peak is one month's rows and the
@@ -158,47 +120,20 @@ def _keep_the_earliest(published: dict[str, str], rows: Iterable[PublishedRow]) 
             published[row.url_key] = row.published_on
 
 
-def load_source_counts(state_dir: Path, date: str) -> dict[str, int]:
-    """Feed -> how many of today's items it has already put in front of a reader.
-
-    The count a day-wide source ceiling reads. Only rows that reached the
-    digest are counted: a feed whose page was behind a paywall spent a slot,
-    but it did not fill any of the day, and the ceiling is about what a reader
-    sees.
-
-    Keyed on the address rather than the row, because one item settles once but
-    can be written by more than one job, and a re-run of the same day writes it
-    again. Counting rows would charge a feed twice for one story.
-    """
-    carried: dict[str, str] = {}
-    for row in ledger_files.load_days(
-        state_dir, LedgerName.ITEM_HEALTH, [date], model=ItemHealthRow
-    ):
-        if row.date != date or row.outcome != ItemOutcome.OK:
-            continue
-        carried[row.url_key] = row.source_id
-    counts: dict[str, int] = {}
-    for source_id in carried.values():
-        counts[source_id] = counts.get(source_id, 0) + 1
-    return counts
-
-
 def load_retirements(state_dir: Path) -> list[FeedRetirementRow]:
     """Every retired address, oldest first, one row each. Never windowed: retirement is forever.
 
-    Two runs reading the same five `410` answers from two stale checkouts each
-    file the same address, and only the first row is kept - a retirement is
-    permanent, so a second row for one address says nothing the first did not.
-    A file this build cannot read is skipped with a warning, and the direction of
-    that failure is the safe one: it costs one request to an address that is
-    probably still gone, and the next run reads the same evidence and files it
-    again. Refusing to start would cost the reader the day.
+    Two files can hold one address - two runs that could not see each other each
+    filed it - and only the first row is kept: a retirement is permanent, so a
+    second row for one address says nothing the first did not. A file this
+    build cannot read is skipped with a warning, because refusing to start would
+    cost the reader the day.
 
     Cover: -1, unbounded on purpose. A retirement is permanent, so any cover in
-    days would forget the oldest ones and the run would ask a dead server again.
-    What bounds it is the compaction: a retirement older than the `monthly_window`
+    days would forget the oldest ones. What bounds it is the compaction: a
+    retirement older than the `monthly_window`
     `config/gardener/compact-feed-retirements.json` declares is deleted with its
-    month, and its feed is fetched again.
+    month.
     """
     return ledger_files.load_ledger_rows(
         state_dir, LedgerName.FEED_RETIREMENTS, model=FeedRetirementRow
@@ -222,17 +157,6 @@ def load_visual_prunes(state_dir: Path) -> list[VisualPruneRow]:
     """
     return ledger_files.load_ledger_rows(
         state_dir, LedgerName.VISUAL_PRUNES, model=VisualPruneRow
-    )
-
-
-def load_health(state_dir: Path, *, today: str, within_days: int) -> list[FeedHealthRow]:
-    """Return rows from the newest `within_days` recorded health days."""
-    return list(
-        load_health_history(
-            state_dir,
-            today=today,
-            within_days=within_days,
-        ).rows
     )
 
 

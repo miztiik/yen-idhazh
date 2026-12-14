@@ -69,7 +69,7 @@ from idhazh.contracts.host_fingerprint import (
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
-from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_READ_VERSIONS, StoryClustersRow
 from idhazh.contracts.task_performance import (
     LEGACY_SERVING_COLUMNS,
     MACHINE_RAM_TASK_PERFORMANCE_VERSION,
@@ -1013,7 +1013,7 @@ def load_stored[C: Contract](
         host = model in (HostFingerprintRow, HostHardwareRow)
         if model is StoryClustersRow and (
             envelope.ledger is not LedgerName.STORY_CLUSTERS
-            or envelope.row_schema_version != wanted
+            or envelope.row_schema_version not in STORY_CLUSTERS_READ_VERSIONS
             or not stored
             or (envelope.tier is Tier.RAW and len(stored) != 1)
         ):

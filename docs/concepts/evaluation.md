@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-13
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -834,10 +834,9 @@ somebody forgets to apply, and a rate quietly multiplied back up reads exactly
 like a rate that was measured.
 
 **Never sampled, each for its own reason:** the item-health census, because it is
-the denominator; the seen and published ledgers, because they are what
-stops a repeat; the feed-health ledger, because quarantine fires at
-`collect.availability_strikes_before_rest` consecutive failures and a missing row
-moves that count; and the fixed injection fixtures, because a boundary
+the denominator; the published ledger, because it is what stops a repeat; the
+saved feed-health rows, because the console counts failures from them and a
+missing row moves a count; and the fixed injection fixtures, because a boundary
 regression must fail the build.
 
 ## The ledger

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of leaders expecting to raise budgets (%)",
+    "y": "Group surveyed"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6n75h31xyy43rwqm",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Indian leaders, 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Global leaders, 2027","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4147-4150","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "96"},
+    {"derived": null,"element_id": "quantity-4257-4260","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "84"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "India","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "World","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Cyber-security budget increases expected in India vs globally",
+  "type": "bar",
+  "version": "2026-11-25"
+}

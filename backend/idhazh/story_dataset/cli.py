@@ -60,7 +60,6 @@ def main() -> None:
     evaluate = commands.add_parser("evaluate")
     evaluate.add_argument("--frame", type=Path)
     evaluate.add_argument("--retrieval", type=Path)
-    evaluate.add_argument("--clusters", type=Path)
     evaluate.add_argument("--vectors", type=Path)
     evaluate.add_argument("--output", type=Path, required=True)
     commands.add_parser("history").add_argument("--output", type=Path, required=True)
@@ -76,7 +75,6 @@ def main() -> None:
     prediction.add_argument(
         "--relation", choices=("topic", "event", "story", "occurrence", "duplicate"), required=True
     )
-    prediction.add_argument("--cluster", action="store_true")
     prediction.add_argument("--output", type=Path, required=True)
     encoding = commands.add_parser("encode")
     encoding.add_argument("--ids", type=Path, required=True)
