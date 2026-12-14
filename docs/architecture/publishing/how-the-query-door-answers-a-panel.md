@@ -1,6 +1,6 @@
 # How the query door answers a panel
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-14
 
 The query door is the one module a console panel calls to read a committed
 ledger: `slice()` for rows and `ledgerReach()` for how far a ledger reaches, both
@@ -56,18 +56,16 @@ browser answers, not a stored ledger, export or explorer-origin read. The
 fixed historical bound, nullable warning rule and unavailable-history behavior.
 Ordinary `slice()` projection and its four states are unchanged.
 
-The Gardener panel also asks `compactWrites()` and `compactPeriod()` for dated
-file evidence. The door chooses named files from the staged, consented indexes
-and uses DuckDB to project the file footer, not a row's producer or date. It
-reserves monthly and yearly evidence before fitting the daily request to the
-existing file and byte limits; that preflight prices the full indexed length.
-Browser footer reads use the same keeper and require range registration; the
-door does not retry them as whole-file reads. The full-length cap still applies
-if the host answers an engine range with the entire file. An unreadable footer
-or an envelope without writer provenance cannot supply a write date. A separate
-bounded `gardenerRecoveries()`
-read returns the selected wake's native `recovered` list as JSON text so the
-scalar row reader keeps its contract.
+The Gardener panel asks `slice()` over the `gardener` ledger (including its
+JSON-projected `recovered` list) for daily shard and task completion, and asks
+`compactWrites()` once per session for coarse `monthly` and `yearly` pack
+milestone evidence. `compactWrites()` chooses named coarse files from the
+staged, consented indexes across the widest Console preset, prices their full
+indexed length against the existing file and byte limits, and uses DuckDB range
+registration to project each file's footer without retrying as whole-file
+reads. Daily pack footers are never range-scanned across ledgers, and widening
+presets or refreshing live telemetry reuses settled coarse milestone reads
+while widening or delta-refreshing only the `gardener` slice.
 
 Everything else comes back as one of four answers, so a panel draws the right one
 of four nothings without inspecting an error:

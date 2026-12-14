@@ -1,23 +1,26 @@
-/** Check write evidence for bounded, consented compact periods through the query keeper. */
+/** Check write evidence for bounded, consented coarse compact periods through the query keeper. */
 import { preflight } from './ask-reader';
 import { COMPACT_PERIODS, compactPeriods, type CompactEntry, type CompactIndex, type Period } from './compact-index';
 import { compactWriteFooter, type CompactWrite } from './compact-write-footer';
 import type { PageKeeper, WantedFile } from './page-keeper';
-import { coveredDays, firstNamed, namesFile, newestNamed } from './slice';
+import { coveredDays, firstNamed, newestNamed } from './slice';
 import { dataPath, dataVersion, explainRefusal, explainShortfall, readIndexSet } from './slice-reader';
-import { isDay, SliceRequestError, type LedgerName } from './slice-shapes';
+import { SliceRequestError, type LedgerName } from './slice-shapes';
 import { siteKeepsFrom } from './site-window';
 
+export const COARSE_PERIODS = ['monthly', 'yearly'] as const satisfies readonly Exclude<Period, 'daily'>[];
+export type CoarsePeriod = (typeof COARSE_PERIODS)[number];
+
 interface Limits { maxFiles: number; maxBytes: number }
-export interface CompactWriteRequest extends Limits { days: number; presets: readonly number[] }
-interface Member { ledger: LedgerName; period: Period; entry: CompactEntry }
+export interface CompactWriteRequest extends Limits { presets: readonly number[] }
+interface Member { ledger: LedgerName; period: CoarsePeriod; entry: CompactEntry }
 interface Span { ledger: LedgerName; from: string; to: string }
 type Indexes = Record<Period, CompactIndex | null>;
 interface PackIssue { message: string; retryable: boolean }
 type PackCheck = CompactWrite | 'undated' | PackIssue;
 
 export interface CompactWriteTrack {
-	period: Period;
+	period: CoarsePeriod;
 	candidates: number;
 	writes: CompactWrite[];
 	undated: number;
@@ -27,12 +30,6 @@ export interface CompactWriteTrack {
 	days: number;
 	omitted: boolean;
 }
-
-export type CompactPeriodReading =
-	| { state: 'coverage' | 'packed'; entry: CompactEntry; write: CompactWrite | null }
-	| { state: 'coarser'; period: Period; covers: string }
-	| { state: 'expired'; through: string }
-	| { state: 'unavailable' | 'unrecorded' };
 
 function price(members: readonly Member[], limits: Limits) {
 	return preflight({
@@ -69,7 +66,7 @@ async function ledgerIndexes(keeper: PageKeeper, ledger: LedgerName) {
 
 type LedgerIndexes = Awaited<ReturnType<typeof ledgerIndexes>>;
 
-function candidates(inventory: readonly LedgerIndexes[], period: Period, days: number) {
+function candidates(inventory: readonly LedgerIndexes[], period: CoarsePeriod, days: number) {
 	const items: Member[] = [];
 	const spans: Span[] = [];
 	const issues: PackIssue[] = [];
@@ -103,12 +100,7 @@ function planWrites(inventory: readonly LedgerIndexes[], request: CompactWriteRe
 		if (!omitted) reserved.push(...plan.items);
 		return { ...plan, omitted };
 	};
-	const lead = fit(monthly);
-	const years = fit(yearly);
-	const daily = [...request.presets].sort((a, b) => b - a)
-		.filter((days) => days <= request.days).map((days) => candidates(inventory, 'daily', days));
-	const days = daily.find((plan) => price([...reserved, ...plan.items], request) === null) ?? daily.at(-1)!;
-	return { monthly: lead, yearly: years, daily: fit(days) };
+	return { monthly: fit(monthly), yearly: fit(yearly) };
 }
 
 function checkLimits(limits: Limits) {
@@ -160,10 +152,10 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 		return answer;
 	}
 
-	function activity(request: CompactWriteRequest): Record<Period, Promise<CompactWriteTrack>> {
+	function activity(request: CompactWriteRequest): Record<CoarsePeriod, Promise<CompactWriteTrack>> {
 		checkLimits(request);
-		if (!request.presets.includes(request.days) || request.presets.some((days) => !Number.isSafeInteger(days) || days < 1)) {
-			throw new SliceRequestError('compact write reads require an available UTC window');
+		if (request.presets.length === 0 || request.presets.some((days) => !Number.isSafeInteger(days) || days < 1)) {
+			throw new SliceRequestError('compact write reads require available positive UTC windows');
 		}
 		const ledgers = keeper.catalog.entries.filter((entry) => allowed(keeper, entry.name));
 		const planned = Promise.all(ledgers.map(({ name }) => ledgerIndexes(keeper, name)))
@@ -171,7 +163,7 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 				plans: planWrites(inventory, request),
 				notPacked: inventory.filter((item) => item.notPacked).map((item) => item.ledger)
 			}));
-		async function track(period: Period): Promise<CompactWriteTrack> {
+		async function track(period: CoarsePeriod): Promise<CompactWriteTrack> {
 			const { plans, notPacked } = await planned;
 			const plan = plans[period];
 			const answers = plan.omitted ? [] : await Promise.all(plan.items.map(inspect));
@@ -188,36 +180,8 @@ export function compactWriteReader(keeper: PageKeeper, rangeOnly: boolean) {
 				writes, undated, notPacked, issues
 			};
 		}
-		return { daily: track('daily'), monthly: track('monthly'), yearly: track('yearly') };
+		return { monthly: track('monthly'), yearly: track('yearly') };
 	}
 
-	async function period(ledger: LedgerName, grain: Period, covers: string, limits: Limits): Promise<CompactPeriodReading> {
-		checkLimits(limits);
-		const day = grain === 'daily' ? covers : grain === 'monthly' ? `${covers}-01` : `${covers}-01-01`;
-		if (!allowed(keeper, ledger) || !isDay(day)) throw new SliceRequestError('compact detail needs a consented ledger and valid UTC period');
-		const { indexes } = await ledgerIndexes(keeper, ledger);
-		const index = indexes[grain];
-		if (index === null) return { state: 'unavailable' };
-		const entry = compactPeriods(index).find((candidate) => candidate.covers === covers);
-		if (entry !== undefined) {
-			if (!namesFile(entry) || entry.rows === 0) return { state: 'coverage', entry, write: null };
-			const member = { ledger, period: grain, entry };
-			if (price([member], limits) !== null) return { state: 'unavailable' };
-			const write = await inspect(member);
-			return { state: 'packed', entry, write: write === 'undated' || 'retryable' in write ? null : write };
-		}
-		const year = day.slice(0, 4);
-		const expired = indexes.yearly?.expired_through;
-		if (expired && year <= expired) return { state: 'expired', through: expired };
-		const month = day.slice(0, 7);
-		if (grain !== 'yearly' && indexes.yearly?.entries.some((entry) => entry.covers === year)) {
-			return { state: 'coarser', period: 'yearly', covers: year };
-		}
-		if (grain === 'daily' && indexes.monthly?.entries.some((entry) => entry.covers === month)) {
-			return { state: 'coarser', period: 'monthly', covers: month };
-		}
-		return { state: 'unrecorded' };
-	}
-
-	return { activity, period };
+	return { activity };
 }

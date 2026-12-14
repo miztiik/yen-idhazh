@@ -132,21 +132,22 @@ narrower window reuses settled in-memory readings without re-fetching.
 
 Operations reserves the headings and chart space before its UTC clock is ready.
 It uses the [shared chart loading status](../../concepts/console-design/how-a-console-chart-gets-its-data.md#6-a-panel-degrades-it-never-white-screens)
-as the active tab's report reads and pack checks settle. On Gardener, an empty
-yearly check does not end the wait for daily packs or task reports; a verified
-receipt or readable report can appear while the other parts are still pending.
-`GardenerActivity.svelte` passes `loading={pending || waiting.parts.length > 0}`
-to `Panel.svelte` so the panel's single `3px` top-edge `HorizonBeam` runs
-continuously from initial wait through all remaining `daily`/`monthly`/`yearly`
-pack checks with zero flash or reset, while a fixed-height `SteadySlot`
-(`1.5rem`, `0px` shift on clear) reports remaining progress beside the calendar
-without drawing a no-write mark. Retry asks only for the active tab's failed
-parts. Changing the visible
-window to a narrower preset reuses the already-loaded bounded reads without
-issuing new fetches. Initial report and daily pack reads scope to the active UTC
-window (from the first indexed coverage or the selected window bound, whichever
-is later), and widen lazily when the reader selects a longer preset, reusing
-cached daily files and pack footers already held in memory. The panels draw only
+as the active tab's report reads and coarse pack checks settle. On Gardener, an
+empty yearly check does not end the wait for monthly packs or task reports; a
+verified milestone or readable report can appear while the other parts are
+still pending. `GardenerActivity.svelte` passes
+`loading={pending || waiting.parts.length > 0}` to `Panel.svelte` so the panel's
+single `3px` top-edge `HorizonBeam` runs continuously from initial wait through
+remaining `monthly`/`yearly` pack checks with zero flash or reset, while a
+fixed-height `SteadySlot` (`1.5rem`, `0px` shift on clear) reports remaining
+progress above the chart. Retry asks only for the active tab's failed parts.
+Changing the visible window to a narrower preset reuses the already-loaded
+bounded reads without issuing new fetches. Initial report reads scope to the
+active UTC window (from the first indexed coverage or the selected window
+bound, whichever is later) and widen lazily when the reader selects a longer
+preset, reusing cached daily files already held in memory, while coarse
+`monthly`/`yearly` milestone reads run once per session across the widest
+preset and are reused across all window switches and live-telemetry refreshes. The panels draw only
 recorded execution days within the selected UTC window. **Data sources** follows
 the panels and names the active tab's served staged, bridged and provisional
 dates and any Council or Gardener report gaps. These are source dates, not the
