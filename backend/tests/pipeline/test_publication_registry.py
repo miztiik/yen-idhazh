@@ -170,10 +170,16 @@ def test_canary_quarantine_refuses_configured_canary_item_id(tmp_path: Path) -> 
     """Fail-closed guard catches any configured canary ID leaking into a published day."""
     from types import SimpleNamespace
 
+    from support.paths import CONFIG_DIR, read_text
+
+    from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
     from idhazh.publication_checks.checks import canary_quarantine
     from idhazh.publication_checks.registry import CommittedDay, DayContext
 
-    leaked = SimpleNamespace(items=(SimpleNamespace(item_id="inject-direct-override-20261205"),))
+    configured = ModelGuardrailsCanariesConfig.model_validate_json(
+        read_text(CONFIG_DIR / "model-guardrails-canaries.json")
+    ).canaries[0].id
+    leaked = SimpleNamespace(items=(SimpleNamespace(item_id=configured),))
     clean = SimpleNamespace(items=(SimpleNamespace(item_id="ai-01"),))
     leaked_ctx = DayContext(
         digest_root=tmp_path,
@@ -189,4 +195,4 @@ def test_canary_quarantine_refuses_configured_canary_item_id(tmp_path: Path) -> 
     assert canary_quarantine.CHECK.run(clean_ctx).faults == ()
     faults = canary_quarantine.CHECK.run(leaked_ctx).faults
     assert len(faults) == 1
-    assert "inject-direct-override-20261205" in faults[0]
+    assert configured in faults[0]
