@@ -73,7 +73,8 @@ Table D - How each kind of command gets the listener
 | D2 | The model-server entry proof, the planted-canary work step, the prompt-budget and record steps, digest recovery, and the pipeline-test plan, test-case and replay steps | `run-listener-task.ts` in the workflow step. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
 | D4 | A utility run by hand, such as `build_reference_dataset.py` or `label_queue.py` | `run-listener-task.ts` as above. |
-| D5 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
+| D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
+| D6 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 
 Without a listener the command fails at its first cleaning call and names the launcher. Two commands that run together contend for the committed port, so a job wraps one command at a time.
 

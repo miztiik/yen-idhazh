@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { assertBuild, buildEnvironment, changedInputNote, inputFingerprint, REPO, writeRecord } from './build-state.ts';
+import { underTheListener } from './backend-listener.ts';
 import type { BuildMode, BuildRecord } from './build-state.ts';
 import { FRONTEND_GROUPS, groupedSpecs, groupForSpec } from './test-groups.ts';
 import { selectionForChange } from './test-scope.ts';
@@ -329,7 +330,10 @@ async function main(args: string[]): Promise<number> {
 			if (browserGroups.length) {
 				try { testedBuild = assertBuild(root, opts.mode, env); }
 				catch {
-					if (opts.mode === 'canary') await run('canary fixtures', python, ['backend/utilities/build_canary_day.py']);
+					if (opts.mode === 'canary') {
+						const launch = underTheListener(root, [python, 'backend/utilities/build_canary_day.py']);
+						await run('canary fixtures', launch.file, launch.args);
+					}
 					await run(`${opts.mode} build`, process.execPath, [npm, 'run', opts.mode === 'canary' ? 'build:canary' : 'build'], frontend);
 					testedBuild = assertBuild(root, opts.mode, env);
 				}

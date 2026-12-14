@@ -12,6 +12,7 @@ import { nodeEngine } from '../src/lib/data/engine';
 import { engineExtensionRepository, explorerConfig } from '../src/lib/server/config';
 import { sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { backendPython } from './support/backend-python';
+import { buildCanaryDay } from './support/build-canary-day';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FRONTEND = path.join(REPO, 'frontend');
@@ -33,7 +34,7 @@ test.beforeAll(() => {
 	canary = test.info().outputPath('native-canary');
 	const digest = path.join(canary, 'digest');
 	const state = path.join(canary, 'state');
-	python([path.join('backend', 'utilities', 'build_canary_day.py'), '--out', digest, '--state', state]);
+	buildCanaryDay(REPO, digest, state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', canary
 	], {

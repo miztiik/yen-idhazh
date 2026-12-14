@@ -17,6 +17,7 @@ import { fleetJobs, type FleetJob } from '../src/lib/charts/fleet';
 import { consoleConfig } from '../src/lib/server/config';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { backendPython } from './support/backend-python';
+import { buildCanaryDay } from './support/build-canary-day';
 import { countersFrom, processors } from '../src/lib/console/machine/records';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -46,7 +47,7 @@ test.beforeAll(() => {
 	test.setTimeout(300_000);
 	const root = test.info().outputPath('recorded-canary');
 	state = path.join(root, 'state');
-	python([path.join('backend', 'utilities', 'build_canary_day.py'), '--out', path.join(root, 'digest'), '--state', state]);
+	buildCanaryDay(REPO, path.join(root, 'digest'), state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', root
 	], {
