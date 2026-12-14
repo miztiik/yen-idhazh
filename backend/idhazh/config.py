@@ -69,10 +69,10 @@ from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import Watchlist
 from idhazh.llm.server import SETTING_KEYS, refuse_a_sampling_key_a_route_sets
 from idhazh.llm.server_flags import interpret_server_flags, overlay_server_flags
+from idhazh.repo_paths import DEFAULT_CONFIG_DIR as DEFAULT_CONFIG_DIR
+from idhazh.repo_paths import REPO_ROOT as REPO_ROOT
 from idhazh.source_classification import bind_source_classification
 
-REPO_ROOT: Final = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG_DIR: Final = REPO_ROOT / "config"
 _MODEL_POINTER: Final[TypeAdapter[str]] = TypeAdapter(ModelsFile)
 
 

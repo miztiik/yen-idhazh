@@ -85,7 +85,7 @@ from idhazh.contracts.reference_dataset import (
     ReferenceSplit,
 )
 from idhazh.discover import canonicalise
-from idhazh.sanitize import SANITIZER_VERSION
+from idhazh.sanitize import sanitizer_version
 from utilities import scan_reference_articles as quality
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -464,7 +464,7 @@ def build_rows(
                 article_words=len(text.split()),
                 article_sha256=hashlib.sha256(text.encode("utf-8")).hexdigest(),
                 extractor_version=extract.EXTRACTOR_VERSION,
-                sanitizer_version=SANITIZER_VERSION,
+                sanitizer_version=sanitizer_version(),
                 fetched_on=fetched_on,
             )
         )
@@ -1015,7 +1015,7 @@ def extraction_of(
             "fetched_at": fetched_at,
             "extracted_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "extractor_version": extract.EXTRACTOR_VERSION,
-            "sanitizer_version": SANITIZER_VERSION,
+            "sanitizer_version": sanitizer_version(),
         }
     )
 
@@ -1199,7 +1199,7 @@ def export_extraction(
             finished_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             manifest_sha256=str(marker["manifest_sha256"]),
             extractor_version=extract.EXTRACTOR_VERSION,
-            sanitizer_version=SANITIZER_VERSION,
+            sanitizer_version=sanitizer_version(),
             unique_attempted=len(identities),
             succeeded=len({record.url_key for record in kept}),
             failed=len(identities) - len({record.url_key for record in kept}),
