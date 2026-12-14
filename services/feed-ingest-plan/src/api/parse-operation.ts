@@ -16,7 +16,7 @@ import { ArticleParserPool } from "../harvest-feeds/article-parser-pool";
 import { parseDocument } from "../harvest-feeds/parse-document";
 import { fetchEvidence, recordRejection } from "../harvest-feeds/record-rejection";
 import { fetchDiagnostics } from "../harvest-feeds/fetch-diagnostics";
-import { resolveArticleTitle } from "../harvest-feeds/prepare-article";
+import { resolveArticleTitle, resolveConcealedTextEvidence } from "../harvest-feeds/prepare-article";
 import { stageStore } from "./stage-store";
 import { createParsedFeedBatch, publicFeedOffers } from "./feed-offers";
 import { readFeedOffer, updateFeedOffer } from "./feed-offer-state";
@@ -176,6 +176,9 @@ export async function parseFetchedDocument(
     extraction: parsed.parsed === null ? "failed" : parsed.parsed.article_text ? "success" : "empty",
     observed_at: artifact.observation.occurred_at, diagnostics,
     ...(parsed.parsed?.content_evidence == null ? {} : { content_evidence: parsed.parsed.content_evidence }),
+    ...(parsed.parsed === null ? {} : {
+      concealed_text_evidence: resolveConcealedTextEvidence(offer?.entry ?? { title: null }, parsed.parsed.concealed_text_evidence),
+    }),
   });
   let candidate: FeedIngestCandidate | null = null;
   const rejected = parsed.failure !== null || parsed.parsed?.quality?.rejected ? "EXTRACT_FAILED"

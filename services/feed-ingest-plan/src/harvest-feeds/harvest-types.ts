@@ -5,7 +5,9 @@ import {
   SourceSnapshotSchema, TimestampSchema,
   FetchFailureSchema, PlannerHarvestObservationSchema,
 } from "@idhazh/common-contracts";
-import type { FeedIngestConfig, FeedOutcomePayload, OperationLink, OperationMetadata, PlannerItemFailureCode, WriterIdentity } from "@idhazh/common-contracts";
+import type {
+  ConcealedTextCounts, FeedIngestConfig, FeedOutcomePayload, OperationLink, OperationMetadata, PlannerItemFailureCode, WriterIdentity,
+} from "@idhazh/common-contracts";
 import type { HarvestInputs } from "./load-harvest-inputs";
 import type { ProgressDetails, ProgressEventType } from "../logging/progress-logger";
 import type { SourceHistoryEvidence } from "../read-ledger-history/read-feed-history";
@@ -33,6 +35,7 @@ export type HarvestArticleResult = z.infer<typeof HarvestArticleResultSchema>;
 export type FeedEntry = {
   entry_ordinal: number;
   title: string | null;
+  title_concealed_text?: ConcealedTextCounts | undefined;
   link: string | null;
   categories: string[];
   author: string | null;

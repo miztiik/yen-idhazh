@@ -7,13 +7,14 @@ import {
 import { ArticleFetchEvidenceSchema, HarvestDiagnosticsSchema } from "./harvest-diagnostics.schema";
 import { PlannerItemFailureCodeSchema } from "./planner-item-failure.schema";
 import { ArticleContentEvidenceSchema } from "./content-filter-evidence.schema";
+import { ArticleConcealedTextEvidenceSchema } from "./concealed-text-evidence.schema";
 import { TraceIdSchema } from "./operation-metadata.schema";
 
 export const DropReasonSchema = z.enum([
   "SOURCE_INACTIVE", "FETCH_FAILED", "FETCH_FAILED_HTTP", "FETCH_TIMEOUT", "EXTRACT_FAILED", "EXTRACT_EMPTY",
   "ALREADY_PUBLISHED", "SETTLED_FAILURE", "SELECTED_BY_ANOTHER_RUN", "BLOCKED_URL_MARKER", "PAYWALL_OR_BLOCKED", "FEED_PARSE_FAILED",
   "FEED_EMPTY", "MISSING_REQUIRED_FIELDS", "CATEGORY_EXCLUDED",
-  "MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY",
+  "MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY", "CONCEALED_TEXT",
   "REJECTED_SCREENING_MIN_WORDS", "REJECTED_SCREENING_AGE_CEILING",
   "REJECTED_DUPLICATE_CANONICAL_CARRIER",
   "REJECTED_GLOBAL_CAPACITY_REACHED",
@@ -40,6 +41,7 @@ export const RejectionDetailsSchema = z.strictObject({
   media_match: z.enum(["enclosure", "url"]).nullable().default(null),
   matched_media_type_prefix: NonEmptySchema.nullable().default(null),
   content_evidence: ArticleContentEvidenceSchema.nullable().default(null),
+  concealed_text_evidence: ArticleConcealedTextEvidenceSchema.nullable().default(null),
   sample_chars_limit: PositiveCountSchema.nullable().default(null),
   max_link_density: z.number().finite().min(0).max(1).nullable().default(null),
   max_list_items: CountSchema.nullable().default(null),
@@ -55,6 +57,7 @@ export const REASON_STAGES: Readonly<Record<DropReason, readonly RejectionStage[
   PAYWALL_OR_BLOCKED: ["screen-article-candidates"], CATEGORY_EXCLUDED: ["screen-article-candidates"],
   MEDIA_CONTENT: ["harvest-feeds", "screen-article-candidates"],
   PRESS_RELEASE: ["screen-article-candidates"], LINK_HEAVY: ["screen-article-candidates"],
+  CONCEALED_TEXT: ["screen-article-candidates"],
   REJECTED_SCREENING_MIN_WORDS: ["screen-article-candidates"],
   REJECTED_SCREENING_AGE_CEILING: ["harvest-feeds", "screen-article-candidates"],
   REJECTED_DUPLICATE_CANONICAL_CARRIER: ["curate-article-portfolio"],
@@ -70,8 +73,9 @@ export const REQUIRED_DETAILS: Readonly<Partial<Record<DropReason, readonly (key
   MEDIA_CONTENT: ["media_match"],
   PRESS_RELEASE: ["content_evidence", "sample_chars_limit"],
   LINK_HEAVY: ["content_evidence", "max_link_density", "max_list_items", "words_found", "list_word_limit"],
+  CONCEALED_TEXT: ["concealed_text_evidence"],
 };
-export const CANDIDATE_REJECTION_VERSION = "2026-12-10";
+export const CANDIDATE_REJECTION_VERSION = "2026-12-14";
 export const CandidateRejectionRecordSchema = z.strictObject({
   version: z.literal(CANDIDATE_REJECTION_VERSION).default(CANDIDATE_REJECTION_VERSION), date: DateStampSchema, traceId: TraceIdSchema,
   feed_id: SlugSchema, feed_url: UrlSchema, subject: z.enum(["feed", "article"]),
@@ -99,6 +103,7 @@ export const CandidateRejectionRecordSchema = z.strictObject({
   if (article && ["SOURCE_INACTIVE", "FEED_PARSE_FAILED", "FEED_EMPTY"].includes(value.drop_reason)) reject(ctx, "Reason requires a feed");
   if (!article && (value.stage !== "harvest-feeds" || [
     "MISSING_REQUIRED_FIELDS", "EXTRACT_FAILED", "EXTRACT_EMPTY", "MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY",
+    "CONCEALED_TEXT",
   ].includes(value.drop_reason))) {
     reject(ctx, "Feed outcome does not describe an article exclusion");
   }
@@ -114,12 +119,13 @@ export const CandidateRejectionRecordSchema = z.strictObject({
   }
 }).meta({
   version: CANDIDATE_REJECTION_VERSION,
+  readCompatibility: "current_only; a screening result is consumed in the process that made it and no later run reads one",
   changelog: [
-    { version: CANDIDATE_REJECTION_VERSION, change: "Add the time-limited selected-by-another-run exclusion." },
+    { version: CANDIDATE_REJECTION_VERSION, change: "Add the concealed-text refusal and its title and body counts." },
+    { version: "2026-12-10", change: "Add the time-limited selected-by-another-run exclusion." },
     { version: "2026-11-04", change: "Require the captured UUIDv4 identity for every article refusal." },
     { version: "2026-11-03", change: "Associate rejections with their producing execution." },
-    { version: "2026-11-02", change: "Remove robots evidence and inapplicable settled-failure reasons." },
-    { version: "2026-10-28", change: "Earlier changes are in git." },
+    { version: "2026-11-02", change: "Earlier changes are in git." },
   ],
 });
 export type CandidateRejectionRecord = z.infer<typeof CandidateRejectionRecordSchema>;

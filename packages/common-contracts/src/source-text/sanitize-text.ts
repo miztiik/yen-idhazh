@@ -1,4 +1,6 @@
 /** Which machinery an injection needs does the cleaner remove from source text, leaving prose as written? */
+import { ADDRESS_PATTERN } from "./declare-address-pattern";
+import { ENCODED_BLOB } from "./declare-encoded-blob";
 import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
 import { UNTRUSTED_MARKER_PATTERN } from "./declare-untrusted-fence";
 
@@ -20,8 +22,8 @@ export function sanitizeText(text: string): string {
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, " ")
     .replace(UNTRUSTED_MARKER_PATTERN, " ")
     .replace(chatControl, match => (match.startsWith("[") && !bracketControl.test(match) ? match : " "))
-    .replace(/(?<![\p{L}\p{N}_])(?:https?:\/\/|www\.|data:)[^\s<>"']+/giu, LINK_PLACEHOLDER)
-    .replace(/(?<![\p{L}\p{N}_])[A-Za-z0-9+/]{40,}={0,2}/gu, BLOB_PLACEHOLDER)
+    .replace(ADDRESS_PATTERN, LINK_PLACEHOLDER)
+    .replace(ENCODED_BLOB, BLOB_PLACEHOLDER)
     .replace(/[^\S\n]+/gu, " ")
     .split("\n")
     .map(line => line.trim())

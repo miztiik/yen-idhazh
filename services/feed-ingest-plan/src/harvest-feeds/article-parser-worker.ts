@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { extractArticle, ArticleExtractionError } from "./dom-extractor";
 import { ExtractionControlsSchema } from "./extraction-controls";
-import { ArticleContentEvidenceSchema, CountSchema, ExtractionQualitySchema, HarvestDiagnosticsSchema, OperationMetadataSchema, PlannerFeedEntrySchema, UrlSchema } from "@idhazh/common-contracts";
+import { ArticleConcealedTextEvidenceSchema, ArticleContentEvidenceSchema, CountSchema, ExtractionQualitySchema, HarvestDiagnosticsSchema, OperationMetadataSchema, PlannerFeedEntrySchema, UrlSchema } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { isMainThread } from "node:worker_threads";
 import { FeedParseError, parseFeed } from "./parse-feed";
@@ -27,6 +27,7 @@ export const ArticleParserResponseSchema = z.union([
       paywall: z.boolean().nullable(), paywall_evidence: z.enum(["json-ld", "configured-marker", "none", "not-observed"]),
       warnings: HarvestDiagnosticsSchema.shape.warnings, quality: ExtractionQualitySchema.nullable(),
       content_evidence: ArticleContentEvidenceSchema.nullable(),
+      concealed_text_evidence: ArticleConcealedTextEvidenceSchema,
     }),
   }),
   OperationMetadataSchema.safeExtend({
