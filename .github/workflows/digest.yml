@@ -331,7 +331,8 @@ jobs:
           entry_proof: digest
 
       # The digest's work stage on the planner's file, without the scorer. Nothing it writes
-      # is recorded or committed here.
+      # is recorded or committed here. It runs against the machine listener, which serves the
+      # source-text cleaner, and is not started when the listener does not start.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:
@@ -339,6 +340,7 @@ jobs:
           SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
         run: >-
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts --
           python -m idhazh work
           --date "$PLANNER_DATE" --commit "$GITHUB_SHA" --shard 0
           --selected-articles "$SELECTED_ARTICLES" --no-faithfulness
@@ -396,8 +398,9 @@ jobs:
           artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
           path: ${{ runner.temp }}/digest-selection
 
+      # The listener serves the source-text cleaner as well as the measurements, so a job
+      # that cannot start it stops here, before the model server takes memory and time.
       - name: Prepare machine APIs
-        continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           date: ${{ needs.plan-feed-ingestion.outputs.date }}
@@ -458,7 +461,9 @@ jobs:
       - name: Report digest prompt budget
         if: steps.selected-input.outputs.has_items != 'false'
         continue-on-error: true
-        run: python3 backend/utilities/report_digest_prompt_budget.py --config-root config
+        run: |
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python3 backend/utilities/report_digest_prompt_budget.py --config-root config
 
       # Record host, runtime and weights even if the shard fails.
       - name: What this runner is
@@ -518,7 +523,8 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          python backend/utilities/digest_publish.py run record \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python backend/utilities/digest_publish.py run record \
             --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
             --execution "${{ github.run_id }}" \
             --commit "${{ github.sha }}" \
@@ -685,8 +691,9 @@ jobs:
           artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
           path: ${{ runner.temp }}/digest-selection
 
+      # The listener serves the source-text cleaner as well as the measurements, and the
+      # assembly cleans chart text, so a job that cannot start it stops before it works.
       - name: Prepare machine APIs
-        continue-on-error: true
         uses: ./.github/actions/machine-apis
         with:
           date: ${{ needs.plan-feed-ingestion.outputs.date }}

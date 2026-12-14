@@ -45,7 +45,7 @@ inputs:
     required: false
     default: ''
 
-# Six steps, and the two workflows that run them ran them as two copies. They
+# Seven steps, and the two workflows that run them ran them as two copies. They
 # were the same steps in the same order, differing only in the job each read its
 # refs from - which is a copy that drifts the day one of them is edited, and
 # this pair has already drifted once: one caller put the weights revision into
@@ -196,6 +196,15 @@ runs:
         if [[ "$PREPARE_ONLY" == true ]]; then ARGS+=(--models-file="$MODELS_FILE"); fi
         python3 backend/utilities/model_runtime.py verify-model-files "${ARGS[@]}"
 
+    # The entry proof reads each marker the model's template writes and asks the
+    # source-text cleaner whether a forged turn could survive it. The machine
+    # listener serves the cleaner and the last step starts it around the proof
+    # alone, so this only installs what that launcher runs on. A job that already
+    # prepared the listener pays a no-op install.
+    - name: Prepare the machine listener for the entry proof
+      if: inputs.prepare_only != 'true'
+      uses: ./.github/actions/machine-apis
+
     # One server a job, and one job a runner. Four servers on four logical CPUs
     # is an experiment this repository has already run: `llama-server` at 8
     # threads is slower than at 4 on this host at every prompt length, and 16
@@ -258,5 +267,6 @@ runs:
           curl -s "${PROBE_URL}/props" >&2 || true
           exit 1
         }
-        python3 backend/utilities/prove_the_entry.py \
+        bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+          python3 backend/utilities/prove_the_entry.py \
           --config-root "$CONFIG_ROOT" --scope "$ENTRY_PROOF"
