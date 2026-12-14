@@ -157,10 +157,11 @@ The list includes the shared article word counter so a change to its definition
 also changes extraction provenance.
 The named fingerprint also includes API word shortening because it changes
 prepared candidate content without changing the extractor's source readings.
-`sanitizer_version` identifies the TypeScript sanitizer implementation, not a
-claim that Python executed. It is `idhazh-sanitizer-4-` followed by the first 16
+`sanitizer_version` identifies the cleaner implementation: one TypeScript module,
+which the planner imports and which the Python worker reaches over the machine
+listener. It is `idhazh-sanitizer-4-` followed by the first 16
 hex digits of a SHA-256 of the implementation files of the shared `source-text`
-module in `packages/common-contracts`, which every TypeScript consumer imports.
+module in `packages/common-contracts`.
 A reader compares the string and never parses it.
 Source line endings are normalized before hashing so identical behavior has
 the same identity on Windows and Ubuntu. Provenance participates in the

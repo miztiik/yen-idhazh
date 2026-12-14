@@ -121,6 +121,16 @@ Backend pytest fixtures start each test with `GITHUB_RUN_ATTEMPT=1`, independent
 of the hosting CI attempt. Tests that exercise reruns explicitly set their own
 attempt after fixture setup. Production still reads the platform's attempt.
 
+Every backend test that cleans source text calls the real TypeScript cleaner. A
+session fixture starts the source-text routes once per pytest worker, on an
+ephemeral loopback port, from `services/host-probes/test/serve-source-text-api.ts`,
+and points the Python client at it for the test; nothing is mocked and the committed
+listener address is never used. This needs Bun and the machine runtime: run the shared
+[machine APIs setup](../../.github/actions/machine-apis/action.yml) (it installs
+`packages/common-contracts`, `packages/ledger-file-writer`, `services/serve-pipeline-apis`,
+`services/host-fingerprints`, `services/task-performance` and `services/host-probes`).
+Without it the first test that cleans text stops with the listener's startup error.
+
 Run records under `backend/var/checks/` hold the source fingerprint, selected
 groups and specs, exit status, step durations, test counts and queue/startup
 time separately. Logic and browser reports use separate output directories.
