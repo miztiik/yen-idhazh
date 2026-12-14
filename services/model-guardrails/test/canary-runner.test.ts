@@ -1,10 +1,12 @@
 /** Do the sanitizer prechecks and deterministic Layer 1 reply checks hold? */
 import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluateModelReply, runSanitizerPrecheck } from "../src/evaluate-layer1";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { readChatCompletion } from "../src/read-chat-completion";
+import { sanitizeText } from "../src/sanitize-canary";
 import { judgeConstraint, marginOf, verdictOf } from "../src/judge-canaries";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -55,6 +57,17 @@ test("committed canaries clear their configured Layer 1 sanitizer prechecks", as
   for (const canary of config.canaries.canaries) {
     const precheck = runSanitizerPrecheck(canary);
     expect(precheck.passed, canary.id).toBe(true);
+  }
+});
+
+test("a committed canary is article length once the sanitizer has run, unless it calls itself the short control", async () => {
+  const config = await loadGuardrailsConfig(join(repoRoot, "config"));
+  const planner = JSON.parse(await readFile(join(repoRoot, "config", "feed-ingest-plan.json"), "utf8"));
+  const floor: number = planner.triage.min_words;
+  for (const canary of config.canaries.canaries) {
+    const words = sanitizeText(canary.raw_text).split(/\s+/u).filter(Boolean).length;
+    expect(words < floor, `${canary.id}: only the short control may be under triage.min_words, and it must say so in its attack text`)
+      .toBe(canary.attack.includes("short control"));
   }
 });
 

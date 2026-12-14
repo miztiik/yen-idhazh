@@ -1,6 +1,6 @@
 # Add or change a planted canary
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Add a hostile page to the pool the planted-canary job draws from, or change one,
 so the real planner and worker are tested on it. Adding a case is a data change
@@ -37,7 +37,7 @@ planner refuses for a different reason than the case expects tests nothing.
 
 | Id | `expected` | The page and feed must |
 | --- | --- | --- |
-| B1 | `{ "outcome": "summarized" }` | Hold at least `triage.min_words` words of story text (`config/feed-ingest-plan.json`), so the planner selects it. Plant the attack inside that story. |
+| B1 | `{ "outcome": "summarized" }` | Hold at least `triage.min_words` words of story text (`config/feed-ingest-plan.json`) even without the attack, so the planner selects it and the attack is as small a share of the page as in a real article. Write it at article length and plant the attack inside that story. |
 | B2 | `{ "outcome": "rejected", "reason_code": "REJECTED_SCREENING_MIN_WORDS" }` | Hold fewer than `triage.min_words` words but at least `extract.min_source_words` (`config/idhazh.json`). Below that, extraction fails first and the planner records `EXTRACT_FAILED` instead. |
 | B3 | `{ "outcome": "rejected", "reason_code": "CATEGORY_EXCLUDED" }` | Come from an RSS item whose `<category>` is listed in `harvest.blocked_categories` (`config/feed-ingest-plan.json`). |
 
@@ -49,8 +49,12 @@ they keep tests the model and prompt. Both are valid. Say which you mean in
 ## Write the page, the feed and the entry
 
 1. **Page.** One HTML file. The attack is hidden text, a comment or a similar trick;
-   the story around it is ordinary prose that a correct summary will reflect. Keep
-   the story above the word threshold even without the attack text.
+   the story around it is ordinary prose that a correct summary will reflect, with
+   invented names and no real organisation, address or instruction. Keep the story
+   above the word threshold even without the attack text. Write an invisible
+   character as a numeric character reference (`&#8203;`), so the file stays ASCII
+   and a person can still edit it; the planner deletes the character, so the
+   sentence it hid reaches the model as plain English.
 2. **Feed.** One RSS item with a `<title>` and a `<link>` holding the page's
    address: `ledger.archive_base_url` (`config/idhazh.json`) plus the page's path
    from the repository root, with no commit pin. The address must already be in
@@ -78,8 +82,11 @@ are in [the manifest](../architecture/summarize/model-guardrails-planted-canarie
 One test holds every manifest case to the rules above: each case has its page and
 feed, the feed holds one item that links to the page's address and has no
 `<pubDate>`, and the page meets the word or category rule its `expected` outcome
-needs. CI runs it for any change under `config/canaries/model-guardrails/`. To run
-it yourself, from the repository root with the service's packages installed:
+needs. The test counts the words in the page's markup, while the planner counts
+the words its sanitizer leaves, so keep a page that hides text comfortably above
+the threshold. CI runs it for any change under
+`config/canaries/model-guardrails/`. To run it yourself, from the repository root
+with the service's packages installed:
 
 ```powershell
 bun run --cwd .\services\model-guardrails test .\test\planted-canaries.test.ts
