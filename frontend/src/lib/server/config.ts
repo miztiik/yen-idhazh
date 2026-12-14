@@ -1219,3 +1219,18 @@ export function operationsCorpusConfig(): OperationsCorpusConfig {
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
 	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
 }
+
+export interface OperationsGardenerConfig {
+	readonly shards: number;
+	readonly schedule_slots_utc_min: readonly number[];
+}
+
+/** Configured Gardener shard count and scheduled daily UTC wake slots. */
+export function operationsGardenerConfig(): OperationsGardenerConfig {
+	const policy = readJson<{ shards?: unknown }>('config', 'gardener', 'config', 'idhazh_gardener.json');
+	const shards = typeof policy?.shards === 'number' && Number.isSafeInteger(policy.shards) && policy.shards > 0
+		? policy.shards : 5;
+	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'idhazh-gardener.yml');
+	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
+	return { shards, schedule_slots_utc_min: slots };
+}

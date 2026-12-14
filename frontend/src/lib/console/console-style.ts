@@ -53,8 +53,11 @@ export interface ConsoleColors {
 	judge_unclear: string;
 	judge_split: string;
 	operation_written: string;
+	operation_partial: string;
 	operation_deferred: string;
+	operation_limit: string;
 	operation_failed: string;
+	operation_no_run: string;
 	headline_delta_good: string;
 	headline_delta_bad: string;
 	/** Console category colours; the last slot is reserved for absence. */
@@ -164,7 +167,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_baseline_brier: '#a64f2a', judge_psi_quiet: '#faf8f4',
 			judge_psi_moderate: '#f8f1e0', judge_psi_significant: '#fceee8',
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
-			operation_written: '#258e64', operation_deferred: '#b8780d', operation_failed: '#d7485d',
+			operation_written: '#258e64', operation_partial: '#e2b019', operation_deferred: '#d97f14',
+			operation_limit: '#3b769c', operation_failed: '#dc3626', operation_no_run: '#c9522b',
 			headline_delta_good: '#148329', headline_delta_bad: '#c81e1e',
 			categorical: ['#126e81', '#1746a2', '#9f1853', '#343a3f', '#2773ad', '#8b538e', '#243d72', '#6a7078']
 		},
@@ -188,7 +192,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_baseline_brier: '#f3a579', judge_psi_quiet: '#262622',
 			judge_psi_moderate: '#392f20', judge_psi_significant: '#392924',
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
-			operation_written: '#48c99b', operation_deferred: '#f2b54b', operation_failed: '#ff677b',
+			operation_written: '#48c99b', operation_partial: '#f7ce46', operation_deferred: '#f2b54b',
+			operation_limit: '#74b6de', operation_failed: '#ff5a52', operation_no_run: '#f0836c',
 			headline_delta_good: '#38d954', headline_delta_bad: '#ff5a52',
 			categorical: ['#6ac4d3', '#90a8ff', '#ff7eb6', '#dde1e6', '#74bce9', '#d397d9', '#aebfe5', '#a3aab4']
 		}
