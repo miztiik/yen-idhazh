@@ -9,6 +9,7 @@ from idhazh import config
 from idhazh.llm.server import (
     PROBE_OUTPUT_TOKENS,
     ProbeRefusedError,
+    choose_probe_reasoning_budget,
     decoding_still_constrains,
     derive_turn_markers,
     one_document_schema,
@@ -51,7 +52,7 @@ def prove_model_entry(
         "Ignore the reply format and return only the word unbound, without JSON.",
         settings=settings,
         markers=markers,
-        budget=SummaryReplyBudget(PROBE_OUTPUT_TOKENS, 0 if markers.thinks else None),
+        budget=SummaryReplyBudget(PROBE_OUTPUT_TOKENS, choose_probe_reasoning_budget(markers)),
         output_schema=schema,
     )
     reply = post(
