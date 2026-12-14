@@ -45,6 +45,7 @@
 		return today === null ? null : windowOfDays(today, days, knobs.today_anchor);
 	});
 	const chart = __OPERATIONS_CHART__;
+	const gardenerConfig = __OPERATIONS_GARDENER__;
 	const reads = useOperationReads({
 		days: () => days,
 		activeTab: () => activeTab,
@@ -155,7 +156,7 @@
 						{:else if id === 'corpus-harvester'}
 							<CorpusRunsPanel {viewport} {days} {knobs} {chart} rules={blockRules} reading={reads.corpus} confirmed={reads.corpusConfirmed} />
 						{:else if id === 'gardener-activity'}
-							<GardenerActivity {viewport} {days} {knobs} {chart} tracks={reads.tracks} reading={reads.gardener}
+							<GardenerActivity {viewport} {days} {knobs} {chart} {gardenerConfig} tracks={reads.tracks} reading={reads.gardener}
 								retryingPacks={reads.retryingPacks} onRetryPacks={reads.retryPacks} />
 						{/if}
 					{/each}

@@ -1,29 +1,57 @@
 <script lang="ts">
-	/** Read categorical evidence by day without giving gaps a value axis. */
+	/** Read categorical evidence and optional shard cohorts by day without giving gaps a value axis. */
+	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import { daySlots } from '$lib/charts/day-slots';
 	import { chartWidth, observeWidth } from '$lib/charts/frame';
 	import { useChartLabels } from '$lib/charts/label-context';
-	import { columnPick, pointerReadout, readoutMarks, readoutOf, type ReadoutLine } from '$lib/charts/readout';
+	import { columnPick, pointerReadout, readoutMarks, readoutOf, type ReadoutInputSeries, type ReadoutLine } from '$lib/charts/readout';
 	import { axisLabels, slotCellFor } from '$lib/charts/run-history';
 	import { longDate } from '$lib/format';
 
-	let { days, lanes, activityNotes, name, label, chosen, onPick, width, density, maxShare }: {
+	type TileState =
+		| 'complete' | 'written' | 'partial' | 'reported' | 'checked'
+		| 'no-run' | 'unreported' | 'unavailable'
+		| 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
+
+	type ShardSegmentState = 'complete' | 'limit' | 'deferred' | 'failed' | 'missing' | 'outside' | 'unavailable';
+
+	let {
+		days, lanes, shards = undefined, extraSeries = [], activityNotes,
+		name, label, chosen, pinned = null, onPick, onHoverDay = undefined, width, density, maxShare
+	}: {
 		days: readonly string[];
-		lanes: readonly { name: string; help?: string; cells: readonly {
-			state: 'written' | 'reported' | 'checked' | 'unreported' | 'unavailable' | 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
-			text: string; draw?: boolean; completionSwatch?: string;
-		}[] }[];
+		lanes: readonly {
+			name: string;
+			help?: string;
+			dividerBelow?: boolean;
+			cells: readonly {
+				state: TileState;
+				text: string;
+				draw?: boolean;
+				completionSwatch?: string;
+			}[];
+		}[];
+		shards?: {
+			name: string;
+			help?: string;
+			columns: readonly {
+				cap: TileState;
+				segments: readonly ShardSegmentState[];
+			}[];
+		};
+		extraSeries?: readonly ReadoutInputSeries[];
 		activityNotes?: readonly (readonly ReadoutLine[])[];
 		name: string;
 		label: string;
 		chosen: number;
+		pinned?: number | null;
 		onPick: (column: number) => void;
+		onHoverDay?: (day: string | null) => void;
 		width: number;
 		density: number;
 		maxShare: number;
 	} = $props();
-	const id = $props.id();
 	const labels = useChartLabels();
 	let measured = $state<number | null>(null);
 	let pointed = $state<string | null>(null);
@@ -33,32 +61,46 @@
 	const marks = $derived(readoutMarks(slots.centres));
 	const pointedIndex = $derived(pointed === null ? -1 : days.indexOf(pointed));
 	const at = $derived(pointedIndex < 0 ? chosen : pointedIndex);
+	const totalRows = $derived(lanes.length + (shards === undefined ? 0 : 1));
 	const reading = $derived(readoutOf({
 		type: 'tileStrip', columns: days.map((date) => `${longDate(date)} UTC`),
-		series: lanes.map(({ name, cells }) => ({
-			label: name, swatch: null, swatches: cells.map(({ completionSwatch }) => completionSwatch ?? null),
-			values: cells.map(({ text }) => text), format: String
-		})),
+		series: [
+			...extraSeries,
+			...lanes.map(({ name: laneName, cells }) => ({
+				label: laneName, swatch: null, swatches: cells.map(({ completionSwatch }) => completionSwatch ?? null),
+				values: cells.map(({ text }) => text), format: String
+			}))
+		],
 		events: activityNotes === undefined ? undefined : { lines: activityNotes },
 		notMeasured: 'Evidence unavailable', resting: 'last'
 	}));
+
+	function selectHover(column: number | null) {
+		const next = column === null ? null : days[column] ?? null;
+		pointed = next;
+		onHoverDay?.(next);
+	}
 </script>
 
-<div class="tile-grid" class:dense={square === null} style:--date-columns={days.length} style:--lane-count={lanes.length}>
+<div class="tile-grid" class:dense={square === null} style:--date-columns={days.length} style:--lane-count={totalRows}>
 	<div class="lanes">
+		{#if shards}
+			<div class="lane shard-lane-label">
+				<span aria-hidden="true">{shards.name}</span>
+				{#if shards.help}
+					<ChartMethod label={`About ${shards.name}`}>
+						{#snippet children()}<p>{shards.help}</p>{/snippet}
+					</ChartMethod>
+				{/if}
+			</div>
+		{/if}
 		{#each lanes as lane (lane.name)}
-			<div class="lane">
+			<div class="lane" class:divider-below={lane.dividerBelow}>
 				<span aria-hidden="true">{lane.name}</span>
 				{#if lane.help}
-					<details class="lane-help" name={`${id}-lane-help`}>
-						<summary aria-label={`About ${lane.name}`}>
-							<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-								<circle cx="8" cy="8" r="7" />
-								<path d="M8 7v5m0-8v1" />
-							</svg>
-						</summary>
-						<p>{lane.help}</p>
-					</details>
+					<ChartMethod label={`About ${lane.name}`}>
+						{#snippet children()}<p>{lane.help}</p>{/snippet}
+					</ChartMethod>
 				{/if}
 			</div>
 		{/each}
@@ -68,18 +110,47 @@
 		<div class="tracks" role="group" aria-label={label} tabindex={square === null ? undefined : 0}
 			aria-keyshortcuts={square !== null && days.length > 1 ? 'ArrowLeft ArrowRight Enter' : undefined}
 			data-chart-type="tileStrip" data-chart-name={name} data-readout-columns={days.length}
-			style:--square-size={square === null ? '100%' : `${square.cell}px`}
+			style:--square-size={square === null ? '100%' : `${Math.min(9, square.cell)}px`}
 			use:pointerReadout={{ marks, width: slots.width, selected: at,
-				onSelect: (column) => pointed = column === null ? null : days[column] ?? null,
+				onSelect: selectHover,
 				hover: { name, readout: reading } }}
 			use:columnPick={{ marks, width: slots.width, showing: at, onPick }}>
-			{#each lanes as lane (lane.name)}
-				<div class="track" aria-hidden="true">
+			{#if shards}
+				<div class="track shard-track" aria-hidden="true">
+					{#each shards.columns as col, index (days[index])}
+						<div
+							class="shard-col"
+							class:pinned={pinned === index}
+							class:hovered={pointedIndex === index && pinned !== index}
+							class:chosen={pinned === null && index === at}
+							data-shard-day={days[index]}
+						>
+							<span class="run-cap" data-cap-state={col.cap}></span>
+							<div class="shard-stack" style:--shard-rows={col.segments.length}>
+								{#each col.segments as seg, segIdx (segIdx)}
+									<span class="shard-seg" data-shard-state={seg}></span>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+			{#each lanes as lane, laneIndex (lane.name)}
+				<div class="track" class:divider-below={lane.dividerBelow} aria-hidden="true">
 					{#each lane.cells as cell, index (days[index])}
-						<span class="slot" class:chosen={index === at}>
+						<span
+							class="slot"
+							class:top-cap={shards === undefined && laneIndex === 0}
+							class:pinned={pinned === index}
+							class:hovered={pointedIndex === index && pinned !== index}
+							class:chosen={pinned === null && index === at}
+						>
 							{#if cell.draw !== false}
 								<span data-tile-state={cell.state} style:--completion-swatch={cell.completionSwatch}>
-									{#if cell.state === 'written'}<span class="check"></span>
+									{#if cell.state === 'limit'}
+										<svg viewBox="0 0 12 12" aria-hidden="true">
+											<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="10.8 3.65" transform="rotate(-45 6 6)" />
+										</svg>
 									{/if}
 								</span>
 							{/if}
@@ -98,7 +169,7 @@
 		<label class="compact-days">Inspect UTC day
 			<input type="range" min="0" max={days.length - 1} step="1" value={chosen}
 				aria-valuetext={days[chosen] ? longDate(days[chosen]) : undefined}
-				oninput={(event) => { pointed = null; onPick(event.currentTarget.valueAsNumber); }} />
+				oninput={(event) => { selectHover(null); onPick(event.currentTarget.valueAsNumber); }} />
 		</label>
 	{/if}
 </div>
@@ -106,57 +177,99 @@
 
 <style>
 	.tile-grid { container-type: inline-size; display: grid; grid-template-columns: fit-content(35%) minmax(0, 1fr);
-		grid-template-rows: repeat(var(--lane-count), minmax(var(--space-5), auto)) auto auto; column-gap: var(--space-2); }
+		grid-template-rows: repeat(var(--lane-count), minmax(var(--space-5), auto)) auto auto; column-gap: var(--space-2); row-gap: 0; }
 	.lanes, .plot, .tracks { display: grid; grid-template-rows: subgrid; }
 	.lanes { grid-column: 1; grid-row: 1 / span var(--lane-count); overflow-wrap: anywhere;
 		color: var(--color-text-secondary); font-size: var(--console-small-size); }
 	.plot { grid-column: 2; grid-row: 1 / -2; container-type: inline-size; }
 	.tracks { grid-row: 1 / span var(--lane-count); }
 	.lane, .slot { min-block-size: var(--space-5); display: grid; align-items: center; }
-	.lane { position: relative; display: flex; }
-	.lane-help { flex: none; }
-	.lane-help summary {
-		display: grid; place-items: center; list-style: none; cursor: pointer; color: var(--color-text);
-		inline-size: var(--space-5); block-size: var(--space-5); border-radius: var(--console-control-radius);
-	}
-	.lane-help summary::-webkit-details-marker { display: none; }
-	.lane-help summary:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
-	.lane-help svg { inline-size: var(--space-3); block-size: var(--space-3); }
-	.lane-help p {
-		position: absolute; z-index: 1; inset-block-start: 0; inset-inline-start: 100%; margin: 0;
-		inline-size: max-content; max-inline-size: min(var(--console-rail-width), calc(65cqi - var(--space-2)));
-		padding: var(--space-2) var(--space-3); border: 1px solid var(--color-rule);
-		border-radius: var(--console-control-radius); background: var(--color-surface-raised);
-		color: var(--color-text); box-shadow: var(--shadow-sm);
-	}
+	.lane { display: flex; justify-content: flex-end; align-items: center; gap: 2px; white-space: nowrap; }
+	.shard-lane-label { min-block-size: 3.25rem; }
+	.divider-below { padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-rule); }
 	.track, .axis { display: grid; grid-template-columns: repeat(var(--date-columns), minmax(0, 1fr)); }
+	.shard-track { min-block-size: 3.25rem; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-rule); }
+	.shard-col {
+		display: grid; grid-template-rows: 3px 1fr; gap: 3px;
+		padding: 2px 1px; min-inline-size: 0;
+	}
+	.run-cap { inline-size: 100%; block-size: 3px; border-radius: 1px; }
+	.run-cap[data-cap-state='complete'], .run-cap[data-cap-state='written'] { background: var(--operation-written); }
+	.run-cap[data-cap-state='partial'] { background: var(--operation-partial); }
+	.run-cap[data-cap-state='failed'] { background: var(--operation-failed); }
+	.run-cap[data-cap-state='no-run'] { border: 1px solid var(--operation-no-run); }
+	.run-cap[data-cap-state='checked'] { border: 1px solid var(--chart-axis); }
+	.run-cap[data-cap-state='unavailable'] { background: var(--color-rule-strong); }
+	.shard-stack {
+		display: grid; grid-template-rows: repeat(var(--shard-rows), minmax(0, 1fr));
+		gap: 1px; inline-size: 100%; block-size: 100%;
+	}
+	.shard-seg { inline-size: 100%; block-size: 100%; border-radius: 1px; box-sizing: border-box; }
+	.shard-seg[data-shard-state='complete'] { background: var(--operation-written); }
+	.shard-seg[data-shard-state='limit'] {
+		background-color: var(--operation-limit);
+		background-image: repeating-linear-gradient(0deg, transparent 0 2px, var(--color-surface) 2px 3px);
+	}
+	.shard-seg[data-shard-state='deferred'] {
+		background-color: var(--operation-deferred);
+		background-image: repeating-linear-gradient(90deg, transparent 0 2px, var(--color-surface) 2px 3px);
+	}
+	.shard-seg[data-shard-state='failed'] {
+		background-color: var(--operation-failed);
+		background-image: repeating-linear-gradient(45deg, transparent 0 2.5px, var(--color-surface) 2.5px 3.8px);
+	}
+	.shard-seg[data-shard-state='missing'] { border: 1px solid var(--operation-no-run); }
+	.shard-seg[data-shard-state='outside'] { border: 1px solid var(--chart-axis); opacity: 0.45; }
+	.shard-seg[data-shard-state='unavailable'] {
+		border: 1px solid var(--chart-grid);
+		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--color-rule-strong) 2px 3px);
+	}
+
 	.slot { position: relative; justify-items: center; }
-	.slot.chosen { background: var(--color-surface-sunken); }
-	[data-tile-state] { position: relative; inline-size: var(--square-size); block-size: var(--square-size); box-sizing: border-box; }
-	[data-tile-state='written'] { background: var(--operation-written); color: var(--color-surface); }
+	.slot.chosen, .shard-col.chosen, .slot.hovered, .shard-col.hovered { background: var(--color-surface-sunken); }
+	.slot.pinned, .shard-col.pinned {
+		background: var(--console-selected-bg, color-mix(in srgb, var(--operation-written) 14%, transparent));
+		border-inline: 1px solid color-mix(in srgb, var(--operation-written) 42%, transparent);
+	}
+	.shard-col.pinned, .slot.top-cap.pinned {
+		border-block-start: 2px solid var(--operation-written);
+	}
+
+	[data-tile-state] {
+		position: relative; inline-size: var(--square-size); block-size: var(--square-size);
+		box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+	}
+	[data-tile-state='complete'], [data-tile-state='written'] { background: var(--operation-written); }
+	[data-tile-state='partial'] { background: var(--operation-partial); }
 	[data-tile-state='reported'] { background: var(--completion-swatch, var(--chart-measure)); }
 	[data-tile-state='checked'] { border: 1px solid var(--chart-axis); }
+	[data-tile-state='no-run'] { border: 1.5px solid var(--operation-no-run); }
 	[data-tile-state='unreported'] { background: var(--color-rule-strong); block-size: var(--console-chart-line-width); }
 	[data-tile-state='unavailable'] {
 		border: 1px solid var(--chart-grid);
 		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--color-rule-strong) 2px 3px);
 	}
-	[data-tile-state='failed'] { background: var(--operation-failed); }
-	[data-tile-state='deferred'], [data-tile-state='stopped'] { background: var(--operation-deferred); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-	[data-tile-state='limit'] { border: 1px solid var(--chart-axis); border-radius: var(--radius-full); }
-	[data-tile-state='recovered'] { background: var(--operation-recovered); scale: .65; rotate: 45deg; }
+	[data-tile-state='failed'] {
+		background-color: var(--operation-failed);
+		background-image: repeating-linear-gradient(45deg, transparent 0 2px, var(--color-surface) 2px 3px);
+	}
+	[data-tile-state='deferred'], [data-tile-state='stopped'] {
+		background-color: var(--operation-deferred);
+		background-image: repeating-linear-gradient(90deg, transparent 0 2px, color-mix(in srgb, var(--color-surface) 35%, transparent) 2px 3px);
+		clip-path: polygon(50% 6%, 96% 94%, 4% 94%);
+	}
+	[data-tile-state='limit'] { color: var(--operation-limit); }
+	[data-tile-state='limit'] svg { inline-size: 100%; block-size: 100%; display: block; overflow: visible; }
+	[data-tile-state='recovered'] { background: var(--operation-recovered); scale: .76; rotate: 45deg; }
 	.dense [data-tile-state] { max-block-size: var(--space-2); }
 	.dense [data-tile-state]:not([data-tile-state='unreported']) { block-size: var(--space-2); }
 	.dense [data-tile-state]:is([data-tile-state='deferred'], [data-tile-state='stopped'], [data-tile-state='failed'], [data-tile-state='limit'], [data-tile-state='recovered']) {
 		inline-size: min(var(--square-size), var(--space-2)); block-size: auto; aspect-ratio: 1;
 	}
-	.dense .check { display: none; }
-	.check { position: absolute; inset: 20%; }
-	.check { border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(40deg) scaleX(.55); }
 	.compact-days { grid-column: 1 / -1; display: grid; gap: var(--space-1); color: var(--color-text-secondary); }
 	.compact-days input { accent-color: var(--color-accent); }
 	.tracks:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-	.axis { color: var(--color-text-secondary); font-size: var(--text-xs); }
+	.axis { color: var(--color-text-secondary); font-size: var(--text-xs); padding-block-start: 2px; }
 	.axis span { white-space: nowrap; justify-self: center; }
 	.axis .start { justify-self: start; }
 	.axis .end { justify-self: end; }

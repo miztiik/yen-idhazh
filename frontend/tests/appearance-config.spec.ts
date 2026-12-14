@@ -321,7 +321,8 @@ test.describe('the committed appearance file', () => {
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
 			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
-			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower'
+			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower',
+			'operation_written', 'operation_partial', 'operation_deferred', 'operation_limit', 'operation_failed', 'operation_no_run'
 		] as const;
 		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });

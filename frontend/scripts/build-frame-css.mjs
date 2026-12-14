@@ -137,8 +137,9 @@ async function consoleColors(style, mode, theme, choice) {
 		'judge-psi-significant': colors.judge_psi_significant,
 		'judge-unclear': colors.judge_unclear, 'judge-split': colors.judge_split,
 		'judge-entropy-middle': 'var(--judge-unclear)',
-		'operation-written': colors.operation_written, 'operation-deferred': colors.operation_deferred,
-		'operation-failed': colors.operation_failed,
+		'operation-written': colors.operation_written, 'operation-partial': colors.operation_partial,
+		'operation-deferred': colors.operation_deferred, 'operation-limit': colors.operation_limit,
+		'operation-failed': colors.operation_failed, 'operation-no-run': colors.operation_no_run,
 		'headline-delta-good': colors.headline_delta_good,
 		'headline-delta-good-bg': mode === 'dark'
 			? (colors.headline_delta_good === '#38d954' ? 'rgba(34, 197, 68, 0.17)' : `color-mix(in srgb, ${colors.headline_delta_good} 17%, transparent)`)

@@ -132,8 +132,11 @@ def test_real_css_producer_substitutes_nondefault_style_without_changing_reader_
         assert f"--judge-psi-moderate: {colors.judge_psi_moderate};" in theme
         assert f"--judge-psi-significant: {colors.judge_psi_significant};" in theme
     assert f"--operation-written: {style.colors.light.operation_written};" in operator
+    assert f"--operation-partial: {style.colors.light.operation_partial};" in operator
     assert f"--operation-deferred: {style.colors.dark.operation_deferred};" in operator
+    assert f"--operation-limit: {style.colors.dark.operation_limit};" in operator
     assert f"--operation-failed: {style.colors.dark.operation_failed};" in operator
+    assert f"--operation-no-run: {style.colors.dark.operation_no_run};" in operator
 
 
 def test_story_comparison_fills_follow_reader_settings_without_repainting_console() -> None:

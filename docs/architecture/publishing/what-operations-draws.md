@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-14
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -182,48 +182,51 @@ The judge panel also uses green for an explicitly completed part or combine.
 Green names reported completion, not workflow success or site publication:
 the producer records individual steps, not the invocation's final state.
 
-## Gardener's write calendar
+## Gardener shard completion, coarse pack milestones, and exceptions
 
-Gardener's compaction tasks write the retained files and their indexes. The
-calendar uses the UTC write time recorded inside each verified pack, not the
-period it covers or when it was pushed. Packs written by an operator carry
-the label "Manual compaction", not a workflow outcome. The receipt gives rows
-and bytes from the index and the input count when recorded. Month and year
-rows show milestones, not daily obligations. The latest monthly milestone is
-the latest verified within the selected window.
+Gardener wakes daily across its configured shard matrix (`idhazh_gardener.json`)
+to compact raw ledgers, prune expired files, and check corpus history. A
+three-column summary strip separates the selected or pinned UTC day (active
+tasks finished, status pill, `PinChip`, shard count, and day-over-day delta),
+the active window's clean daily run share, and the latest coarse Monthly and
+Yearly compaction milestones.
 
-The [static query door](how-the-query-door-answers-a-panel.md#what-the-site-holds-for-the-door)
-reads consented indexes and prices the named file reads before opening them.
-It checks monthly and yearly evidence first and may shorten the daily read to
-fit the existing file and byte limits. A ledger with all three indexes absent
-has no packed history visible. A recognized planner pack without a write
-clock leaves otherwise unmarked days blank with a neutral readout, and is
-counted as "Write date not recorded". A partially missing index set, a failed
-read, or invalid write metadata remains a warning alongside any verified
-writes. Retry is for failed reads and keeps verified marks visible.
-A patterned day means evidence is incomplete; an outlined day means no write
-was found in the packs checked. Neither says the workflow did not run.
-Current indexes and footers cannot reconstruct packs removed by folding,
-replacement or expiry.
+Above the discrete rows, `Shards (N)` pairs a `3px` daily verdict cap with `N`
+stacked shard segments (`0..N-1`) separated by `1px` hairlines, using color
+plus directional pattern so color never carries a verdict alone: solid green
+for completed, goldenrod (`operation_partial`) for partial runs, `90deg`
+vertical amber stripes (`operation_deferred`) for deferred work, `45deg`
+slanted bright-red stripes (`operation_failed`) for task failures, a coral-red
+hollow outline (`operation_no_run`) for a missing shard or a covered UTC day
+with zero reported runs, and `135deg` neutral grey hatching for unread
+telemetry (`unavailable`).
 
-The `gardener` ledger supplies task stops and recovery notes on their reported
-UTC work-end day, including before compaction. These reports never supply a
-pack-write mark; only a verified staged footer can do that. A separate blue
-Task reports lane marks any UTC day with a filed task row, including preview
-work. It proves that report arrived, not that every task succeeded, and remains
-independent of the daily pack-read limit. The exception marks are discrete: a
-plum diamond marks Recovery, a hollow neutral circle marks
-Limit reached, an amber triangle marks Deferred, and a red square marks an
-explicit failure. The circled information control beside each task row opens its definition:
-Recovery is an exception the task recorded or handled without stopping, not
-proof of repair; Limit reached leaves work to do; Deferred means a prerequisite
-blocked work, not that it failed. See [the task report](idhazh-gardener.md).
-The selected day's reading counts each outcome and groups recorded reasons by
-task. A write and a deferral can be true on the same day. Pack unreadable means a needed pack
-could not be found or read, so that task deferred its work. It does not mean
-the job failed. Cleanup is a detail of inspected task
-reports: preview counts are not removals, and numbers for compaction input
-replacement are not retention deletion totals.
+Daily run status comes directly from the single aggregated `gardener` ledger
+(one compact or live file per UTC day, settled to the newest attempt per shard
+and task), never from a per-ledger daily footer scan:
+
+- **Completed (`complete`):** Every configured shard reported and 100% of
+  active (`dry_run: false`) tasks finished `exhausted` with zero failures,
+  deferrals, or per-run ceiling stops.
+- **Partial (`partial`):** No task failed, but at least one task deferred, hit
+  its per-run limit, ran preview-only, or a shard did not report.
+- **Task failed (`failed`):** Gardener ran and wrote its record, and one or
+  more tasks stopped with `failed` (`raised` or `manual-action`).
+- **No run recorded (`no-run`):** The ledger covers the UTC day, and zero
+  shards wrote a record. Dates outside the ledger's `[first, through]` bounds
+  remain neutral outlines rather than false alerts.
+- **Unavailable (`unavailable`):** A needed index or Parquet file could not be
+  read.
+
+Below `Daily`, the `Monthly` and `Yearly` rows mark UTC days when coarse
+absorbed packs were written (verified from Parquet footer metadata; operator
+compactions carry `Manual compaction`). Below those, discrete compact marks
+show `Task failed` (`45deg` striped red square), `Deferred` (`90deg` striped
+amber triangle), `Limit reached` (thin no-fill slate split ring,
+`operation_limit`), and `Recovery` (plum diamond). Every row label and the
+panel heading use viewport-clamped `ChartMethod` popovers, every symbol appears
+in the legend, clicking a day pins a seamless vertical band, and the task
+details disclosure stays folded until opened by the operator.
 
 ## See also
 
