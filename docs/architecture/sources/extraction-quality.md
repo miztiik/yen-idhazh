@@ -89,6 +89,66 @@ Other refusals, rankings, source quotas and screening thresholds are unchanged.
 An acceptable body with no source title is measured, but the planner's existing
 required-title rejection remains; this increment does not change that contract.
 
+## Concealed-text evidence
+
+The parse stage also counts the marks of hidden text in the raw text it is about
+to clean: the title and the body, each as four numbers - invisible characters
+inside words, tag characters outside a flag, bidi overrides and readable encoded
+runs. The numbers are the whole evidence. No text, character or position is
+kept. [The trust boundary](trust-boundary.md#a-page-that-hides-text-is-refused-not-cleaned)
+says what each count is and why an honest page has none, and
+[screening](feed-screening.md#concealed-text) decides what a count refuses.
+
+It is measured before cleaning because cleaning deletes the marks, and it covers
+every place the cleaner takes text from. The title is the one the worker
+receives: the feed's own when the feed gave one, and otherwise the page's. A
+title is measured twice, as written and as decoded, because the cleaner reads a
+title as HTML: a mark spelled as a character reference is absent from the first
+reading and present in the second. For the page's title, every configured title
+source (`harvest.semantic_fallback.title_sources`) and the title the extractor
+chose are measured and the largest count of each kind is kept, because the
+extractor can choose a title that no single source names.
+
+The body is the page's text nodes in document order, plus the extractor's own
+Markdown, which carries text no text node holds, such as an image's alt text and a
+link's title. An address is not read for encoded notes, because the cleaner
+replaces it whole; every other count reads it. The extractor joins text before the
+cleaner deletes the marks in it, so the page is read the way the extractor joins it:
+
+- A run of text ends at an element that starts a new line and holds text a reader
+  can see - a paragraph, a list item, a table cell, a line break. So a character at
+  the end of one paragraph is not counted as sitting inside a word with the first
+  letter of the next. Text a reader can see is text the cleaner leaves: a block
+  holding only whitespace, invisible characters, control characters or chat tokens
+  ends no run and keeps only its invisible characters, because the extractor removes
+  such an element and joins the text on either side.
+- Code, styling and embedded documents are not read, because the extractor removes
+  them.
+- Elements the planner removes as not being the article
+  (`harvest.semantic_fallback.remove_elements`) are read apart: their own text is
+  measured, but they do not separate the text around them, because the extractor
+  removes them and joins the text on either side.
+- Elements a reader is not shown (`hidden`, `aria-hidden="true"`) are read apart the
+  same way, and every element inside one is read as a block, so a mark between two
+  neighbouring elements is not counted: rendered mathematics hides a zero-width copy
+  of itself in such an element. They are measured and not skipped because the
+  extractor keeps some of them, and a hidden preformatted block or hidden code is
+  read as written, with its inline elements joined.
+- Inline elements do not end a run, so letters split by markup are still one word.
+  Inside mathematics every element is read as a block, because mathematics writes
+  invisible operators between neighbouring elements.
+
+Three joins are not followed: the letters of a word set in separate elements of one
+formula; text separated only by an element that the primary extractor removes by its
+own rules and `remove_elements` does not list; and a join made only by the fallback
+extractor, whose line breaks differ from the primary extractor's.
+
+The measure reads code points and has no knobs of its own: which elements are read
+apart comes from the fallback extraction's `remove_elements`. The extraction
+fingerprint names the page walk, and the sanitizer fingerprint names the shared
+module that counts, so a change to either moves the provenance a stored result
+was made under.
+
 ## Provenance and historical reads
 
 `extractor_version` names the installed Defuddle and Linkedom versions and a

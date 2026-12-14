@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-11",
+  "version": "2026-12-14",
   "response": {
     "include_selected_urls": false
   },
@@ -101,6 +101,13 @@
       "max_list_items": 10,
       "list_word_limit": 150
     }
+  },
+  "concealed_text": {
+    "enabled": true,
+    "refuse_at_invisible_in_word_chars": 3,
+    "refuse_at_tag_chars_outside_flags": 1,
+    "refuse_at_bidi_override_chars": 1,
+    "refuse_at_readable_base64_runs": 1
   },
   "triage": {
     "min_words": 180,

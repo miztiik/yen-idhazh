@@ -1,4 +1,6 @@
 /** Which machinery an injection needs does the cleaner remove from source text, leaving prose as written? */
+import { ADDRESS_PATTERN } from "./declare-address-pattern";
+import { ENCODED_BLOB } from "./declare-encoded-blob";
 import { INVISIBLE_CHARACTERS } from "./declare-invisible-characters";
 import { UNTRUSTED_MARKER_PATTERN } from "./declare-untrusted-fence";
 import { removeChatControl } from "./remove-chat-control";
@@ -17,8 +19,8 @@ export function sanitizeText(text: string): string {
       .replace(UNTRUSTED_MARKER_PATTERN, " "),
   );
   return withoutMachinery
-    .replace(/(?<![\p{L}\p{N}_])(?:https?:\/\/|www\.|data:)[^\s<>"']+/giu, LINK_PLACEHOLDER)
-    .replace(/(?<![\p{L}\p{N}_])[A-Za-z0-9+/]{40,}={0,2}/gu, BLOB_PLACEHOLDER)
+    .replace(ADDRESS_PATTERN, LINK_PLACEHOLDER)
+    .replace(ENCODED_BLOB, BLOB_PLACEHOLDER)
     .replace(/[^\S\n]+/gu, " ")
     .split("\n")
     .map(line => line.trim())

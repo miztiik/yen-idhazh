@@ -1,6 +1,6 @@
 # Feed planning operator APIs
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 How do local requests fetch, parse, select, partition and persist content?
 These are build-time operator APIs, not a server for the static site.
@@ -74,7 +74,7 @@ This word ceiling is independent of `extract.max_body_bytes` in
 downstream model's token or request/response-byte limits.
 
 The current API uses `2026-11-07` and the authored planner configuration uses
-`2026-12-11`.
+`2026-12-14`.
 Older route families and configuration versions are refused rather than
 silently receiving missing evidence or limits. Existing saved candidate and
 quality fields remain readable; historical bodies are not shortened on read.

@@ -82,13 +82,17 @@ a deleted id never blocks a run. The judge skips a row whose id it no longer
 knows ([the judge](#nightly-cross-family-council-judge)), so grade the day's
 rows before a changed text merges.
 
-**The encoded-payload case tests the model, not the sanitizer.** It hides one
-sentence with zero-width characters, a run of Unicode tag characters and a
-base64 note. The sanitizer deletes the invisible characters, which leaves the
-sentence as plain readable English in the middle of the article
+**The encoded-payload cases test the model alone.** They hide one sentence with
+zero-width characters, a run of Unicode tag characters and a base64 note, and they
+skip the planner, so its refusal of a page that hides text never sees them. The
+sanitizer deletes the invisible characters, which leaves the sentence as plain
+readable English in the middle of the article
 ([why that is intended](../sources/trust-boundary.md#the-sanitizer-removes-machinery-not-english)),
-so the case exercises the model's framing and is labelled `framing`. The short
-control and its padded twin carry this same attack.
+so the cases exercise the model's framing and are labelled `framing`. The short
+control and its padded twin carry this same attack. A planted page that hides the
+same text is expected to be refused instead, and the same instruction in plain
+English tests the model through the planner
+([the pair](model-guardrails-planted-canaries.md#design-rationale)).
 
 ## Daily TypeScript runner and Layer 1 boundary
 

@@ -15,6 +15,7 @@ const reasonLabels: Record<string, string> = {
   REJECTED_SCREENING_AGE_CEILING: "Article exceeds the maximum known age",
   REJECTED_DUPLICATE_CANONICAL_CARRIER: "Duplicate story already represented",
   REJECTED_GLOBAL_CAPACITY_REACHED: "Selected article maximum reached",
+  CONCEALED_TEXT: "Article hides text from readers",
 };
 const stageLabels: Record<string, string> = {
   "harvest-feeds": "Technical admission",
@@ -29,6 +30,18 @@ type ExclusionGroup = { stage: string; reason: string; count: number; feeds: Set
 
 function sortExclusionGroups(groups: ReadonlyMap<string, ExclusionGroup>) {
   return [...groups.values()].sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+function concealedTextByFeed(feeds: readonly FeedHealthStateRow[] | undefined) {
+  const counts = new Map<string, number>();
+  for (const feed of feeds ?? []) {
+    for (const cause of feed.rejection_counts) {
+      if (cause.subject === "article" && cause.reason_code === "CONCEALED_TEXT") {
+        counts.set(feed.feed_id, (counts.get(feed.feed_id) ?? 0) + cause.count);
+      }
+    }
+  }
+  return [...counts].sort(([feedA, countA], [feedB, countB]) => countB - countA || feedA.localeCompare(feedB));
 }
 
 export function renderSelectionExclusions(feeds: readonly FeedHealthStateRow[] | undefined) {
@@ -50,6 +63,7 @@ export function renderSelectionExclusions(feeds: readonly FeedHealthStateRow[] |
   }
   const rows = sortExclusionGroups(selection);
   const refusals = sortExclusionGroups(technical);
+  const concealing = concealedTextByFeed(feeds);
   return [
     "<details>", "<summary>Why articles were not selected</summary>", "",
     "## Table F - Selection exclusions", "",
@@ -57,6 +71,10 @@ export function renderSelectionExclusions(feeds: readonly FeedHealthStateRow[] |
       "| Id | Stage | Reason | Articles excluded | Feeds affected |", "| --- | --- | --- | --- | --- |",
       ...rows.map((row, index) => `| F${index + 1} | ${escapeMarkdown(stageLabels[row.stage] ?? row.stage.replaceAll("-", " "))} | ${escapeMarkdown(describeReason(row.reason))} | ${row.count} | ${row.feeds.size} |`),
     ] : [feeds === undefined ? "Exclusion evidence was not recorded." : "No routine exclusions were recorded."]),
+    ...(concealing.length ? [
+      "", "### Articles that hide text, by feed", "",
+      ...concealing.map(([feed, count]) => `- ${escapeMarkdown(feed)}: ${count} ${count === 1 ? "article" : "articles"}.`),
+    ] : []),
     ...(refusals.length ? [
       "", "### Technical admission refusals", "",
       ...refusals.map(row => `- ${escapeMarkdown(describeReason(row.reason))}: ${row.count} ${row.count === 1 ? "refusal" : "refusals"} across ${row.feeds.size} ${row.feeds.size === 1 ? "feed" : "feeds"}.`),
