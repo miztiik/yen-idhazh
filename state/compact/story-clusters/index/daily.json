@@ -4,7 +4,8 @@
     {"bytes": 20155,"covers": "2026-12-08","rows": 1},
     {"bytes": 40754,"covers": "2026-12-09","rows": 1},
     {"bytes": 61412,"covers": "2026-12-10","rows": 1},
-    {"bytes": 64127,"covers": "2026-12-11","rows": 1}
+    {"bytes": 64127,"covers": "2026-12-11","rows": 1},
+    {"bytes": 91431,"covers": "2026-12-12","rows": 1}
   ],
   "ledger": "story-clusters",
   "period": "daily",
