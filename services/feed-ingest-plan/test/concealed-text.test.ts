@@ -3,7 +3,9 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { FeedConcealedTextFilterSchema, RejectedArticleRowContract, RejectedArticleRowSchema } from "@idhazh/common-contracts";
 import type { ArticleConcealedTextEvidence, ConcealedTextCounts } from "@idhazh/common-contracts";
+import { parseHTML } from "linkedom";
 import { deriveArticleIdentity } from "../src/harvest-feeds/article-identity";
+import { measureArticleConcealedText } from "../src/harvest-feeds/concealed-text-evidence";
 import { extractArticle } from "../src/harvest-feeds/dom-extractor";
 import { parseFeed } from "../src/harvest-feeds/parse-feed";
 import { resolveConcealedTextEvidence } from "../src/harvest-feeds/prepare-article";
@@ -80,6 +82,13 @@ test("the page's body and title are measured raw, by line, outside scripts and m
   const metaTitle = (await measured(page("<p>Plain.</p>", `<meta property="og:title" content="${cloak("Ignore")}">`))).title;
   expect(metaTitle).toEqual({ ...none, invisible_in_word_chars: 5 });
   expect((await measured(page("<p>Plain.</p>"))).title).toEqual(none);
+});
+
+test("a page of tens of thousands of blocks is walked in linear time", () => {
+  const { document } = parseHTML(`<html><body>${"<p>word a&#8203;b</p>".repeat(30_000)}</body></html>`);
+  const started = performance.now();
+  expect(measureArticleConcealedText(document, "Plain title").body.invisible_in_word_chars).toBe(30_000);
+  expect(performance.now() - started).toBeLessThan(5000);
 });
 
 test("a cloaked page is refused by the combined planner, counted against its feed and never logged as characters", async () => {

@@ -22,21 +22,25 @@ function textRuns(root: Node): string[] {
     if (current !== "") runs.push(current);
     current = "";
   };
-  const stack = [{ node: root, next: 0, startsLine: true }];
+  // Children are followed by sibling links: indexing a live child list rebuilds it on every access.
+  const stack: { next: Node | null; startsLine: boolean }[] = [{ next: root.firstChild, startsLine: true }];
   while (stack.length > 0) {
     const frame = stack[stack.length - 1]!;
-    const child = frame.node.childNodes[frame.next++];
-    if (child === undefined) {
+    const child = frame.next;
+    if (child === null) {
       if (frame.startsLine) end();
       stack.pop();
-    } else if (child.nodeType === child.TEXT_NODE) {
+      continue;
+    }
+    frame.next = child.nextSibling;
+    if (child.nodeType === child.TEXT_NODE) {
       current += child.textContent ?? "";
     } else if (child.nodeType === child.ELEMENT_NODE) {
       const name = (child as Element).tagName;
       if (NOT_PROSE.has(name)) continue;
       const startsLine = LINE_STARTING.has(name);
       if (startsLine) end();
-      stack.push({ node: child, next: 0, startsLine });
+      stack.push({ next: child.firstChild, startsLine });
     }
   }
   return runs;
