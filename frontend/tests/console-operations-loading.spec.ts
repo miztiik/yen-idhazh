@@ -91,9 +91,11 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	})));
 	const hostIndex = await readFile(join(host, 'index', 'monthly.json'), 'utf8');
 	const hostPack = await readFile(join(host, 'monthly', '2026', '08.parquet'));
-	const packPlan = hold(), monthly = hold(), dailyFooter = hold(), task = hold(), council = hold();
+	const packPlan = hold(), monthly = hold(), task = hold(), council = hold();
 	let councilAvailable = false;
 	let packRequests = 0;
+	let dailyRangeFooterReads = 0;
+	let monthlyPackReads = 0;
 	await page.route((url) => url.pathname.includes('/state/compact/'), async (route) => {
 		const url = new URL(route.request().url());
 		const relative = url.pathname.split('/state/compact/')[1];
@@ -109,13 +111,15 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 		}
 		if (relative === hostMonth) {
 			packRequests++;
+			monthlyPackReads++;
 			await monthly.promise;
 			return servePack(route, hostPack);
 		}
 		const input = inputs.find((one) => pathFor(one.ledger) === relative);
 		if (input === undefined) return route.fallback();
+		if (url.searchParams.has('read')) dailyRangeFooterReads++;
 		packRequests++;
-		await (input.ledger !== 'gardener' ? council.promise : url.searchParams.has('read') ? dailyFooter.promise : task.promise);
+		await (input.ledger !== 'gardener' ? council.promise : task.promise);
 		return input.ledger === 'council-run-records' && !councilAvailable
 			? route.fulfill({ status: 503 }) : servePack(route, input.pack);
 	});
@@ -184,7 +188,6 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(pending).toContainText('task reports');
 	await expect(pending).not.toContainText('yearly pack check');
 	await expect(reserved).toBeVisible();
-	dailyFooter.release();
 	monthly.release();
 	await expect(receipt).toContainText('Latest monthly write');
 	await expect(pending).toContainText('task reports');
@@ -194,6 +197,13 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	task.release();
 	await expect(standing).not.toHaveAttribute('data-route-state', 'loading');
 	await expect(gardenerPanel).not.toHaveAttribute('data-panel-loading', 'true');
+	expect(dailyRangeFooterReads).toBe(0);
+	const monthlyBeforeWiden = monthlyPackReads;
+	await page.locator('[data-window-preset="30"]').click();
+	await expect(page.locator('[data-chart-name="gardener-writes"] [data-shard-day]')).toHaveCount(30);
+	expect(monthlyPackReads).toBe(monthlyBeforeWiden);
+	await page.locator('[data-window-preset="14"]').click();
+	await expect(page.locator('[data-chart-name="gardener-writes"] [data-shard-day]')).toHaveCount(14);
 	const receiptTopSettled = await receipt.evaluate((node) => Math.round(node.getBoundingClientRect().top + window.scrollY));
 	expect(receiptTopSettled, 'Gardener SteadySlot prevents vertical shift when status clears').toBe(receiptTopWhilePending);
 	await expect(page.locator('[data-chart-name="gardener-writes"] [data-tile-state="deferred"]')).toBeVisible();
@@ -388,8 +398,8 @@ test('live Operations reports use execution days without making a pack receipt',
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(gardener.locator('[data-tile-state="deferred"]')).toBeVisible();
 	await expect(gardener.locator('[data-tile-state="partial"]')).toHaveCount(2);
-	await expect(page.getByText(`${pathFor('gardener', earlier)} has invalid write metadata`, { exact: false })).toHaveCount(1);
 	await expect(gardener.locator('[data-tile-state="complete"]')).toHaveCount(0);
+	expect(packedReads).toBe(1);
 	await expect(sources.locator(`[data-source-kind="live"][data-range-to="${DAY}"]`)).toContainText('Gardener task reports');
 
 	await page.locator('[data-window-preset="1"]').click();
