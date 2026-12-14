@@ -124,15 +124,16 @@ cleaner deletes the marks in it, so the page is read the way the extractor joins
   such an element and joins the text on either side.
 - Code, styling and embedded documents are not read, because the extractor removes
   them.
-- Elements a reader is not shown (`hidden`, `aria-hidden="true"`) and elements the
-  planner removes as not being the article
+- Elements the planner removes as not being the article
   (`harvest.semantic_fallback.remove_elements`) are read apart: their own text is
   measured, but they do not separate the text around them, because the extractor
-  removes most of them and joins the text on either side. It keeps some, such as a
-  hidden preformatted block, which is why they are measured and not skipped. Inside
-  them every element is read as a block, so a mark between two neighbouring elements
-  is not counted: rendered mathematics hides a zero-width copy of itself in such an
-  element.
+  removes them and joins the text on either side.
+- Elements a reader is not shown (`hidden`, `aria-hidden="true"`) are read apart the
+  same way, and every element inside one is read as a block, so a mark between two
+  neighbouring elements is not counted: rendered mathematics hides a zero-width copy
+  of itself in such an element. They are measured and not skipped because the
+  extractor keeps some of them, and a hidden preformatted block or hidden code is
+  read as written, with its inline elements joined.
 - Inline elements do not end a run, so letters split by markup are still one word.
   Inside mathematics every element is read as a block, because mathematics writes
   invisible operators between neighbouring elements.

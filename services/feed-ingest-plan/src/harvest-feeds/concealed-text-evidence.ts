@@ -30,9 +30,10 @@ function sumConcealedText(counts: readonly ConcealedTextCounts[]): ConcealedText
 }
 
 // Elements a reader is not shown. The extractor removes most of them and joins the text on either side, but it keeps a
-// hidden preformatted block or code, so their text is read apart rather than skipped: it is measured, and it does not
-// separate the text around it.
+// hidden preformatted block and hidden code, so all of them are read apart rather than skipped: their text is measured,
+// and it does not separate the text around it.
 const hiddenFromReaders = (element: Element) => element.hasAttribute("hidden") || element.getAttribute("aria-hidden") === "true";
+const KEPT_WHEN_HIDDEN = new Set(["PRE", "CODE"]);
 
 type Frame = { next: Node | null; block: boolean; visible: boolean; everyElementIsABlock: boolean; start: number };
 type Subtree = { root: Node; everyElementIsABlock: boolean };
@@ -40,8 +41,8 @@ type Subtree = { root: Node; everyElementIsABlock: boolean };
 // The text of one subtree as runs: stretches of text a reader meets without a line break between them. The extractor
 // joins text across an element that holds nothing a reader can see, so such a block neither ends a run nor keeps anything
 // but its invisible characters, and a block that holds visible text ends a run on both sides. Inside mathematics and
-// inside text read apart every element is read as a block, because rendered mathematics writes invisible characters
-// between neighbouring elements and hides a copy of itself from readers.
+// inside hidden elements the extractor removes, every element is read as a block, because rendered mathematics writes
+// invisible characters between neighbouring elements and hides a copy of itself from readers.
 function readRuns(subtree: Subtree, isDeferred: (element: Element) => boolean, deferred: Subtree[]): string[] {
   const tokens: (string | Frame)[] = [];
   // Children are followed by sibling links: indexing a live child list rebuilds it on every access.
@@ -67,7 +68,8 @@ function readRuns(subtree: Subtree, isDeferred: (element: Element) => boolean, d
       const name = element.tagName;
       if (NOT_PROSE.has(name)) continue;
       if (hiddenFromReaders(element) || isDeferred(element)) {
-        deferred.push({ root: element, everyElementIsABlock: frame.everyElementIsABlock || hiddenFromReaders(element) });
+        const hiddenAndRemoved = hiddenFromReaders(element) && !KEPT_WHEN_HIDDEN.has(name);
+        deferred.push({ root: element, everyElementIsABlock: frame.everyElementIsABlock || hiddenAndRemoved });
         continue;
       }
       const everyElementIsABlock = frame.everyElementIsABlock || name === MATHEMATICS;
