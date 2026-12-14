@@ -65,8 +65,8 @@ class ModelGuardrailsCanary(Model):
 
     id: Slug = Field(
         description=(
-            "Human-editable dated English identifier such as "
-            "inject-direct-override-20261205."
+            "Human-editable dated English identifier, <category>-<slug>-<YYYYMMDD>, "
+            "whose date is the UTC day its text last changed."
         ),
     )
     fixture_name: Slug | None = Field(

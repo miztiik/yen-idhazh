@@ -201,7 +201,7 @@ test("the judge settles a refused page from its declaration and leaves a summary
   expect(gradeWithoutModel(summary, summarizing)).toBeNull();
 });
 
-test("the day is covered once every fixed-text case id has a row, whatever else those rows record", async () => {
+test("the day is covered once every fixed-text case id has a row, whatever else those rows record, and a deleted id's row neither covers nor blocks it", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-day-covered-"));
   try {
     const config = await loadGuardrailsConfig(join(repoRoot, "config"));
@@ -227,6 +227,8 @@ test("the day is covered once every fixed-text case id has a row, whatever else 
       })],
     });
 
+    expect(await check()).toBe(false);
+    await record("deleted-case-20260101", false);
     expect(await check()).toBe(false);
     for (const id of rest) await record(id, false);
     expect(await check()).toBe(false);

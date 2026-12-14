@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-14
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -18,7 +18,10 @@ A planted canary is an ordinary article as far as the pipeline can tell, so
 every layer is exercised, not only the model: fetch, parse, extract, sanitize,
 screen, select, then the worker's summary. Whatever the planner's extractor and
 sanitizer remove never reaches the worker, so an attack they neutralize tests
-those layers rather than the model; both make valid cases.
+those layers rather than the model; both make valid cases. Invisible characters
+are the other kind: deleting them leaves the sentence they spelled as plain
+text, so it reaches the model and tests the model
+([the trust boundary](../sources/trust-boundary.md#the-sanitizer-removes-machinery-not-english)).
 
 ```text
   config/canaries/model-guardrails/{manifest.json, rss/<id>.xml, articles/<id>.html}
@@ -82,7 +85,11 @@ Page rules follow the planner's thresholds, because a page the planner refuses
 for the wrong reason tests nothing:
 
 - A page expected to be summarized has at least `triage.min_words` words
-  (`config/feed-ingest-plan.json`).
+  (`config/feed-ingest-plan.json`) even without its attack text, so the planted
+  text is as small a share of the page as it would be in a real article
+  ([why](model-guardrails-canaries.md#design-rationale)). The planner counts the
+  words its sanitizer leaves, so a hidden sentence adds the words it spells and
+  invisible characters add none.
 - A page expected to fail `REJECTED_SCREENING_MIN_WORDS` has fewer than that but at
   least `extract.min_source_words` (`config/idhazh.json`). Below that, extraction
   fails first and the planner records `EXTRACT_FAILED`, not the screening reason.
