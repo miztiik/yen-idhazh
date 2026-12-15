@@ -4,22 +4,17 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CanaryVerdictRowContract, CouncilRunRecordContract, CouncilSelectionSchema } from "@idhazh/common-contracts";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
-import { createGuardrailsApp } from "@idhazh/model-guardrails/app";
-import { JUDGE_PREPARED_CANARY_SHARD_PATH } from "@idhazh/model-guardrails/paths";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
-import { prepareCanaryJudge } from "@idhazh/model-guardrails/prepared-judge";
 import { COUNCIL_DIRECTORY } from "@idhazh/serve-pipeline-apis/council-files";
 import { containTenantFailure } from "../src/contain-tenant-failure";
 import { readPreparation } from "../src/council-preparation-files";
 import { closeCouncilTenant } from "../src/prepare-council-work";
 import { readCouncilEvents } from "../src/read-council-report-events";
-import { readJudgeReply } from "../src/request-guardrails-worker";
-import { runCouncilShard } from "../src/run-council-shard";
 import type { CouncilEvents } from "../src/write-council-events";
 import { writeCouncilReport } from "../src/write-council-report";
 import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
+import { judgeWithRecordedReplies } from "./judge-with-recorded-replies";
 import { command, DAY, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
-import { recordedGuardrails, replayGuardrailsReplies } from "./replay-guardrails-replies";
 
 let directory: Awaited<ReturnType<typeof oracleArchive>>;
 beforeAll(async () => { directory = await oracleArchive(); });
@@ -42,27 +37,6 @@ async function plannerEvents(oracle: Oracle) {
 const selectedTenants = (oracle: Oracle) =>
   CouncilSelectionSchema.parse(JSON.parse(oracle.reportEnv().COUNCIL_SELECTION!)).judges
     .map(({ tenant, dates }) => [tenant, dates]);
-
-async function judgeWithRecordedReplies(oracle: Oracle) {
-  const { root, config } = oracle;
-  oracle.verify();
-  const replay = replayGuardrailsReplies(await recordedGuardrails());
-  const signal = new AbortController().signal;
-  return runCouncilShard({
-    root, env: oracle.workerEnv(), signal,
-    request: async ({ prepared: startup, use }) => {
-      const app = createGuardrailsApp({
-        config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.knownCanaries, transport: replay.transport }),
-      });
-      const post = () => new Request(`http://127.0.0.1${JUDGE_PREPARED_CANARY_SHARD_PATH}`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(startup.identity), signal,
-      });
-      try {
-        return await use({ pid: process.pid, signal, request: async () => readJudgeReply(await app.fetch(post()), startup.identity) });
-      } finally { await app.close(); }
-    },
-  });
-}
 
 test("a tenant that cannot choose dates is filed failed while the other tenant judges and publishes", async () => {
   const oracle = await prepareOracle({ ...directory, mode: "split", failure: "selection", reporting: true });

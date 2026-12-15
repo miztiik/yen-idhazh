@@ -204,8 +204,10 @@ report is still a report, never a successful date. If the phase aborts before
 dispatch, ready cells are not dispatched; the collector does not invent a
 cause for a missing individual report. Valid independent work remains eligible
 for publication after ordinary judge/date failures, with unsuccessful overall
-status. Integrity failures refuse the whole publication; cancellation remains
-unsuccessful and cannot authorize publication.
+status. An integrity failure refuses the whole publication, with one exception:
+ledger evidence that fails verification refuses only the tenant that owns that
+ledger, by [the rule below](#design-rationale-an-integrity-refusal-follows-the-ledgers-owner).
+Cancellation remains unsuccessful and cannot authorize publication.
 
 The validated `council-run-records` entry in `config/ledgers.json` consents to
 the Data explorer. The site build copies its three compact indexes and the
@@ -268,8 +270,10 @@ after an ordinary failure. It receives both `--planning-result` from the draw
 job and `--units-result` from the judging job, so a failed or
 cancelled cell stays red. Verified sibling bytes can land after an ordinary
 failure, but cancellation vetoes publication. Publication never reruns a
-judge. An integrity failure found after work earns 1 and publishes
-nothing; it cannot claim that no unit ran. A raised unit emits one failure
+judge. An integrity failure that refuses the whole publication earns 1 and
+publishes nothing; it cannot claim that no unit ran. A tenant's own ledger
+evidence failing verification also earns 1, but the other tenants' files and
+every council record still land. A raised unit emits one failure
 event and files one failed council record before its exception escapes.
 
 Before starting settlement, the collector checks for a distinct
@@ -566,8 +570,9 @@ involved. A model-free cell restores no weights, starts no server and keeps the
 same timeout, preamble allowance and wrap-up reserve.
 
 `fail-fast` is off. An ordinary unit failure does not cancel its siblings;
-collection retains valid completed bytes. Integrity and cancellation retain
-their whole-publication refusal.
+collection retains valid completed bytes. Cancellation and every integrity
+failure except one tenant's own failed ledger evidence refuse the whole
+publication.
 
 Each started bounds, draw, judging or settling runner takes its own opening
 fingerprint when host recording is enabled. It takes that fingerprint before
@@ -626,16 +631,27 @@ Settlement reads registered ledger files from the invocation's pinned commit.
 The bounded reader checks only the tenant's named UTC days, compact indexes
 and the entries selected by those indexes. It explicitly fetches an unavailable
 named blob by object ID and verifies its bytes. An absent unindexed raw day
-remains quiet; an unavailable listed object fails its read; corrupt bytes
-refuse publication. The similarity judge checks that the history it reads
-matches the thresholds the draw followed. Imported source objects are not
+remains quiet; an unavailable listed object fails its read. A ledger file or
+index whose bytes were read intact and fail verification refuses the tenant
+that owns the ledger, and a fault of the checkout, the origin or the Git tree
+refuses the whole publication. The similarity judge checks that the history it
+reads matches the thresholds the draw followed. Imported source objects are not
 completed writes, and the delivery writer independently confirms the whole
 batch on fresh main without rerunning a judge.
 
+The reader refuses a file stamped with a row version newer than the one its
+registration lists for that ledger. The canary ledgers' versions are the
+writers' own constants. The two similarity ledgers' versions are hand-written
+in `council-ledger-registration.ts`, because the reader's package cannot import
+a service. Contract tests hold each to the version the compactor's row model
+stamps, and the similarity ledgers to the version the similarity writers stamp,
+so a writer cannot move ahead of the reader without a red build.
+
 The Council caller's pinned-reader test uses a real partial clone and checks
-quiet, missing and corrupt source data separately. The shared delivery test
-confirms the whole batch on a disposable origin while unrelated promised
-objects remain unread.
+quiet, missing and corrupt source data separately. The reader's own test checks
+which ledger each kind of failed evidence names and that a fault of the source
+names none. The shared delivery test confirms the whole batch on a disposable
+origin while unrelated promised objects remain unread.
 
 **The collecting job hands each tenant the identity it files under.**
 The collecting job builds one writer identity for the night: `run_id` the
@@ -650,6 +666,61 @@ There is no regeneration command on that call. The council is the only writer of
 a tenant's own ledger and `concurrency` runs one council at a time, so a lost
 race is a race against a digest run - which writes none of these paths. Replaying
 what this run wrote onto the new base is the whole of what is needed.
+
+### Design rationale: an integrity refusal follows the ledger's owner
+
+The refusal exists so that nothing built on evidence that failed its checks
+reaches main. Withholding the whole night serves that only when the failure
+could have touched every tenant's output. When it can have touched one
+tenant's output, withholding the rest adds a cost and no protection: tenants
+whose own evidence read clean lose their night to a neighbour's corrupt file.
+
+**The rule.** A failed ledger check refuses only the tenant that owns the
+ledger, and only when all three hold:
+
+1. The pinned reader read the ledger's file or index intact from the pinned
+   tree, and the bytes then failed verification: location, writer identity,
+   readable version, digest or row checks. The reader raises this refusal where
+   it holds the failed bytes, and the refusal carries the ledger's registered
+   name.
+2. The ledger has one owner: the only selected tenant whose own committed
+   ledgers share its family in `config/ledgers.json`. A ledger in no tenant's
+   family, or in a family two selected tenants commit to, has none.
+3. That owner is the tenant that was settling when the read failed.
+
+Anything else refuses the whole publication: a fault of the checkout, the
+origin or the Git tree; an artifact that was refused or could not be admitted;
+a worker's integrity veto; prepared work that fails its checks; and evidence of
+a ledger that belongs to another tenant or to no single tenant. Cancellation
+still authorizes nothing.
+
+**What a tenant refusal does.** The owner publishes nothing for the night. Every
+file it sealed on any date is withdrawn and the receipts are rewritten without
+them. Its remaining dates are not settled. Each date whose files were withdrawn,
+and each later date it skipped, is recorded failed with the refusal's type; a
+date that had nothing to do keeps saying so. The run exits 1. The other tenants'
+files and the venue's records, failed ones included, still land in the same
+verified batch. Unit events and records are therefore filed once every tenant
+has settled: the refusal can arrive on a later date than the work it withdraws,
+and a record must describe what was published.
+
+**Why the owner's whole night, not only the failing date.** A tenant's dates read
+the same history. Keeping an earlier date's verdicts would publish work built on
+history this run has just found corrupt.
+
+**Why attribution comes from the reader, never from a message.** The reader is
+the one place that knows which ledger's bytes failed. Error text is never
+evidence of who owns a failure, and fetched text never reaches the decision.
+
+**What this gives up.** A malformed return from one tenant's shards still
+refuses the whole night, because the venue cannot tell a faulty worker from a
+tampered artifact. Narrowing that needs evidence the artifact checks do not
+carry.
+
+**Why the reader's ceiling has tests.** A reader that refuses a file for being
+newer than the version it knows turns every writer change into an outage unless
+its ceiling moves with the writer. The contract tests make that a red build
+instead of a red night.
 
 ## The clock a unit stops on, and the upload that runs either way
 
@@ -857,7 +928,10 @@ returned result, model cost cells stay empty, not invented zeros.
 The venue attempts to file each result once. A filing failure never reports
 success and never retries the unit. If both work and recording raise, both
 exceptions escape together. Completed sibling records stay intact. Selected
-active records follow the existing collection and Git publication path.
+active records follow the existing collection and Git publication path. The
+collector files the night's rows once every tenant has settled, so a record
+never describes work the night later withdrew (see
+[the ledger owner's refusal](#design-rationale-an-integrity-refusal-follows-the-ledgers-owner)).
 Failed paused-trial records stay inside that trial's run and attempt root,
 including the narrowly permitted raw writes into a paused family; they never
 enter a publication request or receipt.

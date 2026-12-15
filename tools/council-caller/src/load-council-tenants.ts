@@ -8,6 +8,7 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import { readCouncilJson } from "./council-invocation";
 import { containTenantFailure } from "./contain-tenant-failure";
 import type { PreparedUnit } from "./council-preparation-files";
+import { findNoLedgerOwner, openLedgerOwnerFinder, TENANT_LEDGERS } from "./find-ledger-owner";
 import type { CouncilRoster } from "./read-council-roster";
 
 export const COUNCIL_WORKERS = { "guardrails-api": GUARDRAILS_JUDGE_ID, "similarity-api": SIMILARITY_JUDGE_ID } as const;
@@ -32,11 +33,14 @@ export type LoadedTenant = {
 // so the venue can still file why it did no work and settle everyone else.
 export type FailedTenant = { name: string; width: number; worker: CouncilWorker; paths: string[]; failure: string };
 export type CouncilTenant = LoadedTenant | FailedTenant;
-type Loaded<Tenant> = { hosts: Tenant[]; venuePaths: string[]; recordPath: string | undefined };
+type Loaded<Tenant> = {
+  hosts: Tenant[]; venuePaths: string[]; recordPath: string | undefined; findLedgerOwner: (ledger: string) => string | undefined;
+};
 type TenantNames = { root: string; configRoot: string; roster: CouncilRoster; names: readonly string[] };
 const VenueLedgers = ["council-run-records", "host-fingerprint"];
 const LedgerRegistrySchema = z.object({
   families: z.array(z.object({
+    name: SlugSchema,
     lifecycle_status: CouncilJudgeStatusSchema,
     ledgers: z.array(z.object({
       name: SlugSchema, grain: z.string(), prefix: z.array(SlugSchema).min(1).nullable(),
@@ -73,9 +77,17 @@ async function openTenants(input: TenantNames) {
   const ledgerConfig = LedgerRegistrySchema.parse(await readCouncilJson(configRoot, "ledgers.json"));
   const readLedger = await openCouncilLedgerReader(root, configRoot);
   const registrations = ledgerConfig.families.flatMap(family => family.ledgers.map(ledger => ({
-    ...ledger, status: family.lifecycle_status,
+    ...ledger, status: family.lifecycle_status, family: family.name,
     path: ledger.grain === "raw-and-compact" && ledger.prefix !== null ? `state/raw/${ledger.prefix.join("/")}` : null,
   })));
+  const familyOf = (ledger: string) => registrations.find(entry => entry.name === ledger)?.family;
+  const findLedgerOwner = openLedgerOwnerFinder({
+    familyOf,
+    tenants: new Map(names.flatMap(name => {
+      const worker = workerFor(name);
+      return worker === undefined ? [] : [[name, TENANT_LEDGERS[worker]] as const];
+    })),
+  });
   function admittedPaths(ledgers: string[], trial: boolean): string[] {
     return ledgers.map(name => {
       const entries = registrations.filter(ledger => ledger.name === name);
@@ -108,12 +120,12 @@ async function openTenants(input: TenantNames) {
   // What belongs to one tenant: its own ledgers, its package and its committed settings.
   async function load({ name, worker, trial }: ReturnType<typeof admit>): Promise<LoadedTenant> {
     if (worker === "guardrails-api") {
-      const paths = admittedPaths(["canary-verdicts"], trial);
+      const paths = admittedPaths([...TENANT_LEDGERS[worker]], trial);
       const { loadGuardrailsPreparation } = await import("@idhazh/model-guardrails/preparation");
       const judge = await loadGuardrailsPreparation(configRoot, readLedger);
       return { ...judge, name, worker, width: Math.min(roster.shards, judge.shards), paths };
     }
-    const paths = admittedPaths(["pair-verdicts", "threshold-history"], trial);
+    const paths = admittedPaths([...TENANT_LEDGERS[worker]], trial);
     const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
       await import("@idhazh/content-similarity-judge/preparation");
     const plan = await readClusterDrawPlan(root, configRoot);
@@ -135,22 +147,22 @@ async function openTenants(input: TenantNames) {
   }
   const active = names.some(name => roster.declaration(name).lifecycle_status === "active");
   const venue = admittedPaths(VenueLedgers, !active);
-  return { admit, load, venuePaths: active ? venue : [], recordPath: venue[0]! };
+  return { admit, load, findLedgerOwner, venuePaths: active ? venue : [], recordPath: venue[0]! };
 }
 
 /** Load every named judge, or refuse the lot: for callers that cannot work around a missing tenant. */
 export async function loadCouncilTenants(input: TenantNames): Promise<Loaded<LoadedTenant>> {
-  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
-  const { admit, load, venuePaths, recordPath } = await openTenants(input);
+  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined, findLedgerOwner: findNoLedgerOwner };
+  const { admit, load, ...rest } = await openTenants(input);
   const hosts: LoadedTenant[] = [];
   for (const name of input.names) hosts.push(await load(admit(name)));
-  return { hosts, venuePaths, recordPath };
+  return { hosts, ...rest };
 }
 
 /** Load every named judge; one that fails on its own is returned failed, and the others still load. */
 export async function loadContainedTenants(input: TenantNames): Promise<Loaded<CouncilTenant>> {
-  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
-  const { admit, load, venuePaths, recordPath } = await openTenants(input);
+  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined, findLedgerOwner: findNoLedgerOwner };
+  const { admit, load, ...rest } = await openTenants(input);
   const hosts: CouncilTenant[] = [];
   for (const name of input.names) {
     const admitted = admit(name);
@@ -159,7 +171,7 @@ export async function loadContainedTenants(input: TenantNames): Promise<Loaded<C
       hosts.push({ name, worker: admitted.worker, width: input.roster.shards, paths: [], failure: containTenantFailure(error) });
     }
   }
-  return { hosts, venuePaths, recordPath };
+  return { hosts, ...rest };
 }
 
 export function requireSelectedWidth(judge: CouncilSelectedJudge, host: CouncilTenant | undefined): void {

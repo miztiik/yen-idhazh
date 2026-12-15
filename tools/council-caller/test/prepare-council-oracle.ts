@@ -101,6 +101,7 @@ async function putFile(root: string, path: string, bytes: string | Uint8Array) {
 export async function prepareOracle(input: {
   scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial" | "split"; shards?: number;
   empty?: boolean; reporting?: boolean; measurePreparation?: boolean; failure?: "selection" | "load";
+  evidence?: "unreadable" | "linked";
 }) {
   const { mode } = input;
   const trial = mode === "paused" || mode === "mixed-trial";
@@ -185,6 +186,21 @@ export async function prepareOracle(input: {
     git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
   }
   git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
+  // Planning reads the working tree and settlement reads the pinned commit, so a file that only the commit holds
+  // is evidence that only settlement can see.
+  if (input.evidence !== undefined) {
+    const spoiled = `state/raw/model-guardrails/canary-runs/${DAY.replaceAll("-", "/")}/01234567-89ab-8def-8123-456789abcdef.parquet`;
+    if (input.evidence === "unreadable") {
+      await putFile(root, spoiled, "not a ledger file");
+      git(root, "add", "--", spoiled);
+    } else {
+      await putFile(root, "link-target.txt", "../elsewhere");
+      git(root, "update-index", "--add", "--cacheinfo", `120000,${git(root, "hash-object", "-w", "link-target.txt")},${spoiled}`);
+      await rm(join(root, "link-target.txt"));
+    }
+    git(root, "commit", "-qm", "Seed ledger evidence that only the commit holds");
+    await rm(join(root, spoiled), { force: true });
+  }
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);
   git(root, "push", "-q", "origin", "main");
