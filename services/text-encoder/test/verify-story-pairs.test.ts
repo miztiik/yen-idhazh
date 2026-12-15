@@ -315,4 +315,3 @@ test("unnamed sentence-initial alert degrades to insufficient_evidence instead o
     await app.close();
   }
 });
-

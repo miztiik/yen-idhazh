@@ -677,4 +677,3 @@ test("splits G20 summit/bilateral/Nvidia snowballs, demotes commentary/periphera
     (cepa.centroid_mean_cosine! * 4 + syndicated.centroid_mean_cosine! * 3) / 7;
   expect(rollup.grouped_centroid_mean_cosine).toBeCloseTo(expectedWeightedMean, 12);
 });
-

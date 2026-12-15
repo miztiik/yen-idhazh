@@ -193,7 +193,7 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
     with pytest.raises(KeyError, match="undeclared_input"):
         if task == "summarize_article":
             summarize.system_prompt(prompt_files=files, config_dir=tmp_path)
-        elif task in ("compare_articles", "verify_story_event"):
+        elif task == "compare_articles":
             Template(load_prompt_text(tmp_path, getattr(files, task))).substitute({})
         elif task == "classify_digest_editorial":
             calls.summary_system_prompt(
@@ -218,6 +218,21 @@ def test_model_description_needs_no_unrelated_prompt_text(
     assert described["request"]["model"] == settings.models.summarizer.id
 
 
+def test_pre_2026_12_15_app_config_discards_retired_verify_story_event_and_current_refuses() -> None:
+    raw = json.loads((CONFIG_DIR / "idhazh.json").read_bytes())
+    raw["prompt_files"]["verify_story_event"] = "prompts/verify-story-event.txt"
+    raw["version"] = "2026-12-13"
+    loaded = AppConfig.model_validate(raw)
+    assert loaded.prompt_files == PromptFilesConfig()
+
+    raw["version"] = "2026-12-15"
+    with pytest.raises(
+        ValidationError,
+        match=re.escape("prompt_files.verify_story_event is gone and nothing replaces it"),
+    ):
+        AppConfig.model_validate(raw)
+
+
 def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> None:
     found = []
     for label in ("first-root", "second-root"):
@@ -229,7 +244,6 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             "plan_visual": f"{label} visual.\n",
             "summarize_article": f"{label} standalone.\n",
             "compare_articles": f"{label} comparison.\n",
-            "verify_story_event": f"{label} verification.\n",
         }
         for task, text in texts.items():
             target = root / getattr(settings.app.prompt_files, task)
@@ -248,15 +262,11 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
         compare_digest = derive_text_digest(
             load_prompt_text(root, settings.app.prompt_files.compare_articles)
         )
-        verify_digest = derive_text_digest(
-            load_prompt_text(root, settings.app.prompt_files.verify_story_event)
-        )
         found.append(
             (
                 summarize.prompt_inputs(settings.app.summarize, **options),
                 calls.prompt_inputs(markers=a_markers(), **options),
                 compare_digest,
-                verify_digest,
             )
         )
     assert all(left != right for left, right in zip(*found, strict=True))

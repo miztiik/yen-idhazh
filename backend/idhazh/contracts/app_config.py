@@ -138,11 +138,18 @@ class AppConfig(Contract):
                 "the retired run.shard_size and run.max_parallel are discarded from "
                 "configurations dated before 2026-12-11; "
                 "the retired collect and assemble story-clustering settings are "
-                "discarded from configurations dated before 2026-12-13"
+                "discarded from configurations dated before 2026-12-13; "
+                "the retired prompt_files.verify_story_event is discarded from "
+                "configurations dated before 2026-12-15"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-15",
+            change="Remove retired prompt_files.verify_story_event.",
+            why="Stage-2 occurrence verification runs on the native ONNX cross-encoder.",
+        ),
         ChangelogEntry(
             version="2026-12-13",
             change="Retire Python plan collect and assemble story-clustering settings.",
@@ -160,11 +167,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-06",
-            change="Retire training-corpus settings; keep independent reference dataset floors.",
-            why="The article harvester has its own configuration.",
-        ),
-        ChangelogEntry(
-            version="2026-12-05",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -299,6 +301,21 @@ class AppConfig(Contract):
                     "assemble": without_retired_keys(assemble, *RETIRED_ASSEMBLE_SETTINGS),
                 }
             return migrated
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_event_verification_prompt(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str)
+            and version < "2026-12-15"
+            and isinstance(prompt_files := data.get("prompt_files"), dict)
+        ):
+            return {
+                **data,
+                "prompt_files": without_retired_keys(prompt_files, "verify_story_event"),
+            }
         return data
 
     @model_validator(mode="after")
