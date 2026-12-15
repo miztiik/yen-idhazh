@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { ENCODE_PATH, EncodeTextsResultSchema, EncoderRefusalSchema, HEALTH_PATH, LEASE_HEADER } from "../src/declare-encoder-contracts";
+import { VERIFY_STORY_PAIRS_PATH, VerifyStoryPairsResultSchema } from "../src/declare-verifier-contracts";
 import { EncoderEventSchema } from "../src/create-encoder-event";
 import { checkoutPath } from "../src/load-encoder-config";
 import { ENCODER_RECEIPT } from "../src/record-encoder-task";
@@ -64,6 +65,34 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
         expect(result.results[1]).toEqual({ status: "skipped", code: "EMPTY_TEXT", tokens_in: 0 });
         expect(result.results[3]).toMatchObject({ status: "skipped", code: "TOKEN_LIMIT" });
         expect(result.results[3]!.tokens_in).toBeGreaterThan(binding.encoder.max_tokens);
+
+        const verifyResp = await fetch(`${origin}${VERIFY_STORY_PAIRS_PATH}`, {
+          method: "POST",
+          headers,
+          signal: AbortSignal.timeout(binding.request_timeout_ms),
+          body: JSON.stringify({
+            pairs: [
+              {
+                left_title: "Serbia mourns as deadly blast at explosives factory kills at least 13",
+                left_summary: "An explosion ripped through the Prva Iskra munitions plant near Belgrade on Saturday.",
+                right_title: "Serbian munitions factory blast kills 11, injures over 1,700",
+                right_summary: "Emergency crews searched the Prva Iskra explosives plant near Belgrade after Saturday's blast.",
+              },
+              {
+                left_title: "Trump gutting DOJ antitrust as CIA shares China AI secrets",
+                left_summary: "Officials briefed US model labs on foreign intelligence while antitrust leadership changed.",
+                right_title: "Nvidia halts China shipments of four AI chips",
+                right_summary: "Nvidia paused shipments of its L20 and RTX Pro chips to Chinese distributors.",
+              },
+            ],
+          }),
+        });
+        expect(verifyResp.status).toBe(200);
+        const verifyOut = VerifyStoryPairsResultSchema.parse(await verifyResp.json());
+        expect(verifyOut.status).toBe("ready");
+        expect(verifyOut.verifier?.model_id).toBe("cross-encoder/ms-marco-MiniLM-L6-v2");
+        expect(verifyOut.results[0]).toMatchObject({ status: "completed", event_relation: "same_event" });
+        expect(verifyOut.results[1]).toMatchObject({ status: "completed", event_relation: "different_event" });
         return 0;
       });
     expect(exit).toBe(0);

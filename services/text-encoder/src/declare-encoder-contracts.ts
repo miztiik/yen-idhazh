@@ -57,7 +57,7 @@ export const EncoderPresetSchema = z.strictObject({
 }).meta(meta);
 export type EncoderPreset = z.infer<typeof EncoderPresetSchema>;
 export const EncoderSettingsSchema = z.strictObject({
-  version: z.enum(["2026-12-08", "2026-12-11"]),
+  version: z.enum(["2026-12-08", "2026-12-11", "2026-12-15"]),
   changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
     .min(1).max(5).refine(entries =>
       entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),

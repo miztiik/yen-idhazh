@@ -49,29 +49,35 @@ export const NliLabelIndicesSchema = z.strictObject({
 export type NliLabelIndices = z.infer<typeof NliLabelIndicesSchema>;
 
 export const DEFAULT_VERIFIER_THRESHOLDS = Object.freeze({
-  mean_entail_min: 0.5,
-  directional_entail_min: 0.7,
+  mean_entail_min: 0.55,
+  directional_entail_min: 0.78,
+  min_directional_entail_for_same: 0.22,
   max_contra_for_same: 0.25,
   contra_different_min: 0.45,
   mutual_non_entail_max: 0.18,
   binary_same_min: 0.7,
+  min_directional_binary_for_same: 0.5,
   binary_different_max: 0.3,
 });
 
 export const VerifierThresholdsSchema = z.strictObject({
   mean_entail_min: unit.default(DEFAULT_VERIFIER_THRESHOLDS.mean_entail_min),
   directional_entail_min: unit.default(DEFAULT_VERIFIER_THRESHOLDS.directional_entail_min),
+  min_directional_entail_for_same: unit.default(DEFAULT_VERIFIER_THRESHOLDS.min_directional_entail_for_same),
   max_contra_for_same: unit.default(DEFAULT_VERIFIER_THRESHOLDS.max_contra_for_same),
   contra_different_min: unit.default(DEFAULT_VERIFIER_THRESHOLDS.contra_different_min),
   mutual_non_entail_max: unit.default(DEFAULT_VERIFIER_THRESHOLDS.mutual_non_entail_max),
   binary_same_min: unit.default(DEFAULT_VERIFIER_THRESHOLDS.binary_same_min),
+  min_directional_binary_for_same: unit.default(DEFAULT_VERIFIER_THRESHOLDS.min_directional_binary_for_same),
   binary_different_max: unit.default(DEFAULT_VERIFIER_THRESHOLDS.binary_different_max),
 }).refine(
   thresholds =>
     thresholds.mutual_non_entail_max < thresholds.mean_entail_min
+    && thresholds.min_directional_entail_for_same <= thresholds.mean_entail_min
     && thresholds.mean_entail_min <= thresholds.directional_entail_min
     && thresholds.max_contra_for_same < thresholds.contra_different_min
-    && thresholds.binary_different_max < thresholds.binary_same_min,
+    && thresholds.binary_different_max < thresholds.binary_same_min
+    && thresholds.min_directional_binary_for_same <= thresholds.binary_same_min,
   "Verifier probability thresholds must preserve non-overlapping decision regions",
 );
 export type VerifierThresholds = z.infer<typeof VerifierThresholdsSchema>;

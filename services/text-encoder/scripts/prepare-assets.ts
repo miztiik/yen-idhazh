@@ -140,7 +140,7 @@ if (import.meta.main) {
     if (options.help) {
       console.log("Usage: bun run prepare-assets [--root PATH] [--settings PATH] [--preset PATH] [--assets PATH]");
     } else {
-      const config = await loadEncoderConfig(options);
+      const config = await loadEncoderConfig({ ...options, requireVerifier: true });
       await prepareAssets(config.preset, config.assets, config.settings.asset_timeout_ms);
       if (config.verifier !== null) {
         await prepareVerifierAssets(

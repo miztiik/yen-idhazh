@@ -1,6 +1,6 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-15
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
@@ -65,17 +65,21 @@ reconciled work counts.
 The listener also mounts `/api/2026-12-11/verify-story-pairs`
 (`declare-verifier-contracts.ts`, `load-verifier-model.ts`,
 `verify-story-pairs.ts`) for bounded Stage-2 sequence-pair event verification.
-When `verifier_preset_file` in `config/text-encoder/settings.json` is `null`
-(the committed default until a sequence-classifier preset is staged), the route
-returns HTTP 200 with `status: "unavailable"` and zero forwards without
-marking the encoder failed. When a verified local ONNX sequence-classification
-preset is configured, `verifyStoryPairs` tokenizes both `(left, right)` and
-`(right, left)` without truncation (`context_exceeded` when either exceeds
-`max_tokens`, `budget_exhausted` past pair or time caps), maps bidirectional
-probabilities to `same_event`, `different_event` or `insufficient_evidence`
-with exact-substring evidence quotes, and emits `text-encoder.verify`
-CloudEvents containing counts and timings only. No previous routes or alternate
-model are served.
+`config/text-encoder/settings.json` selects the pinned FP32 cross-encoder preset
+(`config/text-encoder/presets/ms-marco-minilm-l6-v2-onnx-fp32.json`, about 91.7
+MB total across graph, weights and tokenizer, `logit_1way` head, `max_tokens:
+512`, `max_verify_work_tokens: 98304`). When `verifier_preset_file` is `null`,
+or when an isolated draw-only root stages only the primary encoder without the
+verifier preset or directory, the route returns HTTP 200 with `status:
+"unavailable"` and zero forwards without marking the encoder failed; tampered or
+partial verifier bytes still fail startup. When the verified local ONNX
+sequence-classification preset is active, `verifyStoryPairs` tokenizes both
+`(left, right)` and `(right, left)` without truncation (`context_exceeded` when
+either exceeds `max_tokens`, `budget_exhausted` past pair or time caps), maps
+bidirectional probabilities to `same_event`, `different_event` or
+`insufficient_evidence` with exact-substring evidence quotes, and emits
+`text-encoder.verify` CloudEvents containing counts and timings only. No
+previous routes or alternate model are served.
 
 The cluster recipe preserves the full 8,192-token cap including the prefix
 and special tokens. The cluster caller batches complete texts within the
@@ -103,6 +107,26 @@ forwards and inference time. If enabled, Host Probes samples the verified
 child, not the caller. Unknown resources remain null. Failed recording is
 reported and never creates a success receipt. The receipt does not publish
 state or authorize a release.
+
+## Design rationale
+
+Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
+1.30.0, 4 intra-op threads) across 18 real multi-outlet and false-merge pairs
+from the 2026-12-13 through 2026-12-15 digests selected
+`cross-encoder/ms-marco-MiniLM-L6-v2` (`91.0 MB` FP32 weights, `139.5 ms/pair`
+over 30 forwards) over `cross-encoder/nli-deberta-v3-xsmall` (`284.2 MB` FP32,
+`401.8 ms/pair`) and `cross-encoder/quora-distilroberta-base` (`328.6 MB` FP32,
+`401.1 ms/pair`). Standard MNLI entails only when every detail in the hypothesis
+follows from the premise, so multi-outlet breaking reports with updated casualty
+counts or distinct outlet sentences scored `< 0.04` entailment (`0.99`
+contradiction on `13` vs `11` casualties; `5/5` false splits under
+non-entailment cutoffs), and `quora-distilroberta-base` scored `< 0.01` on
+3 of 8 true breaking events. `ms-marco-MiniLM-L6-v2` scored `0.971` to `0.9998`
+bidirectional mean probability on 16 of 18 true pairs (`>= 0.620` on all 18,
+`0/18` false splits at `binary_different_max: 0.42`) while rejecting cross-event
+summit and hub leaks (`0.049` to `0.326 <= 0.42`), cutting weight download by
+`68.0%` (`91.0 MB` vs `284.2 MB`) and pair latency by `65.3%` (`139.5 ms` vs
+`401.8 ms`) so 160 pairs fit inside the 25-second Stage-2 cap.
 
 ## See also
 
