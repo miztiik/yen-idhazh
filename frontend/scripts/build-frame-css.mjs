@@ -140,6 +140,11 @@ async function consoleColors(style, mode, theme, choice) {
 		'operation-written': colors.operation_written, 'operation-partial': colors.operation_partial,
 		'operation-deferred': colors.operation_deferred, 'operation-limit': colors.operation_limit,
 		'operation-failed': colors.operation_failed, 'operation-no-run': colors.operation_no_run,
+		'chart-crosshair': colors.chart_crosshair,
+		'pin-band-color': colors.chart_crosshair,
+		'pin-band-fill': `color-mix(in srgb, var(--pin-band-color) ${mode === 'dark' ? 14 : 11}%, transparent)`,
+		'pin-band-hover-fill': `color-mix(in srgb, var(--pin-band-color) ${mode === 'dark' ? 7 : 6}%, transparent)`,
+		'pin-band-side': `color-mix(in srgb, var(--pin-band-color) ${mode === 'dark' ? 54 : 52}%, transparent)`,
 		'headline-delta-good': colors.headline_delta_good,
 		'headline-delta-good-bg': mode === 'dark'
 			? (colors.headline_delta_good === '#38d954' ? 'rgba(34, 197, 68, 0.17)' : `color-mix(in srgb, ${colors.headline_delta_good} 17%, transparent)`)

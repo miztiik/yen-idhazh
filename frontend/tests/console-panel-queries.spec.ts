@@ -38,8 +38,9 @@ import { PANEL_QUERIES } from '../src/lib/console/machine/records';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
+import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
@@ -271,11 +272,33 @@ test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, an
 	expect(daily.cells.map(({ state }) => state)).toEqual([
 		'partial', 'failed', 'partial', 'no-run', 'complete', 'unavailable'
 	]);
-	expect(outcomes.shardRow.columns[1]).toEqual({ cap: 'failed', segments: ['deferred', 'failed'] });
-	expect(outcomes.shardRow.columns[4]).toEqual({ cap: 'complete', segments: ['complete', 'complete'] });
+	expect(outcomes.shardRow.columns[1]).toEqual({ cap: 'failed', segments: ['failed', 'deferred'] });
+	expect(outcomes.shardRow.columns[4]).toEqual({ cap: 'complete', segments: ['recovered', 'complete'] });
 	expect(outcomes.totals).toEqual({
-		cleanDays: 1, partialDays: 2, alertDays: 2, unreadDays: 1, readableDays: 5
+		cleanDays: 1, partialDays: 2, alertDays: 2, unreadDays: 1, awaitingDays: 0, readableDays: 5
 	});
+	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toEqual([
+		{
+			shard: 0,
+			task: 'compact-gardener',
+			mark: 'recovered',
+			badgeKey: 'recovered',
+			badgeWord: 'Recovery',
+			explain: 'Self-healed inline: existing file restored to index (2026-09).'
+		}
+	]);
+	const hover = gardenerHoverFacts(outcomes.summaries, new Map([
+		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025' }]
+	]));
+	expect(hover[4]?.facts.map((fact) => ({ label: fact.label, swatchMark: fact.swatchMark }))).toEqual([
+		{ label: 'Tasks finished', swatchMark: 'complete' },
+		{ label: 'Shards reported', swatchMark: 'complete' },
+		{ label: 'Recovery', swatchMark: 'recovered' },
+		{ label: 'Monthly rollup', swatchMark: 'monthly' },
+		{ label: 'Yearly rollup', swatchMark: 'yearly' }
+	]);
+	expect(orderedMatrixLayout(36, 5)).toEqual({ cols: 2, rows: 3, cellPx: 10, gapPx: 2, widthPx: 22 });
+	expect(orderedMatrixLayout(34, 12)).toEqual({ cols: 3, rows: 4, cellPx: 8, gapPx: 2, widthPx: 28 });
 	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false, false]);
 	expect(deferred.cells[1]).toEqual({ state: 'deferred', draw: true, text: '2 task reports' });
 	expect(failed.cells[1]).toEqual({ state: 'failed', draw: true, text: '1 task report' });

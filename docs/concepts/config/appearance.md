@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -164,10 +164,15 @@ switches retain their existing fallbacks.
 Shared console knobs stay in `config/appearance.json`. Each route owns its panel
 order, judged ids and route-only numeric knobs in `config/console/<route>.json`.
 The route ids are declared by the browser Console destination inventory. The
-route id is a file name, not the label an operator sees. Operations mark colors
+route id is a file name, not the label an operator sees. Operations mark colors (`operation_written`, `operation_partial`,
+`operation_deferred`, `operation_limit`, `operation_failed`, `operation_no_run`)
 are separate light and dark `console_style.colors` values; they do not change
-confidence or category colors. The Recovery diamond uses the theme's neutral
-`text_tertiary` value, not a categorical slot.
+confidence or category colors, while `operation_recovered` binds to categorical
+slot 6 for inline recovery marks. `chart_crosshair` supplies the theme-adaptive
+botanical green vertical guide (`--chart-crosshair`) and centralized pinned
+column band (`--pin-band-color`, `--pin-band-fill`, `--pin-band-hover-fill`,
+`--pin-band-side`) shared across SVG charts (`ChartCrosshair.svelte`) and HTML
+day horizons and tile grids.
 `chart_stage_extract`, `chart_type_proposed` and the `chart_run_*` colors are
 explicit theme values, independent of positional slots, generic publication
 and confidence colors. `chart_run_published` supplies the three publication

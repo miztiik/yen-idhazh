@@ -235,6 +235,7 @@
         "operation_limit": "#3b769c",
         "operation_failed": "#dc3626",
         "operation_no_run": "#c9522b",
+        "chart_crosshair": "#1f6f4a",
         "headline_delta_good": "#148329",
         "headline_delta_bad": "#c81e1e",
         "categorical": [
@@ -302,6 +303,7 @@
         "operation_limit": "#74b6de",
         "operation_failed": "#ff5a52",
         "operation_no_run": "#f0836c",
+        "chart_crosshair": "#48c99b",
         "headline_delta_good": "#38d954",
         "headline_delta_bad": "#ff5a52",
         "categorical": [
@@ -741,5 +743,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-14"
+  "version": "2026-12-15"
 }

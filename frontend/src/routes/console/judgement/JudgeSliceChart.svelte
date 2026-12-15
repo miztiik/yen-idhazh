@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Show the same drawn-range readings as columns or count rows, depending on available room. */
+	import ChartCrosshair from '$lib/charts/ChartCrosshair.svelte';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
@@ -62,8 +63,14 @@
 				</text>
 			{/each}
 			{#if selected !== null && columns[selected]}
-				{@const x = columns[selected].center}
-				<line x1={x} x2={x} y1={plot.top} y2={plot.bottom} stroke="var(--chart-marker)" pointer-events="none" />
+				<ChartCrosshair
+					x={columns[selected].center}
+					top={plot.top}
+					bottom={plot.bottom}
+					bandWidth={barWidth + 6}
+					bandLeft={plot.left}
+					bandRight={plot.right}
+				/>
 			{/if}
 		</svg>
 		<ChartReadout readout={evidence.readout} at={selected} {name} maxShare={chart.readout_max_share}
@@ -95,6 +102,7 @@
 		max-inline-size: 100%;
 		font-size: var(--console-small-size);
 		letter-spacing: var(--console-small-tracking);
+		cursor: crosshair;
 	}
 	svg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 	svg text { fill: var(--color-text-secondary); }

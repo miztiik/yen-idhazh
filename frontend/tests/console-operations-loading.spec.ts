@@ -189,7 +189,8 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(pending).not.toContainText('yearly pack check');
 	await expect(reserved).toBeVisible();
 	monthly.release();
-	await expect(receipt).toContainText('Latest monthly write');
+	await expect(receipt).toContainText('Monthly');
+	await expect(receipt).toContainText('29 Sep 2026');
 	await expect(pending).toContainText('task reports');
 	await expect(gardenerPanel).toHaveAttribute('data-panel-loading', 'true');
 	await expect(gardenerPanel.locator('[data-horizon-beam]')).toHaveCount(1);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Read categorical evidence and optional shard cohorts by day without giving gaps a value axis. */
+	/** Read categorical evidence by day without giving gaps a value axis. */
 	import ChartMethod from '$lib/components/ChartMethod.svelte';
 	import ChartReadout from '$lib/components/ChartReadout.svelte';
 	import { daySlots } from '$lib/charts/day-slots';
@@ -14,10 +14,8 @@
 		| 'no-run' | 'unreported' | 'unavailable'
 		| 'failed' | 'stopped' | 'deferred' | 'limit' | 'recovered';
 
-	type ShardSegmentState = 'complete' | 'limit' | 'deferred' | 'failed' | 'missing' | 'outside' | 'unavailable';
-
 	let {
-		days, lanes, shards = undefined, extraSeries = [], activityNotes,
+		days, lanes, extraSeries = [], activityNotes,
 		name, label, chosen, pinned = null, onPick, onHoverDay = undefined, width, density, maxShare
 	}: {
 		days: readonly string[];
@@ -32,14 +30,6 @@
 				completionSwatch?: string;
 			}[];
 		}[];
-		shards?: {
-			name: string;
-			help?: string;
-			columns: readonly {
-				cap: TileState;
-				segments: readonly ShardSegmentState[];
-			}[];
-		};
 		extraSeries?: readonly ReadoutInputSeries[];
 		activityNotes?: readonly (readonly ReadoutLine[])[];
 		name: string;
@@ -61,7 +51,6 @@
 	const marks = $derived(readoutMarks(slots.centres));
 	const pointedIndex = $derived(pointed === null ? -1 : days.indexOf(pointed));
 	const at = $derived(pointedIndex < 0 ? chosen : pointedIndex);
-	const totalRows = $derived(lanes.length + (shards === undefined ? 0 : 1));
 	const reading = $derived(readoutOf({
 		type: 'tileStrip', columns: days.map((date) => `${longDate(date)} UTC`),
 		series: [
@@ -82,18 +71,8 @@
 	}
 </script>
 
-<div class="tile-grid" class:dense={square === null} style:--date-columns={days.length} style:--lane-count={totalRows}>
+<div class="tile-grid" class:dense={square === null} style:--date-columns={days.length} style:--lane-count={lanes.length}>
 	<div class="lanes">
-		{#if shards}
-			<div class="lane shard-lane-label">
-				<span aria-hidden="true">{shards.name}</span>
-				{#if shards.help}
-					<ChartMethod label={`About ${shards.name}`}>
-						{#snippet children()}<p>{shards.help}</p>{/snippet}
-					</ChartMethod>
-				{/if}
-			</div>
-		{/if}
 		{#each lanes as lane (lane.name)}
 			<div class="lane" class:divider-below={lane.dividerBelow}>
 				<span aria-hidden="true">{lane.name}</span>
@@ -115,32 +94,11 @@
 				onSelect: selectHover,
 				hover: { name, readout: reading } }}
 			use:columnPick={{ marks, width: slots.width, showing: at, onPick }}>
-			{#if shards}
-				<div class="track shard-track" aria-hidden="true">
-					{#each shards.columns as col, index (days[index])}
-						<div
-							class="shard-col"
-							class:pinned={pinned === index}
-							class:hovered={pointedIndex === index && pinned !== index}
-							class:chosen={pinned === null && index === at}
-							data-shard-day={days[index]}
-						>
-							<span class="run-cap" data-cap-state={col.cap}></span>
-							<div class="shard-stack" style:--shard-rows={col.segments.length}>
-								{#each col.segments as seg, segIdx (segIdx)}
-									<span class="shard-seg" data-shard-state={seg}></span>
-								{/each}
-							</div>
-						</div>
-					{/each}
-				</div>
-			{/if}
-			{#each lanes as lane, laneIndex (lane.name)}
+			{#each lanes as lane (lane.name)}
 				<div class="track" class:divider-below={lane.dividerBelow} aria-hidden="true">
 					{#each lane.cells as cell, index (days[index])}
 						<span
 							class="slot"
-							class:top-cap={shards === undefined && laneIndex === 0}
 							class:pinned={pinned === index}
 							class:hovered={pointedIndex === index && pinned !== index}
 							class:chosen={pinned === null && index === at}
@@ -149,7 +107,8 @@
 								<span data-tile-state={cell.state} style:--completion-swatch={cell.completionSwatch}>
 									{#if cell.state === 'limit'}
 										<svg viewBox="0 0 12 12" aria-hidden="true">
-											<circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-dasharray="10.8 3.65" transform="rotate(-45 6 6)" />
+											<rect x="0.8" y="0.8" width="10.4" height="10.4" rx="1.4" fill="none" stroke="var(--chart-axis)" stroke-width="1.3" />
+											<circle cx="6" cy="6" r="2.35" fill="var(--operation-failed)" />
 										</svg>
 									{/if}
 								</span>
@@ -181,58 +140,18 @@
 	.lanes, .plot, .tracks { display: grid; grid-template-rows: subgrid; }
 	.lanes { grid-column: 1; grid-row: 1 / span var(--lane-count); overflow-wrap: anywhere;
 		color: var(--color-text-secondary); font-size: var(--console-small-size); }
-	.plot { grid-column: 2; grid-row: 1 / -2; container-type: inline-size; }
-	.tracks { grid-row: 1 / span var(--lane-count); }
+	.plot { grid-column: 2; grid-row: 1 / -2; min-inline-size: 0; }
+	.tracks { grid-row: 1 / span var(--lane-count); cursor: crosshair; }
 	.lane, .slot { min-block-size: var(--space-5); display: grid; align-items: center; }
-	.lane { display: flex; justify-content: flex-end; align-items: center; gap: 2px; white-space: nowrap; }
-	.shard-lane-label { min-block-size: 3.25rem; }
+	.lane { display: flex; justify-content: flex-end; align-items: center; gap: 3px; white-space: nowrap; }
 	.divider-below { padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-rule); }
 	.track, .axis { display: grid; grid-template-columns: repeat(var(--date-columns), minmax(0, 1fr)); }
-	.shard-track { min-block-size: 3.25rem; padding-block-end: var(--space-1); border-block-end: 1px solid var(--color-rule); }
-	.shard-col {
-		display: grid; grid-template-rows: 3px 1fr; gap: 3px;
-		padding: 2px 1px; min-inline-size: 0;
-	}
-	.run-cap { inline-size: 100%; block-size: 3px; border-radius: 1px; }
-	.run-cap[data-cap-state='complete'], .run-cap[data-cap-state='written'] { background: var(--operation-written); }
-	.run-cap[data-cap-state='partial'] { background: var(--operation-partial); }
-	.run-cap[data-cap-state='failed'] { background: var(--operation-failed); }
-	.run-cap[data-cap-state='no-run'] { border: 1px solid var(--operation-no-run); }
-	.run-cap[data-cap-state='checked'] { border: 1px solid var(--chart-axis); }
-	.run-cap[data-cap-state='unavailable'] { background: var(--color-rule-strong); }
-	.shard-stack {
-		display: grid; grid-template-rows: repeat(var(--shard-rows), minmax(0, 1fr));
-		gap: 1px; inline-size: 100%; block-size: 100%;
-	}
-	.shard-seg { inline-size: 100%; block-size: 100%; border-radius: 1px; box-sizing: border-box; }
-	.shard-seg[data-shard-state='complete'] { background: var(--operation-written); }
-	.shard-seg[data-shard-state='limit'] {
-		background-color: var(--operation-limit);
-		background-image: repeating-linear-gradient(0deg, transparent 0 2px, var(--color-surface) 2px 3px);
-	}
-	.shard-seg[data-shard-state='deferred'] {
-		background-color: var(--operation-deferred);
-		background-image: repeating-linear-gradient(90deg, transparent 0 2px, var(--color-surface) 2px 3px);
-	}
-	.shard-seg[data-shard-state='failed'] {
-		background-color: var(--operation-failed);
-		background-image: repeating-linear-gradient(45deg, transparent 0 2.5px, var(--color-surface) 2.5px 3.8px);
-	}
-	.shard-seg[data-shard-state='missing'] { border: 1px solid var(--operation-no-run); }
-	.shard-seg[data-shard-state='outside'] { border: 1px solid var(--chart-axis); opacity: 0.45; }
-	.shard-seg[data-shard-state='unavailable'] {
-		border: 1px solid var(--chart-grid);
-		background: repeating-linear-gradient(135deg, transparent 0 2px, var(--color-rule-strong) 2px 3px);
-	}
 
 	.slot { position: relative; justify-items: center; }
-	.slot.chosen, .shard-col.chosen, .slot.hovered, .shard-col.hovered { background: var(--color-surface-sunken); }
-	.slot.pinned, .shard-col.pinned {
-		background: var(--console-selected-bg, color-mix(in srgb, var(--operation-written) 14%, transparent));
-		border-inline: 1px solid color-mix(in srgb, var(--operation-written) 42%, transparent);
-	}
-	.shard-col.pinned, .slot.top-cap.pinned {
-		border-block-start: 2px solid var(--operation-written);
+	.slot.chosen, .slot.hovered { background: var(--pin-band-hover-fill, var(--color-surface-sunken)); }
+	.slot.pinned {
+		background: var(--pin-band-fill, var(--console-selected-bg));
+		border-inline: 1px solid var(--pin-band-side, color-mix(in srgb, var(--operation-written) 42%, transparent));
 	}
 
 	[data-tile-state] {

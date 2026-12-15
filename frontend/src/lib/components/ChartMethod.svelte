@@ -4,7 +4,12 @@
 	import { hoverPosition } from '$lib/charts/readout-hover';
 	import Icon from '$lib/icons/Icon.svelte';
 
-	let { label, children }: { label: string; children: Snippet<[() => void]> } = $props();
+	let { label, text = undefined, size = 12, children }: {
+		label: string;
+		text?: string;
+		size?: number;
+		children: Snippet<[() => void]>;
+	} = $props();
 	const id = $props.id();
 	let button: HTMLButtonElement;
 	let panel: HTMLElement;
@@ -40,10 +45,23 @@
 	onDestroy(() => { clearTimeout(dismissal); });
 </script>
 
-<button type="button" bind:this={button} aria-label={label} aria-controls={id} aria-expanded={expanded} data-chart-method
-	onpointerenter={(event) => { if (event.pointerType !== 'touch') show(); }} onpointerleave={linger}
-	onclick={() => { if (pinned) hide(); else { pinned = true; show(); } }}>
-	<Icon id="info" size={14} />
+<button
+	type="button"
+	class:text-trigger={text !== undefined}
+	bind:this={button}
+	aria-label={label}
+	aria-controls={id}
+	aria-expanded={expanded}
+	data-chart-method
+	onpointerenter={(event) => { if (event.pointerType !== 'touch') show(); }}
+	onpointerleave={linger}
+	onclick={(event) => { event.stopPropagation(); if (pinned) hide(); else { pinned = true; show(); } }}
+>
+	{#if text !== undefined}
+		{text}
+	{:else}
+		<Icon id="info" {size} />
+	{/if}
 </button>
 <aside bind:this={panel} {id} popover="auto" aria-label={label}
 	onpointerenter={() => clearTimeout(dismissal)} onpointerleave={linger}
@@ -58,18 +76,33 @@
 		align-items: center;
 		justify-content: center;
 		flex: none;
-		inline-size: var(--space-5);
-		block-size: var(--space-5);
+		inline-size: 1.125rem;
+		block-size: 1.125rem;
 		padding: 0;
 		border: 0;
 		border-radius: var(--console-control-radius);
 		background: transparent;
-		color: var(--color-text-secondary);
+		color: var(--color-text-tertiary);
+		vertical-align: middle;
 		line-height: 0;
 		cursor: pointer;
 	}
+	button.text-trigger {
+		display: inline;
+		inline-size: auto;
+		block-size: auto;
+		border-radius: 2px;
+		font: inherit;
+		line-height: inherit;
+		color: inherit;
+		text-decoration: underline dotted var(--color-rule-strong);
+		text-underline-offset: 3px;
+		text-decoration-thickness: 1px;
+		cursor: help;
+	}
 	button:focus-visible { outline: var(--console-chart-line-width) solid var(--color-focus); }
-	button:hover, button[aria-expanded='true'] { color: var(--color-text); background: var(--color-surface-sunken); }
+	button:not(.text-trigger):hover, button:not(.text-trigger)[aria-expanded='true'] { color: var(--color-text); background: var(--color-surface-sunken); }
+	button.text-trigger:hover, button.text-trigger[aria-expanded='true'] { color: var(--color-text); text-decoration-color: var(--color-text); }
 	aside {
 		position: fixed;
 		inset: auto;

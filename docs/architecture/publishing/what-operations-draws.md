@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -138,9 +138,10 @@ verified milestone or readable report can appear while the other parts are
 still pending. `GardenerActivity.svelte` passes
 `loading={pending || waiting.parts.length > 0}` to `Panel.svelte` so the panel's
 single `3px` top-edge `HorizonBeam` runs continuously from initial wait through
-remaining `monthly`/`yearly` pack checks with zero flash or reset, while a
-fixed-height `SteadySlot` (`1.5rem`, `0px` shift on clear) reports remaining
-progress above the chart. Retry asks only for the active tab's failed parts.
+remaining `monthly`/`yearly` pack checks with zero flash or reset, while inline
+status text in `Panel.svelte`'s header `actions` slot reports remaining progress
+beside `PinChip` without adding a blank status row under the title (`0px`
+vertical shift when progress clears). Retry asks only for the active tab's failed parts.
 Changing the visible window to a narrower preset reuses the already-loaded
 bounded reads without issuing new fetches. Initial report reads scope to the
 active UTC window (from the first indexed coverage or the selected window
@@ -183,51 +184,51 @@ The judge panel also uses green for an explicitly completed part or combine.
 Green names reported completion, not workflow success or site publication:
 the producer records individual steps, not the invocation's final state.
 
-## Gardener shard completion, coarse pack milestones, and exceptions
+## Gardener shard horizon, archive rollups, and fixed day receipt
 
 Gardener wakes daily across its configured shard matrix (`idhazh_gardener.json`)
-to compact raw ledgers, prune expired files, and check corpus history. A
-three-column summary strip separates the selected or pinned UTC day (active
-tasks finished, status pill, `PinChip`, shard count, and day-over-day delta),
-the active window's clean daily run share, and the latest coarse Monthly and
-Yearly compaction milestones.
+to compact raw ledgers, prune expired files, and check corpus history. Its
+header keeps `PinChip` and inline loading status in `Panel.svelte`'s header
+`actions` slot so no empty gap sits above the metrics. Below the header, a
+three-column summary strip (`GardenerActivity.svelte`) separates:
 
-Above the discrete rows, `Shards (N)` pairs a `3px` daily verdict cap with `N`
-stacked shard segments (`0..N-1`) separated by `1px` hairlines, using color
-plus directional pattern so color never carries a verdict alone: solid green
-for completed, goldenrod (`operation_partial`) for partial runs, `90deg`
-vertical amber stripes (`operation_deferred`) for deferred work, `45deg`
-slanted bright-red stripes (`operation_failed`) for task failures, a coral-red
-hollow outline (`operation_no_run`) for a missing shard or a covered UTC day
-with zero reported runs, and `135deg` neutral grey hatching for unread
-telemetry (`unavailable`).
+1. **Tasks finished:** Inspected UTC day date, active tasks finished (`exhausted / live`), status pill, reporting shard count, and day-over-day completion delta (`No change vs ...` when equal).
+2. **Clean daily runs:** Share of readable days in the active window where every configured shard reported and 100% of active tasks exhausted cleanly, alongside partial, failed/missing, awaiting, and unread day counts.
+3. **Archive rollups:** Date-only last written dates and covered periods for `Monthly` (single storage cylinder icon) and `Yearly` (double-stacked storage cylinder icon) coarse compaction packs.
 
-Daily run status comes directly from the single aggregated `gardener` ledger
-(one compact or live file per UTC day, settled to the newest attempt per shard
-and task), never from a per-ledger daily footer scan:
+Below the summary strip, `GardenerHorizon.svelte` draws one compact multi-column
+shard horizon across the UTC window using the reusable `orderedMatrixLayout`
+helper (`frontend/src/lib/charts/ordered-matrix.ts`). Each day column places a
+`2.5px` daily verdict bar over an ordered left-to-right, top-to-bottom matrix of
+square shard cells (`S0..SN-1`, scaling across 2-4 sub-columns as shard counts
+grow) above a coarse rollup track marking `Monthly` and `Yearly` pack write days.
+Every shard cell, legend entry, hover tooltip row (`ChartTooltip.svelte`), and
+receipt item shares one `12x12` vector mark vocabulary (`GardenerMark.svelte`) so
+color never carries meaning alone:
 
-- **Completed (`complete`):** Every configured shard reported and 100% of
-  active (`dry_run: false`) tasks finished `exhausted` with zero failures,
-  deferrals, or per-run ceiling stops.
-- **Partial (`partial`):** No task failed, but at least one task deferred, hit
-  its per-run limit, ran preview-only, or a shard did not report.
-- **Task failed (`failed`):** Gardener ran and wrote its record, and one or
-  more tasks stopped with `failed` (`raised` or `manual-action`).
-- **No run recorded (`no-run`):** The ledger covers the UTC day, and zero
-  shards wrote a record. Dates outside the ledger's `[first, through]` bounds
-  remain neutral outlines rather than false alerts.
-- **Unavailable (`unavailable`):** A needed index or Parquet file could not be
-  read.
+- **Completed (`complete`):** Solid green square (`operation_written`) when every configured shard reported and 100% of active (`dry_run: false`) tasks finished `exhausted` with zero failures, deferrals, or per-run ceiling stops.
+- **Partial (`partial`):** Solid goldenrod square (`operation_partial`) on the daily verdict when no task failed, but at least one task deferred, hit its per-run cap, ran preview-only, or a shard did not report.
+- **Task failed (`failed`):** `45deg` diagonal-striped bright-red square (`operation_failed`) when Gardener ran and one or more tasks stopped with `failed` (`raised` or `manual-action`).
+- **Limit reached (`limit`):** Neutral grey outline square (`chart_axis`) with a centered solid bright-red dot (`operation_failed`, inset clear of the frame) when a task paused cleanly at its per-run ceiling with remaining backlog queued for the next wake.
+- **Deferred (`deferred`):** Amber outline square (`operation_deferred`) with a centered solid amber upward triangle (inset clear of the frame) when an upstream prerequisite or unreadable pack blocked progress.
+- **Recovery (`recovered`):** Plum outline square (`operation_recovered`) with a centered solid plum diamond (inset clear of the frame), drawn directly inside the recovering shard's matrix cell as well as the legend, tooltip, and receipt.
+- **Monthly / Yearly rollups (`monthly`, `yearly`):** Single compact storage cylinder vs double-stacked storage cylinder (`operation_written`), verified from coarse Parquet footer metadata without daily per-ledger range reads.
+- **No run (`no-run`, `missing`):** Hollow coral-red outline square (`operation_no_run`) for a missing shard or a covered UTC day with zero reported runs.
+- **Awaiting data (`awaiting`, `outside`):** Hollow neutral grey outline square (`chart_axis`) for the current UTC day before its scheduled wake reports or dates before the ledger began.
+- **Unavailable (`unavailable`):** `135deg` neutral grey hatched square when a needed index or Parquet file could not be read.
 
-Below `Daily`, the `Monthly` and `Yearly` rows mark UTC days when coarse
-absorbed packs were written (verified from Parquet footer metadata; operator
-compactions carry `Manual compaction`). Below those, discrete compact marks
-show `Task failed` (`45deg` striped red square), `Deferred` (`90deg` striped
-amber triangle), `Limit reached` (thin no-fill slate split ring,
-`operation_limit`), and `Recovery` (plum diamond). Every row label and the
-panel heading use viewport-clamped `ChartMethod` popovers, every symbol appears
-in the legend, clicking a day pins a seamless vertical band, and the task
-details disclosure stays folded until opened by the operator.
+Hovering (`cursor: crosshair`) or pinning a day uses the centralized Console
+crosshair and selection band (`chart_crosshair`, `--pin-band-fill`,
+`--pin-band-side` - shared with `ChartCrosshair.svelte` on SVG panels including
+Judgement and `DateTileGrid.svelte` on Council): a theme-adaptive botanical
+green center guide on hover and a green tint with `1px` left and right vertical
+outlines (and no top horizontal border) when pinned. KPI headings and legend
+labels use inline dotted-underline `ChartMethod` popovers (`text` mode) rather
+than repeated row `(i)` icons. Below the unified readout and key strip, a
+fixed-height `GardenerDayReceipt.svelte` (`0px` layout shift across day changes)
+provides a caret-centered event-day stepper, interactive `S0..SN-1` shard filter
+pills, and plain-English descriptions of coarse rollups, task stops, and inline
+recoveries.
 
 ## See also
 
