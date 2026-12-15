@@ -341,6 +341,11 @@
 	--operation-limit: #74b6de;
 	--operation-failed: #ff5a52;
 	--operation-no-run: #f0836c;
+	--chart-crosshair: #48c99b;
+	--pin-band-color: #48c99b;
+	--pin-band-fill: color-mix(in srgb, var(--pin-band-color) 14%, transparent);
+	--pin-band-hover-fill: color-mix(in srgb, var(--pin-band-color) 7%, transparent);
+	--pin-band-side: color-mix(in srgb, var(--pin-band-color) 54%, transparent);
 	--headline-delta-good: #38d954;
 	--headline-delta-good-bg: rgba(34, 197, 68, 0.17);
 	--headline-delta-good-border: rgba(56, 217, 84, 0.42);
@@ -504,6 +509,11 @@
 	--operation-limit: #3b769c;
 	--operation-failed: #dc3626;
 	--operation-no-run: #c9522b;
+	--chart-crosshair: #1f6f4a;
+	--pin-band-color: #1f6f4a;
+	--pin-band-fill: color-mix(in srgb, var(--pin-band-color) 11%, transparent);
+	--pin-band-hover-fill: color-mix(in srgb, var(--pin-band-color) 6%, transparent);
+	--pin-band-side: color-mix(in srgb, var(--pin-band-color) 52%, transparent);
 	--headline-delta-good: #148329;
 	--headline-delta-good-bg: rgba(26, 168, 52, 0.13);
 	--headline-delta-good-border: rgba(26, 168, 52, 0.38);

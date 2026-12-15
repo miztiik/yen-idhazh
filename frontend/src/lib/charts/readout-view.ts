@@ -1,11 +1,12 @@
 /** Resolve the same exact reading for the standing strip and the hover tooltip. */
-import type { Readout, ReadoutFacts, ReadoutLine, SwatchStyle } from './readout';
+import type { Readout, ReadoutFacts, ReadoutLine, SwatchMark, SwatchStyle } from './readout';
 
 export interface ReadoutEntry {
 	label: string;
 	value: string;
 	swatch: string | null;
 	swatchStyle?: SwatchStyle;
+	swatchMark?: SwatchMark;
 	reserve: number;
 	held?: boolean;
 }
@@ -35,7 +36,9 @@ export function readoutView(
 			shape: 'record', heading: readout.subject, resting, one: false,
 			entries: readout.facts.map((fact) => ({
 				label: fact.label, value: fact.value ?? readout.notMeasured,
-				swatch: fact.swatch, reserve: fact.reserve ?? 0
+				swatch: fact.swatch,
+				...(fact.swatchMark === undefined ? {} : { swatchMark: fact.swatchMark }),
+				reserve: fact.reserve ?? 0
 			}))
 		};
 	}
@@ -45,13 +48,17 @@ export function readoutView(
 		readout.series.some((series) => series.values[index] !== null));
 	const measured = counted[column] ?? false;
 	const series: ReadoutEntry[] = measured
-		? readout.series.map((series) => ({
-			label: series.note === undefined ? series.label : `${series.label} (${series.note})`,
-			value: series.values[column] ?? readout.notMeasured,
-			swatch: series.swatches === undefined ? series.swatch : series.swatches[column],
-			...(series.swatchStyle === undefined ? {} : { swatchStyle: series.swatchStyle }),
-			reserve: widest(series.values, readout.notMeasured, counted)
-		}))
+		? readout.series.map((series) => {
+			const resolvedMark = series.swatchMarks === undefined ? series.swatchMark : (series.swatchMarks[column] ?? undefined);
+			return {
+				label: series.note === undefined ? series.label : `${series.label} (${series.note})`,
+				value: series.values[column] ?? readout.notMeasured,
+				swatch: series.swatches === undefined ? series.swatch : series.swatches[column],
+				...(series.swatchStyle === undefined ? {} : { swatchStyle: series.swatchStyle }),
+				...(resolvedMark === undefined ? {} : { swatchMark: resolvedMark }),
+				reserve: widest(series.values, readout.notMeasured, counted)
+			};
+		})
 		: [{ label: readout.notMeasuredAt[column] ?? readout.notMeasured, value: '', swatch: null, reserve: 0 }];
 	const events = readout.events[column] ?? [];
 	const none: ReadoutEntry[] = measured && events.length === 0 && readout.eventsNone !== ''

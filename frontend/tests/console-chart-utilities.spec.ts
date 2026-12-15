@@ -323,6 +323,7 @@ test.describe('shared visual utility markup contracts', () => {
 			props: { x: 120, top: 10, bottom: 180, bandWidth: 24, pinned: true }
 		}).body;
 		expect(crosshairHtml).toContain('data-chart-selection-band="pinned"');
+		expect(crosshairHtml).toContain('data-chart-selection-sides');
 		expect(crosshairHtml).toContain('data-chart-crosshair');
 		expect(crosshairHtml).toContain('x1="120" x2="120" y1="10" y2="180"');
 		expect(crosshairHtml.match(/<line\b/g)).toHaveLength(1);

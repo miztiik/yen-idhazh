@@ -51,6 +51,15 @@
 			aria-hidden="true"
 			pointer-events="none"
 		/>
+		{#if pinned}
+			<path
+				class="selection-sides"
+				d={`M${band.x},${top}v${band.height}M${band.x + band.width},${top}v${band.height}`}
+				data-chart-selection-sides
+				aria-hidden="true"
+				pointer-events="none"
+			/>
+		{/if}
 	{/if}
 	{#if layer !== 'band'}
 		<line
@@ -75,18 +84,25 @@
 
 <style>
 	.selection-band {
-		fill: color-mix(in srgb, var(--console-selected) 56%, transparent);
+		fill: var(--pin-band-hover-fill, color-mix(in srgb, var(--console-selected) 56%, transparent));
 	}
 	.selection-band.pinned {
-		fill: color-mix(in srgb, var(--console-selected) 88%, transparent);
+		fill: var(--pin-band-fill, color-mix(in srgb, var(--console-selected) 88%, transparent));
+	}
+	.selection-sides {
+		fill: none;
+		stroke: var(--pin-band-side, var(--color-accent));
+		stroke-width: 1;
+		shape-rendering: crispEdges;
 	}
 	.crosshair-line {
-		stroke: var(--trend-tracker, var(--chart-marker));
+		stroke: var(--trend-tracker, var(--chart-crosshair, var(--chart-marker)));
 		stroke-width: var(--trend-edge, var(--console-chart-axis-width, calc(var(--space-1) / 4)));
+		stroke-opacity: 0.85;
 		shape-rendering: crispEdges;
 	}
 	.crosshair-line.pinned {
-		stroke: var(--color-accent);
-		stroke-opacity: 0.7;
+		stroke: var(--trend-tracker, var(--chart-crosshair, var(--color-accent)));
+		stroke-opacity: 0.62;
 	}
 </style>

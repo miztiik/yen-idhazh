@@ -83,6 +83,7 @@ class ConsoleColors(Model):
     operation_limit: Color = "#3b769c"
     operation_failed: Color = "#dc3626"
     operation_no_run: Color = "#c9522b"
+    chart_crosshair: Color = "#1f6f4a"
     headline_delta_good: Color = "#148329"
     headline_delta_bad: Color = "#c81e1e"
     categorical: list[Color] = Field(
@@ -167,6 +168,7 @@ class DarkConsoleColors(ConsoleColors):
     operation_limit: Color = "#74b6de"
     operation_failed: Color = "#ff5a52"
     operation_no_run: Color = "#f0836c"
+    chart_crosshair: Color = "#48c99b"
     headline_delta_good: Color = "#38d954"
     headline_delta_bad: Color = "#ff5a52"
     categorical: list[Color] = Field(

@@ -58,6 +58,7 @@ export interface ConsoleColors {
 	operation_limit: string;
 	operation_failed: string;
 	operation_no_run: string;
+	chart_crosshair: string;
 	headline_delta_good: string;
 	headline_delta_bad: string;
 	/** Console category colours; the last slot is reserved for absence. */
@@ -169,6 +170,7 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_unclear: '#e8ce24', judge_split: '#78cbee',
 			operation_written: '#258e64', operation_partial: '#e2b019', operation_deferred: '#d97f14',
 			operation_limit: '#3b769c', operation_failed: '#dc3626', operation_no_run: '#c9522b',
+			chart_crosshair: '#1f6f4a',
 			headline_delta_good: '#148329', headline_delta_bad: '#c81e1e',
 			categorical: ['#126e81', '#1746a2', '#9f1853', '#343a3f', '#2773ad', '#8b538e', '#243d72', '#6a7078']
 		},
@@ -194,6 +196,7 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 			judge_unclear: '#ffe252', judge_split: '#78cbee',
 			operation_written: '#48c99b', operation_partial: '#f7ce46', operation_deferred: '#f2b54b',
 			operation_limit: '#74b6de', operation_failed: '#ff5a52', operation_no_run: '#f0836c',
+			chart_crosshair: '#48c99b',
 			headline_delta_good: '#38d954', headline_delta_bad: '#ff5a52',
 			categorical: ['#6ac4d3', '#90a8ff', '#ff7eb6', '#dde1e6', '#74bce9', '#d397d9', '#aebfe5', '#a3aab4']
 		}
