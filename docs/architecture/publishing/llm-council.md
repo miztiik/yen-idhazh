@@ -634,11 +634,11 @@ named blob by object ID and verifies its bytes. An absent unindexed raw day
 remains quiet; an unavailable listed object fails its read. A ledger file or
 index whose bytes were read intact and fail verification refuses the tenant
 that owns the ledger. A fault of the pinned checkout, of the origin's
-configuration or of the Git tree refuses the whole publication. The similarity
-judge checks that the history it reads matches the thresholds the draw
-followed. Imported source objects are not completed writes, and the delivery
-writer independently confirms the whole batch on fresh main without rerunning a
-judge.
+configuration or of the tree (an entry that is not a plain file, or bytes that
+differ from the tree) refuses the whole publication. The similarity judge
+checks that the history it reads matches the thresholds the draw followed.
+Imported source objects are not completed writes, and the delivery writer
+independently confirms the whole batch on fresh main without rerunning a judge.
 
 The reader refuses a file stamped with a row version newer than the one its
 registration lists for that ledger. The canary ledgers' versions are the
@@ -649,10 +649,12 @@ stamps, and the similarity ledgers to the version the similarity writers stamp,
 so a writer cannot move ahead of the reader without a red build.
 
 The Council caller's pinned-reader test uses a real partial clone and checks
-quiet, missing and corrupt source data separately. The reader's own test checks
-which ledger each kind of failed evidence names and that a fault of the source
-names none. The shared delivery test confirms the whole batch on a disposable
-origin while unrelated promised objects remain unread.
+quiet, missing and corrupt source data separately, and that a link or a
+subdirectory in a day refuses the night while a stray plain file refuses only
+its ledger's owner. The reader's own test checks which ledger each kind of
+failed evidence names and that a fault of the source names none. The shared
+delivery test confirms the whole batch on a disposable origin while unrelated
+promised objects remain unread.
 
 **The collecting job hands each tenant the identity it files under.**
 The collecting job builds one writer identity for the night: `run_id` the
@@ -681,21 +683,21 @@ ledger, and only when all three hold:
 
 1. The pinned reader read the ledger's file or index intact from the pinned
    tree, and the bytes then failed verification: location, writer identity,
-   readable version, digest or row checks. The reader raises this refusal where
-   it holds the failed bytes, and the refusal carries the ledger's registered
-   name.
+   readable version, digest or row checks, or a plain file in the ledger's day
+   directory that no writer names. The reader raises this refusal where it holds
+   the failed bytes, and the refusal carries the ledger's registered name.
 2. The ledger has one owner: the only selected tenant whose own committed
    ledgers share its family in `config/ledgers.json`. A ledger in no tenant's
    family, or in a family two selected tenants commit to, has none.
 3. That owner is the tenant that was settling when the read failed.
 
 Anything else refuses the whole publication: a fault of the pinned checkout, of
-the origin's configuration or of the Git tree; an artifact that was refused or
-could not be admitted; a worker's integrity veto; prepared work that fails its
-checks; and evidence of a ledger that belongs to another tenant or to no single
-tenant. An object that cannot be fetched is not an integrity failure: it fails
-the unit that read it and the other units still settle. Cancellation still
-authorizes nothing.
+the origin's configuration or of the Git tree, whatever the name of the entry at
+fault; an artifact that was refused or could not be admitted; a worker's
+integrity veto; prepared work that fails its checks; and evidence of a ledger
+that belongs to another tenant or to no single tenant. An object that cannot be
+fetched is not an integrity failure: it fails the unit that read it and the
+other units still settle. Cancellation still authorizes nothing.
 
 **What a tenant refusal does.** The owner publishes nothing for the night. Every
 file it sealed on any date is withdrawn and the receipts are rewritten without
