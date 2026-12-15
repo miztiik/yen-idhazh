@@ -330,7 +330,7 @@ def test_council_record_fields_and_refusal_vocabulary_match(
     assert normalized_shape(copied["properties"]["refused_ledger"], copied) == normalized_shape(
         native["properties"]["refused_ledger"], native,
     )
-    assert CouncilRunRecord.schema_version() in copied["properties"]["version"]["enum"]
+    assert CouncilRunRecord.schema_version() == copied["properties"]["version"]["const"]
 
 
 def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict[str, Any]) -> None:
