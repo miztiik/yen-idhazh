@@ -51,6 +51,7 @@ export function createClusterApp(input: {
   const schema = describeClusterRoutes(settings);
   let task: Promise<Response> | undefined;
   let failed = false, closing = false, ready = false;
+  const shutdown = new AbortController();
 
   const headers = (operation: OperationMetadata, extra?: Record<string, string>) =>
     ({ "Cache-Control": "no-store", ...writeTraceContext(operation), ...extra });
@@ -58,6 +59,11 @@ export function createClusterApp(input: {
     emitClusterEvent(operation, { phase: "refused", code });
     return Response.json(Refusal.parse({ version: CLUSTER_VERSION, status: "refused", code }),
       { status, headers: headers(operation, extra) });
+  };
+  // The caller left, or the listener is closing: not an encoder failure, and no one is left to read the reply.
+  const left = (operation: OperationMetadata) => {
+    emitClusterEvent(operation, { phase: "failed", code: "CLIENT_LEFT" });
+    return new Response(null, { status: 499, headers: headers(operation) });
   };
 
   async function execute(request: Request, path: string, operation: OperationMetadata, started: number) {
@@ -77,7 +83,8 @@ export function createClusterApp(input: {
     }
 
     const deadline = performance.now() + settings.request_timeout_ms;
-    const signal = AbortSignal.timeout(settings.request_timeout_ms);
+    const gone = AbortSignal.any([request.signal, shutdown.signal]);
+    const signal = AbortSignal.any([gone, AbortSignal.timeout(settings.request_timeout_ms)]);
 
     if (path === ASSEMBLE_STORY_DAY_PATH) {
       const parsed = AssembleStoryDayRequest.safeParse(body);
@@ -113,6 +120,7 @@ export function createClusterApp(input: {
         });
         return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
       } catch (error) {
+        if (gone.aborted) return left(operation);
         if (error instanceof ClusterWorkLimitError) return refuse(operation, "WORK_LIMIT", 422);
         if (error instanceof ClusterInputError) return refuse(operation, "INVALID_REQUEST", 422);
         if (error instanceof ClusterTopStoriesError) return refuse(operation, "TOP_STORIES_FAILED", 503);
@@ -208,6 +216,7 @@ export function createClusterApp(input: {
       });
       return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
     } catch (error) {
+      if (gone.aborted) return left(operation);
       if (signal.aborted || error instanceof ClusterDeadlineError || error instanceof ClusterEncoderError) {
         failed = true;
         return refuse(operation, "ENCODER_FAILED", 503);
@@ -257,6 +266,7 @@ export function createClusterApp(input: {
     },
     async close() {
       closing = true;
+      shutdown.abort(new Error("Cluster listener closed"));
       await task;
     },
   };

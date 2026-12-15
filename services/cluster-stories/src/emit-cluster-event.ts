@@ -9,7 +9,7 @@ import { ClusterErrorCode } from "./declare-cluster-contracts";
 const Duration = z.number().finite().nonnegative();
 const Data = z.strictObject({
   phase: z.enum(["started", "ready", "stopped", "failed", "completed", "refused"]),
-  code: z.union([ClusterErrorCode, z.enum(["STARTUP_FAILED", "SHUTDOWN_FAILED"])]).optional(),
+  code: z.union([ClusterErrorCode, z.enum(["STARTUP_FAILED", "SHUTDOWN_FAILED", "CLIENT_LEFT"])]).optional(),
   articles: z.int().nonnegative().optional(), skips: z.int().nonnegative().optional(),
   elapsed_ms: Duration.optional(), encode_elapsed_ms: Duration.optional(),
   cluster_elapsed_ms: Duration.optional(), verify_elapsed_ms: Duration.optional(),
