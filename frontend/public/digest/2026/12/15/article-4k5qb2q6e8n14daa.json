@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Source occurrence (ev ID)",
+    "y": "Extreme temperature above average, as stated in source"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-4k5qb2q6e8n14daa",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Global warmth over preindustrial times","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "November global warmth in Fahrenheit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Local warming above the 1991-2020 average","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Australian scale ceiling in Celsius","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-806-815","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "degree","value": "2"},
+    {"derived": null,"element_id": "quantity-832-843","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "degree","value": "3.6"},
+    {"derived": null,"element_id": "quantity-2998-3007","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "degree","value": "9"},
+    {"derived": null,"element_id": "quantity-3449-3459","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "degree","value": "54"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Temperature extremes reported across November and other scales",
+  "type": "bar",
+  "version": "2026-11-25"
+}
