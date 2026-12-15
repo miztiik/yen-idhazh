@@ -8,15 +8,16 @@ import {
   CouncilPreparationReceiptSchema, CouncilRunRecordContract,
 } from "@idhazh/common-contracts";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
-import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt } from "@idhazh/ledger-file-writer";
+import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, CouncilLedgerSourceMissing } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { COUNCIL_DIRECTORY, councilShardSlots, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
 import type { AdmittedWorkDay } from "../src/admit-council-artifacts";
 import { decodeCouncilRecord } from "../src/council-preparation-files";
+import { fileCouncilRecords } from "../src/file-council-records";
 import { openLedgerOwnerFinder, TENANT_LEDGERS } from "../src/find-ledger-owner";
 import { sealCouncilBatch } from "../src/seal-council-delivery";
-import { fileCouncilRecords, openNightSettlement, settleCouncilDay } from "../src/settle-council-day";
+import { openNightSettlement, settleCouncilDay } from "../src/settle-council-day";
 import type { CouncilEvents } from "../src/write-council-events";
 import { writeCouncilReport } from "../src/write-council-report";
 import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
@@ -132,6 +133,24 @@ test("an owner refused on its own ledger publishes nothing while its sibling's v
   } finally { await night.close(); }
 }, 60_000);
 
+test("an owner refused after sealing a file on the same date has that file withdrawn from that date's receipt", async () => {
+  const night = await openNight();
+  try {
+    // The similarity tenant files its pair verdicts, and only then reads the history that can refuse it.
+    const sealedAtRefusal: string[] = [];
+    const sealThenRefuse = async (day: AdmittedWorkDay, save: Save) => {
+      await saveVerdict(DAY)(day, save);
+      sealedAtRefusal.push(...night.sealed());
+      throw new CouncilLedgerEvidenceRefused("canary-runs", "evidence read after the verdicts were filed failed verification");
+    };
+    expect(await night.settle([admitted(GUARD, DAY, "ready")], { [GUARD]: sealThenRefuse })).toBe(true);
+    expect(sealedAtRefusal).toHaveLength(1);
+    expect(sealedAtRefusal[0]).toStartWith(CANARY_FILES);
+    expect(night.sealed()).toEqual([]);
+    expect(await night.receipt(0)).toEqual({});
+  } finally { await night.close(); }
+}, 60_000);
+
 test("an owner refused on a later date loses what it settled earlier and settles nothing after", async () => {
   const night = await openNight();
   const dates = ["2026-12-04", "2026-12-05", "2026-12-06"] as const;
@@ -182,17 +201,24 @@ test("every other integrity failure refuses the whole night and an ordinary fail
       expect(night.night.refused.size).toBe(0);
     } finally { await night.close(); }
   }
-  const night = await openNight();
-  try {
-    const failed = await night.settle([admitted(SIM, DAY, "ready"), admitted(GUARD, DAY, "ready")], {
-      [SIM]: async () => { throw new Error("model unreachable"); },
-      [GUARD]: saveVerdict(DAY),
-    });
-    expect(failed).toBe(true);
-    expect(night.night.refused.size).toBe(0);
-    expect(night.sealed()).toHaveLength(1);
-    expect(night.events).toContainEqual({ event: "diagnostic", kind: "exception", judge_id: SIM, error: "Error" });
-  } finally { await night.close(); }
+  // A failure that is not an integrity failure, including an object that could not be fetched, fails only its own unit.
+  const ordinary: [Error, string][] = [
+    [new Error("model unreachable"), "Error"],
+    [new CouncilLedgerSourceMissing("A named Council archive blob is unavailable"), "CouncilLedgerSourceMissing"],
+  ];
+  for (const [error, name] of ordinary) {
+    const night = await openNight();
+    try {
+      const failed = await night.settle([admitted(SIM, DAY, "ready"), admitted(GUARD, DAY, "ready")], {
+        [SIM]: async () => { throw error; },
+        [GUARD]: saveVerdict(DAY),
+      });
+      expect(failed).toBe(true);
+      expect(night.night.refused.size).toBe(0);
+      expect(night.sealed()).toHaveLength(1);
+      expect(night.events).toContainEqual({ event: "diagnostic", kind: "exception", judge_id: SIM, error: name });
+    } finally { await night.close(); }
+  }
 }, 60_000);
 
 const RUN_RECORDS: LedgerRegistration = {

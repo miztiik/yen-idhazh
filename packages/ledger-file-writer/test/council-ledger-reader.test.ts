@@ -8,6 +8,7 @@ import type { CompactCoverage, WriterIdentity } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, createFileId, createUnitId, openCouncilLedgerReader } from "@idhazh/ledger-file-writer";
 import { localCouncilLedgerSource } from "../src/council-ledger-source";
+import { resolveCouncilLedger } from "../src/council-ledger-registration";
 import { buildArrowTable } from "../src/parquet/arrow-builder";
 import { buildEnvelopeMetadata } from "../src/parquet/envelope-footer";
 import { serializeRowsBytes } from "../src/parquet/row-digest";
@@ -41,6 +42,9 @@ type IndexEntry = { covers: string; rows: number; bytes: number; file_sha256?: s
 
 const repoRoot = resolve(import.meta.dir, "..", "..", "..");
 const hash = (data: Uint8Array | string) => createHash("sha256").update(data).digest("hex");
+// The first UTC day the reader does not open for a ledger, whatever its ceiling is today.
+const versionAfterCeiling = (name: Name) => new Date(Date.parse(`${resolveCouncilLedger(name).version}T00:00:00Z`) + 86_400_000)
+  .toISOString().slice(0, 10);
 
 async function write(path: string, data: Uint8Array | string) {
   await mkdir(dirname(path), { recursive: true });
@@ -230,7 +234,7 @@ test("filters unverified raw evidence and refuses to follow a linked day", async
       stored(name, day, run, { work_part_index: 0, pair_key: "b".repeat(64), verdict: "same-story" });
     const valid = await file(state, name, day, [pair(1)], 1);
     await file(state, name, day, [pair(2)], 2, { digest: "0".repeat(64) });
-    await file(state, name, day, [pair(3)], 3, { fileVersion: "2026-12-12" });
+    await file(state, name, day, [pair(3)], 3, { fileVersion: versionAfterCeiling(name) });
     const result = await read(name, [day]);
     expect(result.complete).toBe(false);
     expect(result.rows.map(row => row.run_id)).toEqual([`${day}-1`]);
@@ -248,7 +252,7 @@ test("a pinned read names the ledger whose own bytes failed and leaves a fault o
     const failure = (read: Promise<unknown>) => read.then(() => undefined, (error: unknown) => error);
 
     const pair = stored("pair-verdicts", day, 1, { work_part_index: 0, pair_key: "b".repeat(64), verdict: "same-story" });
-    await file(state, "pair-verdicts", day, [pair], 1, { fileVersion: "2026-12-12" }); // Newer than the reader's ceiling.
+    await file(state, "pair-verdicts", day, [pair], 1, { fileVersion: versionAfterCeiling("pair-verdicts") });
     const ahead = await failure(pinned()("pair-verdicts", [day]));
     expect(ahead).toBeInstanceOf(CouncilLedgerEvidenceRefused);
     expect(ahead).toMatchObject({ ledger: "pair-verdicts" });

@@ -633,11 +633,12 @@ and the entries selected by those indexes. It explicitly fetches an unavailable
 named blob by object ID and verifies its bytes. An absent unindexed raw day
 remains quiet; an unavailable listed object fails its read. A ledger file or
 index whose bytes were read intact and fail verification refuses the tenant
-that owns the ledger, and a fault of the checkout, the origin or the Git tree
-refuses the whole publication. The similarity judge checks that the history it
-reads matches the thresholds the draw followed. Imported source objects are not
-completed writes, and the delivery writer independently confirms the whole
-batch on fresh main without rerunning a judge.
+that owns the ledger. A fault of the pinned checkout, of the origin's
+configuration or of the Git tree refuses the whole publication. The similarity
+judge checks that the history it reads matches the thresholds the draw
+followed. Imported source objects are not completed writes, and the delivery
+writer independently confirms the whole batch on fresh main without rerunning a
+judge.
 
 The reader refuses a file stamped with a row version newer than the one its
 registration lists for that ledger. The canary ledgers' versions are the
@@ -688,11 +689,13 @@ ledger, and only when all three hold:
    family, or in a family two selected tenants commit to, has none.
 3. That owner is the tenant that was settling when the read failed.
 
-Anything else refuses the whole publication: a fault of the checkout, the
-origin or the Git tree; an artifact that was refused or could not be admitted;
-a worker's integrity veto; prepared work that fails its checks; and evidence of
-a ledger that belongs to another tenant or to no single tenant. Cancellation
-still authorizes nothing.
+Anything else refuses the whole publication: a fault of the pinned checkout, of
+the origin's configuration or of the Git tree; an artifact that was refused or
+could not be admitted; a worker's integrity veto; prepared work that fails its
+checks; and evidence of a ledger that belongs to another tenant or to no single
+tenant. An object that cannot be fetched is not an integrity failure: it fails
+the unit that read it and the other units still settle. Cancellation still
+authorizes nothing.
 
 **What a tenant refusal does.** The owner publishes nothing for the night. Every
 file it sealed on any date is withdrawn and the receipts are rewritten without
@@ -700,9 +703,11 @@ them. Its remaining dates are not settled. Each date whose files were withdrawn,
 and each later date it skipped, is recorded failed with the refusal's type; a
 date that had nothing to do keeps saying so. The run exits 1. The other tenants'
 files and the venue's records, failed ones included, still land in the same
-verified batch. Unit events and records are therefore filed once every tenant
-has settled: the refusal can arrive on a later date than the work it withdraws,
-and a record must describe what was published.
+verified batch. The `unit-finished` and `rows-collected` events and the venue's
+record rows are therefore filed once every tenant has settled: the refusal can
+arrive on a later date than the work it withdraws, and a record must describe
+what was published. A night that is refused whole files none of them and
+delivers nothing.
 
 **Why the owner's whole night, not only the failing date.** A tenant's dates read
 the same history. Keeping an earlier date's verdicts would publish work built on
