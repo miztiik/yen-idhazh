@@ -7,8 +7,8 @@ export const DEFAULT_STORY_CLUSTER_TAB: StoryClusterTabId = 'coverage';
 
 export const STORY_CLUSTER_TABS: readonly (RouteTabItem & { readonly id: StoryClusterTabId })[] = [
 	{ id: 'coverage', label: 'Coverage & Outlets', icon: 'layers' },
-	{ id: 'geometry', label: 'Geometry & Cohesion', icon: 'shape-scatter' },
-	{ id: 'guardrails', label: 'Hubness & Guardrails', icon: 'shape-flow' },
+	{ id: 'geometry', label: 'Cohesion & Separation', icon: 'shape-scatter' },
+	{ id: 'guardrails', label: 'Crowding & Guardrails', icon: 'shape-flow' },
 	{ id: 'purity', label: 'Judge & Purity', icon: 'judgement' },
 	{ id: 'runtime', label: 'Lifecycle & Runtime', icon: 'history' }
 ] as const;

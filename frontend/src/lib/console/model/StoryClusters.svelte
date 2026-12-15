@@ -3,7 +3,7 @@
 	import { useNumberFormat } from '$lib/number-format-context';
 	import { formatNumber } from '$lib/number-format';
 	import { longDate, shortDate } from '$lib/format';
-	import { chartWidth, observeWidth } from '$lib/charts/frame';
+	import { chartWidth, MARGIN, observeWidth } from '$lib/charts/frame';
 	import { useChartFrame } from '$lib/charts/label-context';
 	import { lockReadoutHeight } from '$lib/charts/lock-readout-height';
 	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
@@ -26,26 +26,24 @@
 	import { utcSpan } from '../window-coverage';
 	import { modelSlice } from './slice';
 	import {
-		buildClusterMetricPoints,
+		buildAcceptedMergesParts,
 		buildCohesionCorridorChart,
 		buildContinuitySkipsParts,
 		buildCoverageVolumeChart,
+		buildGuardVetoesParts,
 		buildJudgePurityCharts,
 		buildOutletMixParts,
-		buildRecipeChangeRule,
 		buildSilhouetteDbcvChart,
 		buildSingleGeometryTrend,
 		buildStage2OutcomesChart,
 		buildStageLatencyChart,
-		buildTriggersVetoesParts,
 		buildUuidLifecycleChart,
 		buildVectorCacheChart,
 		deriveStoryClusterRunDayView,
 		formatClusterSelectionHeading,
-		JUDGE_CHANGE_WORDS,
+		formatJudgeSelectionHeading,
 		SETUP_CHANGE_WORDS,
 		settleJudgePurityReadings,
-		type StoryClusterPlotItem,
 		type StoryClusterSelection
 	} from './story-cluster-charts';
 	import {
@@ -79,8 +77,10 @@
 		onGrainChange?: (grain: RunDayGrain) => void;
 	} = $props();
 
+	const CLUSTER_MARGIN = { ...MARGIN, left: 44 };
 	const numberFormat = useNumberFormat();
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
+	const floorPctLabel = $derived(`${formatNumber(committedFloor * 100, numberFormat, { si: false })}%`);
 	const frame = useChartFrame(() => chart);
 	let mounted = $state(false);
 	let wideWidth = $state<number | null>(null);
@@ -190,10 +190,10 @@
 		daySelection.clear();
 	});
 
-	const wideBox = $derived(frame(chartWidth(wideWidth, chart.width_px), chart.height_px));
+	const wideBox = $derived(frame(chartWidth(wideWidth, chart.width_px), chart.height_px, CLUSTER_MARGIN));
 	const halfDefaultWidth = $derived(Math.max(280, Math.floor((chart.width_px - 24) / 2)));
-	const leftBox = $derived(frame(chartWidth(leftWidth, halfDefaultWidth), Math.round(chart.height_px * 0.88)));
-	const rightBox = $derived(frame(chartWidth(rightWidth, halfDefaultWidth), Math.round(chart.height_px * 0.88)));
+	const leftBox = $derived(frame(chartWidth(leftWidth, halfDefaultWidth), Math.round(chart.height_px * 0.88), CLUSTER_MARGIN));
+	const rightBox = $derived(frame(chartWidth(rightWidth, halfDefaultWidth), Math.round(chart.height_px * 0.88), CLUSTER_MARGIN));
 
 	const clusterRuns = $derived(storyClusterRunReadings(rowsOf(answer)) ?? []);
 	const legacyDays = $derived(
@@ -216,7 +216,16 @@
 	const totals = $derived(summarizeGrouping(readings));
 	const lost = $derived(new Set(answer !== 'pending' && 'lostDays' in answer ? answer.lostDays : []));
 	const notes = $derived(evidenceOf(answer, range));
-	const rule = $derived(buildRecipeChangeRule(readings));
+
+	function findSlotIndex(target: StoryClusterSelection | null): number | null {
+		if (target === null) return null;
+		if (target.item !== null) {
+			const exact = view.slots.findIndex((slot) => slot.key === target.item!.key);
+			if (exact >= 0) return exact;
+		}
+		const byDay = view.slots.findLastIndex((slot) => slot.day === target.day);
+		return byDay >= 0 ? byDay : null;
+	}
 
 	const activeSelection = $derived.by<StoryClusterSelection | null>(() => {
 		const chosen = daySelection.active;
@@ -224,38 +233,47 @@
 			const matched =
 				chosen.item !== null
 					? view.items.find((it) => it.key === chosen.item!.key) ??
-						view.items.find((it) => it.day === chosen.day) ??
+						view.items.findLast((it) => it.day === chosen.day) ??
 						null
-					: view.items.find((it) => it.day === chosen.day) ?? null;
+					: view.items.findLast((it) => it.day === chosen.day) ?? null;
 			return { day: chosen.day, item: matched };
 		}
 		const newest = view.items.at(-1) ?? null;
 		return newest === null ? null : { day: newest.day, item: newest };
 	});
-	const activeDateIndex = $derived(
-		activeSelection === null ? null : (() => {
-			const idx = dates.indexOf(activeSelection.day);
-			return idx >= 0 ? idx : null;
-		})()
-	);
-	const pinnedIndex = $derived(daySelection.isPinned ? activeDateIndex : null);
+	const hoveredSlotIndex = $derived(findSlotIndex(daySelection.hovered));
+	const pinnedSlotIndex = $derived(daySelection.isPinned ? findSlotIndex(daySelection.pinned) : null);
 
 	function handleInspect(column: number | null) {
 		if (column === null) {
 			daySelection.hover(null);
 			return;
 		}
-		const day = dates[column];
-		if (!day) return;
-		const item = view.items.findLast((entry) => entry.day === day) ?? null;
-		daySelection.hover({ day, item });
+		const slot = view.slots[column];
+		if (!slot) return;
+		daySelection.hover({ day: slot.day, item: slot.item });
 	}
 
 	function handlePick(column: number) {
+		const slot = view.slots[column];
+		if (!slot) return;
+		daySelection.pin({ day: slot.day, item: slot.item });
+	}
+
+	function handleJudgeInspect(column: number | null) {
+		if (column === null) {
+			daySelection.hover(null);
+			return;
+		}
 		const day = dates[column];
 		if (!day) return;
-		const item = view.items.findLast((entry) => entry.day === day) ?? null;
-		daySelection.pin({ day, item });
+		daySelection.hover({ day, item: null });
+	}
+
+	function handleJudgePick(column: number) {
+		const day = dates[column];
+		if (!day) return;
+		daySelection.pin({ day, item: null });
 	}
 
 	function handleClear() {
@@ -263,7 +281,11 @@
 	}
 
 	function selectTab(next: string) {
-		activeTab = resolveStoryClusterTab(next);
+		const resolved = resolveStoryClusterTab(next);
+		if (resolved !== activeTab && (resolved === 'purity' || activeTab === 'purity')) {
+			daySelection.clear();
+		}
+		activeTab = resolved;
 	}
 
 	function selectGrain(next: RunDayGrain) {
@@ -277,6 +299,14 @@
 		{ value: 'day' as const, label: 'By day' }
 	];
 	const grainDisabled = $derived(activeTab === 'purity' || view.autoCollapsed);
+	const grainTitle = $derived.by(() => {
+		if (activeTab === 'purity') return 'Nightly Judge runs once per UTC edition.';
+		if (!view.hasPerRunEvidence) {
+			return 'Only daily settled snapshots are recorded in this window; per-run view activates when a day records multiple revisions.';
+		}
+		if (view.autoCollapsed) return 'Collapsed to daily grain to fit this window width.';
+		return null;
+	});
 	const shownGrain = $derived(activeTab === 'purity' ? ('day' as const) : view.effectiveGrain);
 	const onDatesPhrase = $derived(range?.asked === 1 ? 'on this date' : 'on these dates');
 
@@ -303,14 +333,13 @@
 			lostDays: lost,
 			frame: wideBox,
 			density: chart.tick_density,
-			numberFormat,
-			rule
+			numberFormat
 		})
 	);
 	const outletMix = $derived(buildOutletMixParts(view, activeSelection?.item ?? null, numberFormat));
 	const continuitySkips = $derived(buildContinuitySkipsParts(view, activeSelection?.item ?? null, numberFormat));
 
-	// Tab 2: Geometry & Cohesion
+	// Tab 2: Cohesion & Separation
 	const cohesionCorridor = $derived(
 		activeTab === 'geometry'
 			? buildCohesionCorridorChart({
@@ -320,7 +349,6 @@
 					frame: wideBox,
 					density: chart.tick_density,
 					numberFormat,
-					rule,
 					committedFloor
 				})
 			: null
@@ -333,8 +361,7 @@
 					lostDays: lost,
 					frame: leftBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
-					numberFormat,
-					rule
+					numberFormat
 				})
 			: null
 	);
@@ -347,13 +374,14 @@
 					frame: rightBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
 					numberFormat,
-					rule,
-					label: 'Davies-Bouldin index',
-					token: '--chart-6',
-					readValue: (r) => r.davies_bouldin_index,
+					label: 'Within-to-between scatter',
+					token: '--chart-measure',
+					readValue: (r) => (r.davies_bouldin_index === null ? null : r.davies_bouldin_index * 100),
 					nullReason: 'Fewer than 2 groups',
-					minimumCeiling: 1.8,
-					rules: [{ at: 1.5, label: 'DBI ceiling (1.5)' }]
+					minimumCeiling: 160,
+					valueFormat: (v) => `${formatNumber(v, numberFormat, { si: false })}%`,
+					readoutFormat: (v) => `${v.toFixed(1)}%`,
+					rules: [{ at: 150, label: 'Scatter ceiling (150%)' }]
 				})
 			: null
 	);
@@ -366,12 +394,12 @@
 					frame: leftBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
 					numberFormat,
-					rule,
-					label: 'Calinski-Harabasz',
-					token: '--chart-5',
+					label: 'Between-to-within variance',
+					token: '--chart-measure',
 					readValue: (r) => r.calinski_harabasz_index,
 					nullReason: 'Fewer than 2 groups',
-					digits: 1
+					digits: 1,
+					readoutFormat: (v) => `${v.toFixed(1)}x`
 				})
 			: null
 	);
@@ -384,21 +412,19 @@
 					frame: rightBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
 					numberFormat,
-					rule,
-					label: 'Median summary, words',
-					token: '--chart-4',
+					label: 'Median summary length',
+					token: '--chart-measure',
 					readValue: (r) => r.grouped_median_summary_words,
 					nullReason: 'No multi-article groups',
-					unit: ' words',
-					integerTicks: true
+					integerTicks: true,
+					valueFormat: (v) => formatNumber(Math.round(v), numberFormat, { exact: true }),
+					readoutFormat: (v) => `${count(Math.round(v))} words`
 				})
 			: null
 	);
-	const latestMeanCosine = $derived(
-		readings.findLast((r) => r.grouped_centroid_mean_cosine !== null)?.grouped_centroid_mean_cosine ?? null
-	);
+	const latestCohesionRow = $derived(readings.findLast((r) => r.grouped_centroid_mean_cosine !== null) ?? null);
 
-	// Tab 3: Hubness & Guardrails
+	// Tab 3: Crowding & Guardrails
 	const hubnessChart = $derived(
 		activeTab === 'guardrails'
 			? buildSingleGeometryTrend({
@@ -408,21 +434,24 @@
 					frame: wideBox,
 					density: chart.tick_density,
 					numberFormat,
-					rule,
-					label: 'Hubness skew (k=10)',
+					label: 'Neighbor crowding',
 					token: '--chart-measure',
 					readValue: (r) => r.hubness_skewness_k10,
 					nullReason: 'Fewer than 12 articles',
 					minimumCeiling: 3.2,
+					includeEmptyRuleNote: true,
 					rules: [
-						{ at: 1.5, label: 'CSLS watch (1.5)' },
-						{ at: 3.0, label: 'Severe hubness (3.0)' }
+						{ at: 1.5, label: 'Neighbor crowding watch (1.5)' },
+						{ at: 3.0, label: 'Crowding ceiling (3.0)' }
 					]
 				})
 			: null
 	);
-	const triggersVetoes = $derived(
-		activeTab === 'guardrails' ? buildTriggersVetoesParts(view, activeSelection?.item ?? null, numberFormat) : null
+	const acceptedMerges = $derived(
+		activeTab === 'guardrails' ? buildAcceptedMergesParts(view, activeSelection?.item ?? null, numberFormat) : null
+	);
+	const guardVetoes = $derived(
+		activeTab === 'guardrails' ? buildGuardVetoesParts(view, activeSelection?.item ?? null, numberFormat) : null
 	);
 	const stage2Outcomes = $derived(
 		activeTab === 'guardrails'
@@ -430,16 +459,13 @@
 					calendar: dates,
 					view,
 					lostDays: lost,
-					frame: rightBox,
-					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
-					numberFormat,
-					rule
+					frame: wideBox,
+					density: chart.tick_density,
+					numberFormat
 				})
 			: null
 	);
-	const latestHubness = $derived(
-		readings.findLast((r) => r.hubness_skewness_k10 !== null)?.hubness_skewness_k10 ?? null
-	);
+	const latestHubnessRow = $derived(readings.findLast((r) => r.hubness_skewness_k10 !== null) ?? null);
 	const totalGuardVetoes = $derived(
 		readings.reduce(
 			(sum, r) =>
@@ -457,23 +483,38 @@
 			? settleJudgePurityReadings(judgePurityAnswer.rows)
 			: []
 	);
+	const newestJudgeReading = $derived(judgeReadings.at(-1) ?? null);
+	const latestStratifiedJudge = $derived(
+		judgeReadings.findLast((r) => r.estimatedFalseMergeRate !== null || r.estimatedMissedMergeRate !== null) ?? null
+	);
+	const latestScoredJudge = $derived(
+		judgeReadings.findLast((r) => r.sampleF05 !== null) ?? null
+	);
+	const activeJudgeDay = $derived(daySelection.active?.day ?? newestJudgeReading?.date ?? null);
+	const activeJudgeReading = $derived(
+		activeJudgeDay === null ? null : judgeReadings.find((r) => r.date === activeJudgeDay) ?? null
+	);
+	const hoveredJudgeIndex = $derived.by(() => {
+		if (daySelection.hovered === null) return null;
+		const idx = dates.indexOf(daySelection.hovered.day);
+		return idx >= 0 ? idx : null;
+	});
+	const pinnedJudgeIndex = $derived.by(() => {
+		if (!daySelection.isPinned || daySelection.pinned === null) return null;
+		const idx = dates.indexOf(daySelection.pinned.day);
+		return idx >= 0 ? idx : null;
+	});
 	const judgeCharts = $derived(
 		activeTab === 'purity'
 			? buildJudgePurityCharts({
 					calendar: dates,
 					readings: judgeReadings,
-					activeDate: activeSelection?.day ?? null,
+					activeDate: activeJudgeDay,
 					frame: wideBox,
 					density: chart.tick_density,
 					numberFormat
 				})
 			: null
-	);
-	const latestFalseMerge = $derived(
-		judgeReadings.findLast((r) => r.estimatedFalseMergeRate !== null)?.estimatedFalseMergeRate ?? null
-	);
-	const latestSampleF05 = $derived(
-		judgeReadings.findLast((r) => r.sampleF05 !== null)?.sampleF05 ?? null
 	);
 	const purityEmpty = $derived.by(() => {
 		if (judgePurityAnswer === null || judgePurityAnswer === 'pending') return emptyState('loading');
@@ -485,9 +526,14 @@
 		}
 		return emptyState(
 			'quiet',
-			'False-merge and missed-merge estimates start with the stratified nightly judge draw.'
+			'No nightly similarity judge run was recorded inside this UTC window.'
 		);
 	});
+	const preStratifiedJudgeNote = $derived(
+		newestJudgeReading !== null
+			? `Stratified false-merge, missed-merge, and decision-stratum counts were not recorded through ${longDate(newestJudgeReading.date)} UTC; earlier Judge runs used cosine-slice sampling.`
+			: 'Stratified false-merge, missed-merge, and decision-stratum counts start with the stratified Judge draw.'
+	);
 
 	// Tab 5: Lifecycle & Runtime
 	const stageLatency = $derived(
@@ -498,8 +544,7 @@
 					lostDays: lost,
 					frame: wideBox,
 					density: chart.tick_density,
-					numberFormat,
-					rule
+					numberFormat
 				})
 			: null
 	);
@@ -511,8 +556,7 @@
 					lostDays: lost,
 					frame: leftBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
-					numberFormat,
-					rule
+					numberFormat
 				})
 			: null
 	);
@@ -524,21 +568,39 @@
 					lostDays: lost,
 					frame: rightBox,
 					density: Math.max(3, Math.floor(chart.tick_density * 0.75)),
-					numberFormat,
-					rule
+					numberFormat
 				})
 			: null
+	);
+
+	const coverageSummaryReady = $derived(
+		range !== null && answer !== 'pending' && (answer.state === 'ok' || answer.state === 'quiet')
+	);
+	const toolbarReady = $derived(
+		activeTab === 'purity'
+			? judgePurityAnswer !== null && judgePurityAnswer !== 'pending' && judgeReadings.length > 0
+			: panelReady
+	);
+	const toolbarPinDay = $derived(
+		daySelection.isPinned
+			? (activeTab === 'purity' ? daySelection.pinned?.day ?? null : activeSelection?.day ?? null)
+			: null
+	);
+	const toolbarHeading = $derived(
+		activeTab === 'purity'
+			? formatJudgeSelectionHeading(activeJudgeReading, daySelection.active?.day ?? null)
+			: formatClusterSelectionHeading(activeSelection?.item ?? null, daySelection.active?.day ?? null)
 	);
 </script>
 
 <div class="cluster-workbench" use:observeWidth={(width) => (wideWidth = width)}>
 	<p>Related articles share one card in the digest. Every article stays published and shareable.</p>
 
-	{#if range !== null && answer !== 'pending'}
-		<p data-grouping-coverage>{count(readings.length)} of {count(range.asked)} dates with observations
+	{#if coverageSummaryReady && range !== null}
+		<p data-grouping-coverage>{count(readings.length)} of {count(range.asked)} {range.asked === 1 ? 'date' : 'dates'} with observations
 			({utcSpan({ start: range.from, end: range.to })}).
 			{#if last !== undefined}
-				{count(totals.assessed)} of {count(totals.published)} published articles assessed on those dates.
+				{count(totals.assessed)} of {count(totals.published)} published articles assessed {readings.length === 1 ? 'on that date' : 'on those dates'}.
 				Latest observation: {longDate(last)} UTC.
 			{/if}
 		</p>
@@ -554,31 +616,34 @@
 		onSelect={selectTab}
 	/>
 
-	<div class="cluster-toolbar">
-		<div class="steady-slot" data-steady-slot use:lockReadoutHeight>
-			{#if daySelection.isPinned && activeSelection !== null}
-				<PinChip label={`${shortDate(activeSelection.day)} UTC`} onClear={handleClear} />
-			{/if}
-			<span class="selection-heading">{formatClusterSelectionHeading(activeSelection?.item ?? null)}</span>
-			{#if activeTab === 'purity'}
-				<span class="grain-note">Nightly judge grain</span>
-			{:else if !view.hasPerRunEvidence && readings.length > 0}
-				<span class="grain-note">Daily summary record</span>
-			{:else if view.autoCollapsed && readings.length > 0}
-				<span class="grain-note">Daily grain for this window</span>
-			{/if}
+	{#if toolbarReady}
+		<div class="cluster-toolbar">
+			<div class="cluster-selection-slot" data-steady-slot use:lockReadoutHeight>
+				{#if toolbarPinDay !== null}
+					<PinChip label={`${shortDate(toolbarPinDay)} UTC`} onClear={handleClear} />
+				{/if}
+				<span class="selection-heading">{toolbarHeading}</span>
+				{#if activeTab === 'purity'}
+					<span class="grain-note">Nightly Judge grain</span>
+				{:else if !view.hasPerRunEvidence && readings.length > 0}
+					<span class="grain-note">Daily settled record</span>
+				{:else if view.autoCollapsed && readings.length > 0}
+					<span class="grain-note">Daily grain for this window</span>
+				{/if}
+			</div>
+			<div class="grain-controls">
+				<SlidingGroove
+					options={grainOptions}
+					value={shownGrain}
+					name="story-clusters-grain"
+					ariaLabel="Story cluster chart grain"
+					title={grainTitle}
+					disabled={grainDisabled}
+					onChange={selectGrain}
+				/>
+			</div>
 		</div>
-		<div class="grain-controls">
-			<SlidingGroove
-				options={grainOptions}
-				value={shownGrain}
-				name="story-clusters-grain"
-				ariaLabel="Story cluster chart grain"
-				disabled={grainDisabled}
-				onChange={selectGrain}
-			/>
-		</div>
-	</div>
+	{/if}
 
 	<div
 		class="cluster-tabpanel"
@@ -590,9 +655,9 @@
 			{#if totals.share !== null}
 				<p data-lede data-grouping-total>{count(totals.grouped)} of {count(totals.assessed)} assessed articles were in story groups
 					({formatNumber(totals.share * 100, numberFormat, { si: false })}%).</p>
-				<p data-comparison="Daily grouped articles against largest story group">Daily article counts: solid for all story groups, dotted for the largest group.</p>
+				<p data-comparison="Daily grouped articles against largest story group">Article counts: solid for all story groups, dotted for the largest group.</p>
 			{/if}
-			{#if 'changes' in rule && rule.changes.length && coverageVolume.geometry !== null}
+			{#if 'changes' in coverageVolume.rule && coverageVolume.rule.changes.length && coverageVolume.geometry !== null}
 				<p data-record-note>Dashed line: {SETUP_CHANGE_WORDS}.</p>
 			{/if}
 			{#if view.effectiveGrain === 'run' && view.hasUpgradedRollups && view.legacyOnlyCount > 0 && view.firstUpgradedDate !== null}
@@ -609,8 +674,8 @@
 					width={wideBox.width}
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
+					inspected={hoveredSlotIndex}
+					picked={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -627,28 +692,36 @@
 				{/if}
 				<div class="band band-two">
 					<div class="subpanel" use:observeWidth={(w) => (leftWidth = w)}>
-						<h4>Outlet corroboration mix</h4>
-						<p class="subpanel-note">Multi-outlet vs single-outlet story groups and repeated wire summaries.</p>
+						<h4>Outlet corroboration</h4>
+						<p class="subpanel-note">Multi-outlet vs single-outlet story groups.</p>
 						<PartsOfOne
 							geometry={outletMix.geometry}
 							readout={outletMix.readout}
+							activeIndex={outletMix.activeIndex}
 							empty={view.hasUpgradedRollups
 								? emptyState('quiet', 'No multi-article groups formed on the recorded dates.')
 								: emptyState('quiet', `Outlet coverage mix was not recorded ${onDatesPhrase}. Earlier records kept article and group totals only.`)}
 							name="cluster-outlet-mix"
-							label="Multi-outlet, single-outlet, and repeated-summary story groups"
+							label="Multi-outlet and single-outlet story groups"
 							width={leftBox.width}
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							separateSegments
-						/>
+						>
+							{#snippet rowTotal(index)}
+								{@const total = outletMix.totals[index] ?? 0}
+								{count(total)} {total === 1 ? 'group' : 'groups'}
+							{/snippet}
+						</PartsOfOne>
 					</div>
 					<div class="subpanel" use:observeWidth={(w) => (rightWidth = w)}>
-						<h4>Earlier 36h links and skip reasons</h4>
+						<h4>36-hour continuity and admission</h4>
 						<p class="subpanel-note">Articles linked to an earlier edition inside 36 hours alongside skipped articles.</p>
 						<PartsOfOne
 							geometry={continuitySkips.geometry}
 							readout={continuitySkips.readout}
+							activeIndex={continuitySkips.activeIndex}
+							hint=""
 							empty={view.hasUpgradedRollups
 								? emptyState('quiet', 'Zero 36-hour earlier links or skipped articles on the recorded dates.')
 								: emptyState('quiet', `Earlier-edition links and skip reasons were not recorded ${onDatesPhrase}.`)}
@@ -658,25 +731,30 @@
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							separateSegments
-						/>
+						>
+							{#snippet rowTotal(index)}
+								{@const total = continuitySkips.totals[index] ?? 0}
+								{count(total)} {total === 1 ? 'article' : 'articles'}
+							{/snippet}
+						</PartsOfOne>
 					</div>
 				</div>
 			{/if}
 
 		{:else if activeTab === 'geometry'}
 			{#if panelReady}
-				{#if latestMeanCosine !== null}
-					<p data-lede>Mean group-centre cosine {latestMeanCosine.toFixed(3)} on the newest grouped edition (merge floor {committedFloor.toFixed(2)}).</p>
+				{#if latestCohesionRow !== null && latestCohesionRow.grouped_centroid_mean_cosine !== null}
+					<p data-lede>Mean group tightness {(latestCohesionRow.grouped_centroid_mean_cosine * 100).toFixed(1)}% on {longDate(latestCohesionRow.date)} UTC ({floorPctLabel} merge floor).</p>
 				{:else if view.hasUpgradedRollups}
 					<p data-lede>No multi-article groups formed on the upgraded dates in this window.</p>
 				{:else}
-					<p data-lede>Group cohesion and topology figures start with the clustering telemetry update.</p>
+					<p data-lede>Group tightness and separation figures start with the clustering telemetry update.</p>
 				{/if}
-				<p data-comparison="Group centre cosine corridor against the configured merge floor">Solid mean and P10 min cosine, dotted weakest group cosine against the {committedFloor.toFixed(2)} merge floor.</p>
+				<p data-comparison="Group-centre tightness corridor against the configured merge floor">Solid mean and 10th-percentile group tightness, dotted weakest group against the {floorPctLabel} merge floor.</p>
 				{#if !view.hasUpgradedRollups && range !== null}
-					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before cohesion, guardrail, and runtime figures were added.</p>
+					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before tightness, guardrail, and runtime figures were added.</p>
 				{:else if view.legacyOnlyCount > 0 && view.firstUpgradedDate !== null}
-					<p data-record-note>Cohesion and geometry figures started on {longDate(view.firstUpgradedDate)} UTC. Earlier in this window, {count(view.legacyOnlyCount)} recorded {view.legacyOnlyCount === 1 ? 'day' : 'days'} kept group counts only.</p>
+					<p data-record-note>Tightness and separation figures started on {longDate(view.firstUpgradedDate)} UTC. Earlier in this window, {count(view.legacyOnlyCount)} recorded {view.legacyOnlyCount === 1 ? 'day' : 'days'} kept group counts only.</p>
 				{/if}
 			{/if}
 
@@ -687,15 +765,15 @@
 					empty={!panelReady
 						? baseEmpty
 						: view.hasUpgradedRollups
-							? emptyState('quiet', 'No multi-article groups formed to measure centre similarity.')
-							: emptyState('quiet', 'Group-centre similarity was not recorded before the clustering telemetry update.')}
+							? emptyState('quiet', 'No multi-article groups formed to measure group tightness.')
+							: emptyState('quiet', 'Group tightness was not recorded before the clustering telemetry update.')}
 					name="cluster-cohesion-corridor"
-					label="Mean, P10 min, and weakest group-centre cosine by UTC date"
+					label="Mean, 10th-percentile, and weakest group tightness by UTC date"
 					width={wideBox.width}
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
+					inspected={hoveredSlotIndex}
+					picked={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -705,42 +783,44 @@
 			{#if panelReady}
 				<div class="band band-two">
 					<div class="subpanel" use:observeWidth={(w) => (leftWidth = w)}>
-						<h4>Separation and density (higher is better)</h4>
-						<p class="subpanel-note">Grouped vs all-article Silhouette (0.25 target) and density index DBCV (0.15 target).</p>
+						<h4>Group separation and density, %</h4>
+						<p class="subpanel-note">Grouped separation (25% target), all-article separation, and density separation (15% target); higher is better.</p>
 						<DateSeries
 							geometry={silhouetteDbcv?.geometry ?? null}
 							readout={silhouetteDbcv?.readout ?? null}
+							hint=""
 							empty={view.hasUpgradedRollups
-								? emptyState('quiet', 'Silhouette and DBCV need at least two multi-article groups.')
-								: emptyState('quiet', `Cluster separation and density indices were not recorded ${onDatesPhrase}.`)}
+								? emptyState('quiet', 'Group separation and density require at least two multi-article groups.')
+								: emptyState('quiet', `Group separation and density were not recorded ${onDatesPhrase}.`)}
 							name="cluster-silhouette-dbcv"
-							label="Grouped Silhouette, all-article Silhouette, and DBCV index by UTC date"
+							label="Grouped separation, all-article separation, and density separation by UTC date"
 							width={leftBox.width}
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
 						/>
 					</div>
 					<div class="subpanel" use:observeWidth={(w) => (rightWidth = w)}>
-						<h4>Davies-Bouldin dispersion (lower is better)</h4>
-						<p class="subpanel-note">Ratio of within-group scatter to between-group separation (1.5 ceiling).</p>
+						<h4>Within-to-between scatter, %</h4>
+						<p class="subpanel-note">Within-group scatter relative to between-group distance (150% ceiling; lower is better).</p>
 						<DateSeries
 							geometry={daviesBouldin?.geometry ?? null}
 							readout={daviesBouldin?.readout ?? null}
+							hint=""
 							empty={view.hasUpgradedRollups
-								? emptyState('quiet', 'Davies-Bouldin index needs at least two multi-article groups.')
-								: emptyState('quiet', `Cluster dispersion was not recorded ${onDatesPhrase}.`)}
+								? emptyState('quiet', 'Within-to-between scatter requires at least two multi-article groups.')
+								: emptyState('quiet', `Cluster scatter ratio was not recorded ${onDatesPhrase}.`)}
 							name="cluster-davies-bouldin"
-							label="Davies-Bouldin cluster dispersion index by UTC date"
+							label="Within-to-between cluster scatter percentage by UTC date"
 							width={rightBox.width}
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -749,32 +829,34 @@
 				</div>
 				<div class="band band-two">
 					<div class="subpanel">
-						<h4>Calinski-Harabasz variance ratio (higher is better)</h4>
-						<p class="subpanel-note">Between-cluster to within-cluster cosine dispersion across assessed articles.</p>
+						<h4>Between-to-within variance ratio</h4>
+						<p class="subpanel-note">Between-group to within-group variance across assessed articles (higher is better).</p>
 						<DateSeries
 							geometry={calinskiHarabasz?.geometry ?? null}
 							readout={calinskiHarabasz?.readout ?? null}
+							hint=""
 							empty={view.hasUpgradedRollups
-								? emptyState('quiet', 'Calinski-Harabasz index needs at least two clusters below N articles.')
-								: emptyState('quiet', `Calinski-Harabasz dispersion was not recorded ${onDatesPhrase}.`)}
+								? emptyState('quiet', 'Between-to-within variance requires at least two groups.')
+								: emptyState('quiet', `Between-to-within variance was not recorded ${onDatesPhrase}.`)}
 							name="cluster-calinski-harabasz"
-							label="Calinski-Harabasz variance ratio by UTC date"
+							label="Between-to-within variance ratio by UTC date"
 							width={leftBox.width}
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
 						/>
 					</div>
 					<div class="subpanel">
-						<h4>Grouped median summary length</h4>
-						<p class="subpanel-note">Median word count across multi-article story groups on each UTC date.</p>
+						<h4>Grouped median summary length, words</h4>
+						<p class="subpanel-note">Median word count across multi-article story groups on each UTC observation.</p>
 						<DateSeries
 							geometry={summaryWords?.geometry ?? null}
 							readout={summaryWords?.readout ?? null}
+							hint=""
 							empty={view.hasUpgradedRollups
 								? emptyState('quiet', 'No multi-article groups formed to measure summary words.')
 								: emptyState('quiet', `Grouped summary lengths were not recorded ${onDatesPhrase}.`)}
@@ -783,8 +865,8 @@
 							width={rightBox.width}
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -795,18 +877,18 @@
 
 		{:else if activeTab === 'guardrails'}
 			{#if panelReady}
-				{#if latestHubness !== null}
-					<p data-lede>Neighbour hubness skew {latestHubness.toFixed(2)} on the newest window ({count(totalGuardVetoes)} deterministic vetoes in span).</p>
+				{#if latestHubnessRow !== null && latestHubnessRow.hubness_skewness_k10 !== null}
+					<p data-lede>Neighbor crowding {latestHubnessRow.hubness_skewness_k10.toFixed(2)} on {longDate(latestHubnessRow.date)} UTC ({count(totalGuardVetoes)} candidate {totalGuardVetoes === 1 ? 'pair' : 'pairs'} vetoed in window).</p>
 				{:else if view.hasUpgradedRollups}
-					<p data-lede>{count(totalGuardVetoes)} candidate joins vetoed by event-compatibility guards in this window.</p>
+					<p data-lede>{count(totalGuardVetoes)} candidate {totalGuardVetoes === 1 ? 'pair' : 'pairs'} vetoed by event-compatibility guards in this window.</p>
 				{:else}
-					<p data-lede>Hubness skew, guardrail vetoes, and Stage-2 outcomes start with the clustering telemetry update.</p>
+					<p data-lede>Neighbor crowding, guardrail vetoes, and Stage-2 outcomes start with the clustering telemetry update.</p>
 				{/if}
-				<p data-comparison="Top-10 neighbour hubness skewness against CSLS watch and severe thresholds">Window k=10 neighbour occurrence skewness against the 1.5 CSLS watch line and 3.0 hub ceiling.</p>
+				<p data-comparison="Neighbor crowding skew against the 1.5 crowding watch and 3.0 ceiling">10-nearest-neighbor crowding skew against the 1.5 watch line and 3.0 crowding ceiling.</p>
 				{#if !view.hasUpgradedRollups && range !== null}
-					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before cohesion, guardrail, and runtime figures were added.</p>
+					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before crowding, guardrail, and runtime figures were added.</p>
 				{:else if view.legacyOnlyCount > 0 && view.firstUpgradedDate !== null}
-					<p data-record-note>Hubness and guardrail figures started on {longDate(view.firstUpgradedDate)} UTC. Earlier in this window, {count(view.legacyOnlyCount)} recorded {view.legacyOnlyCount === 1 ? 'day' : 'days'} kept group counts only.</p>
+					<p data-record-note>Neighbor crowding and guardrail figures started on {longDate(view.firstUpgradedDate)} UTC. Earlier in this window, {count(view.legacyOnlyCount)} recorded {view.legacyOnlyCount === 1 ? 'day' : 'days'} kept group counts only.</p>
 				{/if}
 			{/if}
 
@@ -817,15 +899,15 @@
 					empty={!panelReady
 						? baseEmpty
 						: view.hasUpgradedRollups
-							? emptyState('quiet', 'Hubness skewness requires at least 12 assessed articles in the window.')
-							: emptyState('quiet', 'Neighbour hubness skew was not recorded before the clustering telemetry update.')}
+							? emptyState('quiet', 'Neighbor crowding requires at least 12 assessed articles in the window.')
+							: emptyState('quiet', 'Neighbor crowding was not recorded before the clustering telemetry update.')}
 					name="cluster-hubness"
-					label="Top-10 neighbour hubness skewness by UTC date"
+					label="Neighbor crowding skewness by UTC date"
 					width={wideBox.width}
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
+					inspected={hoveredSlotIndex}
+					picked={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -835,111 +917,163 @@
 			{#if panelReady}
 				<div class="band band-two">
 					<div class="subpanel" use:observeWidth={(w) => (leftWidth = w)}>
-						<h4>Stage-1 merge triggers vs deterministic vetoes</h4>
-						<p class="subpanel-note">Accepted joins by rule alongside anchor, same-outlet, and diameter vetoes.</p>
+						<h4>Stage-1 merges accepted</h4>
+						<p class="subpanel-note">Accepted group joins by Stage-1 matching rule.</p>
 						<PartsOfOne
-							geometry={triggersVetoes?.geometry ?? null}
-							readout={triggersVetoes?.readout ?? null}
+							geometry={acceptedMerges?.geometry ?? null}
+							readout={acceptedMerges?.readout ?? null}
+							activeIndex={acceptedMerges?.activeIndex ?? 0}
 							empty={view.hasUpgradedRollups
-								? emptyState('quiet', 'Zero Stage-1 merges or deterministic vetoes fired on these dates.')
-								: emptyState('quiet', `Merge triggers and guardrail vetoes were not recorded ${onDatesPhrase}.`)}
-							name="cluster-triggers-vetoes"
-							label="Stage-1 merge triggers and deterministic guardrail vetoes"
+								? emptyState('quiet', `Zero Stage-1 merges were accepted ${onDatesPhrase}.`)
+								: emptyState('quiet', `Accepted merge triggers were not recorded ${onDatesPhrase}.`)}
+							name="cluster-accepted-merges"
+							label="Stage-1 accepted merges by matching rule"
 							width={leftBox.width}
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
 							separateSegments
-						/>
+						>
+							{#snippet rowTotal(index)}
+								{@const total = acceptedMerges?.totals[index] ?? 0}
+								{count(total)} {total === 1 ? 'merge' : 'merges'} accepted
+							{/snippet}
+						</PartsOfOne>
 					</div>
 					<div class="subpanel" use:observeWidth={(w) => (rightWidth = w)}>
-						<h4>Stage-2 event verification outcomes</h4>
-						<p class="subpanel-note">Ambiguous joins verified as same event, deferred (shadow or budget), or rejected as different event.</p>
-						<DateSeries
-							geometry={stage2Outcomes?.geometry ?? null}
-							readout={stage2Outcomes?.readout ?? null}
+						<h4>Candidate pairs vetoed</h4>
+						<p class="subpanel-note">Candidate article pairs blocked by event-compatibility guards.</p>
+						<PartsOfOne
+							geometry={guardVetoes?.geometry ?? null}
+							readout={guardVetoes?.readout ?? null}
+							activeIndex={guardVetoes?.activeIndex ?? 0}
+							hint=""
 							empty={view.hasUpgradedRollups
-								? emptyState('quiet', 'No Stage-2 event verification checks ran on these dates.')
-								: emptyState('quiet', `Stage-2 event verification counts were not recorded ${onDatesPhrase}.`)}
-							name="cluster-stage2-outcomes"
-							label="Stage-2 event verification outcomes by UTC date"
+								? emptyState('quiet', `Zero candidate pairs were vetoed ${onDatesPhrase}.`)
+								: emptyState('quiet', `Guardrail pair vetoes were not recorded ${onDatesPhrase}.`)}
+							name="cluster-guard-vetoes"
+							label="Candidate story pairs vetoed by compatibility guard"
 							width={rightBox.width}
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
-							onInspect={handleInspect}
-							onPick={handlePick}
-							onClear={handleClear}
-						/>
+							separateSegments
+						>
+							{#snippet rowTotal(index)}
+								{@const total = guardVetoes?.totals[index] ?? 0}
+								{count(total)} {total === 1 ? 'pair' : 'pairs'} vetoed
+							{/snippet}
+						</PartsOfOne>
 					</div>
+				</div>
+
+				<div class="band">
+					<h4>Stage-2 event verification outcomes</h4>
+					<p class="subpanel-note">
+						{stage2Outcomes?.deferredOnly
+							? 'Grey-zone candidate joins scanned while live Stage-2 verification was deferred.'
+							: 'Grey-zone candidate joins verified as same event, rejected as different event, or deferred.'}
+					</p>
+					<DateSeries
+						geometry={stage2Outcomes?.geometry ?? null}
+						readout={stage2Outcomes?.readout ?? null}
+						hint=""
+						empty={view.hasUpgradedRollups
+							? emptyState('quiet', 'Stage-2 event verification was not active in this window.')
+							: emptyState('quiet', `Stage-2 event verification counts were not recorded ${onDatesPhrase}.`)}
+						name="cluster-stage2-outcomes"
+						label="Stage-2 event verification outcomes by UTC date"
+						width={wideBox.width}
+						height={Math.round(chart.height_px * 0.88)}
+						readoutMaxShare={chart.readout_max_share}
+						inspected={hoveredSlotIndex}
+						picked={pinnedSlotIndex}
+						onInspect={handleInspect}
+						onPick={handlePick}
+						onClear={handleClear}
+					/>
 				</div>
 			{/if}
 
 		{:else if activeTab === 'purity'}
-			{#if judgePurityAnswer !== null && judgePurityAnswer !== 'pending' && judgeReadings.length > 0}
-				{#if latestFalseMerge !== null}
-					<p data-lede>Estimated false-merge rate {(latestFalseMerge * 100).toFixed(1)}% on the newest stratified night (5.0% ceiling).</p>
-				{:else if latestSampleF05 !== null}
-					<p data-lede>Sample F0.5 {(latestSampleF05 * 100).toFixed(1)}% on the newest recorded Judge night.</p>
+			{#if judgePurityAnswer !== null && judgePurityAnswer !== 'pending' && newestJudgeReading !== null}
+				{#if latestStratifiedJudge !== null && latestStratifiedJudge.estimatedFalseMergeRate !== null}
+					<p data-lede>Estimated false-merge rate {(latestStratifiedJudge.estimatedFalseMergeRate * 100).toFixed(1)}% on {longDate(latestStratifiedJudge.date)} UTC (5.0% ceiling).</p>
+					<p data-comparison="Estimated false-merge and missed-merge rates against the 5% error ceiling">Inverse-probability-weighted merge error rates (lower is better) against the 5% target ceiling.</p>
+				{:else if latestScoredJudge !== null && latestScoredJudge.sampleF05 !== null}
+					<p data-lede>
+						Judge precision-weighted score {(latestScoredJudge.sampleF05 * 100).toFixed(1)}% on {longDate(latestScoredJudge.date)} UTC{#if latestScoredJudge.samplePrecision !== null && latestScoredJudge.sampleRecall !== null}
+							{' '}(precision {(latestScoredJudge.samplePrecision * 100).toFixed(1)}%, recall {(latestScoredJudge.sampleRecall * 100).toFixed(1)}%){/if}.
+					</p>
+					<p data-comparison="Judge sample precision and recall against precision-weighted score">Evaluated-night Judge precision, recall, and precision-weighted score across judged editions.</p>
 				{:else}
-					<p data-lede>{count(judgeReadings.length)} nightly similarity judge {judgeReadings.length === 1 ? 'record' : 'records'} in this window.</p>
+					<p data-lede>Latest nightly Judge check: {longDate(newestJudgeReading.date)} UTC ({count(judgeReadings.length)} {judgeReadings.length === 1 ? 'night' : 'nights'} in window).</p>
 				{/if}
-				<p data-comparison="Horvitz-Thompson false-merge and missed-merge rates against the 5% error ceiling">Inverse-probability-weighted merge error rates (lower is better) against the 5% target ceiling.</p>
 			{/if}
 
-			<div class="band">
-				<DateSeries
-					geometry={judgeCharts?.errorGeometry ?? null}
-					readout={judgeCharts?.errorReadout ?? null}
-					empty={purityEmpty}
-					name="cluster-judge-error-rates"
-					label="Estimated false-merge and missed-merge rates by UTC digest date"
-					width={wideBox.width}
-					height={wideBox.height}
-					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
-					onInspect={handleInspect}
-					onPick={handlePick}
-					onClear={handleClear}
-				/>
-			</div>
+			{#if judgePurityAnswer === null || judgePurityAnswer === 'pending' || judgeReadings.length === 0}
+				<div class="band">
+					<DateSeries
+						geometry={null}
+						readout={null}
+						empty={purityEmpty}
+						name="cluster-judge-error-rates"
+						label="Estimated false-merge and missed-merge rates by UTC digest date"
+						width={wideBox.width}
+						height={wideBox.height}
+						readoutMaxShare={chart.readout_max_share}
+					/>
+				</div>
+			{:else if judgeCharts?.errorGeometry !== null || judgeCharts?.strataGeometry !== null}
+				<div class="band">
+					<DateSeries
+						geometry={judgeCharts?.errorGeometry ?? null}
+						readout={judgeCharts?.errorReadout ?? null}
+						empty={emptyState('quiet', preStratifiedJudgeNote)}
+						name="cluster-judge-error-rates"
+						label="Estimated false-merge and missed-merge rates by UTC digest date"
+						width={wideBox.width}
+						height={wideBox.height}
+						readoutMaxShare={chart.readout_max_share}
+						inspected={hoveredJudgeIndex}
+						picked={pinnedJudgeIndex}
+						onInspect={handleJudgeInspect}
+						onPick={handleJudgePick}
+						onClear={handleClear}
+					/>
+				</div>
 
-			<div class="band">
-				<h4>Sample precision, recall, and F0.5</h4>
-				<p class="subpanel-note">Hard-decision sample precision, recall, and precision-weighted F0.5 across evaluated nights.</p>
-				<DateSeries
-					geometry={judgeCharts?.sampleGeometry ?? null}
-					readout={judgeCharts?.sampleReadout ?? null}
-					empty={judgePurityAnswer === null || judgePurityAnswer === 'pending'
-						? emptyState('loading')
-						: emptyState('quiet', 'No measured Judge sample scores were filed in this window.')}
-					name="cluster-judge-sample-scores"
-					label="Judge sample precision, recall, and F0.5 by UTC digest date"
-					width={wideBox.width}
-					height={Math.round(chart.height_px * 0.88)}
-					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
-					onInspect={handleInspect}
-					onPick={handlePick}
-					onClear={handleClear}
-				/>
-			</div>
+				{#if judgeCharts?.sampleGeometry !== null}
+					<div class="band">
+						<h4>Judge precision, recall, and precision-weighted score, %</h4>
+						<p class="subpanel-note">Hard-decision Judge precision, recall, and precision-weighted score across evaluated nights.</p>
+						<DateSeries
+							geometry={judgeCharts?.sampleGeometry ?? null}
+							readout={judgeCharts?.sampleReadout ?? null}
+							hint=""
+							empty={emptyState('quiet', 'No measured Judge sample scores were filed in this window.')}
+							name="cluster-judge-sample-scores"
+							label="Judge precision, recall, and precision-weighted score by UTC digest date"
+							width={wideBox.width}
+							height={Math.round(chart.height_px * 0.88)}
+							readoutMaxShare={chart.readout_max_share}
+							inspected={hoveredJudgeIndex}
+							picked={pinnedJudgeIndex}
+							onInspect={handleJudgeInspect}
+							onPick={handleJudgePick}
+							onClear={handleClear}
+						/>
+					</div>
+				{/if}
 
-			<div class="band band-two">
-				<div class="subpanel" use:observeWidth={(w) => (leftWidth = w)}>
-					<h4>Per-stratum Judge outcomes{judgeCharts?.strataDate ? ` (${longDate(judgeCharts.strataDate)} UTC)` : ''}</h4>
-					<p class="subpanel-note">Agreed same-event vs different-event verdicts across cluster decision strata.</p>
+				<div class="band">
+					<h4>Decision-stratum Judge verdicts{judgeCharts?.strataDate ? ` (${longDate(judgeCharts.strataDate)} UTC)` : ''}</h4>
+					<p class="subpanel-note">Agreed Judge verdicts by decision stratum. Merged strata measure merge precision; held-apart strata flag missed merges.</p>
 					<PartsOfOne
 						geometry={judgeCharts?.strataGeometry ?? null}
 						readout={judgeCharts?.strataReadout ?? null}
-						empty={judgePurityAnswer === null || judgePurityAnswer === 'pending'
-							? emptyState('loading')
-							: emptyState('quiet', 'Decision-stratum pair counts were not recorded on these nights.')}
+						empty={emptyState('quiet', preStratifiedJudgeNote)}
 						name="cluster-strata-outcomes"
 						label="Nightly similarity judge verdicts by cluster decision stratum"
-						width={leftBox.width}
+						width={wideBox.width}
 						height={leftBox.height}
 						readoutMaxShare={chart.readout_max_share}
 						separateSegments
@@ -948,50 +1082,67 @@
 							{@const entry = judgeCharts?.strataRows[index]}
 							{#if entry}
 								{entry.estimatedYesRate !== null && entry.completedCount >= 5
-									? `${(entry.estimatedYesRate * 100).toFixed(0)}% yes (${count(entry.completedCount)}/${count(entry.eligibleCount)})`
-									: `${count(entry.completedCount)}/${count(entry.eligibleCount)}`}
-							{/if}
-						{/snippet}
-						{#snippet rowNote(index)}
-							{@const entry = judgeCharts?.strataRows[index]}
-							{#if entry}
-								{entry.isMergeStratum ? 'Merged stratum: yes = merge precision' : 'Held-apart stratum: yes = missed merge'}
+									? `${(entry.estimatedYesRate * 100).toFixed(0)}% same event (${count(entry.completedCount)}/${count(entry.eligibleCount)})`
+									: `${count(entry.completedCount)}/${count(entry.eligibleCount)} pairs`}
 							{/if}
 						{/snippet}
 					</PartsOfOne>
 				</div>
-				<div class="subpanel" use:observeWidth={(w) => (rightWidth = w)}>
-					<h4>Confirmation partition quality</h4>
-					<p class="subpanel-note">Offline B-cubed F1, CEAF-e F1, pair overlap F1, and mixed-event cluster rate (5% ceiling).</p>
+			{:else}
+				{#if judgeCharts?.sampleGeometry !== null}
+					<div class="band">
+						<h4>Judge precision, recall, and precision-weighted score, %</h4>
+						<p class="subpanel-note">Hard-decision Judge precision, recall, and precision-weighted score on evaluated nights in this window.</p>
+						<DateSeries
+							geometry={judgeCharts?.sampleGeometry ?? null}
+							readout={judgeCharts?.sampleReadout ?? null}
+							empty={emptyState('quiet', 'No measured Judge sample scores were filed in this window.')}
+							name="cluster-judge-sample-scores"
+							label="Judge precision, recall, and precision-weighted score by UTC digest date"
+							width={wideBox.width}
+							height={wideBox.height}
+							readoutMaxShare={chart.readout_max_share}
+							inspected={hoveredJudgeIndex}
+							picked={pinnedJudgeIndex}
+							onInspect={handleJudgeInspect}
+							onPick={handleJudgePick}
+							onClear={handleClear}
+						/>
+					</div>
+				{/if}
+				<div class="band">
+					<h4>Stratified error rates and decision-stratum verdicts</h4>
 					<EmptyState
-						drawing={emptyState(
-							'quiet',
-							'No human-labelled confirmation run was recorded in this period. B-cubed F1, CEAF-e F1, overlap pair F1, and mixed-event cluster rate are scored offline when confirmation labels are filed.'
-						)}
-						width={rightBox.width}
-						height={rightBox.height}
-						name="cluster-confirmation-purity"
-						label="Offline confirmation partition quality metrics"
+						drawing={emptyState('quiet', preStratifiedJudgeNote)}
+						width={wideBox.width}
+						height={Math.round(chart.height_px * 0.72)}
+						name="cluster-judge-stratified-pending"
+						label="Stratified merge error rates and decision-stratum verdicts"
 					/>
 				</div>
-			</div>
+			{/if}
 
 		{:else if activeTab === 'runtime'}
 			{#if panelReady}
-				{#if stageLatency?.peakSeconds !== null && stageLatency !== null}
-					<p data-lede>Peak clustering run {stageLatency.peakSeconds.toFixed(2)} s ({(stageLatency.budgetSharePct ?? 0).toFixed(1)}% of the 15 min retry budget).</p>
+				{#if stageLatency !== null && stageLatency.peakSeconds !== null}
+					<p data-lede>
+						Peak clustering run {stageLatency.peakSeconds.toFixed(2)} s{#if stageLatency.peakDate !== null}
+							{' '}on {longDate(stageLatency.peakDate)} UTC{/if}
+						({(stageLatency.budgetSharePct ?? 0).toFixed(1)}% of the 15 min retry budget).
+					</p>
 				{:else}
-					<p data-lede>Stage latency, vector cache reuse, and UUID churn start with the clustering telemetry update.</p>
+					<p data-lede>Stage durations, vector cache reuse, and 36-hour ID lifecycle start with the clustering telemetry update.</p>
 				{/if}
-				<p data-comparison="Run clustering stage durations against the 15-minute conflict-retry budget">Stacked encoding, clustering, and Stage-2 verification seconds against the 45 s Stage-2 gate and 15 min retry budget.</p>
+				<p data-comparison="Clustering stage durations against the 45-second Stage-2 gate and 15-minute retry budget">Stacked stage durations per run (policy limits: 45 s Stage-2 gate, 15 min conflict-retry budget; guide lines appear above 10 s).</p>
 				{#if !view.hasUpgradedRollups && range !== null}
-					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before cohesion, guardrail, and runtime figures were added.</p>
+					<p data-record-note>{count(readings.length)} recorded {readings.length === 1 ? 'date' : 'dates'} in {nameSpan(range.asked)} ({utcSpan({ start: range.from, end: range.to })}) come from the earlier grouping record, before tightness, guardrail, and runtime figures were added.</p>
 				{:else if view.legacyOnlyCount > 0 && view.firstUpgradedDate !== null}
 					<p data-record-note>Lifecycle and runtime figures started on {longDate(view.firstUpgradedDate)} UTC. Earlier in this window, {count(view.legacyOnlyCount)} recorded {view.legacyOnlyCount === 1 ? 'day' : 'days'} kept group counts only.</p>
 				{/if}
 			{/if}
 
 			<div class="band">
+				<h4>Stage durations, seconds</h4>
 				<DateSeries
 					geometry={stageLatency?.geometry ?? null}
 					readout={stageLatency?.readout ?? null}
@@ -1003,8 +1154,8 @@
 					width={wideBox.width}
 					height={wideBox.height}
 					readoutMaxShare={chart.readout_max_share}
-					inspected={activeDateIndex}
-					picked={pinnedIndex}
+					inspected={hoveredSlotIndex}
+					picked={pinnedSlotIndex}
 					onInspect={handleInspect}
 					onPick={handlePick}
 					onClear={handleClear}
@@ -1014,38 +1165,40 @@
 			{#if panelReady}
 				<div class="band band-two">
 					<div class="subpanel" use:observeWidth={(w) => (leftWidth = w)}>
-						<h4>Vector cache reuse vs fresh forwards</h4>
-						<p class="subpanel-note">Content-addressed cached vectors reused on conflict retries vs fresh ONNX forwards.</p>
+						<h4>Cached vectors vs fresh encodings</h4>
+						<p class="subpanel-note">Content-addressed cached vectors reused across retries vs fresh encoder passes.</p>
 						<DateSeries
 							geometry={vectorCache?.geometry ?? null}
 							readout={vectorCache?.readout ?? null}
+							hint=""
 							empty={emptyState('quiet', `Vector cache hits were not recorded ${onDatesPhrase}.`)}
 							name="cluster-vector-cache"
-							label="Cached story vectors vs fresh encoder forwards by UTC date"
+							label="Cached story vectors vs fresh encodings by UTC date"
 							width={leftBox.width}
 							height={leftBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
 						/>
 					</div>
 					<div class="subpanel" use:observeWidth={(w) => (rightWidth = w)}>
-						<h4>36-hour UUID cluster lifecycle</h4>
-						<p class="subpanel-note">Active accepted UUIDv5 clusters alongside merged losers and 36-hour expiries.</p>
+						<h4>36-hour group ID lifecycle</h4>
+						<p class="subpanel-note">Active story group IDs alongside groups merged into a stronger group and 36-hour expiries.</p>
 						<DateSeries
 							geometry={uuidLifecycle?.geometry ?? null}
 							readout={uuidLifecycle?.readout ?? null}
-							empty={emptyState('quiet', `Active, merged, and expired cluster counts were not recorded ${onDatesPhrase}.`)}
+							hint=""
+							empty={emptyState('quiet', `Active, merged, and expired group counts were not recorded ${onDatesPhrase}.`)}
 							name="cluster-uuid-lifecycle"
-							label="Active, merged, and expired story cluster UUIDs by UTC date"
+							label="Active, merged, and expired story group IDs by UTC date"
 							width={rightBox.width}
 							height={rightBox.height}
 							readoutMaxShare={chart.readout_max_share}
-							inspected={activeDateIndex}
-							picked={pinnedIndex}
+							inspected={hoveredSlotIndex}
+							picked={pinnedSlotIndex}
 							onInspect={handleInspect}
 							onPick={handlePick}
 							onClear={handleClear}
@@ -1065,6 +1218,11 @@
 		min-inline-size: 0;
 	}
 
+	.cluster-workbench p {
+		margin: 0;
+		max-inline-size: 75ch;
+	}
+
 	.cluster-workbench :global(.route-tabs) {
 		margin-block-end: 0;
 	}
@@ -1078,14 +1236,18 @@
 		min-inline-size: 0;
 	}
 
-	.steady-slot {
+	.cluster-selection-slot {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2);
+		gap: var(--space-1) var(--space-2);
 		min-block-size: 1.85rem;
+		block-size: auto;
 		min-inline-size: 0;
+		white-space: normal;
+		overflow: visible;
 		font-size: var(--text-xs);
+		line-height: var(--leading-sm);
 		color: var(--color-text-secondary);
 		font-variant-numeric: tabular-nums;
 	}
@@ -1142,7 +1304,7 @@
 		font-family: var(--font-display);
 		font-size: var(--console-subpanel-title-size, 0.9375rem);
 		line-height: var(--console-subpanel-title-leading, 1.3rem);
-		font-weight: 400;
+		font-weight: 500;
 		letter-spacing: -0.005em;
 		color: var(--color-text);
 	}
