@@ -37,6 +37,7 @@ Every instant here is UTC (CLAUDE.md section 2).
 from __future__ import annotations
 
 import hashlib
+import threading
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -99,9 +100,27 @@ _IDENTITY_COLUMNS: Final[tuple[Column, ...]] = arrow_schema.columns_of(RowIdenti
 _COUNT_PROVENANCE_COLUMNS: Final[tuple[Column, ...]] = arrow_schema.columns_of(RunShardsProvenance)
 
 #: The identity cells a row's own contract may not contradict, because the
-#: union ranks and groups on them: a row carrying another try than its writer's
+#: union ranks and groups on them: a row carrying another try than the writer's
 #: would be kept or dropped for a try that never wrote it.
 _RANKED_CELLS: Final = ("attempt", "unit_id", "pipeline_name", "task_name")
+
+_CLOCK_LOCK: Final = threading.Lock()
+_last_clock_ms: int = -1
+_last_issued_ms: int = -1
+
+
+def _next_written_at_ms() -> int:
+    """Return a UTC millisecond instant that strictly advances across rapid in-process writes."""
+    global _last_clock_ms, _last_issued_ms
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    with _CLOCK_LOCK:
+        if now_ms < _last_clock_ms:
+            _last_clock_ms = now_ms
+            _last_issued_ms = now_ms
+            return now_ms
+        _last_clock_ms = now_ms
+        _last_issued_ms = now_ms if now_ms > _last_issued_ms else _last_issued_ms + 1
+        return _last_issued_ms
 
 
 @dataclass(frozen=True, slots=True)
@@ -456,11 +475,23 @@ def persist(
     knobs = _knobs()
     chosen = knobs.format if fmt is None else fmt
     compression = _compression(chosen, Tier.RAW, knobs)
-    written_at_ms = int(datetime.now(UTC).timestamp() * 1000)
+    written_at_ms = _next_written_at_ms()
     built: list[tuple[Path, bytes]] = []
     for day, batch in sorted(_by_day(rows, model=model, covers=covers).items()):
         if identity is None:
             raise ValueError("raw ledger writes require their writer identity")
+        unit = _unit(ledger, day, identity)
+        day_ms = written_at_ms
+        if ledger is not LedgerName.STORY_CLUSTERS:
+            while raw_path(
+                state_dir,
+                ledger,
+                day,
+                filenames.file_id(unit=unit, attempt=identity.attempt, written_at_ms=day_ms),
+                fmt=chosen,
+                registry=registry,
+            ).exists():
+                day_ms += 1
         stamped = {
             "ledger": ledger.value,
             "covers": day,
@@ -470,7 +501,7 @@ def persist(
             "pipeline_name": identity.pipeline_name,
             "task_name": identity.task_name,
             "shard": identity.shard,
-            "unit_id": str(_unit(ledger, day, identity)),
+            "unit_id": str(unit),
         }
         own = [row.model_dump(mode="json") for row in batch]
         if model is HostHardwareRow:
@@ -489,10 +520,10 @@ def persist(
         _refuse_a_row_that_names_another_try(stamped, own, where=f"{ledger.value} {day}")
         if model is RunShards:
             stamped |= RunShardsProvenance(
-                written_at_ms=written_at_ms,
+                written_at_ms=day_ms,
                 file_id=str(filenames.file_id(
-                    unit=_unit(ledger, day, identity), attempt=identity.attempt,
-                    written_at_ms=written_at_ms,
+                    unit=unit, attempt=identity.attempt,
+                    written_at_ms=day_ms,
                 )),
             ).model_dump(mode="json")
         stored = [stamped | cells for cells in own]
@@ -508,7 +539,7 @@ def persist(
             built_from=None,
             fmt=chosen,
             compression=compression,
-            written_at_ms=written_at_ms,
+            written_at_ms=day_ms,
         )
         built.append((raw_path(state_dir, ledger, day, name, fmt=chosen, registry=registry), data))
     for target, data in built:

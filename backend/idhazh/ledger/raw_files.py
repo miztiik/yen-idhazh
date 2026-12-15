@@ -365,25 +365,24 @@ def settle_rows[C: Contract](
 def _settle_cluster_observations[C: Contract](
     files: Sequence[Sequence[StoredRow[C]]],
 ) -> list[StoredRow[C]]:
-    """Keep the newest accepted revision, even across attempts of the same work unit."""
-    revisions: dict[tuple[str, int], StoryClustersRow] = {}
-    newest: dict[str, tuple[int, StoredRow[C]]] = {}
+    """Preserve every accepted (date, observation_revision) in ascending order."""
+    kept: dict[tuple[str, int], StoredRow[C]] = {}
     for rows in files:
         for held in rows:
             row = held.row
             if not isinstance(row, StoryClustersRow):
                 raise ValueError("cluster settlement requires a validated observation")
-            revision = row.observation_revision
-            incumbent = revisions.setdefault((row.date, revision), row)
-            if incumbent != row:
-                raise ValueError(
-                    f"story-clusters {row.date} has conflicting observations at revision "
-                    f"{revision}"
-                )
-            latest = newest.get(row.date)
-            if latest is None or revision > latest[0]:
-                newest[row.date] = (revision, held)
-    return [held for _, held in newest.values()]
+            record = (row.date, row.observation_revision)
+            incumbent = kept.get(record)
+            if incumbent is not None:
+                if incumbent.row != row:
+                    raise ValueError(
+                        f"story-clusters {row.date} has conflicting observations at revision "
+                        f"{row.observation_revision}"
+                    )
+                continue
+            kept[record] = held
+    return [kept[record] for record in sorted(kept)]
 
 
 def _settle_harvest_attempts[C: Contract](

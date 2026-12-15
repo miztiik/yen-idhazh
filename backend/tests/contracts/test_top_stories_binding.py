@@ -11,7 +11,11 @@ import pytest
 from pydantic import ValidationError
 from support.paths import CONFIG_DIR, REPO_ROOT
 
-from idhazh.ask_top_stories import (
+from idhazh.contracts.knobs.placement import PlacementConfig
+from idhazh.contracts.knobs.ui import UiConfig
+from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
+from idhazh.contracts.selection_run_row import SelectionRunRow
+from idhazh.contracts.top_stories_selection import (
     SELECT_TOP_STORIES_PATH,
     TOP_STORIES_ALGORITHM,
     TOP_STORIES_CONTRACT_VERSION,
@@ -19,16 +23,12 @@ from idhazh.ask_top_stories import (
     TopStoriesPolicyPayload,
     TopStoriesSelectionResult,
     TopStoriesStats,
-    committed_assembly_origin,
 )
-from idhazh.contracts.knobs.placement import PlacementConfig
-from idhazh.contracts.knobs.ui import UiConfig
-from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
-from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.telemetry.publish.top_stories import (
     _PLACEMENT_SELECTION_KNOBS,
     _UI_SELECTION_KNOBS,
 )
+from utilities.digest_publish import committed_assembly_origin
 
 from .test_native_typescript_bindings import normalized_shape
 

@@ -16,6 +16,7 @@ import {
   persistCompactLedger,
   readAcceptedStoryClusters,
   readLedgerParquetEnvelope,
+  readStoryClusterRevisions,
   recordStoryClustersObservation,
 } from "../src/index";
 
@@ -380,5 +381,169 @@ describe("story-clusters-ledger", () => {
         completedItemIds: ["world-01"],
       }),
     ).rejects.toThrow(/full representation completed/);
+  });
+
+  test("preserves multi-revision cold and warm rows in numeric order across compact and raw tiers while returning max revision for accepted state", async () => {
+    const root = await makeScratch();
+    const stateDir = join(root, "state");
+
+    // Pack revisions 1..10 into a single daily compact file (testing 10 >= 2 numeric ordering and multi-row compact verification).
+    const compactRows = Array.from({ length: 10 }, (_, idx) => {
+      const rev = idx + 1;
+      const cutoff = `2026-12-14T${String(rev).padStart(2, "0")}:00:00Z`;
+      return {
+        identity: {
+          ledger: "story-clusters" as const,
+          covers: "2026-12-14",
+          unit_id: createUuidV5(CLUSTER_UUID_NAMESPACE, `unit-14-${rev}`),
+          run_id: `2026-12-14-${rev}`,
+          attempt: 1,
+          job: "assemble" as const,
+          shard: 0,
+          pipeline_name: null,
+          task_name: null,
+        },
+        row: StoryClustersRowSchema.parse({
+          version: "2026-12-13",
+          date: "2026-12-14",
+          observation_revision: rev,
+          digest_revision: rev,
+          digest_sha256: sha(`digest-14-${rev}`),
+          assembly_git_sha: "a".repeat(40),
+          accepted_base: "b".repeat(40),
+          source_delivery: `2026-12-14-${rev}`,
+          recipe_sha256: sha("recipe"),
+          items_published: 4,
+          items_grouping_eligible: 4,
+          items_folded: 0,
+          groups_with_folds: 0,
+          largest_group_size: 0,
+          active: { version: "2026-12-06", cutoff, clusters: [] },
+          lifecycle: [],
+          observed_at_utc: cutoff,
+          multi_outlet_groups_today: 0,
+          same_outlet_only_groups_today: 0,
+          faithful_outlet_coverage_sum: 0,
+          total_outlet_coverage_sum: 0,
+          groups_with_earlier_outlets_36h: 0,
+          items_linked_earlier_36h: 0,
+          grouped_centroid_mean_cosine: null,
+          worst_group_centroid_min_cosine: null,
+          p10_group_centroid_min_cosine: null,
+          boilerplate_collapsed_groups: 0,
+          grouped_median_summary_words: null,
+          silhouette_grouped: null,
+          silhouette_all: null,
+          davies_bouldin_index: null,
+          calinski_harabasz_index: null,
+          dbcv_index: null,
+          hubness_skewness_k10: null,
+          items_skipped_missing_time: 0,
+          items_skipped_other: 0,
+          merges_by_headline: 0,
+          merges_by_singleton_cosine: 0,
+          merges_by_centroid_guard: 0,
+          merges_by_title_relax: 0,
+          merges_vetoed_anchor: 0,
+          merges_vetoed_same_outlet: 0,
+          merges_vetoed_diameter: 0,
+          merges_verified_same_event: 0,
+          merges_rejected_different_event: 0,
+          merges_deferred_stage2: 0,
+          active_cluster_count: 0,
+          lifecycle_merged_count: 0,
+          lifecycle_expired_count: 0,
+          encode_elapsed_ms: rev === 5 ? 45898.0 : 240.0,
+          cluster_elapsed_ms: 3.1,
+          verify_elapsed_ms: 15.0,
+          vector_cache_hits: rev === 5 ? 0 : 4,
+          vector_cache_misses: rev === 5 ? 4 : 0,
+        }),
+      };
+    });
+
+    const compactResult = await persistCompactLedger({
+      ledger: "story-clusters",
+      registryEntry: {
+        name: "story-clusters",
+        family: "story-clusters",
+        lifecycle_status: "active",
+        grain: "raw-and-compact",
+        prefix: ["story-clusters"],
+      },
+      rowContract: { schema: StoryClustersRowSchema, schemaVersion: "2026-12-13" },
+      rows: compactRows,
+      outputRoot: stateDir,
+      period: { tier: "compact", period: "daily", covers: "2026-12-14", builtFrom: 10 },
+      writerContext: writer("2026-12-15-1"),
+      ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+    });
+    expect(compactResult.status).toBe("written");
+    if (compactResult.status !== "written") throw new Error("expected compact file");
+    const compactBytes = await Bun.file(join(stateDir, ...compactResult.files[0]!.path.split("/"))).bytes();
+    const compactSha = createHash("sha256").update(compactBytes).digest("hex");
+
+    const indexDir = join(stateDir, "compact", "story-clusters", "index");
+    await mkdir(indexDir, { recursive: true });
+    await writeFile(
+      join(indexDir, "daily.json"),
+      JSON.stringify({
+        version: COMPACT_INDEX_VERSION,
+        ledger: "story-clusters",
+        period: "daily",
+        entries: [{
+          covers: "2026-12-14",
+          state: "packed",
+          rows: 10,
+          bytes: compactBytes.byteLength,
+          file_sha256: compactSha,
+          set_aside: 0,
+          lost_days: [],
+        }],
+        coverage: [],
+      }),
+    );
+    for (const period of ["monthly", "yearly"] as const) {
+      await writeFile(
+        join(indexDir, `${period}.json`),
+        JSON.stringify({ version: COMPACT_INDEX_VERSION, ledger: "story-clusters", period, entries: [], coverage: [] }),
+      );
+    }
+
+    // Add a late raw revision 11 on the same day.
+    const acceptedBeforeLate = await readAcceptedStoryClusters(stateDir, "2026-12-14", REPO_CONFIG_DIR);
+    expect(acceptedBeforeLate?.observation_revision).toBe(10);
+
+    const { day: day11, digestJson: json11 } = buildDigest("2026-12-14", 11);
+    const late11 = await recordStoryClustersObservation({
+      stateDir,
+      configDir: REPO_CONFIG_DIR,
+      day: day11,
+      digestJson: json11,
+      candidate: {
+        version: "2026-12-06",
+        accepted_base: "c".repeat(40),
+        source_delivery: "2026-12-14-11",
+        cutoff: "2026-12-14T11:30:00Z",
+        admitted_fresh_keys: [],
+        groups: [],
+        active: { version: "2026-12-06", cutoff: "2026-12-14T11:30:00Z", clusters: [] },
+        lifecycle: [],
+      },
+      previous: acceptedBeforeLate,
+      recipeSha256: sha("recipe"),
+      identity: writer("2026-12-14-11"),
+      maxLifecycleEntries: 10,
+      completedItemIds: [],
+    });
+    expect(late11.status).toBe("written");
+
+    const allRevisions = await readStoryClusterRevisions(stateDir, "2026-12-14", REPO_CONFIG_DIR);
+    expect(allRevisions.map(r => r.observation_revision)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(allRevisions[4]?.encode_elapsed_ms).toBe(45898.0);
+    expect(allRevisions[9]?.encode_elapsed_ms).toBe(240.0);
+
+    const acceptedAfterLate = await readAcceptedStoryClusters(stateDir, "2026-12-14", REPO_CONFIG_DIR);
+    expect(acceptedAfterLate?.observation_revision).toBe(11);
   });
 });

@@ -1,32 +1,14 @@
-"""Which stories does the local Top stories service select for one day?
-
-One synchronous loopback POST of the day's placed candidates, cluster signals,
-watchlist and selection policy to the owned TypeScript assembly service
-(`services/top-stories`). The listener address comes strictly from committed
-`config/hono-server.json` (`listeners.assembly`, Guardrail #11); an explicit
-loopback `origin` argument is accepted only for isolated test listeners on
-ephemeral ports, and an environment variable can never redirect the call.
-
-The caller fails fast on transport errors, non-200 responses, oversized bodies,
-schema mismatches, date mismatches or unknown/folded item identifiers.
-"""
+"""Which wire contracts and policy translations bind Python telemetry to Top stories selection?"""
 
 from __future__ import annotations
 
-import http.client
-import json
-import os
-from collections.abc import Mapping, Sequence
-from pathlib import Path
-from typing import Annotated, Any, Final, Literal, Self
-from urllib.parse import urlsplit
+from typing import Annotated, Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from idhazh import config
 from idhazh.contracts.base import DateStamp, Slug
-from idhazh.contracts.digest_day import DigestItem, DigestLead
-from idhazh.contracts.knobs.placement import PlacementConfig, TopStoriesApiConfig
+from idhazh.contracts.digest_day import DigestLead
+from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.recorded_instant import RecordedInstant
 from idhazh.contracts.selected_top_story_row import TopStoryReasonKind
@@ -39,12 +21,6 @@ TOP_STORIES_CONTRACT_VERSION: Final = "2026-12-08"
 TOP_STORIES_ALGORITHM: Final = "centroid-cluster-and-watchlist"
 SELECT_TOP_STORIES_PATH: Final = f"/api/{TOP_STORIES_CONTRACT_VERSION}/select-top-stories"
 
-#: Environment variable injected by `run-top-stories-task.ts`. Checked against
-#: committed `config/hono-server.json`; never trusted as a destination override.
-ORIGIN_ENV: Final = "IDHAZH_TOP_STORIES_API_ORIGIN"
-HONO_SERVER_CONFIG: Final = "hono-server.json"
-_LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
-
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 NonNegativeInt = Annotated[int, Field(ge=0)]
 PositiveInt = Annotated[int, Field(ge=1)]
@@ -56,10 +32,6 @@ UnitFloat = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 LeadTimeSource = Literal["feed", "first_seen", "unknown"]
 LeadConfidenceBand = Literal["high", "medium", "low"]
 LeadReasonKind = TopStoryReasonKind
-
-
-class TopStoriesApiError(RuntimeError):
-    """The local Top stories selection service did not return a valid answer."""
 
 
 class _ApiModel(BaseModel):
@@ -335,80 +307,6 @@ class TopStoriesSelectionResult(_ApiModel):
         return [DigestLead(item_id=lead.item_id, reason=lead.reason) for lead in self.leads]
 
 
-def _parse_loopback_origin(origin: str) -> tuple[str, int]:
-    try:
-        parsed = urlsplit(origin)
-        port = parsed.port
-    except ValueError as error:
-        raise TopStoriesApiError("invalid loopback Top stories listener origin") from error
-    hostname = parsed.hostname
-    if (
-        parsed.scheme != "http"
-        or hostname not in _LOOPBACK_HOSTS
-        or port is None
-        or not (1 <= port <= 65535)
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.path != ""
-        or parsed.query != ""
-        or parsed.fragment != ""
-    ):
-        raise TopStoriesApiError("Top stories listener origin must be bare http loopback host:port")
-    return hostname, port
-
-
-def _format_origin(hostname: str, port: int) -> str:
-    host = f"[{hostname}]" if ":" in hostname else hostname
-    return f"http://{host}:{port}"
-
-
-def committed_assembly_origin(config_dir: Path = config.DEFAULT_CONFIG_DIR) -> str:
-    """Read and validate `listeners.assembly` from committed `config/hono-server.json`."""
-    path = config_dir / HONO_SERVER_CONFIG
-    try:
-        raw: Any = json.loads(path.read_text(encoding="utf-8"))
-        assembly = raw["listeners"]["assembly"]
-        hostname = assembly["hostname"]
-        port = assembly["port"]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise TopStoriesApiError(
-            f"cannot read listeners.assembly from {HONO_SERVER_CONFIG}"
-        ) from error
-    if (
-        not isinstance(hostname, str)
-        or hostname not in _LOOPBACK_HOSTS
-        or not isinstance(port, int)
-        or isinstance(port, bool)
-        or not (1 <= port <= 65535)
-    ):
-        raise TopStoriesApiError("listeners.assembly must declare a loopback hostname and port")
-    return _format_origin(hostname, port)
-
-
-def resolve_assembly_address(
-    *,
-    config_dir: Path = config.DEFAULT_CONFIG_DIR,
-    origin: str | None = None,
-) -> tuple[str, int]:
-    """Resolve the loopback `(hostname, port)` for the assembly listener.
-
-    Production always uses committed `config/hono-server.json`. If
-    `IDHAZH_TOP_STORIES_API_ORIGIN` is present, it must match that committed
-    origin. An explicit `origin` argument is accepted only for isolated
-    loopback test listeners.
-    """
-    if origin is not None:
-        return _parse_loopback_origin(origin)
-    expected = committed_assembly_origin(config_dir)
-    expected_addr = _parse_loopback_origin(expected)
-    env_origin = os.environ.get(ORIGIN_ENV)
-    if env_origin is not None and _parse_loopback_origin(env_origin) != expected_addr:
-        raise TopStoriesApiError(
-            f"{ORIGIN_ENV} does not match committed {HONO_SERVER_CONFIG} listeners.assembly"
-        )
-    return expected_addr
-
-
 def watchlist_and_policy_payloads(
     *,
     watchlist: Watchlist,
@@ -442,149 +340,3 @@ def watchlist_and_policy_payloads(
         freshness_decay_at_scale=placement.freshness_decay_at_scale,
     )
     return watchlist_entries, policy
-
-
-def build_selection_request(
-    *,
-    date: str,
-    now: str,
-    items: Sequence[DigestItem],
-    story_clusters: Sequence[StoryClusterPayload] = (),
-    watchlist: Watchlist,
-    desk_names: Mapping[str, str],
-    ui: UiConfig,
-    placement: PlacementConfig,
-) -> SelectTopStoriesRequestPayload:
-    """Build the strict JSON request payload expected by `services/top-stories`."""
-    candidate_items = [
-        TopStoryCandidatePayload(
-            item_id=item.item_id,
-            section_id=item.section_id if item.has_content_labels else item.desk or item.vertical,
-            title=item.title,
-            summary_has_readable_text=any(character.isalnum() for character in item.summary),
-            source_id=item.source_id,
-            source_name=item.source_name,
-            published_at=item.published_at,
-            time_source=item.time_source.value if item.time_source is not None else None,
-            band=item.band.value,
-            truncated=item.truncated,
-            rank_score=item.rank_score,
-            carried_by=item.carried_by,
-            same_story_as=item.same_story_as,
-        )
-        for item in items
-    ]
-    cluster_signals = [
-        cluster
-        for cluster in story_clusters
-        if cluster.faithful_outlets_today >= 1
-    ]
-    watchlist_entries, policy = watchlist_and_policy_payloads(
-        watchlist=watchlist, ui=ui, placement=placement
-    )
-    return SelectTopStoriesRequestPayload(
-        date=date,
-        now=now,
-        items=candidate_items,
-        story_clusters=cluster_signals,
-        watchlist=watchlist_entries,
-        desk_names=dict(desk_names),
-        policy=policy,
-    )
-
-
-def _post_selection(
-    hostname: str,
-    port: int,
-    body: bytes,
-    *,
-    timeout_seconds: float,
-    max_response_bytes: int,
-) -> bytes:
-    connection = http.client.HTTPConnection(hostname, port, timeout=timeout_seconds)
-    try:
-        connection.request(
-            "POST",
-            SELECT_TOP_STORIES_PATH,
-            body=body,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
-        )
-        with connection.getresponse() as response:
-            if response.status != 200:
-                raise TopStoriesApiError(f"select-top-stories returned HTTP {response.status}")
-            raw = response.read(max_response_bytes + 1)
-    except TopStoriesApiError:
-        raise
-    except (OSError, TimeoutError, http.client.HTTPException) as error:
-        raise TopStoriesApiError(
-            f"select-top-stories request failed: {type(error).__name__}"
-        ) from error
-    finally:
-        connection.close()
-    if len(raw) > max_response_bytes:
-        raise TopStoriesApiError("select-top-stories response exceeded max_response_bytes")
-    return raw
-
-
-def select_top_stories(
-    *,
-    date: str,
-    now: str,
-    items: Sequence[DigestItem],
-    story_clusters: Sequence[StoryClusterPayload] = (),
-    watchlist: Watchlist,
-    desk_names: Mapping[str, str],
-    ui: UiConfig,
-    placement: PlacementConfig,
-    api: TopStoriesApiConfig,
-    config_dir: Path = config.DEFAULT_CONFIG_DIR,
-    origin: str | None = None,
-) -> TopStoriesSelectionResult:
-    """Ask the local Top stories service for the day's leads and verify the answer."""
-    try:
-        request = build_selection_request(
-            date=date,
-            now=now,
-            items=items,
-            story_clusters=story_clusters,
-            watchlist=watchlist,
-            desk_names=desk_names,
-            ui=ui,
-            placement=placement,
-        )
-    except ValidationError as error:
-        raise TopStoriesApiError(f"invalid Top stories request payload: {error}") from error
-
-    hostname, port = resolve_assembly_address(config_dir=config_dir, origin=origin)
-    raw = _post_selection(
-        hostname,
-        port,
-        request.model_dump_json().encode("utf-8"),
-        timeout_seconds=api.request_timeout_seconds,
-        max_response_bytes=api.max_response_bytes,
-    )
-    try:
-        result = TopStoriesSelectionResult.model_validate_json(raw)
-    except ValidationError as error:
-        raise TopStoriesApiError(f"malformed Top stories response: {error}") from error
-
-    if result.date != date:
-        raise TopStoriesApiError(
-            f"select-top-stories returned date {result.date!r}, expected {date!r}"
-        )
-    if result.stats.selected_count != len(result.leads):
-        raise TopStoriesApiError("select-top-stories stats.selected_count disagrees with leads")
-
-    unfolded = {item.item_id for item in items if item.same_story_as is None}
-    seen_ids: set[str] = set()
-    for expected_position, lead in enumerate(result.leads, start=1):
-        if lead.position != expected_position:
-            raise TopStoriesApiError("select-top-stories lead positions are not sequential")
-        if lead.item_id in seen_ids:
-            raise TopStoriesApiError(f"select-top-stories repeated lead item_id {lead.item_id!r}")
-        if lead.item_id not in unfolded:
-            raise TopStoriesApiError(
-                f"select-top-stories named unknown or folded item_id {lead.item_id!r}"
-            )
-        seen_ids.add(lead.item_id)
-    return result

@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -139,11 +139,11 @@ lead_score = (lead_rank_weight * rank_score + shared_subject_term + multi_outlet
 ```
 
 `rank_score` is the published term above, unchanged. `shared_subject_term` and
-`multi_outlet_term` are computed at assemble over the finished day. When
-`assemble.top_stories_api.enabled` is true, `stage_assemble` calls the local
-TypeScript service (`services/top-stories`, bound to `listeners.assembly` in
-`config/hono-server.json`) over loopback through `backend/idhazh/ask_top_stories.py`
-and fails fast on transport, contract or item-identity errors.
+`multi_outlet_term` are computed at assemble over the finished day. When `assemble.top_stories_api.enabled` is true, `services/cluster-stories`
+calls the local TypeScript Top stories service (`services/top-stories`, bound to
+`listeners.assembly` in `config/hono-server.json`) over loopback during
+`assemble-story-day` and fails fast on transport, contract or item-identity
+errors.
 
 [`summarizeStoryClusters`](../../../services/cluster-stories/src/summarize-story-clusters.ts)
 prefers lead-eligible tellings (`high` or `medium` band, not truncated, `feed`

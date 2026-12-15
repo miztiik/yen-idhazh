@@ -81,12 +81,6 @@ PUBLIC_ROOT: Path = config.REPO_ROOT / "frontend" / "public" / "digest"
 STATE_ROOT: Path = config.REPO_ROOT / ledger.STATE_DIRNAME
 
 
-#: Loopback override for isolated test listeners on ephemeral ports. Always None
-#: in production, so `ask_top_stories` resolves strictly from committed
-#: `config/hono-server.json`.
-TOP_STORIES_ORIGIN: str | None = None
-
-
 def state_root_of(settings: config.Settings, *, base: Path) -> Path:
     """Where a run under these settings files its ledgers.
 

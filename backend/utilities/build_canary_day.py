@@ -48,7 +48,13 @@ from idhazh.assemble import (
 )
 from idhazh.atomic_write import write_atomic
 from idhazh.contracts.article import Article, ArticleStatus
-from idhazh.contracts.base import Contract, ServerJob, derive_url_key, normalize_prose
+from idhazh.contracts.base import (
+    Contract,
+    ServerJob,
+    derive_text_digest,
+    derive_url_key,
+    normalize_prose,
+)
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.council_run_record import CouncilRunRecord
 from idhazh.contracts.counterfactual_score import CounterfactualScoreRow
@@ -104,7 +110,8 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.source_form import SourceForm
 from idhazh.contracts.source_health_view import SourceHealthView
 from idhazh.contracts.sources import FeedDef
-from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, CandidateClusterIds
+from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice
+from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION, StoryClustersRow
 from idhazh.contracts.task_performance import (
     CONTEXT_PEAK,
     GENERATION_SECONDS,
@@ -126,7 +133,6 @@ from idhazh.evals import metrics, score, writer
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks import compaction
-from idhazh.ledger import story_clusters_bridge
 from idhazh.render import asset_relpath, render_planned_visual
 from idhazh.render.write import write_bytes_atomic
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
@@ -1006,17 +1012,73 @@ def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
     if run_id is None:
         raise ValueError("The cluster fixture must identify its delivery")
     cutoff = datetime.fromisoformat(day.generated_at)
-    story_clusters_bridge.record(
-        state, day, day.to_json(),
-        candidate=CandidateClusterIds(
-            accepted_base=FIXTURE_SHA, source_delivery=run_id, cutoff=cutoff,
-            admitted_fresh_keys=(), groups=(), lifecycle=(),
-            active=AcceptedActiveSlice(cutoff=cutoff, clusters=()),
-        ),
-        previous=None, recipe_sha256=FIXTURE_SHA.ljust(64, "0"),
-        identity=_fixture_writer(run_id), max_lifecycle_entries=1,
-        completed_item_ids={item.item_id for item in day.items if item.also_covered_by is not None},
+    identity = _fixture_writer(run_id)
+    completed = {item.item_id for item in day.items if item.also_covered_by is not None}
+    fold_counts: dict[str, int] = {}
+    for item in day.items:
+        if item.same_story_as is not None:
+            fold_counts[item.same_story_as] = fold_counts.get(item.same_story_as, 0) + 1
+    items_published = len(day.items)
+    items_eligible = len(completed)
+    items_folded = sum(fold_counts.values())
+    groups_with_folds = len(fold_counts)
+    largest_group_size = max(fold_counts.values()) + 1 if groups_with_folds > 0 else 0
+    row = StoryClustersRow(
+        version=STORY_CLUSTERS_VERSION,
+        date=day.date,
+        observation_revision=1,
+        digest_revision=day.runs[-1].n,
+        digest_sha256=derive_text_digest(day.to_json()),
+        assembly_git_sha=identity.git_sha,
+        accepted_base=FIXTURE_SHA,
+        source_delivery=run_id,
+        recipe_sha256=FIXTURE_SHA.ljust(64, "0"),
+        items_published=items_published,
+        items_grouping_eligible=items_eligible,
+        items_folded=items_folded,
+        groups_with_folds=groups_with_folds,
+        largest_group_size=largest_group_size,
+        active=AcceptedActiveSlice(cutoff=cutoff, clusters=()),
+        lifecycle=(),
         observed_at_utc=day.generated_at,
+        multi_outlet_groups_today=groups_with_folds,
+        same_outlet_only_groups_today=0,
+        faithful_outlet_coverage_sum=items_folded + groups_with_folds,
+        total_outlet_coverage_sum=items_folded + groups_with_folds,
+        groups_with_earlier_outlets_36h=0,
+        items_linked_earlier_36h=0,
+        grouped_centroid_mean_cosine=1.0 if groups_with_folds >= 1 else None,
+        worst_group_centroid_min_cosine=1.0 if groups_with_folds >= 1 else None,
+        p10_group_centroid_min_cosine=1.0 if groups_with_folds >= 1 else None,
+        boilerplate_collapsed_groups=0,
+        grouped_median_summary_words=20.0 if groups_with_folds >= 1 else None,
+        items_skipped_missing_time=0,
+        items_skipped_other=max(0, items_published - items_eligible),
+        merges_by_headline=items_folded,
+        merges_by_singleton_cosine=0,
+        merges_by_centroid_guard=0,
+        merges_by_title_relax=0,
+        merges_vetoed_anchor=0,
+        merges_vetoed_same_outlet=0,
+        merges_vetoed_diameter=0,
+        merges_verified_same_event=0,
+        merges_rejected_different_event=0,
+        merges_deferred_stage2=0,
+        active_cluster_count=0,
+        lifecycle_merged_count=0,
+        lifecycle_expired_count=0,
+        encode_elapsed_ms=0.0,
+        cluster_elapsed_ms=0.0,
+        verify_elapsed_ms=0.0,
+        vector_cache_hits=0,
+        vector_cache_misses=0,
+    )
+    ledger.persist(
+        state,
+        [row],
+        ledger=LedgerName.STORY_CLUSTERS,
+        covers=day.date,
+        identity=identity,
     )
 
 

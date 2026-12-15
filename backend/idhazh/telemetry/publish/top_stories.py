@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import completed_writes, ledger
-from idhazh.ask_top_stories import TopStoriesSelectionResult
 from idhazh.contracts.base import canonical_json, derive_text_digest
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.file_envelope import WriterIdentity
@@ -17,6 +16,7 @@ from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
+from idhazh.contracts.top_stories_selection import TopStoriesSelectionResult
 from idhazh.ledger.ledger_files import LedgerReadStatus
 from idhazh.ledger.persist import rows_for_model
 

@@ -183,6 +183,9 @@ LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attem
 
 STORY_GROUPING_KEY: Final = ("date",)
 
+#: One cluster observation per accepted intraday revision of a UTC digest day.
+STORY_CLUSTERS_KEY: Final = ("date", "observation_revision")
+
 #: One selected Top story per slot per assemble run, preserving front-page
 #: evolution across runs and preventing ghost positions when a later run
 #: selects fewer leads.
@@ -358,7 +361,7 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
         LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
-    LedgerName.STORY_CLUSTERS: _DoorShape(("date",), StoryClustersRow),
+    LedgerName.STORY_CLUSTERS: _DoorShape(STORY_CLUSTERS_KEY, StoryClustersRow),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: _DoorShape(
         SELECTED_TOP_STORIES_KEY, SelectedTopStoryRow
     ),

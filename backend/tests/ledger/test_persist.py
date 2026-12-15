@@ -1100,3 +1100,39 @@ def test_an_unlisted_cell_key_in_loc_is_shown_as_a_question_mark(tmp_path: Path)
     message = str(refused.value)
     assert "a-fetched-name" not in message
     assert "items.0.?" in message
+
+
+@pytest.mark.parametrize("fmt", list(Format), ids=[fmt.value for fmt in Format])
+def test_rapid_same_millisecond_writes_produce_distinct_ordered_raw_files(
+    fmt: Format, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two writes of one work unit within a single clock millisecond must not overwrite each other."""
+    import importlib
+    from datetime import UTC, datetime
+
+    persist_mod = importlib.import_module("idhazh.ledger.persist")
+    frozen = datetime(2026, 9, 24, 12, 0, 0, 500_000, tzinfo=UTC)
+
+    class _FrozenClock:
+        @staticmethod
+        def now(_tz: object = None) -> datetime:
+            return frozen
+
+    monkeypatch.setattr(persist_mod, "datetime", _FrozenClock)
+    rows = _every_column_rows()
+    identity = _identity()
+    written = [
+        path
+        for row in rows[:2]
+        for path in ledger.persist(
+            tmp_path,
+            [row],
+            ledger=LedgerName.VISUAL_PRUNES,
+            covers="2026-09-24",
+            identity=identity,
+            fmt=fmt,
+        )
+    ]
+    assert len(written) == 2 and written[0] != written[1]
+    assert str(written[0].name) < str(written[1].name)
+    assert ledger.load(written, model=EveryColumn) == rows[:2]

@@ -41,7 +41,12 @@ backfill clock suppression, runs `clusterWindow`, projects `same_story_as`,
 `EARLIER_OUTLETS_MAX = 3`), calls `services/top-stories` over loopback
 (`request-top-stories.ts`), settles candidate UUID lifecycle changes
 (`settle-story-clusters-candidate.ts`) and returns a generic `PreparedStoryDay`
-payload. Canary fixture builds invoke `project-story-groups.ts` offline over
+payload. Once `digest.json` is written, `StoryServicesClient` calls
+`/api/2026-12-10/record-story-clusters` on the same warm cluster listener,
+which persists or reuses the verified `story-clusters` Parquet file through
+`@idhazh/ledger-file-writer` inside a confined `state/` or `backend/var/` path
+and returns its relative path and SHA-256 receipt with no subprocess spawns.
+Canary fixture builds invoke `project-story-groups.ts` offline over
 pre-encoded 384-dim browser vectors without starting the 768-dim encoder. The
 cluster's stdin only signals parent lifetime. Article text crosses only in a
 validated request body, not in arguments, URLs or logs. A failed operation or

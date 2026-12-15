@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from idhazh import ask_top_stories, completed_writes, config, run_context, telemetry
+from idhazh import completed_writes, config, run_context, telemetry
 from idhazh.contracts.base import SHA256_PATTERN, ServerJob
 from idhazh.contracts.digest_day import DigestItem, DigestLead, EarlierStory
 from idhazh.contracts.file_envelope import WriterIdentity
@@ -35,6 +35,11 @@ from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.story_cluster_identity import CandidateClusterIds
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.task_performance import TaskPerformanceOutcome
+from idhazh.contracts.top_stories_selection import (
+    TopStoriesSelectionResult,
+    watchlist_and_policy_payloads,
+)
+from idhazh.ledger import paths as ledger_paths
 from idhazh.ledger import staging
 from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages.assemble import (
@@ -63,8 +68,10 @@ from utilities.push_retry import DEFAULT_CONFIG, load_retry
 INVENTORY = "frontend/public/publication.json"
 ASSEMBLE_STORY_DAY_VERSION: Final = "2026-12-10"
 ASSEMBLE_STORY_DAY_PATH: Final = f"/api/{ASSEMBLE_STORY_DAY_VERSION}/assemble-story-day"
+RECORD_STORY_CLUSTERS_PATH: Final = f"/api/{ASSEMBLE_STORY_DAY_VERSION}/record-story-clusters"
 CLUSTER_LEASE_HEADER: Final = "x-cluster-stories-lease"
 CLUSTER_SETTINGS_FILE: Final = "cluster-stories/settings.json"
+HONO_SERVER_CONFIG: Final = "hono-server.json"
 _LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
 
 
@@ -116,6 +123,24 @@ def _committed_cluster_origin(config_dir: Path) -> str:
     ):
         raise ValueError("cluster-stories host.listener must declare a loopback host and port")
     rendered = f"[{host}]" if ":" in host else host
+    return f"http://{rendered}:{port}"
+
+
+def committed_assembly_origin(config_dir: Path = config.DEFAULT_CONFIG_DIR) -> str:
+    """Read and validate `listeners.assembly` from committed `config/hono-server.json`."""
+    raw: Any = json.loads((config_dir / HONO_SERVER_CONFIG).read_text(encoding="utf-8"))
+    assembly = raw["listeners"]["assembly"]
+    hostname = assembly["hostname"]
+    port = assembly["port"]
+    if (
+        not isinstance(hostname, str)
+        or hostname not in _LOOPBACK_HOSTS
+        or not isinstance(port, int)
+        or isinstance(port, bool)
+        or not (1 <= port <= 65535)
+    ):
+        raise ValueError("listeners.assembly must declare a loopback hostname and port")
+    rendered = f"[{hostname}]" if ":" in hostname else hostname
     return f"http://{rendered}:{port}"
 
 
@@ -171,7 +196,7 @@ class StoryServicesClient:
         if not allow_ephemeral_loopback:
             if binding.cluster_origin != _committed_cluster_origin(cfg_dir):
                 raise ValueError("cluster_origin does not match committed cluster-stories settings")
-            if binding.top_stories_origin != ask_top_stories.committed_assembly_origin(cfg_dir):
+            if binding.top_stories_origin != committed_assembly_origin(cfg_dir):
                 raise ValueError("top_stories_origin does not match committed hono-server.json")
         return cls(resolved_repo, binding, service_root=service_root)
 
@@ -182,6 +207,51 @@ class StoryServicesClient:
     @property
     def recipe_sha256(self) -> str:
         return self.binding.recipe_sha256
+
+    def _post_json(
+        self, path: str, payload: Mapping[str, object], *, deadline: float | None
+    ) -> dict[str, Any]:
+        timeout_seconds = self.binding.request_timeout_ms / 1000.0
+        if deadline is not None:
+            timeout_seconds = min(timeout_seconds, deadline - time.monotonic())
+            if timeout_seconds <= 0:
+                raise TimeoutError("No publication time remains for the story-day request")
+
+        body_bytes = json.dumps(payload).encode("utf-8")
+        connection = http.client.HTTPConnection(self._host, self._port, timeout=timeout_seconds)
+        try:
+            connection.request(
+                "POST",
+                path,
+                body=body_bytes,
+                headers={
+                    CLUSTER_LEASE_HEADER: self.binding.lease,
+                    "Content-Type": "application/json",
+                    "Accept-Encoding": "identity",
+                },
+            )
+            with connection.getresponse() as response:
+                if 300 <= response.status < 400:
+                    raise RuntimeError("Cluster story-day redirects are forbidden")
+                if (
+                    response.getheader("Cache-Control") != "no-store"
+                    or response.getheader("Content-Encoding", "identity") != "identity"
+                ):
+                    raise RuntimeError("Cluster story-day response transport was refused")
+                raw = response.read(self.binding.max_response_bytes + 1)
+                status = response.status
+        finally:
+            connection.close()
+
+        if len(raw) > self.binding.max_response_bytes:
+            raise RuntimeError("Cluster story-day response exceeds its bound")
+        if status != 200:
+            refusal = json.loads(raw.decode("utf-8"))
+            raise RuntimeError(f"Cluster story-day refused request: {refusal.get('code')}")
+        decoded = json.loads(raw.decode("utf-8"))
+        if not isinstance(decoded, dict):
+            raise RuntimeError("Cluster story-day reply must be a JSON object")
+        return decoded
 
     def prepare_story_day(
         self,
@@ -206,7 +276,7 @@ class StoryServicesClient:
             raise ValueError("base_dir must reside inside backend/var")
         top_stories_block: dict[str, object] | None = None
         if settings.app.assemble.top_stories_api.enabled:
-            watchlist_entries, policy = ask_top_stories.watchlist_and_policy_payloads(
+            watchlist_entries, policy = watchlist_and_policy_payloads(
                 watchlist=settings.watchlist,
                 ui=settings.app.ui,
                 placement=settings.app.placement,
@@ -267,45 +337,7 @@ class StoryServicesClient:
             "fresh_item_ids": list(fresh_item_ids),
             "top_stories": top_stories_block,
         }
-        timeout_seconds = self.binding.request_timeout_ms / 1000.0
-        if deadline is not None:
-            timeout_seconds = min(timeout_seconds, deadline - time.monotonic())
-            if timeout_seconds <= 0:
-                raise TimeoutError("No publication time remains for the story-day request")
-
-        body_bytes = json.dumps(payload).encode("utf-8")
-        connection = http.client.HTTPConnection(self._host, self._port, timeout=timeout_seconds)
-        try:
-            connection.request(
-                "POST",
-                ASSEMBLE_STORY_DAY_PATH,
-                body=body_bytes,
-                headers={
-                    CLUSTER_LEASE_HEADER: self.binding.lease,
-                    "Content-Type": "application/json",
-                    "Accept-Encoding": "identity",
-                },
-            )
-            with connection.getresponse() as response:
-                if 300 <= response.status < 400:
-                    raise RuntimeError("Cluster story-day redirects are forbidden")
-                if (
-                    response.getheader("Cache-Control") != "no-store"
-                    or response.getheader("Content-Encoding", "identity") != "identity"
-                ):
-                    raise RuntimeError("Cluster story-day response transport was refused")
-                raw = response.read(self.binding.max_response_bytes + 1)
-                status = response.status
-        finally:
-            connection.close()
-
-        if len(raw) > self.binding.max_response_bytes:
-            raise RuntimeError("Cluster story-day response exceeds its bound")
-        if status != 200:
-            refusal = json.loads(raw.decode("utf-8"))
-            raise RuntimeError(f"Cluster story-day refused request: {refusal.get('code')}")
-
-        decoded: dict[str, Any] = json.loads(raw.decode("utf-8"))
+        decoded = self._post_json(ASSEMBLE_STORY_DAY_PATH, payload, deadline=deadline)
         if (
             decoded.get("version") != ASSEMBLE_STORY_DAY_VERSION
             or decoded.get("date") != date
@@ -359,9 +391,7 @@ class StoryServicesClient:
         top_obs = (
             None
             if top_obs_raw is None
-            else ask_top_stories.TopStoriesSelectionResult.model_validate_json(
-                json.dumps(top_obs_raw)
-            )
+            else TopStoriesSelectionResult.model_validate_json(json.dumps(top_obs_raw))
         )
         return PreparedStoryDay(
             same_story_floor_applied=float(decoded["same_story_floor_applied"]),
@@ -370,6 +400,62 @@ class StoryServicesClient:
             candidate_cluster_state=settled_state,
             top_stories_observations=top_obs,
         )
+
+    def record_story_clusters(
+        self,
+        *,
+        state: Path,
+        digest_json: str,
+        settled: SettledStoryClusterState,
+        identity: WriterIdentity,
+        reuse_draft: bool,
+        deadline: float | None,
+    ) -> Path | None:
+        state_resolved = state.resolve()
+        state_rel = state_resolved.relative_to(self.service_root).as_posix()
+        if state_rel != "state" and not state_rel.startswith("backend/var/"):
+            raise ValueError("state_dir must be state or reside inside backend/var")
+        payload: dict[str, object] = {
+            "version": ASSEMBLE_STORY_DAY_VERSION,
+            "state_dir": state_rel,
+            "digest_json": digest_json,
+            "candidate": settled.candidate.model_dump(mode="json"),
+            "previous": (
+                settled.previous.model_dump(mode="json") if settled.previous is not None else None
+            ),
+            "recipe_sha256": settled.recipe_sha256,
+            "identity": identity.model_dump(mode="json"),
+            "max_lifecycle_entries": settled.max_lifecycle_entries,
+            "completed_item_ids": sorted(settled.grouping_eligible_item_ids),
+            "rollup": dict(settled.rollup) if settled.rollup is not None else None,
+            "reuse_draft": reuse_draft,
+        }
+        decoded = self._post_json(RECORD_STORY_CLUSTERS_PATH, payload, deadline=deadline)
+        if decoded.get("version") != ASSEMBLE_STORY_DAY_VERSION:
+            raise RuntimeError("Record story clusters reply version mismatch")
+        status = decoded.get("status")
+        if status in {"unchanged", "skipped"}:
+            return None
+        if status not in {"written", "reused"}:
+            raise RuntimeError("Record story clusters returned an unknown status")
+        state_rel_path = decoded.get("state_rel_path")
+        expected_sha256 = decoded.get("sha256")
+        if not isinstance(state_rel_path, str) or not isinstance(expected_sha256, str):
+            raise RuntimeError("Record story clusters omitted its file receipt")
+        if Path(state_rel_path).is_absolute() or ".." in Path(state_rel_path).parts:
+            raise ValueError("story-clusters output path is invalid")
+        written_resolved = (state_resolved / state_rel_path).resolve(strict=True)
+        raw_root_resolved = ledger_paths.raw_root(
+            state_resolved.resolve(strict=True), LedgerName.STORY_CLUSTERS
+        ).resolve(strict=True)
+        if not written_resolved.is_relative_to(raw_root_resolved) or not written_resolved.is_file():
+            raise ValueError("story-clusters output escaped its raw ledger root")
+        data = written_resolved.read_bytes()
+        if hashlib.sha256(data).hexdigest() != expected_sha256:
+            raise ValueError("story-clusters output bytes disagree with the TypeScript receipt")
+        returned = state / state_rel_path
+        completed_writes.record(returned, data)
+        return returned
 VERBS = {
     "work": ("work", "record"),
     "assemble": ("assemble",),

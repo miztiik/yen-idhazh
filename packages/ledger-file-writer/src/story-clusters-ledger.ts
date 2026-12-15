@@ -418,13 +418,14 @@ function parseStoryClustersCellRow(
   return row;
 }
 
-export function settleStoryClusterObservations(
+export function settleAllStoryClusterRevisions(
   files: readonly (readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[],
-): StoryClustersRow[] {
+): StoredVerifiedLedgerRow<StoryClustersRow>[] {
   const revisions = new Map<string, string>();
-  const newest = new Map<string, { revision: number; row: StoryClustersRow }>();
+  const kept = new Map<string, StoredVerifiedLedgerRow<StoryClustersRow>>();
   for (const rows of files) {
-    for (const { row } of rows) {
+    for (const held of rows) {
+      const { row } = held;
       const revisionKey = `${row.date}:${row.observation_revision}`;
       const serialized = canonicalString(row);
       const incumbent = revisions.get(revisionKey);
@@ -432,22 +433,35 @@ export function settleStoryClusterObservations(
         fail(`story-clusters ${row.date} has conflicting observations at revision ${row.observation_revision}`);
       }
       revisions.set(revisionKey, serialized);
-      const latest = newest.get(row.date);
-      if (latest === undefined || row.observation_revision > latest.revision) {
-        newest.set(row.date, { revision: row.observation_revision, row });
+      if (!kept.has(revisionKey)) {
+        kept.set(revisionKey, held);
       }
     }
   }
-  return [...newest.values()].map(entry => entry.row);
+  return [...kept.values()].sort(
+    (left, right) =>
+      left.row.date.localeCompare(right.row.date)
+      || left.row.observation_revision - right.row.observation_revision,
+  );
 }
 
-export async function readAcceptedStoryClusters(
+export function settleStoryClusterObservations(
+  files: readonly (readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[],
+): StoryClustersRow[] {
+  const newest = new Map<string, StoryClustersRow>();
+  for (const { row } of settleAllStoryClusterRevisions(files)) {
+    newest.set(row.date, row);
+  }
+  return [...newest.values()];
+}
+
+async function loadVerifiedStoryClusterDaySources(
   stateDir: string,
   throughDay: string,
   configDir: string,
-): Promise<StoryClustersRow | null> {
+): Promise<(readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[][]> {
   const wanted = await acceptedStoryClusterDays(throughDay, configDir);
-  if (wanted.length === 0) return null;
+  if (wanted.length === 0) return [];
   const { yearly, monthly, daily } = await loadVerifiedCompactIndexes(stateDir, "story-clusters");
   const years = new Map((yearly ? compactPeriods(yearly) : []).map(entry => [entry.covers, entry]));
   const months = new Map((monthly ? compactPeriods(monthly) : []).map(entry => [entry.covers, entry]));
@@ -507,8 +521,10 @@ export async function readAcceptedStoryClusters(
     ) {
       fail(`story-clusters ${entry.covers}: compact bytes disagree with the index`);
     }
-    const distinctDays = new Set(container.rows.map(held => held.day));
-    if (container.rows.length !== entry.rows || distinctDays.size !== entry.rows) {
+    const distinctRevisions = new Set(
+      container.rows.map(held => `${held.day}:${held.row.observation_revision}`),
+    );
+    if (container.rows.length !== entry.rows || distinctRevisions.size !== entry.rows) {
       fail(`story-clusters ${entry.covers}: compact rows disagree with the index`);
     }
     compactCache.set(cacheKey, container.rows);
@@ -517,7 +533,7 @@ export async function readAcceptedStoryClusters(
 
   const minFirst = firsts.length > 0 ? [...firsts].sort()[0]! : undefined;
   const maxEdge = edges.length > 0 ? [...edges].sort().at(-1)! : undefined;
-  const settled: StoryClustersRow[] = [];
+  const perDaySources: (readonly StoredVerifiedLedgerRow<StoryClustersRow>[])[][] = [];
 
   for (const day of wanted) {
     const rawFiles = (await readVerifiedRawDayContainers(
@@ -537,7 +553,7 @@ export async function readAcceptedStoryClusters(
       ) {
         fail(`story-clusters ${day}: compact coverage is incomplete`);
       }
-      settled.push(...settleStoryClusterObservations(rawFiles));
+      perDaySources.push(rawFiles);
       continue;
     }
     const dayLost = match.entry.state === "lost" || match.entry.lost_days.includes(day);
@@ -545,7 +561,33 @@ export async function readAcceptedStoryClusters(
       fail(`story-clusters ${day}: compact evidence was lost or set aside`);
     }
     const packedRows = (await readAcceptedCompact(match.period, match.entry)).filter(held => held.day === day);
-    settled.push(...settleStoryClusterObservations([packedRows, ...rawFiles]));
+    perDaySources.push([packedRows, ...rawFiles]);
+  }
+  return perDaySources;
+}
+
+export async function readStoryClusterRevisions(
+  stateDir: string,
+  throughDay: string,
+  configDir: string,
+): Promise<StoryClustersRow[]> {
+  const perDaySources = await loadVerifiedStoryClusterDaySources(stateDir, throughDay, configDir);
+  const revisions: StoryClustersRow[] = [];
+  for (const files of perDaySources) {
+    revisions.push(...settleAllStoryClusterRevisions(files).map(held => held.row));
+  }
+  return revisions;
+}
+
+export async function readAcceptedStoryClusters(
+  stateDir: string,
+  throughDay: string,
+  configDir: string,
+): Promise<StoryClustersRow | null> {
+  const perDaySources = await loadVerifiedStoryClusterDaySources(stateDir, throughDay, configDir);
+  const settled: StoryClustersRow[] = [];
+  for (const files of perDaySources) {
+    settled.push(...settleStoryClusterObservations(files));
   }
   return settled.at(-1) ?? null;
 }
