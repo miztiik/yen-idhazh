@@ -286,142 +286,160 @@
 		})
 		.map((s) => s.day)}
 
-	<div class="summary-strip" data-gardener-summary>
-		<div class="summary-col">
-			<div class="kpi-head">
-				<span class="kpi-title">
-					<ChartMethod label="About Tasks finished" text="Tasks finished">
-						{#snippet children()}<p>{GARDENER_HELP_COPY.tasksFinished}</p>{/snippet}
-					</ChartMethod>
-				</span>
-				<span class="kpi-scope">{longDate(chosen)}</span>
-			</div>
-			<div class="stat-main">
-				<span class="stat-num">
+	<div class="gardener-stack">
+		<div class="summary-strip" data-gardener-summary>
+			<div class="summary-col">
+				<div class="kpi-head">
+					<span class="kpi-title">
+						<ChartMethod label="About Tasks finished" text="Tasks finished">
+							{#snippet children()}
+								<strong>Tasks finished</strong>
+								<p>{GARDENER_HELP_COPY.tasksFinished}</p>
+							{/snippet}
+						</ChartMethod>
+					</span>
+					<span class="kpi-scope">{longDate(chosen)}</span>
+				</div>
+				<div class="stat-main">
+					<span class="stat-num">
+						{#if sel.unavailable || sel.outside}
+							&mdash;
+						{:else if sel.runs === 0}
+							0 / 0
+						{:else}
+							{sel.exhausted} / {sel.live}
+						{/if}
+					</span>
+					<span class="status-pill" data-tone={sel.tone}>
+						<GardenerMark kind={sel.state} size={9.5} />
+						{sel.word}
+					</span>
+				</div>
+				<p class="stat-sub">
 					{#if sel.unavailable || sel.outside}
-						&mdash;
-					{:else if sel.runs === 0}
-						0 / 0
+						{sel.detail}
 					{:else}
-						{sel.exhausted} / {sel.live}
+						{sel.shardsReported} / {sel.expectedShards} shards reported{#if delta}{' '}&middot; {delta}{/if}
 					{/if}
-				</span>
-				<span class="status-pill" data-tone={sel.tone}>
-					<GardenerMark kind={sel.state} size={9.5} />
-					{sel.word}
-				</span>
+				</p>
 			</div>
-			<p class="stat-sub">
-				{#if sel.unavailable || sel.outside}
-					{sel.detail}
-				{:else}
-					{sel.shardsReported} / {sel.expectedShards} shards reported{#if delta}{' '}&middot; {delta}{/if}
-				{/if}
-			</p>
-		</div>
 
-		<div class="summary-col">
-			<div class="kpi-head">
-				<span class="kpi-title">
-					<ChartMethod label="About Clean daily runs" text="Clean daily runs">
-						{#snippet children()}<p>{GARDENER_HELP_COPY.cleanRuns}</p>{/snippet}
-					</ChartMethod>
-				</span>
-				<span class="kpi-scope">{days}d window</span>
-			</div>
-			<div class="stat-main">
-				<span class="stat-num">{totals.cleanDays} / {totals.readableDays}</span>
-				<span
-					class="status-pill"
-					data-tone={totals.readableDays === 0 ? 'neutral' : totals.alertDays > 0 ? 'bad' : totals.partialDays > 0 ? 'warn' : 'good'}
-				>
-					{totals.readableDays === 0 ? 'No runs' : `${cleanPct}% clean`}
-				</span>
-			</div>
-			<p class="stat-sub">
-				{totals.partialDays} partial &middot; {totals.alertDays} failed or missing{#if totals.awaitingDays > 0}{' '}&middot; {totals.awaitingDays} awaiting{/if}{#if totals.unreadDays > 0}{' '}&middot; {totals.unreadDays} unread{/if}
-			</p>
-		</div>
-
-		<div class="summary-col" data-monthly-write={shownMonthly ? '' : undefined}>
-			<div class="kpi-head">
-				<span class="kpi-title">
-					<ChartMethod label="About Archive rollups" text="Archive rollups">
-						{#snippet children()}<p>{GARDENER_HELP_COPY.archiveRollups}</p>{/snippet}
-					</ChartMethod>
-				</span>
-				<span class="kpi-scope">Last written date</span>
-			</div>
-			<div class="rollup-list">
-				<div class="rollup-line">
-					<span class="rollup-kind">
-						<GardenerMark kind="monthly" size={13} />
-						<ChartMethod label="About Monthly" text="Monthly">
-							{#snippet children()}<p>{GARDENER_HELP_COPY.monthly}</p>{/snippet}
+			<div class="summary-col">
+				<div class="kpi-head">
+					<span class="kpi-title">
+						<ChartMethod label="About Clean daily runs" text="Clean daily runs">
+							{#snippet children()}
+								<strong>Clean daily runs</strong>
+								<p>{GARDENER_HELP_COPY.cleanRuns}</p>
+							{/snippet}
 						</ChartMethod>
 					</span>
-					{#if shownMonthly}
-						<span class="rollup-date">{longDate(writeInstant(shownMonthly).slice(0, 10))}</span>
-						<span class="rollup-covers">({periodLabel('monthly', shownMonthly.covers)})</span>
-					{:else}
-						<span class="rollup-date none">None yet</span>
-					{/if}
+					<span class="kpi-scope">{days}d window</span>
 				</div>
-				<div class="rollup-line">
-					<span class="rollup-kind">
-						<GardenerMark kind="yearly" size={13} />
-						<ChartMethod label="About Yearly" text="Yearly">
-							{#snippet children()}<p>{GARDENER_HELP_COPY.yearly}</p>{/snippet}
+				<div class="stat-main">
+					<span class="stat-num">{totals.cleanDays} / {totals.readableDays}</span>
+					<span
+						class="status-pill"
+						data-tone={totals.readableDays === 0 ? 'neutral' : totals.alertDays > 0 ? 'bad' : totals.partialDays > 0 ? 'warn' : 'good'}
+					>
+						{totals.readableDays === 0 ? 'No runs' : `${cleanPct}% clean`}
+					</span>
+				</div>
+				<p class="stat-sub">
+					{totals.partialDays} partial &middot; {totals.alertDays} failed or missing{#if totals.awaitingDays > 0}{' '}&middot; {totals.awaitingDays} awaiting{/if}{#if totals.unreadDays > 0}{' '}&middot; {totals.unreadDays} unread{/if}
+				</p>
+			</div>
+
+			<div class="summary-col" data-monthly-write={shownMonthly ? '' : undefined}>
+				<div class="kpi-head">
+					<span class="kpi-title">
+						<ChartMethod label="About Archive rollups" text="Archive rollups">
+							{#snippet children()}
+								<strong>Archive rollups</strong>
+								<p>{GARDENER_HELP_COPY.archiveRollups}</p>
+							{/snippet}
 						</ChartMethod>
 					</span>
-					{#if shownYearly}
-						<span class="rollup-date">{longDate(writeInstant(shownYearly).slice(0, 10))}</span>
-						<span class="rollup-covers">({periodLabel('yearly', shownYearly.covers)})</span>
-					{:else}
-						<span class="rollup-date none">None yet</span>
-					{/if}
+					<span class="kpi-scope">Last written date</span>
+				</div>
+				<div class="rollup-list">
+					<div class="rollup-line">
+						<span class="rollup-kind">
+							<GardenerMark kind="monthly" size={13} />
+							<ChartMethod label="About Monthly" text="Monthly">
+								{#snippet children()}
+									<strong><GardenerMark kind="monthly" size={12} />Monthly rollup</strong>
+									<p>{GARDENER_HELP_COPY.monthly}</p>
+								{/snippet}
+							</ChartMethod>
+						</span>
+						{#if shownMonthly}
+							<span class="rollup-date">{longDate(writeInstant(shownMonthly).slice(0, 10))}</span>
+							<span class="rollup-covers">({periodLabel('monthly', shownMonthly.covers)})</span>
+						{:else}
+							<span class="rollup-date none">None yet</span>
+						{/if}
+					</div>
+					<div class="rollup-line">
+						<span class="rollup-kind">
+							<GardenerMark kind="yearly" size={13} />
+							<ChartMethod label="About Yearly" text="Yearly">
+								{#snippet children()}
+									<strong><GardenerMark kind="yearly" size={12} />Yearly rollup</strong>
+									<p>{GARDENER_HELP_COPY.yearly}</p>
+								{/snippet}
+							</ChartMethod>
+						</span>
+						{#if shownYearly}
+							<span class="rollup-date">{longDate(writeInstant(shownYearly).slice(0, 10))}</span>
+							<span class="rollup-covers">({periodLabel('yearly', shownYearly.covers)})</span>
+						{:else}
+							<span class="rollup-date none">None yet</span>
+						{/if}
+					</div>
 				</div>
 			</div>
 		</div>
+
+		<GardenerHorizon
+			days={view.calendar}
+			summaries={outcomes.summaries}
+			{coarseByDay}
+			{hoverFacts}
+			{expectedShards}
+			chosen={chosenIndex}
+			pinned={pinnedIndex}
+			deltaText={delta}
+			name="gardener-writes"
+			label="Gardener shard completion, coarse pack writes, and task outcomes by day"
+			width={knobs.chart_width}
+			density={chart.tick_density}
+			onHoverDay={(next) => { hovered = next; }}
+			onPick={(at) => {
+				const target = view.calendar[at] ?? null;
+				pinned = target !== null && pinned === target ? null : target;
+			}}
+		/>
+
+		<GardenerDayReceipt
+			summary={sel}
+			tasks={parsedReports.byDay.get(sel.day) ?? []}
+			dayWrites={view.byDay.get(sel.day) ?? []}
+			{eventDays}
+			onStepDay={(target) => {
+				pinned = target;
+				hovered = null;
+			}}
+		/>
 	</div>
-
-	<GardenerHorizon
-		days={view.calendar}
-		summaries={outcomes.summaries}
-		{coarseByDay}
-		{hoverFacts}
-		{expectedShards}
-		chosen={chosenIndex}
-		pinned={pinnedIndex}
-		deltaText={delta}
-		name="gardener-writes"
-		label="Gardener shard completion, coarse pack writes, and task outcomes by day"
-		width={knobs.chart_width}
-		density={chart.tick_density}
-		onHoverDay={(next) => { hovered = next; }}
-		onPick={(at) => {
-			const target = view.calendar[at] ?? null;
-			pinned = target !== null && pinned === target ? null : target;
-		}}
-	/>
-
-	<GardenerDayReceipt
-		summary={sel}
-		tasks={parsedReports.byDay.get(sel.day) ?? []}
-		dayWrites={view.byDay.get(sel.day) ?? []}
-		{eventDays}
-		onStepDay={(target) => {
-			pinned = target;
-			hovered = null;
-		}}
-	/>
 {/snippet}
 
 <style>
-	.maintenance {
+	.maintenance,
+	.gardener-stack {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 11px;
+		gap: 12px;
 		overflow-wrap: anywhere;
 	}
 	p {
@@ -526,11 +544,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		padding: 2px 8px;
+		padding: 3px 8px;
 		border-radius: 999px;
 		font-size: var(--console-small-size);
 		font-weight: 500;
-		line-height: 1.25;
+		line-height: 1;
 		white-space: nowrap;
 		flex: none;
 	}
@@ -580,6 +598,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		line-height: 1;
 		min-inline-size: 4.5rem;
 		color: var(--color-text-secondary);
 	}

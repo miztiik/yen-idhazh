@@ -61,6 +61,7 @@
 		id: string;
 		mark: SwatchMark;
 		label: string;
+		popoverTitle: string;
 		help: string;
 		num: string | number;
 		active: boolean;
@@ -69,6 +70,7 @@
 			id: 'complete',
 			mark: 'complete',
 			label: 'Completed',
+			popoverTitle: 'Completed',
 			help: GARDENER_HELP_COPY.complete,
 			num: readable && sel ? sel.exhausted : '-',
 			active: Boolean(readable && sel && sel.exhausted > 0)
@@ -77,6 +79,7 @@
 			id: 'partial',
 			mark: 'partial',
 			label: 'Partial',
+			popoverTitle: 'Partial',
 			help: GARDENER_HELP_COPY.partial,
 			num: sel?.state === 'partial' ? 1 : 0,
 			active: sel?.state === 'partial'
@@ -85,6 +88,7 @@
 			id: 'failed',
 			mark: 'failed',
 			label: 'Task failed',
+			popoverTitle: 'Task failed',
 			help: GARDENER_HELP_COPY.failed,
 			num: readable && sel ? sel.failed : 0,
 			active: Boolean(readable && sel && sel.failed > 0)
@@ -93,6 +97,7 @@
 			id: 'deferred',
 			mark: 'deferred',
 			label: 'Deferred',
+			popoverTitle: 'Deferred',
 			help: GARDENER_HELP_COPY.deferred,
 			num: readable && sel ? sel.deferred : 0,
 			active: Boolean(readable && sel && sel.deferred > 0)
@@ -101,6 +106,7 @@
 			id: 'limit',
 			mark: 'limit',
 			label: 'Limit reached',
+			popoverTitle: 'Limit reached',
 			help: GARDENER_HELP_COPY.limit,
 			num: readable && sel ? sel.limit : 0,
 			active: Boolean(readable && sel && sel.limit > 0)
@@ -109,6 +115,7 @@
 			id: 'recovered',
 			mark: 'recovered',
 			label: 'Recovery',
+			popoverTitle: 'Recovery',
 			help: GARDENER_HELP_COPY.recovered,
 			num: readable && sel ? sel.recovered : 0,
 			active: Boolean(readable && sel && sel.recovered > 0)
@@ -117,6 +124,7 @@
 			id: 'monthly',
 			mark: 'monthly',
 			label: 'Monthly',
+			popoverTitle: 'Monthly rollup',
 			help: GARDENER_HELP_COPY.monthly,
 			num: selCoarse?.monthlyCount ?? 0,
 			active: (selCoarse?.monthlyCount ?? 0) > 0
@@ -125,6 +133,7 @@
 			id: 'yearly',
 			mark: 'yearly',
 			label: 'Yearly',
+			popoverTitle: 'Yearly rollup',
 			help: GARDENER_HELP_COPY.yearly,
 			num: selCoarse?.yearlyCount ?? 0,
 			active: (selCoarse?.yearlyCount ?? 0) > 0
@@ -133,6 +142,7 @@
 			id: 'no-run',
 			mark: 'no-run',
 			label: 'No run',
+			popoverTitle: 'No run recorded',
 			help: GARDENER_HELP_COPY.noRun,
 			num: sel?.state === 'no-run' ? 1 : 0,
 			active: sel?.state === 'no-run'
@@ -141,6 +151,7 @@
 			id: 'awaiting',
 			mark: 'awaiting',
 			label: 'Awaiting data',
+			popoverTitle: 'Awaiting data',
 			help: GARDENER_HELP_COPY.awaiting,
 			num: sel?.state === 'awaiting' ? 1 : 0,
 			active: sel?.state === 'awaiting'
@@ -149,6 +160,7 @@
 			id: 'unavailable',
 			mark: 'unavailable',
 			label: 'Unavailable',
+			popoverTitle: 'Unavailable',
 			help: GARDENER_HELP_COPY.unavailable,
 			num: sel?.state === 'unavailable' ? 1 : 0,
 			active: sel?.state === 'unavailable'
@@ -163,13 +175,12 @@
 
 <div class="horizon-section" data-readout-columns={days.length}>
 	<div class="horizon-eyebrow">
-		<span>
-			<ChartMethod label="About Daily shards" text="Daily shards (ordered matrix)">
-				{#snippet children()}<p>{GARDENER_HELP_COPY.shards}</p>{/snippet}
-			</ChartMethod>
-			<span class="matrix-hint"> &middot; S0..S{expectedShards - 1} ({matrix.cols}x{matrix.rows} grid)</span>
-		</span>
-		<span class="eyebrow-hint">Hover (+) for guide &middot; click any day to pin</span>
+		<ChartMethod label="About Daily shards" text="Daily shards">
+			{#snippet children()}
+				<strong>Daily shards</strong>
+				<p>{GARDENER_HELP_COPY.shards}</p>
+			{/snippet}
+		</ChartMethod>
 	</div>
 
 	<div class="horizon-measure" use:observeWidth={(next) => { measured = next; }}>
@@ -309,7 +320,10 @@
 					<span class="lc-item" class:muted={!item.active}>
 						<GardenerMark kind={item.mark} size={10} />
 						<ChartMethod label={`About ${item.label}`} text={item.label}>
-							{#snippet children()}<p>{item.help}</p>{/snippet}
+							{#snippet children()}
+								<strong><GardenerMark kind={item.mark} size={11} />{item.popoverTitle}</strong>
+								<p>{item.help}</p>
+							{/snippet}
 						</ChartMethod>
 						<span class="lc-num">{item.num}</span>
 					</span>
@@ -328,20 +342,9 @@
 	.horizon-eyebrow {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-2);
 		font-size: var(--console-small-size);
 		color: var(--color-text-secondary);
 		min-block-size: 1.125rem;
-	}
-	.matrix-hint,
-	.eyebrow-hint {
-		color: var(--color-text-tertiary);
-	}
-	@media (max-width: 640px) {
-		.eyebrow-hint {
-			display: none;
-		}
 	}
 
 	.horizon-measure {
@@ -515,6 +518,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
+		line-height: 1;
 		min-inline-size: 0;
 		white-space: nowrap;
 		overflow: hidden;
@@ -547,8 +551,8 @@
 	.lc-item {
 		display: inline-flex;
 		align-items: center;
-		gap: 4px;
-		line-height: 1.2;
+		gap: 4.5px;
+		line-height: 1;
 		color: var(--color-text-secondary);
 		white-space: nowrap;
 	}

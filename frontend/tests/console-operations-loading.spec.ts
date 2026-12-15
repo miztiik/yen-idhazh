@@ -213,6 +213,26 @@ test('slow pack and report reads leave ready evidence visible and reuse settled 
 	await expect(help).toBeVisible();
 	await help.press('Enter');
 	await expect(page.getByText('The task hit its work limit with work still to do.')).toBeVisible();
+	const layoutGeometry = await gardenerPanel.evaluate((root) => {
+		const openPop = root.querySelector('aside:popover-open') as HTMLElement | null;
+		const legend = root.querySelector('.legend-row')?.getBoundingClientRect();
+		const receiptBox = root.querySelector('[data-gardener-receipt]')?.getBoundingClientRect();
+		const line = root.querySelector('.event-title-line');
+		const mark = line?.querySelector('[data-gardener-mark]')?.getBoundingClientRect();
+		const strong = line?.querySelector('strong')?.getBoundingClientRect();
+		return {
+			popWhiteSpace: openPop ? getComputedStyle(openPop).whiteSpace : null,
+			popOverflowX: openPop ? openPop.scrollWidth - openPop.clientWidth : 999,
+			legendToReceiptGap: legend && receiptBox ? receiptBox.top - legend.bottom : 0,
+			markCenterDelta: mark && strong
+				? Math.abs((mark.top + mark.bottom) / 2 - (strong.top + strong.bottom) / 2)
+				: 999
+		};
+	});
+	expect(layoutGeometry.popWhiteSpace).toBe('normal');
+	expect(layoutGeometry.popOverflowX).toBeLessThanOrEqual(1);
+	expect(layoutGeometry.legendToReceiptGap).toBeGreaterThanOrEqual(8);
+	expect(layoutGeometry.markCenterDelta).toBeLessThanOrEqual(1.5);
 	const deferredHelp = page.locator('button[aria-label="About Deferred"]');
 	await deferredHelp.click();
 	await expect(page.getByText('A prerequisite blocked the work. This is not a failure.')).toBeVisible();

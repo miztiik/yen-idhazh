@@ -138,110 +138,123 @@
 		<div class="events-col-box">
 			{#if summary.unavailable}
 				<div class="event-item">
-					<GardenerMark kind="unavailable" size={10} />
-					<div>
-						<div class="event-title-line">
+					<div class="event-title-line">
+						<span class="event-mark"><GardenerMark kind="unavailable" size={11} /></span>
+						<strong>
 							<ChartMethod label="Explain Unavailable state" text="Telemetry unavailable">
-								{#snippet children()}<p>{GARDENER_HELP_COPY.unavailable}</p>{/snippet}
+								{#snippet children()}
+									<strong><GardenerMark kind="unavailable" size={11} />Unavailable</strong>
+									<p>{GARDENER_HELP_COPY.unavailable}</p>
+								{/snippet}
 							</ChartMethod>
-						</div>
-						<div class="event-desc">Could not load the compact Gardener summary file for {longDate(summary.day)}. Retry fetch or check connectivity.</div>
+						</strong>
 					</div>
+					<div class="event-desc">Could not load the compact Gardener summary file for {longDate(summary.day)}. Retry fetch or check connectivity.</div>
 				</div>
 			{:else if summary.outside}
 				<div class="event-item">
-					<GardenerMark kind="awaiting" size={10} />
-					<div>
-						<div class="event-title-line">
+					<div class="event-title-line">
+						<span class="event-mark"><GardenerMark kind="awaiting" size={11} /></span>
+						<strong>
 							<ChartMethod label="Explain Awaiting data state" text={summary.word}>
-								{#snippet children()}<p>{GARDENER_HELP_COPY.awaiting}</p>{/snippet}
+								{#snippet children()}
+									<strong><GardenerMark kind="awaiting" size={11} />{summary.word}</strong>
+									<p>{GARDENER_HELP_COPY.awaiting}</p>
+								{/snippet}
 							</ChartMethod>
-						</div>
-						<div class="event-desc">{summary.detail}. Today's summary pack appears once reporting shards finish.</div>
+						</strong>
 					</div>
+					<div class="event-desc">{summary.detail}. Today's summary pack appears once reporting shards finish.</div>
 				</div>
 			{:else if summary.runs === 0}
 				<div class="event-item">
-					<GardenerMark kind="no-run" size={10} />
-					<div>
-						<div class="event-title-line">
+					<div class="event-title-line">
+						<span class="event-mark"><GardenerMark kind="no-run" size={11} /></span>
+						<strong>
 							<ChartMethod label="Explain No run state" text="No Gardener run recorded">
-								{#snippet children()}<p>{GARDENER_HELP_COPY.noRun}</p>{/snippet}
+								{#snippet children()}
+									<strong><GardenerMark kind="no-run" size={11} />No run recorded</strong>
+									<p>{GARDENER_HELP_COPY.noRun}</p>
+								{/snippet}
 							</ChartMethod>
-						</div>
-						<div class="event-desc">Action needed - expected daily wake produced zero shard records on {longDate(summary.day)}. Inspect workflow runs.</div>
+						</strong>
 					</div>
+					<div class="event-desc">Action needed - expected daily wake produced zero shard records on {longDate(summary.day)}. Inspect workflow runs.</div>
 				</div>
 			{:else}
 				{#if monthlyWrites.length > 0 && selectedShard === null}
 					<div class="event-item">
-						<GardenerMark kind="monthly" size={11} />
-						<div>
-							<div class="event-title-line">
-								<strong>
-									<ChartMethod label="Explain Monthly archive rollup" text="Monthly archive rollup">
-										{#snippet children()}<p>{GARDENER_HELP_COPY.monthly}</p>{/snippet}
-									</ChartMethod>
-								</strong>
-								<span>&middot; {monthlyWrites.length} {monthlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
-							</div>
-							<div class="event-desc">
-								Compacted closed daily files covering {periodLabel('monthly', monthlyWrites[0]!.covers)} into monthly Parquet packs{#if monthlyWrites.some((w) => w.job === 'operator')} (manual compaction){/if}.
-							</div>
+						<div class="event-title-line">
+							<span class="event-mark"><GardenerMark kind="monthly" size={11} /></span>
+							<strong>
+								<ChartMethod label="Explain Monthly archive rollup" text="Monthly archive rollup">
+									{#snippet children()}
+										<strong><GardenerMark kind="monthly" size={12} />Monthly rollup</strong>
+										<p>{GARDENER_HELP_COPY.monthly}</p>
+									{/snippet}
+								</ChartMethod>
+							</strong>
+							<span>&middot; {monthlyWrites.length} {monthlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
+						</div>
+						<div class="event-desc">
+							Compacted closed daily files covering {periodLabel('monthly', monthlyWrites[0]!.covers)} into monthly Parquet packs{#if monthlyWrites.some((w) => w.job === 'operator')} (manual compaction){/if}.
 						</div>
 					</div>
 				{/if}
 
 				{#if yearlyWrites.length > 0 && selectedShard === null}
 					<div class="event-item">
-						<GardenerMark kind="yearly" size={11} />
-						<div>
-							<div class="event-title-line">
-								<strong>
-									<ChartMethod label="Explain Yearly archive rollup" text="Yearly archive rollup">
-										{#snippet children()}<p>{GARDENER_HELP_COPY.yearly}</p>{/snippet}
-									</ChartMethod>
-								</strong>
-								<span>&middot; {yearlyWrites.length} {yearlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
-							</div>
-							<div class="event-desc">
-								Compacted closed monthly files covering {periodLabel('yearly', yearlyWrites[0]!.covers)} into yearly Parquet packs{#if yearlyWrites.some((w) => w.job === 'operator')} (manual compaction){/if}.
-							</div>
+						<div class="event-title-line">
+							<span class="event-mark"><GardenerMark kind="yearly" size={11} /></span>
+							<strong>
+								<ChartMethod label="Explain Yearly archive rollup" text="Yearly archive rollup">
+									{#snippet children()}
+										<strong><GardenerMark kind="yearly" size={12} />Yearly rollup</strong>
+										<p>{GARDENER_HELP_COPY.yearly}</p>
+									{/snippet}
+								</ChartMethod>
+							</strong>
+							<span>&middot; {yearlyWrites.length} {yearlyWrites.length === 1 ? 'pack' : 'packs'} written</span>
+						</div>
+						<div class="event-desc">
+							Compacted closed monthly files covering {periodLabel('yearly', yearlyWrites[0]!.covers)} into yearly Parquet packs{#if yearlyWrites.some((w) => w.job === 'operator')} (manual compaction){/if}.
 						</div>
 					</div>
 				{/if}
 
 				{#each describedEvents as ev, idx (`${ev.shard}-${ev.task}-${ev.badgeKey}-${idx}`)}
 					<div class="event-item">
-						<GardenerMark kind={ev.mark} size={10} />
-						<div>
-							<div class="event-title-line">
-								<strong>Shard {ev.shard}</strong>
-								<span class="event-task-code">{ev.task}</span>
-								<span>&middot;</span>
-								<ChartMethod label={`Explain ${ev.badgeWord} for ${ev.task}`} text={ev.badgeWord}>
-									{#snippet children()}<p>{helpForBadge(ev.badgeKey)}</p>{/snippet}
-								</ChartMethod>
-							</div>
-							<div class="event-desc">{ev.explain}</div>
+						<div class="event-title-line">
+							<span class="event-mark"><GardenerMark kind={ev.mark} size={11} /></span>
+							<strong>Shard {ev.shard}</strong>
+							<span class="event-task-code">{ev.task}</span>
+							<span>&middot;</span>
+							<ChartMethod label={`Explain ${ev.badgeWord} for ${ev.task}`} text={ev.badgeWord}>
+								{#snippet children()}
+									<strong><GardenerMark kind={ev.mark} size={11} />{ev.badgeWord}</strong>
+									<p>{helpForBadge(ev.badgeKey)}</p>
+								{/snippet}
+							</ChartMethod>
 						</div>
+						<div class="event-desc">{ev.explain}</div>
 					</div>
 				{/each}
 
 				{#if describedEvents.length === 0 && (selectedShard !== null || (monthlyWrites.length === 0 && yearlyWrites.length === 0))}
 					<div class="event-item">
-						<GardenerMark kind="complete" size={10} />
-						<div>
-							<div class="event-title-line">
-								<strong>
-									<ChartMethod label="Explain Completed state" text="All active tasks exhausted">
-										{#snippet children()}<p>{GARDENER_HELP_COPY.complete}</p>{/snippet}
-									</ChartMethod>
-								</strong>
-							</div>
-							<div class="event-desc">
-								{selectedShard !== null ? `Shard S${selectedShard}` : `All ${summary.shardsReported} shards`} completed {summary.exhausted} of {summary.live} scheduled tasks cleanly with zero errors, deferrals, or cap stops.
-							</div>
+						<div class="event-title-line">
+							<span class="event-mark"><GardenerMark kind="complete" size={11} /></span>
+							<strong>
+								<ChartMethod label="Explain Completed state" text="All active tasks exhausted">
+									{#snippet children()}
+										<strong><GardenerMark kind="complete" size={11} />Completed</strong>
+										<p>{GARDENER_HELP_COPY.complete}</p>
+									{/snippet}
+								</ChartMethod>
+							</strong>
+						</div>
+						<div class="event-desc">
+							{selectedShard !== null ? `Shard S${selectedShard}` : `All ${summary.shardsReported} shards`} completed {summary.exhausted} of {summary.live} scheduled tasks cleanly with zero errors, deferrals, or cap stops.
 						</div>
 					</div>
 				{/if}
@@ -314,11 +327,11 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		padding: 2px 8px;
+		padding: 3px 8px;
 		border-radius: 999px;
 		font-size: var(--console-small-size);
 		font-weight: 500;
-		line-height: 1.25;
+		line-height: 1;
 		white-space: nowrap;
 		flex: none;
 	}
@@ -453,10 +466,12 @@
 		font: inherit;
 		font-size: var(--console-small-size);
 		font-weight: 500;
-		padding: 2.5px 6.5px;
+		line-height: 1;
+		padding: 3.5px 6.5px;
 		border-radius: 5px;
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 		gap: 5px;
 		cursor: pointer;
 		font-variant-numeric: tabular-nums;
@@ -487,25 +502,34 @@
 	}
 	.event-item {
 		display: grid;
-		grid-template-columns: 14px minmax(0, 1fr);
-		gap: 6px;
-		align-items: start;
+		gap: 2px;
 		font-size: var(--console-small-size);
 		line-height: 1.35;
 	}
 	.event-title-line {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
+		align-items: center;
 		gap: 5px;
+		line-height: 1.25;
 		color: var(--color-text);
+	}
+	.event-mark {
+		inline-size: 12px;
+		block-size: 12px;
+		flex: 0 0 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 	}
 	.event-task-code {
 		font-family: var(--console-code-face, monospace);
 		font-size: 0.72rem;
+		line-height: 1.25;
 		color: var(--color-text);
 	}
 	.event-desc {
+		padding-inline-start: 17px;
 		color: var(--color-text-secondary);
 		font-size: var(--console-small-size);
 	}
