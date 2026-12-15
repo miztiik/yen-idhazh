@@ -77,7 +77,11 @@ template. An invalid response fails its consumer's schema instead of supplying
 invented fallback fields.
 
 After health and identity checks, the shared model-server action runs
-`backend/utilities/prove_the_entry.py`. The default `runtime` scope checks the
+`backend/utilities/prove_the_entry.py` under `run-listener-task.ts`, because the check
+asks the machine listener to judge the template's turn markers and, in the `digest`
+scope, to clean and fence the sample text its reply check is built from
+([how a command gets the listener](source-text-api.md#run-a-command-that-cleans)).
+The default `runtime` scope checks the
 live template and constrained decoder. Digest, its pipeline tests and retained
 replays select `entry_proof: digest` to also check the chart and chat reply
 formats. Both scopes derive the template once per check process. A template or
