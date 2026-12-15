@@ -44,16 +44,18 @@
 		deskOf,
 		filterNeedle,
 		foldedMembers,
+		fullCoverageStacks,
 		indexDay,
 		leadingStories,
 		orderByTime,
 		publishedStoryCount,
 		revealed,
 		sectionsForPage,
-		shortlist
+		shortlist,
+		type FoldedCoverage
 	} from '$lib/day-shape';
 	import type { ReaderUiConfig } from '$lib/server/config';
-	import type { DayForPage, DigestCoverage, DigestViewItem } from '$lib/payload/types';
+	import type { DayForPage, DigestViewItem } from '$lib/payload/types';
 	import { trackUtcDay } from '$lib/track-utc-day';
 	import { forgetAll, loadHideRead, loadRead, markRead, setHideRead } from '$lib/readstate';
 	import { onMount, tick } from 'svelte';
@@ -193,9 +195,15 @@
 	// lost either way: `also_covered_by` is the whole count, so a name dropped here
 	// is still in the remainder the card prints.
 	const onPage = $derived(new Set(inScope.map((item) => item.item_id)));
-	function stackOf(item: DigestViewItem): DigestCoverage[] {
+	const fullStacks = $derived(
+		ui.draw_same_story ? fullCoverageStacks(inScope) : new Map<string, FoldedCoverage[]>()
+	);
+	function stackOf(item: DigestViewItem): FoldedCoverage[] {
 		if (!ui.draw_same_story) return [];
-		return (item.covered_by ?? []).filter((one) => onPage.has(one.item_id));
+		const derived = fullStacks.get(item.item_id);
+		const seeded = (item.covered_by ?? []).filter((one) => onPage.has(one.item_id));
+		if (!derived || derived.length < seeded.length) return seeded;
+		return derived;
 	}
 	const desks = $derived(sectionsForPage(day) ?? []);
 	const published = $derived(publishedStoryCount(day.runs) ?? fallbackTotal);

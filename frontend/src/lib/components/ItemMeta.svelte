@@ -1,8 +1,10 @@
 <script lang="ts">
 	/** The item's footer: other coverage, listening and the original article. */
 	import { base } from '$app/paths';
+	import type { FoldedCoverage } from '$lib/day-shape';
 	import { storyHref } from '$lib/links';
-	import type { DigestCoverage, DigestViewItem } from '$lib/payload/types';
+	import { COVERAGE_NAMES_MAX } from '$lib/payload/project';
+	import type { DigestViewItem } from '$lib/payload/types';
 	import ReadAloud from './ReadAloud.svelte';
 	import SourceLink from './SourceLink.svelte';
 
@@ -16,7 +18,7 @@
 		onDate: string;
 		/** The other newsrooms that ran this story, as links this page can reach.
 		 * Empty where a card stands alone, and then the count below prints instead. */
-		stack?: DigestCoverage[];
+		stack?: readonly FoldedCoverage[];
 		onRead?: () => void;
 	} = $props();
 
@@ -58,11 +60,22 @@
 	 * the remainder. Never below zero: on a day published before the count existed
 	 * it is null, and a stack of two would otherwise print "and -2 more".
 	 */
-	const otherOutletsShown = $derived(
-		stack.filter((other) => other.source_name !== item.source_name).length
+	const inlineStack = $derived(stack.slice(0, COVERAGE_NAMES_MAX));
+	const overflowStack = $derived(stack.slice(COVERAGE_NAMES_MAX));
+	const inlineOutletCounts = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const entry of inlineStack) {
+			counts.set(entry.source_name, (counts.get(entry.source_name) ?? 0) + 1);
+		}
+		return counts;
+	});
+	const otherOutletsLinked = $derived(
+		new Set(
+			stack.filter((other) => other.source_name !== item.source_name).map((other) => other.source_name)
+		).size
 	);
-	const more = $derived(
-		Math.max((item.also_covered_by ?? otherOutletsShown) - otherOutletsShown, 0)
+	const unlinkedMore = $derived(
+		Math.max((item.also_covered_by ?? otherOutletsLinked) - otherOutletsLinked, 0)
 	);
 
 	/** The newsrooms that ran this same story on an EARLIER day.
@@ -78,7 +91,7 @@
 	 */
 	const earlier = $derived(item.also_ran_earlier ?? []);
 	const sameOutletOnly = $derived(
-		more === 0 &&
+		unlinkedMore === 0 &&
 			stack.every((other) => other.source_name === item.source_name) &&
 			earlier.every((ran) => ran.source_name === item.source_name)
 	);
@@ -106,6 +119,24 @@
 	}
 </script>
 
+{#snippet coveragePill(other: FoldedCoverage, inOverflow: boolean)}
+	<a
+		class="pill pill-today"
+		href={storyHref(base, onDate, other.item_id)}
+		data-coverage-pill={other.item_id}
+		aria-label={other.title ? `${other.source_name}: ${other.title}` : undefined}
+	>
+		{other.source_name}
+		{#if other.disambiguator}
+			{@const hiddenWhenClosed =
+				!inOverflow &&
+				other.source_name !== item.source_name &&
+				(inlineOutletCounts.get(other.source_name) ?? 0) <= 1}
+			<span class="pill-when" class:when-overflow-only={hiddenWhenClosed}>{other.disambiguator}</span>
+		{/if}
+	</a>
+{/snippet}
+
 <div
 	class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary"
 	data-item-foot
@@ -118,16 +149,27 @@
 	     publisher's version is one more click away and a reader who wanted ours has
 	     not lost it. -->
 	{#if stack.length > 0 || earlier.length > 0}
-		<span class="stack" data-item-stack={stack.length}>
+		<div class="stack" data-item-stack={stack.length}>
 			<span class="stack-label">{sameOutletOnly ? 'More from' : 'Also covered by'}</span>
-			{#each stack as other (other.item_id)}
-				<a class="pill" href={storyHref(base, onDate, other.item_id)} data-coverage-pill={other.item_id}>
-					{other.source_name}
-				</a>
+			{#each inlineStack as other (other.item_id)}
+				{@render coveragePill(other, false)}
 			{/each}
+			{#if overflowStack.length > 0}
+				<details class="stack-disclosure" data-coverage-disclosure>
+					<summary class="pill stack-summary" data-coverage-more={overflowStack.length}>
+						<span class="summary-closed">and {overflowStack.length} more</span>
+						<span class="summary-open">Show fewer</span>
+					</summary>
+					<div class="stack-overflow" data-coverage-overflow>
+						{#each overflowStack as other (other.item_id)}
+							{@render coveragePill(other, true)}
+						{/each}
+					</div>
+				</details>
+			{/if}
 			{#each earlier as ran (ran.item_id)}
 				<a
-					class="pill"
+					class="pill pill-earlier"
 					href={storyHref(base, ran.date, ran.item_id)}
 					data-earlier-pill={ran.item_id}
 				>
@@ -135,10 +177,15 @@
 					<span class="pill-when">{whenItRan(ran.date)}</span>
 				</a>
 			{/each}
-			{#if more > 0}
-				<span class="stack-more" data-coverage-more={more}>and {more} more</span>
+			{#if unlinkedMore > 0}
+				<span
+					class="stack-more"
+					data-coverage-more={overflowStack.length === 0 ? unlinkedMore : undefined}
+				>
+					and {unlinkedMore} {overflowStack.length > 0 ? 'in other sections' : 'more'}
+				</span>
 			{/if}
-		</span>
+		</div>
 	{:else if coverageLine}
 		<span class="text-text-tertiary" data-item-coverage>{coverageLine}</span>
 	{/if}
@@ -156,11 +203,25 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2);
+		min-inline-size: 0;
 		color: var(--color-text-tertiary);
 	}
 
-	.stack-label,
+	.stack-label {
+		order: 0;
+		color: var(--color-text-tertiary);
+	}
+
+	.pill-today {
+		order: 1;
+	}
+
+	.pill-earlier {
+		order: 2;
+	}
+
 	.stack-more {
+		order: 4;
 		color: var(--color-text-tertiary);
 	}
 
@@ -183,6 +244,48 @@
 	.pill:focus-visible {
 		border-color: var(--color-accent);
 		color: var(--color-accent);
+	}
+
+	.stack-disclosure,
+	.stack-overflow {
+		display: contents;
+	}
+
+	.stack-disclosure[open]::details-content {
+		display: contents;
+	}
+
+	.stack-disclosure:not([open]) .stack-overflow {
+		display: none;
+	}
+
+	.stack-summary {
+		order: 3;
+		list-style: none;
+		border-style: dashed;
+		border-color: var(--color-rule-strong);
+		background: transparent;
+		color: var(--color-text-secondary);
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.stack-summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.stack-summary:hover,
+	.stack-disclosure[open] > .stack-summary {
+		border-style: solid;
+		border-color: var(--color-accent);
+		background: var(--tint-accent);
+		color: var(--color-accent);
+	}
+
+	.stack-disclosure:not([open]) .summary-open,
+	.stack-disclosure[open] .summary-closed,
+	.stack:has(.stack-disclosure:not([open])) .pill-when.when-overflow-only {
+		display: none;
 	}
 
 	/* The day inside the pill, set one step down so the masthead still reads as

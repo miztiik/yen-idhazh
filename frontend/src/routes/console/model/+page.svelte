@@ -388,15 +388,21 @@
 	<ChartMethod label="How story clustering and verification work">
 		{#snippet children(_close)}
 			<strong>How story clustering and verification work</strong>
-			<p>Stage 1 compares complete headlines and summaries across a 36-hour UTC window using Cross-domain Similarity Local Scaling (CSLS) against the configured {data.committedFloor.toFixed(2)} merge floor.</p>
-			<p>Candidate joins must clear same-outlet house-style margins, calendar-date and quantity contradiction checks, and complete-link pairwise diameter bounds before Stage-2 event verification.</p>
-			<p>Nightly Judge error estimates weight sampled pairs by inverse stratum sampling probability. Dates predating the clustering telemetry update show null rather than invented zeros.</p>
+			<p>Stage 1 compares complete headlines and summaries across a 36-hour UTC window using local neighborhood scaling (CSLS) against the configured {formatNumber(data.committedFloor * 100, data.chart.number_format, { si: false })}% merge floor.</p>
+			<p>Cohesion &amp; Separation reports group-centre cosine tightness in %, Silhouette separation, density separation (DBCV), within-to-between scatter (Davies-Bouldin), and between-to-within variance (Calinski-Harabasz).</p>
+			<p>Crowding &amp; Guardrails tracks 10-nearest-neighbor occurrence skewness alongside Stage-1 accepted merges, event-compatibility vetoes, and Stage-2 grey-zone checks. Judge &amp; Purity plots inverse-probability-weighted (Horvitz-Thompson) merge error rates and precision-weighted (F0.5) Judge scores.</p>
 		{/snippet}
 	</ChartMethod>
 {/snippet}
 
 <style>
-	:global([data-console-panels='model'] [data-lede]) { font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: 600; }
+	:global([data-console-panels='model'] [data-lede]:not(.kpi-value)) {
+		font-size: 0.96875rem;
+		line-height: 1.45;
+		font-weight: 500;
+		max-inline-size: 72ch;
+		color: var(--color-text);
+	}
 	:global([data-console-panels='model'] .kpi-value.lede) { font-size: var(--text-3xl); }
 	:global([data-console-panels='model'] table) { font-size: var(--text-xs); border-collapse: collapse; }
 	:global([data-console-panels='model'] td), :global([data-console-panels='model'] th) { padding: var(--space-2); }
