@@ -80,8 +80,9 @@ python backend/utilities/build_reference_dataset.py split
 python backend/utilities/build_reference_dataset.py verify
 ```
 
-`plan` and `fetch` record the cleaner's identity, and `fetch` cleans each article, so
-run both under the machine listener that serves the cleaner:
+`fetch` cleans each article and `split` records the cleaner's identity on each row,
+so run both under the machine listener that serves the cleaner. `plan` and `verify`
+do not reach it:
 `bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py fetch`
 ([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 

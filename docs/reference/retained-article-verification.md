@@ -78,7 +78,10 @@ run --source-run <run> --item-ids <ids> --selection-file <file> --execution <rep
 `prepare` prints, and appends to the step's outputs, `date=`,
 `selection_file=source/selected-articles.json` and `budget_minutes=`. The
 workflow hands `selection_file` to `run`. `--source-run` must be a positive run
-ID in both; only `prepare` uses it to download anything.
+ID in both; only `prepare` uses it to download anything. `run` builds its prompts
+from cleaned text, so its step runs under `run-listener-task.ts`; `prepare` does
+not clean anything
+([how a command gets the listener](source-text-api.md#run-a-command-that-cleans)).
 
 ## Native outputs and failures
 
