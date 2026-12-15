@@ -201,12 +201,14 @@ which needs every text encoded and every candidate pair scored first. That took
 about 5 to 7 minutes on a slow runner.
 
 Bun's `fetch` cuts any request that receives no bytes for four to five minutes,
-whatever limit the caller sets. Measured 2026-12-15 with Bun 1.3.13 on Windows:
-the cut counts whole-minute ticks from the process's first request, so a draw
-was cut about 296 s after it was sent; numeric `timeout` values are ignored;
-bytes reset the cut only when sent far more often than every 240 s; and
-`timeout: false` against a listener with `idleTimeout: 0` held a silent
-15-minute request until its reply at 905 s. `requestClusterDraw` is the one
+whatever limit the caller sets. Measured 2026-12-15 with Bun 1.3.13: the cut
+counts whole-minute ticks from the process's first request, so a draw was cut
+about 296 s after it was sent; numeric `timeout` values are ignored; bytes reset
+the cut only when sent far more often than every 240 s; and `timeout: false`
+against a listener with `idleTimeout: 0` held a silent 15-minute request until
+its reply at 905 s (Windows). On the Linux runner a plain `fetch` with its own
+600 s limit was cut at 300.0 s, and `requestClusterDraw` held a 330 s silence
+and returned its reply. `requestClusterDraw` is the one
 place that sends a draw, and it passes `timeout: false`, as does the TypeScript
 cluster client, so the committed limit is the only limit. A draw that reaches
 it fails as `ClusterDrawTimeout`, and the helper cancels the abandoned request
