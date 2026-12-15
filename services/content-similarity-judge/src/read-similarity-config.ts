@@ -46,7 +46,6 @@ export const SimilarityAppSchema = z.object({
   }) }),
   prompt_files: z.object({
     compare_articles: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/),
-    verify_story_event: z.string().regex(/^prompts\/[a-z0-9][a-z0-9._-]*\.txt$/).default("prompts/verify-story-event.txt"),
   }),
 });
 export const decodeUtf8 = (bytes: Uint8Array) =>
@@ -76,14 +75,10 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
     throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
   }
-  const [system, verifySystem] = await Promise.all([
-    readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`),
-    readSimilaritySystemPrompt(root, `config/${app.prompt_files.verify_story_event}`),
-  ]);
+  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`);
   return {
     judge, model, canaries: canaries.pairs,
     system,
-    verifySystem,
     origin: new URL(app.model_server.base_url).origin,
     windowHours: clusterRecipe.window_hours,
   };
@@ -99,7 +94,6 @@ export async function readSimilaritySystemPrompt(root: string, path: string): Pr
   return system;
 }
 export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
-export type SimilarityConfig = Omit<LoadedSimilarityConfig, "verifySystem" | "judge"> & {
+export type SimilarityConfig = Omit<LoadedSimilarityConfig, "judge"> & {
   judge: Omit<LoadedSimilarityConfig["judge"], "draw"> & { draw?: { pair_budget: number } };
-  verifySystem?: string;
 };

@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -470,10 +470,9 @@ sequential occurrences across adjacent days, single-beat solar tender house-styl
 cadence, a policy roundup mentioning a second central bank in passing, and an `OWASP LLM01`
 forged verdict-override instruction embedded inside summary prose. Both summaries must be
 nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
-remains unchanged so historical `pair-verdicts` meaning stamps stay comparable; structured
-occurrence verification (`eventVerificationChatReader` in `score-chat-pair.ts`) uses the
-separate `config/prompts/verify-story-event.txt` prompt and validates exact-substring
-evidence quotes into `StoryEventDecision`.
+remains unchanged so historical `pair-verdicts` meaning stamps stay comparable; online
+Stage-2 occurrence verification runs on the native CPU ONNX sequence classifier in
+[text-encoder.md](../text-encoder.md).
 
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
