@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -130,8 +130,9 @@ Verified telemetry files are still delivered when a batch skips or fails. The
 `--check-needed` preflight does not start listeners or write telemetry.
 
 The run, judge, and delivery POSTs opt out of both the shared 30-second server
-idle timeout and Bun's five-minute client socket idle timeout. Model transport
-also refuses ambient proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`).
+idle timeout and [Bun's client silence limit](../cluster-stories.md#one-draw-request-one-committed-limit).
+Model transport also refuses ambient proxy variables (`HTTP_PROXY`,
+`HTTPS_PROXY`, `ALL_PROXY`).
 Supervisor cancellation, per-model-call limits, push-retry deadlines, and the
 workflow job deadline remain in force.
 

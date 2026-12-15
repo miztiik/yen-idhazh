@@ -25,7 +25,7 @@
   "max_vector_cache_entries": 8192,
   "startup_timeout_ms": 180000,
   "force_shutdown_timeout_ms": 10000,
-  "request_timeout_ms": 600000,
+  "request_timeout_ms": 900000,
   "probe_interval_ms": 100,
   "lease_bytes": 32
 }

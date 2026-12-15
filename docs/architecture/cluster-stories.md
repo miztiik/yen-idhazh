@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-15
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -185,6 +185,48 @@ independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
+
+### One draw request, one committed limit
+
+The Council asks for a day's draw in one request and waits for one reply, and
+`request_timeout_ms` in `config/cluster-stories/settings.json` (15 minutes) is
+the only limit on that wait. The reply cannot come sooner: the draw samples
+pairs in proportion across similarity bands and records each pick's chance,
+which needs every text encoded and every candidate pair scored first. That took
+about 5 to 7 minutes on a slow runner.
+
+Bun's `fetch` cuts any request that receives no bytes for four to five minutes,
+whatever limit the caller sets. Measured 2026-12-15 with Bun 1.3.13 on Windows:
+the cut counts whole-minute ticks from the process's first request, so a draw
+was cut about 296 s after it was sent; numeric `timeout` values are ignored;
+bytes reset the cut only when sent far more often than every 240 s; and
+`timeout: false` against a listener with `idleTimeout: 0` held a silent
+15-minute request until its reply at 905 s. The helper keeps encoding an
+abandoned request and then cannot stop inside its shutdown bound, so a cut draw
+also failed the cleanup. `requestClusterDraw` is the one place that sends a
+draw, and it passes `timeout: false`, as does the TypeScript cluster client, so
+the committed limit is the only limit. A draw that reaches it fails as
+`ClusterDrawTimeout`; that date is repaired on a later night and the other
+tenant still judges. The cut cannot be shortened for a test, so a draw call that
+skips `requestClusterDraw` would be cut at five minutes on a slow runner and no
+test would say so.
+
+The setting has other readers, so the limit moves for all of them together: the
+Digest's Python client uses it as its socket timeout, the helper as its own
+per-request deadline, and `requireClusterPlanningFit` adds it once per date to
+the Council planning bound (two dates at 15 minutes need 36.83 minutes of the
+45 allowed). The Digest's slowest measured first call was 505 s, 56 percent of
+the limit, and a full 15-minute first call still fits the assemble job's
+30-minute bound (about 21.5 minutes, an estimate).
+
+Rejected, each for one reason:
+
+- **A heartbeat** keeps bytes flowing, but a status line already sent cannot
+  become a failure, so failures would move into a 200 body: a change to the
+  reply contract.
+- **An asynchronous draw** (start, then poll) needs about 300 lines, 250 lines
+  of tests and a second contract to avoid one request option.
+- **A retry** repeats all the work, and a slow runner is slow again.
 
 ## See also
 

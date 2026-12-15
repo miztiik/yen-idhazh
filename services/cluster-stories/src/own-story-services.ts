@@ -221,6 +221,7 @@ export async function ownClusterListener(input: {
       body: body !== undefined ? JSON.stringify(body) : undefined,
       redirect: "error",
       proxy: "",
+      timeout: false,
       signal: callSignal,
     });
     const raw = await readBoundedBytes(response, settings.max_response_bytes, "Cluster");
