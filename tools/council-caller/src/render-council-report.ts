@@ -13,7 +13,9 @@ const commandData = (value: string) => value.replaceAll("%", "%25").replaceAll("
 const commandProperty = (value: string) => commandData(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
 const describeExit = (program: Program) => `exit ${program.code} \`${councilExit[program.code].label}\``;
 const words = (outcome: string) => outcome.replaceAll("_", " ");
-const unitText = (event: Unit) => unsuccessfulUnit(event) ? `**${words(event.outcome)}**` : words(event.outcome);
+const describeRefusedLedger = (event: Unit) => event.refused_ledger == null ? "" : `; refused ledger: ${event.refused_ledger}`;
+const unitText = (event: Unit) => (unsuccessfulUnit(event) ? `**${words(event.outcome)}**` : words(event.outcome))
+  + describeRefusedLedger(event);
 const successful = (unit: Unit | undefined) => unit !== undefined && !unsuccessfulUnit(unit);
 
 function tableId(index: number): string {
@@ -47,7 +49,7 @@ function judgeBlock(judge: string, trial: boolean, days: readonly DateReport[], 
   const failures: string[] = [];
   const stageLog = (stage: string, event: Unit | undefined) => {
     if (event === undefined) return;
-    const message = `${event.date} ${stage}: ${event.outcome}`;
+    const message = `${event.date} ${stage}: ${event.outcome}${describeRefusedLedger(event)}`;
     logs.push(commandData(message));
     if (unsuccessfulUnit(event)) failures.push(message);
   };

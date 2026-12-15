@@ -96,6 +96,8 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
             }
         elif contract.__schema_stem__ == "host-fingerprint-row":
             expected = {"machine_memory_total_mib": None, **original}
+        elif contract.__schema_stem__ == "council-run-record":
+            expected = {"refused_ledger": None, **original}
         elif contract.__schema_stem__ == "task-performance-row":
             from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS
 

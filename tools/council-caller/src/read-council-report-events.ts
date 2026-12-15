@@ -1,5 +1,6 @@
 /** Decode the closed Council event vocabulary without accepting diagnostic prose. */
 import { z } from "zod";
+import { LedgerNameSchema } from "@idhazh/common-contracts";
 import { reportText } from "./read-council-report-proof";
 import { ReportInvocation, ReportTenant } from "./council-report-slots";
 import type { MatrixCell } from "./council-report-slots";
@@ -13,12 +14,14 @@ const code = z.literal([0, 1, 2, 3]);
 const outcome = z.enum(["completed", "nothing_to_do", "stopped_on_deadline", "failed"]);
 export const errorName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(128);
 export const codePlace = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.]*:[0-9]+$/).max(256);
-const fault = { error: errorName.nullish(), where: codePlace.nullish() };
+const fault = { error: errorName.nullish(), where: codePlace.nullish(), refused_ledger: LedgerNameSchema.nullish() };
 const unit = z.strictObject({
   event: z.literal("unit-finished"), ...envelope, ...fault, run_id,
   judge_id: ReportTenant, date: z.iso.date(), work_part_index: count.nullish(), work_part_count: count, outcome,
   evaluation_step: z.enum(["select_judge_work", "evaluate_work_part", "combine_judge_results"]),
-}).refine(event => event.evaluation_step === "evaluate_work_part"
+}).refine(event => event.refused_ledger == null
+  || event.outcome === "failed" && event.evaluation_step === "combine_judge_results")
+  .refine(event => event.evaluation_step === "evaluate_work_part"
   ? event.work_part_index != null && event.work_part_index < event.work_part_count
   : event.work_part_index == null);
 const terminal = z.strictObject({
