@@ -2,6 +2,7 @@
 import { z } from "zod";
 import type { ModelRuntime } from "../config/load-model-runtime.js";
 import type { NativeBounds } from "../config/load-generator-config.js";
+import { SUMMARY_RESPONSE_FORMAT } from "../schemas/declare-summary-response-format.js";
 import {
   SummaryFieldsSchema, SummaryReportedModelSchema, SummaryUsageSchema,
 } from "../schemas/summary-result.schema.js";
@@ -33,7 +34,7 @@ export async function queryLlamaServer(
   runtime: ModelRuntime, systemPrompt: string, inputText: string,
   bounds: NativeBounds, signal?: AbortSignal, send?: CompletionFetch,
 ) {
-  const payload = buildModelRequest(runtime, systemPrompt, inputText, { type: "json_object" });
+  const payload = buildModelRequest(runtime, systemPrompt, inputText, SUMMARY_RESPONSE_FORMAT);
   const response = nativeReply.parse(await requestCompletion(runtime, payload, bounds, signal, send));
   const choice = primaryChoice.parse(response.choices[0]);
   const answer = readModelContent({ choices: [choice] }, runtime);

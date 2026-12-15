@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -439,7 +439,10 @@ Its request JSON stays open pass-through; application-owned messages and
 decoding controls cannot be replaced by sampling entries. The API and
 [full-analysis caller](../../reference/summary-generator-caller.md) share
 chat request assembly, final-content reading and one bounded, nonredirecting
-transport. Each API call contains only its own complete system/user request.
+transport. The API's request carries its result contract as a strict
+`response_format.json_schema`, so the decoder enforces its fields as it does for
+the digest; the full-analysis caller still asks only for a JSON object and
+validates afterwards. Each API call contains only its own complete system/user request.
 The default or exact request override has a prompt digest; no classification
 suffix enters this HTTP product. The production digest's call remains a separate flow.
 

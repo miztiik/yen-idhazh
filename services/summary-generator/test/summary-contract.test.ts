@@ -6,6 +6,7 @@ import path from "node:path";
 import { GeneratorConfigSchema, loadGeneratorConfig } from "../src/config/load-generator-config.js";
 import { withConfig } from "./model-recordings.js";
 import { SummarizeRequestSchema } from "../src/schemas/request-payload.schema.js";
+import { SUMMARY_RESPONSE_FORMAT } from "../src/schemas/declare-summary-response-format.js";
 import {
   SUMMARY_API_VERSION, SUMMARY_API_CHANGELOG, SummaryFieldsSchema,
   SummaryResultSchema, SummaryHealthSchema, SummaryErrorSchema,
@@ -37,6 +38,17 @@ test("the summary result is strict, keeps nonempty fields and accepts actual zer
     { ...result.data, headline: "" }, { ...result.data, executive_summary: "" }, { ...result.data, key_points: [""] },
   ]) assert.equal(SummaryFieldsSchema.safeParse(data).success, false);
   assert.equal(SummaryFieldsSchema.safeParse({ ...result.data, headline: " " }).success, true);
+});
+
+test("the decoder is held to the summary contract, so prompt wording cannot rename or drop a field", () => {
+  const { type, json_schema } = SUMMARY_RESPONSE_FORMAT;
+  const schema = json_schema.schema as { required: string[]; properties: Record<string, unknown>; additionalProperties: boolean };
+  const fields = Object.keys(SummaryFieldsSchema.shape);
+  assert.equal(type, "json_schema");
+  assert.equal(json_schema.strict, true);
+  assert.deepEqual(schema.required, fields);
+  assert.deepEqual(Object.keys(schema.properties), fields);
+  assert.equal(schema.additionalProperties, false);
 });
 
 test("health claims configuration availability only and the native contract has its own date and changelog", () => {

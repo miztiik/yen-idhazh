@@ -14,6 +14,7 @@ import { GENERATE_SUMMARY_PATH, SUMMARY_GENERATOR_HEALTH_PATH } from "../src/api
 import { loadGeneratorConfig, type GeneratorConfig } from "../src/config/load-generator-config.js";
 import { loadModelRuntime } from "../src/config/load-model-runtime.js";
 import { SummaryResultSchema } from "../src/schemas/summary-result.schema.js";
+import { SUMMARY_RESPONSE_FORMAT } from "../src/schemas/declare-summary-response-format.js";
 import { buildModelRequest } from "../src/services/model-request.service.js";
 import type { CompletionFetch } from "../src/services/request-completion.service.js";
 import { readJson, repositoryRoot, withConfig, type RecordedNativeReply } from "./model-recordings.js";
@@ -65,8 +66,8 @@ test("fresh default and override requests return only summaries and never publis
       assert.equal(a.prompt_source, "default"); assert.equal(a.prompt_sha256, digest(selected.systemPrompt));
       assert.equal(b.prompt_source, "override"); assert.equal(b.prompt_sha256, digest(" Exact replacement prompt. "));
       assert.deepEqual(calls, [
-        buildModelRequest(runtime, selected.systemPrompt, " First source. ", { type: "json_object" }),
-        buildModelRequest(runtime, " Exact replacement prompt. ", "Second source.", { type: "json_object" }),
+        buildModelRequest(runtime, selected.systemPrompt, " First source. ", SUMMARY_RESPONSE_FORMAT),
+        buildModelRequest(runtime, " Exact replacement prompt. ", "Second source.", SUMMARY_RESPONSE_FORMAT),
       ]);
       const contexts = [first, second].map(response => readTraceContext(Object.fromEntries(response.headers)));
       assert.equal(contexts[0]?.traceId, incoming.traceId);
@@ -97,7 +98,7 @@ test("a changed default, long text and an unseen sampler require no hidden input
     })(request({ input_text: input }));
     assert.equal(response.status, 200);
     assert.equal(SummaryResultSchema.parse(await response.json()).prompt_sha256, digest(prompt));
-    assert.deepEqual(sent, buildModelRequest(runtime, prompt, input, { type: "json_object" }));
+    assert.deepEqual(sent, buildModelRequest(runtime, prompt, input, SUMMARY_RESPONSE_FORMAT));
   }));
 
 test("removed fields, blank inputs and retired routes are refused without native calls", () =>
@@ -137,7 +138,7 @@ test("both exact request-byte limits pass and one byte over either returns the d
     const body = { input_text: "UTF-8 \u00e9 text." };
     const inputBytes = Buffer.byteLength(JSON.stringify(body));
     const nativeBytes = Buffer.byteLength(JSON.stringify(
-      buildModelRequest(runtime, selected.systemPrompt, body.input_text, { type: "json_object" }),
+      buildModelRequest(runtime, selected.systemPrompt, body.input_text, SUMMARY_RESPONSE_FORMAT),
     ));
     for (const [inputLimit, nativeLimit, expected] of [
       [inputBytes, nativeBytes, 200], [inputBytes - 1, nativeBytes, 413], [inputBytes, nativeBytes - 1, 413],
@@ -414,7 +415,7 @@ test("concurrent requests share no answer or diagnostic context even inside the 
     assert.notEqual(contexts[0]?.spanId, contexts[1]?.spanId);
     assert.ok(contexts.every(context => context?.traceId === incoming.traceId));
     assert.deepEqual(calls, inputs.map(input => buildModelRequest(
-      configuredRuntime, selected.systemPrompt, input, { type: "json_object" },
+      configuredRuntime, selected.systemPrompt, input, SUMMARY_RESPONSE_FORMAT,
     )));
     assert.deepEqual(new Set(events.map(event => readCloudEvent(event, value => value).traceparent)),
       new Set(responses.map(response => response.headers.get("traceparent"))));

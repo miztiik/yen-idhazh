@@ -1,6 +1,6 @@
 # Summary generator API
 
-**Last Updated**: 2026-11-21
+**Last Updated**: 2026-12-15
 
 Which prepared inputs, summary results and listener controls does the independent
 TypeScript generation API expose?
@@ -48,6 +48,12 @@ overrides, conversations, sessions and history are not API inputs.
 Every request builds fresh system and user messages and makes one native
 generation call. A running model or native prefix cache may be reused;
 no previous answer or conversation is carried into the next request.
+
+The request also carries the `data` contract to the model as a strict JSON
+schema derived from `SummaryFieldsSchema`, so the decoder can emit only
+`headline`, `executive_summary` and `key_points`. Prompt wording, default or
+override, never decides which fields a reply has; the strict reader below
+still checks every reply.
 
 Success is `{success: true, data, model, prompt_sha256, prompt_source, usage}`.
 
@@ -125,6 +131,9 @@ shares this default base file but appends its own analysis instructions. Its
 base-only override remains separate from this API's complete prompt override.
 The [production digest](../architecture/summarize/prompt.md) and
 [comparison workflow](summary-evaluation-workflow.md) keep their own instructions.
+The production standalone summary readers share this default file. Its output
+example names their `title` and `summary`; it does not change this API's fields,
+because the decoder enforces the contract.
 
 Table D - API defaults
 
@@ -164,9 +173,11 @@ The API writes no `pipeline-events.jsonl` or step summary.
 The declared checks and recorded-boundary commands are in
 [the gate guide](../how-to/run-the-gates.md#independent-typescript-packages-and-services).
 `summary-api.test.ts` exercises the actual handler with standard in-memory
-requests and recorded native responses. It covers fresh calls, prompt identity,
-long input, configured listener/logging changes, exact byte limits and one byte
-over, cancellation, deadlines, safe failures and absent usage.
+requests and recorded native responses. It covers fresh calls, the exact request
+and decoder schema sent, prompt identity, long input, configured listener/logging
+changes, exact byte limits and one byte over, cancellation, deadlines, safe
+failures and absent usage. `summary-contract.test.ts` holds the decoder schema to
+the contract's field list.
 No test listener, model download or new inference is involved.
 
 ## Design rationale
@@ -176,6 +187,23 @@ request assembly, final-answer reading and bounded transport keeps their model
 boundary consistent without making source acquisition, classifications or
 reports part of HTTP. The native server may cache a prefix; independent requests
 still contain only their own complete system and user turns.
+
+The decoder, not the prompt, owns the field names. Prompt wording is untrusted
+text and one default file serves several readers, so an example in it can
+disagree with this contract: with a request that only asks for valid JSON, the
+model follows the prompt's field names and the strict reader refuses every reply.
+A schema in the request makes that disagreement unable to change the reply, and
+deriving it from `SummaryFieldsSchema` leaves no second field list to keep in
+step. The derivation uses `zod-to-json-schema`: one pure-TypeScript package in
+this service only, about 0.2 MB installed, with no runtime network use and
+nothing shipped to the site. Zod 3 has no native schema export, and moving the
+package to Zod 4 would change the issue fields its diagnostics record.
+
+Renaming the contract to the shared prompt's `title` and `summary`, or removing
+the example from that prompt, was not needed for the decoder to hold the
+contract. The first changes the saved summary events and the fields the
+full-analysis caller inherits; the second changes the production standalone
+summary's prompt stamp.
 
 ## See also
 
