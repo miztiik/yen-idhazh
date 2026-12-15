@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "CPI group (per cent)",
+    "y": "Retail inflation rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ajpw3nxwa7mczkk5",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "'Other personal effects'","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "'Other personal effects', urban","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Food, rural","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Food, urban","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Clothing, rural","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Clothing, urban","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Footwear, rural","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Footwear, urban","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-170-183","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "16.7"},
+    {"derived": null,"element_id": "quantity-195-208","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "12.8"},
+    {"derived": null,"element_id": "quantity-1149-1161","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "9.2"},
+    {"derived": null,"element_id": "quantity-1189-1202","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "8.75"},
+    {"derived": null,"element_id": "quantity-1245-1257","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "6.6"},
+    {"derived": null,"element_id": "quantity-1282-1294","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "4.7"},
+    {"derived": null,"element_id": "quantity-1336-1348","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "5.3"},
+    {"derived": null,"element_id": "quantity-1353-1365","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "3.4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Rural vs Urban Retail Inflation by CPI Group",
+  "type": "bar",
+  "version": "2026-11-25"
+}
