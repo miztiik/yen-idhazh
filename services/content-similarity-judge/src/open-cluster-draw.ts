@@ -10,6 +10,23 @@ import { ownClusterDrawProcess } from "./own-cluster-draw-process";
 import type { ClusterDrawPlan } from "./read-cluster-draw-plan";
 import { requireClusterRecipe } from "./read-cluster-draw-plan";
 
+/** Post one draw and read its bounded reply; the caller judges the status. */
+export async function requestClusterDraw(
+  plan: Pick<ClusterDrawPlan, "origin" | "responseBytes">,
+  headers: Record<string, string>, body: string, signal: AbortSignal,
+): Promise<{ status: number; data: unknown }> {
+  const response = await fetch(new URL(DRAW_PATH, plan.origin), {
+    method: "POST", headers: { ...headers, "content-type": "application/json" },
+    body, signal, redirect: "error", proxy: "",
+  });
+  if (response.headers.get("cache-control") !== "no-store"
+    || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
+    await response.body?.cancel();
+    throw new Error("Council draw response transport was refused");
+  }
+  return { status: response.status, data: await readOwnedResponse(response, plan.responseBytes) };
+}
+
 export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: AbortSignal) {
   signal.throwIfAborted();
   let accept!: (cluster: ClusterDraw) => void;
@@ -52,25 +69,16 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
             throw new Error("Council draw window exceeds its committed request bounds");
           }
           busy = true;
-          let response: Response, data: unknown;
+          let reply: Awaited<ReturnType<typeof requestClusterDraw>>;
           try {
-            response = await fetch(new URL(DRAW_PATH, plan.origin), {
-              method: "POST", headers: { ...child.headers, "content-type": "application/json" },
-              body, signal: cancellation, redirect: "error", proxy: "",
-            });
-            if (response.headers.get("cache-control") !== "no-store"
-              || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
-              await response.body?.cancel();
-              throw new Error("Council draw response transport was refused");
-            }
-            data = await readOwnedResponse(response, plan.responseBytes);
+            reply = await requestClusterDraw(plan, child.headers, body, cancellation);
           } catch (error) {
             stopped = true;
             release();
             throw error;
           } finally { busy = false; }
-          if (response.status !== 200) throw new Error(`Council draw refused: ${ClusterRefusal.parse(data).code}`);
-          const result = ClusterDrawResult.parse(data);
+          if (reply.status !== 200) throw new Error(`Council draw refused: ${ClusterRefusal.parse(reply.data).code}`);
+          const result = ClusterDrawResult.parse(reply.data);
           if (!isDeepStrictEqual(result.recipe, description.recipe) || !sameAttempt(result.sampling, typed)
             || result.sampling.merge_floor !== description.merge_floor || result.sampling.pair_budget !== description.pair_budget
             || result.sampling.lower_threshold !== Math.max(typed.lower_threshold, result.sampling.lower_anchor)
