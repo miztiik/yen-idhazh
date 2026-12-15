@@ -1,6 +1,6 @@
 # The LLM-COUNCIL, and why judging has its own clock
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-15
 
 The room a model verdict is taken in. `LLM-COUNCIL` is a workflow of its own -
 [../../../.github/workflows/llm-council.yml](../../../.github/workflows/llm-council.yml) -
@@ -137,17 +137,40 @@ checks cover both input orders, reasoning and JSON answer allowances, strict obj
 and finish/refusal admission. Settlement checks cover the returned cohort,
 historical rows and meaning-compatible fitting; shared delivery checks compare
 landed Git bytes with verified batches on a disposable file-only origin.
+A failed-tenant check gives the content-similarity judge a committed setting
+that fails on its own, then checks that the Guardrails judge still prepares,
+judges and publishes, and that the report names the failure.
 The obsolete native scoring recording is not treated as chat evidence.
 
 ## Preparation authorizes work, not selection alone
 
 The planner mints identity before producing a selection. The local `prepare`
 command visits every selected judge/date once, rather than looping dates in
-shell. Ordinary plugin errors record the actual failed step
-and sanitized fault metadata, then permit independent preparations to continue.
-The step still exits nonzero. Cancellation, phase timeout, invalid ownership
-or file integrity aborts the phase rather than becoming an ordinary plugin
-failure.
+shell.
+
+**A tenant's failure is that tenant's night and no one else's.** Whatever a
+tenant raises while it loads, chooses its dates, draws a day or shuts down its
+helper process is filed against that tenant: a `failed` receipt, a
+`select_judge_work` record carrying the closed `raised` fault, and one
+`unit-finished` event that names only the error type. The other tenants still
+choose dates, draw, judge and publish. The step exits nonzero, so the run
+stays red, but it still prints its completion marker because every tenant was
+visited. Three failures are not a tenant's own and abort the phase with no
+marker: cancellation or a phase timeout; a failure in the venue's own code
+(roster, routing, ledger registry, receipts, files, events); and a tenant
+failure whose own cleanup also failed (an `AggregateError` in its cause chain),
+because a helper process the caller cannot prove is gone is not something it can
+work around.
+
+A tenant that cannot answer the schedule request - it raises, answers outside
+its window or date budget, or does not fit the planning job's clock - is offered
+the anchor date only, so that its failure has a judge and a day to be filed
+under. The planner files that failure as the tenant's `failed` receipt, and
+`prepare` finds it already filed and does not ask the tenant again. A tenant
+whose package or committed settings cannot be loaded is filed the same way. A
+shutdown that fails after every draw finished, with nothing left running, is a
+diagnostic event and a red step; the days it had already prepared stay `ready`,
+because their bytes were verified before the shutdown began.
 
 The native versioned `PreparationReceipt` in
 `backend/idhazh/contracts/council_invocation.py` binds the run, attempt,
@@ -166,8 +189,9 @@ skips that judge/date's domain settlement, retains valid platform records and
 keeps the invocation unsuccessful. A plugin that declined scheduling has no
 selected date and needs no preparation receipt.
 
-The local command prints `preparation_finished=true` only after every selected unit has
-been visited, including an empty selection. Its stdout is teed into
+The local command prints `preparation_finished=true` only after every selected
+tenant and date has been visited, failed ones included, or the selection is
+empty. Its stdout is teed into
 `GITHUB_OUTPUT`. Fanout explicitly uses `always() && !cancelled()` and requires
 that marker, so ordinary preparation failures can leave the planning job red
 while ready siblings still run. An aborted batch has no completion marker and
@@ -202,6 +226,23 @@ council records in the downloadable trial tree and publish nothing.
 The canary builder reads the two named council contract fixtures from its
 source checkout, not its working directory. A caller may place generated
 digest and state files elsewhere without moving those recorded inputs.
+
+### Design rationale: a tenant's failure stays with the tenant
+
+Tenants share a venue, not a fate. One tenant's draw can hang, time out or fail
+to shut its helper process down, and a night is worth running only if the other
+tenants' work is not held hostage to it. Preparation therefore treats each
+tenant's calls as that tenant's own and files their failures where every later
+stage already looks: the receipt and record of the unit that failed. No new
+field or vocabulary is needed, so the matrix, settlement and the report read a
+failed tenant exactly as they read any other failed unit.
+
+The line between the tenant's failure and the venue's is where the failure was
+raised, never what it says. An error inside a tenant's own call is the
+tenant's; an error in the venue's code is not, and is never attributed from
+message text. The one exception inside a tenant's call is a failure whose own
+cleanup also failed: the venue cannot tell whether a helper process is still
+running, and every later step assumes none is.
 
 ### Events and exit codes
 
@@ -390,17 +431,21 @@ The planning job logs each registered name and status to stderr, never to its
 key-value outputs. A paused judge may have an unavailable or broken package;
 the scheduled night never imports or checks it.
 
-Scheduled planning validates the whole declaration set and resolves every active package
-before asking for schedules or preparing any work. A missing judge
-file, duplicate name, missing active package or raising active import earns
-`2 refused`, with the configured judge's validated slug in the diagnostic.
-Dependency failures retain their cause; they are not called missing judges.
-Neither the diagnostic nor the output includes exception text.
+Scheduled planning validates the whole declaration set before asking for
+schedules or preparing any work. A missing judge file, duplicate name,
+unreadable roster, routing or ledger registry, or a judge with no compiled
+route earns `2 refused`, with the configured judge's validated slug in the
+diagnostic. A judge whose own package or committed settings cannot be loaded
+does not: that judge is filed failed and the others are still planned (see
+[preparation](#preparation-authorizes-work-not-selection-alone)). The CI
+cold-runtime check still refuses such a judge before it can merge. Neither the
+diagnostic nor the output includes exception text.
 
-An active judge is refused by name if any ledger it will commit belongs to a
-paused or retired family. The refusal names the judge, ledger and family.
-This includes the venue's own records. A paused judge and an active family are
-legal: the family may still serve readers and other writers.
+An active judge whose own ledger belongs to a paused or retired family fails
+alone: it is filed failed and writes nothing. The venue's own records belong to
+the venue; if they cannot be written the night earns `2 refused`. A paused judge
+and an active family are legal: the family may still serve readers and other
+writers.
 
 ### Design rationale: a new judge starts paused
 

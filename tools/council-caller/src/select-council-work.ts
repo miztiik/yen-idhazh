@@ -1,13 +1,18 @@
-/** Ask each selected Council judge to choose dates inside its committed window. */
+/** Ask each selected Council judge to choose dates inside its committed window; one that cannot is reported, not refused. */
 import { z } from "zod";
-import { COUNCIL_SELECTION_VERSION, CouncilDateSchema, CouncilSelectionSchema } from "@idhazh/common-contracts";
+import {
+  COUNCIL_SELECTION_VERSION, CouncilDateSchema, CouncilSelectedJudgeSchema, CouncilSelectionSchema,
+} from "@idhazh/common-contracts";
 import type { CouncilInvocationSchema, CouncilSelectedJudge } from "@idhazh/common-contracts";
 import { bindCouncilModel } from "./bind-council-model";
+import { containTenantFailure } from "./contain-tenant-failure";
 import { offsetDay, utcDay } from "./council-invocation";
-import { loadCouncilTenants } from "./load-council-tenants";
+import { loadContainedTenants } from "./load-council-tenants";
 import { readCouncilPlanningTimeout } from "./read-council-job-inputs";
-import { checkSelectedRoster, scheduledWindow, selectManualNames } from "./read-council-roster";
+import { checkSelectedJudge, checkSelectedRoster, scheduledWindow, selectManualNames } from "./read-council-roster";
 import type { CouncilRoster } from "./read-council-roster";
+import type { TenantFailure } from "./record-council-preparation";
+import { utcStamp } from "./write-council-events";
 
 export async function selectCouncilWork(input: {
   root: string; configRoot: string; roster: CouncilRoster; invocation: z.infer<typeof CouncilInvocationSchema>;
@@ -20,23 +25,41 @@ export async function selectCouncilWork(input: {
   const anchor_date = CouncilDateSchema.parse(manual ? requestedDate : tonight ?? offsetDay(utcDay(), -1));
   const names = manual ? selectManualNames(roster, requestedJudges) : roster.active;
   const window = manual ? [anchor_date] : scheduledWindow(roster, anchor_date);
-  const { hosts } = await loadCouncilTenants({ root, configRoot, roster, names });
+  const { hosts } = await loadContainedTenants({ root, configRoot, roster, names });
   const models = await Promise.all(hosts.map(host => bindCouncilModel(root, configRoot, roster.declaration(host.name))));
+  const planningMinutes = hosts.some(host => host.failure === undefined && host.checkPlanningFit !== undefined)
+    ? await readCouncilPlanningTimeout(configRoot) : 0;
   const judges: CouncilSelectedJudge[] = [];
+  const failures: TenantFailure[] = [];
   for (const [index, host] of hosts.entries()) {
     signal.throwIfAborted();
-    const declaration = roster.declaration(host.name);
-    const status = declaration.lifecycle_status;
+    const status = roster.declaration(host.name).lifecycle_status;
     if (status === "retired") throw new Error("Retired Council judge cannot select work");
-    const dates = manual ? [anchor_date] : await host.schedule({
-      anchor_date, window,
-      max_dates: roster.repair_dates_a_night + 1, max_older_dates: roster.repair_dates_a_night,
-      shards: host.width, shard_seconds: roster.shardSeconds,
-    });
-    if (host.checkPlanningFit !== undefined) host.checkPlanningFit(dates.length, await readCouncilPlanningTimeout(configRoot));
-    judges.push({ tenant: host.name, status, dates, shards: host.width, model: models[index]! });
+    const answer = (dates: string[]) => ({ tenant: host.name, status, dates, shards: host.width, model: models[index]! });
+    const started_at = utcStamp();
+    const began = performance.now();
+    let error = host.failure;
+    let dates = [anchor_date];
+    if (host.failure === undefined) {
+      try {
+        const chosen = manual ? [anchor_date] : await host.schedule({
+          anchor_date, window,
+          max_dates: roster.repair_dates_a_night + 1, max_older_dates: roster.repair_dates_a_night,
+          shards: host.width, shard_seconds: roster.shardSeconds,
+        });
+        host.checkPlanningFit?.(chosen.length, planningMinutes);
+        checkSelectedJudge(roster, { mode, anchor_date, window }, CouncilSelectedJudgeSchema.parse(answer(chosen)));
+        dates = chosen;
+      } catch (cause) {
+        signal.throwIfAborted();
+        error = containTenantFailure(cause);
+      }
+    }
+    // The anchor date stays on offer only so the failure has a judge and a day to be filed under.
+    if (error !== undefined) failures.push({ tenant: host.name, error, started_at, seconds_spent: (performance.now() - began) / 1_000 });
+    judges.push(answer(dates));
   }
   const selection = CouncilSelectionSchema.parse({ ...invocation, version: COUNCIL_SELECTION_VERSION, mode, anchor_date, window, judges });
   checkSelectedRoster(roster, selection);
-  return selection;
+  return { selection, failures };
 }

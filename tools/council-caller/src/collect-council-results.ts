@@ -44,7 +44,7 @@ export async function collectCouncilResults(input: {
     if (env.COUNCIL_PLANNED_DATE && env.COUNCIL_PLANNED_DATE !== selection.anchor_date) {
       throw new Error("Council selection differs from the planning anchor date");
     }
-    const tenants = await loadSelectedTenants(root, configRoot, selection);
+    const tenants = await loadSelectedTenants(root, configRoot, selection, true);
     return { invocation, selection, planning, units, ...tenants };
   })();
   const dates = selection === undefined ? [] : selectedDates(selection);

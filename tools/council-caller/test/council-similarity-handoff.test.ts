@@ -6,11 +6,33 @@ import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts"
 import { readPreparedPairs } from "@idhazh/content-similarity-judge/prepared";
 import { COUNCIL_DIRECTORY, measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { findCouncilIntegrityRefusal } from "../src/council-integrity-veto";
+import { readPreparation } from "../src/council-preparation-files";
+import { readCouncilEvents } from "../src/read-council-report-events";
 import { runCouncilShard } from "../src/run-council-shard";
-import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT } from "./prepare-council-oracle";
+import { DAY, localCouncil, oracleArchive, output, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { ownedSimilarityArchive, prepareSimilarityOracle } from "./prepare-similarity-oracle";
 import { withMachineOracle } from "./prepare-council-machine-oracle";
+
+test("a failed helper shutdown after the draw is filed against Similarity and the next tenant is still prepared", async () => {
+  const directory = await ownedSimilarityArchive();
+  try {
+    const oracle = await prepareSimilarityOracle({
+      directory, nativeOrigin: "http://127.0.0.1:9", brokenShutdown: true, sibling: true,
+    });
+    const { root, cell } = oracle;
+    expect((await oracle.preparation()).receipt).toMatchObject({ state: "ready" });
+    const events = readCouncilEvents(await readFile(
+      join(root, COUNCIL_DIRECTORY, "outgoing", "planner", "events", "planner.jsonl")), RUN);
+    const cleanup = events.findIndex(event => event.event === "diagnostic" && event.judge_id === SIMILARITY_JUDGE_ID);
+    const sibling = events.findIndex(event => event.event === "unit-finished" && event.judge_id === GUARDRAILS_JUDGE_ID);
+    expect(events[cleanup]).toMatchObject({ kind: "exception", error: "EncoderTaskError" });
+    expect(sibling).toBeGreaterThan(cleanup);
+    const guardrails = await readPreparation(root, `${COUNCIL_DIRECTORY}/incoming/council-selection-${DAY}`,
+      { ...cell, judge_id: GUARDRAILS_JUDGE_ID, shards: 1 }, false);
+    expect(guardrails?.receipt.state).toBe("no_work");
+  } finally { await rm(directory.scratch, { recursive: true }); }
+}, 180_000);
 
 test("a refused encoder startup still finishes preparation and preserves a ready sibling", async () => {
   const archive = await oracleArchive();

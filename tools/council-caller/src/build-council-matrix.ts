@@ -13,7 +13,7 @@ export async function buildCouncilMatrix(input: {
   root: string; configRoot: string; selection: CouncilSelection; emit: CouncilEvents;
 }) {
   const { root, configRoot, selection, emit } = input;
-  const { roster, hosts, venuePaths } = await loadSelectedTenants(root, configRoot, selection);
+  const { roster, hosts, venuePaths } = await loadSelectedTenants(root, configRoot, selection, true);
   for (const name of roster.judge_names) {
     const { lifecycle_status: status, runs_model } = roster.declaration(name);
     await emit({ event: "judge-declared", judge_id: name, status, runs_model });

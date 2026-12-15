@@ -189,7 +189,8 @@ jobs:
         uses: ./.github/actions/prepare-story-services
 
       # The local caller visits the entire selection, retaining independent preparations
-      # after ordinary failures. Only a fully visited batch emits the marker.
+      # after ordinary failures. A tenant's own failure, including a failed shutdown of
+      # its helper process, is an ordinary failure. Only a fully visited batch emits the marker.
       - id: prepare
         name: Pick the work for each date
         env:
