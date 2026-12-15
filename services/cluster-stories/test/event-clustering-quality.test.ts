@@ -7,6 +7,7 @@ import { ArticleWindow, Recipe } from "../src/declare-cluster-contracts";
 import type { Article, Placement, Skip } from "../src/declare-cluster-contracts";
 import { measureClusterQuality } from "../src/measure-cluster-quality";
 import { articleSkip, type RepresentedWindow } from "../src/represent-articles";
+import { deriveStoryClustersRollup } from "../src/settle-story-clusters-candidate";
 
 const DAY = "2026-12-10";
 const CUTOFF = `${DAY}T12:00:00Z`;
@@ -452,3 +453,228 @@ test("splits all four 2026-12-10 false-merge families at floor <= 0.85 while gro
   expect(anchorsOnlyRun.diagnostics.merges_vetoed_by_guard.same_outlet).toBeGreaterThan(0);
   expect(anchorsOnlyRun.diagnostics.merges_vetoed_by_guard.anchor).toBeGreaterThan(0);
 });
+
+test("splits G20 summit/bilateral/Nvidia snowballs, demotes commentary/peripheral anchors, and weights rollup cosines by member count", () => {
+  const articles: Placement[] = [
+    // True 4-item bilateral trade pact: commentary source + peripheral spin-off have higher raw rank_score than core wire reports.
+    {
+      day: DAY,
+      article: {
+        item_id: "world-01",
+        vertical: "world",
+        source_url: "https://theconversation.com/canada-reset-india-values-298847",
+        source_id: "conversation-world",
+        source_name: "The Conversation - Global",
+        title: "Canada's warm reset with India risks sidelining democratic values",
+        summary: "Prime Minister Narendra Modi visited Ottawa as commentators debated diaspora protests around the Comprehensive Economic Partnership Agreement (CEPA).",
+        published_at: `${DAY}T04:00:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 3.10,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "opinion",
+      },
+    },
+    {
+      day: DAY,
+      article: {
+        item_id: "world-02",
+        vertical: "world",
+        source_url: "https://businessdesk.example/potash-angle",
+        source_id: "business-desk",
+        source_name: "Business Desk",
+        title: "India-Canada trade pact set to boost potash fertilizer imports",
+        summary: "Commerce Minister Piyush Goyal said the India-Canada Comprehensive Economic Partnership Agreement (CEPA) will expand potash supply.",
+        published_at: `${DAY}T04:10:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 3.06,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "analysis",
+      },
+    },
+    {
+      day: DAY,
+      article: {
+        item_id: "world-03",
+        vertical: "world",
+        source_url: "https://wire-a.example/cepa-signed",
+        source_id: "wire-a",
+        source_name: "Global Wire",
+        title: "India and Canada seal sweeping CEPA trade pact in Ottawa",
+        summary: "Prime Ministers Narendra Modi and Mark Carney concluded negotiations on the Comprehensive Economic Partnership Agreement (CEPA) in Ottawa.",
+        published_at: `${DAY}T04:15:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 3.01,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "report",
+      },
+    },
+    {
+      day: DAY,
+      article: {
+        item_id: "world-04",
+        vertical: "world",
+        source_url: "https://wire-b.example/cepa-signed",
+        source_id: "wire-b",
+        source_name: "National Herald",
+        title: "Modi and Carney conclude historic India-Canada CEPA free trade deal",
+        summary: "India and Canada finalized the Comprehensive Economic Partnership Agreement (CEPA) during talks between Narendra Modi and Mark Carney in Ottawa.",
+        published_at: `${DAY}T04:20:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 2.98,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "report",
+      },
+    },
+    // Bilateral sideline clash + G20 plenary (3 distinct events sharing Xi + G20 vector hub).
+    {
+      day: DAY,
+      article: {
+        item_id: "world-05",
+        vertical: "world",
+        source_url: "https://wire-c.example/xi-g20",
+        source_id: "wire-c",
+        source_name: "Asia Wire",
+        title: "Xi urges G20 members to drive global growth at Miami summit",
+        summary: "Chinese President Xi Jinping addressed the G20 Summit in Miami, urging major economies to promote open trade.",
+        published_at: `${DAY}T05:00:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 2.9,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "report",
+      },
+    },
+    {
+      day: DAY,
+      article: {
+        item_id: "world-06",
+        vertical: "world",
+        source_url: "https://wire-d.example/xi-uk",
+        source_id: "wire-d",
+        source_name: "Euro Desk",
+        title: "Xi urges China, Britain to deepen cooperation in finance and energy",
+        summary: "Chinese President Xi Jinping said China and Britain should expand cooperation in finance and clean energy.",
+        published_at: `${DAY}T05:10:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 2.85,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "report",
+      },
+    },
+    {
+      day: DAY,
+      article: {
+        item_id: "world-07",
+        vertical: "world",
+        source_url: "https://wire-e.example/xi-france",
+        source_id: "wire-e",
+        source_name: "Continent Wire",
+        title: "Xi urges China, France to jointly address AI governance and climate",
+        summary: "Chinese President Xi Jinping called on China and France to cooperate on AI governance and climate change.",
+        published_at: `${DAY}T05:20:00Z`,
+        time_source: "feed",
+        band: "high",
+        truncated: false,
+        rank_score: 2.8,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "report",
+      },
+    },
+    // Boilerplate-collapsed 3-outlet cluster (identical normalized summary across 3 distinct outlets).
+    ...[1, 2, 3].map(idx => ({
+      day: DAY,
+      article: {
+        item_id: `tech-2${idx}`,
+        vertical: "tech",
+        source_url: `https://syndicate-${idx}.example/release`,
+        source_id: `syndicate-${idx}`,
+        source_name: `Syndicate ${idx}`,
+        title: "Open consortium releases v2 grid telemetry specification",
+        summary: "The open grid consortium published version two of its telemetry specification on Thursday.",
+        published_at: `${DAY}T06:0${idx}:00Z`,
+        time_source: "feed" as const,
+        band: "high" as const,
+        truncated: false,
+        rank_score: 2.0 - idx * 0.1,
+        introduced_by_run: 1,
+        carried_by: 1,
+        article_kind: "announcement",
+      },
+    })),
+  ];
+
+  // world-03 and world-04 sit on the core axis [0.99, 0.14]; world-01 sits near core [0.985, 0.17];
+  // world-02 is a peripheral potash spin-off [0.89, 0.456] (< centroid_mean - 0.025).
+  const fullVectors = new Map<string, readonly number[]>([
+    ["world-01", sparseVector([[0, 0.985], [1, 0.172]])],
+    ["world-02", sparseVector([[0, 0.89], [2, 0.456]])],
+    ["world-03", sparseVector([[0, 0.995], [1, 0.10]])],
+    ["world-04", sparseVector([[0, 0.995], [1, 0.08], [2, 0.06]])],
+    ["world-05", sparseVector([[3, 0.94], [4, 0.341]])],
+    ["world-06", sparseVector([[3, 0.94], [5, 0.341]])],
+    ["world-07", sparseVector([[3, 0.94], [6, 0.341]])],
+    ["tech-21", sparseVector([[7, 1.0]])],
+    ["tech-22", sparseVector([[7, 1.0]])],
+    ["tech-23", sparseVector([[7, 1.0]])],
+  ]);
+  const titleVectors = new Map<string, readonly number[]>([
+    ["world-01", sparseVector([[0, 0.90], [1, 0.436]])],
+    ["world-02", sparseVector([[0, 0.86], [2, 0.51]])],
+    ["world-03", sparseVector([[0, 0.98], [1, 0.199]])],
+    ["world-04", sparseVector([[0, 0.98], [1, 0.18], [2, 0.08]])],
+    ["world-05", sparseVector([[3, 0.93], [4, 0.368]])],
+    ["world-06", sparseVector([[3, 0.93], [5, 0.368]])],
+    ["world-07", sparseVector([[3, 0.93], [6, 0.368]])],
+    ["tech-21", sparseVector([[7, 1.0]])],
+    ["tech-22", sparseVector([[7, 1.0]])],
+    ["tech-23", sparseVector([[7, 1.0]])],
+  ]);
+
+  const request = ArticleWindow.parse({ date: DAY, cutoff: CUTOFF, articles });
+  const represented: RepresentedWindow = { articles, fullVectors, titleVectors, skips: [] };
+  const { clusters, diagnostics } = clusterWindowWithDiagnostics(request, represented, committedRecipe, Infinity);
+
+  const cepa = clusters.find(c => c.member_item_ids.includes("world-03"))!;
+  expect(cepa.member_item_ids.slice().sort()).toEqual(["world-01", "world-02", "world-03", "world-04"]);
+  // Core hard-news report world-03 wins anchor despite commentary world-01 (3.10) and peripheral spin-off world-02 (3.06)!
+  expect(cepa.anchor_item_id).toBe("world-03");
+
+  // Xi G20 plenary, Xi-Britain, and Xi-France split into 3 separate singletons.
+  expect(clusters.find(c => c.member_item_ids.includes("world-05"))?.member_item_ids).toEqual(["world-05"]);
+  expect(clusters.find(c => c.member_item_ids.includes("world-06"))?.member_item_ids).toEqual(["world-06"]);
+  expect(clusters.find(c => c.member_item_ids.includes("world-07"))?.member_item_ids).toEqual(["world-07"]);
+
+  const syndicated = clusters.find(c => c.member_item_ids.includes("tech-21"))!;
+  expect(syndicated.total_outlets_today).toBe(3);
+  expect(syndicated.unique_summary_count).toBe(1);
+
+  const rollup = deriveStoryClustersRollup({
+    clusters,
+    skips: [],
+    todayItemIds: new Set(articles.map(a => a.article.item_id)),
+    diagnostics,
+  });
+  expect(rollup.boilerplate_collapsed_groups).toBe(1);
+  const expectedWeightedMean =
+    (cepa.centroid_mean_cosine! * 4 + syndicated.centroid_mean_cosine! * 3) / 7;
+  expect(rollup.grouped_centroid_mean_cosine).toBeCloseTo(expectedWeightedMean, 12);
+});
+

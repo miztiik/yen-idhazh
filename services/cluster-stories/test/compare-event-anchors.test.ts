@@ -162,3 +162,88 @@ test("binds directional place prefixes, bridges institutional initialisms, and r
   expect(windowMap.get("tech-01")!.namedAnchors.has("brussels")).toBe(false);
   expect(windowMap.get("tech-01")!.namedAnchors.has("vendor1corp")).toBe(true);
 });
+
+test("vetoes multilateral summit hubs, bilateral counterpart clashes, and single-company spokes while preserving bilateral pacts and tag codes", () => {
+  const g20Cyber = anchorsFor(
+    "World leaders urge AI giants to curb cyber-attacks at G20",
+    "G20 middle powers Australia, Canada, Germany and Mexico met OpenAI CEO Sam Altman in Miami to curb cyber-attacks.",
+  );
+  const g20Burnham = anchorsFor(
+    "Burnham vows to confront Putin at G20 as Zelensky warns allies",
+    "Prime Minister Andy Burnham vowed to confront Vladimir Putin over Russia's invasion of Ukraine if Putin joins the G20 summit.",
+  );
+  expect(g20Cyber.titleHasForum).toBe(true);
+  expect(g20Cyber.namedAnchors.has("g20")).toBe(false);
+  expect(compareEventAnchors(g20Cyber, g20Burnham, 0.87, POLICY)).toEqual({
+    status: "veto",
+    reason: "uncorroborated_anchors",
+  });
+
+  // Bilateral partner clash: {china, uk} vs {china, france} vetoes even though Xi Jinping is shared.
+  const xiUk = anchorsFor(
+    "Xi urges China, Britain to deepen cooperation in finance, AI and new energy",
+    "Chinese President Xi Jinping said Monday that China and Britain should deepen trade and investment ties.",
+  );
+  const xiFrance = anchorsFor(
+    "Xi urges China, France to jointly address AI governance and climate change",
+    "Chinese President Xi Jinping said Monday that China and France should cooperate on AI governance and climate change.",
+  );
+  const xiPlenary = anchorsFor(
+    "Xi urges G20 members to drive global growth at Miami summit",
+    "Chinese President Xi Jinping addressed the G20 Summit in Miami, urging major economies to revitalize global growth.",
+  );
+  expect([...xiUk.titlePolities].sort()).toEqual(["china", "uk"]);
+  expect([...xiFrance.titlePolities].sort()).toEqual(["china", "france"]);
+  expect(compareEventAnchors(xiUk, xiFrance, 0.89, POLICY)).toEqual({
+    status: "veto",
+    reason: "uncorroborated_anchors",
+  });
+  expect(compareEventAnchors(xiPlenary, xiUk, 0.88, POLICY)).toEqual({
+    status: "veto",
+    reason: "uncorroborated_anchors",
+  });
+
+  // Single-company hub spoke guard (<0.88): sharing only "nvidia" across >=2 disjoint specific entities vetoes.
+  const superMicro = anchorsFor(
+    "Super Micro ramps lobbying amid Nvidia chip-smuggling scrutiny",
+    "Nvidia partner Super Micro Computer increased Washington lobbying spending with Ballard Partners.",
+  );
+  const lutnickSenate = anchorsFor(
+    "Lutnick heads to Senate hearing defending chip export policy amid Nvidia China scandal",
+    "Commerce Secretary Howard Lutnick will testify before the Senate Banking Committee over chip export controls.",
+  );
+  expect(compareEventAnchors(superMicro, lutnickSenate, 0.86, POLICY)).toEqual({
+    status: "veto",
+    reason: "uncorroborated_anchors",
+  });
+
+  // True bilateral pacts ({canada, india}) and hyphenated alphanumeric tags (T-37 vs T37) remain corroborated.
+  const indCanA = anchorsFor(
+    "Carney and Modi agree trade pact in Canada-India reset",
+    "Canada and India completed negotiations on a bilateral trade reset.",
+  );
+  const indCanB = anchorsFor(
+    "India and Canada agree sweeping trade pact",
+    "Ottawa and New Delhi finalized terms on bilateral tariff reductions.",
+  );
+  expect(compareEventAnchors(indCanA, indCanB, 0.87, POLICY)).toEqual({
+    status: "compatible",
+    corroborated: true,
+  });
+
+  const tigerHyphen = anchorsFor(
+    "Man-eating tiger captured after nine-day search",
+    "A male Bengal tiger, T-37, was tranquilized early Sunday by Dr Sridhar.",
+  );
+  const tigerCompact = anchorsFor(
+    "Chennai tiger T37 recaptured after eight-day search",
+    "Forest officials recaptured conflict tiger T37 near Vandalur.",
+  );
+  expect(tigerHyphen.namedAnchors.has("t37")).toBe(true);
+  expect(tigerHyphen.namedAnchors.has("man-eating")).toBe(false);
+  expect(compareEventAnchors(tigerHyphen, tigerCompact, 0.86, POLICY)).toEqual({
+    status: "compatible",
+    corroborated: true,
+  });
+});
+

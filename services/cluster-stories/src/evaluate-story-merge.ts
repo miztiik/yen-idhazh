@@ -228,7 +228,10 @@ export function evaluateStoryMergeOutcome(
   if (anchorWitness !== null) {
     return { kind: "veto", guard: "anchor", witnessLeft: anchorWitness.left, witnessRight: anchorWitness.right };
   }
-  if (weakestRawCosine < policy.min_all_pairs_cosine) {
+  const minAllPairsFloor = relaxed
+    ? Math.min(policy.relax_all_pairs_cosine, policy.min_all_pairs_cosine)
+    : policy.min_all_pairs_cosine;
+  if (weakestRawCosine < minAllPairsFloor) {
     return { kind: "veto", guard: "diameter", witnessLeft: rawWitnessLeft, witnessRight: rawWitnessRight };
   }
   if (weakestTitleCosine !== null && weakestTitleCosine < policy.min_all_title_pairs_cosine) {

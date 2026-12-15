@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -78,37 +78,50 @@ headline must clear three deterministic event-compatibility guards in order:
    and cannot use title relaxation, preventing recurring single-outlet beat
    columns from collapsing on house style.
 2. **Asymmetric event-anchor compatibility (`extract-event-anchors.ts`, `compare-event-anchors.ts`).**
-   Pinned Unicode 15.0 extraction reads proper actors, acronyms, bound place
-   spans, unit- or currency-classed quantities, and explicit calendar dates
-   from the headline and opening summary sentences. Missing detail on either
-   side is `unknown` and never vetoes. Below `policy.anchor_override_ceiling`,
-   disjoint explicit calendar dates or disjoint quantities in the same unit or
-   ISO currency class veto the join. Below
-   `policy.uncorroborated_merge_ceiling` (checked against
-   `min(raw_cosine, csls_score)`), pairs with at least two specific named
-   anchors on each side and zero shared named anchors are refused as distinct
-   events on the same beat.
-3. **Complete-link diameter bounds (`policy.min_all_pairs_cosine`, `policy.min_all_title_pairs_cosine`).**
+   Pinned Unicode 15.0 extraction reads proper actors, compact alphanumeric
+   designations (`T-37` -> `t37`), institutional initialisms (excluding person
+   role titles), bound place spans, headline sovereign polities, multilateral
+   forum markers, unit- or currency-classed quantities, and explicit calendar
+   dates from the headline and opening summary sentences. Multilateral forums
+   (`G20`, `G7`, `COP`, `NATO`, `BRICS`), broad sovereign backdrop tokens, and
+   single-token hubs appearing in more than `6%` (minimum `15`) of window URLs
+   move to `broadAnchors` so shared backdrops alone never corroborate a join.
+   Missing detail on either side is `unknown` and never vetoes. Below
+   `policy.anchor_override_ceiling`, disjoint explicit calendar dates or
+   disjoint quantities in the same unit or ISO currency class veto the join.
+   Below `policy.uncorroborated_merge_ceiling` (checked against
+   `min(raw_cosine, csls_score)`), joins are refused on headline bilateral
+   counterpart clashes (for example `{china, uk}` vs `{china, france}`),
+   multilateral plenary headlines paired against bilateral sidelines with fewer
+   than two shared specific actors, disjoint specific anchor sets (`>= 2` per
+   side), or single-actor hubs below `0.88` carrying two or more unshared
+   specific entities on each side without a matching date, quantity or
+   bilateral headline pair.
+3. **Complete-link diameter bounds (`policy.min_all_pairs_cosine`, `policy.relax_all_pairs_cosine`, `policy.min_all_title_pairs_cosine`).**
    Every non-headline cross-pair in a multi-member join must clear both raw
-   cosine bounds so a roundup or bridge report cannot chain incompatible
-   endpoints.
+   cosine bounds (`relax_all_pairs_cosine` when title agreement unlocks Stage-1
+   relaxation, `min_all_pairs_cosine` otherwise) so a roundup or bridge report
+   cannot chain incompatible endpoints.
 
 The strongest permitted join goes first. After a join, the policy recomputes
 the centers and checks proposed joins against every member again.
 
-When `verification.mode` is `"shadow"` (committed default) or `"enforce"`,
+When `verification.mode` is `"enforce"` (committed default) or `"shadow"`,
 `verify-ambiguous-joins.ts` runs a bounded two-wave Stage-2 sequence-pair pass
 through `/api/2026-12-11/verify-story-pairs` (`max_verified_pairs`,
-`max_verify_ms`). Wave 1 audits non-headline baseline joins below
+`max_verify_ms`) over headlines and contiguous opening summary sentences (`<= 2`
+sentences, `<= 750` characters). Wave 1 audits non-headline baseline joins below
 `verification.auto_accept_ceiling` across both proposed clusters' anchors and
 their lowest-cosine cross-member witness; Wave 2 checks guard-clean grey-zone
 candidates in `[verification.candidate_floor, policy.floor_min)`. In `"shadow"`
 mode, Stage-2 records `StoryEventDecision` outcomes and Stage-2 counters
 without altering published membership. In `"enforce"` mode, joins judged
 `different_event` stay apart while grey-zone candidates judged `same_event` on
-all witnesses merge. On `"unavailable"` or `"budget_exhausted"`, Stage-2
-retains the deterministic Row #4 baseline (`defer` for grey-zone candidates)
-and never undoes an already accepted cluster.
+all witnesses merge. If no verifier is configured or the first batch returns
+`status: "unavailable"`, Stage-2 short-circuits immediately with zero further
+batches and zero `merges_deferred_stage2` counts; `merges_deferred_stage2`
+counts only active-verifier `"insufficient_evidence"`, `"budget_exhausted"`,
+`"context_exceeded"` or `"invalid_output"` deferrals.
 
 Assembly can cluster reports from one outlet if their URLs differ and they
 clear the same-outlet margin and event-anchor checks. The
@@ -147,11 +160,16 @@ clustered independently or rewritten.
 | `also_ran_earlier` | A bounded list of earlier mastheads with the date and address of a matching report. These links never fold a card across days. |
 
 Today's anchor prefers a report eligible for a lead (`time_source: "feed"`,
-non-truncated, high or medium band, readable headline), then uses rank,
-earlier run and item ID to break ties, so undated same-day reports can fold
-into a card without displacing a feed-timed anchor or qualifying as Top
-Stories leads. Assembly gives the resulting membership and lead signals to
-Top Stories. Top Stories selects leads without reclustering.
+non-truncated, high or medium band, readable headline), demotes commentary or
+opinion feeds and prefixes (`policy.demoted_anchor_source_kinds`,
+`policy.demoted_anchor_source_patterns`, `policy.demoted_anchor_title_prefixes`)
+behind hard-news members, gates clusters of three or more today items on
+intra-cluster centrality (`cos >= centroid_mean_cosine -
+policy.anchor_centrality_floor_delta`) so peripheral spin-offs do not displace
+core corroborated reports, applies `policy.anchor_opinion_penalty` to
+`policy.demoted_anchor_article_kinds`, and breaks remaining ties by rank,
+earlier run and item ID. Assembly gives the resulting membership and lead
+signals to Top Stories. Top Stories selects leads without reclustering.
 
 The page folds a card only when its anchor is available on the same route
 and the reader did not link directly to the folded item. Outlet links use

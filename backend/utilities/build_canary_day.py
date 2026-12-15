@@ -864,6 +864,8 @@ def _project_canary_groups(
                 "rank_score": item.rank_score,
                 "introduced_by_run": item.introduced_by_run,
                 "carried_by": item.carried_by,
+                "article_kind": item.article_kind,
+                "source_kind": item.source_kind,
             }
             for item in items
         ],

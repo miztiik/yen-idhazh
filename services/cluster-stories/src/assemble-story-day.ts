@@ -45,6 +45,8 @@ const EarlierDigestItemSchema = z.object({
   rank_score: z.number().finite().nullable().default(null),
   introduced_by_run: Article.shape.introduced_by_run,
   carried_by: z.int().nonnegative().nullable().default(null),
+  article_kind: Article.shape.article_kind,
+  source_kind: Article.shape.source_kind,
 }).transform(item => Article.parse({
   ...item,
   carried_by: item.carried_by !== null && item.carried_by >= 1 ? item.carried_by : 1,

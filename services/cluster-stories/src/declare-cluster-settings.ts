@@ -7,13 +7,35 @@ import { CLUSTER_VERSION, HEALTH_PATH, SCHEMA_PATH } from "./declare-cluster-pat
 const positive = z.int().positive();
 const count = z.int().nonnegative();
 const unit = z.number().min(0).max(1);
+const DEFAULT_DEMOTED_ANCHOR_ARTICLE_KINDS = Object.freeze(["opinion"]);
+const DEFAULT_DEMOTED_ANCHOR_SOURCE_KINDS = Object.freeze(["commentary", "opinion"]);
+const DEFAULT_DEMOTED_ANCHOR_SOURCE_PATTERNS = Object.freeze([
+  "conversation-",
+  "-opinion",
+  "-opnion",
+  "-viewpoints",
+  "/opinion/",
+  "/editorial/",
+  "/commentisfree/",
+  "/viewpoints/",
+  "theconversation.com/",
+]);
+const DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES = Object.freeze([
+  "opinion:",
+  "editorial:",
+  "commentary:",
+  "viewpoint:",
+  "op-ed:",
+  "column:",
+  "letter:",
+]);
+
 const recipeStamp = {
-  version: z.literal("2026-12-11"),
+  version: z.enum(["2026-12-15", "2026-12-11"]),
   changelog: z.array(z.strictObject({
-    version: z.enum(["2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+    version: z.enum(["2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5).refine(entries =>
-    entries[0]?.version === "2026-12-11" && entries.every((entry, index) =>
-      index === 0 || entry.version < entries[index - 1]!.version)),
+    entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
 };
 const settingsStamp = {
   version: z.literal("2026-12-11"),
@@ -41,7 +63,14 @@ const Policy = z.strictObject({
   uncorroborated_merge_ceiling: unit.default(0.91),
   same_outlet_floor_delta: unit.default(0.04),
   min_all_pairs_cosine: unit.default(0.78),
+  relax_all_pairs_cosine: unit.default(0.78),
   min_all_title_pairs_cosine: unit.default(0.58),
+  demoted_anchor_article_kinds: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_ARTICLE_KINDS]),
+  demoted_anchor_source_kinds: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_SOURCE_KINDS]),
+  demoted_anchor_source_patterns: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_SOURCE_PATTERNS]),
+  demoted_anchor_title_prefixes: z.array(z.string().min(1)).default([...DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES]),
+  anchor_centrality_floor_delta: unit.default(0.025),
+  anchor_opinion_penalty: z.number().finite().min(0).max(10).default(0.12),
 }).refine(policy =>
   1 - policy.cosine_weight <= 1e-9
   && policy.relax_member_min <= policy.guard_member_min
@@ -84,7 +113,9 @@ export const Recipe = z.strictObject({
   time_weight: z.number().min(0).max(0),
   draw: DrawKnobs,
   histogram_bins: positive,
-}).refine(recipe => recipe.inactivity_hours <= recipe.window_hours);
+}).refine(recipe =>
+  recipe.changelog[0]?.version === recipe.version
+  && recipe.inactivity_hours <= recipe.window_hours);
 export type Recipe = z.infer<typeof Recipe>;
 
 export const Settings = z.strictObject({

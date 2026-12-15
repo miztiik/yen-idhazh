@@ -254,6 +254,8 @@ class StoryServicesClient:
                     "rank_score": item.rank_score,
                     "introduced_by_run": item.introduced_by_run,
                     "carried_by": item.carried_by,
+                    "article_kind": item.article_kind,
+                    "source_kind": item.source_kind,
                     "same_story_as": item.same_story_as,
                     "also_covered_by": item.also_covered_by,
                     "also_ran_earlier": [

@@ -293,6 +293,8 @@ export function settleLifecycleChanges(
   );
 }
 
+const BOILERPLATE_COLLAPSE_MIN_OUTLETS = 3;
+
 export function deriveStoryClustersRollup(input: {
   clusters: readonly Cluster[];
   skips: readonly Skip[];
@@ -305,7 +307,9 @@ export function deriveStoryClustersRollup(input: {
   const faithfulSum = foldedClusters.reduce((sum, cluster) => sum + cluster.faithful_outlets_today, 0);
   const totalSum = foldedClusters.reduce((sum, cluster) => sum + cluster.total_outlets_today, 0);
   const boilerplateCollapsed = foldedClusters.filter(
-    cluster => cluster.unique_summary_count < cluster.member_item_ids.length,
+    cluster =>
+      cluster.total_outlets_today >= BOILERPLATE_COLLAPSE_MIN_OUTLETS
+      && cluster.unique_summary_count === 1,
   ).length;
 
   const earlierClusters = input.clusters.filter(cluster => cluster.earlier_outlets_36h > 0);
@@ -321,11 +325,18 @@ export function deriveStoryClustersRollup(input: {
   let groupedMedianWords: number | null = null;
 
   if (foldedClusters.length >= 1) {
-    const meanCosines = foldedClusters.map(cluster => cluster.centroid_mean_cosine ?? -1);
+    const totalGroupedMembers = foldedClusters.reduce(
+      (sum, cluster) => sum + cluster.member_item_ids.length,
+      0,
+    );
+    const weightedCosineSum = foldedClusters.reduce(
+      (sum, cluster) => sum + (cluster.centroid_mean_cosine ?? -1) * cluster.member_item_ids.length,
+      0,
+    );
     const minCosines = foldedClusters
       .map(cluster => cluster.centroid_min_cosine ?? -1)
       .sort((left, right) => left - right);
-    groupedMeanCosine = meanCosines.reduce((sum, value) => sum + value, 0) / meanCosines.length;
+    groupedMeanCosine = Math.max(-1, Math.min(1, weightedCosineSum / totalGroupedMembers));
     worstMinCosine = minCosines[0]!;
     const pos = 0.1 * (minCosines.length - 1);
     const lo = Math.floor(pos);
