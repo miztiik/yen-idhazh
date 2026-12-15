@@ -140,7 +140,7 @@ export async function readCouncilReport(root: string, env: NodeJS.ProcessEnv) {
       ? { state: "invalid" }
       : preparation.state !== "recorded" || original === undefined ? { state: "missing" }
       : original.outcome === preparationOutcome[preparation.value]
-        && original.work_part_count === (preparation.value === "no_work" ? 0 : day.width)
+        && original.work_part_count === (preparation.value === "ready" ? day.width : 0)
         ? { state: "recorded", value: original } : { state: "invalid" };
     const judging: JudgingReport[] = [];
     if (preparation.state === "recorded" && preparation.value === "ready") {

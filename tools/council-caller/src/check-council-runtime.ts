@@ -23,11 +23,12 @@ export async function checkCouncilRuntime() {
   const roster = await readCouncilRoster(configRoot);
   const names = roster.judge_names.filter(name => roster.declaration(name).lifecycle_status !== "retired");
   if (names.length > 0) {
-    const selection = await selectCouncilWork({
+    const { selection, failures } = await selectCouncilWork({
       root, configRoot, roster, mode: "manual", requestedDate: roster.first_night,
       requestedJudges: JSON.stringify(names), signal: new AbortController().signal,
       invocation: { run_id: `${roster.first_night}-1`, attempt: 1, git_sha: "0".repeat(40) },
     });
+    if (failures.length > 0) throw new Error("A registered Council judge cannot select work");
     await loadSelectedTenants(root, configRoot, selection);
   }
 }

@@ -6,6 +6,7 @@ import { openCouncilLedgerReader } from "@idhazh/ledger-file-writer";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { readCouncilJson } from "./council-invocation";
+import { containTenantFailure } from "./contain-tenant-failure";
 import type { PreparedUnit } from "./council-preparation-files";
 import type { CouncilRoster } from "./read-council-roster";
 
@@ -16,16 +17,23 @@ export type ScheduleRequest = {
   anchor_date: string; window: readonly string[]; max_dates: number; max_older_dates: number;
   shards: number; shard_seconds: number;
 };
-type Tenant = {
+export type LoadedTenant = {
   name: string;
   width: number;
   worker: CouncilWorker;
+  failure?: undefined;
   schedule: (request: ScheduleRequest) => Promise<string[]>;
   prepare: (input: { cell: CouncilCell; trial: boolean; signal: AbortSignal; encoderReady: boolean }) => Promise<PreparedUnit>;
   closePreparation?: () => Promise<void>;
   checkPlanningFit?: (dates: number, minutes: number) => void;
   paths: string[];
 };
+// A tenant that could not be loaded keeps its name, route and the widest width it could have had,
+// so the venue can still file why it did no work and settle everyone else.
+export type FailedTenant = { name: string; width: number; worker: CouncilWorker; paths: string[]; failure: string };
+export type CouncilTenant = LoadedTenant | FailedTenant;
+type Loaded<Tenant> = { hosts: Tenant[]; venuePaths: string[]; recordPath: string | undefined };
+type TenantNames = { root: string; configRoot: string; roster: CouncilRoster; names: readonly string[] };
 const VenueLedgers = ["council-run-records", "host-fingerprint"];
 const LedgerRegistrySchema = z.object({
   families: z.array(z.object({
@@ -59,11 +67,8 @@ async function readCouncilRouting(configRoot: string) {
     Object.hasOwn(routing.workers, name) ? routing.workers[name] : undefined;
 }
 
-export async function loadCouncilTenants(input: {
-  root: string; configRoot: string; roster: CouncilRoster; names: readonly string[];
-}) {
+async function openTenants(input: TenantNames) {
   const { root, configRoot, roster, names } = input;
-  if (names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
   const workerFor = await readCouncilRouting(configRoot);
   const ledgerConfig = LedgerRegistrySchema.parse(await readCouncilJson(configRoot, "ledgers.json"));
   const readLedger = await openCouncilLedgerReader(root, configRoot);
@@ -86,8 +91,8 @@ export async function loadCouncilTenants(input: {
       return found.path;
     });
   }
-  const hosts: Tenant[] = [];
-  for (const name of names) {
+  // What every tenant shares: its declaration, its route and the venue's own ledgers. A failure here is the venue's.
+  function admit(name: string) {
     const { lifecycle_status: status, runs_model } = roster.declaration(name);
     if (status === "retired") throw new Error("Retired Council judge cannot be resolved for execution");
     const trial = status === "paused";
@@ -98,39 +103,66 @@ export async function loadCouncilTenants(input: {
     }
     if (!runs_model) throw new Error("Selected compiled judge requires a model");
     admittedPaths(VenueLedgers, trial);
+    return { name, worker, trial };
+  }
+  // What belongs to one tenant: its own ledgers, its package and its committed settings.
+  async function load({ name, worker, trial }: ReturnType<typeof admit>): Promise<LoadedTenant> {
     if (worker === "guardrails-api") {
       const paths = admittedPaths(["canary-verdicts"], trial);
       const { loadGuardrailsPreparation } = await import("@idhazh/model-guardrails/preparation");
       const judge = await loadGuardrailsPreparation(configRoot, readLedger);
-      hosts.push({ ...judge, name, worker, width: Math.min(roster.shards, judge.shards), paths });
-    } else {
-      const paths = admittedPaths(["pair-verdicts", "threshold-history"], trial);
-      const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
-        await import("@idhazh/content-similarity-judge/preparation");
-      const plan = await readClusterDrawPlan(root, configRoot);
-      const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
-      judge.checkFit(roster.shards, roster.shardSeconds);
-      let cluster: ReturnType<typeof openClusterDraw> | undefined;
-      hosts.push({
-        ...judge, name, worker, width: roster.shards, paths,
-        prepare: input => judge.prepare({
-          ...input,
-          connect: () => {
-            if (!input.encoderReady) throw new Error("Council draw requires the prepared native encoder");
-            return (cluster ??= openClusterDraw(root, plan, input.signal)).connection();
-          },
-        }),
-        closePreparation: async () => { await cluster?.close(); },
-        checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),
-      });
+      return { ...judge, name, worker, width: Math.min(roster.shards, judge.shards), paths };
     }
+    const paths = admittedPaths(["pair-verdicts", "threshold-history"], trial);
+    const { loadSimilarityPreparation, openClusterDraw, readClusterDrawPlan, requireClusterPlanningFit } =
+      await import("@idhazh/content-similarity-judge/preparation");
+    const plan = await readClusterDrawPlan(root, configRoot);
+    const judge = await loadSimilarityPreparation(root, configRoot, readLedger, plan.pairBudget);
+    judge.checkFit(roster.shards, roster.shardSeconds);
+    let cluster: ReturnType<typeof openClusterDraw> | undefined;
+    return {
+      ...judge, name, worker, width: roster.shards, paths,
+      prepare: input => judge.prepare({
+        ...input,
+        connect: () => {
+          if (!input.encoderReady) throw new Error("Council draw requires the prepared native encoder");
+          return (cluster ??= openClusterDraw(root, plan, input.signal)).connection();
+        },
+      }),
+      closePreparation: async () => { await cluster?.close(); },
+      checkPlanningFit: (dates, minutes) => requireClusterPlanningFit(plan, dates, minutes),
+    };
   }
   const active = names.some(name => roster.declaration(name).lifecycle_status === "active");
   const venue = admittedPaths(VenueLedgers, !active);
-  return { hosts, venuePaths: active ? venue : [], recordPath: venue[0]! };
+  return { admit, load, venuePaths: active ? venue : [], recordPath: venue[0]! };
 }
 
-export function requireSelectedWidth(judge: CouncilSelectedJudge, host: Tenant | undefined): void {
+/** Load every named judge, or refuse the lot: for callers that cannot work around a missing tenant. */
+export async function loadCouncilTenants(input: TenantNames): Promise<Loaded<LoadedTenant>> {
+  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
+  const { admit, load, venuePaths, recordPath } = await openTenants(input);
+  const hosts: LoadedTenant[] = [];
+  for (const name of input.names) hosts.push(await load(admit(name)));
+  return { hosts, venuePaths, recordPath };
+}
+
+/** Load every named judge; one that fails on its own is returned failed, and the others still load. */
+export async function loadContainedTenants(input: TenantNames): Promise<Loaded<CouncilTenant>> {
+  if (input.names.length === 0) return { hosts: [], venuePaths: [], recordPath: undefined };
+  const { admit, load, venuePaths, recordPath } = await openTenants(input);
+  const hosts: CouncilTenant[] = [];
+  for (const name of input.names) {
+    const admitted = admit(name);
+    try { hosts.push(await load(admitted)); }
+    catch (error) {
+      hosts.push({ name, worker: admitted.worker, width: input.roster.shards, paths: [], failure: containTenantFailure(error) });
+    }
+  }
+  return { hosts, venuePaths, recordPath };
+}
+
+export function requireSelectedWidth(judge: CouncilSelectedJudge, host: CouncilTenant | undefined): void {
   if (host === undefined || host.name !== judge.tenant || host.width !== judge.shards) {
     throw new Error("Council selected width differs from the compiled judge declaration");
   }
