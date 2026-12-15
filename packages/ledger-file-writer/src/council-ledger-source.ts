@@ -4,6 +4,12 @@ import { isMissingLedgerPath, regularLedgerPath } from "./regular-ledger-path";
 
 export class CouncilLedgerSourceMissing extends Error {}
 export class CouncilLedgerSourceCorrupt extends Error {}
+/** A ledger's own bytes were read intact and fail what its registration says they must be. */
+export class CouncilLedgerEvidenceRefused extends CouncilLedgerSourceCorrupt {
+  constructor(readonly ledger: string, message: string, options?: ErrorOptions) {
+    super(message, options);
+  }
+}
 
 export type CouncilLedgerSource = {
   pinned: boolean;

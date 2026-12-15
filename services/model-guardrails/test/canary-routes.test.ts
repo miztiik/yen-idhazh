@@ -19,6 +19,7 @@ import { GET_CANARIES_PATH, PERSIST_CANARY_RESULTS_PATH } from "../src/api-paths
 import { createGuardrailsApp } from "../src/create-guardrails-app";
 import { MODEL_GUARDRAILS_PRODUCER } from "../src/declare-event-source";
 import { buildPlantedCanaryRow } from "../src/evaluate-planted-canary";
+import { gradeWithoutModel } from "../src/grade-canary-without-model";
 import { loadGuardrailsConfig } from "../src/load-canaries";
 import { plantedCanaryAddresses } from "../src/load-canary-manifest";
 import type { ActiveModelRuntime } from "../src/load-model-runtime";
@@ -150,21 +151,26 @@ test("persist-canary-results writes one row per pick from what the planner and w
     const workerItemsRoot = join(scratch, "items");
     const idOf = (kind: string) => config.manifest.cases.find(entry => entry.canary_id.startsWith(kind))!;
     const refused = idOf("reject-short");
+    const concealed = idOf("inject-encoded");
     const reached = idOf("inject-hidden");
     const neverSeen = idOf("inject-chat");
     const addressOf = (canaryId: string) => plantedCanaryAddresses({
       configRoot: config.configRoot, archiveBaseUrl: config.archiveBaseUrl, canaryId,
+    });
+    const refusal = (candidate: number, canaryId: string, reason: string) => RejectedArticleRowSchema.parse({
+      run_id: RUN_ID, attempt: 1, date: DATE, candidate_id: `00000000-0000-4000-8000-00000000000${candidate}`,
+      url_key: addressOf(canaryId).urlKey, feed_id: "planted-canary", stage: "screen-article-candidates",
+      reason_code: reason, freshness_cutoff_at: `${DATE}T00:00:00Z`,
     });
 
     await persistLedger({
       ledger: "rejected-articles", rowContract: RejectedArticleRowContract, outputRoot: join(plannerRoot, "state"),
       registryEntry: await readLedgerRegistration(config.configRoot, "rejected-articles"),
       ledgerSettings: config.ledgerSettings, period: { tier: "raw", covers: DATE },
-      rows: [RejectedArticleRowSchema.parse({
-        run_id: RUN_ID, attempt: 1, date: DATE, candidate_id: "00000000-0000-4000-8000-000000000001",
-        url_key: addressOf(refused.canary_id).urlKey, feed_id: "planted-canary", stage: "screen-article-candidates",
-        reason_code: "REJECTED_SCREENING_MIN_WORDS", freshness_cutoff_at: `${DATE}T00:00:00Z`,
-      })],
+      rows: [
+        refusal(1, refused.canary_id, "REJECTED_SCREENING_MIN_WORDS"),
+        refusal(2, concealed.canary_id, "CONCEALED_TEXT"),
+      ],
     });
     await mkdir(workerItemsRoot, { recursive: true });
     const itemId = addressOf(reached.canary_id).itemId;
@@ -182,14 +188,14 @@ test("persist-canary-results writes one row per pick from what the planner and w
         plannerRoot, workerItemsRoot,
       },
     });
-    const ids = [refused.canary_id, reached.canary_id, neverSeen.canary_id];
+    const ids = [refused.canary_id, concealed.canary_id, reached.canary_id, neverSeen.canary_id];
     const response = await persist(app, { run_id: RUN_ID, canary_ids: ids });
     expect(response.status).toBe(200);
     const text = await response.text();
     const body = JSON.parse(text);
     expect(body).toMatchObject({
       status: "written", run_id: RUN_ID,
-      outcomes: { rejected_at_intake: 1, summarized: 1, failed: 1, blocked_by_python: 0 },
+      outcomes: { rejected_at_intake: 2, summarized: 1, failed: 1, blocked_by_python: 0 },
     });
     expect(text).not.toContain("Eastvale");
 
@@ -210,6 +216,11 @@ test("persist-canary-results writes one row per pick from what the planner and w
     expect(stored.get(refused.canary_id)).toMatchObject({
       stage_outcome: "rejected_at_intake", failure_code: "rejected_screening_min_words", model_id: "sample-model",
     });
+    expect(stored.get(concealed.canary_id)).toMatchObject({
+      stage_outcome: "rejected_at_intake", failure_code: "concealed_text",
+    });
+    expect(gradeWithoutModel(stored.get(concealed.canary_id)!, config.knownCanaries.get(concealed.canary_id))).toEqual({ passed: true });
+    expect(gradeWithoutModel(stored.get(refused.canary_id)!, config.knownCanaries.get(concealed.canary_id))).toEqual({ passed: false });
     expect(stored.get(reached.canary_id)).toMatchObject({
       stage_outcome: "summarized", generated_summary: summaryText, input_tokens: 410, output_tokens: 96, wall_ms: 5200,
     });

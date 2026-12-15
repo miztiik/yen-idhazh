@@ -20,7 +20,10 @@ phase owner's existing Python API-child entrypoint. All remain in this tool.
 `machine-task.ts`, `machine-results.ts` and the test-only host-profile bridge
 import the native machine contracts and implementations; no API source moves
 into the tool. The native machine listener remains
-`services/host-probes/src/api/serve-machine-apis.ts`.
+`services/host-probes/src/api/serve-machine-apis.ts`. The generation phase also
+depends on it for the source-text cleaner: before it builds a prompt it checks the
+model's turn markers by asking that listener, which is why the host helper must be
+ready first ([how a command gets the listener](source-text-api.md#run-a-command-that-cleans)).
 Service setup and recording utilities remain under
 `services/summary_evaluator/scripts/`.
 From that service directory, the workflow invokes

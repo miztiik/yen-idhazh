@@ -1,6 +1,6 @@
 # Feed ingest planning policies
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Which settings does the isolated planner apply to a candidate?
 `config/feed-ingest-plan.json` supplies one global policy. The source catalog
@@ -27,7 +27,7 @@ planner. Active lifecycle status still governs source enrollment.
 The same `triage.min_words` raw technical minimum applies to every article.
 It is not the retained-word scoring curve and must not use its count.
 
-Current configuration uses stamp `2026-12-11`. Older authored planner
+Current configuration uses stamp `2026-12-14`. Older authored planner
 configurations and unsupported controls fail validation, not conversion.
 Retired bucket, share, relaxation, exposure and reserved-exploration controls
 are errors by field name, not aliases or silently ignored settings.

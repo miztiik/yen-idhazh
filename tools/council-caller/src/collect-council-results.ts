@@ -13,10 +13,12 @@ import { councilInvocation, readCouncilSelection, selectedDates } from "./counci
 import { collectorEventFile } from "./council-report-slots";
 import { deliverCouncilBatch } from "./deliver-council-batch";
 import type { CouncilLanding } from "./deliver-council-batch";
+import { fileCouncilRecords } from "./file-council-records";
+import { findNoLedgerOwner } from "./find-ledger-owner";
 import { loadSelectedTenants } from "./prepare-council-work";
 import { openPinnedCouncilLedger } from "./read-pinned-council-ledger";
 import { sealCouncilBatch } from "./seal-council-delivery";
-import { settleCouncilDay } from "./settle-council-day";
+import { openNightSettlement, settleCouncilDay } from "./settle-council-day";
 import { councilEvents, councilExit, errorName } from "./write-council-events";
 import type { CouncilEvents, CouncilLocalExit } from "./write-council-events";
 
@@ -27,7 +29,7 @@ export async function collectCouncilResults(input: {
 }): Promise<CouncilLocalExit> {
   const { root, env, signal, emit } = input;
   const configRoot = join(root, "config");
-  const { invocation, selection, planning, units, hosts, venuePaths, recordPath } = await (async () => {
+  const { invocation, selection, planning, units, hosts, venuePaths, recordPath, findLedgerOwner } = await (async () => {
     if (env.GITHUB_JOB !== "save_council_results"
       || (env.GITHUB_REF !== undefined && env.GITHUB_REF !== "refs/heads/main")) {
       throw new Error("Council collection must use the selected main invocation");
@@ -37,14 +39,17 @@ export async function collectCouncilResults(input: {
     const invocation = councilInvocation(env);
     if (planning === "cancelled" || units === "cancelled" || signal.aborted) {
       const selected = env.COUNCIL_SELECTION ? readCouncilSelection(env, invocation) : undefined;
-      return { invocation, selection: selected, planning, units, hosts: [], venuePaths: [], recordPath: undefined };
+      return {
+        invocation, selection: selected, planning, units, hosts: [], venuePaths: [], recordPath: undefined,
+        findLedgerOwner: findNoLedgerOwner,
+      };
     }
     if (!env.COUNCIL_SELECTION) throw new Error("Council planning did not supply an admitted selection");
     const selection = readCouncilSelection(env, invocation);
     if (env.COUNCIL_PLANNED_DATE && env.COUNCIL_PLANNED_DATE !== selection.anchor_date) {
       throw new Error("Council selection differs from the planning anchor date");
     }
-    const tenants = await loadSelectedTenants(root, configRoot, selection);
+    const tenants = await loadSelectedTenants(root, configRoot, selection, true);
     return { invocation, selection, planning, units, ...tenants };
   })();
   const dates = selection === undefined ? [] : selectedDates(selection);
@@ -102,10 +107,11 @@ export async function collectCouncilResults(input: {
       }
     }
     await includeMachine(() => machine.beforeSettlement(admission));
+    const night = openNightSettlement();
     for (const date of dates) {
       const dayFailed = await settleCouncilDay({
         root, env, work: admission.days.filter(work => work.cell.date === date), batch,
-        ownerPaths, venue: recordPath, emit, signal,
+        ownerPaths, findLedgerOwner, night, emit, signal,
         execute: async (day, save) => {
           const { cell, trial, returns, preparation } = day;
           if (preparation === undefined || preparation.receipt.state === "failed") {
@@ -130,6 +136,7 @@ export async function collectCouncilResults(input: {
       });
       failed ||= dayFailed;
     }
+    await fileCouncilRecords({ batch, venue: recordPath, night, emit, signal });
     await includeMachine(machine.afterSettlement);
     signal.throwIfAborted();
     return publishEvent(await deliverCouncilBatch({ root, batch, permittedPaths, dates, failed, signal }), batch.files.length);

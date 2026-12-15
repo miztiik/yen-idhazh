@@ -79,7 +79,11 @@ const MODULE_TESTS: Record<string, string[]> = {
 		'backend/tests/test_evals.py',
 		'backend/tests/pipeline/'
 	],
-	sanitize: ['backend/tests/test_extract.py', 'backend/tests/test_canaries.py'],
+	sanitize: [
+		'backend/tests/test_extract.py',
+		'backend/tests/test_source_text_client.py',
+		'backend/tests/contracts/test_source_text_binding.py'
+	],
 	ledger: [
 		'backend/tests/test_ledger.py',
 		'backend/tests/pipeline/',

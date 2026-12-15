@@ -72,7 +72,8 @@
     {"bytes": 9716,"covers": "2026-12-08","rows": 13},
     {"bytes": 9724,"covers": "2026-12-09","rows": 13},
     {"bytes": 8867,"covers": "2026-12-10","rows": 2},
-    {"bytes": 9480,"covers": "2026-12-11","rows": 4}
+    {"bytes": 9480,"covers": "2026-12-11","rows": 4},
+    {"bytes": 9483,"covers": "2026-12-12","rows": 4}
   ],
   "ledger": "council-run-records",
   "period": "daily",

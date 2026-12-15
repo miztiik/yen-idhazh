@@ -27,6 +27,7 @@ from support.prompts import (
     summary_payload,
 )
 from support.server import RecordedEndpoint, render_chat_request
+from support.source_text import FENCE_CLOSE, FENCE_OPEN
 
 from idhazh import assemble, capture, config, summarize
 from idhazh.ask_text_analysis import Sentence
@@ -65,7 +66,6 @@ from idhazh.llm.server import (
     response_limit,
 )
 from idhazh.render.chart import compile_chart
-from idhazh.sanitize import FENCE_CLOSE, FENCE_OPEN
 from idhazh.stages.summarize_one_item import _shape_cells, summarize_one_item
 from idhazh.telemetry.record import Flags, ItemRecorder
 from idhazh.visual_validator import validate_plan

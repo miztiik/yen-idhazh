@@ -1,6 +1,6 @@
 # Which judges and dates does the council run?
 
-**Last Updated**: 2026-11-05
+**Last Updated**: 2026-12-15
 
 The local Council planner selects judges and their own dates once, before
 preparation or any model job. The venue's clocks and publication rules are in
@@ -26,8 +26,10 @@ deadline calculation. No new resource budget is introduced.
 A plugin chooses every actual date, including whether to take the anchor.
 An empty answer explicitly declines scheduled work. Nonempty answers must
 contain unique valid calendar dates inside the window and satisfy both date
-budgets. The council refuses invalid answers before preparation; it never
-inserts the anchor, truncates an answer or sorts away a plugin's decision.
+budgets. The council refuses an invalid answer before preparation: that plugin
+is filed failed for the anchor date, the only date a failed plugin stays on
+offer for, and the other plugins' answers stand. It never inserts the anchor
+into a valid answer, truncates an answer or sorts away a plugin's decision.
 
 For example, judge A can select only an older date while judge B selects the
 anchor or declines entirely. Each judge owns only its returned dates. An
@@ -57,9 +59,10 @@ not just the date's digit pattern. A range is not accepted; several dates need
 several runs.
 
 Every selected judge receives exactly that date. Scheduling is not called,
-and no repair date rides along. All selected packages are
-resolved before work starts. Active declarations, model needs, model-fit checks,
-ledger-family refusals and safe-name checks keep their existing rules.
+and no repair date rides along. Every selected package is resolved before
+work starts. A judge whose own package, settings, model-fit check or ledger
+family cannot be used is filed failed and the other selected judges still run;
+active declarations, model needs and safe-name checks still refuse the run.
 
 An active selected judge publishes as on a scheduled night. An explicitly
 selected paused judge may import and execute, but only as a trial. Unselected

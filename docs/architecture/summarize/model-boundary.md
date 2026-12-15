@@ -100,18 +100,17 @@ seven families: ChatML and its pipe-delimited descendants, Llama 2's instruct
 brackets, markdown role headers, DeepSeek's fullwidth-pipe tokens, Mistral's
 bracket directives, the bare angle-bracket token Gemma and Nemotron use, and the
 reasoning channel the incumbent opens its own replies with. The pattern has one
-Python spelling, `idhazh.sanitize`, and one TypeScript spelling, the shared
-`source-text` module that the planner and the guardrails runner import; a parity
-test holds them identical on the committed canaries
+spelling, in the shared `source-text` module that the planner and the guardrails
+runner import and that Python reaches over the machine listener
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)).
 
 That list cannot be complete - somebody ships a new family every few months - so
-the per-model half is a **refusal, not a pattern**. `idhazh.config.load` renders
-every marker the entry declares, asks
-`idhazh.sanitize.why_a_forged_turn_would_survive` whether the pattern strips it,
-and stops the run naming the marker when it does not. An unknown family is then
-a config error before anything is fetched rather than an open turn boundary on
-the first article.
+the per-model half is a **refusal, not a pattern**. The model-server entry proof
+renders every marker the model's own template writes, asks the cleaner
+(`why_a_forged_turn_would_survive`, the listener's `check-turn-marker` route)
+whether the pattern strips it, and stops the run naming the marker when it does
+not. An unknown family is then refused before the first article rather than an
+open turn boundary on it.
 
 It asks two questions, because either alone lets a marker through. **Is the
 marker recognised at all** - one the pattern never matches is one an article may
@@ -319,11 +318,12 @@ not a size that follows the model - beside the `/props` filename assertion
 that file is.
 
 **The decoder checks use one-field constant replies on the chat route.** Each
-derives its field from the current task's reply schema. The Digest summary check
-for a thinking preset
-uses a zero-token reasoning budget, so there is room for the constrained
-answer only if the server closes reasoning. These are basic startup checks, not evidence that every
-construct of the full schema is enforced.
+derives its field from the current task's reply schema. Every one is capped at
+`PROBE_OUTPUT_TOKENS` whatever `max_tokens` the model file declares, and each
+sends a zero-token reasoning budget to a thinking preset, so there is room for
+the constrained answer only if the server closes reasoning at once. These are
+basic startup checks, not evidence that every construct of the full schema is
+enforced.
 
 Article-specific choices need a separate full-schema check: compile the actual
 request with the selected build's native C++ converter and exercise complete valid and
@@ -383,6 +383,22 @@ second one arrives within a release of the first.
 before applying the answer schema. Python never splices a thought into a second
 outbound prompt or adds the costs of two live requests. Summary and optional
 visual calls remain separate, with their existing per-call limits and timings.
+
+**The decoder checks never wait on a model's reasoning.** Their one question is
+whether the grammar binds the decode, so each is a one-field document sent under
+two bounds the model file cannot lift. The reply is capped at
+`PROBE_OUTPUT_TOKENS`, written after the file's own sampling because the file
+declares a `max_tokens` thousands of tokens higher, and the last writer wins. A
+model that declares `thinking_close` is also sent a zero-token reasoning budget.
+Left to reason, a thinking model spends its reply limit before the schema
+applies, which on a 4 vCPU runner with no GPU is minutes of decode to answer a
+one-field document. The budget is chosen over turning reasoning off because the
+check should hold under the request shape a run sends - reasoning on, schema
+attached, the runtime closing the reasoning - and reasoning off would prove the
+grammar on a request no thinking entry ever sends. What it gives up is that a
+thinking model reasoning in full is not exercised at start-up; the items
+exercise it. If a runtime stops honouring the budget, the cap cuts the reply and
+the check refuses within seconds rather than at the request timeout.
 
 **The layer hands back the raw window and computes no margin.** It has no idea
 what a verdict opening is, and it must not - one caller's answer is the emitted

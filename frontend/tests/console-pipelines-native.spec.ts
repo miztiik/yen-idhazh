@@ -10,6 +10,7 @@ import { createQueryWindow, rangeFor, type PanelQuery } from '../src/lib/console
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { consoleConfig } from '../src/lib/server/config';
 import { backendPython } from './support/backend-python';
+import { buildCanaryDay } from './support/build-canary-day';
 import { runTimeline } from '../src/lib/console/pipelines/run-timeline';
 import { timelineGeometry, timelineItems } from '../src/lib/console/pipelines/run-timeline-geometry';
 import { DEFAULT_CHART_LABELS } from '../src/lib/charts/frame';
@@ -36,10 +37,7 @@ let state: string;
 test.beforeAll(async ({}, info) => {
 	const root = info.outputPath('native-pipelines');
 	state = join(root, 'state');
-	execFileSync(backendPython(REPO), [join(REPO, 'backend', 'utilities', 'build_canary_day.py'),
-		'--out', join(root, 'digest'), '--state', state], {
-		cwd: REPO, env: { ...process.env, PYTHONPATH: join(REPO, 'backend') }, encoding: 'utf8'
-	});
+	buildCanaryDay(REPO, join(root, 'digest'), state);
 	execFileSync(process.execPath, [join(REPO, 'frontend', 'scripts', 'build-canary.mjs'),
 		'--fixtures-only', '--fixture-root', root], {
 		cwd: join(REPO, 'frontend'), env: { ...process.env, IDHAZH_PYTHON: backendPython(REPO) }, encoding: 'utf8'

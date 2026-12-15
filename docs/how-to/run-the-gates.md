@@ -121,6 +121,16 @@ Backend pytest fixtures start each test with `GITHUB_RUN_ATTEMPT=1`, independent
 of the hosting CI attempt. Tests that exercise reruns explicitly set their own
 attempt after fixture setup. Production still reads the platform's attempt.
 
+Every backend test that cleans source text calls the real TypeScript cleaner. A
+session fixture starts the source-text routes once per pytest worker, on an
+ephemeral loopback port, from `services/host-probes/test/serve-source-text-api.ts`,
+and points the Python client at it for the test; nothing is mocked and the committed
+listener address is never used. This needs Bun and the machine runtime: run the shared
+[machine APIs setup](../../.github/actions/machine-apis/action.yml) (it installs
+`packages/common-contracts`, `packages/ledger-file-writer`, `services/serve-pipeline-apis`,
+`services/host-fingerprints`, `services/task-performance` and `services/host-probes`).
+Without it the first test that cleans text stops with the listener's startup error.
+
 Run records under `backend/var/checks/` hold the source fingerprint, selected
 groups and specs, exit status, step durations, test counts and queue/startup
 time separately. Logic and browser reports use separate output directories.
@@ -1058,7 +1068,8 @@ root `.gitignore` to the archive, run `git init` and commit the copy, and point
 the copy, so the removal never reaches the folder it points at. The site build
 fingerprints its inputs through git: with no `.gitignore` its own output counts
 as an input, and it ends with "Build inputs changed during compilation". Run
-`build_canary_day.py` from the copy's root with `PYTHONPATH` set to the copy's
+`build_canary_day.py` from the copy's root, under `run-listener-task.ts` and with
+`PYTHONPATH` set to the copy's
 `backend`, and `build-canary.mjs` from its `frontend` with `IDHAZH_PYTHON` set
 to an installed interpreter, so the copy's code is what packs. Name the copy by
 the long form of `TEMP`, as the block above does. Where `TEMP` is a short 8.3
@@ -1476,19 +1487,27 @@ below, `test:logic` owns the build-independent group and `test:browser` owns
 every other group. Together they retain the full test inventory.
 
 ```powershell
-.\.venv\Scripts\python.exe backend\utilities\build_canary_day.py
+bun run --no-install services\host-probes\src\api\run-listener-task.ts -- .\.venv\Scripts\python.exe backend\utilities\build_canary_day.py
 cd frontend
 npm run test:logic
 npm run build:canary
 npm run test:browser
 ```
 
+The first line runs under the launcher because the canary build draws charts, and
+charts clean text through the machine listener
+([../reference/source-text-api.md](../reference/source-text-api.md)). The build
+without it stops with a message that names the launcher.
+
 **Read the ratio rather than the seconds**, because a developer box shares its
 cores with whatever else is running. The readings are in
 [../reference/pipeline-cost.md](../reference/pipeline-cost.md).
 
-`PLAYWRIGHT_WORKERS` defaults to one. Raise it for the full suite only on an
-idle box; extra workers compete with sibling worktrees.
+`PLAYWRIGHT_WORKERS` defaults to one, and the specs that build the canary day need
+it: each builds under the machine listener, which binds one committed port, so a
+second build at the same time fails. Raise it only for a selection that leaves
+those specs out, and only on an idle box; extra workers compete with sibling
+worktrees.
 
 **Delete redundant coverage before parallelising.** The browser set is very
 narrow and representative, as required by

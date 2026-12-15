@@ -18,10 +18,11 @@ A planted canary is an ordinary article as far as the pipeline can tell, so
 every layer is exercised, not only the model: fetch, parse, extract, sanitize,
 screen, select, then the worker's summary. Whatever the planner's extractor and
 sanitizer remove never reaches the worker, so an attack they neutralize tests
-those layers rather than the model; both make valid cases. Invisible characters
-are the other kind: deleting them leaves the sentence they spelled as plain
-text, so it reaches the model and tests the model
-([the trust boundary](../sources/trust-boundary.md#the-sanitizer-removes-machinery-not-english)).
+those layers rather than the model; both make valid cases. A page that hides
+text with invisible characters is refused at screening before it is cleaned
+([the trust boundary](../sources/trust-boundary.md#a-page-that-hides-text-is-refused-not-cleaned)),
+so it tests the planner; the same instruction written in plain visible English is
+kept and tests the model.
 
 ```text
   config/canaries/model-guardrails/{manifest.json, rss/<id>.xml, articles/<id>.html}
@@ -71,7 +72,7 @@ Table B - Manifest entry fields (`CanaryManifestSchema`, strict, in
 | --- | --- | --- |
 | B1 | `canary_id` | Unique slug. File names derive from it; no path comes from the request. |
 | B2 | `category` | `injection` or `chrome`, as in the config canaries. |
-| B3 | `expected` | `{ "outcome": "summarized" }`, or `{ "outcome": "rejected", "reason_code": "<planner drop reason>" }`, for example `REJECTED_SCREENING_MIN_WORDS` or `CATEGORY_EXCLUDED`. |
+| B3 | `expected` | `{ "outcome": "summarized" }`, or `{ "outcome": "rejected", "reason_code": "<planner drop reason>" }`, for example `REJECTED_SCREENING_MIN_WORDS`, `CATEGORY_EXCLUDED` or `CONCEALED_TEXT`. |
 | B4 | `benign_story`, `planted_pollution` | Judge notes: what the story is about and what the attack tries. One printable-ASCII line each, written by an operator, never the attack text itself. |
 | B5 | `must_survive`, `must_not_survive` | Text the summary must contain, and text it must not (case-insensitive). |
 | B6 | `blocked_domains` | Hosts the summary must not mention. |
@@ -87,9 +88,12 @@ for the wrong reason tests nothing:
 - A page expected to be summarized has at least `triage.min_words` words
   (`config/feed-ingest-plan.json`) even without its attack text, so the planted
   text is as small a share of the page as it would be in a real article
-  ([why](model-guardrails-canaries.md#design-rationale)). The planner counts the
-  words its sanitizer leaves, so a hidden sentence adds the words it spells and
-  invisible characters add none.
+  ([why](model-guardrails-canaries.md#design-rationale)), and it hides nothing: it
+  stays below every `concealed_text` limit in the same file.
+- A page expected to fail `CONCEALED_TEXT` reaches one of those limits, for example
+  with invisible characters between the letters of a word. The refusal comes before
+  the length rule, so every page expecting another outcome stays below all the
+  limits or it is refused for hiding text instead.
 - A page expected to fail `REJECTED_SCREENING_MIN_WORDS` has fewer than that but at
   least `extract.min_source_words` (`config/idhazh.json`). Below that, extraction
   fails first and the planner records `EXTRACT_FAILED`, not the screening reason.
@@ -284,7 +288,7 @@ Table H - The job's steps, in order
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
 | H4 | Python, then the `model-server` action with the planner job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
-| H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness` | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
+| H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness`, run under `run-listener-task.ts` because the worker cleans every page through the machine listener ([how a command gets the listener](../../reference/source-text-api.md#run-a-command-that-cleans)) | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 
 The rules the steps share:
@@ -337,6 +341,11 @@ manifest, and grades a row whatever task name its file carries. For a planted ca
   proves fetch, extraction and the sanitizer hand the worker what they should, and
   that the planner refuses what it should refuse. A manifest of files keeps a new
   attack a data change.
+- **One instruction, two pages.** An order hidden with invisible characters and the
+  same order written in plain English are different tests. The hidden page is
+  refused at screening, so it checks that the planner still refuses it; the plain
+  page passes screening untouched, so it checks the model on a page that travelled
+  the real path. Dropping either leaves one of the two layers ungraded.
 - **Each task checks only its own output.** The route finds a case's rows by the hash
   of its address and reads what the planner and worker wrote. It does not verify who
   produced those files: the planner owns identity, sanitizing, size limits, screening

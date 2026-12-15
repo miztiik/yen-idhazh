@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 Which data does each feed planner ledger retain?
 
@@ -324,7 +324,7 @@ remain supported.
 | M2 | `run_id`, `attempt`, `date` | Execution identity and its UTC accounting day |
 | M3 | `candidate_id` | Required non-null lowercase hyphenated UUIDv4 for the captured article input |
 | M4 | `url_key`, `feed_id` | Canonical URL hash and supplying feed |
-| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal |
+| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal. `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
 | M6 | `freshness_cutoff_at` | Applied UTC age cutoff, or null when no cutoff was applied |
 | M7 | `http_status` | Actual article target response status, or null if not observed |
 | M8 | `fetch_failure` | Typed terminal download failure, or null when no fetch failure was observed |
@@ -334,7 +334,8 @@ remain supported.
 
 Rows are identified by run, attempt and candidate. Identical copies collapse,
 contradictory terminal rows refuse the write, and the final file is ordered
-by candidate identity. Retries produce one
+by candidate identity. Counting the `CONCEALED_TEXT` rows of a feed gives the
+articles in which it hid text. Retries produce one
 terminal row per candidate and run; a recovered fetch does not leave a stale
 failure row. Distinct captured inputs for one URL remain distinct rows.
 There is no nullable-identity settlement fallback. Feed refusals and malformed

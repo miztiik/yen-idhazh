@@ -4,6 +4,7 @@ import { CountSchema, NonEmptySchema, RowIdentitySchema, RunIdSchema, SchemaVers
 import type { CompactIndex, FileEnvelope } from "@idhazh/common-contracts";
 import { z } from "zod";
 import type { CouncilLedgerSpec } from "./council-ledger-registration";
+import { CouncilLedgerEvidenceRefused } from "./council-ledger-source";
 import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 import { checkParquetFields, readVerifiedParquetRows } from "./parquet/read-verified-table";
 import { initializeParquetWasm } from "./parquet/wasm-serializer";
@@ -64,7 +65,7 @@ function verifyRows(
   });
 }
 
-export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
+function verifyFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
   if (file.period !== null && (bytes.byteLength !== file.bytes || (file.file_sha256 != null
     && createHash("sha256").update(bytes).digest("hex") !== file.file_sha256))) {
     throw failure("compact bytes differ from the index");
@@ -75,7 +76,6 @@ export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLe
     ({ envelope, rows } = readVerifiedLedgerJson(bytes));
     verifyEnvelope(envelope, spec, file);
   } else {
-    await initializeParquetWasm();
     envelope = readLedgerParquetEnvelope(bytes, failure);
     verifyEnvelope(envelope, spec, file);
     const table = readVerifiedParquetRows(bytes, envelope.content_sha256, failure);
@@ -85,4 +85,14 @@ export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLe
   }
   if (file.period !== null && rows.length !== file.rows) throw failure("compact row count differs from the index");
   return { envelope, rows: verifyRows(rows, envelope, spec) };
+}
+
+/** Whatever fails here is the named ledger's own evidence failing, not the runtime's or the tree's. */
+export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
+  if (bytes[0] !== 0x7b) await initializeParquetWasm();
+  try {
+    return verifyFile(bytes, spec, file);
+  } catch (error) {
+    throw new CouncilLedgerEvidenceRefused(spec.name, "Council ledger file failed verification", { cause: error });
+  }
 }

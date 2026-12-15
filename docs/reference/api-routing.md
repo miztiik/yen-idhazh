@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -391,6 +391,28 @@ candidate-state boundaries. Publication and nightly preparation use these
 job-owned routes. The Top stories contract and historical ledger addresses
 remain unchanged.
 
+## Current source-text family
+
+The source-text operations run on the `machine` listener and are served by the
+`source-text` module of `services/host-probes`. Their path constants and strict
+schemas live in `services/host-probes/src/source-text/declare-source-text-api.ts`
+under the fixed HTTP date `2026-12-14`.
+
+Table N - Source-text operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| N1 | POST | `/api/2026-12-14/clean-source-text` | Remove the machinery an injection needs from one text and return the rest. |
+| N2 | POST | `/api/2026-12-14/fence-source-text` | Clean one text and return it between the two untrusted-source fence markers. |
+| N3 | POST | `/api/2026-12-14/check-turn-marker` | Say why a rendered turn marker written into an article would survive the cleaner, or null. |
+| N4 | GET | `/api/2026-12-14/get-source-text-declaration` | Read the cleaner's identity, fence markers, placeholders and request limits. |
+
+Unknown and trailing-slash paths return HTTP 404 and wrong methods HTTP 405 with
+`Allow`; a refusal body is `{ "code": ... }` and never carries the text sent.
+The request bound and the caller's wait live in `config/host-probes.json` under
+`source_text`. The [source-text reference](source-text-api.md) owns the
+shapes, refusals, limits and the identity string.
+
 ## Upstream native-protocol exception
 
 Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
@@ -418,3 +440,4 @@ implementation.
 - [text-analysis-api.md](text-analysis-api.md) - multilingual extraction routes and payloads.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.
 - [cluster-stories.md](../architecture/cluster-stories.md) - guarded membership, bounded draw and candidate UUID state.
+- [source-text-api.md](source-text-api.md) - source-text cleaning, fencing and turn-marker operations.

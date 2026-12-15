@@ -62,7 +62,8 @@ jobs:
           if [ "$CHECK_ONLY" = "true" ]; then
             MODE=(--check-only)
           fi
-          bun run --no-install services/cluster-stories/src/run-digest-story-task.ts \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            bun run --no-install services/cluster-stories/src/run-digest-story-task.ts \
             --preset "$STORY_PRESET" \
             --run-id "${{ github.run_id }}" \
             --attempt "${{ github.run_attempt }}" \

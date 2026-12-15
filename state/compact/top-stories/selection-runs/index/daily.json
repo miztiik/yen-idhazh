@@ -6,7 +6,8 @@
     {"bytes": 18322,"covers": "2026-12-08","rows": 8},
     {"bytes": 17762,"covers": "2026-12-09","rows": 5},
     {"bytes": 18107,"covers": "2026-12-10","rows": 7},
-    {"bytes": 17893,"covers": "2026-12-11","rows": 5}
+    {"bytes": 17893,"covers": "2026-12-11","rows": 5},
+    {"bytes": 18303,"covers": "2026-12-12","rows": 8}
   ],
   "ledger": "selection-runs",
   "period": "daily",

@@ -369,6 +369,8 @@ test('specific backend modules select existing module and integration tests', ()
 	assert.deepEqual(selection.backendFiles, ['backend/tests/pipeline/', 'backend/tests/test_discover.py']);
 	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
 	assert.ok(selectPaths(['backend/idhazh/extract.py']).backendFiles.includes('backend/tests/test_evals.py'));
+	// The Python door to the cleaner selects the tests that run it against a real listener.
+	assert.ok(selectPaths(['backend/idhazh/sanitize.py']).backendFiles.includes('backend/tests/test_source_text_client.py'));
 });
 
 test('a utility nothing else runs selects only its own test module', () => {

@@ -1,6 +1,6 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-14
 
 How do you check the TypeScript planner without changing daily publication?
 Use offline cases for validation. The manual workflow performs real feed work
@@ -381,7 +381,10 @@ day coverage. Missing-day lists apply only to the historical window.
 
 Selection exclusions count only routine article decisions (those without
 failure attribution), grouped by stage and plain-English reason with affected
-feed counts. Source-attributed screening refusals have a separate Technical
+feed counts. Articles refused for hiding text are also listed per feed under the
+table, as the number of articles each feed hid text in, so a feed that keeps
+doing it can be retired by hand; no count of characters is reported.
+Source-attributed screening refusals have a separate Technical
 admission refusals list. The same capture can appear in both measures, so do
 not add them or use them as a subtractable funnel. Refusals alone do not
 establish a selection decision. Current fetch and extraction failures appear

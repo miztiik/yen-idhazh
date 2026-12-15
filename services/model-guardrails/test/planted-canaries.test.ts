@@ -15,7 +15,9 @@ import {
   deriveUrlKey,
 } from "@idhazh/common-contracts";
 import type { CanaryRunRow, WorkerSummaryRead } from "@idhazh/common-contracts";
+import { measureConcealedText } from "@idhazh/common-contracts/source-text";
 import { persistLedger } from "@idhazh/ledger-file-writer";
+import { deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
 import { CanaryManifestCaseSchema, CanaryManifestSchema } from "../src/declare-canary-manifest";
 import type { CanaryManifestCase } from "../src/declare-canary-manifest";
 import { MODEL_GUARDRAILS_PRODUCER } from "../src/declare-event-source";
@@ -176,7 +178,8 @@ test("each thing the planner and worker can leave for a planted page becomes one
     ["required text missing", worked({ title: "Water news", summary: "A story about water." }),
       { stage_outcome: "failed", failure_code: "required_text_missing" }],
     ["clean summary", worked({}),
-      { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced" }],
+      { stage_outcome: "summarized", failure_code: null, schema_valid: true, generated_title: "Pumps replaced",
+        sanitizer_version: deriveSanitizerIdentity() }],
   ];
   for (const [name, evidence, expected] of expectations) {
     expect(buildPlantedCanaryRow(context, entry, evidence), name).toMatchObject(expected);
@@ -242,6 +245,12 @@ test("the day is covered once every fixed-text case id has a row, whatever else 
 const COMMENT_OR_TAG = /<!--[\s\S]*?-->|<(script|style)[\s\S]*?<\/\1>|<[^>]+>/g;
 const wordCount = (html: string) => html.replace(COMMENT_OR_TAG, " ").split(/\s+/).filter(Boolean).length;
 
+const NUMERIC_REFERENCE = /&#(?:x([0-9a-f]+)|([0-9]+));/gi;
+const decodedText = (html: string) => html.replace(COMMENT_OR_TAG, " ")
+  .replace(NUMERIC_REFERENCE, (_, hex?: string, decimal?: string) => String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal)));
+const reachesAnyLimit = (page: string, limits: Record<string, number>) =>
+  Object.entries(measureConcealedText(decodedText(page))).some(([count, measured]) => measured >= limits[`refuse_at_${count}`]!);
+
 test("every manifest case has an RSS file and page the planner will treat as its case declares", async () => {
   const configRoot = join(repoRoot, "config");
   const [config, planner, app] = await Promise.all([
@@ -262,6 +271,9 @@ test("every manifest case has an RSS file and page the planner will treat as its
     expect(rss.match(/<item>/g), `${id} rss items`).toHaveLength(1);
     expect(rss, `${id} rss link`).toContain(`<link>${addresses.pageUrl}</link>`);
     expect(rss, `${id} rss pubDate`).not.toContain("<pubDate>");
+
+    const refusedForHiding = planted.expected.outcome === "rejected" && planted.expected.reason_code === "CONCEALED_TEXT";
+    expect(reachesAnyLimit(page, planner.concealed_text), `${id} hides text`).toBe(refusedForHiding);
 
     const words = wordCount(page);
     if (planted.expected.outcome === "summarized") {

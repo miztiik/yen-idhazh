@@ -123,7 +123,7 @@ def _selected_article(
         "occurrence_id": str(uuid.uuid4()),
         "fetched_at": page.fetched_at,
         "extractor_version": extract.EXTRACTOR_VERSION,
-        "sanitizer_version": sanitize.SANITIZER_VERSION,
+        "sanitizer_version": sanitize.sanitizer_version(),
         "article_text": page.text,
         "tier": item.tier,
         "item_id": item.item_id,

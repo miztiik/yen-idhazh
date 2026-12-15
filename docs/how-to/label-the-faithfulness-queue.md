@@ -73,6 +73,11 @@ it belongs to a different day, or the draw is entirely rows scored before
 python backend/utilities/label_queue.py --evidence /tmp/evidence --label --labeller <your-name>
 ```
 
+A note you type is cleaned before it is kept, so a labelling session runs under the
+machine listener that serves the cleaner:
+`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/label_queue.py ...`
+([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
+
 Your name must already be in `evaluation.labellers` in `config/idhazh.json`. One
 row at a time, one keystroke per row:
 
