@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -50,6 +50,12 @@ Never remove its target, edit package sources, or change shared package settings
 **A request refused for its `Content-Length` can hang on Windows, and its listener then cannot stop (seen 2026-12-14, Bun 1.3.13; not tried on Linux).**
 `readOperatorCommand` awaits `request.body.cancel()` before it throws its 413. On a request that `createApiApp` has re-wrapped, that promise never settles, so no response is sent and `server.stop()` waits on it.
 The tell: a test that posts a body over a handler's bound through a real listener runs until its timeout. Check that refusal in process instead: `createMachineApp(...).fetch(new Request(...))`.
+
+## Bun test listeners
+
+**`server.stop(true)` waits for a handler that never settles, even after its client has gone (seen 2026-12-15, Bun 1.3.13, Windows; not tried on Linux).**
+A test listener whose handler awaits a promise nothing resolves leaves `stop(true)` pending, so the file hangs after its assertions have run.
+The tell: the client side has already failed or timed out, and the test then reports nothing until its own timeout. Hold the handler on a promise the test owns and settle it before `stop(true)`; stopping then takes no time. `services/content-similarity-judge/test/request-cluster-draw.test.ts` does this.
 
 ## Nested subagents
 
