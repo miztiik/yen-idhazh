@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import {
 	bridgeGroupingRuns,
@@ -8,19 +10,23 @@ import {
 	summarizeGrouping
 } from '../src/lib/console/model/story-grouping';
 import {
+	buildAcceptedMergesParts,
 	buildCohesionCorridorChart,
 	buildContinuitySkipsParts,
 	buildCoverageVolumeChart,
+	buildGuardVetoesParts,
 	buildJudgePurityCharts,
 	buildOutletMixParts,
 	buildRecipeChangeRule,
 	buildSilhouetteDbcvChart,
+	buildSingleGeometryTrend,
 	buildStage2OutcomesChart,
 	buildStageLatencyChart,
-	buildTriggersVetoesParts,
 	buildUuidLifecycleChart,
 	buildVectorCacheChart,
 	deriveStoryClusterRunDayView,
+	formatClusterSelectionHeading,
+	formatJudgeSelectionHeading,
 	parseDecisionStrataOutcomes,
 	settleJudgePurityReadings
 } from '../src/lib/console/model/story-cluster-charts';
@@ -28,6 +34,7 @@ import { resolveStoryClusterTab, STORY_CLUSTER_TABS } from '../src/lib/console/m
 import { frame } from '../src/lib/charts/frame';
 import { committedFloor } from '../src/lib/server/config';
 import { numberFormat } from './support/number-format';
+import { renderConfigured, serverCompiler, type Rewrite } from './support/server-render';
 
 const quiet = {
 	date: '2026-12-05', recipe_sha256: 'a'.repeat(64),
@@ -256,9 +263,20 @@ test('bridges 2026-12-04..2026-12-07 story-grouping, preserves null on pre-rollu
 		requestedGrain: 'run',
 		plotWidth: 680
 	});
+	const byDay = deriveStoryClusterRunDayView({
+		runs: bridged,
+		calendar,
+		requestedGrain: 'day',
+		plotWidth: 680
+	});
+	expect(byRun.hasPerRunEvidence).toBe(true);
 	expect(byRun.effectiveGrain).toBe('run');
 	expect(byRun.autoCollapsed).toBe(false);
 	expect(byRun.items).toHaveLength(5);
+	// 10 calendar days + 1 extra run on 2026-12-13 = 11 distinct hoverable/plotted slots in By run!
+	expect(byRun.slots).toHaveLength(11);
+	expect(byDay.effectiveGrain).toBe('day');
+	expect(byDay.slots).toHaveLength(10);
 	expect(byRun.settledDays).toHaveLength(4);
 	// Daily settlement on 2026-12-13 picks rev 2 (8 grouped articles = 5 folded + 3 groups).
 	expect(byRun.bySettledDay.get('2026-12-13')?.items_folded).toBe(5);
@@ -272,6 +290,29 @@ test('bridges 2026-12-04..2026-12-07 story-grouping, preserves null on pre-rollu
 			.autoCollapsed
 	).toBe(true);
 
+	// Single-run-per-day window (even with observation_revision = 7) disables per-run grain and never prints "rev 7 of 1".
+	const singleRunRows = storyClusterRunReadings([
+		{
+			...withFold,
+			date: '2026-12-15',
+			observation_revision: 7,
+			digest_revision: 7,
+			observed_at_utc: '2026-12-15T16:12:33.994Z'
+		}
+	])!;
+	const singleRunView = deriveStoryClusterRunDayView({
+		runs: singleRunRows,
+		calendar: ['2026-12-14', '2026-12-15'],
+		requestedGrain: 'run',
+		plotWidth: 680
+	});
+	expect(singleRunView.hasPerRunEvidence).toBe(false);
+	expect(singleRunView.effectiveGrain).toBe('day');
+	expect(formatClusterSelectionHeading(singleRunView.items[0]!)).toBe('15 December 2026 UTC (16:12 UTC, rev 7)');
+	expect(formatClusterSelectionHeading(singleRunView.items[0]!)).not.toContain('of 1');
+	expect(formatClusterSelectionHeading(byRun.items[3]!)).toBe('13 December 2026 UTC (rev 1 of 2, 06:10 UTC)');
+	expect(formatClusterSelectionHeading(byRun.items[4]!)).toBe('13 December 2026 UTC (rev 2 of 2, 12:10 UTC)');
+
 	const box = frame(760, 220);
 	const rule = buildRecipeChangeRule(byRun.settledDays);
 	expect(rule).toMatchObject({
@@ -279,33 +320,93 @@ test('bridges 2026-12-04..2026-12-07 story-grouping, preserves null on pre-rollu
 		changes: [{ date: '2026-12-07', kind: 'settings' }, { date: '2026-12-13', kind: 'settings' }]
 	});
 
-	// Tab 1 builders
-	const cov = buildCoverageVolumeChart({
-		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
+	// Tab 1 builders: keeps historical 07Dec and 13Dec recipe boundaries, syncs PartsOfOne to newest/active, non-overlapping.
+	const covRun = buildCoverageVolumeChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
 	});
-	expect(cov.geometry).not.toBeNull();
-	expect(buildOutletMixParts(byRun, null, numberFormat).geometry).not.toBeNull();
-	expect(buildContinuitySkipsParts(byRun, null, numberFormat).geometry).not.toBeNull();
+	const covDay = buildCoverageVolumeChart({
+		calendar, view: byDay, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(covRun.geometry?.columns).toHaveLength(11);
+	expect(covDay.geometry?.columns).toHaveLength(10);
+	expect(covRun.geometry?.lines[0]?.points).toHaveLength(5);
+	expect(covDay.geometry?.lines[0]?.points).toHaveLength(4);
+	expect(covRun.geometry?.boundaries.map((b) => b.date)).toEqual(['2026-12-07', '2026-12-13']);
 
-	// Tab 2 builders
+	const outletParts = buildOutletMixParts(byRun, byRun.items.at(-1)!, numberFormat);
+	expect(outletParts.geometry?.overlapping).toBe(false);
+	expect(outletParts.activeIndex).toBe(1); // rests on newest run (rev 2), never stuck on index 0!
+	expect(buildOutletMixParts(byRun, byRun.items[3]!, numberFormat).activeIndex).toBe(0); // updates live on hover/pin!
+	const contParts = buildContinuitySkipsParts(byRun, byRun.items.at(-1)!, numberFormat);
+	expect(contParts.geometry?.overlapping).toBe(false);
+
+	// Tab 2 builders: tightly windowed [80, 100] % domain, scoped recipe rules (no pre-13Dec or first-point orphan rules), plain integer word ticks.
 	const coh = buildCohesionCorridorChart({
-		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule, committedFloor: 0.85
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, committedFloor: 0.85
 	});
-	expect(coh.geometry?.rules.map((r) => r.label)).toEqual(['Merge floor (0.85)']);
-	expect(coh.readout.columns[0]).toContain('4 Dec');
-	expect(
-		buildSilhouetteDbcvChart({
-			calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
-		}).geometry
-	).not.toBeNull();
+	expect(coh.geometry?.axis.domain).toEqual([80, 100]);
+	expect(coh.geometry?.rules.map((r) => r.label)).toEqual(['Merge floor (85%)']);
+	expect(coh.geometry?.boundaries).toEqual([]);
+	expect(coh.readout.columns.at(-1)).toContain('13 Dec 2026 UTC, rev 2 (12:10 UTC)');
+	expect(coh.readout.series[0]?.values.at(-1)).toBe('92.0%');
 
-	// Tab 3 builders
-	expect(buildTriggersVetoesParts(byRun, null, numberFormat).geometry).not.toBeNull();
+	const sil = buildSilhouetteDbcvChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(sil.geometry).not.toBeNull();
+	expect(sil.geometry?.boundaries).toEqual([]);
+	expect(sil.geometry?.rules.map((r) => r.label)).toEqual(['Separation target (25%)', 'Density target (15%)']);
+
+	const wordsTrend = buildSingleGeometryTrend({
+		calendar,
+		view: byRun,
+		lostDays: new Set(),
+		frame: box,
+		density: 6,
+		numberFormat,
+		label: 'Median summary length',
+		token: '--chart-4',
+		readValue: (r) => r.grouped_median_summary_words,
+		nullReason: 'No multi-article groups',
+		integerTicks: true,
+		valueFormat: (v) => String(Math.round(v)),
+		readoutFormat: (v) => `${Math.round(v)} words`
+	});
+	expect(wordsTrend.geometry?.axis.ticks.every((t) => !t.text.includes('words'))).toBe(true);
+	expect(wordsTrend.readout.series[0]?.values.at(-1)).toBe('85 words');
+
+	// Tab 3 builders: separate accepted merges vs candidate pairs vetoed, zero-keys omitted, categorical Stage-2 tokens & inactive EmptyState.
+	const accepted = buildAcceptedMergesParts(byRun, byRun.items.at(-1)!, numberFormat);
+	const vetoed = buildGuardVetoesParts(byRun, byRun.items.at(-1)!, numberFormat);
+	expect(accepted.geometry?.overlapping).toBe(false);
+	expect(accepted.geometry?.key.map((k) => k.label)).not.toContain('Relaxed title'); // 0 across window omitted!
+	expect(accepted.totals).toEqual([3, 5]);
+	expect(vetoed.geometry?.overlapping).toBe(false);
+	expect(vetoed.totals).toEqual([3, 5]);
+
+	const stage2Run = buildStage2OutcomesChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	const stage2Day = buildStage2OutcomesChart({
+		calendar, view: byDay, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(stage2Run.geometry?.bars.every((b) => !b.token.startsWith('--fill-'))).toBe(true);
+	expect(stage2Run.geometry?.bars.length).toBeGreaterThan(stage2Day.geometry?.bars.length ?? 0);
+
+	const inactiveStage2Runs = bridged.map((r) => ({
+		...r,
+		merges_verified_same_event: r.observed_at_utc ? 0 : null,
+		merges_deferred_stage2: r.observed_at_utc ? 0 : null,
+		merges_rejected_different_event: r.observed_at_utc ? 0 : null
+	}));
+	const inactiveView = deriveStoryClusterRunDayView({
+		runs: inactiveStage2Runs, calendar, requestedGrain: 'day', plotWidth: 680
+	});
 	expect(
 		buildStage2OutcomesChart({
-			calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
+			calendar, view: inactiveView, lostDays: new Set(), frame: box, density: 6, numberFormat
 		}).geometry
-	).not.toBeNull();
+	).toBeNull();
 
 	// Tab 4 builders (Judge & Purity)
 	const strataJson = JSON.stringify({
@@ -343,8 +444,8 @@ test('bridges 2026-12-04..2026-12-07 story-grouping, preserves null on pre-rollu
 	expect(parseDecisionStrataOutcomes('malformed json')).toBeNull();
 	const judgePurity = settleJudgePurityReadings([
 		{
-			date: '2026-12-13',
-			run_id: '2026-12-13-1',
+			date: '2026-12-09',
+			run_id: '2026-12-10-1',
 			attempt: 1,
 			judge_model: 'qwen-judge',
 			sample_status: 'measured',
@@ -356,33 +457,160 @@ test('bridges 2026-12-04..2026-12-07 story-grouping, preserves null on pre-rollu
 			decision_strata_outcomes: strataJson
 		}
 	]);
+	expect(formatJudgeSelectionHeading(judgePurity[0]!)).toBe('9 December 2026 UTC (nightly Judge)');
 	const purityBuilt = buildJudgePurityCharts({
 		calendar,
 		readings: judgePurity,
-		activeDate: '2026-12-13',
+		activeDate: '2026-12-09',
 		frame: box,
 		density: 6,
 		numberFormat
 	});
 	expect(purityBuilt.errorGeometry).not.toBeNull();
 	expect(purityBuilt.sampleGeometry).not.toBeNull();
-	expect(purityBuilt.strataGeometry).not.toBeNull();
+	expect(purityBuilt.sampleReadout.series.map((s) => s.label)).toContain('Judge precision-weighted score');
+	expect(purityBuilt.strataGeometry?.overlapping).toBe(false);
 	expect(purityBuilt.strataRows).toHaveLength(2);
+	expect(purityBuilt.strataDate).toBe('2026-12-09');
 
-	// Tab 5 builders (Lifecycle & Runtime)
-	const latency = buildStageLatencyChart({
-		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
+	// Tab 5 builders (Lifecycle & Runtime): distinct By run vs By day SVG geometry!
+	const latencyRun = buildStageLatencyChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
 	});
-	expect(latency.geometry).not.toBeNull();
-	expect(latency.peakSeconds).toBeCloseTo(0.615, 3);
-	expect(
-		buildVectorCacheChart({
-			calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
-		}).geometry
-	).not.toBeNull();
-	expect(
-		buildUuidLifecycleChart({
-			calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat, rule
-		}).geometry
-	).not.toBeNull();
+	const latencyDay = buildStageLatencyChart({
+		calendar, view: byDay, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(latencyRun.geometry).not.toBeNull();
+	expect(latencyRun.peakSeconds).toBeCloseTo(0.615, 3);
+	expect(latencyRun.peakDate).toBe('2026-12-13');
+	expect(latencyRun.geometry?.axis.ticks.every((t) => !t.text.endsWith(' s'))).toBe(true);
+	expect(latencyRun.geometry?.bars).toHaveLength(6); // 2 runs x 3 stages
+	expect(latencyDay.geometry?.bars).toHaveLength(3); // 1 day x 3 stages
+
+	const cacheRun = buildVectorCacheChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	const cacheDay = buildVectorCacheChart({
+		calendar, view: byDay, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(cacheRun.geometry?.bars).toHaveLength(4); // 2 runs x 2 series
+	expect(cacheDay.geometry?.bars).toHaveLength(2); // 1 day x 2 series (summed: 32 cached + 32 fresh)
+	expect(cacheDay.readout.series[0]?.values.at(-1)).toBe('32');
+
+	const uuidRun = buildUuidLifecycleChart({
+		calendar, view: byRun, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	const uuidDay = buildUuidLifecycleChart({
+		calendar, view: byDay, lostDays: new Set(), frame: box, density: 6, numberFormat
+	});
+	expect(uuidRun.geometry?.columns).toHaveLength(11);
+	expect(uuidDay.geometry?.columns).toHaveLength(10);
+});
+
+test('DateSeries renders distinct SVG marks for By run vs By day and clears guide labels away from right-edge data', async ({}, info) => {
+	const compiled = serverCompiler(info.outputPath('cluster-svg'));
+	const lib = (file: string) => pathToFileURL(resolve('src', 'lib', `${file}.ts`)).href;
+	const rewrite: Rewrite[] = [
+		['./dateSeries', lib('charts/d3/dateSeries')],
+		['./empty', lib('charts/d3/empty')],
+		['./ordered-colour', lib('charts/d3/ordered-colour')],
+		['./EmptyState.svelte', './EmptyState.server.mjs'],
+		['$lib/charts/d3/spread-paint', lib('charts/d3/spread-paint')],
+		['$lib/charts/d3/model-rule', lib('charts/d3/model-rule')],
+		['$lib/charts/readout', lib('charts/readout')],
+		['$lib/charts/readout-hover', lib('charts/readout-hover')],
+		['$lib/charts/round-bar-top', lib('charts/round-bar-top')],
+		['$lib/components/ChartReadout.svelte', './ChartReadout.server.mjs']
+	];
+	await compiled('src/lib/charts/d3/EmptyState.svelte', 'EmptyState', []);
+	await compiled('src/lib/components/ChartReadout.svelte', 'ChartReadout', rewrite);
+	const modPath = await compiled('src/lib/charts/d3/DateSeries.svelte', 'DateSeries', rewrite);
+	const DateSeries = (await import(pathToFileURL(modPath).href)).default;
+
+	const runs = storyClusterRunReadings([
+		{
+			...withFold,
+			date: '2026-12-15',
+			observation_revision: 1,
+			observed_at_utc: '2026-12-15T06:00:00.000Z',
+			hubness_skewness_k10: 1.48,
+			encode_elapsed_ms: 200,
+			cluster_elapsed_ms: 400,
+			verify_elapsed_ms: 100
+		},
+		{
+			...withFold,
+			date: '2026-12-15',
+			observation_revision: 2,
+			observed_at_utc: '2026-12-15T12:00:00.000Z',
+			hubness_skewness_k10: 1.52,
+			encode_elapsed_ms: 240,
+			cluster_elapsed_ms: 900,
+			verify_elapsed_ms: 150
+		}
+	])!;
+	const calendar = ['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'];
+	const box = frame(720, 220);
+	const viewRun = deriveStoryClusterRunDayView({ runs, calendar, requestedGrain: 'run', plotWidth: 640 });
+	const viewDay = deriveStoryClusterRunDayView({ runs, calendar, requestedGrain: 'day', plotWidth: 640 });
+
+	const latencyRun = buildStageLatencyChart({ calendar, view: viewRun, lostDays: new Set(), frame: box, density: 4, numberFormat });
+	const latencyDay = buildStageLatencyChart({ calendar, view: viewDay, lostDays: new Set(), frame: box, density: 4, numberFormat });
+
+	const svgRun = renderConfigured(DateSeries, {
+		props: {
+			geometry: latencyRun.geometry,
+			readout: latencyRun.readout,
+			empty: { state: 'quiet', words: 'empty' },
+			name: 'latency-run',
+			label: 'Stage latency by run',
+			width: box.width,
+			height: box.height
+		}
+	}).body;
+	const svgDay = renderConfigured(DateSeries, {
+		props: {
+			geometry: latencyDay.geometry,
+			readout: latencyDay.readout,
+			empty: { state: 'quiet', words: 'empty' },
+			name: 'latency-day',
+			label: 'Stage latency by day',
+			width: box.width,
+			height: box.height
+		}
+	}).body;
+
+	expect(svgRun).toContain('data-series-slot="2026-12-15#rev-1"');
+	expect(svgRun).toContain('data-series-slot="2026-12-15#rev-2"');
+	expect(svgDay).not.toContain('data-series-slot=');
+	expect(svgRun).not.toBe(svgDay);
+
+	// Right-edge points on 2026-12-15 sit right on y=1.5 ("Neighbor crowding watch (1.5)"),
+	// so the guide label flips to text-anchor="start" on the open left side!
+	const crowding = buildSingleGeometryTrend({
+		calendar,
+		view: viewDay,
+		lostDays: new Set(),
+		frame: box,
+		density: 4,
+		numberFormat,
+		label: 'Neighbor crowding',
+		token: '--chart-measure',
+		readValue: (r) => r.hubness_skewness_k10,
+		nullReason: 'Fewer than 12 articles',
+		minimumCeiling: 3.2,
+		rules: [{ at: 1.5, label: 'Neighbor crowding watch (1.5)' }]
+	});
+	const crowdingSvg = renderConfigured(DateSeries, {
+		props: {
+			geometry: crowding.geometry,
+			readout: crowding.readout,
+			empty: { state: 'quiet', words: 'empty' },
+			name: 'crowding',
+			label: 'Neighbor crowding',
+			width: box.width,
+			height: box.height
+		}
+	}).body;
+	expect(crowdingSvg).toMatch(/class="guide-label[^"]*"[^>]*text-anchor="start"/);
 });

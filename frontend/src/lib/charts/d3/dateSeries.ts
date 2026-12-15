@@ -28,6 +28,8 @@ import { formatNumber, type NumberFormatConfig } from '../../number-format';
  * value or null where none was recorded. */
 export interface SeriesPoint {
 	date: string;
+	/** Optional unique slot key when multiple runs share one UTC date. Defaults to `date`. */
+	key?: string;
 	value: number | null;
 	/** Observations within one date column, without a single aggregate value. */
 	samples?: readonly { value: number; offset: number; paint?: string }[];
@@ -124,6 +126,7 @@ export type LegacyDateSeriesOptions = Omit<DateSeriesOptions, 'rule' | 'rules' |
 
 export interface PlacedPoint {
 	date: string;
+	slotKey?: string;
 	value: number;
 	x: number;
 	y: number;
@@ -147,6 +150,7 @@ export interface SeriesLine {
 
 export interface SeriesBar {
 	date: string;
+	slotKey?: string;
 	label: string;
 	token: ChartToken;
 	/** What the bar is filled with: the series' own paint, or its token. */
@@ -177,6 +181,8 @@ export interface SeriesJoin {
 export interface SeriesGeometry {
 	frame: Frame;
 	dates: string[];
+	/** Unique slot keys when multiple runs share a UTC date; equals `dates` on daily series. */
+	keys?: string[];
 	/** Where each day's column is centred, in the chart's own pixels. */
 	columns: number[];
 	/** How wide one day's column is drawn, in the chart's own pixels. */
@@ -223,27 +229,43 @@ function validDateOrYear(value: string): boolean {
 	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** Each series' readings keyed by day, refusing what cannot be one reading a day. */
-function byDay(series: readonly SeriesInput[], bars = false): Map<string, number | null>[] {
+/** Each series' readings keyed by slot, refusing what cannot be one reading per slot. */
+function bySlot(
+	series: readonly SeriesInput[],
+	bars = false,
+	slotMeta?: { dateByKey: Map<string, string>; orderByKey: Map<string, number> }
+): Map<string, number | null>[] {
 	const labels = new Set<string>();
+	const dateByKey = slotMeta?.dateByKey ?? new Map<string, string>();
+	const orderByKey = slotMeta?.orderByKey ?? new Map<string, number>();
 	return series.map((entry) => {
 		if (labels.has(entry.label)) throw new Error(`Two series are both called "${entry.label}".`);
 		labels.add(entry.label);
-		const days = new Map<string, number | null>();
+		const slots = new Map<string, number | null>();
 		for (const point of entry.points) {
 			if (!validDateOrYear(point.date)) {
 				throw new Error(`"${point.date}" is not a UTC date written YYYY-MM-DD or a year written YYYY.`);
 			}
-			if (days.has(point.date)) throw new Error(`"${entry.label}" has two readings for ${point.date}.`);
+			const slotKey = point.key ?? point.date;
+			if (!slotKey.trim()) throw new Error(`"${entry.label}" has an empty slot key on ${point.date}.`);
+			const existingDate = dateByKey.get(slotKey);
+			if (existingDate !== undefined && existingDate !== point.date) {
+				throw new Error(`Slot "${slotKey}" maps to both ${existingDate} and ${point.date}.`);
+			}
+			if (!dateByKey.has(slotKey)) {
+				dateByKey.set(slotKey, point.date);
+				orderByKey.set(slotKey, orderByKey.size);
+			}
+			if (slots.has(slotKey)) throw new Error(`"${entry.label}" has two readings for ${slotKey}.`);
 			if (point.samples !== undefined && (bars || point.value !== null || point.spread !== undefined ||
 				point.samples.length === 0 || point.samples.some(({ value, offset }, index, samples) =>
 					!Number.isFinite(value) || !Number.isFinite(offset) || Math.abs(offset) > 0.5 ||
 					(index > 0 && offset <= samples[index - 1].offset)))) {
 				throw new Error(`"${entry.label}" needs ordered samples within its date column, without an aggregate.`);
 			}
-			days.set(point.date, point.value !== null && Number.isFinite(point.value) ? point.value : null);
+			slots.set(slotKey, point.value !== null && Number.isFinite(point.value) ? point.value : null);
 		}
-		return days;
+		return slots;
 	});
 }
 
@@ -265,16 +287,16 @@ function sharedUnit(series: readonly SeriesInput[]): string | undefined {
 /** The readout rows for a series' two spread edges, none where it draws no band. */
 function spreadRows(
 	entry: SeriesInput,
-	dates: readonly string[],
+	slotKeys: readonly string[],
 	format: (value: number) => string
 ): ReadoutInputSeries[] {
 	const labels = entry.spreadLabels;
 	if (labels === undefined) return [];
-	const byDate = new Map(entry.points.map((point) => [point.date, point.spread]));
+	const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point.spread]));
 	return (['low', 'high'] as const).map((edge) => ({
 		label: labels[edge],
 		swatch: spreadPaint(entry.token),
-		values: dates.map((date) => byDate.get(date)?.[edge] ?? null),
+		values: slotKeys.map((slotKey) => byKey.get(slotKey)?.[edge] ?? null),
 		format
 	}));
 }
@@ -298,7 +320,8 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	if (reconciliation !== undefined && (!stacked || opts.padding <= 0 || opts.padding >= 1)) {
 		throw new Error('Work reconciliation needs stacked durations with space between their bars.');
 	}
-	const readings = byDay(series, barsMode);
+	const slotMeta = { dateByKey: new Map<string, string>(), orderByKey: new Map<string, number>() };
+	const readings = bySlot(series, barsMode, slotMeta);
 	const companions = reconciliation?.companions ?? [];
 	const extra = reconciliation === undefined ? [] : [reconciliation.work, reconciliation.overlap, ...companions];
 	for (const entry of extra) {
@@ -308,9 +331,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			}
 		}
 	}
-	const extraReadings = extra.length === 0 ? [] : byDay([...series, ...extra], true).slice(series.length);
+	const extraReadings = extra.length === 0 ? [] : bySlot([...series, ...extra], true, slotMeta).slice(series.length);
 	const allReadings = [...readings, ...extraReadings];
-	const dates = [...new Set(allReadings.flatMap((days) => [...days.keys()]))].sort();
+	const slotKeys = [...slotMeta.dateByKey.keys()].sort((a, b) =>
+		slotMeta.dateByKey.get(a)!.localeCompare(slotMeta.dateByKey.get(b)!) ||
+		slotMeta.orderByKey.get(a)! - slotMeta.orderByKey.get(b)!
+	);
+	const dates = slotKeys.map((key) => slotMeta.dateByKey.get(key)!);
+	const hasRunKeys = slotKeys.some((key, idx) => key !== dates[idx]);
 	const values = readings.flatMap((days) => [...days.values()].filter((value): value is number => value !== null));
 	for (const entry of series) {
 		for (const point of entry.points) {
@@ -324,16 +352,28 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		throw new Error('A log date axis needs positive extents, no bars or linear domain, and either a zero lane or a fitted ceiling.');
 	}
 	if (values.length === 0 && companionValues.length === 0 && !(opts.logExtent?.length) &&
-		!(opts.allowEmptyColumns && dates.length > 0)) return null;
+		!(opts.allowEmptyColumns && slotKeys.length > 0)) return null;
 	if (barsMode && values.some((value) => value < 0)) {
 		throw new RangeError(stacked
 			? 'A stacked bar adds its parts, and a negative part cannot be added to a total.'
 			: 'An overlaid bar starts at zero, and a negative reading cannot draw above the baseline.');
 	}
 
-	const band = bandScale(dates, box, 'x', opts.padding);
-	const columns = dates.map((date) => (band(date) ?? 0) + band.bandwidth() / 2);
-	const ticks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels });
+	const band = bandScale(slotKeys, box, 'x', opts.padding);
+	const columns = slotKeys.map((slotKey) => (band(slotKey) ?? 0) + band.bandwidth() / 2);
+	const rawTicks = dayTicks(dates, { density: opts.density, columns, bounds: [box.left, box.right], labels: box.labels });
+	const ticks = !hasRunKeys
+		? rawTicks
+		: (() => {
+				const deduped = [...rawTicks];
+				let carried = '';
+				for (let at = deduped.length - 1; at >= 0; at -= 1) {
+					if (deduped[at]!.text === '') continue;
+					if (deduped[at]!.date === carried) deduped[at] = { ...deduped[at]!, text: '' };
+					else carried = deduped[at]!.date;
+				}
+				return deduped;
+			})();
 	const rules = opts.rules ?? [];
 	for (const named of rules) {
 		if (!Number.isFinite(named.at) || !named.label.trim()) throw new Error('A date series rule needs at and a label.');
@@ -346,22 +386,25 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		if (point.value === null || !Number.isFinite(low) || !Number.isFinite(high) || low > point.value || high < point.value) throw new Error(`"${entry.label}" has an invalid spread on ${point.date}.`);
 		return [low, high];
 	}));
+	const boundaryDates = !hasRunKeys
+		? dates
+		: dates.map((date, idx) => (idx > 0 && dates[idx - 1] === date ? '' : date));
 	const metadata = {
 		rule,
-		boundaries: ruleBoundaries(rule, dates, columns, box.left),
-		events: ruleEvents(rule, dates),
+		boundaries: ruleBoundaries(rule, boundaryDates, columns, box.left),
+		events: ruleEvents(rule, boundaryDates),
 		readout: readoutOf({
 			type: 'dateSeries',
-			columns: dates,
+			columns: slotKeys,
 			series: [...series, ...extra].flatMap((entry, index) => {
 				const format = withUnit(opts.number_format, entry.unit);
 				return [{
 					label: entry.label,
 					swatch: entry.fill ?? `var(${entry.token})`,
 					...(entry.outline || entry.marker === 'open' ? { swatchStyle: 'outline' as const } : {}),
-					values: dates.map((date) => allReadings[index].get(date) ?? null),
+					values: slotKeys.map((slotKey) => allReadings[index].get(slotKey) ?? null),
 					format
-				}, ...spreadRows(entry, dates, format)];
+				}, ...spreadRows(entry, slotKeys, format)];
 			}),
 			notMeasured: 'Not recorded.',
 			resting: 'last'
@@ -409,19 +452,20 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			const pointsOnly = entry.lineStyle === 'points';
 			const stepped = entry.lineStyle === 'step' || entry.lineStyle === 'step-guide';
 			const curve = stepped ? curveStepAfter : curveLinear;
-			const byDate = new Map(entry.points.map((point) => [point.date, point]));
-			const slots = dates.flatMap((date, at) => {
-				const point = byDate.get(date);
+			const byKey = new Map(entry.points.map((point) => [point.key ?? point.date, point]));
+			const slots = slotKeys.flatMap((slotKey, at) => {
+				const date = dates[at]!;
+				const point = byKey.get(slotKey);
 				if (point?.samples !== undefined) return point.samples.map(({ value, offset, paint }) => ({
-					date, value, x: columns[at] + offset * band.bandwidth(), y: axis.scale(value), paint
+					date, ...(hasRunKeys ? { slotKey } : {}), value, x: columns[at] + offset * band.bandwidth(), y: axis.scale(value), paint
 				}));
-				const value = cells[index].get(date) ?? null;
-				return [value === null ? null : { date, value, x: columns[at], y: axis.scale(value), paint: point?.paint }];
+				const value = cells[index].get(slotKey) ?? null;
+				return [value === null ? null : { date, ...(hasRunKeys ? { slotKey } : {}), value, x: columns[at], y: axis.scale(value), paint: point?.paint }];
 			});
-			const spread = area<string>().curve(curve).defined((date) => byDate.get(date)?.spread !== undefined)
+			const spread = area<string>().curve(curve).defined((slotKey) => byKey.get(slotKey)?.spread !== undefined)
 				.x((_, at) => columns[at])
-				.y0((date) => axis.scale(byDate.get(date)?.spread?.low ?? 0))
-				.y1((date) => axis.scale(byDate.get(date)?.spread?.high ?? 0))(dates) ?? '';
+				.y0((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.low ?? 0))
+				.y1((slotKey) => axis.scale(byKey.get(slotKey)?.spread?.high ?? 0))(slotKeys) ?? '';
 			// A trace with a band follows its edges' interpolation so it cannot leave the band between dates.
 			const connected = logZeroLane ? slots.map((point) => point?.value === 0 ? null : point) : slots;
 			const path = pointsOnly ? '' : stepped || spread
@@ -444,7 +488,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 	if (!barsMode) {
 		const axis = axisFor(values);
 		const lines = placeLines(series, readings, axis);
-		return { frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
+		return { frame: box, dates, ...(hasRunKeys ? { keys: slotKeys } : {}), columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked: false, overlaid: false, lines, bars: [], joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })) };
 	}
 
 	if (overlaid) {
@@ -459,14 +503,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			: bandwidth >= 6 ? 2
 			: 0;
 		const innerWidth = bandwidth - 2 * inset;
-		const maxSolidByDate = new Map<string, number>();
+		const maxSolidBySlot = new Map<string, number>();
 		if (mixed) {
 			for (let index = 0; index < series.length; index += 1) {
 				if (series[index].outline) continue;
-				for (const date of dates) {
-					const reading = readings[index].get(date);
+				for (const slotKey of slotKeys) {
+					const reading = readings[index].get(slotKey);
 					if (reading !== null && reading !== undefined) {
-						maxSolidByDate.set(date, Math.max(maxSolidByDate.get(date) ?? -1, reading));
+						maxSolidBySlot.set(slotKey, Math.max(maxSolidBySlot.get(slotKey) ?? -1, reading));
 					}
 				}
 			}
@@ -475,15 +519,16 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		const bars: SeriesBar[] = series.flatMap((entry, index) => {
 			const fill = entry.fill ?? `var(${entry.token})`;
 			const outline = entry.outline ?? false;
-			return dates.flatMap((date) => {
-				const value = readings[index].get(date) ?? null;
+			return slotKeys.flatMap((slotKey, slotAt) => {
+				const date = dates[slotAt]!;
+				const value = readings[index].get(slotKey) ?? null;
 				if (value === null || (value === 0 && !opts.markBarZeros)) return [];
-				const colX = band(date) ?? 0;
+				const colX = band(slotKey) ?? 0;
 				if (!outline) {
 					const x = colX + inset;
 					const height = value === 0 ? 0 : Math.max(1, box.bottom - axis.scale(value));
 					return [{
-						date, label: entry.label, token: entry.token, fill, hatched: entry.hatched ?? false,
+						date, ...(hasRunKeys ? { slotKey } : {}), label: entry.label, token: entry.token, fill, hatched: entry.hatched ?? false,
 						value, x, y: box.bottom - height, width: innerWidth, height
 					}];
 				}
@@ -495,14 +540,14 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 						]
 						: undefined;
 					return [{
-						date, label: entry.label, token: entry.token, fill, hatched: false, outline: true,
+						date, ...(hasRunKeys ? { slotKey } : {}), label: entry.label, token: entry.token, fill, hatched: false, outline: true,
 						strokeWidth, ...(zeroSegments === undefined ? {} : { zeroSegments }),
 						value: 0, x: colX, y: box.bottom, width: bandwidth, height: 0
 					}];
 				}
 				const height = Math.max(strokeWidth + 1, box.bottom - axis.scale(value));
 				const y = box.bottom - height;
-				const solidHeight = maxSolidByDate.get(date) ?? -1;
+				const solidHeight = maxSolidBySlot.get(slotKey) ?? -1;
 				const capBreak: SeriesBar['capBreak'] = !mixed ? undefined
 					: inset > 0 && solidHeight > value
 						? { x: colX + inset - gapCut, width: innerWidth + 2 * gapCut, mode: 'knockout' }
@@ -510,21 +555,21 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 						? { x: colX, width: bandwidth, mode: 'halo' }
 					: undefined;
 				return [{
-					date, label: entry.label, token: entry.token, fill, hatched: false, outline: true,
+					date, ...(hasRunKeys ? { slotKey } : {}), label: entry.label, token: entry.token, fill, hatched: false, outline: true,
 					strokeWidth, ...(capBreak === undefined ? {} : { capBreak }),
 					value, x: colX, y, width: bandwidth, height
 				}];
 			});
 		});
 		return {
-			frame: box, dates, columns, bandwidth, step: band.step(), ticks, axis, stacked: false, overlaid: true,
+			frame: box, dates, ...(hasRunKeys ? { keys: slotKeys } : {}), columns, bandwidth, step: band.step(), ticks, axis, stacked: false, overlaid: true,
 			lines: [], bars, joins: [], ...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) }))
 		};
 	}
 
 	const keys = series.map((entry) => entry.label);
-	const table = dates.map((date) =>
-		Object.fromEntries(readings.map((days, index) => [keys[index], days.get(date) ?? null]))
+	const table = slotKeys.map((slotKey) =>
+		Object.fromEntries(readings.map((days, index) => [keys[index], days.get(slotKey) ?? null]))
 	);
 	const layers = stack<Record<string, number | null>, string>()
 		.keys(keys)
@@ -537,11 +582,12 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		? table.map((day) => new Map(rankedStack([day]).map((layer) => [layer.key, layer[0]])))
 		: null;
 	const totals = layers.length === 0 ? [] : layers[layers.length - 1].map((span) => span[1]);
-	const reconciled = reconciliation === undefined ? [] : dates.flatMap((date, index) => {
-		const work = extraReadings[0].get(date) ?? null;
-		const overlap = extraReadings[1].get(date) ?? null;
+	const reconciled = reconciliation === undefined ? [] : slotKeys.flatMap((slotKey, index) => {
+		const date = dates[index]!;
+		const work = extraReadings[0].get(slotKey) ?? null;
+		const overlap = extraReadings[1].get(slotKey) ?? null;
 		if (work === null && overlap === null) return [];
-		if (work === null || overlap === null || readings.some((days) => (days.get(date) ?? null) === null)) {
+		if (work === null || overlap === null || readings.some((days) => (days.get(slotKey) ?? null) === null)) {
 			throw new Error(`Work reconciliation needs every stage, work and overlap reading on ${date}.`);
 		}
 		const total = totals[index] ?? 0;
@@ -550,7 +596,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 		if (Math.abs(total - overlap - work) > tolerance) {
 			throw new Error(`Stacked durations minus overlap do not equal work on ${date}.`);
 		}
-		return [{ date, total, work, overlap }];
+		return [{ date, slotKey, total, work, overlap }];
 	});
 	const axis = axisFor([0, ...totals, ...reconciled.map((point) => point.work), ...companionValues]);
 	const stackWidth = band.bandwidth();
@@ -563,16 +609,18 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			const placed = ranked === null ? span : ranked[at].get(layer.key)!;
 			const top = axis.scale(placed[1]);
 			const entry = series[index];
+			const slotKey = slotKeys[at]!;
 			return [
 				{
 					date: dates[at],
+					...(hasRunKeys ? { slotKey } : {}),
 					label: layer.key,
 					token: entry.token,
 					fill: entry.fill ?? `var(${entry.token})`,
 					hatched: entry.hatched ?? false,
 					...(entry.outline ? { outline: true, strokeWidth } : {}),
 					value,
-					x: band(dates[at]) ?? 0,
+					x: band(slotKey) ?? 0,
 					y: top,
 					width: stackWidth,
 					height: axis.scale(placed[0]) - top
@@ -580,15 +628,18 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 			];
 		})
 	);
-	// Every segment's top edge but the highest one a day: that is where the next
+	// Every segment's top edge but the highest one in a column: that is where the next
 	// segment up begins.
 	const highest = new Map<string, number>();
-	for (const bar of bars) highest.set(bar.date, Math.min(highest.get(bar.date) ?? Infinity, bar.y));
+	for (const bar of bars) {
+		const colKey = bar.slotKey ?? bar.date;
+		highest.set(colKey, Math.min(highest.get(colKey) ?? Infinity, bar.y));
+	}
 	const joins = bars
-		.filter((bar) => bar.y > (highest.get(bar.date) ?? bar.y))
+		.filter((bar) => bar.y > (highest.get(bar.slotKey ?? bar.date) ?? bar.y))
 		.map((bar) => ({ x: bar.x, y: bar.y, width: bar.width }));
 	return {
-		frame: box, dates, columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked, overlaid: false,
+		frame: box, dates, ...(hasRunKeys ? { keys: slotKeys } : {}), columns, bandwidth: band.bandwidth(), step: band.step(), ticks, axis, stacked, overlaid: false,
 		lines: placeLines(companions, extraReadings.slice(2), axis), bars, joins,
 		...metadata, rules: rules.map((named) => ({ ...named, y: axis.scale(named.at) })),
 		...(reconciliation === undefined ? {} : {
@@ -596,7 +647,7 @@ export function dateSeries(series: readonly SeriesInput[], opts: DateSeriesOptio
 				work: { label: reconciliation.work.label, token: reconciliation.work.token },
 				overlap: { label: reconciliation.overlap.label, token: reconciliation.overlap.token },
 				marks: reconciled.map((point) => {
-					const x = band(point.date) ?? box.left;
+					const x = band(point.slotKey) ?? box.left;
 					const end = x + stackWidth;
 					return {
 						date: point.date, work: point.work, overlap: point.overlap,

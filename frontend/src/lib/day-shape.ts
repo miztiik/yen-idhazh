@@ -12,7 +12,8 @@
 
 import { AUTO_DISCOVERED_DESKS, sectionLabel } from './payload/desks';
 import { tagFilterFields } from './payload/lenses';
-import type { DayForPage, DigestLead, DigestRunRef, DigestVerticalRef, DigestViewItem } from './payload/types';
+import { clockUtc } from './format';
+import type { DayForPage, DigestCoverage, DigestLead, DigestRunRef, DigestVerticalRef, DigestViewItem } from './payload/types';
 
 export { sectionIdOf as deskOf } from './payload/project';
 
@@ -507,4 +508,90 @@ export function foldedMembers(
 		if (present.has(anchor)) folded.add(item.item_id);
 	}
 	return folded;
+}
+
+/** One reachable folded story in a card's publisher stack. */
+export interface FoldedCoverage extends DigestCoverage {
+	readonly title?: string;
+	readonly disambiguator?: string;
+}
+
+/** Build the complete reachable folded-story stack per grouped item on a page.
+ *
+ * Preserves the served `coverageOf` ordering for the leading distinct other-outlet
+ * slots so the inline preview matches `covered_by`, then appends every remaining
+ * other-outlet and repeat-outlet member in rank order so no folded story is
+ * left unreachable behind a static count.
+ */
+export function fullCoverageStacks(
+	items: readonly Pick<
+		DigestViewItem,
+		'item_id' | 'source_name' | 'title' | 'rank_score' | 'same_story_as' | 'published_at'
+	>[]
+): Map<string, FoldedCoverage[]> {
+	const present = new Set(items.map((item) => item.item_id));
+	const groups = new Map<string, typeof items[number][]>();
+	for (const item of items) {
+		const named = item.same_story_as;
+		const anchor = typeof named === 'string' && present.has(named) ? named : item.item_id;
+		const members = groups.get(anchor);
+		if (members) members.push(item);
+		else groups.set(anchor, [item]);
+	}
+	const strength = (item: { rank_score?: number | null }): number =>
+		typeof item.rank_score === 'number' && Number.isFinite(item.rank_score) ? item.rank_score : -1;
+
+	const stacks = new Map<string, FoldedCoverage[]>();
+	for (const members of groups.values()) {
+		if (members.length < 2) continue;
+		const ranked = [...members].sort(
+			(a, b) => strength(b) - strength(a) || a.item_id.localeCompare(b.item_id)
+		);
+		for (const item of members) {
+			const seenOutlets = new Set<string>();
+			const firstOtherOutlets: typeof ranked = [];
+			const firstSameOutlet: typeof ranked = [];
+			const repeatPieces: typeof ranked = [];
+			for (const other of ranked) {
+				if (other.item_id === item.item_id) continue;
+				if (!seenOutlets.has(other.source_name)) {
+					seenOutlets.add(other.source_name);
+					if (other.source_name === item.source_name) firstSameOutlet.push(other);
+					else firstOtherOutlets.push(other);
+				} else {
+					repeatPieces.push(other);
+				}
+			}
+			const ordered = [...firstOtherOutlets, ...firstSameOutlet, ...repeatPieces];
+			const outletTotals = new Map<string, number>();
+			for (const entry of ordered) {
+				outletTotals.set(entry.source_name, (outletTotals.get(entry.source_name) ?? 0) + 1);
+			}
+			const outletSeen = new Map<string, number>();
+			const usedLabels = new Set<string>();
+			stacks.set(
+				item.item_id,
+				ordered.map((other) => {
+					const totalForOutlet = outletTotals.get(other.source_name) ?? 1;
+					const occurrence = (outletSeen.get(other.source_name) ?? 0) + 1;
+					outletSeen.set(other.source_name, occurrence);
+					let disambiguator: string | undefined;
+					if (totalForOutlet > 1) {
+						const clock = other.published_at ? clockUtc(other.published_at) : '';
+						const candidate = clock !== '' ? clock : `#${occurrence}`;
+						const key = `${other.source_name}|${candidate}`;
+						disambiguator = usedLabels.has(key) ? `${candidate} #${occurrence}` : candidate;
+						usedLabels.add(`${other.source_name}|${disambiguator}`);
+					}
+					return {
+						source_name: other.source_name,
+						item_id: other.item_id,
+						...(other.title ? { title: other.title } : {}),
+						...(disambiguator !== undefined ? { disambiguator } : {})
+					};
+				})
+			);
+		}
+	}
+	return stacks;
 }

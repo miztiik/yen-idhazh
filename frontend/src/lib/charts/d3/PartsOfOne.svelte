@@ -27,6 +27,9 @@
 		readoutMaxShare = 1,
 		separateSegments = false,
 		showTotal = true,
+		activeIndex = null,
+		restingIndex = 0,
+		hint = 'Point at a row to read it. Up and Down step through the rows, Escape returns to the active date.',
 		rowTotal,
 		rowNote
 	}: {
@@ -40,6 +43,9 @@
 		readoutMaxShare?: number;
 		separateSegments?: boolean;
 		showTotal?: boolean;
+		activeIndex?: number | null;
+		restingIndex?: number;
+		hint?: string;
 		rowTotal?: Snippet<[number]>;
 		rowNote?: Snippet<[number]>;
 	} = $props();
@@ -49,6 +55,11 @@
 			label: segment.label, value: segment.value, format: String, swatch: `var(${segment.token})`
 		})), 'No part was measured.'
 	))));
+	const shownIndex = $derived.by(() => {
+		if (records.length === 0) return 0;
+		const raw = selected ?? activeIndex ?? restingIndex;
+		return Math.min(records.length - 1, Math.max(0, raw));
+	});
 </script>
 
 {#if geometry === null}
@@ -63,9 +74,9 @@
 		data-readout-none={readout === null ? 'This kept parts chart keeps its key without a separate reading strip; agreed with Susan' : undefined}
 	>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<ol class="parts-rows" aria-label={label} tabindex={readout === null ? undefined : 0} use:markReadout={{ count: records.length, walk: 'list', hover: { name, readout: records }, onSelect: (index) => selected = index }}>
+		<ol class="parts-rows" aria-label={label} tabindex={readout === null ? undefined : 0} onpointerleave={() => (selected = null)} use:markReadout={{ count: records.length, walk: 'list', hover: { name, readout: records }, onSelect: (index) => selected = index }}>
 			{#each geometry.rows as row, index (row.label)}
-				<li class="parts-row" data-readout-at={index}>
+				<li class="parts-row" class:active={readout !== null && index === shownIndex} data-readout-at={index} data-parts-row-active={readout !== null && index === shownIndex ? 'true' : undefined}>
 					<span class="parts-name">{row.label}</span>
 					<span
 						class="parts-track"
@@ -94,7 +105,7 @@
 			{/each}
 		</ol>
 		{#if readout !== null}
-			<ChartReadout readout={records[selected ?? 0] ?? null} {name} maxShare={readoutMaxShare} resting={selected === null} hint="Point at a row to read it. Up and Down step through the rows, Escape returns to the first." />
+			<ChartReadout readout={records[shownIndex] ?? null} {name} maxShare={readoutMaxShare} resting={selected === null && activeIndex === null} {hint} />
 		{:else}
 			<ul class="parts-key" aria-label="{label} - the parts, in order">
 				{#each geometry.key as part (part.label)}
@@ -107,6 +118,7 @@
 
 <style>
 	.parts {
+		container-type: inline-size;
 		display: grid;
 		gap: var(--space-3);
 	}
@@ -136,22 +148,37 @@
 
 	.parts-rows {
 		display: grid;
-		gap: var(--space-2);
+		grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr) auto;
+		column-gap: var(--space-3);
+		row-gap: var(--space-2);
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
 	.parts-row {
+		grid-column: 1 / -1;
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) auto;
+		grid-template-columns: subgrid;
 		align-items: center;
-		gap: var(--space-2);
+		row-gap: var(--space-1);
 		font-size: var(--text-sm);
 	}
 
 	.parts-name {
-		overflow-wrap: anywhere;
+		min-inline-size: 0;
+		overflow-wrap: break-word;
+		color: var(--color-text-secondary);
+	}
+
+	.parts-row.active .parts-name {
+		color: var(--color-text);
+		font-weight: 500;
+	}
+
+	.parts-row.active .parts-total {
+		color: var(--color-text);
+		font-weight: 500;
 	}
 
 	.parts-context {
@@ -161,6 +188,7 @@
 
 	.parts-track {
 		position: relative;
+		min-inline-size: 0;
 		block-size: var(--space-4);
 		background: var(--chart-grid);
 		border-radius: var(--radius-sm);
@@ -200,7 +228,30 @@
 	}
 
 	.parts-total {
+		text-align: end;
+		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 		color: var(--color-text-secondary);
+	}
+
+	@container (max-width: 28rem) {
+		.parts-rows {
+			grid-template-columns: minmax(0, 1fr) auto;
+			column-gap: var(--space-2);
+			row-gap: var(--space-3);
+		}
+
+		.parts-row {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+
+		.parts-track {
+			grid-column: 1 / -1;
+			order: 2;
+		}
+
+		.parts-context {
+			order: 3;
+		}
 	}
 </style>

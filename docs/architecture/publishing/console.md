@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -157,34 +157,39 @@ The full-width **Digest grouping** section follows **Article input and
 compression**. **Story groups in the digest** (`#merged-stories`) is a five-tab
 horizontal clustering workbench (`RouteTabs`) paired with a `By run | By day`
 grain selector (`SlidingGroove` over `projectRunDaySeries`) and synchronized
-selection pins (`PinChip`). Inactive tabs stay unmounted, and wide windows
-(`>= 30` days) or dates predating per-run timestamps settle automatically to
-daily grain:
+selection pins (`PinChip`). Inactive tabs stay unmounted, per-run grain
+activates only when at least one UTC date in the window holds two or more
+revisions, wide windows (`>= 30` days) settle automatically to daily grain, and
+each chart scopes its `recipe_sha256` setup-change rules to its own measured
+observations:
 
 - **Coverage & Outlets (`coverage`):** Plots grouped articles and largest group
   size with `recipe_sha256` setup-change markers, bridging retired
   `story-grouping` (`2026-12-04..2026-12-07`) only onto dates absent from
-  `story-clusters`, alongside companion tracks for multi-outlet vs
-  single-outlet vs repeated-summary groups and 36-hour earlier-edition links
-  plus skip reasons.
-- **Geometry & Cohesion (`geometry`):** Plots the group-centre cosine corridor
-  (mean, P10 min and weakest min cosine) against the single-sourced
-  `policy.floor_min` from `config/cluster-stories/`, paired with grouped vs
-  all-item Silhouette (`0.25` target), DBCV (`0.15` target), Davies-Bouldin
-  (`1.5` ceiling), Calinski-Harabasz and grouped median summary words.
-- **Hubness & Guardrails (`guardrails`):** Plots top-10 neighbour hubness
-  skewness (`1.5` watch and `3.0` ceiling guides), paired with Stage-1 merge
-  triggers vs deterministic anchor, same-outlet and diameter vetoes, plus
-  Stage-2 event verification outcomes (`same_event`, `deferred`,
-  `different_event`).
-- **Judge & Purity (`purity`):** Lazily slices `threshold-history` when opened
-  to plot inverse-probability-weighted Horvitz-Thompson false-merge and
-  missed-merge rates (`<= 5%` ceiling), hard-decision sample precision, recall
-  and F0.5, per-stratum verdicts and offline confirmation partition status.
+  `story-clusters`, alongside active-selection-synced non-overlapping parts for
+  multi-outlet vs single-outlet groups and 36-hour earlier-edition links plus
+  skip reasons.
+- **Cohesion & Separation (`geometry`):** Plots the group-tightness corridor
+  (mean, 10th-percentile and weakest group-centre similarity in `%`) on a tight
+  window around the configured `policy.floor_min` from `config/cluster-stories/`,
+  paired with grouped vs all-article separation (`25%` target) and density
+  separation (`15%` target), within-to-between scatter (`150%` ceiling),
+  between-to-within variance ratio and grouped median summary length in words.
+- **Crowding & Guardrails (`guardrails`):** Plots 10-nearest-neighbor crowding
+  skewness (`1.5` watch and `3.0` ceiling guides), paired with separate
+  non-overlapping tracks for Stage-1 accepted merges vs candidate pairs vetoed
+  by compatibility guards, plus Stage-2 event verification outcomes in
+  categorical tokens (`same_event`, `deferred`, `different_event`, or a concise
+  empty state when inactive).
+- **Judge & Purity (`purity`):** Lazily slices `threshold-history` when opened,
+  resting its lede and readout on the newest judged night in the window with
+  that night's explicit UTC date, to plot inverse-probability-weighted
+  false-merge and missed-merge rates (`<= 5%` ceiling), Judge precision, recall
+  and precision-weighted score, and decision-stratum verdicts.
 - **Lifecycle & Runtime (`runtime`):** Plots stacked encoding, clustering and
-  Stage-2 verification latency against the 45 s Stage-2 gate and 15 min
-  conflict-retry budget, paired with vector-cache hits vs fresh forwards and
-  36-hour UUIDv5 active, merged and expired cluster counts.
+  Stage-2 verification seconds against the 45 s Stage-2 gate and 15 min
+  conflict-retry budget, paired with cached vectors vs fresh encodings and
+  36-hour active, merged and expired group counts.
 
 The browser slices `story-clusters` through the shared reader and adds one lead
 per group to the recorded folds; the largest group already includes its lead.

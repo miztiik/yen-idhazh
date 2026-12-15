@@ -3,7 +3,7 @@ import { dateSeries, type SeriesGeometry, type SeriesInput, type SeriesPoint } f
 import type { ModelRule } from '../../charts/d3/model-rule';
 import { partsOfOne, type PartsGeometry } from '../../charts/d3/partsOfOne';
 import type { Frame } from '../../charts/frame';
-import { factsOf, readoutOf, type Readout, type ReadoutFacts } from '../../charts/readout';
+import { factsOf, readoutOf, type FactInput, type Readout, type ReadoutFacts } from '../../charts/readout';
 import type { ChartToken } from '../../charts/theme';
 import type { Row } from '../../data/ledger';
 import { isDay } from '../../data/slice-shapes';
@@ -34,18 +34,33 @@ export interface StoryClusterPlotItem {
 	readonly runs: readonly GroupingReading[];
 }
 
+export interface StoryClusterSlot {
+	readonly key: string;
+	readonly day: string;
+	readonly columnLabel: string;
+	readonly item: StoryClusterPlotItem | null;
+}
+
 export interface StoryClusterSelection {
 	readonly day: string;
 	readonly item: StoryClusterPlotItem | null;
 }
 
 export interface StoryClusterRunDayView extends RunDaySeries<GroupingReading, StoryClusterPlotItem> {
+	readonly slots: readonly StoryClusterSlot[];
 	readonly settledDays: readonly GroupingReading[];
 	readonly bySettledDay: ReadonlyMap<string, GroupingReading>;
 	readonly hasPerRunEvidence: boolean;
 	readonly hasUpgradedRollups: boolean;
 	readonly legacyOnlyCount: number;
 	readonly firstUpgradedDate: string | null;
+}
+
+export interface PartsBuildResult {
+	readonly geometry: PartsGeometry | null;
+	readonly readout: ReadoutFacts[];
+	readonly activeIndex: number;
+	readonly totals: readonly number[];
 }
 
 export interface DecisionStratumSummary {
@@ -81,7 +96,7 @@ const STRATUM_META: Readonly<Record<string, { label: string; isMergeStratum: boo
 	title_relaxed_merge: { label: 'Relaxed-title merges', isMergeStratum: true },
 	headline_override: { label: 'Headline overrides', isMergeStratum: true },
 	same_outlet_fold: { label: 'Same-outlet folds', isMergeStratum: true },
-	anchor_vetoed: { label: 'Anchor-vetoed pairs', isMergeStratum: false },
+	anchor_vetoed: { label: 'Conflicting-detail vetoes', isMergeStratum: false },
 	near_floor_rejected: { label: 'Near-floor rejected', isMergeStratum: false },
 	grey_zone_candidate: { label: 'Grey-zone candidates', isMergeStratum: false },
 	random_noncandidate: { label: 'Random non-candidates', isMergeStratum: false }
@@ -102,6 +117,12 @@ function runTotalMs(row: GroupingReading): number | null {
 	return (row.encode_elapsed_ms ?? 0) + (row.cluster_elapsed_ms ?? 0) + (row.verify_elapsed_ms ?? 0);
 }
 
+function cacheMissesOf(row: GroupingReading): number | null {
+	if (row.vector_cache_hits === null && row.vector_cache_misses === null) return null;
+	if (row.vector_cache_misses !== null) return row.vector_cache_misses;
+	return Math.max(0, row.items_grouping_eligible * 2 - (row.vector_cache_hits ?? 0));
+}
+
 function projectSingleRun(
 	run: GroupingReading,
 	day: string,
@@ -118,8 +139,8 @@ function projectSingleRun(
 		reading: run,
 		peakLatencyReading: run,
 		dayTotalLatencyMs: runTotalMs(run),
-		dayCacheHits: run.vector_cache_hits,
-		dayCacheMisses: run.vector_cache_misses,
+		dayCacheHits: run.vector_cache_hits !== null || run.vector_cache_misses !== null ? (run.vector_cache_hits ?? 0) : null,
+		dayCacheMisses: cacheMissesOf(run),
 		runs: [run]
 	};
 }
@@ -144,10 +165,11 @@ function summarizeClusterDay(day: string, runs: readonly GroupingReading[]): Sto
 				peak = run;
 			}
 		}
-		if (run.vector_cache_hits !== null || run.vector_cache_misses !== null) {
+		const misses = cacheMissesOf(run);
+		if (misses !== null) {
 			hasCache = true;
 			cacheHits += run.vector_cache_hits ?? 0;
-			cacheMisses += run.vector_cache_misses ?? 0;
+			cacheMisses += misses;
 		}
 	}
 
@@ -166,6 +188,19 @@ function summarizeClusterDay(day: string, runs: readonly GroupingReading[]): Sto
 	};
 }
 
+function formatSlotColumnLabel(item: StoryClusterPlotItem | null, day: string): string {
+	if (item === null || item.kind === 'day') return `${shortDate(day)} UTC`;
+	const rev = item.reading.observation_revision ?? item.indexInDay + 1;
+	const at = item.reading.observed_at_utc ? clockUtc(item.reading.observed_at_utc) : null;
+	if (item.runsInDay > 1) {
+		return at !== null ? `${shortDate(day)} UTC, rev ${rev} (${at})` : `${shortDate(day)} UTC, rev ${rev}`;
+	}
+	if (at !== null && item.reading.observation_revision !== null && !item.reading.from_legacy_grouping) {
+		return `${shortDate(day)} UTC (${at}, rev ${rev})`;
+	}
+	return at !== null ? `${shortDate(day)} UTC (${at})` : `${shortDate(day)} UTC`;
+}
+
 export function deriveStoryClusterRunDayView(input: {
 	runs: readonly GroupingReading[];
 	calendar: readonly string[];
@@ -176,11 +211,14 @@ export function deriveStoryClusterRunDayView(input: {
 	const { runs, calendar, requestedGrain, plotWidth, minBarSlotPx = 4 } = input;
 	const narrowWindow = calendar.length <= NARROW_WINDOW_MAX_DAYS;
 	const effectiveMinSlot = narrowWindow ? Math.min(minBarSlotPx, NARROW_MIN_BAR_SLOT_PX) : minBarSlotPx;
-	const hasPerRunEvidence = runs.some(
-		(row) =>
-			calendar.includes(row.date) &&
-			(row.observed_at_utc !== null || (row.observation_revision !== null && row.observation_revision > 1))
-	);
+	const calendarSet = new Set(calendar);
+	const countsByDay = new Map<string, number>();
+	for (const row of runs) {
+		if (!calendarSet.has(row.date)) continue;
+		countsByDay.set(row.date, (countsByDay.get(row.date) ?? 0) + 1);
+	}
+	// Per-run grain requires at least one UTC day in the window with >= 2 recorded runs.
+	const hasPerRunEvidence = [...countsByDay.values()].some((dayCount) => dayCount >= 2);
 
 	const projected = projectRunDaySeries({
 		runs,
@@ -194,6 +232,41 @@ export function deriveStoryClusterRunDayView(input: {
 		projectRun: projectSingleRun,
 		summarizeDay: summarizeClusterDay
 	});
+
+	const effectiveGrain: RunDayGrain = hasPerRunEvidence ? projected.effectiveGrain : 'day';
+	const itemsByDay = new Map<string, StoryClusterPlotItem[]>();
+	for (const item of projected.items) {
+		const list = itemsByDay.get(item.day);
+		if (list) list.push(item);
+		else itemsByDay.set(item.day, [item]);
+	}
+
+	const slots: StoryClusterSlot[] = [];
+	for (const day of calendar) {
+		const dayItems = itemsByDay.get(day);
+		if (!dayItems || dayItems.length === 0) {
+			slots.push({ key: day, day, columnLabel: `${shortDate(day)} UTC`, item: null });
+			continue;
+		}
+		if (effectiveGrain === 'run') {
+			for (const item of dayItems) {
+				slots.push({
+					key: item.key,
+					day,
+					columnLabel: formatSlotColumnLabel(item, day),
+					item
+				});
+			}
+		} else {
+			const dayItem = dayItems[0]!;
+			slots.push({
+				key: day,
+				day,
+				columnLabel: formatSlotColumnLabel(dayItem, day),
+				item: dayItem
+			});
+		}
+	}
 
 	const settledDays: GroupingReading[] = [];
 	const bySettledDay = new Map<string, GroupingReading>();
@@ -211,7 +284,8 @@ export function deriveStoryClusterRunDayView(input: {
 	return {
 		...projected,
 		autoCollapsed: projected.autoCollapsed || !hasPerRunEvidence,
-		effectiveGrain: hasPerRunEvidence ? projected.effectiveGrain : 'day',
+		effectiveGrain,
+		slots,
 		settledDays,
 		bySettledDay,
 		hasPerRunEvidence,
@@ -221,63 +295,108 @@ export function deriveStoryClusterRunDayView(input: {
 	};
 }
 
-export function formatClusterSelectionHeading(item: StoryClusterPlotItem | null): string {
-	if (item === null) return 'No recorded observation in this window';
-	if (item.kind === 'run') {
-		const rev = item.reading.observation_revision ?? item.indexInDay + 1;
-		const at = item.reading.observed_at_utc ? ` (${clockUtc(item.reading.observed_at_utc)})` : '';
-		return `${longDate(item.day)} UTC - rev ${rev} of ${item.runsInDay}${at}`;
+export function formatClusterSelectionHeading(
+	item: StoryClusterPlotItem | null,
+	fallbackDay?: string | null
+): string {
+	if (item === null) {
+		return fallbackDay ? `${longDate(fallbackDay)} UTC - no observation` : 'No recorded observation in this window';
 	}
-	const runSuffix = item.runsInDay > 1 ? ` - ${item.runsInDay} revisions` : '';
-	return `${longDate(item.day)} UTC${runSuffix}`;
+	const rev = item.reading.observation_revision;
+	const at = item.reading.observed_at_utc ? clockUtc(item.reading.observed_at_utc) : null;
+	if (item.runsInDay <= 1) {
+		if (at !== null && rev !== null && !item.reading.from_legacy_grouping) {
+			return `${longDate(item.day)} UTC (${at}, rev ${rev})`;
+		}
+		if (at !== null) return `${longDate(item.day)} UTC (${at})`;
+		if (rev !== null && !item.reading.from_legacy_grouping) {
+			return `${longDate(item.day)} UTC (rev ${rev})`;
+		}
+		return `${longDate(item.day)} UTC`;
+	}
+	if (item.kind === 'run') {
+		const shownRev = rev ?? item.indexInDay + 1;
+		const timePart = at !== null ? `, ${at}` : '';
+		return `${longDate(item.day)} UTC (rev ${shownRev} of ${item.runsInDay}${timePart})`;
+	}
+	const timePart = at !== null ? `${at}, ` : '';
+	return `${longDate(item.day)} UTC (${timePart}${item.runsInDay} revisions)`;
 }
 
-export function buildRecipeChangeRule(settledDays: readonly GroupingReading[]): ModelRule {
-	const changes = settledDays.flatMap((row, index) =>
-		index > 0 && row.recipe_sha256 !== settledDays[index - 1]!.recipe_sha256
+export function formatJudgeSelectionHeading(
+	reading: JudgePurityReading | null,
+	fallbackDay?: string | null
+): string {
+	if (reading === null) {
+		return fallbackDay ? `${longDate(fallbackDay)} UTC - no Judge run` : 'No nightly Judge observation in this window';
+	}
+	return `${longDate(reading.date)} UTC (nightly Judge)`;
+}
+
+export function buildRecipeChangeRule(
+	settledDays: readonly GroupingReading[],
+	isMeasured: (row: GroupingReading) => boolean = () => true,
+	includeEmptyNote = true
+): ModelRule {
+	const measured = settledDays.filter(isMeasured);
+	const changes = measured.flatMap((row, index) =>
+		index > 0 && row.recipe_sha256 !== measured[index - 1]!.recipe_sha256
 			? [{ date: row.date, kind: 'settings' as const, words: SETUP_CHANGE_WORDS }]
 			: []
 	);
 	return {
-		note: changes.length === 0 ? 'No grouping setup changed in this window.' : null,
+		note: changes.length === 0 && includeEmptyNote && measured.length > 1
+			? 'No grouping setup changed across measured dates in this window.'
+			: null,
 		changes
 	};
 }
 
-export function buildJudgeChangeRule(readings: readonly JudgePurityReading[]): ModelRule {
-	const changes = readings.flatMap((row, index) =>
+export function buildJudgeChangeRule(
+	readings: readonly JudgePurityReading[],
+	isMeasured: (row: JudgePurityReading) => boolean = () => true,
+	includeEmptyNote = true
+): ModelRule {
+	const measured = readings.filter(isMeasured);
+	const changes = measured.flatMap((row, index) =>
 		index > 0 &&
 		row.judgeModel !== null &&
-		readings[index - 1]!.judgeModel !== null &&
-		row.judgeModel !== readings[index - 1]!.judgeModel
+		measured[index - 1]!.judgeModel !== null &&
+		row.judgeModel !== measured[index - 1]!.judgeModel
 			? [{ date: row.date, kind: 'checker' as const, words: JUDGE_CHANGE_WORDS }]
 			: []
 	);
 	return {
-		note: changes.length === 0 ? 'No judge model changed in this window.' : null,
+		note: changes.length === 0 && includeEmptyNote && measured.length > 1
+			? 'No judge model changed across measured nights in this window.'
+			: null,
 		changes
 	};
 }
 
 export function buildClusterMetricPoints(
-	calendar: readonly string[],
+	_calendar: readonly string[],
 	view: StoryClusterRunDayView,
 	readValue: (row: GroupingReading) => number | null
 ): SeriesPoint[] {
-	return calendar.map((date) => {
-		const dayRuns = view.byDay.get(date) ?? [];
-		if (dayRuns.length === 0) return { date, value: null };
-		if (view.effectiveGrain === 'run' && dayRuns.length > 1) {
-			const samples = dayRuns.flatMap((run, idx) => {
-				const value = readValue(run);
-				return value === null
-					? []
-					: [{ value, offset: ((idx + 0.5) / dayRuns.length - 0.5) * 0.72 }];
-			});
-			return samples.length > 0 ? { date, value: null, samples } : { date, value: null };
-		}
-		return { date, value: readValue(dayRuns.at(-1)!) };
-	});
+	const runMode = view.effectiveGrain === 'run';
+	return view.slots.map((slot) => ({
+		date: slot.day,
+		...(runMode ? { key: slot.key } : {}),
+		value: slot.item === null ? null : readValue(slot.item.reading)
+	}));
+}
+
+function buildSlotPoints(
+	view: StoryClusterRunDayView,
+	readItemValue: (item: StoryClusterPlotItem) => number | null
+): SeriesPoint[] {
+	const runMode = view.effectiveGrain === 'run';
+	return view.slots.map((slot) => ({
+		date: slot.day,
+		...(runMode ? { key: slot.key } : {}),
+		value: slot.item === null ? null : readItemValue(slot.item)
+	}));
 }
 
 function commonNotMeasuredReason(
@@ -301,9 +420,10 @@ export function buildCoverageVolumeChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
+	rule?: ModelRule;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
+	const { calendar, view, lostDays, frame, density, numberFormat } = input;
+	const scopedRule = input.rule ?? buildRecipeChangeRule(view.settledDays, (r) => r.items_grouping_eligible > 0);
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
 	const groupedSeries: SeriesInput = {
 		label: 'Articles in story groups',
@@ -313,7 +433,7 @@ export function buildCoverageVolumeChart(input: {
 		)
 	};
 	const largestSeries: SeriesInput = {
-		label: 'Largest group (articles)',
+		label: 'Largest story group',
 		token: '--chart-3',
 		lineStyle: 'dotted',
 		marker: 'open',
@@ -329,19 +449,19 @@ export function buildCoverageVolumeChart(input: {
 		valueTicks: 4,
 		padding: 0.2,
 		number_format: numberFormat,
-		rule
+		rule: scopedRule
 	});
 
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((date) => `${shortDate(date)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
 			{
 				label: groupedSeries.label,
 				swatch: `var(${groupedSeries.token})`,
-				values: settled.map((row) =>
+				values: slotReadings.map((row) =>
 					row !== undefined && row.items_grouping_eligible > 0 ? groupedArticles(row) : null
 				),
 				format: count
@@ -350,37 +470,37 @@ export function buildCoverageVolumeChart(input: {
 				label: largestSeries.label,
 				swatch: `var(${largestSeries.token})`,
 				swatchStyle: 'outline',
-				values: settled.map((row) =>
+				values: slotReadings.map((row) =>
 					row !== undefined && row.items_grouping_eligible > 0 ? row.largest_group_size : null
 				),
 				format: count
 			},
-			{ label: 'Published', swatch: null, values: settled.map((row) => row?.items_published ?? null), format: count },
-			{ label: 'Assessed', swatch: null, values: settled.map((row) => row?.items_grouping_eligible ?? null), format: count },
-			{ label: 'Story groups', swatch: null, values: settled.map((row) => row !== undefined && row.items_grouping_eligible > 0 ? row.groups_with_folds : null), format: count },
+			{ label: 'Published', swatch: null, values: slotReadings.map((row) => row?.items_published ?? null), format: count },
+			{ label: 'Assessed', swatch: null, values: slotReadings.map((row) => row?.items_grouping_eligible ?? null), format: count },
+			{ label: 'Story groups', swatch: null, values: slotReadings.map((row) => row !== undefined && row.items_grouping_eligible > 0 ? row.groups_with_folds : null), format: count },
 			...(view.hasUpgradedRollups
 				? [
 						{
-							label: 'Faithful outlet sum',
+							label: 'Corroborating outlets',
 							swatch: null,
-							values: settled.map((row) => row?.faithful_outlet_coverage_sum ?? null),
+							values: slotReadings.map((row) => row?.faithful_outlet_coverage_sum ?? null),
 							format: count
 						},
 						{
-							label: 'Total outlet sum',
+							label: 'Outlets across groups',
 							swatch: null,
-							values: settled.map((row) => row?.total_outlet_coverage_sum ?? null),
+							values: slotReadings.map((row) => row?.total_outlet_coverage_sum ?? null),
 							format: count
 						}
 					]
 				: [])
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((date, idx) => commonNotMeasuredReason(date, settled[idx], lostDays, false)),
+		notMeasuredAt: view.slots.map((slot, idx) => commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, false)),
 		events: {
-			lines: calendar.map((_date, idx) => {
+			lines: view.slots.map((_slot, idx) => {
 				const lines = [];
-				const row = settled[idx];
+				const row = slotReadings[idx];
 				if (row !== undefined && !hasUpgradedClusterRollup(row) && view.hasUpgradedRollups) {
 					lines.push({ label: 'Record scope', value: 'Not recorded before schema update', swatch: 'var(--color-text-tertiary)' });
 				}
@@ -389,22 +509,42 @@ export function buildCoverageVolumeChart(input: {
 		}
 	});
 
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
+}
+
+interface SelectedPartsRows {
+	readonly rows: readonly { key: string; day: string; label: string; reading: GroupingReading }[];
+	readonly activeIndex: number;
 }
 
 function selectPartsItems(
 	view: StoryClusterRunDayView,
 	activeItem: StoryClusterPlotItem | null
-): { label: string; reading: GroupingReading }[] {
+): SelectedPartsRows {
 	const upgraded = view.items.filter((item) => hasUpgradedClusterRollup(item.reading));
-	if (upgraded.length === 0) return [];
+	if (upgraded.length === 0) return { rows: [], activeIndex: 0 };
 	const labelOf = (item: StoryClusterPlotItem) =>
 		item.kind === 'run' && item.runsInDay > 1
 			? `${shortDate(item.day)} r${item.reading.observation_revision ?? item.indexInDay + 1}`
 			: `${shortDate(item.day)} UTC`;
 
 	if (upgraded.length <= 8) {
-		return upgraded.map((item) => ({ label: labelOf(item), reading: item.reading }));
+		const rows = upgraded.map((item) => ({
+			key: item.key,
+			day: item.day,
+			label: labelOf(item),
+			reading: item.reading
+		}));
+		let activeIndex = rows.length - 1;
+		if (activeItem !== null) {
+			const exact = rows.findIndex((entry) => entry.key === activeItem.key);
+			if (exact >= 0) activeIndex = exact;
+			else {
+				const sameDay = rows.findLastIndex((entry) => entry.day === activeItem.day);
+				if (sameDay >= 0) activeIndex = sameDay;
+			}
+		}
+		return { rows, activeIndex };
 	}
 	const chosen =
 		activeItem !== null && hasUpgradedClusterRollup(activeItem.reading)
@@ -431,87 +571,106 @@ function selectPartsItems(
 		merges_vetoed_same_outlet: sum((r) => r.merges_vetoed_same_outlet),
 		merges_vetoed_diameter: sum((r) => r.merges_vetoed_diameter)
 	};
-	return [
-		{ label: labelOf(chosen), reading: chosen.reading },
-		{ label: `Window (${upgraded.length})`, reading: pooled }
-	];
+	return {
+		rows: [
+			{ key: chosen.key, day: chosen.day, label: labelOf(chosen), reading: chosen.reading },
+			{ key: '__window__', day: chosen.day, label: `Window (${upgraded.length})`, reading: pooled }
+		],
+		activeIndex: 0
+	};
+}
+
+function buildFilteredParts(input: {
+	selected: SelectedPartsRows;
+	defs: readonly { label: string; token: ChartToken; pick: (r: GroupingReading) => number }[];
+	extraFacts?: (r: GroupingReading) => FactInput[];
+	emptyNote: string;
+	numberFormat: NumberFormatConfig;
+}): PartsBuildResult {
+	const { selected, defs, extraFacts, emptyNote, numberFormat } = input;
+	const { rows, activeIndex } = selected;
+	if (rows.length === 0) return { geometry: null, readout: [], activeIndex: 0, totals: [] };
+	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
+
+	// Omit legend series whose values are 0 across all rows in the window.
+	const activeDefs = defs.filter((def) => rows.some((entry) => def.pick(entry.reading) > 0));
+	if (activeDefs.length === 0) return { geometry: null, readout: [], activeIndex: 0, totals: [] };
+
+	const order = activeDefs.map((def) => def.label);
+	const tokens = activeDefs.map((def) => def.token);
+	const totals = rows.map((entry) => activeDefs.reduce((sum, def) => sum + def.pick(entry.reading), 0));
+	const geometry = partsOfOne(
+		rows.map((entry) => ({
+			label: entry.label,
+			parts: activeDefs.map((def) => ({ label: def.label, value: def.pick(entry.reading) }))
+		})),
+		{ order, tokens, overlapping: false }
+	);
+
+	const readout = rows.map((entry) =>
+		factsOf(
+			entry.label,
+			[
+				...activeDefs.map((def) => ({
+					label: def.label,
+					value: def.pick(entry.reading),
+					format: count,
+					swatch: `var(${def.token})`
+				})),
+				...(extraFacts ? extraFacts(entry.reading) : [])
+			],
+			emptyNote
+		)
+	);
+	return { geometry, readout, activeIndex, totals };
 }
 
 export function buildOutletMixParts(
 	view: StoryClusterRunDayView,
 	activeItem: StoryClusterPlotItem | null,
 	numberFormat: NumberFormatConfig
-): { geometry: PartsGeometry | null; readout: ReadoutFacts[] } {
+): PartsBuildResult {
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const rows = selectPartsItems(view, activeItem);
-	if (rows.length === 0) return { geometry: null, readout: [] };
-
-	const order = ['Multi-outlet groups', 'Single-outlet groups', 'Repeated summaries'] as const;
-	const tokens: readonly ChartToken[] = ['--chart-published', '--chart-2', '--chart-6'];
-	const geometry = partsOfOne(
-		rows.map(({ label, reading }) => ({
-			label,
-			parts: [
-				{ label: order[0], value: reading.multi_outlet_groups_today ?? 0 },
-				{ label: order[1], value: reading.same_outlet_only_groups_today ?? 0 },
-				{ label: order[2], value: reading.boilerplate_collapsed_groups ?? 0 }
-			]
-		})),
-		{ order, tokens, overlapping: true }
-	);
-
-	const readout = rows.map(({ label, reading }) =>
-		factsOf(
-			label,
-			[
-				{ label: order[0], value: reading.multi_outlet_groups_today, format: count, swatch: `var(${tokens[0]})` },
-				{ label: order[1], value: reading.same_outlet_only_groups_today, format: count, swatch: `var(${tokens[1]})` },
-				{ label: order[2], value: reading.boilerplate_collapsed_groups, format: count, swatch: `var(${tokens[2]})` },
-				{ label: 'Faithful outlet sum', value: reading.faithful_outlet_coverage_sum, format: count, swatch: null },
-				{ label: 'Total outlet sum', value: reading.total_outlet_coverage_sum, format: count, swatch: null }
-			],
-			'No multi-article groups.'
-		)
-	);
-	return { geometry, readout };
+	const selected = selectPartsItems(view, activeItem);
+	const hasBoilerplate = selected.rows.some((r) => (r.reading.boilerplate_collapsed_groups ?? 0) > 0);
+	return buildFilteredParts({
+		selected,
+		defs: [
+			{ label: 'Multi-outlet groups', token: '--chart-1', pick: (r) => r.multi_outlet_groups_today ?? 0 },
+			{ label: 'Single-outlet groups', token: '--chart-2', pick: (r) => r.same_outlet_only_groups_today ?? 0 }
+		],
+		extraFacts: (r) => [
+			...(hasBoilerplate
+				? [{ label: 'Repeated wire summaries', value: r.boilerplate_collapsed_groups, format: count, swatch: null }]
+				: []),
+			{ label: 'Corroborating outlets', value: r.faithful_outlet_coverage_sum, format: count, swatch: null },
+			{ label: 'Outlets across groups', value: r.total_outlet_coverage_sum, format: count, swatch: null }
+		],
+		emptyNote: 'No multi-article groups.',
+		numberFormat
+	});
 }
 
 export function buildContinuitySkipsParts(
 	view: StoryClusterRunDayView,
 	activeItem: StoryClusterPlotItem | null,
 	numberFormat: NumberFormatConfig
-): { geometry: PartsGeometry | null; readout: ReadoutFacts[] } {
+): PartsBuildResult {
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const rows = selectPartsItems(view, activeItem);
-	if (rows.length === 0) return { geometry: null, readout: [] };
-
-	const order = ['Linked earlier (36h)', 'Skipped (no time)', 'Skipped (other)'] as const;
-	const tokens: readonly ChartToken[] = ['--chart-1', '--chart-5', '--chart-8'];
-	const geometry = partsOfOne(
-		rows.map(({ label, reading }) => ({
-			label,
-			parts: [
-				{ label: order[0], value: reading.items_linked_earlier_36h ?? 0 },
-				{ label: order[1], value: reading.items_skipped_missing_time ?? 0 },
-				{ label: order[2], value: reading.items_skipped_other ?? 0 }
-			]
-		})),
-		{ order, tokens, overlapping: true }
-	);
-
-	const readout = rows.map(({ label, reading }) =>
-		factsOf(
-			label,
-			[
-				{ label: order[0], value: reading.items_linked_earlier_36h, format: count, swatch: `var(${tokens[0]})` },
-				{ label: 'Earlier-linked groups', value: reading.groups_with_earlier_outlets_36h, format: count, swatch: null },
-				{ label: order[1], value: reading.items_skipped_missing_time, format: count, swatch: `var(${tokens[1]})` },
-				{ label: order[2], value: reading.items_skipped_other, format: count, swatch: `var(${tokens[2]})` }
-			],
-			'Zero 36h links or skips.'
-		)
-	);
-	return { geometry, readout };
+	const selected = selectPartsItems(view, activeItem);
+	return buildFilteredParts({
+		selected,
+		defs: [
+			{ label: 'Linked to earlier 36h', token: '--chart-1', pick: (r) => r.items_linked_earlier_36h ?? 0 },
+			{ label: 'Skipped, missing time', token: '--chart-5', pick: (r) => r.items_skipped_missing_time ?? 0 },
+			{ label: 'Skipped, other', token: '--chart-6', pick: (r) => r.items_skipped_other ?? 0 }
+		],
+		extraFacts: (r) => [
+			{ label: 'Groups linked to earlier 36h', value: r.groups_with_earlier_outlets_36h, format: count, swatch: null }
+		],
+		emptyNote: 'Zero 36h links or skips.',
+		numberFormat
+	});
 }
 
 export function buildCohesionCorridorChart(input: {
@@ -521,65 +680,78 @@ export function buildCohesionCorridorChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
+	rule?: ModelRule;
 	committedFloor: number;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule, committedFloor } = input;
-	const cosineFmt = (value: number) => value.toFixed(3);
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
+	const { calendar, view, lostDays, frame, density, numberFormat, committedFloor } = input;
+	const scopedRule = buildRecipeChangeRule(view.settledDays, (r) => r.grouped_centroid_mean_cosine !== null);
+	const pctFmt = (value: number) => `${value.toFixed(1)}%`;
+	const tickFmt = (value: number) => `${formatNumber(value, numberFormat, { si: false })}%`;
+	const toPct = (v: number | null) => (v === null ? null : v * 100);
+	const floorPct = committedFloor * 100;
+
 	const meanSeries: SeriesInput = {
-		label: 'Mean centre cosine',
+		label: 'Mean group tightness',
 		token: '--chart-measure',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.grouped_centroid_mean_cosine)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.grouped_centroid_mean_cosine))
 	};
 	const p10Series: SeriesInput = {
-		label: 'P10 group min cosine',
+		label: '10th-percentile tightness',
 		token: '--chart-2',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.p10_group_centroid_min_cosine)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.p10_group_centroid_min_cosine))
 	};
 	const worstSeries: SeriesInput = {
-		label: 'Weakest group cosine',
+		label: 'Weakest group tightness',
 		token: '--chart-3',
 		lineStyle: 'dotted',
 		marker: 'open',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.worst_group_centroid_min_cosine)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.worst_group_centroid_min_cosine))
 	};
 
-	const hasPoints = [meanSeries, p10Series, worstSeries].some((s) =>
-		s.points.some((p) => p.value !== null || (p.samples !== undefined && p.samples.length > 0))
+	const observedValues = [meanSeries, p10Series, worstSeries].flatMap((series) =>
+		series.points.flatMap((p) => (p.value === null ? [] : [p.value]))
 	);
+	const hasPoints = observedValues.length > 0;
+	const worstObservedPct = hasPoints ? Math.min(...observedValues) : floorPct;
+	const rawLower = Math.min(floorPct - 5, worstObservedPct - 3);
+	const domainLow = worstObservedPct >= 0
+		? Math.max(0, Math.min(90, Math.floor(rawLower / 5) * 5))
+		: Math.max(-100, Math.floor(rawLower / 5) * 5);
+
 	const geometry = hasPoints
 		? dateSeries([meanSeries, p10Series, worstSeries], {
 				frame,
 				density,
 				valueTicks: 4,
 				padding: 0.2,
+				valueFormat: tickFmt,
 				number_format: numberFormat,
-				rule,
-				domain: [0, 1],
-				rules: [{ at: committedFloor, label: `Merge floor (${committedFloor.toFixed(2)})` }]
+				rule: scopedRule,
+				domain: [domainLow, 100],
+				rules: [{ at: floorPct, label: `Merge floor (${formatNumber(floorPct, numberFormat, { si: false })}%)` }]
 			})
 		: null;
 
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((date) => `${shortDate(date)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label: meanSeries.label, swatch: `var(${meanSeries.token})`, values: settled.map((r) => r?.grouped_centroid_mean_cosine ?? null), format: cosineFmt },
-			{ label: p10Series.label, swatch: `var(${p10Series.token})`, values: settled.map((r) => r?.p10_group_centroid_min_cosine ?? null), format: cosineFmt },
-			{ label: worstSeries.label, swatch: `var(${worstSeries.token})`, swatchStyle: 'outline', values: settled.map((r) => r?.worst_group_centroid_min_cosine ?? null), format: cosineFmt }
+			{ label: meanSeries.label, swatch: `var(${meanSeries.token})`, values: slotReadings.map((r) => toPct(r?.grouped_centroid_mean_cosine ?? null)), format: pctFmt },
+			{ label: p10Series.label, swatch: `var(${p10Series.token})`, values: slotReadings.map((r) => toPct(r?.p10_group_centroid_min_cosine ?? null)), format: pctFmt },
+			{ label: worstSeries.label, swatch: `var(${worstSeries.token})`, swatchStyle: 'outline', values: slotReadings.map((r) => toPct(r?.worst_group_centroid_min_cosine ?? null)), format: pctFmt }
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((date, idx) => {
-			const base = commonNotMeasuredReason(date, settled[idx], lostDays, true);
+		notMeasuredAt: view.slots.map((slot, idx) => {
+			const base = commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, true);
 			if (base !== null) return base;
-			const row = settled[idx];
+			const row = slotReadings[idx];
 			if (row !== undefined && row.groups_with_folds === 0) return 'No multi-article groups';
 			return null;
 		})
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
 }
 
 export function buildSilhouetteDbcvChart(input: {
@@ -589,30 +761,38 @@ export function buildSilhouetteDbcvChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
-	const fmt = (value: number) => value.toFixed(3);
+	rule?: ModelRule;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
+	const { calendar, view, lostDays, frame, density, numberFormat } = input;
+	const scopedRule = buildRecipeChangeRule(
+		view.settledDays,
+		(r) => r.silhouette_grouped !== null || r.silhouette_all !== null || r.dbcv_index !== null,
+		false
+	);
+	const pctFmt = (value: number) => `${value.toFixed(1)}%`;
+	const tickFmt = (value: number) => `${formatNumber(value, numberFormat, { si: false })}%`;
+	const toPct = (v: number | null) => (v === null ? null : v * 100);
+
 	const groupedSil: SeriesInput = {
-		label: 'Grouped silhouette',
+		label: 'Grouped separation',
 		token: '--chart-measure',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.silhouette_grouped)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.silhouette_grouped))
 	};
 	const allSil: SeriesInput = {
-		label: 'All-item silhouette',
+		label: 'All-article separation',
 		token: '--chart-8',
 		lineStyle: 'dotted',
 		marker: 'open',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.silhouette_all)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.silhouette_all))
 	};
 	const dbcv: SeriesInput = {
-		label: 'Density index (DBCV)',
+		label: 'Density separation',
 		token: '--chart-1',
-		points: buildClusterMetricPoints(calendar, view, (r) => r.dbcv_index)
+		points: buildClusterMetricPoints(calendar, view, (r) => toPct(r.dbcv_index))
 	};
 
 	const hasPoints = [groupedSil, allSil, dbcv].some((s) =>
-		s.points.some((p) => p.value !== null || (p.samples !== undefined && p.samples.length > 0))
+		s.points.some((p) => p.value !== null)
 	);
 	const geometry = hasPoints
 		? dateSeries([groupedSil, allSil, dbcv], {
@@ -620,38 +800,39 @@ export function buildSilhouetteDbcvChart(input: {
 				density,
 				valueTicks: 4,
 				padding: 0.2,
-				minimumCeiling: 0.3,
+				minimumCeiling: 30,
+				valueFormat: tickFmt,
 				number_format: numberFormat,
-				rule,
+				rule: scopedRule,
 				rules: [
-					{ at: 0.25, label: 'Silhouette target (0.25)' },
-					{ at: 0.15, label: 'DBCV target (0.15)' }
+					{ at: 25, label: 'Separation target (25%)' },
+					{ at: 15, label: 'Density target (15%)' }
 				]
 			})
 		: null;
 
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((date) => `${shortDate(date)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label: groupedSil.label, swatch: `var(${groupedSil.token})`, values: settled.map((r) => r?.silhouette_grouped ?? null), format: fmt },
-			{ label: allSil.label, swatch: `var(${allSil.token})`, swatchStyle: 'outline', values: settled.map((r) => r?.silhouette_all ?? null), format: fmt },
-			{ label: dbcv.label, swatch: `var(${dbcv.token})`, values: settled.map((r) => r?.dbcv_index ?? null), format: fmt }
+			{ label: groupedSil.label, swatch: `var(${groupedSil.token})`, values: slotReadings.map((r) => toPct(r?.silhouette_grouped ?? null)), format: pctFmt },
+			{ label: allSil.label, swatch: `var(${allSil.token})`, swatchStyle: 'outline', values: slotReadings.map((r) => toPct(r?.silhouette_all ?? null)), format: pctFmt },
+			{ label: dbcv.label, swatch: `var(${dbcv.token})`, values: slotReadings.map((r) => toPct(r?.dbcv_index ?? null)), format: pctFmt }
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((date, idx) => {
-			const base = commonNotMeasuredReason(date, settled[idx], lostDays, true);
+		notMeasuredAt: view.slots.map((slot, idx) => {
+			const base = commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, true);
 			if (base !== null) return base;
-			const row = settled[idx];
+			const row = slotReadings[idx];
 			if (row !== undefined && row.silhouette_grouped === null && row.silhouette_all === null && row.dbcv_index === null) {
 				return 'Fewer than 2 groups';
 			}
 			return null;
 		})
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
 }
 
 export function buildSingleGeometryTrend(input: {
@@ -661,32 +842,37 @@ export function buildSingleGeometryTrend(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
+	rule?: ModelRule;
 	label: string;
 	token: ChartToken;
 	readValue: (row: GroupingReading) => number | null;
 	nullReason: string;
-	unit?: string;
 	integerTicks?: boolean;
 	minimumCeiling?: number;
 	rules?: readonly { at: number; label: string }[];
 	digits?: number;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
+	includeEmptyRuleNote?: boolean;
+	valueFormat?: (value: number) => string;
+	readoutFormat?: (value: number) => string;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
 	const {
-		calendar, view, lostDays, frame, density, numberFormat, rule, label, token,
-		readValue, nullReason, unit, integerTicks, minimumCeiling, rules, digits = 2
+		calendar, view, lostDays, frame, density, numberFormat, label, token,
+		readValue, nullReason, integerTicks, minimumCeiling, rules, digits = 2,
+		includeEmptyRuleNote = false, valueFormat, readoutFormat
 	} = input;
-	const fmt = (value: number) =>
-		integerTicks ? formatNumber(value, numberFormat, { exact: true }) : value.toFixed(digits);
+	const scopedRule = buildRecipeChangeRule(view.settledDays, (r) => readValue(r) !== null, includeEmptyRuleNote);
+	const defaultTickFmt = integerTicks
+		? (value: number) => formatNumber(Math.round(value), numberFormat, { exact: true })
+		: undefined;
+	const fmt = readoutFormat ?? ((value: number) =>
+		integerTicks ? formatNumber(Math.round(value), numberFormat, { exact: true }) : value.toFixed(digits));
 	const series: SeriesInput = {
 		label,
 		token,
-		...(unit === undefined ? {} : { unit }),
 		points: buildClusterMetricPoints(calendar, view, readValue)
 	};
-	const hasPoints = series.points.some(
-		(p) => p.value !== null || (p.samples !== undefined && p.samples.length > 0)
-	);
+	const hasPoints = series.points.some((p) => p.value !== null);
+	const resolvedTickFmt = valueFormat ?? defaultTickFmt;
 	const geometry = hasPoints
 		? dateSeries([series], {
 				frame,
@@ -694,86 +880,68 @@ export function buildSingleGeometryTrend(input: {
 				valueTicks: 4,
 				padding: 0.2,
 				number_format: numberFormat,
-				rule,
+				rule: scopedRule,
+				...(resolvedTickFmt === undefined ? {} : { valueFormat: resolvedTickFmt }),
 				...(integerTicks ? { integerTicks: true } : {}),
 				...(minimumCeiling !== undefined ? { minimumCeiling } : {}),
 				...(rules !== undefined ? { rules } : {})
 			})
 		: null;
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((date) => `${shortDate(date)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label, swatch: `var(${token})`, values: settled.map((r) => (r === undefined ? null : readValue(r))), format: fmt }
+			{ label, swatch: `var(${token})`, values: slotReadings.map((r) => (r === undefined ? null : readValue(r))), format: fmt }
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((date, idx) => {
-			const base = commonNotMeasuredReason(date, settled[idx], lostDays, true);
+		notMeasuredAt: view.slots.map((slot, idx) => {
+			const base = commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, true);
 			if (base !== null) return base;
-			const row = settled[idx];
+			const row = slotReadings[idx];
 			if (row !== undefined && readValue(row) === null) return nullReason;
 			return null;
 		})
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
 }
 
-export function buildTriggersVetoesParts(
+export function buildAcceptedMergesParts(
 	view: StoryClusterRunDayView,
 	activeItem: StoryClusterPlotItem | null,
 	numberFormat: NumberFormatConfig
-): { geometry: PartsGeometry | null; readout: ReadoutFacts[] } {
-	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const rows = selectPartsItems(view, activeItem);
-	if (rows.length === 0) return { geometry: null, readout: [] };
+): PartsBuildResult {
+	const selected = selectPartsItems(view, activeItem);
+	return buildFilteredParts({
+		selected,
+		defs: [
+			{ label: 'Headline match', token: '--chart-1', pick: (r) => r.merges_by_headline ?? 0 },
+			{ label: 'Pairwise similarity', token: '--chart-2', pick: (r) => r.merges_by_singleton_cosine ?? 0 },
+			{ label: 'Group-centre guard', token: '--chart-5', pick: (r) => r.merges_by_centroid_guard ?? 0 },
+			{ label: 'Relaxed title', token: '--chart-6', pick: (r) => r.merges_by_title_relax ?? 0 }
+		],
+		emptyNote: 'Zero Stage-1 merges.',
+		numberFormat
+	});
+}
 
-	const order = [
-		'Headline match',
-		'Pairwise cosine',
-		'Centre guard',
-		'Relaxed title',
-		'Veto: anchor clash',
-		'Veto: same outlet',
-		'Veto: diameter cap'
-	] as const;
-	const tokens: readonly ChartToken[] = [
-		'--chart-1', '--chart-2', '--chart-5', '--chart-6', '--chart-3', '--chart-4', '--chart-7'
-	];
-
-	const geometry = partsOfOne(
-		rows.map(({ label, reading }) => ({
-			label,
-			parts: [
-				{ label: order[0], value: reading.merges_by_headline ?? 0 },
-				{ label: order[1], value: reading.merges_by_singleton_cosine ?? 0 },
-				{ label: order[2], value: reading.merges_by_centroid_guard ?? 0 },
-				{ label: order[3], value: reading.merges_by_title_relax ?? 0 },
-				{ label: order[4], value: reading.merges_vetoed_anchor ?? 0 },
-				{ label: order[5], value: reading.merges_vetoed_same_outlet ?? 0 },
-				{ label: order[6], value: reading.merges_vetoed_diameter ?? 0 }
-			]
-		})),
-		{ order, tokens }
-	);
-
-	const readout = rows.map(({ label, reading }) =>
-		factsOf(
-			label,
-			[
-				{ label: order[0], value: reading.merges_by_headline, format: count, swatch: `var(${tokens[0]})` },
-				{ label: order[1], value: reading.merges_by_singleton_cosine, format: count, swatch: `var(${tokens[1]})` },
-				{ label: order[2], value: reading.merges_by_centroid_guard, format: count, swatch: `var(${tokens[2]})` },
-				{ label: order[3], value: reading.merges_by_title_relax, format: count, swatch: `var(${tokens[3]})` },
-				{ label: order[4], value: reading.merges_vetoed_anchor, format: count, swatch: `var(${tokens[4]})` },
-				{ label: order[5], value: reading.merges_vetoed_same_outlet, format: count, swatch: `var(${tokens[5]})` },
-				{ label: order[6], value: reading.merges_vetoed_diameter, format: count, swatch: `var(${tokens[6]})` }
-			],
-			'Zero merges or vetoes.'
-		)
-	);
-	return { geometry, readout };
+export function buildGuardVetoesParts(
+	view: StoryClusterRunDayView,
+	activeItem: StoryClusterPlotItem | null,
+	numberFormat: NumberFormatConfig
+): PartsBuildResult {
+	const selected = selectPartsItems(view, activeItem);
+	return buildFilteredParts({
+		selected,
+		defs: [
+			{ label: 'Conflicting event details', token: '--chart-3', pick: (r) => r.merges_vetoed_anchor ?? 0 },
+			{ label: 'Same-outlet margin', token: '--chart-5', pick: (r) => r.merges_vetoed_same_outlet ?? 0 },
+			{ label: 'Group diameter cap', token: '--chart-6', pick: (r) => r.merges_vetoed_diameter ?? 0 }
+		],
+		emptyNote: 'Zero candidate pairs vetoed.',
+		numberFormat
+	});
 }
 
 export function buildStage2OutcomesChart(input: {
@@ -783,73 +951,73 @@ export function buildStage2OutcomesChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
+	rule?: ModelRule;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule; deferredOnly: boolean } {
+	const { view, lostDays, frame, density, numberFormat } = input;
 	const count = (value: number) => formatNumber(value, numberFormat, { exact: true });
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
-
-	const sameSeries: SeriesInput = {
-		label: 'Verified same event',
-		token: '--fill-high',
-		points: calendar.map((date, idx) => ({
-			date,
-			value: settled[idx]?.merges_verified_same_event ?? null
-		}))
-	};
-	const deferSeries: SeriesInput = {
-		label: 'Deferred (Stage 2)',
-		token: '--fill-medium',
-		points: calendar.map((date, idx) => ({
-			date,
-			value: settled[idx]?.merges_deferred_stage2 ?? null
-		}))
-	};
-	const diffSeries: SeriesInput = {
-		label: 'Different event',
-		token: '--fill-low',
-		points: calendar.map((date, idx) => ({
-			date,
-			value: settled[idx]?.merges_rejected_different_event ?? null
-		}))
-	};
-
-	const hasNonZero = settled.some(
+	const scopedRule = buildRecipeChangeRule(
+		view.settledDays,
 		(r) =>
-			r !== undefined &&
-			((r.merges_verified_same_event ?? 0) > 0 ||
-				(r.merges_deferred_stage2 ?? 0) > 0 ||
-				(r.merges_rejected_different_event ?? 0) > 0)
+			(r.merges_verified_same_event ?? 0) +
+				(r.merges_deferred_stage2 ?? 0) +
+				(r.merges_rejected_different_event ?? 0) >
+			0,
+		false
 	);
-	const hasMeasured = settled.some((r) => r !== undefined && r.merges_verified_same_event !== null);
 
-	const geometry = hasMeasured
-		? dateSeries([sameSeries, deferSeries, diffSeries], {
-				frame,
-				stacked: true,
-				markBarZeros: !hasNonZero,
-				integerTicks: true,
-				density,
-				valueTicks: 4,
-				padding: 0.24,
-				number_format: numberFormat,
-				rule
-			})
-		: null;
+	const candidates: readonly { label: string; token: ChartToken; pick: (r: GroupingReading) => number | null }[] = [
+		{ label: 'Verified same event', token: '--chart-1', pick: (r) => r.merges_verified_same_event },
+		{ label: 'Deferred without live check', token: '--chart-2', pick: (r) => r.merges_deferred_stage2 },
+		{ label: 'Rejected different event', token: '--chart-3', pick: (r) => r.merges_rejected_different_event }
+	];
 
+	const activeDefs = candidates.filter((def) =>
+		view.slots.some((slot) => slot.item !== null && (def.pick(slot.item.reading) ?? 0) > 0)
+	);
+	const hasLiveVerdict = view.slots.some(
+		(slot) =>
+			slot.item !== null &&
+			((slot.item.reading.merges_verified_same_event ?? 0) > 0 ||
+				(slot.item.reading.merges_rejected_different_event ?? 0) > 0)
+	);
+	const deferredOnly = activeDefs.length > 0 && !hasLiveVerdict;
+
+	const seriesList: SeriesInput[] = activeDefs.map((def) => ({
+		label: def.label,
+		token: def.token,
+		points: buildSlotPoints(view, (item) => def.pick(item.reading))
+	}));
+
+	// Render concise EmptyState when all Stage-2 counts across the window are 0.
+	const geometry =
+		seriesList.length > 0
+			? dateSeries(seriesList, {
+					frame,
+					stacked: true,
+					integerTicks: true,
+					density,
+					valueTicks: 4,
+					padding: 0.24,
+					number_format: numberFormat,
+					rule: scopedRule
+				})
+			: null;
+
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((date) => `${shortDate(date)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
-		series: [
-			{ label: sameSeries.label, swatch: `var(${sameSeries.token})`, values: settled.map((r) => r?.merges_verified_same_event ?? null), format: count },
-			{ label: deferSeries.label, swatch: `var(${deferSeries.token})`, values: settled.map((r) => r?.merges_deferred_stage2 ?? null), format: count },
-			{ label: diffSeries.label, swatch: `var(${diffSeries.token})`, values: settled.map((r) => r?.merges_rejected_different_event ?? null), format: count }
-		],
+		series: activeDefs.map((def) => ({
+			label: def.label,
+			swatch: `var(${def.token})`,
+			values: slotReadings.map((r) => (r === undefined ? null : def.pick(r))),
+			format: count
+		})),
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((date, idx) => commonNotMeasuredReason(date, settled[idx], lostDays, true))
+		notMeasuredAt: view.slots.map((slot, idx) => commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, true))
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule, deferredOnly };
 }
 
 export function parseDecisionStrataOutcomes(raw: unknown): DecisionStratumSummary[] | null {
@@ -953,14 +1121,24 @@ export function buildJudgePurityCharts(input: {
 } {
 	const { calendar, readings, activeDate, frame, density, numberFormat } = input;
 	const byDay = new Map(readings.map((r) => [r.date, r]));
-	const rule = buildJudgeChangeRule(readings);
+	const hasStratified = readings.some((r) => r.estimatedFalseMergeRate !== null || r.estimatedMissedMergeRate !== null);
+	const errorRule = buildJudgeChangeRule(
+		readings,
+		(r) => r.estimatedFalseMergeRate !== null || r.estimatedMissedMergeRate !== null,
+		true
+	);
+	const sampleRule = buildJudgeChangeRule(
+		readings,
+		(r) => r.samplePrecision !== null || r.sampleRecall !== null || r.sampleF05 !== null,
+		!hasStratified
+	);
 	const pctFmt = (v: number) => `${v.toFixed(1)}%`;
+	const tickFmt = (v: number) => `${formatNumber(v, numberFormat, { si: false })}%`;
 	const count = (v: number) => formatNumber(v, numberFormat, { exact: true });
 
 	const falseMergeSeries: SeriesInput = {
 		label: 'False-merge rate',
 		token: '--chart-3',
-		unit: '%',
 		points: calendar.map((date) => {
 			const r = byDay.get(date);
 			return { date, value: r?.estimatedFalseMergeRate != null ? r.estimatedFalseMergeRate * 100 : null };
@@ -971,7 +1149,6 @@ export function buildJudgePurityCharts(input: {
 		token: '--chart-2',
 		lineStyle: 'dotted',
 		marker: 'open',
-		unit: '%',
 		points: calendar.map((date) => {
 			const r = byDay.get(date);
 			return { date, value: r?.estimatedMissedMergeRate != null ? r.estimatedMissedMergeRate * 100 : null };
@@ -988,8 +1165,9 @@ export function buildJudgePurityCharts(input: {
 				valueTicks: 4,
 				padding: 0.2,
 				minimumCeiling: 10,
+				valueFormat: tickFmt,
 				number_format: numberFormat,
-				rule,
+				rule: errorRule,
 				rules: [{ at: 5, label: 'Error ceiling (5%)' }]
 			})
 		: null;
@@ -1014,29 +1192,26 @@ export function buildJudgePurityCharts(input: {
 	});
 
 	const precisionSeries: SeriesInput = {
-		label: 'Sample precision',
+		label: 'Judge precision',
 		token: '--chart-1',
-		unit: '%',
 		points: calendar.map((date) => {
 			const v = byDay.get(date)?.samplePrecision;
 			return { date, value: v != null ? v * 100 : null };
 		})
 	};
 	const recallSeries: SeriesInput = {
-		label: 'Sample recall',
+		label: 'Judge recall',
 		token: '--chart-2',
-		unit: '%',
 		points: calendar.map((date) => {
 			const v = byDay.get(date)?.sampleRecall;
 			return { date, value: v != null ? v * 100 : null };
 		})
 	};
 	const f05Series: SeriesInput = {
-		label: 'Sample F0.5',
+		label: 'Judge precision-weighted score',
 		token: '--chart-5',
 		lineStyle: 'dotted',
 		marker: 'open',
-		unit: '%',
 		points: calendar.map((date) => {
 			const v = byDay.get(date)?.sampleF05;
 			return { date, value: v != null ? v * 100 : null };
@@ -1053,8 +1228,9 @@ export function buildJudgePurityCharts(input: {
 				valueTicks: 4,
 				padding: 0.2,
 				domain: [0, 100],
+				valueFormat: tickFmt,
 				number_format: numberFormat,
-				rule
+				rule: sampleRule
 			})
 		: null;
 
@@ -1083,29 +1259,36 @@ export function buildJudgePurityCharts(input: {
 		withStrata.at(-1) ??
 		null;
 	const strataRows = target?.strata ?? [];
-	const order = ['Same event (yes)', 'Different event (no)', 'Unclear / split / refused'] as const;
-	const tokens: readonly ChartToken[] = ['--fill-high', '--fill-low', '--chart-8'];
+	const strataDefs: readonly { label: string; token: ChartToken; pick: (s: DecisionStratumSummary) => number }[] = [
+		{ label: 'Same event (agreed)', token: '--chart-1', pick: (s) => s.yes },
+		{ label: 'Different event (agreed)', token: '--chart-3', pick: (s) => s.no },
+		{ label: 'Unclear or split', token: '--chart-8', pick: (s) => s.other }
+	];
+	const activeStrataDefs = strataDefs.filter((def) => strataRows.some((s) => def.pick(s) > 0));
 	const strataGeometry =
-		strataRows.length > 0
+		strataRows.length > 0 && activeStrataDefs.length > 0
 			? partsOfOne(
 					strataRows.map((entry) => ({
 						label: entry.label,
-						parts: [
-							{ label: order[0], value: entry.yes },
-							{ label: order[1], value: entry.no },
-							{ label: order[2], value: entry.other }
-						]
+						parts: activeStrataDefs.map((def) => ({ label: def.label, value: def.pick(entry) }))
 					})),
-					{ order, tokens }
+					{
+						order: activeStrataDefs.map((def) => def.label),
+						tokens: activeStrataDefs.map((def) => def.token),
+						overlapping: false
+					}
 				)
 			: null;
 	const strataReadout = strataRows.map((entry) =>
 		factsOf(
 			entry.label,
 			[
-				{ label: order[0], value: entry.yes, format: count, swatch: `var(${tokens[0]})` },
-				{ label: order[1], value: entry.no, format: count, swatch: `var(${tokens[1]})` },
-				{ label: order[2], value: entry.other, format: count, swatch: `var(${tokens[2]})` },
+				...activeStrataDefs.map((def) => ({
+					label: def.label,
+					value: def.pick(entry),
+					format: count,
+					swatch: `var(${def.token})`
+				})),
 				{ label: 'Eligible pool', value: entry.eligibleCount, format: count, swatch: null }
 			],
 			'Zero sampled pairs in this stratum.'
@@ -1131,59 +1314,52 @@ export function buildStageLatencyChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
+	rule?: ModelRule;
 }): {
 	geometry: SeriesGeometry | null;
 	readout: Readout;
+	rule: ModelRule;
 	peakSeconds: number | null;
+	peakDate: string | null;
 	budgetSharePct: number | null;
 } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
+	const { view, lostDays, frame, density, numberFormat } = input;
+	const scopedRule = buildRecipeChangeRule(view.settledDays, (r) => runTotalMs(r) !== null);
 	const secFmt = (v: number) => `${v.toFixed(2)} s`;
-	const byDayItem = new Map<string, StoryClusterPlotItem>();
-	for (const item of view.items) {
-		const prev = byDayItem.get(item.day);
-		const ms = runTotalMs(item.peakLatencyReading) ?? -1;
-		const prevMs = prev ? runTotalMs(prev.peakLatencyReading) ?? -1 : -1;
-		if (prev === undefined || ms >= prevMs) byDayItem.set(item.day, item);
-	}
+	const tickFmt = (v: number) => formatNumber(v, numberFormat, { si: false });
+
+	const latencyReadingOf = (item: StoryClusterPlotItem): GroupingReading =>
+		view.effectiveGrain === 'run' ? item.reading : item.peakLatencyReading;
 
 	let peakSeconds: number | null = null;
-	for (const item of byDayItem.values()) {
-		const total = runTotalMs(item.peakLatencyReading);
+	let peakDate: string | null = null;
+	for (const slot of view.slots) {
+		if (slot.item === null) continue;
+		const total = runTotalMs(latencyReadingOf(slot.item));
 		if (total !== null) {
 			const sec = total / 1000;
-			if (peakSeconds === null || sec > peakSeconds) peakSeconds = sec;
+			if (peakSeconds === null || sec >= peakSeconds) {
+				peakSeconds = sec;
+				peakDate = slot.day;
+			}
 		}
 	}
 
-	const encodeSeries: SeriesInput = {
-		label: 'Encode time',
-		token: '--chart-1',
-		unit: ' s',
-		points: calendar.map((date) => {
-			const r = byDayItem.get(date)?.peakLatencyReading;
-			return { date, value: r?.encode_elapsed_ms != null ? r.encode_elapsed_ms / 1000 : null };
-		})
-	};
-	const clusterSeries: SeriesInput = {
-		label: 'Cluster & guards',
-		token: '--chart-2',
-		unit: ' s',
-		points: calendar.map((date) => {
-			const r = byDayItem.get(date)?.peakLatencyReading;
-			return { date, value: r?.cluster_elapsed_ms != null ? r.cluster_elapsed_ms / 1000 : null };
-		})
-	};
-	const verifySeries: SeriesInput = {
-		label: 'Stage-2 verify',
-		token: '--chart-6',
-		unit: ' s',
-		points: calendar.map((date) => {
-			const r = byDayItem.get(date)?.peakLatencyReading;
-			return { date, value: r?.verify_elapsed_ms != null ? r.verify_elapsed_ms / 1000 : null };
-		})
-	};
+	const stageDefs: readonly { label: string; token: ChartToken; pick: (r: GroupingReading) => number | null }[] = [
+		{ label: 'Encoding', token: '--chart-1', pick: (r) => (r.encode_elapsed_ms != null ? r.encode_elapsed_ms / 1000 : null) },
+		{ label: 'Clustering and guards', token: '--chart-2', pick: (r) => (r.cluster_elapsed_ms != null ? r.cluster_elapsed_ms / 1000 : null) },
+		{ label: 'Stage-2 verification', token: '--chart-6', pick: (r) => (r.verify_elapsed_ms != null ? r.verify_elapsed_ms / 1000 : null) }
+	];
+	const activeDefs = stageDefs.filter((def) =>
+		view.slots.some((slot) => slot.item !== null && (def.pick(latencyReadingOf(slot.item)) ?? 0) > 0)
+	);
+	const plottedDefs = activeDefs.length > 0 ? activeDefs : stageDefs;
+
+	const seriesList: SeriesInput[] = plottedDefs.map((def) => ({
+		label: def.label,
+		token: def.token,
+		points: buildSlotPoints(view, (item) => def.pick(latencyReadingOf(item)))
+	}));
 
 	const guideRules =
 		peakSeconds !== null && peakSeconds >= 180
@@ -1194,37 +1370,54 @@ export function buildStageLatencyChart(input: {
 
 	const geometry =
 		peakSeconds !== null
-			? dateSeries([encodeSeries, clusterSeries, verifySeries], {
+			? dateSeries(seriesList, {
 					frame,
 					stacked: true,
 					markBarZeros: peakSeconds === 0,
 					density,
 					valueTicks: 4,
 					padding: 0.24,
+					valueFormat: tickFmt,
 					number_format: numberFormat,
-					rule,
+					rule: scopedRule,
 					...(guideRules.length > 0 ? { rules: guideRules } : {})
 				})
 			: null;
 
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotItems = view.slots.map((slot) => slot.item);
+	const hasMultiRunDays = view.effectiveGrain === 'day' && slotItems.some((it) => it !== null && it.runsInDay > 1);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((d) => `${shortDate(d)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label: encodeSeries.label, swatch: `var(${encodeSeries.token})`, values: calendar.map((d) => { const v = byDayItem.get(d)?.peakLatencyReading.encode_elapsed_ms; return v != null ? v / 1000 : null; }), format: secFmt },
-			{ label: clusterSeries.label, swatch: `var(${clusterSeries.token})`, values: calendar.map((d) => { const v = byDayItem.get(d)?.peakLatencyReading.cluster_elapsed_ms; return v != null ? v / 1000 : null; }), format: secFmt },
-			{ label: verifySeries.label, swatch: `var(${verifySeries.token})`, values: calendar.map((d) => { const v = byDayItem.get(d)?.peakLatencyReading.verify_elapsed_ms; return v != null ? v / 1000 : null; }), format: secFmt }
+			...plottedDefs.map((def) => ({
+				label: def.label,
+				swatch: `var(${def.token})`,
+				values: slotItems.map((it) => (it === null ? null : def.pick(latencyReadingOf(it)))),
+				format: secFmt
+			})),
+			...(hasMultiRunDays
+				? [
+						{
+							label: 'Day total across runs',
+							swatch: null,
+							values: slotItems.map((it) => (it?.dayTotalLatencyMs != null ? it.dayTotalLatencyMs / 1000 : null)),
+							format: secFmt
+						}
+					]
+				: [])
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((d, idx) => commonNotMeasuredReason(d, settled[idx], lostDays, true))
+		notMeasuredAt: view.slots.map((slot, idx) => commonNotMeasuredReason(slot.day, slotItems[idx]?.reading, lostDays, true))
 	});
 
 	return {
 		geometry,
 		readout,
+		rule: scopedRule,
 		peakSeconds,
+		peakDate,
 		budgetSharePct: peakSeconds !== null ? (peakSeconds / RETRY_BUDGET_SECONDS) * 100 : null
 	};
 }
@@ -1236,38 +1429,38 @@ export function buildVectorCacheChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
+	rule?: ModelRule;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
+	const { view, lostDays, frame, density, numberFormat } = input;
 	const count = (v: number) => formatNumber(v, numberFormat, { exact: true });
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
-	const dayTotals = calendar.map((date) => {
-		const runs = view.byDay.get(date) ?? [];
-		const measured = runs.filter((r) => r.vector_cache_hits !== null || r.vector_cache_misses !== null);
-		if (measured.length === 0) return { hits: null, misses: null };
-		const hits = measured.reduce((s, r) => s + (r.vector_cache_hits ?? 0), 0);
-		const misses = measured.reduce((s, r) => {
-			if (r.vector_cache_misses !== null) return s + r.vector_cache_misses;
-			return s + Math.max(0, r.items_grouping_eligible * 2 - (r.vector_cache_hits ?? 0));
-		}, 0);
-		return { hits, misses };
-	});
+	const scopedRule = buildRecipeChangeRule(
+		view.settledDays,
+		(r) => r.vector_cache_hits !== null || r.vector_cache_misses !== null,
+		false
+	);
 
-	const hasAny = dayTotals.some((t) => t.hits !== null);
-	const hasPositive = dayTotals.some((t) => (t.hits ?? 0) + (t.misses ?? 0) > 0);
+	const hasAny = view.slots.some((slot) => slot.item?.dayCacheHits != null);
+	const hasCachedPositive = view.slots.some((slot) => (slot.item?.dayCacheHits ?? 0) > 0);
+	const hasFreshPositive = view.slots.some((slot) => (slot.item?.dayCacheMisses ?? 0) > 0);
+	const hasPositive = hasCachedPositive || hasFreshPositive;
+
 	const cachedSeries: SeriesInput = {
 		label: 'Cached vectors',
 		token: '--chart-prompt-cached',
-		points: calendar.map((date, idx) => ({ date, value: dayTotals[idx]!.hits }))
+		points: buildSlotPoints(view, (item) => item.dayCacheHits)
 	};
 	const freshSeries: SeriesInput = {
-		label: 'Fresh forwards',
+		label: 'Fresh encodings',
 		token: '--chart-measure',
-		points: calendar.map((date, idx) => ({ date, value: dayTotals[idx]!.misses }))
+		points: buildSlotPoints(view, (item) => item.dayCacheMisses)
 	};
 
+	const activeSeries: SeriesInput[] = [];
+	if (hasCachedPositive || !hasPositive) activeSeries.push(cachedSeries);
+	if (hasFreshPositive || !hasPositive) activeSeries.push(freshSeries);
+
 	const geometry = hasAny
-		? dateSeries([cachedSeries, freshSeries], {
+		? dateSeries(activeSeries, {
 				frame,
 				stacked: true,
 				markBarZeros: !hasPositive,
@@ -1276,22 +1469,33 @@ export function buildVectorCacheChart(input: {
 				valueTicks: 4,
 				padding: 0.24,
 				number_format: numberFormat,
-				rule
+				rule: scopedRule
 			})
 		: null;
 
+	const slotItems = view.slots.map((slot) => slot.item);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((d) => `${shortDate(d)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label: cachedSeries.label, swatch: `var(${cachedSeries.token})`, values: dayTotals.map((t) => t.hits), format: count },
-			{ label: freshSeries.label, swatch: `var(${freshSeries.token})`, values: dayTotals.map((t) => t.misses), format: count }
+			{
+				label: cachedSeries.label,
+				swatch: hasCachedPositive || !hasPositive ? `var(${cachedSeries.token})` : null,
+				values: slotItems.map((it) => it?.dayCacheHits ?? null),
+				format: count
+			},
+			{
+				label: freshSeries.label,
+				swatch: hasFreshPositive || !hasPositive ? `var(${freshSeries.token})` : null,
+				values: slotItems.map((it) => it?.dayCacheMisses ?? null),
+				format: count
+			}
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((d, idx) => commonNotMeasuredReason(d, settled[idx], lostDays, true))
+		notMeasuredAt: view.slots.map((slot, idx) => commonNotMeasuredReason(slot.day, slotItems[idx]?.reading, lostDays, true))
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
 }
 
 export function buildUuidLifecycleChart(input: {
@@ -1301,22 +1505,23 @@ export function buildUuidLifecycleChart(input: {
 	frame: Frame;
 	density: number;
 	numberFormat: NumberFormatConfig;
-	rule: ModelRule;
-}): { geometry: SeriesGeometry | null; readout: Readout } {
-	const { calendar, view, lostDays, frame, density, numberFormat, rule } = input;
+	rule?: ModelRule;
+}): { geometry: SeriesGeometry | null; readout: Readout; rule: ModelRule } {
+	const { calendar, view, lostDays, frame, density, numberFormat } = input;
 	const count = (v: number) => formatNumber(v, numberFormat, { exact: true });
+	const scopedRule = buildRecipeChangeRule(view.settledDays, (r) => r.active_cluster_count !== null, false);
 	const activeSeries: SeriesInput = {
-		label: 'Active clusters',
+		label: 'Active groups',
 		token: '--chart-measure',
 		points: buildClusterMetricPoints(calendar, view, (r) => r.active_cluster_count)
 	};
 	const mergedSeries: SeriesInput = {
-		label: 'Merged clusters',
+		label: 'Merged into winner',
 		token: '--chart-3',
 		points: buildClusterMetricPoints(calendar, view, (r) => r.lifecycle_merged_count)
 	};
 	const expiredSeries: SeriesInput = {
-		label: 'Expired (36h)',
+		label: 'Expired after 36h',
 		token: '--chart-8',
 		lineStyle: 'dotted',
 		marker: 'open',
@@ -1324,7 +1529,7 @@ export function buildUuidLifecycleChart(input: {
 	};
 
 	const hasAny = [activeSeries, mergedSeries, expiredSeries].some((s) =>
-		s.points.some((p) => p.value !== null || (p.samples !== undefined && p.samples.length > 0))
+		s.points.some((p) => p.value !== null)
 	);
 	const geometry = hasAny
 		? dateSeries([activeSeries, mergedSeries, expiredSeries], {
@@ -1334,22 +1539,22 @@ export function buildUuidLifecycleChart(input: {
 				valueTicks: 4,
 				padding: 0.2,
 				number_format: numberFormat,
-				rule
+				rule: scopedRule
 			})
 		: null;
 
-	const settled = calendar.map((date) => view.bySettledDay.get(date));
+	const slotReadings = view.slots.map((slot) => slot.item?.reading);
 	const readout = readoutOf({
 		type: 'dateSeries',
-		columns: calendar.map((d) => `${shortDate(d)} UTC`),
+		columns: view.slots.map((slot) => slot.columnLabel),
 		resting: 'newest',
 		series: [
-			{ label: activeSeries.label, swatch: `var(${activeSeries.token})`, values: settled.map((r) => r?.active_cluster_count ?? null), format: count },
-			{ label: mergedSeries.label, swatch: `var(${mergedSeries.token})`, values: settled.map((r) => r?.lifecycle_merged_count ?? null), format: count },
-			{ label: expiredSeries.label, swatch: `var(${expiredSeries.token})`, swatchStyle: 'outline', values: settled.map((r) => r?.lifecycle_expired_count ?? null), format: count }
+			{ label: activeSeries.label, swatch: `var(${activeSeries.token})`, values: slotReadings.map((r) => r?.active_cluster_count ?? null), format: count },
+			{ label: mergedSeries.label, swatch: `var(${mergedSeries.token})`, values: slotReadings.map((r) => r?.lifecycle_merged_count ?? null), format: count },
+			{ label: expiredSeries.label, swatch: `var(${expiredSeries.token})`, swatchStyle: 'outline', values: slotReadings.map((r) => r?.lifecycle_expired_count ?? null), format: count }
 		],
 		notMeasured: 'No observation',
-		notMeasuredAt: calendar.map((d, idx) => commonNotMeasuredReason(d, settled[idx], lostDays, true))
+		notMeasuredAt: view.slots.map((slot, idx) => commonNotMeasuredReason(slot.day, slotReadings[idx], lostDays, true))
 	});
-	return { geometry, readout };
+	return { geometry, readout, rule: scopedRule };
 }
