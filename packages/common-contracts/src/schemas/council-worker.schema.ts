@@ -1,8 +1,10 @@
 /** Which work and model may an owned Council judge process use? */
 import { z } from "zod";
 import { CommitShaSchema, RelPathSchema, RunIdSchema, Sha256Schema, SlugSchema, TimestampSchema } from "./primitives";
+import { LedgerNameSchema } from "./envelope.schema";
 
 export const COUNCIL_FILE_VERSION = "2026-11-05";
+export const COUNCIL_RUN_RECORD_VERSION = "2026-12-15";
 export const COUNCIL_SELECTION_VERSION = "2026-11-30";
 export const CouncilDateSchema = z.iso.date().refine(day => !day.startsWith("0000-"));
 
@@ -120,7 +122,7 @@ export const JudgeCostsSchema = z.strictObject({
 export const PreparedOutcomeSchema = z.enum(["completed", "nothing_to_do", "stopped_on_deadline"]);
 export const CouncilOutcomeSchema = PreparedOutcomeSchema.or(z.literal("failed"));
 export const CouncilRunRecordSchema = z.strictObject({
-  version: z.literal(COUNCIL_FILE_VERSION),
+  version: z.literal([COUNCIL_FILE_VERSION, COUNCIL_RUN_RECORD_VERSION]),
   date: CouncilDateSchema,
   run_id: RunIdSchema,
   judge_id: SlugSchema.max(64),
@@ -135,11 +137,13 @@ export const CouncilRunRecordSchema = z.strictObject({
   tokens_in: JudgeCostsSchema.shape.tokens_in.nullable(),
   tokens_out: JudgeCostsSchema.shape.tokens_out.nullable(),
   model_seconds: JudgeCostsSchema.shape.model_seconds.nullable(),
+  refused_ledger: LedgerNameSchema.nullable().default(null),
 }).refine(record => (record.outcome === "failed") === (record.fault === "raised")
+  && (record.refused_ledger === null || record.outcome === "failed" && record.evaluation_step === "combine_judge_results")
   && (record.evaluation_step === "evaluate_work_part") === (record.work_part_index !== null)
   && (record.work_part_index === null || record.work_part_index < record.work_part_count));
 export type CouncilRunRecord = z.infer<typeof CouncilRunRecordSchema>;
-export const CouncilRunRecordContract = { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_FILE_VERSION };
+export const CouncilRunRecordContract = { schema: CouncilRunRecordSchema, schemaVersion: COUNCIL_RUN_RECORD_VERSION };
 
 export const JudgeWorkRatesSchema = z.strictObject({
   drawn_pairs_per_minute: z.number().nonnegative().nullable(),

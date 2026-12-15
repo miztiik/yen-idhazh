@@ -27,9 +27,11 @@ import {
   FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
   AcceptedActiveSliceSchema, LifecycleChangeSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
   WorkerSummaryReadSchema, WorkerHealthReadSchema, WORKER_SUMMARY_SUFFIX, WORKER_HEALTH_SUFFIX,
+  CouncilRunRecordSchema,
 } from "../src/index";
 
 export const runtimeSchemas = {
+  CouncilRunRecord: CouncilRunRecordSchema,
   RawArticleFreshness: RawArticleFreshnessSchema, AdmittedArticleFreshness: AdmittedArticleFreshnessSchema,
   ScreenedCandidate: ScreenedCandidateSchema, NumericalSelectionInput: NumericalSelectionInputSchema,
   NumericalSelectionOutput: NumericalSelectionOutputSchema,

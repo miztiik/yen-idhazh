@@ -22,6 +22,7 @@ export async function fileCouncilRecords(input: {
       event: "unit-finished", date: record.date, run_id: record.run_id, judge_id: record.judge_id,
       evaluation_step: record.evaluation_step, work_part_index: null, work_part_count: record.work_part_count,
       outcome: record.outcome, ...(error === undefined ? {} : { error }),
+      ...(record.refused_ledger === null ? {} : { refused_ledger: record.refused_ledger }),
     }, error === undefined ? "info" : "error");
   }
   for (const date of new Set(night.settled.map(({ day }) => day.cell.date))) {

@@ -319,6 +319,20 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         )
 
 
+def test_council_record_fields_and_refusal_vocabulary_match(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.council_run_record import CouncilRunRecord
+
+    native = CouncilRunRecord.json_schema()
+    copied = typescript_schemas["CouncilRunRecord"]
+    assert list(copied["properties"]) == list(native["properties"])
+    assert normalized_shape(copied["properties"]["refused_ledger"], copied) == normalized_shape(
+        native["properties"]["refused_ledger"], native,
+    )
+    assert CouncilRunRecord.schema_version() in copied["properties"]["version"]["enum"]
+
+
 def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict[str, Any]) -> None:
     cases = task_performance_cases()
     native_results = typescript_schemas["__task_performance_cases"]

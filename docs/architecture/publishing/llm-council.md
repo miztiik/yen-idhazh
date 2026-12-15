@@ -711,6 +711,16 @@ arrive on a later date than the work it withdraws, and a record must describe
 what was published. A night that is refused whole files none of them and
 delivers nothing.
 
+The diagnostic and final `unit-finished` events, existing job summary and saved
+failed settlement row carry `refused_ledger`: the validated registered ledger
+name, never exception text or a file path. Withdrawn and skipped dates carry the
+same name. Unrelated failures do not acquire a ledger name. The retained
+`CouncilRunRecord` stamp advances independently of preparation receipts and
+shard manifests, whose stamps stay unchanged. Older events and records without
+the field read as no ledger known; compaction preserves their original stamps
+and writer identities without backfill or history rewriting. The Operations
+view still reads its existing step and outcome fields.
+
 **Why the owner's whole night, not only the failing date.** A tenant's dates read
 the same history. Keeping an earlier date's verdicts would publish work built on
 history this run has just found corrupt.

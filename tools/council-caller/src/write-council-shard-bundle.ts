@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { z } from "zod";
 import {
-  ArtifactFileSchema, COUNCIL_FILE_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
+  ArtifactFileSchema, COUNCIL_FILE_VERSION, COUNCIL_RUN_RECORD_VERSION, CouncilRunRecordSchema, CouncilShardFilesSchema,
 } from "@idhazh/common-contracts";
 import type { CouncilCell, PreparedCellStartup, PreparedCosts } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
@@ -56,7 +56,7 @@ export async function appendShardEvents(input: {
 
 function encodeRecord(cell: CouncilCell, timing: ShardTiming, result?: PreparedCosts) {
   return encodeCouncilRecord({
-    version: COUNCIL_FILE_VERSION, date: cell.date, run_id: cell.run_id, judge_id: cell.judge_id,
+    version: COUNCIL_RUN_RECORD_VERSION, date: cell.date, run_id: cell.run_id, judge_id: cell.judge_id,
     evaluation_step: STEP, work_part_index: cell.shard, work_part_count: cell.shards,
     outcome: result?.outcome ?? "failed", fault: result === undefined ? "raised" : null,
     started_at: timing.startedAt, seconds_spent: (performance.now() - timing.started) / 1_000,

@@ -117,7 +117,12 @@ settlement; shard evidence still requires a positive count and an index below
 that count. Ready work records its admitted width; no-work and failed
 preparation record zero. Historical positive-count no-work records remain
 readable without rewriting their bytes, and older council records without
-`fault` still read with no recorded fault. Unknown preparation or a missing
+`fault` still read with no recorded fault. `refused_ledger` is nullable on retained
+records and events: older evidence means no ledger known. Only a failed
+settlement names one, using the registered ledger vocabulary; diagnostics may
+carry the same name. The retained record version changes independently of the
+receipt and manifest versions. The [Council refusal rule](../publishing/llm-council.md#design-rationale-an-integrity-refusal-follows-the-ledgers-owner)
+owns how the name follows withdrawn and skipped dates. Unknown preparation or a missing
 shard report never becomes successful no work.
 
 ## Private judge evaluation documents

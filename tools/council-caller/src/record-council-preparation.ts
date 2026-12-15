@@ -1,5 +1,5 @@
 /** File one judge's preparation outcome for one UTC day: its receipt, council record and unit event. */
-import { COUNCIL_FILE_VERSION } from "@idhazh/common-contracts";
+import { COUNCIL_RUN_RECORD_VERSION } from "@idhazh/common-contracts";
 import type { CouncilCell, CouncilSelection } from "@idhazh/common-contracts";
 import { encodeCouncilRecord, exportPreparation, preparationOutcome } from "./council-preparation-files";
 import type { PreparedUnit } from "./council-preparation-files";
@@ -18,7 +18,7 @@ export async function recordPreparation(input: {
     work_part_index: null, work_part_count: state === "ready" ? cell.shards : 0, outcome: preparationOutcome[state],
   };
   const record = encodeCouncilRecord({
-    version: COUNCIL_FILE_VERSION, ...fields, fault: failure === undefined ? null : "raised",
+    version: COUNCIL_RUN_RECORD_VERSION, ...fields, fault: failure === undefined ? null : "raised",
     started_at, seconds_spent, model_calls: null, tokens_in: null, tokens_out: null, model_seconds: null,
   });
   await exportPreparation({ root, cell, trial, unit, record, signal, ...(failure === undefined ? {} : { error: failure }) });

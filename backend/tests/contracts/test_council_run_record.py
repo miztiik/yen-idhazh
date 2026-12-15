@@ -14,6 +14,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
+from idhazh.contracts.council_events import Diagnostic, UnitFinished
 from idhazh.contracts.council_run_record import CouncilRunRecord, EvaluationStep
 from idhazh.contracts.file_envelope import Format, Period, RowIdentity, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
@@ -35,6 +36,7 @@ ABSENT: Final = (
     "tokens_in",
     "tokens_out",
     "model_seconds",
+    "refused_ledger",
 )
 
 #: One row the first shape really filed, copied out of its committed day file
@@ -149,10 +151,36 @@ def test_yesterdays_row_without_a_fault_loads_in_json_and_csv() -> None:
     document = read_text(FIXTURES_DIR / "council" / "a-record-before-fault.json")
     assert '"fault"' not in document
     row = CouncilRunRecord.from_json(document)
-    assert row.version == "2026-10-04" and row.fault is None
+    assert row.version == "2026-10-04" and row.fault is None and row.refused_ledger is None
     cells = row.csv_row()
     del cells["fault"]
+    del cells["refused_ledger"]
     assert CouncilRunRecord.from_csv_row(cells) == row
+
+
+def test_refused_ledger_names_only_a_failed_settlement_and_old_events_stay_readable() -> None:
+    payload = a_record("a-part-that-raised").model_dump(mode="json") | {
+        "version": CouncilRunRecord.schema_version(),
+        "evaluation_step": "combine_judge_results", "work_part_index": None,
+    }
+    record = CouncilRunRecord.model_validate(payload | {"refused_ledger": "canary-runs"})
+    assert CouncilRunRecord.from_csv_row(record.csv_row()) == record
+    event = {name: payload[name] for name in UnitFinished.model_fields if name in payload}
+    assert UnitFinished.model_validate(event).refused_ledger is None
+    assert UnitFinished.model_validate(event | {"refused_ledger": "canary-runs"}).refused_ledger
+    assert Diagnostic(kind="exception").refused_ledger is None
+    for fields in (
+        {"refused_ledger": "not-a-ledger"},
+        {"refused_ledger": "../canary-runs"},
+        {"refused_ledger": "canary-runs", "evaluation_step": "select_judge_work"},
+        {"refused_ledger": "canary-runs", "outcome": "completed", "fault": None},
+    ):
+        with pytest.raises(ValidationError, match="refused_ledger"):
+            CouncilRunRecord.model_validate(payload | fields)
+        with pytest.raises(ValidationError, match="refused_ledger"):
+            UnitFinished.model_validate(event | {
+                name: value for name, value in fields.items() if name != "fault"
+            })
 
 
 @pytest.mark.parametrize(
@@ -271,6 +299,33 @@ def test_a_migrated_old_stamp_round_trips_through_raw_and_compact(
     )
     assert ledger.load([compact], model=CouncilRunRecord) == [row]
     assert ledger.load_stored([compact], model=CouncilRunRecord) == stored
+
+
+@pytest.mark.parametrize("fmt", [Format.PARQUET, Format.JSON])
+def test_mixed_refusal_versions_keep_ledger_and_writer_identity_when_packed(
+    tmp_path: Path, fmt: Format,
+) -> None:
+    old = a_record("a-selection-that-ran-no-model")
+    refused = CouncilRunRecord.model_validate(old.model_dump() | {
+        "version": CouncilRunRecord.schema_version(), "evaluation_step": "combine_judge_results",
+        "outcome": "failed", "fault": "raised", "refused_ledger": "canary-runs",
+    })
+    identity = WriterIdentity(
+        run_id=old.run_id, attempt=1, job=ServerJob.SAVE_COUNCIL_RESULTS,
+        shard=0, producer="council.session", git_sha="a" * 40,
+    )
+    raw = [path for row in (old, refused) for path in ledger.persist(
+        tmp_path, [row], ledger=LedgerName.COUNCIL_RUN_RECORDS, covers=row.date,
+        identity=identity, fmt=fmt,
+    )]
+    stored = ledger.load_stored(raw, model=CouncilRunRecord)
+    compact = ledger.persist_period(
+        tmp_path, stored, model=CouncilRunRecord, ledger=LedgerName.COUNCIL_RUN_RECORDS,
+        period=Period.DAILY, covers=old.date, fmt=fmt,
+        identity=identity.model_copy(update={"job": ServerJob.RUN_TASKS}), built_from=2,
+    )
+    assert ledger.load_stored([compact], model=CouncilRunRecord) == stored
+    assert ledger.load([compact], model=CouncilRunRecord) == [old, refused]
 
 
 def test_the_row_shares_one_name_with_the_ledger_door_and_it_means_the_council_run() -> None:
