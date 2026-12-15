@@ -4,6 +4,9 @@ import { DECIMAL, publishedCasefold, publishedScalars, SPACE } from "./story-uni
 
 export type EventAnchors = {
   namedAnchors: ReadonlySet<string>;
+  broadAnchors: ReadonlySet<string>;
+  titlePolities: ReadonlySet<string>;
+  titleHasForum: boolean;
   quantitiesByUnit: ReadonlyMap<string, readonly number[]>;
   explicitDates: ReadonlySet<string>;
 };
@@ -93,13 +96,40 @@ const COMPOUND_PROPER_SUFFIXES = ["-based", "-led", "-backed", "-owned", "-headq
 const DEMONYMS: Readonly<Record<string, string>> = {
   finnish: "finland", japanese: "japan", australian: "australia", korean: "korea",
   european: "europe", indian: "india", singaporean: "singapore", american: "us",
-  british: "uk", chinese: "china", german: "germany", french: "france",
-  russian: "russia", canadian: "canada", italian: "italy", spanish: "spain",
-  dutch: "netherlands", swedish: "sweden", norwegian: "norway", danish: "denmark",
-  swiss: "switzerland", taiwanese: "taiwan", indonesian: "indonesia",
+  america: "us", usa: "us", british: "uk", britain: "uk", chinese: "china",
+  german: "germany", french: "france", russian: "russia", canadian: "canada",
+  italian: "italy", spanish: "spain", dutch: "netherlands", swedish: "sweden",
+  norwegian: "norway", danish: "denmark", swiss: "switzerland", taiwanese: "taiwan",
+  indonesian: "indonesia", ukrainian: "ukraine", mexican: "mexico", brazilian: "brazil",
+  israeli: "israel", iranian: "iran", turkish: "turkey", pakistani: "pakistan",
 };
 
-const PROTECTED_PLACE_ANCHORS = new Set(Object.values(DEMONYMS));
+const SOVEREIGN_POLITIES = new Set([
+  ...Object.values(DEMONYMS),
+  "us", "uk", "eu", "un", "china", "india", "canada", "france", "germany", "japan",
+  "russia", "ukraine", "australia", "south_africa", "mexico", "brazil", "italy",
+  "spain", "netherlands", "sweden", "norway", "denmark", "switzerland", "finland",
+  "taiwan", "indonesia", "singapore", "south_korea", "north_korea", "korea",
+  "israel", "iran", "saudi_arabia", "turkey", "pakistan", "bangladesh", "vietnam",
+]);
+
+const MULTILATERAL_FORUMS = new Set([
+  "g20", "g7", "g8", "brics", "nato", "asean", "apec", "unga", "wef", "davos",
+  "cop28", "cop29", "cop30", "cop31", "summit", "plenary",
+]);
+
+export const BROAD_BACKDROP_ANCHORS = new Set([
+  ...MULTILATERAL_FORUMS,
+  "us", "uk", "eu", "un", "europe", "china", "india", "russia", "ukraine",
+  "canada", "australia", "france", "germany", "japan",
+]);
+
+const PROTECTED_PLACE_ANCHORS = new Set([...SOVEREIGN_POLITIES, "xi"]);
+
+const PERSON_ROLE_WORDS = new Set([
+  "president", "minister", "prime", "secretary", "governor", "chancellor",
+  "senator", "chief", "king", "prince", "queen", "leader", "spokesperson", "pm",
+]);
 
 const PHRASE_ALIASES: readonly (readonly [string, readonly string[]])[] = [
   ["federal reserve", ["fed", "us"]],
@@ -114,14 +144,27 @@ const PHRASE_ALIASES: readonly (readonly [string, readonly string[]])[] = [
   ["new south wales", ["new_south_wales", "nsw"]],
   ["south korea", ["south_korea", "korea"]],
   ["north korea", ["north_korea", "korea"]],
+  ["south africa", ["south_africa"]],
+  ["saudi arabia", ["saudi_arabia"]],
+  ["great britain", ["uk"]],
   ["new york", ["new_york"]],
   ["santa clara", ["santa_clara"]],
   ["uttar pradesh", ["uttar_pradesh"]],
   ["madhya pradesh", ["madhya_pradesh"]],
+  ["west bengal", ["west_bengal", "bengal"]],
+  ["tamil nadu", ["tamil_nadu"]],
+  ["mar-a-lago", ["mar_a_lago"]],
+  ["super micro", ["super_micro"]],
+  ["xi jinping", ["xi", "jinping"]],
   ["renewable portfolio standard", ["rps"]],
   ["united states", ["us"]],
+  ["u.s.", ["us"]],
   ["united kingdom", ["uk"]],
+  ["u.k.", ["uk"]],
   ["european union", ["eu"]],
+  ["united nations", ["un"]],
+  ["group of 20", ["g20"]],
+  ["group of seven", ["g7"]],
 ];
 
 // Generic news-role, institutional, beat, and headline words that never identify a specific event.
@@ -170,7 +213,7 @@ const GENERIC_STOPWORDS = new Set([
   "moves", "multi",
   "national", "near", "negligence", "network", "neutral", "news", "next", "node", "nodes",
   "nuclear", "number",
-  "office", "official", "officials", "open", "opened", "opens", "operating", "operation",
+  "office", "official", "officials", "officer", "officers", "open", "opened", "opens", "operating", "operation",
   "operations", "operator", "operators", "optical", "order", "orders", "outlook", "over",
   "package", "pact", "park", "part", "partner", "partners", "partnership", "pay", "percent",
   "percentage", "period", "petitioned", "phase", "photonic", "photonics", "plan", "plans", "plant",
@@ -182,7 +225,7 @@ const GENERIC_STOPWORDS = new Set([
   "raise", "raised", "raises", "rate", "rates", "ratify", "reaction", "reactions", "record",
   "records", "reduced", "reduces", "reform", "regional", "regulator", "regulators", "regulatory",
   "release", "renewable", "report", "reported", "reports", "republic", "research", "reserve",
-  "resilience", "resumed", "retail", "review", "revised", "rise", "rises", "rising", "risk",
+  "rescued", "rescue", "rehabilitation", "resilience", "resumed", "retail", "review", "revised", "rise", "rises", "rising", "risk",
   "robotic", "round", "rule", "rules", "ruling",
   "safety", "salary", "sale", "sales", "scale", "schedule", "science", "scientific", "score",
   "search", "second", "sector", "secures", "security", "seed", "seek", "seeks", "selected",
@@ -406,32 +449,48 @@ function buildMastheadExclusions(sourceId: string, sourceName: string): Set<stri
 
 function emitCanonicalAnchor(
   target: Set<string>,
+  broadTarget: Set<string>,
   rawFolded: string,
   mastheadExcluded: ReadonlySet<string>,
 ): void {
   const normalized = DEMONYMS[rawFolded] ?? rawFolded;
   if (normalized.length < 2) return;
   if (/^\d+$/.test(normalized)) return;
+  if (MULTILATERAL_FORUMS.has(normalized)) {
+    broadTarget.add(normalized);
+    return;
+  }
+  if (/^[a-z]{1,4}-\d{1,5}[a-z]?$/.test(normalized)) {
+    const compactCode = normalized.replaceAll("-", "");
+    if (!EXCLUDED_ACRONYMS_LOWER.has(compactCode) && !mastheadExcluded.has(compactCode)) {
+      target.add(compactCode);
+    }
+    return;
+  }
   if (EXCLUDED_ACRONYMS_LOWER.has(normalized)) return;
   if (!normalized.includes("_") && normalized.length < 3 && !PROTECTED_PLACE_ANCHORS.has(normalized)) return;
   if (GENERIC_STOPWORDS.has(normalized)) return;
   if (mastheadExcluded.has(normalized) && !PROTECTED_PLACE_ANCHORS.has(normalized)) return;
+  if (BROAD_BACKDROP_ANCHORS.has(normalized)) broadTarget.add(normalized);
   target.add(normalized);
 }
 
 function emitSpanTokens(
   span: readonly SurfaceToken[],
   target: Set<string>,
+  broadTarget: Set<string>,
   mastheadExcluded: ReadonlySet<string>,
 ): void {
   const contentWords = span.filter(
     tok => tok.capitalized && !SPAN_CONNECTORS.has(tok.folded) && !EXCLUDED_ACRONYMS_LOWER.has(tok.folded),
   );
-  if (contentWords.length >= 3) {
+  if (contentWords.length >= 3 && !contentWords.some(tok => PERSON_ROLE_WORDS.has(tok.folded))) {
     const initialism = contentWords.map(tok => [...tok.clean][0]!).join("").toUpperCase();
     if (allCapsAcronym.test(initialism) && !EXCLUDED_ACRONYMS.has(initialism)) {
       const foldedInit = initialism.toLowerCase();
-      if (!mastheadExcluded.has(foldedInit)) target.add(foldedInit);
+      if (!mastheadExcluded.has(foldedInit) && !MULTILATERAL_FORUMS.has(foldedInit)) {
+        target.add(foldedInit);
+      }
     }
   }
 
@@ -447,30 +506,48 @@ function emitSpanTokens(
       target.add(bound);
       const tail = boundParts[boundParts.length - 1]!;
       if (!BOUND_PLACE_PREFIXES.has(tail) && tail.length >= 4 && !GENERIC_STOPWORDS.has(tail)) {
-        emitCanonicalAnchor(target, tail, mastheadExcluded);
+        emitCanonicalAnchor(target, broadTarget, tail, mastheadExcluded);
       }
       continue;
     }
-    emitCanonicalAnchor(target, first.folded, mastheadExcluded);
+    emitCanonicalAnchor(target, broadTarget, first.folded, mastheadExcluded);
   }
 }
 
 function extractCasingUnambiguous(
   tokens: readonly SurfaceToken[],
   target: Set<string>,
+  broadTarget: Set<string>,
   mastheadExcluded: ReadonlySet<string>,
 ): void {
   for (const token of tokens) {
-    for (const piece of token.clean.split("-")) {
+    const cleanHyphen = token.clean.replace(/[\u2013\u2014]/g, "-");
+    if (/^[A-Za-z]{1,4}-\d{1,5}[A-Za-z]?$/.test(cleanHyphen)) {
+      const compactCode = publishedCasefold(cleanHyphen.replaceAll("-", ""));
+      if (!EXCLUDED_ACRONYMS_LOWER.has(compactCode) && !mastheadExcluded.has(compactCode)) {
+        target.add(compactCode);
+      }
+      continue;
+    }
+    for (const piece of cleanHyphen.split("-")) {
       if (!piece) continue;
       if (allCapsAcronym.test(piece) && hasTwoAsciiCaps.test(piece) && !EXCLUDED_ACRONYMS.has(piece)) {
         const folded = piece.toLowerCase();
-        if (!mastheadExcluded.has(folded)) target.add(folded);
+        if (MULTILATERAL_FORUMS.has(folded)) {
+          broadTarget.add(folded);
+          continue;
+        }
+        if (!mastheadExcluded.has(folded)) {
+          if (BROAD_BACKDROP_ANCHORS.has(folded)) broadTarget.add(folded);
+          target.add(folded);
+        }
         continue;
       }
       if (interiorUpper.test(piece)) {
         const folded = publishedCasefold(piece);
-        if (!mastheadExcluded.has(folded) && !GENERIC_STOPWORDS.has(folded)) {
+        if (MULTILATERAL_FORUMS.has(folded)) {
+          broadTarget.add(folded);
+        } else if (!mastheadExcluded.has(folded) && !GENERIC_STOPWORDS.has(folded)) {
           target.add(folded);
         }
       }
@@ -483,6 +560,7 @@ function extractSpanAnchorsFromSentence(
   isSentenceCased: boolean,
   titleFoldedWords: ReadonlySet<string>,
   target: Set<string>,
+  broadTarget: Set<string>,
   mastheadExcluded: ReadonlySet<string>,
 ): void {
   let idx = 0;
@@ -512,17 +590,61 @@ function extractSpanAnchorsFromSentence(
     const capCount = span.filter(tok => tok.capitalized).length;
     if (capCount >= 2) {
       if (isSentenceCased || span.some(tok => SPAN_CONNECTORS.has(tok.folded) || BOUND_PLACE_PREFIXES.has(tok.folded))) {
-        emitSpanTokens(span, target, mastheadExcluded);
+        emitSpanTokens(span, target, broadTarget, mastheadExcluded);
       }
     } else if (isSentenceCased) {
       const single = span[0]!;
       if (idx > 0 || single.compoundProper || single.possessive
         || titleFoldedWords.has(single.folded) || DEMONYMS[single.folded] !== undefined) {
-        emitCanonicalAnchor(target, single.folded, mastheadExcluded);
+        emitCanonicalAnchor(target, broadTarget, single.folded, mastheadExcluded);
       }
     }
     idx = cursor;
   }
+}
+
+function extractHeadlineForumAndPolities(cleanTitle: string): {
+  titlePolities: Set<string>;
+  titleHasForum: boolean;
+} {
+  const titleFolded = publishedCasefold(cleanTitle).replace(/[\u2013\u2014]/g, "-");
+  const titlePolities = new Set<string>();
+  let titleHasForum = false;
+
+  for (const [phrase, aliases] of PHRASE_ALIASES) {
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, "u").test(titleFolded)) {
+      for (const alias of aliases) {
+        if (MULTILATERAL_FORUMS.has(alias)) titleHasForum = true;
+        if (SOVEREIGN_POLITIES.has(alias)) titlePolities.add(alias);
+      }
+    }
+  }
+
+  for (const rawWord of titleFolded.split(/[^\p{L}\p{N}.]+/u)) {
+    const stripped = rawWord.replace(/^(?:'s|\u2019s)|(?:'s|\u2019s)$/g, "").replace(/^\.+|\.+$/g, "");
+    if (!stripped) continue;
+    if (stripped === "u.s") {
+      titlePolities.add("us");
+      continue;
+    }
+    if (stripped === "u.k") {
+      titlePolities.add("uk");
+      continue;
+    }
+    if (stripped === "e.u") {
+      titlePolities.add("eu");
+      continue;
+    }
+    const word = stripped.replaceAll(".", "");
+    const canonical = DEMONYMS[word] ?? word;
+    if (MULTILATERAL_FORUMS.has(canonical)) titleHasForum = true;
+    if (SOVEREIGN_POLITIES.has(canonical)) titlePolities.add(canonical);
+  }
+  if (titlePolities.has("south_korea") || titlePolities.has("north_korea")) {
+    titlePolities.delete("korea");
+  }
+  return { titlePolities, titleHasForum };
 }
 
 export function extractArticleEventAnchors(
@@ -535,36 +657,45 @@ export function extractArticleEventAnchors(
   const quantitiesByUnit = extractQuantities(combinedFolded);
   const explicitDates = extractExplicitDates(combinedFolded);
   const namedAnchors = new Set<string>();
+  const broadAnchors = new Set<string>();
   const mastheadExcluded = buildMastheadExclusions(article.source_id, article.source_name);
+  const { titlePolities, titleHasForum } = extractHeadlineForumAndPolities(cleanTitle);
 
   for (const [phrase, aliases] of PHRASE_ALIASES) {
     const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, "u").test(combinedFolded)) {
       for (const alias of aliases) {
+        if (MULTILATERAL_FORUMS.has(alias)) {
+          broadAnchors.add(alias);
+          continue;
+        }
         if (!mastheadExcluded.has(alias) || PROTECTED_PLACE_ANCHORS.has(alias)) {
+          if (BROAD_BACKDROP_ANCHORS.has(alias)) broadAnchors.add(alias);
           namedAnchors.add(alias);
         }
       }
     }
   }
 
-  const titleTokens = tokenizeSentence(cleanTitle);
-  const titleFoldedWords = new Set(titleTokens.map(tok => tok.folded));
+  const normalizedTitle = cleanTitle.replace(/[\u2013\u2014]/g, "-");
+  const titleTokens = tokenizeSentence(normalizedTitle);
+  const nonInitialTitleFoldedWords = new Set(titleTokens.slice(1).map(tok => tok.folded));
+  const emptyTitleWords = new Set<string>();
   const titleContentTokens = titleTokens.filter(tok => [...tok.clean].length >= 3);
   const titleLowerCount = titleContentTokens.filter(tok => lowerStart.test(tok.clean)).length;
   const isTitleSentenceCased = titleContentTokens.length >= 3
     && titleLowerCount / titleContentTokens.length >= 0.4;
 
-  extractCasingUnambiguous(titleTokens, namedAnchors, mastheadExcluded);
-  extractSpanAnchorsFromSentence(titleTokens, isTitleSentenceCased, titleFoldedWords, namedAnchors, mastheadExcluded);
+  extractCasingUnambiguous(titleTokens, namedAnchors, broadAnchors, mastheadExcluded);
+  extractSpanAnchorsFromSentence(titleTokens, isTitleSentenceCased, emptyTitleWords, namedAnchors, broadAnchors, mastheadExcluded);
 
   for (const sentence of splitSentences(openingSummary)) {
-    const sentenceTokens = tokenizeSentence(sentence);
-    extractCasingUnambiguous(sentenceTokens, namedAnchors, mastheadExcluded);
-    extractSpanAnchorsFromSentence(sentenceTokens, true, titleFoldedWords, namedAnchors, mastheadExcluded);
+    const sentenceTokens = tokenizeSentence(sentence.replace(/[\u2013\u2014]/g, "-"));
+    extractCasingUnambiguous(sentenceTokens, namedAnchors, broadAnchors, mastheadExcluded);
+    extractSpanAnchorsFromSentence(sentenceTokens, true, nonInitialTitleFoldedWords, namedAnchors, broadAnchors, mastheadExcluded);
   }
 
-  return { namedAnchors, quantitiesByUnit, explicitDates };
+  return { namedAnchors, broadAnchors, titlePolities, titleHasForum, quantitiesByUnit, explicitDates };
 }
 
 export function extractWindowEventAnchors(
@@ -577,7 +708,7 @@ export function extractWindowEventAnchors(
   }
   if (distinctUrlCount < 20) return rawById;
 
-  const maxDocFreq = Math.max(15, Math.ceil(0.20 * distinctUrlCount));
+  const maxDocFreq = Math.max(15, Math.ceil(0.06 * distinctUrlCount));
   const docFreq = new Map<string, number>();
   for (const anchors of rawById.values()) {
     for (const token of anchors.namedAnchors) {
@@ -589,14 +720,16 @@ export function extractWindowEventAnchors(
   for (const [id, anchors] of rawById) {
     let changed = false;
     const filtered = new Set<string>();
+    const promotedBroad = new Set<string>(anchors.broadAnchors);
     for (const token of anchors.namedAnchors) {
       if (!token.includes("_") && (docFreq.get(token) ?? 0) > maxDocFreq) {
         changed = true;
+        promotedBroad.add(token);
       } else {
         filtered.add(token);
       }
     }
-    pruned.set(id, changed ? { ...anchors, namedAnchors: filtered } : anchors);
+    pruned.set(id, changed ? { ...anchors, namedAnchors: filtered, broadAnchors: promotedBroad } : anchors);
   }
   return pruned;
 }

@@ -167,5 +167,24 @@ export const VerifyStoryPairsResultSchema = z.strictObject({
   verifier: VerifierIdentitySchema.nullable(),
   results: z.array(VerifiedPairResultSchema).min(1),
   work: VerifierWorkSchema,
+}).refine(payload => {
+  if ((payload.status === "ready") !== (payload.verifier !== null)) return false;
+  if (payload.status === "unavailable" && payload.results.some(item => item.status !== "unavailable")) {
+    return false;
+  }
+  const completed = payload.results.filter(item => item.status === "completed");
+  return (
+    payload.work.successful_texts === completed.length
+    && payload.work.skips === payload.results.length - completed.length
+  );
 });
 export type VerifyStoryPairsResult = z.infer<typeof VerifyStoryPairsResultSchema>;
+
+export type ClientBudgetExhaustedVerifyResult = {
+  version: typeof VERIFY_STORY_PAIRS_VERSION;
+  status: "budget_exhausted";
+  verifier: null;
+  results: VerifiedPairResult[];
+  work: z.infer<typeof VerifierWorkSchema>;
+};
+export type StoryVerifierBatchOutcome = VerifyStoryPairsResult | ClientBudgetExhaustedVerifyResult;

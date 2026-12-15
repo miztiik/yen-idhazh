@@ -41,11 +41,17 @@ export function serveTextEncoder() {
           try {
             if (config.verifier !== null) {
               signal.throwIfAborted();
-              verifierModel = await loadVerifierModel(
-                config.verifier.preset,
-                config.verifier.identity,
-                config.verifier.assets,
-              );
+              try {
+                verifierModel = await loadVerifierModel(
+                  config.verifier.preset,
+                  config.verifier.identity,
+                  config.verifier.assets,
+                );
+              } catch (verifierError) {
+                if (!(verifierError instanceof EncoderAssetError) || verifierError.code !== "ASSETS_MISSING") {
+                  throw verifierError;
+                }
+              }
             }
           } catch (error) {
             try { await model.close(); }

@@ -253,3 +253,65 @@ test("classifies sequential mutual-non-entailment, paraphrases, context overflow
     await app.close();
   }
 });
+
+test("blocks asymmetric roundup-to-bilateral entailment and returns insufficient_evidence on unnamed alerts", () => {
+  const { classifyPairScores } = require("../src/verify-story-pairs") as typeof import("../src/verify-story-pairs");
+  // Narrow bilateral entails broad summit roundup (0.88), but roundup does not entail bilateral (0.05).
+  const asymmetric = classifyPairScores(
+    { kind: "nli_3way", contradiction: 0.04, entailment: 0.88, neutral: 0.08 },
+    { kind: "nli_3way", contradiction: 0.04, entailment: 0.05, neutral: 0.91 },
+    DEFAULT_VERIFIER_THRESHOLDS,
+    true,
+  );
+  expect(asymmetric.relation).toBe("insufficient_evidence");
+
+  // Bidirectional entailment above min_directional_entail_for_same (0.22) and mean_entail_min (0.55) passes.
+  const symmetric = classifyPairScores(
+    { kind: "nli_3way", contradiction: 0.03, entailment: 0.72, neutral: 0.25 },
+    { kind: "nli_3way", contradiction: 0.05, entailment: 0.44, neutral: 0.51 },
+    DEFAULT_VERIFIER_THRESHOLDS,
+    true,
+  );
+  expect(symmetric.relation).toBe("same_event");
+});
+
+test("unnamed sentence-initial alert degrades to insufficient_evidence instead of false different_event", async () => {
+  const verifierModel = deterministicNliVerifier(() => ({
+    kind: "nli_3way",
+    contradiction: 0.06,
+    entailment: 0.09,
+    neutral: 0.85,
+  }), 512);
+  const app = createEncoderApp({
+    settings: SETTINGS,
+    encoder: ENCODER_IDENTITY,
+    model: stubEncoderModel(),
+    verifierModel,
+    lease: LEASE,
+    host: HOST,
+    context: createRootContext(),
+  });
+  try {
+    const response = await app.fetch(new Request(`http://${HOST}${VERIFY_STORY_PAIRS_PATH}`, {
+      method: "POST",
+      headers: { host: HOST, [LEASE_HEADER]: LEASE, "content-type": "application/json" },
+      body: JSON.stringify({
+        pairs: [{
+          left_title: "Officials confirm morning network outage",
+          left_summary: "Authorities reported a serious disruption on Tuesday morning while crews investigated.",
+          right_title: "PortMove discloses Rotterdam ransomware outage",
+          right_summary: "PortMove BV disclosed that a ransomware intrusion halted Rotterdam container routing on Tuesday.",
+        }],
+      }),
+    }));
+    expect(response.status).toBe(200);
+    const body = VerifyStoryPairsResultSchema.parse(await response.json());
+    expect(body.results[0]).toMatchObject({
+      status: "completed",
+      event_relation: "insufficient_evidence",
+      reason_code: "insufficient_evidence",
+    });
+  } finally {
+    await app.close();
+  }
+});

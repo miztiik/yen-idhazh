@@ -154,9 +154,8 @@ function buildSequentialLawsuitWindow() {
 
 test("shadow mode logs StoryEventDecision without changing baseline clusters; enforce mode splits sequential events and rescues 0.79 paraphrases", async () => {
   const { request, represented, verifier } = buildSequentialLawsuitWindow();
-  // Disable hubness scaling on tiny 3-item window (hubness already requires >= k+2 items)
-  // and ensure committed default mode is shadow.
-  expect(baseRecipe.verification.mode).toBe("shadow");
+  // Committed preset enables enforce mode once a Stage-2 verifier preset is pinned.
+  expect(baseRecipe.verification.mode).toBe("enforce");
 
   const offOutcome = await verifyAmbiguousJoins({
     request,
@@ -349,9 +348,49 @@ test("checks weakest cross-member witness in addition to cluster anchors (Decisi
     ["tech-13"],
     ["tech-14"],
   ]);
-  expect(unavailableOutcome.diagnostics.merges_deferred_stage2).toBe(2);
-  expect(unavailableOutcome.decisions.find(d => d.decision_stratum === "grey_zone_candidate")).toMatchObject({
-    verification_status: "unavailable",
+  expect(unavailableOutcome.diagnostics.merges_deferred_stage2).toBe(0);
+  expect(unavailableOutcome.decisions).toEqual([]);
+
+  // First-batch HTTP status:"unavailable" probes at most once, short-circuits remaining batches, and records 0 deferrals.
+  let unavailableCalls = 0;
+  const httpUnavailableOutcome = await verifyAmbiguousJoins({
+    request: greyRequest,
+    represented: greyRepresented,
+    recipe: { ...baseRecipe, verification: { ...baseRecipe.verification, mode: "enforce" } },
+    deadline: Infinity,
+    batchSize: 1,
+    verifier: async pairs => {
+      unavailableCalls++;
+      return {
+        version: VERIFY_STORY_PAIRS_VERSION,
+        status: "unavailable",
+        verifier: null,
+        results: pairs.map(() => ({ status: "unavailable" as const, tokens_in: 0 })),
+        work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 1, skips: pairs.length },
+      };
+    },
+  });
+  expect(unavailableCalls).toBe(1);
+  expect(httpUnavailableOutcome.diagnostics.merges_deferred_stage2).toBe(0);
+  expect(httpUnavailableOutcome.decisions).toEqual([]);
+
+  // Genuine active-verifier budget exhaustion still increments merges_deferred_stage2 and emits defer decisions.
+  const budgetOutcome = await verifyAmbiguousJoins({
+    request: greyRequest,
+    represented: greyRepresented,
+    recipe: { ...baseRecipe, verification: { ...baseRecipe.verification, mode: "enforce" } },
+    deadline: Infinity,
+    verifier: async pairs => ({
+      version: VERIFY_STORY_PAIRS_VERSION,
+      status: "budget_exhausted",
+      verifier: null,
+      results: pairs.map(() => ({ status: "budget_exhausted" as const, tokens_in: 0 })),
+      work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 1, skips: pairs.length },
+    }),
+  });
+  expect(budgetOutcome.diagnostics.merges_deferred_stage2).toBe(2);
+  expect(budgetOutcome.decisions.find(d => d.decision_stratum === "grey_zone_candidate")).toMatchObject({
+    verification_status: "budget_exhausted",
     final_decision: "defer",
   });
 });

@@ -23,6 +23,8 @@ export function toWindowArticle(item: AssembleStoryItem): Article {
     rank_score: item.rank_score,
     introduced_by_run: item.introduced_by_run,
     carried_by: item.carried_by !== null && item.carried_by >= 1 ? item.carried_by : 1,
+    ...(item.article_kind === undefined ? {} : { article_kind: item.article_kind }),
+    ...(item.source_kind === undefined ? {} : { source_kind: item.source_kind }),
   });
 }
 

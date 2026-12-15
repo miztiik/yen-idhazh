@@ -11,7 +11,12 @@ import {
 import { checkStoryClusterDeadline, clusterStoryMembersWithTriggers, type MergeTraceStep } from "./cluster-story-members";
 import { compareEventAnchors } from "./compare-event-anchors";
 import type { Article, ArticleWindow, Cluster, ClusterDiagnostics, Recipe } from "./declare-cluster-contracts";
-import type { VerifiedPairResult, VerifierIdentity, VerifyPairInput, VerifyStoryPairsResult } from "./declare-encoder-client-contracts";
+import type {
+  StoryVerifierBatchOutcome,
+  VerifiedPairResult,
+  VerifierIdentity,
+  VerifyPairInput,
+} from "./declare-encoder-client-contracts";
 import { measureClusterTopology } from "./measure-cluster-quality";
 import { compareStoryStrength } from "./order-story-members";
 import type { RepresentedWindow } from "./represent-articles";
@@ -23,7 +28,7 @@ import { summarizeStoryClusters } from "./summarize-story-clusters";
 export type StoryPairVerifier = (
   pairs: readonly VerifyPairInput[],
   budget: { maxPairs: number; maxMs: number },
-) => Promise<VerifyStoryPairsResult>;
+) => Promise<StoryVerifierBatchOutcome>;
 
 type CanonicalWitness = {
   key: string;
@@ -48,6 +53,48 @@ function witnessList(anchorLeft: string, anchorRight: string, weakestLeft: strin
   const anchor = canonicalWitness(anchorLeft, anchorRight);
   const weakest = canonicalWitness(weakestLeft, weakestRight);
   return anchor.key === weakest.key ? [anchor] : [anchor, weakest];
+}
+
+const VERIFIER_SUMMARY_MAX_CHARS = 750;
+const VERIFIER_SUMMARY_MAX_SENTENCES = 2;
+
+function selectVerifierLeadSummary(summary: string): string {
+  const clean = summary.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  if (clean.length <= VERIFIER_SUMMARY_MAX_CHARS) {
+    let sentences = 0;
+    for (let idx = 0; idx < clean.length; idx++) {
+      const ch = clean[idx]!;
+      if ((ch === "." || ch === "!" || ch === "?") && (idx + 1 === clean.length || /\s/.test(clean[idx + 1]!))) {
+        if (ch === "." && idx > 0 && idx + 1 < clean.length && /\d/.test(clean[idx - 1]!) && /\d/.test(clean[idx + 1]!)) {
+          continue;
+        }
+        sentences++;
+        if (sentences >= VERIFIER_SUMMARY_MAX_SENTENCES) {
+          return clean.slice(0, idx + 1);
+        }
+      }
+    }
+    return clean;
+  }
+  const windowSlice = clean.slice(0, VERIFIER_SUMMARY_MAX_CHARS);
+  let sentences = 0;
+  let lastSentenceEnd = -1;
+  for (let idx = 0; idx < windowSlice.length; idx++) {
+    const ch = windowSlice[idx]!;
+    if ((ch === "." || ch === "!" || ch === "?") && (idx + 1 === windowSlice.length || /\s/.test(windowSlice[idx + 1]!))) {
+      if (ch === "." && idx > 0 && idx + 1 < windowSlice.length && /\d/.test(windowSlice[idx - 1]!) && /\d/.test(windowSlice[idx + 1]!)) {
+        continue;
+      }
+      sentences++;
+      lastSentenceEnd = idx + 1;
+      if (sentences >= VERIFIER_SUMMARY_MAX_SENTENCES) {
+        return windowSlice.slice(0, lastSentenceEnd);
+      }
+    }
+  }
+  if (lastSentenceEnd > 0) return windowSlice.slice(0, lastSentenceEnd);
+  const lastSpace = windowSlice.lastIndexOf(" ");
+  return lastSpace > 120 ? windowSlice.slice(0, lastSpace) : windowSlice;
 }
 
 function formatWitnessSource(article: Article): string {
@@ -398,7 +445,7 @@ export async function verifyAmbiguousJoins(input: {
   };
 
   const { verification } = recipe;
-  if (verification.mode === "off") {
+  if (verification.mode === "off" || !input.verifier) {
     return finalize(
       initial.groups,
       initial.mergesByTrigger,
@@ -408,13 +455,16 @@ export async function verifyAmbiguousJoins(input: {
     );
   }
 
+  const verifyCallable = input.verifier;
   const verifyStarted = performance.now();
   const verifyDeadline = Math.min(deadline, verifyStarted + verification.max_verify_ms);
   const batchSize = Math.max(1, input.batchSize ?? 64);
   const witnessCache = new Map<string, CachedWitnessOutcome>();
   let verifiedPairCallsUsed = 0;
+  let verifierUnavailable = false;
 
   async function fetchWitnesses(needed: readonly CanonicalWitness[]): Promise<void> {
+    if (verifierUnavailable) return;
     const uncached: CanonicalWitness[] = [];
     const queued = new Set<string>();
     for (const witness of needed) {
@@ -438,34 +488,33 @@ export async function verifyAmbiguousJoins(input: {
         }
         continue;
       }
-      if (!input.verifier) {
-        for (const witness of slice) {
-          witnessCache.set(witness.key, {
-            result: { status: "unavailable", tokens_in: 0 },
-            verifier: null,
-          });
-        }
-        continue;
-      }
 
       const payload: VerifyPairInput[] = slice.map(witness => {
         const left = scoring.byId.get(witness.leftId)!.article;
         const right = scoring.byId.get(witness.rightId)!.article;
         return {
-          left_title: left.title,
-          left_summary: left.summary,
-          right_title: right.title,
-          right_summary: right.summary,
+          left_title: left.title.trim(),
+          left_summary: selectVerifierLeadSummary(left.summary),
+          right_title: right.title.trim(),
+          right_summary: selectVerifierLeadSummary(right.summary),
         };
       });
 
-      const batchOutcome = await input.verifier(payload, {
+      const batchOutcome = await verifyCallable(payload, {
         maxPairs: remainingPairs,
         maxMs: Math.max(1, Math.floor(remainingMs)),
       });
+      if (batchOutcome.status === "unavailable") {
+        verifierUnavailable = true;
+        return;
+      }
       for (let idx = 0; idx < slice.length; idx++) {
         const witness = slice[idx]!;
-        const itemResult = batchOutcome.results[idx] ?? { status: "unavailable" as const, tokens_in: 0 };
+        const itemResult = batchOutcome.results[idx] ?? { status: "budget_exhausted" as const, tokens_in: 0 };
+        if (itemResult.status === "unavailable") {
+          verifierUnavailable = true;
+          return;
+        }
         if (itemResult.status === "completed") verifiedPairCallsUsed++;
         witnessCache.set(witness.key, {
           result: itemResult,
@@ -490,6 +539,20 @@ export async function verifyAmbiguousJoins(input: {
     witnessList(step.anchorLeft, step.anchorRight, step.weakestLeft, step.weakestRight),
   );
   await fetchWitnesses(wave1Witnesses);
+  if (verifierUnavailable) {
+    return finalize(
+      initial.groups,
+      initial.mergesByTrigger,
+      initial.mergesVetoedByGuard,
+      {
+        verifyElapsedMs: Math.max(0, performance.now() - verifyStarted),
+        verifiedSameEvent: 0,
+        rejectedDifferentEvent: 0,
+        deferredStage2: 0,
+      },
+      [],
+    );
+  }
 
   for (const step of ambiguousBaselineSteps) {
     const witnesses = witnessList(step.anchorLeft, step.anchorRight, step.weakestLeft, step.weakestRight);
@@ -575,6 +638,21 @@ export async function verifyAmbiguousJoins(input: {
     witnessList(candidate.anchorLeft, candidate.anchorRight, candidate.weakestLeft, candidate.weakestRight),
   );
   await fetchWitnesses(wave2Witnesses);
+  if (verifierUnavailable) {
+    return finalize(
+      activeGroups,
+      activeMergesByTrigger,
+      activeMergesVetoed,
+      {
+        verifyElapsedMs: Math.max(0, performance.now() - verifyStarted),
+        verifiedSameEvent,
+        rejectedDifferentEvent,
+        deferredStage2,
+      },
+      decisions,
+      extraClusterMs,
+    );
+  }
 
   // Track mutable cluster membership for Wave 2 enforce merges.
   const workingGroups: string[][] = activeGroups.map(group => [...group]);

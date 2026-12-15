@@ -73,12 +73,54 @@ function hasIntersection(left: ReadonlySet<string>, right: ReadonlySet<string>):
   return false;
 }
 
+const NON_SPECIFIC_PROPER_WORDS = new Set([
+  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+  "january", "february", "march", "april", "may", "june", "july", "august",
+  "september", "october", "november", "december", "jan", "feb", "mar", "apr",
+  "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+  "city", "state", "municipal", "federal", "national", "regional", "european",
+  "asian", "global", "local", "officials", "authorities", "delegates", "regulators",
+  "company", "firm", "agency", "ministry", "government", "president", "minister",
+]);
+const MULTI_WORD_PROPER_PATTERN = /\b[A-Z][A-Za-z0-9&.-]{1,}(?:\s+[A-Z][A-Za-z0-9&.-]{1,})+\b/g;
+const MID_SENTENCE_PROPER_PATTERN = /(?<=[a-z0-9,;:]\s+)[A-Z][A-Za-z0-9&.-]{2,}\b/g;
+const ACRONYM_ACTOR_PATTERN = /\b[A-Z][A-Z0-9]{1,7}\b/g;
+const GENERIC_ACRONYMS = new Set(["AM", "PM", "UTC", "GMT", "EST", "PST", "CEO", "CFO", "AI", "IT", "US", "UK", "EU"]);
+
+function hasSpecificSideEvidence(text: string): boolean {
+  let hasNamedEntity = false;
+  for (const match of text.matchAll(MULTI_WORD_PROPER_PATTERN)) {
+    const words = match[0]!.toLowerCase().split(/\s+/);
+    if (words.some(word => !NON_SPECIFIC_PROPER_WORDS.has(word))) {
+      hasNamedEntity = true;
+      break;
+    }
+  }
+  if (!hasNamedEntity) {
+    for (const match of text.matchAll(ACRONYM_ACTOR_PATTERN)) {
+      if (!GENERIC_ACRONYMS.has(match[0]!)) {
+        hasNamedEntity = true;
+        break;
+      }
+    }
+  }
+  if (!hasNamedEntity) {
+    for (const match of text.matchAll(MID_SENTENCE_PROPER_PATTERN)) {
+      if (!NON_SPECIFIC_PROPER_WORDS.has(match[0]!.toLowerCase())) {
+        hasNamedEntity = true;
+        break;
+      }
+    }
+  }
+  return (
+    hasNamedEntity
+    || extractMatches(text, QUANTITY_PATTERN).size > 0
+    || extractMatches(text, EDITION_PATTERN).size > 0
+  );
+}
+
 function bothSidesSpecific(leftText: string, rightText: string): boolean {
-  const leftActors = extractMatches(leftText, PROPER_ACTOR_PATTERN);
-  const rightActors = extractMatches(rightText, PROPER_ACTOR_PATTERN);
-  const leftActions = extractMatches(leftText, ACTION_VERB_PATTERN);
-  const rightActions = extractMatches(rightText, ACTION_VERB_PATTERN);
-  return (leftActors.size > 0 || leftActions.size > 0) && (rightActors.size > 0 || rightActions.size > 0);
+  return hasSpecificSideEvidence(leftText) && hasSpecificSideEvidence(rightText);
 }
 
 export function classifyPairScores(
@@ -89,12 +131,14 @@ export function classifyPairScores(
 ): { relation: StoryEventRelation; confidence: number } {
   if (forward.kind === "nli_3way" && swapped.kind === "nli_3way") {
     const entailMean = 0.5 * (forward.entailment + swapped.entailment);
+    const entailMin = Math.min(forward.entailment, swapped.entailment);
     const entailMax = Math.max(forward.entailment, swapped.entailment);
     const contraMax = Math.max(forward.contradiction, swapped.contradiction);
     const contraMean = 0.5 * (forward.contradiction + swapped.contradiction);
 
     if (
-      contraMax <= thresholds.max_contra_for_same
+      entailMin >= thresholds.min_directional_entail_for_same
+      && contraMax <= thresholds.max_contra_for_same
       && (entailMean >= thresholds.mean_entail_min || (entailMax >= thresholds.directional_entail_min && contraMax <= 0.15))
     ) {
       return { relation: "same_event", confidence: Math.min(1, Math.max(entailMean, entailMax)) };
@@ -113,7 +157,11 @@ export function classifyPairScores(
 
   if (forward.kind === "binary" && swapped.kind === "binary") {
     const sameMean = 0.5 * (forward.sameProbability + swapped.sameProbability);
-    if (sameMean >= thresholds.binary_same_min) {
+    const sameMin = Math.min(forward.sameProbability, swapped.sameProbability);
+    if (
+      sameMean >= thresholds.binary_same_min
+      && sameMin >= thresholds.min_directional_binary_for_same
+    ) {
       return { relation: "same_event", confidence: sameMean };
     }
     if (sameMean <= thresholds.binary_different_max && specific) {

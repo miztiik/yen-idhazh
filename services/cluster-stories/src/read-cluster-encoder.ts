@@ -12,7 +12,11 @@ import {
   HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH, VERIFY_STORY_PAIRS_PATH, VERIFY_STORY_PAIRS_VERSION,
   VerifyStoryPairsResultSchema,
 } from "./declare-encoder-client-contracts";
-import type { EncoderBinding, VerifyPairInput, VerifyStoryPairsResult } from "./declare-encoder-client-contracts";
+import type {
+  EncoderBinding,
+  StoryVerifierBatchOutcome,
+  VerifyPairInput,
+} from "./declare-encoder-client-contracts";
 import { ClusterDeadlineError, ClusterEncoderError } from "./cluster-errors";
 import { resolveClusterConfig } from "./load-cluster-settings";
 
@@ -105,24 +109,26 @@ export async function verifyClusterEncoder(root: string, binding: EncoderBinding
       operation: OperationMetadata,
       signal: AbortSignal,
       remainingMs: number,
-    ): Promise<VerifyStoryPairsResult> {
+    ): Promise<StoryVerifierBatchOutcome> {
+      if (remainingMs <= 0) throw new ClusterDeadlineError("Encoder request deadline elapsed");
       const callBudgetMs = Math.min(remainingMs, budget.maxMs);
       if (callBudgetMs <= 0) {
         return {
           version: VERIFY_STORY_PAIRS_VERSION,
-          status: "unavailable",
+          status: "budget_exhausted",
           verifier: null,
           results: pairs.map(() => ({ status: "budget_exhausted" as const, tokens_in: 0 })),
           work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },
         };
       }
+      const stage2Limit = AbortSignal.timeout(Math.ceil(Math.min(remainingMs, callBudgetMs + 2000)));
       let data: unknown;
       try {
         data = await readEncoder(
           binding,
           VERIFY_STORY_PAIRS_PATH,
-          signal,
-          callBudgetMs,
+          AbortSignal.any([signal, stage2Limit]),
+          remainingMs,
           JSON.stringify({
             pairs,
             max_verified_pairs: budget.maxPairs,
@@ -133,18 +139,18 @@ export async function verifyClusterEncoder(root: string, binding: EncoderBinding
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof ClusterEncoderError && error.message.includes("NOT_FOUND")) {
-          return {
+          return VerifyStoryPairsResultSchema.parse({
             version: VERIFY_STORY_PAIRS_VERSION,
             status: "unavailable",
             verifier: null,
             results: pairs.map(() => ({ status: "unavailable" as const, tokens_in: 0 })),
             work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },
-          };
+          });
         }
-        if (remainingMs > budget.maxMs) {
+        if (stage2Limit.aborted && remainingMs > budget.maxMs) {
           return {
             version: VERIFY_STORY_PAIRS_VERSION,
-            status: "unavailable",
+            status: "budget_exhausted",
             verifier: null,
             results: pairs.map(() => ({ status: "budget_exhausted" as const, tokens_in: 0 })),
             work: { tokens_in: 0, successful_texts: 0, forwards: 0, model_seconds: 0, elapsed_ms: 0, skips: pairs.length },

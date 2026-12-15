@@ -52,6 +52,8 @@ export const Article = z.strictObject({
   source_name: Utf8.min(1), title: Utf8, summary: Utf8, published_at: TimestampSchema.nullable(),
   time_source: z.enum(["feed", "first_seen", "unknown"]).nullable(), band: z.enum(["high", "medium", "low"]),
   truncated: z.boolean(), rank_score: z.number().nullable(), introduced_by_run: Positive, carried_by: Positive.default(1),
+  article_kind: SlugSchema.nullable().optional(),
+  source_kind: SlugSchema.nullable().optional(),
 }).refine(hasClusterPlacementAddress);
 export type Article = z.infer<typeof Article>;
 export const Placement = z.strictObject({ day: UtcDay, article: Article });
@@ -186,6 +188,8 @@ export const AssembleStoryItem = z.strictObject({
   rank_score: Finite.nullable(),
   introduced_by_run: Positive,
   carried_by: Count.nullable().default(null),
+  article_kind: SlugSchema.nullable().optional(),
+  source_kind: SlugSchema.nullable().optional(),
   same_story_as: DigestItemIdSchema.nullable().default(null),
   also_covered_by: Count.nullable().default(null),
   also_ran_earlier: z.array(EarlierStoryProjection).max(EARLIER_OUTLETS_MAX).default([]),

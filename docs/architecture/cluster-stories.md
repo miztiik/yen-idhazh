@@ -64,8 +64,9 @@ moves whenever a membership or verification rule changes. Unusable summaries,
 undated earlier-day reports (or undated same-day reports when
 `allow_undated_same_day` is off), out-of-window reports and encoder skips
 remain explicit. Encoder transport or identity failure refuses the operation and
-marks the listener failed; an unconfigured Stage-2 verifier preset degrades to
-`"unavailable"` without failing the listener or undoing accepted clusters. The
+marks the listener failed; an unconfigured or isolated draw-only Stage-2
+verifier preset returns `"unavailable"` once and short-circuits with zero
+deferral counts, without failing the listener or undoing accepted clusters. The
 service returns no vectors.
 
 ## One policy, two callers
@@ -78,18 +79,23 @@ regardless of the runner.
 The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`,
 `verify-ambiguous-joins.ts`) adds clone-deduplicated local `k`-neighbor hubness
 scaling (`adjust-story-hubness.ts`), guarded centroid checks, a same-outlet
-floor margin, asymmetric event-anchor contradiction and corroboration checks
-(`extract-event-anchors.ts`, `compare-event-anchors.ts`), complete-link
-raw-cosine diameter bounds, and bounded optional Stage-2 sequence-pair
-verification (`verification.mode`: `"off" | "shadow" | "enforce"`, default
-`"shadow"`) across cluster anchors and weakest cross-member witnesses.
+floor margin, asymmetric event-anchor contradiction, backdrop/forum demotion and
+bilateral-counterpart corroboration checks (`extract-event-anchors.ts`,
+`compare-event-anchors.ts`), complete-link raw-cosine diameter bounds, and
+bounded Stage-2 sequence-pair verification (`verification.mode`:
+`"off" | "shadow" | "enforce"`, committed `"enforce"` against the pinned FP32
+`cross-encoder/ms-marco-MiniLM-L6-v2` preset) across cluster anchors and
+weakest cross-member witnesses.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
 so rounding cannot make identical vectors fail the response contract.
 Full membership includes earlier placements before outlet deduplication
-and capped reader links. Lead signals keep their existing meaning, and undated
+and capped reader links. Lead signals keep their existing meaning: undated
 same-day placements admitted under `allow_undated_same_day` never displace a
-`time_source: "feed"` anchor or lead.
+`time_source: "feed"` anchor or lead, commentary/opinion feeds and prefixes
+sort behind hard-news members, multi-item clusters (`>= 3` today reports) gate
+anchor selection on intra-cluster centrality (`anchor_centrality_floor_delta`),
+and `anchor_opinion_penalty` breaks close ties against opinion-classified items.
 
 The draw operation deduplicates canonical pairs across cross-outlet pairs and
 same-outlet folds (`same_outlet_fold`), stratifies across cluster-decision
