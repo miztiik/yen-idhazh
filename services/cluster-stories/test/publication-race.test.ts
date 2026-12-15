@@ -502,9 +502,16 @@ test("loser conflict rebuild adopts winner UUID, reuses cached vectors, and proj
       .split("\n")
       .map(line => JSON.parse(line) as { type: string; data: { phase: string; vector_cache_hits?: number } })
       .filter(event => event.type === "cluster-stories.request" && event.data.phase === "completed");
-    // 3 assemble-story-day calls: loser initial, winner initial, loser conflict rebuild!
-    expect(completedEvents.length).toBeGreaterThanOrEqual(3);
-    expect(completedEvents.at(-1)!.data.vector_cache_hits).toBeGreaterThan(0);
+    const assembleCompletedEvents = completedEvents.filter(
+      event => typeof event.data.vector_cache_hits === "number",
+    );
+    const recordCompletedEvents = completedEvents.filter(
+      event => event.data.vector_cache_hits === undefined,
+    );
+    // 3 assemble-story-day and 3 record-story-clusters calls: loser initial, winner initial, loser conflict rebuild!
+    expect(assembleCompletedEvents.length).toBeGreaterThanOrEqual(3);
+    expect(recordCompletedEvents.length).toBeGreaterThanOrEqual(3);
+    expect(assembleCompletedEvents.at(-1)!.data.vector_cache_hits!).toBeGreaterThan(0);
   } finally {
     try { closeSync(eventsFd); } catch { /* already closed */ }
     await rm(workDir, { recursive: true, force: true });
