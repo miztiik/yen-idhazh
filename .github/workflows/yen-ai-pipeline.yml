@@ -118,6 +118,14 @@ jobs:
           bun run tools/summary-generator-caller/run-summary-api.ts \
             | jq '{success, prompt_source, prompt_sha256, usage}'
 
+      - name: TEMPORARY diagnostic raw replies
+        if: always()
+        continue-on-error: true
+        env:
+          CONFIG_ROOT: ${{ github.workspace }}/${{ env.CONFIG_ROOT }}
+          INPUT_TEXT: ${{ inputs.input_text }}
+        run: bun run services/summary-generator/diag-raw-reply.ts
+
       - name: Confirm generation processes have stopped
         id: stop
         if: always()
