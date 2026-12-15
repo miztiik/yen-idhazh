@@ -5,6 +5,7 @@ import { loadModelRuntime } from "../src/config/load-model-runtime.js";
 import { loadGeneratorConfig } from "../src/config/load-generator-config.js";
 import { buildModelRequest, readModelContent } from "../src/services/model-request.service.js";
 import { queryLlamaServer } from "../src/services/query-llama.service.js";
+import { SUMMARY_RESPONSE_FORMAT } from "../src/schemas/declare-summary-response-format.js";
 import { readJson, withConfig, writeEntry, type RecordedNativeReply } from "./model-recordings.js";
 
 test("a previously unseen declaration supplies all sampling and template values", { timeout: 120000 }, () =>
@@ -19,7 +20,7 @@ test("a previously unseen declaration supplies all sampling and template values"
     entry.sampling = { temperature: 0.73, top_p: 0.61, max_tokens: 123, adaptive_p: 0.42 };
     writeEntry(root, entry);
     const runtime = loadModelRuntime(root);
-    const request = buildModelRequest(runtime, "System instruction", "Article text", { type: "json_object" });
+    const request = buildModelRequest(runtime, "System instruction", "Article text", SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.model, entry.id);
     for (const [key, value] of Object.entries(entry.sampling)) {
       assert.deepEqual((request as Record<string, unknown>)[key], value);
@@ -32,7 +33,7 @@ test("a previously unseen declaration supplies all sampling and template values"
     assert.deepEqual(request.messages, [
       { role: "system", content: "System instruction" }, { role: "user", content: "Article text" },
     ]);
-    assert.deepEqual(request.response_format, { type: "json_object" });
+    assert.deepEqual(request.response_format, SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.stream, false);
     let sent: unknown;
     const recorded = readJson<RecordedNativeReply>("tests/fixtures/typescript-metadata/summarizer-model-response.json");

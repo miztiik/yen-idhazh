@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-15
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -38,8 +38,10 @@ first call's file, is refused by name: no task reads such a file, so a path left
 in `prompt_files` would be one somebody believes.
 The standalone summary, corpus and reference-set readers use A3, shared with the
 [summary generator's default](../../reference/summary-generator-api.md).
-It emits `title` and `summary`, and its instructions are identical for every
-article. Configured templates may still use the validated substitution values.
+It emits `title` and `summary` for those readers, and its instructions are
+identical for every article. The generator's decoder enforces its own contract
+fields, so the file's output example does not change them. Configured templates
+may still use the validated substitution values.
 Independent reference datasets retain their own
 [split and verification procedure](../../how-to/measure-a-classifier.md).
 The digest reads A1, adds A5 when the taxonomy offers all three classification
