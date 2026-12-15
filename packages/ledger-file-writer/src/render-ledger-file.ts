@@ -26,7 +26,11 @@ export async function renderLedgerFile<T extends object>(
     shard: writerContext.shard,
     producer: writerContext.producer,
   });
-  const writtenAtMs = Date.now();
+  const explicitWrittenAt = context.input.writtenAtMs;
+  if (explicitWrittenAt !== undefined && (!Number.isSafeInteger(explicitWrittenAt) || explicitWrittenAt < 0)) {
+    throw new RangeError("writtenAtMs must be a non-negative safe integer");
+  }
+  const writtenAtMs = explicitWrittenAt ?? Date.now();
   const digest = digestRows(rows, columns);
   const id = context.ledger === "rejected-articles" && tier === "raw"
     ? createRejectedRawFileId(context.input.rowContract.schemaVersion, covers, digest)

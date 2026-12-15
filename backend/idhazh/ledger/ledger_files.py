@@ -67,13 +67,14 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 
 from idhazh.contracts.base import LedgerContract, StalePayloadError
 from idhazh.contracts.file_envelope import Format, Period, Tier
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import keys, paths, raw_files
 from idhazh.ledger.persist import (
     LedgerStoredRow,
@@ -538,7 +539,11 @@ def _accepted_compact_rows[C: LedgerContract](
     ):
         raise ValueError(f"{path.name}: cluster compact bytes disagree with the index")
     rows: list[LedgerStoredRow] = list(load_stored([path], model=model))
-    if len(rows) != entry.rows or len({held.day for held in rows}) != entry.rows:
+    revisions = {
+        (held.day, cast(StoryClustersRow, held.row).observation_revision)
+        for held in rows
+    }
+    if len(rows) != entry.rows or len(revisions) != entry.rows:
         raise ValueError(f"{path.name}: cluster compact rows disagree with the index")
     return rows
 
