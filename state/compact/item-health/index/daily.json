@@ -73,7 +73,8 @@
     {"bytes": 211655,"covers": "2026-12-09","rows": 560},
     {"bytes": 227397,"covers": "2026-12-10","rows": 560},
     {"bytes": 248558,"covers": "2026-12-11","rows": 643},
-    {"bytes": 251154,"covers": "2026-12-12","rows": 640}
+    {"bytes": 251154,"covers": "2026-12-12","rows": 640},
+    {"bytes": 277208,"covers": "2026-12-13","rows": 729}
   ],
   "ledger": "item-health",
   "period": "daily",
