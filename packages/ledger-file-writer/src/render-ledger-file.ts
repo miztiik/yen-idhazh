@@ -8,6 +8,21 @@ import type { LedgerPeriod, PersistedLedgerFile, ValidatedLedgerWrite } from "./
 import { createFileId, createPlannerFileId, createRejectedRawFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
 
+let lastClockMs = -1;
+let lastIssuedMs = -1;
+
+function nextWrittenAtMs(): number {
+  const nowMs = Date.now();
+  if (nowMs < lastClockMs) {
+    lastClockMs = nowMs;
+    lastIssuedMs = nowMs;
+    return nowMs;
+  }
+  lastClockMs = nowMs;
+  lastIssuedMs = nowMs > lastIssuedMs ? nowMs : lastIssuedMs + 1;
+  return lastIssuedMs;
+}
+
 export async function renderLedgerFile<T extends object>(
   rows: readonly Record<string, unknown>[],
   columns: readonly ArrowColumn[],
@@ -30,7 +45,7 @@ export async function renderLedgerFile<T extends object>(
   if (explicitWrittenAt !== undefined && (!Number.isSafeInteger(explicitWrittenAt) || explicitWrittenAt < 0)) {
     throw new RangeError("writtenAtMs must be a non-negative safe integer");
   }
-  const writtenAtMs = explicitWrittenAt ?? Date.now();
+  const writtenAtMs = explicitWrittenAt ?? nextWrittenAtMs();
   const digest = digestRows(rows, columns);
   const id = context.ledger === "rejected-articles" && tier === "raw"
     ? createRejectedRawFileId(context.input.rowContract.schemaVersion, covers, digest)
