@@ -1,4 +1,4 @@
 {
-  "planning_timeout_minutes": 30,
+  "planning_timeout_minutes": 45,
   "collection_timeout_minutes": 30
 }

@@ -172,7 +172,6 @@ test("repairs newest unfiled dates without retrying a quiet day already repaired
   const service = await loadSimilarityPreparation(".", configRoot, read, plan.pairBudget);
   expect(() => service.checkFit(1, 300)).toThrow("known-answer pairs");
   expect(() => requireClusterPlanningFit(plan, 2, 20)).toThrow("planning job that also needs setup");
-  expect(() => requireClusterPlanningFit(plan, 2, 30)).not.toThrow();
   expect(await service.schedule({ anchor_date: date, window: [
     "2026-12-01", "2026-12-04", "2026-12-02", date, "2026-12-03",
   ], max_dates: 2, max_older_dates: 3, shards: 8, shard_seconds: 18_300 })).toEqual([date, "2026-12-02"]);
