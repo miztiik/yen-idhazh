@@ -14,7 +14,8 @@
     {"bytes": 12619,"covers": "2026-12-09","rows": 28},
     {"bytes": 12415,"covers": "2026-12-10","rows": 25},
     {"bytes": 13862,"covers": "2026-12-11","rows": 46},
-    {"bytes": 12162,"covers": "2026-12-12","rows": 22}
+    {"bytes": 12162,"covers": "2026-12-12","rows": 22},
+    {"bytes": 13385,"covers": "2026-12-13","rows": 39}
   ],
   "ledger": "live-telemetry-runs",
   "period": "daily",
