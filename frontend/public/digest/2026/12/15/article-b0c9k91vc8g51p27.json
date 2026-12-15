@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Sector or product group",
+    "y": "Value in US dollars (billion)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-b0c9k91vc8g51p27",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$10 billion Indian textile and apparel exports (Rs 92,000 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$111 billion US market for textiles and apparel","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$53 billion agroforestry-linked products export opportunity (Rs 4.9 lakh crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$24.9 billion US marine product imports (\u20b92.30 lakh crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "$2.46 billion Indian marine exports to the US (Rs 22,728 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "$44 billion US gems and jewellery market","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-5327-5338","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "10000000000"},
+    {"derived": null,"element_id": "quantity-5391-5403","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "111000000000"},
+    {"derived": null,"element_id": "quantity-2310-2321","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "53000000000"},
+    {"derived": null,"element_id": "quantity-2921-2934","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "24900000000"},
+    {"derived": null,"element_id": "quantity-2994-3007","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "$","value": "2460000000"},
+    {"derived": null,"element_id": "quantity-5509-5520","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "$","value": "44000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India-US trade deal: sector export values and target markets",
+  "type": "bar",
+  "version": "2026-11-25"
+}

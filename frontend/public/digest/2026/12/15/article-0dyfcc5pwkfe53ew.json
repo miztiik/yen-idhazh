@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Gift category",
+    "y": "Price (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-0dyfcc5pwkfe53ew",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$50\u2013$200","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Up to $500","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$59","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$23.99","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "$65 per year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-624-627","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "50"},
+    {"derived": null,"element_id": "quantity-1079-1083","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "500"},
+    {"derived": null,"element_id": "quantity-1448-1451","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "59"},
+    {"derived": null,"element_id": "quantity-2005-2011","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "23.99"},
+    {"derived": null,"element_id": "quantity-5274-5277","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "65"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Holiday Gift Prices for Journalists",
+  "type": "dot",
+  "version": "2026-11-25"
+}
