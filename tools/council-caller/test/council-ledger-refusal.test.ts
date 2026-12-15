@@ -1,4 +1,4 @@
-/** An integrity failure on a ledger a tenant owns refuses that tenant's night; every other integrity failure refuses the whole night. */
+/** Do validated ledger names survive an owner-only refusal without weakening whole-night integrity boundaries? */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,7 +33,7 @@ const VENUE = "state/raw/council-run-records";
 const CANARY_FILES = "state/raw/model-guardrails/canary-verdicts/";
 const EVIDENCE_REFUSED = "CouncilLedgerEvidenceRefused";
 
-test("records and strict events written before ledger diagnostics keep their stamp and unknown ledger", () => {
+test("run-local records require the current shape and stamp while older strict events remain readable", () => {
   const record = {
     version: COUNCIL_FILE_VERSION, date: DAY, run_id: RUN, judge_id: GUARD,
     evaluation_step: "combine_judge_results", work_part_index: null, work_part_count: 0,
@@ -41,7 +41,12 @@ test("records and strict events written before ledger diagnostics keep their sta
     model_calls: null, tokens_in: null, tokens_out: null, model_seconds: null,
   } as const;
   const csv = Buffer.from(`${Object.keys(record).join(",")}\n${Object.values(record).join(",")}\n`);
-  expect(decodeCouncilRecord(csv)).toEqual({ ...record, refused_ledger: null });
+  expect(() => decodeCouncilRecord(csv)).toThrow("Council preparation record columns differ");
+  const currentRecord = { ...record, version: COUNCIL_RUN_RECORD_VERSION, refused_ledger: null } as const;
+  const encode = (row: Record<string, string | number | null>) =>
+    Buffer.from(`${Object.keys(row).join(",")}\n${Object.values(row).join(",")}\n`);
+  expect(decodeCouncilRecord(encode(currentRecord))).toEqual(currentRecord);
+  expect(() => decodeCouncilRecord(encode({ ...currentRecord, version: COUNCIL_FILE_VERSION }))).toThrow();
   const event = {
     event: "unit-finished", at: `${DAY}T08:00:00.000Z`, level: "error", date: DAY, run_id: RUN,
     judge_id: GUARD, evaluation_step: record.evaluation_step, work_part_index: null, work_part_count: 0,
@@ -52,7 +57,7 @@ test("records and strict events written before ledger diagnostics keep their sta
   expect(readCouncilEvents(Buffer.from(JSON.stringify(current)), RUN)).toEqual([current]);
   for (const fields of [
     { refused_ledger: "../canary-runs" }, { refused_ledger: "unknown-ledger" },
-    { refused_ledger: "canary-runs", outcome: "completed" },
+    { refused_ledger: "canary-runs", outcome: "completed", fault: null },
     { refused_ledger: "canary-runs", evaluation_step: "select_judge_work" },
   ]) {
     expect(() => readCouncilEvents(Buffer.from(JSON.stringify({ ...event, ...fields })), RUN)).toThrow();

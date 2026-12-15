@@ -63,9 +63,7 @@ export function decodeCouncilRecord(bytes: Buffer) {
   const csv = z.array(z.record(z.string(), z.string())).length(1).parse(parse(councilText(bytes), {
     columns(names: string[]) {
       const expected = Object.keys(CouncilRunRecordSchema.shape);
-      const legacy = expected.filter(name => name !== "refused_ledger");
-      if (![expected, legacy].some(columns => names.length === columns.length
-        && names.every((name, index) => name === columns[index]))) {
+      if (names.length !== expected.length || !names.every((name, index) => name === expected[index])) {
         throw new PreparedWorkRefused("Council preparation record columns differ");
       }
       return names;

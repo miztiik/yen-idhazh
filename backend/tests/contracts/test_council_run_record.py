@@ -1,4 +1,4 @@
-"""Does the council's run record name its step and refuse retired CSV headings?"""
+"""Do Council records preserve step outcomes and refusal evidence across retained shapes?"""
 
 from __future__ import annotations
 

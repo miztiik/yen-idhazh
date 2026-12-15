@@ -125,6 +125,11 @@ receipt and manifest versions. The [Council refusal rule](../publishing/llm-coun
 owns how the name follows withdrawn and skipped dates. Unknown preparation or a missing
 shard report never becomes successful no work.
 
+Run-local Council record CSVs and their TypeScript writer require the current
+record shape and stamp. Their artifacts are bound to the run's source revision;
+legacy-row acceptance belongs only to persisted ledger readers, not scratch
+transport. This also keeps every newly filed row's stamp equal to its footer.
+
 ## Private judge evaluation documents
 
 `backend/idhazh/contracts/content_similarity_judge_evaluation.py` declares

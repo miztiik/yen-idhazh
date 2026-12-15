@@ -716,7 +716,7 @@ failed settlement row carry `refused_ledger`: the validated registered ledger
 name, never exception text or a file path. Withdrawn and skipped dates carry the
 same name. Unrelated failures do not acquire a ledger name. The retained
 `CouncilRunRecord` stamp advances independently of preparation receipts and
-shard manifests, whose stamps stay unchanged. Older events and records without
+shard manifests; each stamp follows changes to its own shape. Older events and records without
 the field read as no ledger known; compaction preserves their original stamps
 and writer identities without backfill or history rewriting. The Operations
 view still reads its existing step and outcome fields.

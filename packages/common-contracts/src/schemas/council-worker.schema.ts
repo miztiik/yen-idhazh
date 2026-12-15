@@ -122,7 +122,7 @@ export const JudgeCostsSchema = z.strictObject({
 export const PreparedOutcomeSchema = z.enum(["completed", "nothing_to_do", "stopped_on_deadline"]);
 export const CouncilOutcomeSchema = PreparedOutcomeSchema.or(z.literal("failed"));
 export const CouncilRunRecordSchema = z.strictObject({
-  version: z.literal([COUNCIL_FILE_VERSION, COUNCIL_RUN_RECORD_VERSION]),
+  version: z.literal(COUNCIL_RUN_RECORD_VERSION),
   date: CouncilDateSchema,
   run_id: RunIdSchema,
   judge_id: SlugSchema.max(64),
