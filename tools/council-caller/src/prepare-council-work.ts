@@ -17,13 +17,13 @@ export async function loadSelectedTenants(root: string, configRoot: string, sele
   const roster = await readCouncilRoster(configRoot);
   checkSelectedRoster(roster, selection);
   const request = { root, configRoot, roster, names: selection.judges.map(judge => judge.tenant) };
-  const { hosts, venuePaths, recordPath }: Awaited<ReturnType<typeof loadContainedTenants>> =
+  const { hosts, venuePaths, recordPath, findLedgerOwner }: Awaited<ReturnType<typeof loadContainedTenants>> =
     contain ? await loadContainedTenants(request) : await loadCouncilTenants(request);
   await Promise.all(selection.judges.map(async (judge, index) => {
     requireSelectedWidth(judge, hosts[index]);
     await verifyCouncilModel(root, configRoot, roster, judge);
   }));
-  return { roster, hosts, venuePaths, recordPath };
+  return { roster, hosts, venuePaths, recordPath, findLedgerOwner };
 }
 
 // Cleanup that fails but leaves nothing running costs the tenant its tidy shutdown, not the others their night.
