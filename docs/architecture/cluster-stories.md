@@ -45,7 +45,12 @@ payload. Canary fixture builds invoke `project-story-groups.ts` offline over
 pre-encoded 384-dim browser vectors without starting the 768-dim encoder. The
 cluster's stdin only signals parent lifetime. Article text crosses only in a
 validated request body, not in arguments, URLs or logs. A failed operation or
-forced cleanup stays an error.
+forced cleanup stays an error. A request whose caller leaves, or that is still
+running when the listener closes, is cancelled on every route: its encoder
+calls, Stage-2 verification, Top stories call and scoring stop, and it ends in
+one `failed` event with code `CLIENT_LEFT` (an event code only; nothing is sent
+to a caller that has gone). That is not an encoder failure, so the listener
+stays ready, and shutdown does not wait for the work.
 
 Requests contain a finite article window and one trusted UTC cutoff.
 The window preserves the original item IDs and keeps the newest placement
@@ -201,15 +206,14 @@ the cut counts whole-minute ticks from the process's first request, so a draw
 was cut about 296 s after it was sent; numeric `timeout` values are ignored;
 bytes reset the cut only when sent far more often than every 240 s; and
 `timeout: false` against a listener with `idleTimeout: 0` held a silent
-15-minute request until its reply at 905 s. The helper keeps encoding an
-abandoned request and then cannot stop inside its shutdown bound, so a cut draw
-also failed the cleanup. `requestClusterDraw` is the one place that sends a
-draw, and it passes `timeout: false`, as does the TypeScript cluster client, so
-the committed limit is the only limit. A draw that reaches it fails as
-`ClusterDrawTimeout`; that date is repaired on a later night and the other
-tenant still judges. The cut cannot be shortened for a test, so a draw call that
-skips `requestClusterDraw` would be cut at five minutes on a slow runner and no
-test would say so.
+15-minute request until its reply at 905 s. `requestClusterDraw` is the one
+place that sends a draw, and it passes `timeout: false`, as does the TypeScript
+cluster client, so the committed limit is the only limit. A draw that reaches
+it fails as `ClusterDrawTimeout`, and the helper cancels the abandoned request
+instead of encoding on, so the failure does not hold up shutdown. That date is
+repaired on a later night and the other tenant still judges. The cut cannot be
+shortened for a test, so a draw call that skips `requestClusterDraw` would be
+cut at five minutes on a slow runner and no test would say so.
 
 The setting has other readers, so the limit moves for all of them together: the
 Digest's Python client uses it as its socket timeout, the helper as its own
