@@ -20,9 +20,21 @@
 	function place() {
 		const at = button.getBoundingClientRect();
 		const bounds = panel.getBoundingClientRect();
+		const vw = document.documentElement.clientWidth;
+		const vh = window.innerHeight;
+		if (text !== undefined) {
+			const pad = 8;
+			const left = Math.max(pad, Math.min(at.left, vw - bounds.width - pad));
+			const below = at.bottom + 6;
+			const above = at.top - bounds.height - 6;
+			const top = Math.max(pad, below + bounds.height <= vh - pad ? below : above);
+			panel.style.left = `${left}px`;
+			panel.style.top = `${top}px`;
+			return;
+		}
 		const gap = parseFloat(getComputedStyle(panel).paddingInlineStart);
 		const { left, top } = hoverPosition({ x: at.right - bounds.width, y: at.bottom }, bounds,
-			{ width: document.documentElement.clientWidth, height: window.innerHeight }, gap);
+			{ width: vw, height: vh }, gap);
 		panel.style.left = `${left}px`;
 		panel.style.top = `${top}px`;
 	}
@@ -88,12 +100,13 @@
 		cursor: pointer;
 	}
 	button.text-trigger {
-		display: inline;
+		display: inline-flex;
+		align-items: center;
 		inline-size: auto;
 		block-size: auto;
 		border-radius: 2px;
 		font: inherit;
-		line-height: inherit;
+		line-height: 1.2;
 		color: inherit;
 		text-decoration: underline dotted var(--color-rule-strong);
 		text-underline-offset: 3px;
@@ -108,16 +121,33 @@
 		inset: auto;
 		margin: 0;
 		inline-size: max-content;
-		max-inline-size: min(var(--zone-aside), calc(100dvw - 2 * var(--console-panel-gap)));
-		padding: var(--space-2) var(--space-3);
+		max-inline-size: min(20rem, calc(100dvw - 2 * var(--console-panel-gap)));
+		padding: 9px 12px;
 		border: 1px solid var(--color-rule-strong);
-		border-radius: var(--console-control-radius);
+		border-radius: var(--console-panel-radius);
 		background: var(--color-surface-raised);
 		color: var(--color-text);
 		box-shadow: var(--shadow-md);
 		font-size: var(--console-small-size);
-		line-height: var(--console-small-leading);
+		line-height: 1.45;
+		font-weight: 400;
+		white-space: normal;
+		overflow-wrap: break-word;
+		overflow: visible;
+		text-align: start;
 	}
-	aside :global(p) { margin: 0; }
+	aside :global(strong) {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-block-end: 3px;
+		font-weight: 600;
+		color: var(--color-text);
+	}
+	aside :global(p) {
+		margin: 0;
+		color: var(--color-text-secondary);
+		white-space: normal;
+	}
 	aside :global(p + p) { margin-block-start: var(--space-2); }
 </style>
