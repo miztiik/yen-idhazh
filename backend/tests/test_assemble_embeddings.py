@@ -29,8 +29,6 @@ from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.common import _load_day
 
-pytestmark = pytest.mark.usefixtures("live_top_stories_api")
-
 FIRST_ID, SECOND_ID = (item.item_id for item in plan().items[:2])
 
 

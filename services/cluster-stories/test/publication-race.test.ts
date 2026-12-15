@@ -61,8 +61,8 @@ from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.summary import Summary, SummaryStatus
-from idhazh.ledger.story_clusters_bridge import read_accepted
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from utilities import digest_assemble, digest_publish, digest_recover, publication_evidence
@@ -304,8 +304,14 @@ def prepare_candidate(repo: Path, sequence: int, *, recovery: bool):
             )
         publication_evidence.save(repo, identity, "assemble", writes)
 
-    row = read_accepted(repo / "state", day, config_dir=settings.config_dir)
-    assert row is not None and row.observation_revision == 1
+    rows = ledger.load_days(
+        repo / "state",
+        LedgerName.STORY_CLUSTERS,
+        digest_assemble.accepted_days(day, config_dir=settings.config_dir),
+        model=StoryClustersRow,
+    )
+    assert len(rows) == 1 and rows[0].observation_revision == 1
+    row = rows[0]
     request = digest_publish.request_for(
         repo=repo,
         identity=identity,
@@ -345,8 +351,14 @@ assert remote.entry("main", loser_draft_path) is None
 
 restart = work / "restart"
 git(work, "clone", "--quiet", str(origin), str(restart))
-settled = read_accepted(restart / "state", day, config_dir=settings.config_dir)
-assert settled is not None and settled.observation_revision == 2
+revisions = ledger.load_days(
+    restart / "state",
+    LedgerName.STORY_CLUSTERS,
+    digest_assemble.accepted_days(day, config_dir=settings.config_dir),
+    model=StoryClustersRow,
+)
+assert [r.observation_revision for r in revisions] == [1, 2]
+settled = revisions[-1]
 assert settled.active.clusters == winner_row.active.clusters
 assert settled.lifecycle == winner_row.lifecycle
 

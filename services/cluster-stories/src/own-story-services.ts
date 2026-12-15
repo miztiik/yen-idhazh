@@ -11,14 +11,16 @@ import type { ApiReady } from "@idhazh/serve-pipeline-apis/startup";
 import { z } from "zod";
 import type { EncoderBinding } from "./declare-encoder-client-contracts";
 import {
-  ClusterStoriesResult, Health, PreparedStoryDay, Refusal, StoryServicesBinding,
+  ClusterStoriesResult, Health, PreparedStoryDay, RecordStoryClustersResult,
+  Refusal, StoryServicesBinding,
 } from "./declare-cluster-contracts";
 import type {
-  AssembleStoryDayRequest, ClusterStoriesRequest, Recipe, RecipeIdentity, Settings,
+  AssembleStoryDayRequest, ClusterStoriesRequest, Recipe, RecipeIdentity,
+  RecordStoryClustersRequest, Settings,
 } from "./declare-cluster-contracts";
 import {
   ASSEMBLE_STORY_DAY_PATH, ASSEMBLE_STORY_DAY_VERSION, CLUSTER_PATH,
-  HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
+  HEALTH_PATH, LEASE_HEADER, RECORD_STORY_CLUSTERS_PATH, SCHEMA_PATH,
 } from "./declare-cluster-paths";
 import { compareIdentities } from "./declare-cluster-identity";
 import {
@@ -72,6 +74,7 @@ const TopStoriesModuleSchema = z.object({
 
 const ALLOWED_CLIENT_PATHS = new Set([
   ASSEMBLE_STORY_DAY_PATH,
+  RECORD_STORY_CLUSTERS_PATH,
   CLUSTER_PATH,
   HEALTH_PATH,
   SCHEMA_PATH,
@@ -134,6 +137,7 @@ export type OwnedClusterListener = {
   read: (path: string, body?: unknown, timeoutMs?: number, extraHeaders?: Record<string, string>) => Promise<Uint8Array>;
   cluster: (request: ClusterStoriesRequest, timeoutMs?: number) => Promise<ClusterStoriesResult>;
   assembleStoryDay: (request: AssembleStoryDayRequest, timeoutMs?: number) => Promise<PreparedStoryDay>;
+  recordStoryClusters: (request: RecordStoryClustersRequest, timeoutMs?: number) => Promise<RecordStoryClustersResult>;
   close: () => Promise<void>;
 };
 
@@ -341,6 +345,14 @@ export async function ownClusterListener(input: {
       const result = PreparedStoryDay.parse(JSON.parse(utf8.decode(raw)));
       if (!isDeepStrictEqual(result.recipe, expected) || result.date !== request.date) {
         throw new ClusterServiceOwnershipError("Prepared story day reply differs from its admitted request");
+      }
+      return result;
+    },
+    async recordStoryClusters(request, timeoutMs) {
+      const raw = await read(RECORD_STORY_CLUSTERS_PATH, request, timeoutMs);
+      const result = RecordStoryClustersResult.parse(JSON.parse(utf8.decode(raw)));
+      if (result.version !== ASSEMBLE_STORY_DAY_VERSION) {
+        throw new ClusterServiceOwnershipError("Record story clusters reply version mismatch");
       }
       return result;
     },

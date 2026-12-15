@@ -10,17 +10,18 @@ import {
 } from "./cluster-errors";
 import {
   AssembleStoryDayRequest, ClusterStoriesRequest, ClusterStoriesResult,
-  DrawStoryPairsRequest, DrawStoryPairsResult, Health, Refusal,
+  DrawStoryPairsRequest, DrawStoryPairsResult, Health, RecordStoryClustersRequest, Refusal,
 } from "./declare-cluster-contracts";
 import type { ClusterErrorCode, Recipe, RecipeIdentity, Settings } from "./declare-cluster-contracts";
 import {
   ASSEMBLE_STORY_DAY_PATH, CLUSTER_PATH, CLUSTER_VERSION, DRAW_PATH,
-  HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
+  HEALTH_PATH, LEASE_HEADER, RECORD_STORY_CLUSTERS_PATH, SCHEMA_PATH,
 } from "./declare-cluster-paths";
 import { describeClusterRoutes } from "./describe-cluster-routes";
 import { clusterRequestContext, emitClusterEvent } from "./emit-cluster-event";
 import type { ClusterEncoder } from "./read-cluster-encoder";
 import { readClusterRequest } from "./read-cluster-request";
+import { recordStoryClusters } from "./record-story-clusters";
 import { representArticles } from "./represent-articles";
 import { runClusterWork } from "./run-cluster-work";
 import type { ClusterWork } from "./run-cluster-work";
@@ -29,6 +30,7 @@ import { proposeClusterState } from "./propose-cluster-state";
 
 const methods = new Map([
   [ASSEMBLE_STORY_DAY_PATH, "POST"],
+  [RECORD_STORY_CLUSTERS_PATH, "POST"],
   [CLUSTER_PATH, "POST"],
   [DRAW_PATH, "POST"],
   [HEALTH_PATH, "GET"],
@@ -85,6 +87,33 @@ export function createClusterApp(input: {
     const deadline = performance.now() + settings.request_timeout_ms;
     const gone = AbortSignal.any([request.signal, shutdown.signal]);
     const signal = AbortSignal.any([gone, AbortSignal.timeout(settings.request_timeout_ms)]);
+
+    if (path === RECORD_STORY_CLUSTERS_PATH) {
+      const parsed = RecordStoryClustersRequest.safeParse(body);
+      if (!parsed.success) return refuse(operation, "INVALID_REQUEST", 422);
+      try {
+        const result = await recordStoryClusters({
+          root: root ?? process.cwd(),
+          request: parsed.data,
+          identity,
+        });
+        const encoded = JSON.stringify(result);
+        if (Buffer.byteLength(encoded) > settings.max_response_bytes) {
+          return refuse(operation, "RESPONSE_TOO_LARGE", 500);
+        }
+        emitClusterEvent(operation, {
+          phase: "completed",
+          articles: parsed.data.completed_item_ids.length,
+          skips: 0,
+          elapsed_ms: performance.now() - started,
+        });
+        return new Response(encoded, { headers: headers(operation, { "Content-Type": "application/json" }) });
+      } catch (error) {
+        if (gone.aborted) return left(operation);
+        if (error instanceof ClusterInputError) return refuse(operation, "INVALID_REQUEST", 422);
+        throw error;
+      }
+    }
 
     if (path === ASSEMBLE_STORY_DAY_PATH) {
       const parsed = AssembleStoryDayRequest.safeParse(body);

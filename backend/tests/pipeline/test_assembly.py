@@ -542,6 +542,75 @@ def test_stage_assemble_consumes_typescript_prepared_story_day_and_files_cluster
                 top_stories_observations=None,
             )
 
+        def record_story_clusters(
+            self,
+            *,
+            state: Path,
+            digest_json: str,
+            settled: SettledStoryClusterState,
+            identity: WriterIdentity,
+            reuse_draft: bool,
+            deadline: float | None,
+        ) -> Path | None:
+            del reuse_draft, deadline
+            from idhazh.contracts.base import derive_text_digest
+            from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION
+
+            row = StoryClustersRow(
+                version=STORY_CLUSTERS_VERSION,
+                date=run_plan.date,
+                observation_revision=settled.observation_revision,
+                digest_revision=1,
+                digest_sha256=derive_text_digest(digest_json),
+                assembly_git_sha=identity.git_sha,
+                accepted_base=settled.accepted_base,
+                source_delivery=settled.source_delivery,
+                recipe_sha256=settled.recipe_sha256,
+                items_published=1,
+                items_grouping_eligible=len(settled.grouping_eligible_item_ids),
+                items_folded=0,
+                groups_with_folds=0,
+                largest_group_size=0,
+                active=settled.candidate.active,
+                lifecycle=settled.candidate.lifecycle,
+                observed_at_utc=f"{run_plan.date}T12:00:00Z",
+                multi_outlet_groups_today=0,
+                same_outlet_only_groups_today=0,
+                faithful_outlet_coverage_sum=0,
+                total_outlet_coverage_sum=0,
+                groups_with_earlier_outlets_36h=0,
+                items_linked_earlier_36h=0,
+                boilerplate_collapsed_groups=0,
+                items_skipped_missing_time=0,
+                items_skipped_other=0,
+                merges_by_headline=0,
+                merges_by_singleton_cosine=0,
+                merges_by_centroid_guard=0,
+                merges_by_title_relax=0,
+                merges_vetoed_anchor=0,
+                merges_vetoed_same_outlet=0,
+                merges_vetoed_diameter=0,
+                merges_verified_same_event=0,
+                merges_rejected_different_event=0,
+                merges_deferred_stage2=0,
+                active_cluster_count=len(settled.candidate.active.clusters),
+                lifecycle_merged_count=0,
+                lifecycle_expired_count=0,
+                encode_elapsed_ms=10.0,
+                cluster_elapsed_ms=2.0,
+                verify_elapsed_ms=0.0,
+                vector_cache_hits=0,
+                vector_cache_misses=1,
+            )
+            written = ledger.persist(
+                state,
+                [row],
+                ledger=LedgerName.STORY_CLUSTERS,
+                covers=run_plan.date,
+                identity=identity,
+            )
+            return written[0] if written else None
+
     base_dir = tmp_path / "story-base"
     base_dir.mkdir()
     day = stage_assemble(

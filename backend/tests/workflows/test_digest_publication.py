@@ -976,6 +976,124 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
         items=planned,
     )
 
+    from idhazh.contracts.digest_day import DigestLead
+    from idhazh.contracts.top_stories_selection import (
+        TOP_STORIES_ALGORITHM,
+        TOP_STORIES_CONTRACT_VERSION,
+        SelectedTopStory,
+        TopStoriesSelectionResult,
+        TopStoriesStats,
+    )
+    from idhazh.stages.assemble import (
+        PreparedStoryDay,
+        ProjectedStoryFields,
+        SettledStoryClusterState,
+        StoryDayContext,
+    )
+
+    class _LeadPreparer:
+        window_hours = 36.0
+        recipe_sha256 = "b" * 64
+
+        def prepare_story_day(self, **kwargs: object) -> PreparedStoryDay:
+            items = list(kwargs["items"])  # type: ignore[call-overload]
+            chosen = items[:3]
+            selected = [
+                SelectedTopStory(
+                    position=pos,
+                    item_id=entry.item_id,
+                    reason="Selected by deterministic lead preparer.",
+                    reason_kind="desk-fallback",
+                    section_id=entry.section_id,
+                    source_id=entry.source_id,
+                    score=round(2.0 - pos * 0.1, 4),
+                    rank_score=entry.rank_score,
+                    rank_term=entry.rank_score or 1.0,
+                    shared_subject_term=0.0,
+                    multi_outlet_term=0.0,
+                    also_covered_by=entry.also_covered_by,
+                    faithful_outlets_today=1,
+                    age_hours=2.0,
+                    freshness=1.0,
+                    from_yesterday=False,
+                    from_desk_fallback=True,
+                    cluster_anchor_item_id=entry.item_id,
+                    primary_subject_id=None,
+                    matched_subjects=[],
+                )
+                for pos, entry in enumerate(chosen, start=1)
+            ]
+            omitted_block = len(items) - len(selected)
+            selection = TopStoriesSelectionResult(
+                version=TOP_STORIES_CONTRACT_VERSION,
+                algorithm=TOP_STORIES_ALGORITHM,
+                algorithm_version=TOP_STORIES_CONTRACT_VERSION,
+                date=str(kwargs["date"]),
+                leads=selected,
+                omitted=[],
+                stats=TopStoriesStats(
+                    items_in=len(items),
+                    eligible_items=len(items),
+                    candidate_count=len(items),
+                    selected_count=len(selected),
+                    real_reason_count=0,
+                    from_yesterday_count=0,
+                    yesterday_overflow_count=0,
+                    under_leading_min=False,
+                    eligible_multi_outlet_clusters=0,
+                    selected_multi_outlet_clusters=0,
+                    omitted_band_low=0,
+                    omitted_truncated=0,
+                    omitted_clock_not_feed=0,
+                    omitted_folded_into_cluster=0,
+                    omitted_degenerate_text=0,
+                    omitted_boilerplate_cluster=0,
+                    omitted_no_reason=0,
+                    omitted_desk_full=0,
+                    omitted_source_cap=0,
+                    omitted_cluster_cap=0,
+                    omitted_subject_cap=0,
+                    omitted_block_full=omitted_block,
+                    cutoff_score=selected[-1].score if selected else None,
+                    best_uncapped_omitted_score=1.5 if omitted_block > 0 else None,
+                    capped_above_cutoff_count=0,
+                    best_capped_score=None,
+                ),
+            )
+            return PreparedStoryDay(
+                same_story_floor_applied=0.85,
+                projected_items={
+                    entry.item_id: ProjectedStoryFields(
+                        item_id=entry.item_id,
+                        same_story_as=None,
+                        also_covered_by=0,
+                        also_ran_earlier=(),
+                    )
+                    for entry in items
+                },
+                leads=tuple(
+                    DigestLead(item_id=lead.item_id, reason=lead.reason) for lead in selected
+                ),
+                candidate_cluster_state=None,
+                top_stories_observations=selection,
+            )
+
+        def record_story_clusters(
+            self,
+            *,
+            state: Path,
+            digest_json: str,
+            settled: SettledStoryClusterState,
+            identity: WriterIdentity,
+            reuse_draft: bool,
+            deadline: float | None,
+        ) -> Path | None:
+            del state, digest_json, settled, identity, reuse_draft, deadline
+            return None
+
+    preparer = _LeadPreparer()
+    base_dir = repo / "backend" / "var" / "lead-base"
+    base_dir.mkdir(parents=True, exist_ok=True)
     identity = WriterIdentity(
         run_id=run.run_id,
         attempt=1,
@@ -986,7 +1104,17 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     )
     with completed_writes.collect() as evidence:
         initial = stage_assemble(
-            run, settings=settings, commit_sha=identity.git_sha, writer_identity=identity
+            run,
+            settings=settings,
+            commit_sha=identity.git_sha,
+            writer_identity=identity,
+            clustering=StoryDayContext(
+                preparer=preparer,
+                accepted_base=identity.git_sha,
+                base_dir=base_dir,
+                now=datetime.fromisoformat(f"{covers}T12:00:00+00:00"),
+                publish=False,
+            ),
         )
     publication_evidence.save(repo, identity, "assemble", evidence)
 
@@ -1023,7 +1151,9 @@ def test_top_stories_rebase_replaces_stale_draft_and_refuses_mismatched_digest_h
     )
     land_earlier_run(rival, earlier, settings)
 
-    result = digest_publish.land(repo=repo, identity=identity, date=covers, plan=run)
+    result = digest_publish.land(
+        repo=repo, identity=identity, date=covers, plan=run, story_service=preparer
+    )
     assert result.status is Status.LANDED and result.prepared, result
 
     remote = Repository(origin, git_dir=origin)

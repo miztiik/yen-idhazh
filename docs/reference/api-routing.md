@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-15
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -384,8 +384,9 @@ Table M - Cluster-stories operations
 | M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
 | M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
 | M5 | POST | `/api/2026-12-10/assemble-story-day` | Read committed Git-base state, compute guarded membership, project reader fields, request Top stories leads and settle candidate UUID state. |
+| M6 | POST | `/api/2026-12-10/record-story-clusters` | Persist or reuse the verified `story-clusters` Parquet file bound to the exact digest and return its receipt. |
 
-All five require a private job lease and return uncached responses. The
+All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
 job-owned routes. The Top stories contract and historical ledger addresses

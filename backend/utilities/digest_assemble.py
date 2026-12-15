@@ -13,15 +13,16 @@ from datetime import date as date_type
 from pathlib import Path
 from uuid import uuid4
 
-from idhazh import assemble, completed_writes, config, ledger
+from idhazh import assemble, completed_writes, config, ledger, month_partition
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
+from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.knobs.windows import months_a_window_can_touch
 from idhazh.contracts.ledger_index import CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.ledgers import Grain
+from idhazh.contracts.ledgers import Grain, LedgersConfig
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import RunPlan
@@ -30,7 +31,6 @@ from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.ledger import paths, staging
 from idhazh.ledger.persist import rows_for_model
-from idhazh.ledger.story_clusters_bridge import accepted_days
 from idhazh.path_classes import DERIVED
 from idhazh.stages.assemble import StoryDayContext, StoryDayPreparer
 from utilities import publication_evidence
@@ -45,6 +45,40 @@ from utilities.publication_request import (
 )
 
 INVENTORY = "frontend/public/publication.json"
+
+
+def accepted_days(through: date_type, *, config_dir: Path) -> tuple[str, ...]:
+    """Name the retained UTC dates, oldest first, from onboarding and yearly retention."""
+    registry = LedgersConfig.from_json((config_dir / "ledgers.json").read_text(encoding="utf-8"))
+    family = next((entry for entry in registry.families if entry.name == "story-clusters"), None)
+    member = next(
+        (
+            item
+            for item in (family.ledgers if family is not None else ())
+            if item.name is LedgerName.STORY_CLUSTERS
+        ),
+        None,
+    )
+    if family is None or member is None or member.grain is not Grain.RAW_AND_COMPACT:
+        raise ValueError("story-clusters is missing from config/ledgers.json")
+    policy = CompactionPolicy.model_validate_json(
+        (config_dir / "gardener" / "compact-story-clusters.json").read_text(encoding="utf-8")
+    )
+    if (
+        policy.ledger is not LedgerName.STORY_CLUSTERS
+        or not policy.yearly_prune_enable
+        or policy.yearly_keep_months is None
+    ):
+        raise ValueError("story-clusters: accepted evidence requires finite yearly retention")
+    oldest_month = month_partition.oldest_month_kept(through, policy.yearly_keep_months + 1)
+    floor_year = max(1, int(oldest_month[:4]))
+    first = max(family.onboarded, date_type(floor_year, 1, 1))
+    if first > through:
+        return ()
+    return tuple(
+        (first + timedelta(days=offset)).isoformat()
+        for offset in range((through - first).days + 1)
+    )
 
 
 def require_selected_candidate(

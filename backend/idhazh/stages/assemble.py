@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Final, Protocol
 
 from idhazh import (
-    ask_top_stories,
     assemble,
     atomic_write,
     completed_writes,
@@ -38,13 +37,13 @@ from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.story_cluster_identity import CandidateClusterIds
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.summary import Summary, SummaryStatus
+from idhazh.contracts.top_stories_selection import TopStoriesSelectionResult
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
 from idhazh.embed import Embedder
 from idhazh.evals import sampling, score, writer
 from idhazh.fingerprint import (
     prose_changed_alone,
 )
-from idhazh.ledger import story_clusters_bridge
 from idhazh.render import write_charts_from_decisions
 from idhazh.stages import common
 from idhazh.stages.common import (
@@ -93,7 +92,7 @@ class PreparedStoryDay:
     projected_items: Mapping[str, ProjectedStoryFields]
     leads: tuple[DigestLead, ...]
     candidate_cluster_state: SettledStoryClusterState | None
-    top_stories_observations: ask_top_stories.TopStoriesSelectionResult | None
+    top_stories_observations: TopStoriesSelectionResult | None
 
 
 class StoryDayPreparer(Protocol):
@@ -121,6 +120,16 @@ class StoryDayPreparer(Protocol):
         settings: config.Settings,
         deadline: float | None,
     ) -> PreparedStoryDay: ...
+    def record_story_clusters(
+        self,
+        *,
+        state: Path,
+        digest_json: str,
+        settled: SettledStoryClusterState,
+        identity: WriterIdentity,
+        reuse_draft: bool,
+        deadline: float | None,
+    ) -> Path | None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,7 +232,7 @@ def _report_nothing_published(day: DigestDay, plan: RunPlan) -> None:
     LOG.error("%s", message)
 
 
-def _log_api_leads(result: ask_top_stories.TopStoriesSelectionResult) -> None:
+def _log_api_leads(result: TopStoriesSelectionResult) -> None:
     """Log the Top stories service selection counters and refusal summary."""
     selected = result.stats.selected_count
     real = result.stats.real_reason_count
@@ -257,7 +266,6 @@ def stage_assemble(
     regenerate_only: bool = False,
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
-    top_stories_origin: str | None = None,
     clustering: StoryDayContext | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
@@ -425,7 +433,7 @@ def stage_assemble(
             taxonomy=settings.taxonomy,
             placement=settings.app.placement,
         )
-        top_stories_selection: ask_top_stories.TopStoriesSelectionResult | None = None
+        top_stories_selection: TopStoriesSelectionResult | None = None
         if clustering is not None:
             story_day = clustering.preparer.prepare_story_day(
                 date=prepared.date,
@@ -464,27 +472,6 @@ def stage_assemble(
                 leads = list(story_day.leads)
             else:
                 leads = []
-        elif settings.app.assemble.top_stories_api.enabled:
-            origin = (
-                top_stories_origin
-                if top_stories_origin is not None
-                else common.TOP_STORIES_ORIGIN
-            )
-            top_stories_selection = ask_top_stories.select_top_stories(
-                date=prepared.date,
-                now=prepared.generated_at,
-                items=prepared.items,
-                story_clusters=(),
-                watchlist=settings.watchlist,
-                desk_names=prepared.desk_names,
-                ui=settings.app.ui,
-                placement=settings.app.placement,
-                api=settings.app.assemble.top_stories_api,
-                config_dir=settings.config_dir,
-                origin=origin,
-            )
-            _log_api_leads(top_stories_selection)
-            leads = top_stories_selection.to_digest_leads()
         else:
             leads = []
         day = assemble.build_assembled_day(
@@ -494,21 +481,18 @@ def stage_assemble(
         )
         digest_json = day.to_json()
         atomic_write.write_atomic(target / "digest.json", digest_json)
-        if story_day is not None and story_day.candidate_cluster_state is not None:
-            settled = story_day.candidate_cluster_state
-            story_clusters_bridge.record(
-                common.STATE_ROOT,
-                day,
-                digest_json,
-                candidate=settled.candidate,
-                previous=settled.previous,
-                recipe_sha256=settled.recipe_sha256,
+        if (
+            clustering is not None
+            and story_day is not None
+            and story_day.candidate_cluster_state is not None
+        ):
+            clustering.preparer.record_story_clusters(
+                state=common.STATE_ROOT,
+                digest_json=digest_json,
+                settled=story_day.candidate_cluster_state,
                 identity=identity,
-                max_lifecycle_entries=settled.max_lifecycle_entries,
-                completed_item_ids=settled.grouping_eligible_item_ids,
-                config_dir=settings.config_dir,
-                rollup=settled.rollup,
                 reuse_draft=not regenerate_only,
+                deadline=clustering.deadline,
             )
         top_stories.record(
             common.STATE_ROOT,

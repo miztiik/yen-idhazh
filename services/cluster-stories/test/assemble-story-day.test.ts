@@ -20,7 +20,7 @@ import * as encoderClientContracts from "../src/declare-encoder-client-contracts
 import * as topStoriesClientContracts from "../src/declare-top-stories-client-contracts";
 import {
   ASSEMBLE_STORY_DAY_PATH, ASSEMBLE_STORY_DAY_VERSION, CLUSTER_PATH,
-  DRAW_PATH, HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
+  DRAW_PATH, HEALTH_PATH, LEASE_HEADER, RECORD_STORY_CLUSTERS_PATH, SCHEMA_PATH,
 } from "../src/declare-cluster-paths";
 import { formatInstantMicros, hoursToMicros, instantMicros } from "../src/cluster-utc";
 import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "../src/load-cluster-settings";
@@ -302,6 +302,7 @@ describe("assemble-story-day route and ownership checks", () => {
         CLUSTER_PATH,
         DRAW_PATH,
         HEALTH_PATH,
+        RECORD_STORY_CLUSTERS_PATH,
       ].sort());
 
       const modernId = deriveDigestItemId(deriveUrlKey("https://example.test/grid-1"));
@@ -1192,5 +1193,416 @@ describe("assemble-story-day route and ownership checks", () => {
     expect(topStoriesClientContracts.TopStoriesPolicySchema.parse({})).toEqual(
       (topSource.TopStoriesPolicySchema as typeof topStoriesClientContracts.TopStoriesPolicySchema).parse({}),
     );
+  });
+
+  test("records story-clusters over leased loopback, creates missing leaf state dir, reuses drafts, and refuses escapes without poisoning health", async () => {
+    const repoDir = await mkdtemp(join(tmpdir(), "cluster-record-route-"));
+    const outsideDir = await mkdtemp(join(tmpdir(), "cluster-record-outside-"));
+    try {
+      await cp(join(ROOT, "config"), join(repoDir, "config"), { recursive: true });
+      await mkdir(join(repoDir, "backend/var"), { recursive: true });
+      await symlink(outsideDir, join(repoDir, "backend/var/symlink-state"), "junction");
+
+      const settings = await loadClusterSettings(SETTINGS_PATH);
+      const recipe = await loadClusterRecipe(ROOT, settings);
+      const encoder = createDeterministicEncoder();
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+      const app = createClusterApp({
+        settings,
+        recipe,
+        identity,
+        encoder,
+        lease: LEASE,
+        root: repoDir,
+      });
+
+      const schemaRes = await app.fetch(new Request(`http://127.0.0.1:8797${SCHEMA_PATH}`, {
+        method: "GET",
+        headers: { host: "127.0.0.1:8797", [LEASE_HEADER]: LEASE },
+      }));
+      expect(schemaRes.status).toBe(200);
+      const openapi = await schemaRes.json() as { paths: Record<string, unknown> };
+      expect(openapi.paths[RECORD_STORY_CLUSTERS_PATH]).toBeDefined();
+
+      const cutoff = `${DAY}T12:00:00Z`;
+      const digestDay = {
+        date: DAY,
+        runs: [{ n: 1, run_id: `${DAY}-1` }],
+        items: [{ item_id: "world-01", same_story_as: null }],
+      };
+      const digestJson = JSON.stringify(digestDay);
+      const recordBody = {
+        version: ASSEMBLE_STORY_DAY_VERSION,
+        state_dir: "state",
+        digest_json: digestJson,
+        candidate: {
+          version: "2026-12-06",
+          accepted_base: "b".repeat(40),
+          source_delivery: `${DAY}-1`,
+          cutoff,
+          admitted_fresh_keys: [],
+          groups: [],
+          active: { version: "2026-12-06", cutoff, clusters: [] },
+          lifecycle: [],
+        },
+        previous: null,
+        recipe_sha256: identity.recipe_sha256,
+        identity: {
+          run_id: `${DAY}-1`,
+          attempt: 1,
+          job: "assemble",
+          shard: 0,
+          producer: "utilities.digest_publish",
+          git_sha: "a".repeat(40),
+          pipeline_name: null,
+          task_name: null,
+        },
+        max_lifecycle_entries: 16,
+        completed_item_ids: ["world-01"],
+        rollup: null,
+        reuse_draft: false,
+      };
+
+      // Non-existent repoDir/state is created safely and writes verified Parquet.
+      const firstRes = await app.fetch(new Request(`http://127.0.0.1:8797${RECORD_STORY_CLUSTERS_PATH}`, {
+        method: "POST",
+        headers: { host: "127.0.0.1:8797", "content-type": "application/json", [LEASE_HEADER]: LEASE },
+        body: JSON.stringify(recordBody),
+      }));
+      expect(firstRes.status).toBe(200);
+      const firstJson = await firstRes.json() as { status: string; state_rel_path: string; sha256: string };
+      expect(firstJson.status).toBe("written");
+      expect(firstJson.state_rel_path).toMatch(/^raw\/story-clusters\/2026\/12\/10\/[0-9a-f-]+\.parquet$/);
+      const diskBytes = await readFile(join(repoDir, "state", firstJson.state_rel_path));
+      expect(createHash("sha256").update(diskBytes).digest("hex")).toBe(firstJson.sha256);
+
+      // Reusing draft returns status="reused" with identical path and sha256.
+      const reuseRes = await app.fetch(new Request(`http://127.0.0.1:8797${RECORD_STORY_CLUSTERS_PATH}`, {
+        method: "POST",
+        headers: { host: "127.0.0.1:8797", "content-type": "application/json", [LEASE_HEADER]: LEASE },
+        body: JSON.stringify({ ...recordBody, reuse_draft: true, observed_at_utc: `${DAY}T12:05:00Z` }),
+      }));
+      expect(reuseRes.status).toBe(200);
+      const reuseJson = await reuseRes.json() as { status: string; state_rel_path: string; sha256: string };
+      expect(reuseJson.status).toBe("reused");
+      expect(reuseJson.state_rel_path).toBe(firstJson.state_rel_path);
+      expect(reuseJson.sha256).toBe(firstJson.sha256);
+
+      // Symlinked state_dir and mismatched recipe_sha256 return 422 INVALID_REQUEST without poisoning listener health.
+      for (const badPatch of [
+        { state_dir: "backend/var/symlink-state" },
+        { recipe_sha256: "f".repeat(64) },
+      ]) {
+        const badRes = await app.fetch(new Request(`http://127.0.0.1:8797${RECORD_STORY_CLUSTERS_PATH}`, {
+          method: "POST",
+          headers: { host: "127.0.0.1:8797", "content-type": "application/json", [LEASE_HEADER]: LEASE },
+          body: JSON.stringify({ ...recordBody, ...badPatch }),
+        }));
+        expect(badRes.status).toBe(422);
+        expect(await badRes.json()).toEqual({ version: "2026-12-06", status: "refused", code: "INVALID_REQUEST" });
+      }
+
+      const healthRes = await app.fetch(new Request(`http://127.0.0.1:8797${HEALTH_PATH}`, {
+        method: "GET",
+        headers: { host: "127.0.0.1:8797", [LEASE_HEADER]: LEASE },
+      }));
+      expect(healthRes.status).toBe(200);
+      expect(((await healthRes.json()) as { status: string }).status).toBe("ready");
+    } finally {
+      await rm(repoDir, { recursive: true, force: true });
+      await rm(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  test("resolves multi-revision compact containers at max(observation_revision) and refuses malformed Top-stories replies", async () => {
+    const repoDir = await mkdtemp(join(tmpdir(), "cluster-multirev-and-top-refusals-"));
+    try {
+      await cp(join(ROOT, "config"), join(repoDir, "config"), { recursive: true });
+      const baseRel = "backend/var/story-base-multirev";
+      const baseAbs = join(repoDir, baseRel);
+      const stateDir = join(baseAbs, "state");
+      await mkdir(stateDir, { recursive: true });
+
+      const settings = await loadClusterSettings(SETTINGS_PATH);
+      const recipe = await loadClusterRecipe(ROOT, settings);
+      const encoder = createDeterministicEncoder();
+      const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: encoder.binding.encoder };
+
+      const rev1Uuid = "aaaaaaaa-1111-5111-8111-111111111111";
+      const rev2Uuid = "bbbbbbbb-2222-5222-8222-222222222222";
+      const makeObs = (rev: number, cutoff: string, uuid: string) => AcceptedStoryClustersObservation.parse({
+        version: "2026-12-07",
+        date: YESTERDAY,
+        observation_revision: rev,
+        digest_revision: rev,
+        digest_sha256: String(rev).repeat(64),
+        assembly_git_sha: "a".repeat(40),
+        accepted_base: "a".repeat(40),
+        source_delivery: `${YESTERDAY}-${rev}`,
+        recipe_sha256: identity.recipe_sha256,
+        items_published: 1,
+        items_grouping_eligible: 1,
+        items_folded: 0,
+        groups_with_folds: 0,
+        largest_group_size: 0,
+        active: {
+          version: "2026-12-06",
+          cutoff,
+          clusters: [{
+            cluster_id: uuid,
+            keys: [{ canonical_key: deriveUrlKey(`https://example.test/rev-${rev}`), first_accepted_at: cutoff }],
+            last_report_at: cutoff,
+            expires_at: "2026-12-11T06:00:00Z",
+          }],
+        },
+        lifecycle: [{
+          cluster_id: uuid,
+          state: "active",
+          changed_at: cutoff,
+          last_report_at: cutoff,
+          expires_at: "2026-12-11T06:00:00Z",
+          survivor_id: null,
+        }],
+      });
+
+      const makeId = (rev: number) => RowIdentitySchema.parse({
+        ledger: "story-clusters",
+        covers: YESTERDAY,
+        run_id: `${YESTERDAY}-${rev}`,
+        attempt: 1,
+        job: "assemble",
+        pipeline_name: null,
+        task_name: null,
+        shard: 0,
+        unit_id: createUnitId({
+          ledger: "story-clusters",
+          covers: YESTERDAY,
+          runId: `${YESTERDAY}-${rev}`,
+          job: "assemble",
+          pipelineName: null,
+          taskName: null,
+          shard: 0,
+          producer: "stages.assemble",
+        }),
+      });
+
+      const packed = await persistLedger({
+        ledger: "story-clusters",
+        registryEntry: {
+          name: "story-clusters",
+          family: "story-clusters",
+          lifecycle_status: "active",
+          grain: "raw-and-compact",
+          prefix: ["story-clusters"],
+        },
+        outputRoot: stateDir,
+        ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+        rowContract: { schemaVersion: "2026-12-07", schema: AcceptedStoryClustersObservation },
+        period: { tier: "compact", period: "daily", covers: YESTERDAY, builtFrom: 2 },
+        writerContext: {
+          run_id: `${DAY}-1`,
+          attempt: 1,
+          job: "run-tasks",
+          pipeline_name: null,
+          task_name: null,
+          shard: 0,
+          producer: "gardener",
+          git_sha: "a".repeat(40),
+        },
+        rows: [
+          { identity: makeId(1), row: makeObs(1, `${YESTERDAY}T09:00:00Z`, rev1Uuid) },
+          { identity: makeId(2), row: makeObs(2, `${YESTERDAY}T18:00:00Z`, rev2Uuid) },
+        ],
+      });
+      expect(packed.status).toBe("written");
+      const packedBytes = await readFile(join(stateDir, packed.files[0]!.path));
+      const indexDir = join(stateDir, "compact/story-clusters/index");
+      await mkdir(indexDir, { recursive: true });
+      await writeFile(
+        join(indexDir, "daily.json"),
+        JSON.stringify(CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION,
+          ledger: "story-clusters",
+          period: "daily",
+          entries: [{
+            covers: YESTERDAY,
+            rows: 2,
+            bytes: packedBytes.byteLength,
+            file_sha256: createHash("sha256").update(packedBytes).digest("hex"),
+          }],
+          coverage: [],
+        })),
+      );
+      for (const period of ["monthly", "yearly"] as const) {
+        await writeFile(
+          join(indexDir, `${period}.json`),
+          JSON.stringify(CompactIndexSchema.parse({
+            version: COMPACT_INDEX_VERSION,
+            ledger: "story-clusters",
+            period,
+            entries: [],
+            coverage: [],
+          })),
+        );
+      }
+
+      const base = await resolveStoryBase({
+        stateDir,
+        configDir: join(repoDir, "config"),
+        revision: "a".repeat(40),
+        day: DAY,
+        publishedWindowDays: 7,
+        now: `${DAY}T12:00:00Z`,
+        preparedCutoff: null,
+        publish: true,
+      });
+      expect(base.previous?.observation_revision).toBe(2);
+      expect(base.active.clusters.map(c => c.cluster_id)).toEqual([rev2Uuid]);
+
+      // Verify Top-stories client refusals (HTTP 500, wrong date, folded/unknown item_id, oversized body, non-loopback origin) -> 503 TOP_STORIES_FAILED without poisoning health.
+      let mockStatus = 500;
+      let mockPayload: unknown = { error: "boom" };
+      const stubServer = Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => new Response(JSON.stringify(mockPayload), {
+          status: mockStatus,
+          headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+        }),
+      });
+      try {
+        const stubOrigin = `http://127.0.0.1:${stubServer.port}`;
+        const items = [
+          makeStoryItem({
+            item_id: "world-51",
+            source_id: "feed-1",
+            source_name: "One",
+            title: "Parliament approves grid resilience pact",
+            summary: "Lawmakers approved the grid resilience pact in plenary vote.",
+          }),
+          makeStoryItem({
+            item_id: "world-52",
+            source_id: "feed-2",
+            source_name: "Two",
+            title: "Parliament approves grid resilience pact",
+            summary: "Officials confirmed passage of the grid resilience pact today.",
+          }),
+        ];
+        const validTopReply = {
+          version: "2026-12-08",
+          algorithm: "centroid-cluster-and-watchlist",
+          algorithm_version: "2026-12-08",
+          date: DAY,
+          leads: [{
+            position: 1,
+            item_id: "world-51",
+            reason: "The lead story on our World desk.",
+            reason_kind: "desk-fallback",
+            section_id: "world",
+            source_id: "feed-1",
+            score: 1.0,
+            rank_score: 1.2,
+            rank_term: 1.2,
+            shared_subject_term: 0.0,
+            multi_outlet_term: 0.0,
+            also_covered_by: 1,
+            faithful_outlets_today: 2,
+            age_hours: 2.0,
+            freshness: 1.0,
+            from_yesterday: false,
+            from_desk_fallback: true,
+            cluster_anchor_item_id: "world-51",
+            primary_subject_id: null,
+            matched_subjects: [],
+          }],
+          omitted: [],
+          stats: {
+            items_in: 2,
+            eligible_items: 1,
+            candidate_count: 1,
+            selected_count: 1,
+            real_reason_count: 0,
+            from_yesterday_count: 0,
+            yesterday_overflow_count: 0,
+            under_leading_min: false,
+            eligible_multi_outlet_clusters: 0,
+            selected_multi_outlet_clusters: 0,
+            omitted_band_low: 0,
+            omitted_truncated: 0,
+            omitted_clock_not_feed: 0,
+            omitted_folded_into_cluster: 1,
+            omitted_degenerate_text: 0,
+            omitted_boilerplate_cluster: 0,
+            omitted_no_reason: 0,
+            omitted_desk_full: 0,
+            omitted_source_cap: 0,
+            omitted_cluster_cap: 0,
+            omitted_subject_cap: 0,
+            omitted_block_full: 0,
+            cutoff_score: 1.0,
+            best_uncapped_omitted_score: null,
+            capped_above_cutoff_count: 0,
+            best_capped_score: null,
+          },
+        };
+        const makeAssemblePayload = (maxBytes = 65_536) => ({
+          version: ASSEMBLE_STORY_DAY_VERSION,
+          date: DAY,
+          now: `${DAY}T12:00:00Z`,
+          publish: false,
+          accepted_base: "a".repeat(40),
+          source_delivery: `${DAY}-1`,
+          base_dir: baseRel,
+          published_window_days: 7,
+          items,
+          fresh_item_ids: ["world-51", "world-52"],
+          top_stories: {
+            generated_at: `${DAY}T12:00:00Z`,
+            watchlist: [],
+            desk_names: { world: "World" },
+            policy: {},
+            request_timeout_ms: 5_000,
+            max_response_bytes: maxBytes,
+          },
+        });
+
+        for (const [origin, status, payload, maxBytes] of [
+          [stubOrigin, 500, { error: "boom" }, 65_536],
+          [stubOrigin, 200, { ...validTopReply, date: "2026-12-04" }, 65_536],
+          [stubOrigin, 200, { ...validTopReply, leads: [{ ...validTopReply.leads[0]!, item_id: "world-99" }] }, 65_536],
+          [stubOrigin, 200, { ...validTopReply, leads: [{ ...validTopReply.leads[0]!, item_id: "world-52" }] }, 65_536],
+          [stubOrigin, 200, validTopReply, 64],
+          ["http://192.168.1.5:8790", 200, validTopReply, 65_536],
+        ] as const) {
+          mockStatus = status;
+          mockPayload = payload;
+          const app = createClusterApp({
+            settings,
+            recipe,
+            identity,
+            encoder,
+            lease: LEASE,
+            root: repoDir,
+            topStoriesOrigin: origin,
+          });
+          const res = await app.fetch(new Request(`http://127.0.0.1:8797${ASSEMBLE_STORY_DAY_PATH}`, {
+            method: "POST",
+            headers: { host: "127.0.0.1:8797", "content-type": "application/json", [LEASE_HEADER]: LEASE },
+            body: JSON.stringify(makeAssemblePayload(maxBytes)),
+          }));
+          expect(res.status).toBe(503);
+          expect(await res.json()).toEqual({ version: "2026-12-06", status: "refused", code: "TOP_STORIES_FAILED" });
+          const health = await app.fetch(new Request(`http://127.0.0.1:8797${HEALTH_PATH}`, {
+            method: "GET",
+            headers: { host: "127.0.0.1:8797", [LEASE_HEADER]: LEASE },
+          }));
+          expect(((await health.json()) as { status: string }).status).toBe("ready");
+        }
+      } finally {
+        await stubServer.stop(true);
+      }
+    } finally {
+      await rm(repoDir, { recursive: true, force: true });
+    }
   });
 });

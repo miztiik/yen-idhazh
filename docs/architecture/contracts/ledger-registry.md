@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-15
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -132,29 +132,39 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 `story-clusters` binds the grouping counts, accepted UUID state and (`2026-12-13`
 onward) scalar clustering, topology, guardrail and runtime rollups to the exact
 digest, recipe, Assembly commit, accepted base and source run, written as typed
-Parquet (`idhazh_typescript.ledger.parquet`) through
-`packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw file's
-writer identity links the typed publication receipt to Task Performance when
-that reading is available. The completed count covers distinct articles in
+Parquet (`idhazh_typescript.ledger.parquet`) over the warm leased
+`/api/2026-12-10/record-story-clusters` route on `services/cluster-stories`
+through `packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw
+file's writer identity links the typed publication receipt to Task Performance
+when that reading is available. The completed count covers distinct articles in
 this digest whose full representation completed, not title passes or earlier
 articles in the request window, and completed plus today's skipped articles sum
 to `items_published`. Historical `2026-12-07` rows remain readable with `null`
 on all rollup columns.
 
-The ledger opts in to the Data explorer for UUID lifecycle evidence. `active`
-contains SHA-256 keys of already published canonical article addresses, not
-URLs, article text, vectors or article source metadata. `lifecycle` contains
-only UUIDs, states and UTC clocks, including the survivor of a merge.
-Assembly reads `active` for matching, never `lifecycle`.
+The ledger opts in to the Data explorer for UUID lifecycle and per-run
+clustering evidence. `active` contains SHA-256 keys of already published
+canonical article addresses, not URLs, article text, vectors or article source
+metadata. `lifecycle` contains only UUIDs, states and UTC clocks, including the
+survivor of a merge. Assembly reads `active` for matching, never `lifecycle`.
 
-Assembly reads named dates from onboarding through the requested UTC day,
-bounded by the [compaction retention](../publishing/ledger-compaction.md#yearly-expiry).
-It reads late raw files beside the authoritative compact periods, not instead
-of them. Missing, unreadable or lost evidence refuses the read. Each day keeps
-its highest accepted revision, not the highest workflow attempt. That row
-carries forward same-day terminal entries, even when a merge's survivor later
-expires. Ordinary packing preserves the row; manual range pruning is refused
-because it would remove accepted evidence while still inside the retained window.
+The ledger's business key is `(date, observation_revision)`
+(`STORY_CLUSTERS_KEY`), so raw, compact and live daily, monthly and yearly
+containers preserve every accepted intraday revision in ascending
+`(date, observation_revision)` order while refusing conflicting observations at
+the same `(date, observation_revision)`. Compact-index row counts track distinct
+`(date, observation_revision)` keys, keeping legacy single-row daily compact
+files (`2026-12-08` through `2026-12-12`) and multi-revision days valid under one
+invariant. Assembly reads named dates from onboarding through the requested UTC
+day, bounded by the
+[compaction retention](../publishing/ledger-compaction.md#yearly-expiry),
+reading late raw files beside the authoritative compact periods rather than
+instead of them, and resolves active UUID continuity from
+`max(observation_revision)` per day (`readAcceptedStoryClusters`), carrying
+forward same-day terminal entries even when a merge's survivor later expires.
+Missing, unreadable or lost evidence refuses the read. Manual range pruning is
+refused because it would remove accepted evidence while still inside the
+retained window.
 
 `story-grouping` is retired, but its historical rows remain readable at their
 own paths. Its compaction stays active so raw observations are not stranded.

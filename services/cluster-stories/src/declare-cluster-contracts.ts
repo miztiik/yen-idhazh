@@ -2,7 +2,8 @@
 import {
   CommitShaSchema, CountSchema, DigestItemIdSchema, hasClusterPlacementAddress,
   NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema,
-  STORY_CLUSTERS_ROW_VERSION, StoryClustersRollupSchema, StoryClustersRowSchema, TimestampSchema,
+  STORY_CLUSTERS_ROW_VERSION, StoryClustersRollupSchema, StoryClustersRowSchema,
+  TimestampSchema, WriterIdentitySchema,
 } from "@idhazh/common-contracts";
 import type { StoryClustersRollup, StoryClustersRow } from "@idhazh/common-contracts";
 import {
@@ -45,6 +46,9 @@ export const LoopbackOriginSchema = z.string()
   .refine(origin => Number(origin.slice(origin.lastIndexOf(":") + 1)) <= 65535);
 export const SafeVarRelPathSchema = z.string().max(512)
   .regex(/^backend\/var\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/)
+  .refine(path => path.split("/").every(segment => segment !== "." && segment !== ".."));
+export const SafeStateRelPathSchema = z.string().max(512)
+  .regex(/^(?:state|backend\/var\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*)$/)
   .refine(path => path.split("/").every(segment => segment !== "." && segment !== ".."));
 
 export const Article = z.strictObject({
@@ -291,6 +295,38 @@ export const StoryServicesBinding = z.strictObject({
   top_stories_origin: LoopbackOriginSchema,
 });
 export type StoryServicesBinding = z.infer<typeof StoryServicesBinding>;
+
+export const RecordStoryClustersRequest = z.strictObject({
+  version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+  state_dir: SafeStateRelPathSchema,
+  digest_json: Utf8.min(2),
+  candidate: CandidateClusterIds,
+  previous: AcceptedStoryClustersObservation.nullable(),
+  recipe_sha256: Sha256Schema,
+  identity: WriterIdentitySchema,
+  max_lifecycle_entries: Positive,
+  completed_item_ids: z.array(DigestItemIdSchema),
+  rollup: StoryClustersRollupSchema.nullable().default(null),
+  observed_at_utc: RecordedInstantSchema.optional(),
+  reuse_draft: z.boolean().default(false),
+});
+export type RecordStoryClustersRequest = z.infer<typeof RecordStoryClustersRequest>;
+
+export const RecordStoryClustersResult = z.discriminatedUnion("status", [
+  z.strictObject({
+    version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+    status: z.enum(["written", "reused"]),
+    state_rel_path: z.string().regex(/^raw\/story-clusters\/\d{4}\/\d{2}\/\d{2}\/[0-9a-f-]+\.parquet$/),
+    sha256: Sha256Schema,
+  }),
+  z.strictObject({
+    version: z.literal(ASSEMBLE_STORY_DAY_VERSION),
+    status: z.enum(["unchanged", "skipped"]),
+    state_rel_path: z.null(),
+    sha256: z.null(),
+  }),
+]);
+export type RecordStoryClustersResult = z.infer<typeof RecordStoryClustersResult>;
 
 export const DrawStoryPairsRequest = z.strictObject({
   ...windowShape, lower_threshold: z.number().min(0).max(1), run_id: RunIdSchema, attempt: Positive,

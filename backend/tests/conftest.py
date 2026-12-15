@@ -10,7 +10,6 @@ import origin_template
 import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 from support.source_text_service import SourceTextServer
-from support.top_stories_service import TopStoriesServer
 
 from idhazh import source_text_client
 from idhazh.contracts.article import Article
@@ -77,22 +76,6 @@ def clean_text_through_the_real_listener(source_text_server: SourceTextServer) -
         yield
     finally:
         source_text_client.use_test_listener(None)
-
-
-@pytest.fixture(scope="session")
-def top_stories_server() -> Iterator[TopStoriesServer]:
-    """One real loopback TypeScript Top stories listener per pytest worker when requested."""
-    with TopStoriesServer() as server:
-        yield server
-
-
-@pytest.fixture
-def live_top_stories_api(
-    top_stories_server: TopStoriesServer, monkeypatch: pytest.MonkeyPatch
-) -> str:
-    """Point `stage_assemble` at this worker's real loopback Top stories listener."""
-    monkeypatch.setattr(common, "TOP_STORIES_ORIGIN", top_stories_server.origin)
-    return top_stories_server.origin
 
 
 @pytest.fixture

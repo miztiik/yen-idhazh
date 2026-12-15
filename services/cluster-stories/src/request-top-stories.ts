@@ -47,7 +47,12 @@ export async function requestTopStories(input: {
   operation: OperationMetadata;
   signal: AbortSignal;
 }): Promise<SelectTopStoriesResponse> {
-  const origin = LoopbackOriginSchema.parse(input.origin);
+  let origin: string;
+  try {
+    origin = LoopbackOriginSchema.parse(input.origin);
+  } catch (error) {
+    throw new ClusterTopStoriesError("Invalid Top stories listener origin", { cause: error });
+  }
   const projectedById = new Map(input.projectedItems.map(item => [item.item_id, item]));
   let requestPayload: z.infer<typeof SelectTopStoriesRequestSchema>;
   try {
