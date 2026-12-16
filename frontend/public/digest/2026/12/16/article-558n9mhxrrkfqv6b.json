@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Financial year",
+    "y": "Operating ratio (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-558n9mhxrrkfqv6b",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "FY27 (pegged)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "FY26 (revised est.)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "FY25","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1456-1461","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "98.4"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1499-1505"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-98.82","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "98.82%","text": null,"time": null,"unit": "%","value": "-98.82"},
+    {"derived": null,"element_id": "quantity-1519-1525","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "98.22"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Indian Railways Operating Ratio by Year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

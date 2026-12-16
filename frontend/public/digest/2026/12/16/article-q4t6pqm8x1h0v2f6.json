@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Settlement amount (US dollars)",
+    "y": "Company / settlement year"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-q4t6pqm8x1h0v2f6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$1 billion Google FTC settlement (Dec 2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$400 million TikTok DOJ settlement (Aug 2025)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$170 million Google YouTube settlement","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-59-69","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "1000000000"},
+    {"derived": null,"element_id": "quantity-1745-1757","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "400000000"},
+    {"derived": null,"element_id": "quantity-1836-1848","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "170000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "FTC-Related Child Privacy Settlements by Amount",
+  "type": "bar",
+  "version": "2026-11-25"
+}
