@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 993524,"covers": "2026-08","rows": 28387},
-    {"bytes": 3052223,"covers": "2026-09","rows": 89226}
+    {"bytes": 3052223,"covers": "2026-09","rows": 89226},
+    {"bytes": 3089395,"covers": "2026-10","rows": 93546}
   ],
   "ledger": "seen",
   "period": "monthly",
