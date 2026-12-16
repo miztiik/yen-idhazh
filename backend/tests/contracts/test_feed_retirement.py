@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 from support.paths import CONTRACT_FIXTURES_DIR, read_text
@@ -27,7 +29,7 @@ def test_a_retirement_names_distinct_runs_and_matches_its_cause() -> None:
     with pytest.raises(ValidationError, match="stayed under the mark"):
         FeedRetirementRow.model_validate(crossed)
 
-    bare = row.model_dump(mode="json") | {"evidence_run_ids": []}
+    bare: dict[str, Any] = row.model_dump(mode="json") | {"evidence_run_ids": []}
     with pytest.raises(ValidationError, match="read the 410"):
         FeedRetirementRow.model_validate(bare)
 

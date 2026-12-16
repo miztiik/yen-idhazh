@@ -54,7 +54,7 @@ def test_a_worker_takes_the_articles_assigned_to_it_not_the_ones_at_its_position
 
 
 def test_the_reader_ignores_what_it_does_not_name(tmp_path: Path) -> None:
-    row = article_row(1) | {"a_field_the_planner_adds_later": [1, 2]}
+    row: dict[str, Any] = article_row(1) | {"a_field_the_planner_adds_later": [1, 2]}
     row["ratings"] = row["ratings"] | {"another": 1}
     path = tmp_path / "file.json"
     path.write_text(
