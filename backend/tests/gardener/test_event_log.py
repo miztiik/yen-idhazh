@@ -251,6 +251,20 @@ def test_an_exception_is_named_by_its_type_and_place_and_never_by_what_it_said(
     assert said["message"] == "skipped a file"
 
 
+def test_a_record_that_declined_exception_info_is_still_said_as_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """`exc_info=False` is a value a library may pass, and unlike `None` it cannot be indexed."""
+    with caplog.at_level(logging.WARNING, logger="idhazh.ledger.raw_files"):
+        logging.getLogger("idhazh.ledger.raw_files").warning("said", exc_info=False)
+    (record,) = caplog.records
+
+    said = json.loads(line_of(record))
+
+    assert said["event"] == "logged-text"
+    assert "error" not in said
+
+
 def test_the_cause_of_an_exception_is_its_type_and_the_deepest_line_of_this_package() -> None:
     def raised_here() -> None:
         raise KeyError(FETCHED)

@@ -240,7 +240,7 @@ def _restyled(plan: VisualPlan, target: VisualType) -> VisualPlan:
     """
     rules = TYPE_RULES[target]
     legal = rules.required | rules.optional
-    encodings = {
+    encodings: dict[str, list[str]] = {
         role.value: (getattr(plan.encodings, role.value) if role in legal else [])
         for role in EncodingRole
     }

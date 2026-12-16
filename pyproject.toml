@@ -56,7 +56,22 @@ dependencies = [
     # A range here means two runners may disagree about the same day.
     "onnxruntime==1.29.0",
     # Current Transformers 5 requires the typed tokenizer interface.
-    "tokenizers>=0.23.2",
+    #
+    # Held below 1.0: tokenizers 1.0.0 (released 2026-12-15) split `Tokenizer`
+    # into an editable `Tokenizer` and a compiled `CompiledTokenizer`.
+    # `enable_truncation`, `no_padding` and `Tokenizer.encode` no longer exist,
+    # so `embed.build_tokenizer_file` raised AttributeError in every job that
+    # installs only this base package and builds the tokenizer. The
+    # `faithfulness` extra hid it from the digest `work` shards: each
+    # `transformers` release it admits (5.17 to 5.27 so far) holds tokenizers
+    # below 0.24.
+    #
+    # A ceiling and not an exact pin, because this break was loud: `onnxruntime`
+    # and `protego` are pinned exactly for changes that move bytes or a
+    # permission with no test noticing. Lift the ceiling in the change that
+    # moves `embed.py` and `utilities/token_budget.py` to the compiled API and
+    # re-measures the vectors on 1.x.
+    "tokenizers>=0.23.2,<1",
     # One reading of robots.txt on every interpreter we support. The standard
     # library's `urllib.robotparser` disagrees with itself across the declared
     # range: 3.12 takes the first matching group and the first matching rule,
