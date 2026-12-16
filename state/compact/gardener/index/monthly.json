@@ -1,7 +1,8 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 12536,"covers": "2026-09","rows": 18}
+    {"bytes": 12536,"covers": "2026-09","rows": 18},
+    {"bytes": 32437,"covers": "2026-10","rows": 1053}
   ],
   "ledger": "gardener",
   "period": "monthly",
