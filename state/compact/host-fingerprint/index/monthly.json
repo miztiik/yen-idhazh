@@ -1,7 +1,8 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 33482,"covers": "2026-09","rows": 354}
+    {"bytes": 33482,"covers": "2026-09","rows": 354},
+    {"bytes": 127872,"covers": "2026-10","rows": 1993}
   ],
   "ledger": "host-fingerprint",
   "period": "monthly",
