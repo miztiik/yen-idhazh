@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-16
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -1109,7 +1109,7 @@ Two extras are declared. Install only what you need:
 | Extra | Pulls | When |
 | --- | --- | --- |
 | `dev` | `ruff`, `mypy`, `pytest` and backend test dependencies | always - this is the gate set |
-| `faithfulness` | `torch`, `transformers` | the HHEM scorer; multi-gigabyte, and it uses the current `tokenizers` range |
+| `faithfulness` | `torch`, `transformers` | the HHEM scorer; multi-gigabyte, and its `transformers` holds `tokenizers` below 0.24, inside the base install's own ceiling of 1.0 |
 
 `faithfulness` is the heavy one, and it is the only one a gate does not need. No
 test imports it. Spans need no extra at all: the sink writes a JSON line with the

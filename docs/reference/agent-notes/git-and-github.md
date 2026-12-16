@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-16
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -124,6 +124,8 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
   sibling jobs still run. Confirm completion through the jobs API, then retrieve
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
+- **A failed job ends in a bare exception type and frame numbers, which reads as a lost message; the crash printer never prints one.**
+  `backend/idhazh/event_lines.py` is text-free by design: it writes exception types and `module:line` only, never a message, path or source line. The tell is `Traceback (most recent call last):`, frames such as `idhazh.embed:133`, then one bare line such as `AttributeError`. Open that line at the run's `headSha`, then read the same job's Install step for the version of whatever the line calls, and reproduce under that version to see the message.
 - A GitHub Actions re-run keeps the original commit and ref. Start a new run on the target branch to verify a merged fix, then check its `headSha`. Passing PR checks alone do not verify the next production run.
 - **One CI run of the browser step reads as a speed change; it is noise.** On
   2026-10-03, three `ubuntu-latest` runs of nearly the same suite (1,425 to
