@@ -44,7 +44,8 @@
     {"covers": "2026-12-13","state": "empty"}
   ],
   "entries": [
-    {"bytes": 44560,"covers": "2026-11-13","rows": 1}
+    {"bytes": 44560,"covers": "2026-11-13","rows": 1},
+    {"bytes": 46626,"covers": "2026-12-14","rows": 1}
   ],
   "ledger": "item-health",
   "period": "daily",

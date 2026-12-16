@@ -1,7 +1,6 @@
 {
   "coverage": [
-    {"covers": "2026-12-10","state": "empty"},
-    {"covers": "2026-12-11","state": "empty"}
+    {"covers": "2026-12-10","state": "empty"}
   ],
   "entries": [
     {"bytes": 62330,"covers": "2026-11-15","rows": 150},
@@ -29,8 +28,10 @@
     {"bytes": 62144,"covers": "2026-12-07","rows": 149},
     {"bytes": 64550,"covers": "2026-12-08","rows": 150},
     {"bytes": 65135,"covers": "2026-12-09","rows": 150},
+    {"bytes": 38986,"covers": "2026-12-11","rows": 150},
     {"bytes": 40233,"covers": "2026-12-12","rows": 150},
-    {"bytes": 39563,"covers": "2026-12-13","rows": 150}
+    {"bytes": 39563,"covers": "2026-12-13","rows": 150},
+    {"bytes": 39333,"covers": "2026-12-14","rows": 150}
   ],
   "ledger": "pair-verdicts",
   "period": "daily",
