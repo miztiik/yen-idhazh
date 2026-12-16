@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 548450,"covers": "2026-08","rows": 5227},
-    {"bytes": 2283084,"covers": "2026-09","rows": 12633}
+    {"bytes": 2283084,"covers": "2026-09","rows": 12633},
+    {"bytes": 3646723,"covers": "2026-10","rows": 14990}
   ],
   "ledger": "item-health",
   "period": "monthly",

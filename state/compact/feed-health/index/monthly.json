@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 14548,"covers": "2026-08","rows": 4736},
-    {"bytes": 36151,"covers": "2026-09","rows": 21774}
+    {"bytes": 36151,"covers": "2026-09","rows": 21774},
+    {"bytes": 51218,"covers": "2026-10","rows": 35778}
   ],
   "ledger": "feed-health",
   "period": "monthly",
