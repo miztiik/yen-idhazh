@@ -41,8 +41,8 @@ export type CiAnswer = {
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
-	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-generator-caller|text-analysis-caller)\//,
-	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|yen-ai-pipeline)\.yml$)/,
+	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
@@ -60,6 +60,7 @@ const TEXT_ENCODER_TEST_INPUTS = [
 
 const FAITHFULNESS_TEST_INPUTS = [
 	/^services\/(?:faithfulness-scorer|serve-pipeline-apis)\//,
+	/^tools\/summary-eval\/src\/contracts\/faithfulness-wire\.schema\.ts$/,
 	/^packages\/common-contracts\//,
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,

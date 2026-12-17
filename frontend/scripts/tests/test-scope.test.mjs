@@ -90,6 +90,18 @@ test('the text-analysis caller and its manual workflow select the native gate', 
 		assert.equal(answer.bun, true, path);
 	}
 });
+test('the summary-eval caller and its manual workflow select the native gate and faithfulness parity check', () => {
+	for (const path of ['tools/summary-eval/src/run-summary-eval.ts', '.github/workflows/summary-eval-tests.yml']) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+		assert.equal(answer.faithfulness, false, path);
+	}
+	const wireAnswer = ciAnswer(['tools/summary-eval/src/contracts/faithfulness-wire.schema.ts']);
+	assert.equal(wireAnswer.code, true);
+	assert.equal(wireAnswer.bun, true);
+	assert.equal(wireAnswer.faithfulness, true);
+});
 
 function tmpdir() {
 	const path = resolve(FRONTEND, '../backend/var/checks/scope-tests');

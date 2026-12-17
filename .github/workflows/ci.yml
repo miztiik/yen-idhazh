@@ -143,6 +143,7 @@ jobs:
             tools/article-illustrator
             tools/council-caller
             tools/select-runtime-release
+            tools/summary-eval
             tools/summary-generator-caller
             tools/text-analysis-caller
             packages/feed-probe
@@ -189,6 +190,7 @@ jobs:
           python -m pip check
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd tools/summary-eval
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun run --cwd services/faithfulness-scorer check
           bun run --cwd services/faithfulness-scorer test

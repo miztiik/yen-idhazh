@@ -33,9 +33,6 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    defaults:
-      run:
-        working-directory: services/summary_evaluator
     steps:
       - uses: actions/checkout@v6
 
@@ -52,7 +49,6 @@ jobs:
           bun-version: '1.3.13'
 
       - name: Prepare frozen tool dependencies
-        working-directory: .
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
@@ -60,6 +56,9 @@ jobs:
           bun install --frozen-lockfile --cwd services/host-fingerprints
           bun install --frozen-lockfile --cwd services/task-performance
           bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd tools/select-runtime-release
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          bun install --frozen-lockfile --cwd tools/summary-eval
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Prepare selected native assets and validate inputs
@@ -67,25 +66,25 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
-          uv run --frozen --extra model --no-dev python
-          ../../tools/summary-eval/run.py --root ../.. prepare
+          bun run --no-install tools/summary-eval/src/run-summary-eval.ts
+          --root . prepare
 
       - name: Generate natively and stop the model
         run: >-
-          uv run --frozen --extra model --no-dev python
-          ../../tools/summary-eval/run.py --root ../.. generate
+          bun run --no-install tools/summary-eval/src/run-summary-eval.ts
+          --root . generate
 
       - name: Evaluate the saved generated answer with HHEM and UniEval
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: >-
-          uv run --frozen --extra model --no-dev python
-          ../../tools/summary-eval/run.py --root ../.. evaluate
+          bun run --no-install tools/summary-eval/src/run-summary-eval.ts
+          --root . evaluate
 
       - name: Report actual results and server outcomes
         if: always()
         run: >-
-          uv run --frozen --extra model --no-dev python
-          ../../tools/summary-eval/report.py --root ../..
+          bun run --no-install tools/summary-eval/src/run-summary-report.ts
+          --root .
 
       - name: Retain results and escaped report
         if: ${{ always() && steps.prepare.outputs.output_directory != '' }}
