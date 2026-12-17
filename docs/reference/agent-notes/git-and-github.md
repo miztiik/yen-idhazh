@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -125,7 +125,7 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
 - **A failed job ends in a bare exception type and frame numbers, which reads as a lost message; the crash printer never prints one.**
-  `backend/idhazh/event_lines.py` is text-free by design: it writes exception types and `module:line` only, never a message, path or source line. The tell is `Traceback (most recent call last):`, frames such as `idhazh.embed:133`, then one bare line such as `AttributeError`. Open that line at the run's `headSha`, then read the same job's Install step for the version of whatever the line calls, and reproduce under that version to see the message.
+  `backend/idhazh/event_lines.py` is text-free by design: it writes exception types and `module:line` only, never a message, path or source line. The tell is `Traceback (most recent call last):`, frames such as `idhazh.stages.assemble:301`, then one bare line such as `ValueError`. Open that line at the run's `headSha`, then read the same job's Install step for the version of whatever the line calls, and reproduce under that version to see the message. **A step no summary needs - search vectors, article tags, coherence - no longer ends a job this way.** It drops alone and leaves a `<step> dropped` warning annotation on the run page: the same exception type and `module:line`, plus the version of each package the step calls, so the Install step is not needed to read them. Reproduce under those versions to see the message.
 - **A CI job fails on files the change did not touch, and a fix stays red after its own cause is gone; both come from tools released since the last green run.** CI installs the newest `mypy`, `ruff`, `pytest` and the rest that `pyproject.toml` allows, so one commit can pass one day and fail the next, and two releases can break two steps. The tell: the errors name untouched files, and the failing job's `Successfully installed` line differs from the last green job's in some package. Diff the two lines, and remember a step that fails hides every step after it (pytest never ran behind a failing mypy):
   ```powershell
   gh api repos/<account/repo>/actions/jobs/<job-id>/logs --allow-escape-sequences | Select-String 'Successfully installed'

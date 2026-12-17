@@ -8,23 +8,33 @@ the committed 2026-08-24 day with 145 vectors for 731 items.
 
 Integration tier (CLAUDE.md section 13). Real payloads on disk, the committed
 encoder, and the assemble stage as the pipeline runs it. No mocks, no network.
+
+The final test class stands in for the encoder, and only there. Its `encode` meets a
+real `AttributeError` raised by a real module, carrying planted text, which is
+the failure a library release can bring and no list of expected types names.
 """
 
 from __future__ import annotations
 
 import base64
+import logging
 from pathlib import Path
 
 import pytest
-from pipeline._builders import article_for, plan, summary_for
+from pipeline._builders import FULL_TEXT, article, article_for, plan, summary, summary_for
 from pytest import MonkeyPatch
+from support.dropped_steps import assert_dropped_once_and_said_why, raise_a_real_attribute_error
 from support.ledger import seed_publication_inventory
 from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import assemble, config
 from idhazh.contracts.digest_day import DigestEmbeddings
+from idhazh.contracts.eval_row import EvalRow
+from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, Embedder, to_base64
+from idhazh.evals.score import new_coherence_step, to_eval_row
+from idhazh.run_optional_step import OptionalStep
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.common import _load_day
@@ -203,3 +213,89 @@ class TestTheMerge:
         assert merged is not None
         assert merged.model_id == EMBEDDER_ID
         assert merged.vectors == {SECOND_ID: vector(0.5)}
+
+
+class EncoderWhoseRuntimeRaises(Embedder):
+    """The encoder as a model runtime could leave it: present, loadable, raising on use."""
+
+    def __init__(self) -> None:
+        super().__init__(REPO_ROOT)
+        self.calls = 0
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    def load(self) -> None:
+        return None
+
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        self.calls += 1
+        raise_a_real_attribute_error()
+
+
+class TestAnEncoderThatRaises:
+    def test_the_oracle_a_day_publishes_without_vectors_and_says_why_once(
+        self,
+        tmp_path: Path,
+        monkeypatch: MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """Before the edge this `AttributeError` left the stage and no day was published."""
+        settings = config.load(CONFIG_DIR)
+        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
+        seed_publication_inventory(tmp_path / "public")
+        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
+        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        items_dir = tmp_path / "run" / plan().date / "items"
+        for item in plan().items[:2]:
+            write_payloads(items_dir, item)
+        encoder = EncoderWhoseRuntimeRaises()
+
+        with caplog.at_level(logging.WARNING, logger="idhazh"):
+            day = stage_assemble(
+                plan_for(0, 1),
+                settings=settings,
+                commit_sha="a" * 40,
+                runner="fixture",
+                encoder=encoder,
+            )
+
+        assert [item.item_id for item in day.items] == [FIRST_ID, SECOND_ID]
+        assert day.embeddings is None
+        assert encoder.calls == 1
+        assert_dropped_once_and_said_why("search-vectors", caplog, capsys.readouterr().err)
+
+    def test_a_coherence_encoder_that_raises_costs_that_column_alone(
+        self, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        def composed(encoder: Embedder | None = None, step: OptionalStep | None = None) -> EvalRow:
+            return to_eval_row(
+                item=plan().items[0],
+                article=article(),
+                summary=summary(),
+                full_text=FULL_TEXT,
+                premise=FULL_TEXT,
+                hhem=0.91,
+                hhem_full=0.89,
+                config=EvaluationConfig(),
+                date="2026-08-21",
+                run_id="2026-08-21-1",
+                scorer_version="v",
+                scored_at="2026-08-21T06:18:02Z",
+                encoder=encoder,
+                coherence_step=step,
+            )
+
+        encoder = EncoderWhoseRuntimeRaises()
+        step = new_coherence_step()
+
+        with caplog.at_level(logging.WARNING, logger="idhazh"):
+            first = composed(encoder, step)
+            second = composed(encoder, step)
+
+        assert first.coherence is None
+        assert first == second == composed(), "every other column is exactly what it was"
+        assert encoder.calls == 1, "a dropped step is not tried again for the next item"
+        assert_dropped_once_and_said_why("coherence", caplog, capsys.readouterr().err)

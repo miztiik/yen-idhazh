@@ -938,12 +938,12 @@ def build(
     encoder = encoder or AssistConfig()
     embedder = Embedder(config.REPO_ROOT, encoder)
     embeddings = build_embeddings(items, embedder)
+    if embeddings is None:
+        # The edge in `build_embeddings` turns an encoder that raises into no
+        # vectors; a fixture day without them would quietly test less.
+        raise RuntimeError("the canary day needs search vectors and the encoder gave none")
     title_vectors: dict[str, list[float]] | None = None
-    if (
-        embeddings is not None
-        and isinstance(policy, Mapping)
-        and bool(policy.get("use_title_vectors"))
-    ):
+    if isinstance(policy, Mapping) and bool(policy.get("use_title_vectors")):
         readable_items = [item for item in items if item.title and embedder.readable(item.title)]
         if readable_items:
             embedder.load()
