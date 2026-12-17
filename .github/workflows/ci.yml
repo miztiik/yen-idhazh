@@ -144,6 +144,7 @@ jobs:
             tools/council-caller
             tools/select-runtime-release
             tools/summary-generator-caller
+            tools/text-analysis-caller
             packages/feed-probe
           )
           for package in "${other_services[@]}"; do

@@ -78,20 +78,32 @@ jobs:
         with:
           version: '0.9.7'
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+
       - name: Verify the provider dependency locks
         run: |
           uv lock --locked --project services/local_api_host
           uv lock --locked --project services/text_analysis/spacy
           uv lock --locked --project services/text_analysis/gliner
 
-      - name: Sync the shared provider environment
-        run: uv sync --project services/text_analysis/gliner --frozen --extra model --group dev
+      - name: Sync the standalone spaCy environment
+        run: uv sync --project services/text_analysis/spacy --frozen
+
+      - name: Sync the standalone GLiNER environment
+        run: uv sync --project services/text_analysis/gliner --frozen --extra model --no-dev
+
+      - name: Install the TypeScript text-analysis caller
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd tools/text-analysis-caller
 
       - name: Prepare the selected spaCy model
         env:
           TEXT_ANALYSIS_PROFILE: ${{ inputs.profile }}
         run: >-
-          uv run --project services/text_analysis/gliner --no-sync python
+          uv run --project services/text_analysis/spacy --no-sync python
           services/text_analysis/spacy/scripts/prepare-selected-model.py
 
       - name: Prepare the configured GLiNER model
@@ -101,15 +113,13 @@ jobs:
 
       - name: Analyze and report results
         env:
-          PYTHONPATH: ${{ github.workspace }}/backend
           TEXT_ANALYSIS_PROFILE: ${{ inputs.profile }}
           TEXT_ANALYSIS_FEATURE_MODE: ${{ inputs.feature_mode }}
           TEXT_ANALYSIS_OUTPUT_DIRECTORY: ${{ runner.temp }}/text-analysis-results
           TEXT_ANALYSIS_SPACY_ARTIFACT: ${{ steps.artifacts.outputs.spacy }}
           TEXT_ANALYSIS_GLINER_ARTIFACT: ${{ steps.artifacts.outputs.gliner }}
         run: >-
-          uv run --project services/text_analysis/gliner --no-sync
-          python tools/text-analysis-caller/run_analysis.py
+          bun run --no-install tools/text-analysis-caller/src/run-analysis.ts
           < "$GITHUB_EVENT_PATH"
 
       - name: Upload spaCy results
