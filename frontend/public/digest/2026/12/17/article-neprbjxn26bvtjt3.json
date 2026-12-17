@@ -1,0 +1,70 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Broker rating recommendation",
+    "y": "Target price (INR)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m12",
+      "m13",
+      "m14",
+      "m15",
+      "m16",
+      "m17"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-neprbjxn26bvtjt3",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Buy","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Buy","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Outperform","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Add","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Add","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Reduce","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-414-418","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "390"},
+    {"derived": null,"element_id": "quantity-423-427","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "380"},
+    {"derived": null,"element_id": "quantity-497-501","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "370"},
+    {"derived": null,"element_id": "quantity-579-583","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "330"},
+    {"derived": null,"element_id": "quantity-588-592","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "325"},
+    {"derived": null,"element_id": "quantity-666-670","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "295"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "Antique Stock Broking","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Jefferies","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "Macquarie","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m15","source_text": null,"text": "Emkay Global","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m16","source_text": null,"text": "Axis Securities","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m17","source_text": null,"text": "JM Financial","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Broker share-price targets for BPCL after Investor Day",
+  "type": "bar",
+  "version": "2026-11-25"
+}
