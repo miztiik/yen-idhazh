@@ -427,9 +427,8 @@ jobs:
         if: steps.selected-input.outputs.has_items != 'false' && needs.plan-feed-ingestion.outputs.faithfulness != 'false'
         continue-on-error: true
         run: |
-          python -m pip install -e ".[faithfulness-assets]"
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
-          PYTHONPATH=backend python -m utilities.prepare_faithfulness_assets
+          bun run --cwd services/faithfulness-scorer prepare-assets
           bun run --cwd services/faithfulness-scorer test:model
 
       - name: Prepare private work accounting

@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-17
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -413,6 +413,32 @@ Unknown and trailing-slash paths return HTTP 404 and wrong methods HTTP 405 with
 The request bound and the caller's wait live in `config/host-probes.json` under
 `source_text`. The [source-text reference](source-text-api.md) owns the
 shapes, refusals, limits and the identity string.
+
+## Current faithfulness-scorer family
+
+The job-local TypeScript faithfulness scorer (`services/faithfulness-scorer`)
+serves both the digest worker's `2026-12-16` single-window route and the
+`2026-12-17` standalone document-evaluation, health and schema operations on
+the `faithfulness-scorer` listener (`127.0.0.1:8797` in
+`config/hono-server.json`). Route constants and strict Zod v4 contracts live in
+`services/faithfulness-scorer/src/declare-faithfulness-api.ts` and
+`services/faithfulness-scorer/src/declare-faithfulness-evaluation.ts`.
+
+Table O - Faithfulness-scorer operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for the digest worker's Python client. |
+| O2 | POST | `/api/2026-12-17/evaluate-faithfulness` | Plan anchored whitespace word windows, reduce scores by maximum, reuse identical full sources, and return body-free outcomes and model identity. |
+| O3 | GET | `/api/2026-12-17/get-faithfulness-health` | Read observed service readiness, PID, queue depth and verified ONNX model identity (`200` when ready, `503` otherwise). |
+| O4 | GET | `/api/2026-12-17/get-faithfulness-schema` | Read the OpenAPI 3.1 document and JSON Schemas derived on demand via `z.toJSONSchema()`. |
+
+All four operations require the configured loopback host, forbid browser
+origins, enforce `x-idhazh-faithfulness-lease`, and return `Cache-Control: no-store`.
+Operational windowing, queue and timeout bounds live in
+`config/summary-evals/faithfulness-scorer.json`. The
+[faithfulness architecture](../architecture/evaluation/digest-faithfulness.md)
+owns ONNX weight verification and runtime execution.
 
 ## Upstream native-protocol exception
 

@@ -145,13 +145,6 @@ dev = [
     # Already required by sklearn; explicit because the evaluator imports it.
     "scipy>=1.16",
 ]
-# Verify a converted scorer against the publisher's checkpoint before inference.
-# Only asset preparation needs these readers; digest inference runs in Bun.
-faithfulness-assets = [
-    "huggingface-hub>=1,<3",
-    "onnx>=1.23,<2",
-    "safetensors>=0.6,<1",
-]
 
 [project.scripts]
 idhazh = "idhazh.cli:main"
