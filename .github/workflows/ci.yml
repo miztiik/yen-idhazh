@@ -187,6 +187,8 @@ jobs:
           python -m pip install -e ".[faithfulness-assets]"
           python -m pip check
           PYTHONPATH=backend python -m utilities.prepare_faithfulness_assets
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun run --cwd services/faithfulness-scorer check
           bun run --cwd services/faithfulness-scorer test:model
