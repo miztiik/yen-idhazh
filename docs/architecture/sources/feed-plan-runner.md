@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-17
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The digest workers read the selected-articles file
@@ -155,6 +155,48 @@ request that names no count gets one worker per `partition.shard_size` selected
 articles within those bounds ([partitioning](feed-partitioning.md#allocation-and-persistence)).
 `partition.enabled=false` bypasses worker
 assignment without bypassing article selection.
+
+## Planning pages a test names
+
+How does a test give the planner pages and get the digest's input file?
+`scripts/plan-given-pages.ts` (package script `plan-given-pages`) reads each
+named page with the planner's own units and writes the selected-articles file
+for them, without ranking. It is a script and not a route: it reads no planner
+history, selects and partitions nothing, and writes no ledger row.
+
+`--request` names one JSON file and `--output` the file to write, both
+checkout-relative POSIX paths. The request is declared once in
+[`declare-given-pages-request.ts`](../../../services/feed-ingest-plan/src/declare-given-pages-request.ts):
+`execution`, `commit`, `shard_count` and `pages` of `feed_id`, `url` and `title`.
+The attempt comes from `GITHUB_RUN_ATTEMPT` and is 1 when blank. Stdout carries
+only `date=` and `item_ids=`, so a workflow can append it to its step outputs;
+a refusal goes to stderr, exits 1 and writes no file.
+
+- **Feed.** A page's feed must be an active feed in the file `inputs.sources`
+  names. It supplies the tier, weight and publisher; an inactive or unknown feed
+  is refused before any request.
+- **Read.** Pages are read in the order named, one at a time, through
+  `createSourceFetcher` (target, redirect, retry and body-limit checks),
+  `parseDocument("article")` (extraction and the sanitiser) and
+  `prepareArticleInput` (the input word limit), under the same configuration
+  the planning run applies to an offered article. The headline is the test's;
+  the page's own is never used.
+- **Refusal.** A page that cannot be read - a failed fetch or parse, a paywall,
+  no usable text or an extraction the quality rules reject - fails the run after
+  every page was tried. The message names each page by its address without query
+  or credentials, its feed and one cause from a closed vocabulary, and never
+  anything the host wrote.
+- **File.** The shared assembler writes the digest's
+  [selected-articles file](#first-sight-and-retained-output) with its usual schema.
+  Position is the editorial rank and the worker is the position modulo
+  `shard_count`. Every rating is zero, no page has an age, and publication and
+  the freshness cutoff are the selection's own instant. Word counts come from
+  the planner's counter after the input cut, and `config_sha256` is the
+  planner's own configuration hash.
+
+Screening's own gates (press-release, link-heavy and concealed-text filters, the
+screening word minimum, blocked categories and URL markers) do not run, because
+the test names its articles. Extraction's own quality verdict does.
 
 ## Real composition and identity
 
@@ -487,6 +529,15 @@ outside the checkout would need a second startup field and a path rule that
 allows climbing; add both together if a caller ever needs one. A named file is
 read only by the invocation that follows its writer, so it carries no version
 stamp; `config/sources.json` keeps its own versioned contract.
+
+The given-pages entry composes the planner's fetch, parse and input-limit units
+in a script and not a route. The HTTP chain needs planner history under
+`state/`, selection ranks and drops older pages, and persistence writes
+selected-article ledger rows; a test needs none of that, and a route would widen
+the production API for one workflow. Its request file carries no version stamp
+for the same reason as a named sources file. Tier, weight and publisher come
+from the catalog the planner reads, so a test's articles carry what the planner
+would give them, and a rating the test cannot know is zero rather than invented.
 
 ## See also
 
