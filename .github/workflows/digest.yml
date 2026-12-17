@@ -381,16 +381,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      # Install before commands that import idhazh.
-      # CPU-only torch avoids unused GPU dependencies in the faithfulness extra.
-      - name: Install
-        run: |
-          if [ "${{ needs.plan-feed-ingestion.outputs.faithfulness }}" = "false" ]; then
-            pip install -e .
-          else
-            pip install --index-url https://download.pytorch.org/whl/cpu torch
-            pip install -e ".[faithfulness]"
-          fi
+      - name: Install digest tools
+        run: python -m pip install -e .
 
       - name: Read the planner's selected articles
         uses: actions/download-artifact@v8
@@ -429,6 +421,16 @@ jobs:
             --commit "$GITHUB_SHA" --shard "${{ matrix.worker_assignment }}" \
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
           if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
+
+      - name: Verify faithfulness model and install its native API
+        id: prepare-faithfulness
+        if: steps.selected-input.outputs.has_items != 'false' && needs.plan-feed-ingestion.outputs.faithfulness != 'false'
+        continue-on-error: true
+        run: |
+          python -m pip install -e ".[faithfulness-assets]"
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          PYTHONPATH=backend python -m utilities.prepare_faithfulness_assets
+          bun run --cwd services/faithfulness-scorer test:model
 
       - name: Prepare private work accounting
         continue-on-error: true
@@ -489,6 +491,7 @@ jobs:
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
+          FAITHFULNESS_PREPARATION: ${{ steps.prepare-faithfulness.outcome }}
         run: |
           set -euo pipefail
           SERVER_ARGS=()
@@ -504,7 +507,12 @@ jobs:
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan-feed-ingestion.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
-          python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}"
+          MEASURE=(python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}")
+          if [ "$FAITHFULNESS_PREPARATION" = "success" ]; then
+            bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts --allow-unscored -- "${MEASURE[@]}"
+          else
+            "${MEASURE[@]}"
+          fi
 
       # Stop the service whatever the work step did.
       - name: Stop the text-analysis service

@@ -363,6 +363,21 @@ class TestPinnedArithmetic:
         narrow = build_tokenizer(REPO_ROOT, max_tokens=64)
         assert len(narrow.encode(" ".join(["word"] * 5000)).ids) == 64
 
+    @pytest.mark.parametrize("text", ["a\u061db", "a\u0c84b"])
+    def test_both_browser_punctuation_boundaries_match_the_runner(
+        self, tokenizer: Any, text: str
+    ) -> None:
+        encoded = tokenizer.encode(text)
+        assert encoded.ids == [101, 1037, 100, 1038, 102]
+        assert encoded.attention_mask == [1] * len(encoded.ids)
+
+    def test_the_budget_tool_counts_beyond_the_saved_limit(self, tokenizer: Any) -> None:
+        from utilities.token_budget import raw_tokenizer
+
+        text = "word " * (MAX_TOKENS + 1)
+        assert len(tokenizer.encode(text).ids) == MAX_TOKENS
+        assert len(raw_tokenizer(REPO_ROOT).encode(text).ids) == MAX_TOKENS + 3
+
 
 class TestWhatTheEncoderCannotRead:
     """An item in another alphabet gets no vector, rather than an unretrievable one."""

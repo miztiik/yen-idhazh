@@ -44,9 +44,8 @@ geometry also affects it.
 ### The gap, and the 2,232 rows that never measured it
 
 The work stage carries the sanitized article twice: the cut text it shows the
-summarizer, and the whole body it shows the scorer. The whole body stays in the
-process that extracted it - `Article` persists only the cut text, and neither
-form is ever republished (Guardrail #1).
+summarizer, and the whole body it shows the job-local scorer. `Article` persists
+only the cut text. Neither score request is stored or sent outside the job.
 
 That was not true until 2026-08-27. Both the production and the validation
 callers passed `article.text` as both inputs, so the two HHEM scores read one
@@ -63,16 +62,9 @@ The scorer is deterministic, so identical texts are now scored once and the
 answer reused. About 97 percent of items are never cut, so most items pay one
 pass instead of two.
 
-Evaluator identity is pinned. `HHEM_REVISION` is a full immutable commit, and
-`weights_digest` hashes the loaded tensors rather than a model name.
-`scorer_version` carries both observations. A scorer that has not loaded cannot
-name its weights and fails instead of minting a plausible identity.
-
-Transformers 5 keeps the evaluator current without moving the evaluator's
-weights. The pinned HHEM revision contains older remote model code, so
-`backend/idhazh/evals/hhem.py` adapts its old tied-embedding name to the
-current loader contract. The adapter changes no weights, inputs, or score
-calculation.
+The digest uses a [job-local scorer](../architecture/evaluation/digest-faithfulness.md).
+`scorer_version` records the publisher weight digest and the verified graph,
+tokenizer and runtime identity. An unavailable scorer does not invent a score.
 
 ### The two source word counts are one counter, before and after the cap
 

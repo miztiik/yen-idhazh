@@ -22,38 +22,18 @@ Three mechanics matter more than they look:
   left over. A max over windows compares them against each other, so a runt
   window is a rival that was never given the same premise to work with.
 
-The dependency is heavy and optional. Absent it, the run fails at this stage
-with a readable message rather than shipping unscored summaries. The pinned
-HHEM checkpoint carries older remote model code, so its loader uses a small
-local adapter for the tied-weight name that Transformers 5 requires.
+An owned local scorer evaluates individual windows. This module defines how
+the digest picks and reduces those windows, independent of the model runtime.
 """
 
 from __future__ import annotations
 
-import hashlib
-import re
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any, Final, Protocol
+from typing import Final, Protocol
 
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 
-#: Pinned to an immutable revision, not to a branch. The model card requires
-#: remote code, which is code executed on the build machine, so "latest" is a
-#: supply-chain decision nobody made.
-#:
-#: This was the literal string `main` until 2026-08-26, which is the branch and
-#: not a revision - it moved on 2025-10-20 and could move again tonight. The
-#: value below is the revision `main` resolved to when it was read from the
-#: Hugging Face model API on 2026-08-26. A faithfulness floor measured against
-#: a branch measures an instrument nobody can name afterwards (Guardrail #10).
-HHEM_MODEL: Final = "vectara/hallucination_evaluation_model"
-HHEM_REVISION: Final = "8e4a2e6e96c708cc76c2344f7e4757df2515292c"
 HHEM_SCORER_ID: Final = "hhem-2.1-open"
-
-#: A revision is immutable when it is a full 40-character git object name. A
-#: branch or a tag is not: it names wherever that pointer happens to be today.
-_IMMUTABLE_REVISION: Final = re.compile(r"^[0-9a-f]{40}$")
 
 #: How the last window is placed. `metrics.scorer_version` spells this beside the
 #: window size, so a ledger row records the geometry that produced it.
@@ -64,27 +44,10 @@ _IMMUTABLE_REVISION: Final = re.compile(r"^[0-9a-f]{40}$")
 #: twice.
 CHUNK_ANCHOR: Final = "anchored"
 
-_MISSING = "HHEM is not installed. Install the faithfulness extra: pip install -e '.[faithfulness]'"
-
-
 class Scorer(Protocol):
     """What the eval stage needs. Anything satisfying this can stand in."""
 
     def score(self, premise: str, hypothesis: str) -> float: ...
-
-
-def _with_transformers_5_tied_weights(remote_class: type[Any]) -> type[Any]:
-    """Add the tied-weight map the pinned HHEM remote class does not initialize."""
-
-    class HHEMv2ForSequenceClassificationCompat(remote_class):  # type: ignore[misc]
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            super().__init__(*args, **kwargs)
-            self.all_tied_weights_keys = {
-                "t5.transformer.encoder.embed_tokens.weight": "t5.transformer.shared.weight",
-                **(getattr(self, "_tied_weights_keys", None) or {}),
-            }
-
-    return HHEMv2ForSequenceClassificationCompat
 
 
 def chunks(text: str, size: int, overlap: int) -> list[str]:
@@ -123,76 +86,6 @@ def score_over_chunks(
     if not windows:
         return 0.0
     return max(scorer.score(window, hypothesis) for window in windows)
-
-
-@dataclass(slots=True)
-class HhemScorer:
-    """Loaded once per shard, on CPU, from weights already on disk."""
-
-    model: Any = None
-    revision: str = HHEM_REVISION
-
-    def load(self) -> None:
-        try:
-            from transformers import AutoConfig
-            from transformers.dynamic_module_utils import get_class_from_dynamic_module
-        except ImportError as error:  # pragma: no cover - exercised by absence, not by a test
-            raise RuntimeError(_MISSING) from error
-        config = AutoConfig.from_pretrained(
-            HHEM_MODEL, revision=self.revision, trust_remote_code=True
-        )
-        remote_class = get_class_from_dynamic_module(
-            "modeling_hhem_v2.HHEMv2ForSequenceClassification",
-            HHEM_MODEL,
-            revision=self.revision,
-        )
-        compatible_class = _with_transformers_5_tied_weights(remote_class)
-        self.model = compatible_class.from_pretrained(
-            HHEM_MODEL,
-            config=config,
-            revision=self.revision,
-            trust_remote_code=True,
-        )
-
-    def score(self, premise: str, hypothesis: str) -> float:
-        if self.model is None:
-            self.load()
-        predicted = self.model.predict([(premise, hypothesis)])
-        return float(predicted[0])
-
-
-def is_pinned(revision: str = HHEM_REVISION) -> bool:
-    """Whether the scorer revision names bytes rather than a moving pointer."""
-    return bool(_IMMUTABLE_REVISION.fullmatch(revision))
-
-
-def weights_digest(scorer: HhemScorer) -> str:
-    """The weights that loaded, digested tensor by tensor.
-
-    Until 2026-08-26 this hashed the string `name@revision`, which is the label
-    the loader was handed and not the bytes it came back with - two different
-    checkpoints behind one branch name produced one digest, and the derived
-    `scorer_version` said the instrument had not changed. It now walks the
-    loaded state dict in key order and digests the actual parameter bytes, so
-    the value is an observation (Guardrail #10).
-
-    Raises when nothing is loaded. A scorer that cannot name its own weights
-    cannot support a faithfulness gate, and a fallback string here is what let
-    that be true quietly for four months.
-    """
-    if scorer.model is None:
-        raise RuntimeError(
-            "the scorer has not loaded, so there are no weights to digest; "
-            "call HhemScorer.load() first"
-        )
-    digest = hashlib.sha256()
-    state = scorer.model.state_dict()
-    for name in sorted(state):
-        tensor = state[name].detach().to("cpu").contiguous()
-        digest.update(name.encode("utf-8"))
-        digest.update(str(tensor.dtype).encode("utf-8"))
-        digest.update(tensor.numpy().tobytes())
-    return digest.hexdigest()
 
 
 def dual_score(

@@ -67,7 +67,10 @@ The tell: the client side has already failed or timed out, and the test then rep
 - Use an interpreter supported by the project's declared version range. Verify imports and package paths in the intended checkout before running checks.
 - Isolate environment changes to the task. Do not rebuild or change a shared environment while another task uses it.
 - A `.venv` copied from another worktree keeps an editable install of the project that points at that other worktree, so `import idhazh` fails once that worktree is removed. Run `pip install --no-deps -e .` with the copied environment's Python, from the new worktree's root, to point it at the new worktree (plan 62's row L18, 2026-10-07).
-- **A green job that installs an extra reads as proof the base install is fine; it is not.** An extra's constraints can hold a shared package back (the `faithfulness` extra's `transformers` holds `tokenizers` below 0.24), while a job that installs only the base package resolves it from `pyproject.toml` alone, so a new upstream major reaches only the second kind (seen 2026-12-16, `tokenizers` 1.0.0). The tell: one step is red in one job and green in another on the same commit, and the two Install steps log different `<package>-<version>` lines. Compare them, and give any package the code calls directly its ceiling in `pyproject.toml`:
+- **A successful install with an extra does not validate the base install.** An
+  extra can keep a shared package on an older version than the base environment.
+  If the same commit works in one job and fails in another, compare the installed
+  versions before blaming the shared code:
   ```powershell
   gh run view <run-id> --job <job-id> --log | Select-String '<package>-[0-9]'
   ```
