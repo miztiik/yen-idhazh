@@ -445,7 +445,7 @@ owns ONNX weight verification and runtime execution.
 The job-local search encoder serves 384-wide vectors on the committed on-device
 search model. It runs as its own process on the `search-encoder` listener
 (`127.0.0.1:8798` in `config/hono-server.json`), apart from the required text
-encoder, so an optional failure cannot stop it. Route constants, strict Zod v4
+encoder, so a failure of this optional encoder cannot stop the required one. Route constants, strict Zod v4
 contracts and the connection binding live in
 `services/text-encoder/src/declare-search-contracts.ts`; its bounds live in
 `config/text-encoder/search-settings.json`.
@@ -471,7 +471,8 @@ JSON in `IDHAZH_SEARCH_ENCODER_BINDING`. The binding carries no address: the
 caller takes it only from the committed listener. The model identity is read
 from `classification_encoding` in `config/idhazh.json`, and the reader refuses
 a pooling or normalization other than `attention-mask-mean` and `l2`, a width
-other than 384, and browser and classification digest maps that differ. The
+other than 384 (in that block or in the model's own `config.json`), and browser
+and classification digest maps that differ. The
 [listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
 
 ## Upstream native-protocol exception

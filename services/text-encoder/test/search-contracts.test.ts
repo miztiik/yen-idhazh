@@ -3,11 +3,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { enabledModules } from "@idhazh/serve-pipeline-apis/startup";
-import { z } from "zod";
 import {
   boundedSearchRequest, describeSearchRoutes, SEARCH_BINDING_VARIABLE, SEARCH_DIMENSIONS, SEARCH_GROUP,
   SEARCH_NORMALIZATION, SEARCH_POOLING, SEARCH_VERSION, SearchBindingSchema, SearchModelConfigSchema,
-  SearchSettingsSchema, SearchTextsResultSchema,
+  SearchModelMetadataSchema, SearchSettingsSchema, SearchTextsResultSchema,
 } from "../src/declare-search-contracts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -24,9 +23,9 @@ async function readCommittedInputs() {
   const raw = await readJson("config/idhazh.json") as RawConfig;
   const config = SearchModelConfigSchema.parse(raw);
   const settings = SearchSettingsSchema.parse(await readJson("config/text-encoder/search-settings.json"));
-  const model = z.object({ max_position_embeddings: z.int().positive() }).parse(
+  const model = SearchModelMetadataSchema.parse(
     await readJson(join(config.classification_encoding.asset_directory, "config.json")));
-  return { raw, config, settings, capacity: model.max_position_embeddings };
+  return { raw, config, settings, model, capacity: model.max_position_embeddings };
 }
 
 test("the committed listener map and settings agree with the contract", async () => {
@@ -44,8 +43,8 @@ test("the committed listener map and settings agree with the contract", async ()
   expect(refused({ lease_bytes: 15 })).toBe(true);
 });
 
-test("the model reader accepts what backend/idhazh/contracts/knobs/classification_encoding.py validates and refuses what the loader cannot implement", async () => {
-  const { raw } = await readCommittedInputs();
+test("the model readers accept what backend/idhazh/contracts/knobs/classification_encoding.py validates and refuse what the loader cannot implement", async () => {
+  const { raw, model } = await readCommittedInputs();
   const file = raw.classification_encoding.model_file;
   const refused = (change: (copy: RawConfig) => void) => {
     const copy = structuredClone(raw);
@@ -62,6 +61,11 @@ test("the model reader accepts what backend/idhazh/contracts/knobs/classificatio
     delete copy.assist.model_digests["config.json"];
     delete copy.classification_encoding.model_digests["config.json"];
   })).toBe(true);
+  const accepts = (value: unknown) => SearchModelMetadataSchema.safeParse(value).success;
+  expect(accepts({ ...model, unrelated: true })).toBe(true);
+  expect(accepts({ ...model, hidden_size: 2 * SEARCH_DIMENSIONS })).toBe(false);
+  expect(accepts({ ...model, max_position_embeddings: 0 })).toBe(false);
+  expect(accepts({ hidden_size: model.hidden_size })).toBe(false);
 });
 
 test("requests refuse unknown fields and caps outside both Python knobs and the model's capacity", async () => {

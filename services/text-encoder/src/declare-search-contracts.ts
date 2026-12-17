@@ -85,6 +85,13 @@ export const SearchModelConfigSchema = z.looseObject({
 });
 export type SearchModelConfig = z.infer<typeof SearchModelConfigSchema>;
 
+// A read projection of the model's own config.json: the ceiling of a request's cap and the width its vectors must have.
+export const SearchModelMetadataSchema = z.looseObject({
+  max_position_embeddings: positive,
+  hidden_size: z.literal(SEARCH_DIMENSIONS),
+});
+export type SearchModelMetadata = z.infer<typeof SearchModelMetadataSchema>;
+
 export const SearchIdentitySchema = z.strictObject({
   model_id: slug, ...modelFields, weights_sha256: sha256,
   graph_optimization_level: GraphOptimizationLevelSchema,
