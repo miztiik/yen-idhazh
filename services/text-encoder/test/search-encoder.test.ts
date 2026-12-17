@@ -419,9 +419,10 @@ test("the test listener prints a binding the contract accepts, serves the same b
   });
   let binding: z.infer<typeof SearchBindingSchema> | undefined;
   try {
-    const printed = JSON.parse(await firstLine(child.stdout)) as { origin: string; binding: unknown };
+    const printed = JSON.parse(await firstLine(child.stdout)) as { origin: string; lease: string; binding: unknown };
     binding = SearchBindingSchema.parse(printed.binding);
-    expect(Object.keys(printed).sort()).toEqual(["binding", "origin"]);
+    expect(Object.keys(printed).sort()).toEqual(["binding", "lease", "origin"]);
+    expect(printed.lease).toBe(binding.lease);
     expect(printed.origin).toMatch(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
     expect(binding.encoder).toEqual(model.identity);
     expect(binding.limits).toEqual({

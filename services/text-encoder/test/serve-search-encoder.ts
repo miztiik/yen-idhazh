@@ -1,5 +1,5 @@
-/** A real search encoder on an ephemeral loopback port for the Python suite: it prints one JSON line, the
- * origin and the binding a caller would receive (the lease is `binding.lease`), then serves until stdin closes. */
+/** A real search encoder on an ephemeral loopback port for the Python suite: it prints one JSON line with its
+ * origin, its lease and the binding a caller would receive, then serves until stdin closes. */
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createRootContext } from "@idhazh/common-contracts";
@@ -25,7 +25,7 @@ const server = await serveApiApp({ ...committed, port: 0 }, app);
 if (server.port === undefined) throw new Error("The test listener was not given a port");
 origin = apiOrigin({ hostname: committed.hostname, port: server.port });
 console.log(JSON.stringify({
-  origin,
+  origin, lease,
   binding: createSearchBinding({ lease, settings: config.settings, capacity: model.capacity, encoder: model.identity }),
 }));
 
