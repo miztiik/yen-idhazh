@@ -49,7 +49,7 @@ Table C - Delivery
 | C7 | 7 | Measure the TypeScript encoder against the Python one and the committed vectors | 6 | E | PENDING | - | - | - |
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
 | C9 | 9 | Extract the selected-articles assembler from the planner | - | G | DONE | reimagined-enigma | - | 27c8df36-5df0-4c08-90fa-556454329310 |
-| C10 | 10 | Plan given pages with the planner's own code | 9 | G | PENDING | - | - | - |
+| C10 | 10 | Plan given pages with the planner's own code | 9 | G | DONE | effective-meme | - | App session `e2843a5f-8e98-4351-b9a1-2ae36f80ed22`; branch `plan-given-pages` |
 | C11 | 11 | Retire the Python hand tools that fetch pages | - | H | DONE | probable-parakeet | - | session |
 | C12 | 12 | Plan the pipeline tests' pages with the script | 10 | G | PENDING | - | - | - |
 | C13 | 13 | Run the pipeline tests on the shared work-shard runtime | 8 | F | PENDING | - | - | - |
@@ -383,7 +383,7 @@ Table X - Decisions, row #10
 | X2 | The script is routing only. `read-given-page.ts` composes `createSourceFetcher`, `parseDocument("article")` and `prepareArticleInput`; `build-unranked-selection.ts` is a pure function from pages to the artifact (zero ratings, round-robin shards) through Row #9's assembler. | Fowler |
 | X3 | Input is one JSON file `{execution, commit, shard_count, pages:[{feed_id, url, title}]}` validated by a TypeScript-owned schema and written by the Python draw; stdout carries only `date=` and `item_ids=`. The draw (`pick`) stays Python: six utilities read `PipelineTestsConfig` and the plan job still runs Python for the matrix and the model reference. | Fowler |
 | X4 | No persisted shape moves. `DigestSelectedArticlesArtifactSchema` owns the file; `backend/idhazh/contracts/selected_articles_file.py` is Python's read copy, held by `backend/tests/contracts/test_selected_articles_file.py`; the hand-built Python writer in `pipeline_draw.py` is the only non-test second writer and goes in Row #12. | Fowler |
-| X5 | Weight, publisher and tier now come from the planner's rules rather than Python constants, and item ids may change if canonicalisation differs from the Python codec; the pull request says so. | Fowler |
+| X5 | Weight and publisher now come from the catalog the planner reads rather than Python constants (the tier already came from it), and item ids may change if canonicalisation differs from the Python codec; the pull request says so. | Fowler |
 
 Table Y - Rejected alternatives, row #10
 
