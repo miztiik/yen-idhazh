@@ -13,9 +13,15 @@ from idhazh.contracts.summary import Summary
 from idhazh.evals import embedding_metrics, metrics
 from idhazh.evals.embedding_metrics import Encoder
 from idhazh.fingerprint import text_digest
+from idhazh.run_optional_step import OptionalStep
 
 _DELTA_PLACES: Final = 6
 _UNTITLED: Final = "Untitled item"
+
+
+def new_coherence_step() -> OptionalStep:
+    """The step the `coherence` column runs under; a shard keeps one for all its items."""
+    return OptionalStep("coherence", distributions=("onnxruntime", "tokenizers", "numpy"))
 
 
 class Verdict(NamedTuple):
@@ -69,6 +75,7 @@ def to_eval_row(
     scored_at: str,
     extraction_suspect: bool = False,
     encoder: Encoder | None = None,
+    coherence_step: OptionalStep | None = None,
 ) -> EvalRow:
     """Everything measured about one item, in the shape the ledger keeps forever.
 
@@ -91,10 +98,13 @@ def to_eval_row(
 
     `encoder` is the one model this function touches, and it is optional: a
     caller with no encoder in hand records a null `coherence` and every other
-    column exactly as before. The work shard is the only production caller and
-    it is where the row is composed, so that is where the encoder is loaded -
-    the jobs that hold it already only ever read this row back
-    (`docs/concepts/evaluation.md`).
+    column exactly as before. So does an encoder that raises, for any cause: the
+    column is null and `coherence_step` records why, once. The shard that
+    composes the rows passes the one step it keeps for all of them, so a dead
+    encoder costs one attempt and not one per item. The work shard is the only
+    production caller and it is where the row is composed, so that is where the
+    encoder is loaded - the jobs that hold it already only ever read this row
+    back (`docs/concepts/evaluation.md`).
 
     `source_words_before_cap` and `source_words` both come off `article`,
     never off a text this function counts for itself. They are a before-the-cap
@@ -110,6 +120,12 @@ def to_eval_row(
     if source_words is None and not article.truncated:
         source_words = article.word_count
     delta = round(hhem - hhem_full, _DELTA_PLACES)
+    coherence = None
+    if encoder is not None:
+        step = new_coherence_step() if coherence_step is None else coherence_step
+        coherence = step.attempt(
+            lambda: embedding_metrics.coherence(text, encoder=encoder), otherwise=None
+        )
 
     return EvalRow(
         version=EvalRow.schema_version(),
@@ -139,9 +155,7 @@ def to_eval_row(
         hhem_delta=delta,
         truncation_flagged=article.truncated,
         compression=metrics.compression(text, full_text),
-        coherence=(
-            embedding_metrics.coherence(text, encoder=encoder) if encoder is not None else None
-        ),
+        coherence=coherence,
         extraction_suspect=extraction_suspect,
         band=band(hhem, config=config),
         source_words_before_cap=source_words,

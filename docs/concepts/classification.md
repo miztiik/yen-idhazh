@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-17
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -40,8 +40,8 @@ on the page its credibility.
 
 The feed declares the article's source vertical. The work stage uses configured
 semantic comparison groups to assign the desk and supported taxonomy labels;
-the curated phrase tagger remains the explicit fallback if valid classification
-encoding fails.
+the curated phrase tagger takes over for the rest of the work run if the
+classification encoder fails, for any cause.
 
 | Field | Vocabulary | Who decided it | What a reader sees |
 | --- | --- | --- | --- |
@@ -58,9 +58,10 @@ The article classifier uses a local encoder and configured comparison text; it
 does not ask a prompt to name a lens or event. The article's sanitized title and
 body are compared with configured target descriptions. Feed vertical remains
 the identity and provenance of the source; semantic assignment never rewrites
-it. On an encoder failure only, the deterministic phrase tagger remains a
-fallback. `entity` also names an element-table field, the slug of the organisation
-a figure describes, which nothing writes now. Different word, different job.
+it. When the encoder fails, for any cause, the deterministic phrase tagger takes
+over for the rest of the work run. `entity` also names an element-table field,
+the slug of the organisation a figure describes, which nothing writes now.
+Different word, different job.
 
 `events` and `entities` reach no reader at all. They are matched,
 stored, versioned and schema-gated, and `FORBIDDEN_FIELDS` in
@@ -142,8 +143,14 @@ ids above their own thresholds. Entity assignment also requires literal evidence
 from a configured name or alias; topical similarity alone cannot prove which
 named organisation appears in a story. The model's verified `config.json`
 supplies its maximum token capacity and hidden width; values beyond those known
-limits fail validation. A valid encoder that cannot load or run logs its failure
-reason and uses the existing phrase tagger for the work run. Invalid
+limits fail validation. An encoder that raises while loading or running, for any
+cause, is dropped for the rest of the work run: the existing phrase tagger
+labels every article from then on. One warning, which is also an annotation on
+the run page, names the `article-tags` step, the exception's type, the place in
+our code and the versions of the packages the encoder calls - never the
+exception's message ([principles](principles.md#7-degrade-do-not-fail)). Our own
+checks of what the encoder returns, the width and the count of its vectors, are
+not part of that, and neither are the configuration and the assets: invalid
 configuration, missing assets, bad digests, or malformed source entries fail
 with a named validation error instead of looking like an empty classification.
 
@@ -168,8 +175,9 @@ never go to the command.
 The command chooses at most one section. The winner must meet the configured
 desk floor and be clear of any other qualifying section by the configured margin.
 Each tag must meet the existing semantic lens floor, independently of section
-membership. If the encoder cannot load or run after asset validation, the worker
-warns and sends existing phrase matches for active tags instead. Those matches
+membership. If the encoder cannot load or run after asset validation, for any
+cause, the worker drops the `article-tags` step, says why once, and sends
+existing phrase matches for active tags instead. Those matches
 do not assign a section.
 
 The worker checks the whole reply against the selected item IDs and remaining

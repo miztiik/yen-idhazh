@@ -267,12 +267,16 @@ def stage_assemble(
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
     clustering: StoryDayContext | None = None,
+    encoder: Embedder | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
     The plan carries how many workers the planner gave articles to. This stage never
     counts the work jobs that filed a row: a denominator taken from those rows could
     not disagree with them, and disagreeing is the only thing the cell is for.
+
+    `encoder` is what writes the run's search vectors; `None` builds the production
+    one. A search-vector step that raises costs the day its vectors and nothing else.
     """
     publication.read_inventory(common.PUBLIC_ROOT.parent)
     items_dir = _run_dir(plan.date) / "items"
@@ -358,7 +362,7 @@ def stage_assemble(
         )
 
     generated_at = assemble.utc_now()
-    embedder = Embedder(config.REPO_ROOT, settings.app.assist)
+    embedder = Embedder(config.REPO_ROOT, settings.app.assist) if encoder is None else encoder
     identity = writer_identity or WriterIdentity(
         run_id=run_id,
         attempt=run_context.run_attempt(),

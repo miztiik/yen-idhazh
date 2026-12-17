@@ -1,6 +1,6 @@
 # Summary Metrics
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-17
 
 What a retained measurement says about a summary, an extraction or a run.
 
@@ -15,7 +15,7 @@ Table A
 
 | ID | Column | Meaning and limit |
 | --- | --- | --- |
-| A1 | `coherence` | Mean cosine between adjacent summary sentences, using the sentence encoder. Its scale is -1 to 1; fewer than two sentences or unavailable weights produce null. Repeated sentences can score highly, so it is recorded, never a gate. |
+| A1 | `coherence` | Mean cosine between adjacent summary sentences, using the sentence encoder. Its scale is -1 to 1; fewer than two sentences, unavailable weights or an encoder that raises produce null. An encoder that raises is dropped for the rest of the shard, with one warning that names the `coherence` step ([principles](principles.md#7-degrade-do-not-fail)); every other column of the row is unchanged. Repeated sentences can score highly, so it is recorded, never a gate. |
 | A2 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. The corpus alone retains its existing ratio cutoff, defined in [summary length](config/summary-length.md#what-training-reads). |
 | A3 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
 | A4 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |

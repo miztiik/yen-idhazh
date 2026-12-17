@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -101,6 +102,23 @@ def test_the_eight_item_day_has_a_rendered_chart_after_the_canary_seed(tmp_path:
     assert item.visual.state == "rendered"
     assert item.visual.data_path == "digest/2026/08/20/ai-04.json"
     assert (tmp_path / item.visual.data_path).is_file()
+
+
+def test_a_canary_day_is_not_built_without_the_search_vectors_it_carries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`build_embeddings` turns an encoder that cannot run into no vectors; this builder must not."""
+    settings = config.load()
+    checkout = tmp_path / "checkout"
+    (checkout / "config").mkdir(parents=True)
+    shutil.copy(
+        REPO_ROOT / "config" / "model-guardrails-canaries.json",
+        checkout / "config" / "model-guardrails-canaries.json",
+    )
+    monkeypatch.setattr(config, "REPO_ROOT", checkout)
+
+    with pytest.raises(RuntimeError, match="search vectors"):
+        build_canary_day.build(tmp_path / "digest", settings.app.evaluation, settings.app.visuals)
 
 
 def test_the_canary_line_is_compiled_from_the_named_source_fixture(tmp_path: Path) -> None:

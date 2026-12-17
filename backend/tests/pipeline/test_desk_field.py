@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import math
 import subprocess
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import NoReturn
 
+import onnxruntime
 import pytest
 from support.digest_fragments import day_of, fragment_of
+from support.dropped_steps import assert_dropped_once_and_said_why, raise_a_real_attribute_error
 from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import assemble, classification, config, extract
@@ -300,6 +305,82 @@ def test_prepared_phrase_fallback_preserves_tags_without_assigning_a_section() -
     )
     assert records[item.item_id].section_id is None
     assert tag_id in records[item.item_id].tags
+
+
+class _TokenizerLackingAFunction:
+    """Stands where the compiled tokenizer stands; the first text it is given meets a real error."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def encode(self, text: str) -> NoReturn:
+        self.calls += 1
+        raise_a_real_attribute_error()
+
+
+def test_an_encoder_that_raises_on_an_article_is_not_asked_again_for_the_next(
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = config.load(CONFIG_DIR)
+    context = _classification_context(settings)
+    sections, tags = classification.current_label_groups(context)
+    tokenizer = _TokenizerLackingAFunction()
+    broken = replace(context, session=object(), tokenizer=tokenizer)
+
+    with caplog.at_level(logging.WARNING, logger="idhazh"):
+        gathered = [
+            classification.collect_label_evidence(
+                item_id, "Reporting", "Nothing the comparison could read.", broken,
+                sections=sections, tags=tags,
+            )
+            for item_id in ("first", "second")
+        ]
+
+    assert [evidence["kind"] for evidence, _ in gathered] == ["phrases", "phrases"]
+    assert tokenizer.calls == 1
+    assert_dropped_once_and_said_why("article-tags", caplog, capsys.readouterr().err)
+
+
+def test_a_model_file_the_runtime_refuses_leaves_phrase_tags_and_says_why_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The runtime's own exception for unreadable bytes is a type no list of ours had named."""
+    settings = config.load(CONFIG_DIR)
+    real = settings.app.classification_encoding
+    assert real is not None
+    files = {
+        "config.json": json.dumps(
+            {"max_position_embeddings": real.max_tokens, "hidden_size": real.dimensions}
+        ).encode(),
+        "model.onnx": b"bytes no runtime can read as a model",
+        "tokenizer.json": b"{}",
+    }
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    for name, content in files.items():
+        (assets / name).write_bytes(content)
+    refused = real.model_copy(update={
+        "asset_directory": "assets",
+        "model_file": "model.onnx",
+        "tokenizer_file": "tokenizer.json",
+        "model_digests": {name: hashlib.sha256(body).hexdigest() for name, body in files.items()},
+    })
+    with pytest.raises(Exception) as said_by_the_runtime:
+        onnxruntime.InferenceSession(str(assets / "model.onnx"))
+
+    with caplog.at_level(logging.WARNING, logger="idhazh"):
+        context = classification.load_context(
+            config=refused, repo_root=tmp_path, config_dir=settings.config_dir,
+            taxonomy=settings.taxonomy, watchlist=settings.watchlist,
+        )
+
+    assert context.session is None
+    assert context.step.dropped
+    stderr = capsys.readouterr().err
+    assert_dropped_once_and_said_why(
+        "article-tags", caplog, stderr, error=type(said_by_the_runtime.value).__name__
+    )
+    assert str(assets) not in caplog.text + stderr, "the runtime's message names a path"
 
 
 def test_prepared_shard_without_time_for_labels_leaves_no_article_or_summary(

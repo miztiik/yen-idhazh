@@ -40,7 +40,7 @@ Table C - Delivery
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Make optional steps fail alone | - | A | PENDING | - | - | - |
+| C1 | 1 | Make optional steps fail alone | - | A | DONE | cuddly-potato | - | App session `32eef068-072f-42a5-a4eb-990ca4eaa472`; branch `row-1-optional-steps-fail-alone` |
 | C2 | 2 | Name the vector helpers for what they answer | 1 | B | PENDING | - | - | - |
 | C3 | 3 | Declare the search-encoder group and contracts | - | C | PENDING | - | - | - |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | PENDING | - | - | - |
