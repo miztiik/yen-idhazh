@@ -48,7 +48,7 @@ Table C - Delivery
 | C6 | 6 | Call the search encoder from Python | 2, 5 | D | PENDING | - | - | - |
 | C7 | 7 | Measure the TypeScript encoder against the Python one and the committed vectors | 6 | E | PENDING | - | - | - |
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
-| C9 | 9 | Extract the selected-articles assembler from the planner | - | G | PENDING | - | - | - |
+| C9 | 9 | Extract the selected-articles assembler from the planner | - | G | DONE | reimagined-enigma | - | 27c8df36-5df0-4c08-90fa-556454329310 |
 | C10 | 10 | Plan given pages with the planner's own code | 9 | G | PENDING | - | - | - |
 | C11 | 11 | Retire the Python hand tools that fetch pages | - | H | PENDING | - | - | - |
 | C12 | 12 | Plan the pipeline tests' pages with the script | 10 | G | PENDING | - | - | - |
@@ -343,9 +343,9 @@ Table U - Rejected alternatives, row #8
 - **Files touched:**
   - New: `services/feed-ingest-plan/src/build-digest-selected-artifact.ts`, `services/feed-ingest-plan/test/build-digest-selected-artifact.test.ts`.
   - Edit: `services/feed-ingest-plan/src/api/persistence-operation.ts`.
-  - The planner tests that reach persistence (search `executePersistence` and `persist-selected-articles` in `services/feed-ingest-plan/test`) run unchanged.
+  - The planner tests that reach persistence (search `executePersistence` and `persist_article_text` in `services/feed-ingest-plan/test`; `parsed-articles-workflow.test.ts` is the one that runs the digest artifact's branch) run unchanged.
 - **Acceptance gates:** Local: `bun run --cwd services/feed-ingest-plan check`; the named test only to debug. CI: the full planner suite.
-- **Oracle:** The existing persistence tests pass unchanged, and the new test feeds a fixed selected batch to the extracted function and compares its JSON string with the artifact `executePersistence` wrote for the same batch. The row is a refactor, so the check passes at both ends by design; what it can catch is a changed byte. It settles nothing about the script.
+- **Oracle:** The existing persistence tests pass unchanged, and the new test runs a fixed two-feed plan that asks for article text, feeds the selection the persist stage wrote to the extracted function and compares its JSON string with the artifact file (the digest branch cannot be handed a batch directly: its extraction evidence exists only inside such a plan run). The row is a refactor, so the check passes at both ends by design; what it can catch is a changed byte at the call site - rank offset, producer, configuration hash, tier or serialisation. An edit inside the assembler moves both sides of that comparison, so the extraction itself is checked once by writing the same fixed plan's artifact on the base commit and on the branch and comparing the two files with the random occurrence ids masked. It settles nothing about the script.
 
 Table V - Decisions, row #9
 
