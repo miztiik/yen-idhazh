@@ -322,6 +322,16 @@ jobs:
         if: steps.plan.outputs.selected_count > 0
         run: pip install -e .
 
+      # No API is requested here: the canary runs without the scorer by design. The job still names
+      # the preparation, so an API that every work command runs inside reaches it with no edit here.
+      - name: Prepare work APIs
+        id: work_apis
+        if: steps.plan.outputs.selected_count > 0
+        continue-on-error: true
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: 'false'
+
       - uses: ./.github/actions/model-server
         if: steps.plan.outputs.selected_count > 0
         with:
@@ -332,14 +342,18 @@ jobs:
 
       # The digest's work stage on the planner's file, without the scorer. Nothing it writes
       # is recorded or committed here. It runs against the machine listener, which serves the
-      # source-text cleaner, and is not started when the listener does not start.
+      # source-text cleaner, and is not started when the listener does not start. The APIs the
+      # preparation step named wrap that command.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:
           PLANNER_DATE: ${{ steps.plan.outputs.date }}
           SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
+          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: >-
+          bun run --no-install services/host-probes/src/api/run-work-apis.ts
+          --prepared "$WORK_APIS_PREPARED" --
           bun run --no-install services/host-probes/src/api/run-listener-task.ts --
           python -m idhazh work
           --date "$PLANNER_DATE" --commit "$GITHUB_SHA" --shard 0
@@ -422,14 +436,16 @@ jobs:
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
           if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
 
-      - name: Verify faithfulness model and install its native API
-        id: prepare-faithfulness
-        if: steps.selected-input.outputs.has_items != 'false' && needs.plan-feed-ingestion.outputs.faithfulness != 'false'
+      # The APIs this shard's command runs inside, prepared while the runner's memory is still free.
+      # One that will not prepare is left out and the shard runs without it, as a scorer that would
+      # not prepare always has: nothing here may cost the shard its items.
+      - name: Prepare work APIs
+        id: work_apis
+        if: steps.selected-input.outputs.has_items != 'false'
         continue-on-error: true
-        run: |
-          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
-          bun run --cwd services/faithfulness-scorer prepare-assets
-          bun run --cwd services/faithfulness-scorer test:model
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: ${{ needs.plan-feed-ingestion.outputs.faithfulness != 'false' }}
 
       - name: Prepare private work accounting
         continue-on-error: true
@@ -485,12 +501,13 @@ jobs:
         continue-on-error: true
         run: python3 -m utilities.start_shard_memory
 
-      # Stamp the same runtime build that the model-server action installed.
+      # Stamp the same runtime build that the model-server action installed. The measured command runs
+      # inside the APIs the preparation step named, so their processes sit outside its measured window.
       - name: Work the shard
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
-          FAITHFULNESS_PREPARATION: ${{ steps.prepare-faithfulness.outcome }}
+          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: |
           set -euo pipefail
           SERVER_ARGS=()
@@ -507,11 +524,8 @@ jobs:
             "${SERVER_ARGS[@]}" \
             ${{ needs.plan-feed-ingestion.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
           MEASURE=(python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}")
-          if [ "$FAITHFULNESS_PREPARATION" = "success" ]; then
-            bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts --allow-unscored -- "${MEASURE[@]}"
-          else
-            "${MEASURE[@]}"
-          fi
+          bun run --no-install services/host-probes/src/api/run-work-apis.ts \
+            --prepared "$WORK_APIS_PREPARED" -- "${MEASURE[@]}"
 
       # Stop the service whatever the work step did.
       - name: Stop the text-analysis service

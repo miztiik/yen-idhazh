@@ -912,6 +912,24 @@ bun run --cwd services/faithfulness-scorer prepare-assets
 bun run --cwd services/faithfulness-scorer test:model
 ```
 
+The work-shard composer, `services/host-probes/src/api/run-work-apis.ts`, wraps a
+work command in the APIs its job prepared. Its test starts two fixture wrappers as
+real processes, so it needs no model, network or listener, and it reads each
+wrapper entry the production list names:
+
+```bash
+bun run --cwd services/host-probes check
+bun run --cwd services/host-probes test test/run-work-apis.test.ts
+```
+
+The second command is for debugging; CI runs the package's whole suite. A wrapper
+the list names is therefore a native-suite input in `frontend/scripts/test-scope.ts`
+(`BUN_TEST_INPUTS`), and a change to `.github/actions/prepare-work-apis/` selects
+the faithfulness and text-encoder jobs. Nothing local runs the workflow wiring
+around the composer; the
+[Content refresh](../reference/github-actions.md#content-refresh) section says what
+to read on the next scheduled run.
+
 Check the locked Bun cluster implementation, projection, and `assemble-story-day`
 contracts. Then run the real owned story-services and publication-race check
 against a disposable local origin:

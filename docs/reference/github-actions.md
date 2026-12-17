@@ -168,6 +168,30 @@ without article text, is uploaded with the model server's runtime log. The
 service only adds to what the work stage can do, so a failed install or start
 never fails the shard.
 
+A work shard's command also runs inside the job-local APIs its job prepared. The
+shared [`prepare-work-apis` action](../../.github/actions/prepare-work-apis/action.yml)
+installs and checks what each requested API needs (today the faithfulness scorer:
+its locked install, its verified model files and its recorded score cases) and
+names the ones that are ready in its `prepared` output. The composer,
+[`run-work-apis.ts`](../../services/host-probes/src/api/run-work-apis.ts) (the one
+program that wraps a command in its APIs), then wraps the command in exactly those
+APIs, in the order its list declares. Each wrapper starts its API, hands the
+command a binding through the environment and returns the command's exit code.
+Without `strict`, an API that fails to prepare is left out and one that fails to
+start lets the command run without it, so a shard whose scorer is unavailable
+still works its items and publishes them unscored. With `strict`, either failure
+fails the job, so a run never goes on with less than it asked for. The digest's
+`work` shard asks for the scorer unless the dispatch turned it off. The
+planted-canary job names no API, because it works without the scorer by design,
+but its work command still runs through the composer, so a new API reaches it
+with no workflow edit. The machine listener stays each caller's own choice: the
+digest's command records through `measure`, the canary's runs under
+`run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
+step `Prepare work APIs` ends its log with `work APIs prepared: faithfulness`,
+the work step's log then carries a `faithfulness-scorer.lifecycle` event with
+outcome `ready` (outcome `unavailable` means the shard ran unscored), and the
+day's evaluation rows hold `hhem` scores.
+
 Pages publication, digest assembly, vector backfill and CI's backend, site and
 browser jobs use the shared `publication-runtime` action. It installs Bun and
 the locked native packages, then checks validator startup outside the checkout
@@ -494,6 +518,17 @@ and [weight rules](site-weight.md).
   service adds, not the job. One action starts and stops it, so those jobs cannot
   drift apart; a composite action cannot run after its caller's later steps, so a
   caller names it twice and the second call carries `if: always()`.
+- One composer and one composite action define the APIs a work command runs
+  inside, so a new API is one list entry and one preparation block and no
+  workflow edit. A composite action alone cannot hold the command or the steps
+  after it, so each caller would still spell the wrapper chain and drift from
+  the others. A reusable workflow for `work` would need inputs for shards per
+  runner, config root and whether to commit, which is a trial mode in a second
+  file, and its timeout, runner and `env` would live in the called file. So the
+  jobs that run a work shard stay jobs of their own workflows: production runs
+  one shard per runner and commits it, while the pipeline tests run several
+  shards per runner and commit only trial ledgers, and no shared job holds both
+  without those inputs. Only the preparation and the wrapper chain are shared.
 
 ## See also
 
