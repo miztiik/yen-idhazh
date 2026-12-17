@@ -1,7 +1,5 @@
 {
-  "coverage": [
-    {"covers": "2026-12-10","state": "empty"}
-  ],
+  "coverage": [],
   "entries": [
     {"bytes": 57213,"covers": "2026-11-15","rows": 1},
     {"bytes": 70694,"covers": "2026-11-16","rows": 2},
@@ -28,10 +26,12 @@
     {"bytes": 75839,"covers": "2026-12-07","rows": 1},
     {"bytes": 71319,"covers": "2026-12-08","rows": 1},
     {"bytes": 79973,"covers": "2026-12-09","rows": 1},
+    {"bytes": 81354,"covers": "2026-12-10","rows": 1},
     {"bytes": 80761,"covers": "2026-12-11","rows": 1},
     {"bytes": 79625,"covers": "2026-12-12","rows": 1},
     {"bytes": 80187,"covers": "2026-12-13","rows": 1},
-    {"bytes": 81962,"covers": "2026-12-14","rows": 1}
+    {"bytes": 81962,"covers": "2026-12-14","rows": 1},
+    {"bytes": 80808,"covers": "2026-12-15","rows": 1}
   ],
   "ledger": "threshold-history",
   "period": "daily",
