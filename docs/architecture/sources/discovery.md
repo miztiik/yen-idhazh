@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-17
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -12,13 +12,13 @@ planner, not handed to digest workers as articles. There is no source quota by
 section and no Python acquisition fallback. The digest workers read the planner's
 selected-articles file for that run; they do not open feeds.
 
-Python probes and pipeline tests still fetch their explicitly named inputs
+Python pipeline tests still fetch their explicitly named inputs
 through their existing permission checks. A pipeline-test draw binds each named
 article to its carrying feed, derives its ID with the shared URL-key ID codec,
 fetches its page once and writes the planner's selected-articles file for the
 digest workers; it does not choose article labels or authorize a digest
 publication. Saved editions and retained replay continue to use their recorded
-identities and inputs without refetch. The Python probe and the draw need Bun
+identities and inputs without refetch. The draw needs Bun
 and the locked shared contract package:
 `bun install --frozen-lockfile --cwd packages/common-contracts`.
 
@@ -288,8 +288,8 @@ unambiguous. They leave the historical vertical field unrecorded.
 
 The **Feed Admission Check** is the source-entry review before adding or
 restoring a feed. The standalone TypeScript package
-[`packages/feed-probe`](../../../packages/feed-probe/) is a separate
-instrument for this check. It uses the shared TypeScript source fetcher,
+[`packages/feed-probe`](../../../packages/feed-probe/) is the instrument for this
+check. It uses the shared TypeScript source fetcher,
 configured request controls, public-address check and bounded article count,
 paywall evidence and text extractor. It makes no model call and changes neither
 curation nor the pipeline health ledgers.

@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping, Sequence, Set
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
@@ -30,7 +30,6 @@ from support.paths import REPO_ROOT
 
 from idhazh.contracts.article import ArticleStatus
 from idhazh.contracts.base import canonical_json, derive_text_digest, derive_url_key
-from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
 from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.reference_dataset import (
     ReferenceCleaningSettings,
@@ -46,7 +45,6 @@ from idhazh.contracts.reference_dataset import (
     ReferenceSelectionSettings,
     ReferenceSplit,
 )
-from idhazh.fetch import FetchResult
 from utilities import build_reference_dataset as builder
 
 FIXTURES = REPO_ROOT / "tests" / "fixtures" / "reference-dataset"
@@ -710,304 +708,98 @@ def test_the_import_reads_no_pipeline_config_and_writes_no_label(tmp_path: Path)
     assert meta["settings"]["selection"]["group_by"] == "publisher"
 
 
-# --- extract-urls -----------------------------------------------------------
+# --- a saved extraction run -------------------------------------------------
 #
-# The network boundary is driven by recorded pages under `tests/fixtures/`, so
-# nothing here opens a socket (`CLAUDE.md` section 13). What is recorded is a
-# real response shape, not a stub that returns whatever the assertion wants.
+# `export-urls`, `verify-urls` and `select-urls` read what an extraction pass
+# left behind: one typed result per identity under `scratch/<run-id>/items/` and
+# the run marker beside them. Nothing here reads a page, so the saved run is
+# written from typed rows in the layout those verbs read.
 
-PAGES = REPO_ROOT / "tests" / "fixtures" / "pages"
-ROBOTS = REPO_ROOT / "tests" / "fixtures" / "robots"
-
-
-def served(
-    pages: Mapping[str, bytes],
-    *,
-    robots: bytes | None = None,
-    truncated: Set[str] = frozenset(),
-) -> Callable[[str, RobotsOutcome], FetchResult]:
-    """A reader over recorded bytes. One call, one recorded response, no socket."""
-    body = robots if robots is not None else (ROBOTS / "no-rules.txt").read_bytes()
-
-    def read(url: str, permission: RobotsOutcome) -> FetchResult:
-        if url.endswith("/robots.txt"):
-            return FetchResult(FetchOutcome.OK, status=200, body=body)
-        if url not in pages:
-            return FetchResult(FetchOutcome.PERMANENT, status=404, detail="not found")
-        return FetchResult(
-            FetchOutcome.OK,
-            status=200,
-            body=pages[url],
-            body_truncated=url in truncated,
-        )
-
-    return read
+RUN_ID = "2026-09-13-1"
 
 
-def extracted(
-    tmp_path: Path,
-    reader: Callable[[str, RobotsOutcome], FetchResult],
-    *,
-    run_id: str = "2026-09-13-1",
-    limit: int | None = None,
-) -> tuple[Path, list[ReferenceExtractionRow]]:
-    dataset, _meta = imported(tmp_path)
-    local = ReferenceDatasetLocalConfig(
-        version=ReferenceDatasetLocalConfig.schema_version(),
-        input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
-    )
-    code = builder.extract_supplied(
-        dataset, local, run_id=run_id, limit=limit, read=reader
-    )
-    assert code == 0
-    saved = sorted(
-        (builder.run_dir(dataset, run_id) / builder.ITEMS_DIRNAME).glob("*.json")
-    )
-    return dataset, [
-        ReferenceExtractionRow.model_validate_json(path.read_text(encoding="utf-8"))
-        for path in saved
-    ]
+def saved_run(
+    tmp_path: Path, *, readable: int | None = None, saved: int | None = None
+) -> Path:
+    """The fixture list imported, then one typed result per identity and the run marker.
 
-
-def manifest_urls(dataset: Path) -> list[str]:
-    return [row.source_url for row in builder.read_manifest(dataset)]
-
-
-def all_pages(dataset: Path, body: bytes) -> dict[str, bytes]:
-    return dict.fromkeys(manifest_urls(dataset), body)
-
-
-def test_one_request_per_identity_and_a_failure_is_a_row(tmp_path: Path) -> None:
-    """Seven input lines, six identities, and the 404s are recorded rather than dropped."""
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    urls = manifest_urls(dataset)
-    reader = served({urls[0]: article})
-    _dataset, results = extracted(tmp_path, reader)
-    assert len(results) == 6
-    assert sum(1 for row in results if row.status is ArticleStatus.OK) == 1
-    missing = [row for row in results if row.failure_code is not None]
-    assert {row.failure_code for row in missing} == {ReferenceFailureCode.FETCH_PERMANENT}
-
-
-def test_the_saved_text_is_the_whole_article_and_keeps_its_paragraphs(
-    tmp_path: Path,
-) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    _dataset, results = extracted(tmp_path, served(all_pages(dataset, article)))
-    kept = next(row for row in results if row.status is ArticleStatus.OK)
-    assert kept.text is not None
-    # The sanitizer separates paragraphs with one newline, so several lines is
-    # what a kept paragraph break looks like here.
-    assert len([line for line in kept.text.splitlines() if line.strip()]) >= 3
-    assert kept.text.endswith("\n")
-    assert kept.article_words is not None and kept.article_words > 20
-    assert kept.article_sha256 == hashlib.sha256(kept.text.encode("utf-8")).hexdigest()
-    # The sanitizer's job, proven rather than assumed: the nav and the modal are
-    # on the page and not in what was saved.
-    assert "Subscribe" not in kept.text
-    assert "Unsubscribe at any time" not in kept.text
-
-
-def test_a_truncated_body_is_a_failure_and_never_a_short_article(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    urls = manifest_urls(dataset)
-    reader = served(all_pages(dataset, article), truncated={urls[0]})
-    _dataset, results = extracted(tmp_path, reader)
-    cut = next(row for row in results if row.source_url == urls[0])
-    assert cut.status is ArticleStatus.FETCH_FAILED
-    assert cut.failure_code is ReferenceFailureCode.BODY_TRUNCATED
-    assert cut.text is None
-
-
-def test_a_page_with_no_prose_is_an_empty_text_failure(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    bare = b"<!DOCTYPE html><html><head><title>Nothing</title></head><body></body></html>"
-    _dataset, results = extracted(tmp_path, served(all_pages(dataset, bare)))
-    assert {row.failure_code for row in results} == {ReferenceFailureCode.EMPTY_TEXT}
-    assert all(row.text is None for row in results)
-
-
-def test_a_robots_refusal_is_recorded_and_no_article_is_requested(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    asked: list[str] = []
-
-    inner = served(all_pages(dataset, article), robots=(ROBOTS / "blanket-disallow.txt").read_bytes())
-
-    def counting(url: str, permission: RobotsOutcome) -> FetchResult:
-        asked.append(url)
-        return inner(url, permission)
-
-    _dataset, results = extracted(tmp_path, counting)
-    assert all(row.status is ArticleStatus.ROBOTS_DENIED for row in results)
-    assert all(row.failure_code is ReferenceFailureCode.ROBOTS_DENIED for row in results)
-    assert all(row.failure_detail for row in results), "a refusal has to say why"
-    assert all(url.endswith("/robots.txt") for url in asked)
-
-
-def test_a_resume_keeps_the_saved_result_and_asks_only_for_what_is_missing(
-    tmp_path: Path,
-) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    pages = all_pages(dataset, article)
-
-    _dataset, first = extracted(tmp_path, served(pages), limit=2)
-    assert len(first) == 2
-    kept = first[0]
-
-    asked: list[str] = []
-    inner = served(pages)
-
-    def counting(url: str, permission: RobotsOutcome) -> FetchResult:
-        if not url.endswith("/robots.txt"):
-            asked.append(url)
-        return inner(url, permission)
-
-    local = ReferenceDatasetLocalConfig(
-        version=ReferenceDatasetLocalConfig.schema_version(),
-        input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
-    )
-    assert builder.extract_supplied(dataset, local, run_id="2026-09-13-1", read=counting) == 0
-
-    again = ReferenceExtractionRow.model_validate_json(
-        builder.checkpoint_path(dataset, "2026-09-13-1", kept.url_key).read_text(
-            encoding="utf-8"
-        )
-    )
-    assert again.model_dump() == kept.model_dump()
-    assert kept.canonical_url not in asked
-    assert len(asked) == 4
-
-
-def test_a_second_pass_over_a_finished_run_makes_no_request(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    extracted(tmp_path, served(all_pages(dataset, article)))
-
-    def refuses(url: str, permission: RobotsOutcome) -> FetchResult:
-        raise AssertionError(f"a finished run asked for {url}")
-
-    local = ReferenceDatasetLocalConfig(
-        version=ReferenceDatasetLocalConfig.schema_version(),
-        input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
-    )
-    assert builder.extract_supplied(dataset, local, run_id="2026-09-13-1", read=refuses) == 0
-
-
-def test_a_run_taken_with_different_settings_is_refused_rather_than_mixed(
-    tmp_path: Path,
-) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    extracted(tmp_path, served(all_pages(dataset, article)), limit=1)
-
-    moved = ReferenceDatasetLocalConfig(
-        version=ReferenceDatasetLocalConfig.schema_version(),
-        input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=2.0,
-    )
-    with pytest.raises(ValueError, match="different settings"):
-        builder.extract_supplied(
-            dataset, moved, run_id="2026-09-13-1", read=served(all_pages(dataset, article))
-        )
-
-
-def test_a_run_taken_against_a_different_manifest_is_refused(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    extracted(tmp_path, served(all_pages(dataset, article)), limit=1)
-
-    manifest = dataset / builder.MANIFEST_FILENAME
-    rows = json.loads(manifest.read_text(encoding="utf-8"))
-    manifest.write_text(json.dumps(rows[:-1], indent=2) + "\n", encoding="utf-8", newline="")
-
-    local = ReferenceDatasetLocalConfig(
-        version=ReferenceDatasetLocalConfig.schema_version(),
-        input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
-    )
-    with pytest.raises(ValueError, match="different manifest"):
-        builder.extract_supplied(
-            dataset, local, run_id="2026-09-13-1", read=served(all_pages(dataset, article))
-        )
-
-
-def test_a_checkpoint_is_named_by_recomputed_identity_and_not_by_page_text(
-    tmp_path: Path,
-) -> None:
-    """A filename a fetched page could steer is a path a stranger controls."""
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "hostile.html").read_bytes()
-    _dataset, results = extracted(tmp_path, served(all_pages(dataset, article)))
-    saved = {
-        path.stem
-        for path in (builder.run_dir(dataset, "2026-09-13-1") / builder.ITEMS_DIRNAME).glob(
-            "*.json"
-        )
-    }
-    assert saved == {row.url_key for row in results}
-    assert all(derive_url_key(row.canonical_url) == row.url_key for row in results)
-
-
-def test_a_host_that_serves_only_the_supplied_name_is_asked_at_that_name(
-    tmp_path: Path,
-) -> None:
-    """`canonicalise` strips `www.`; several newsletter hosts serve only `www`.
-
-    Asking the apex made 188 real URLs read as "robots.txt unreachable" when
-    every one of them allowed us. The canonical form is identity, not a routing
-    instruction.
+    The first `readable` identities carry the article and every other one is a
+    permanent fetch failure; `None` makes them all readable. Only the first `saved`
+    identities have a result, as an interrupted pass leaves them; `None` saves all.
     """
     dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    asked: list[str] = []
-    inner = served(all_pages(dataset, article))
+    manifest = builder.read_manifest(dataset)
+    identities: dict[str, ReferenceManifestRow] = {}
+    for row in manifest:
+        identities.setdefault(row.url_key, row)
 
-    def counting(url: str, permission: RobotsOutcome) -> FetchResult:
-        asked.append(url)
-        return inner(url, permission)
+    run = builder.run_dir(dataset, RUN_ID)
+    for index, (url_key, row) in enumerate(sorted(identities.items())):
+        if saved is not None and index >= saved:
+            break
+        identity = manifest_row(
+            source_line=row.source_line,
+            source_url=row.source_url,
+            canonical_url=row.canonical_url,
+            url_key=url_key,
+            source_domain=row.source_domain,
+            host=row.host,
+            publisher=row.publisher,
+        )
+        result = ReferenceExtractionRow.model_validate(
+            extraction_row(**identity)
+            if readable is None or index < readable
+            else {
+                **identity,
+                "status": ArticleStatus.FETCH_FAILED.value,
+                "failure_code": ReferenceFailureCode.FETCH_PERMANENT.value,
+                "failure_detail": "not found",
+            }
+        )
+        item = run / builder.ITEMS_DIRNAME / f"{url_key}.json"
+        item.parent.mkdir(parents=True, exist_ok=True)
+        item.write_text(
+            canonical_json(result.model_dump(mode="json")), encoding="utf-8", newline=""
+        )
 
-    _dataset, results = extracted(tmp_path, counting)
-    assert all(row.status is ArticleStatus.OK for row in results)
-    assert [url for url in asked if url.startswith("https://www.bbc.co.uk")]
-    assert not [url for url in asked if url.startswith("https://bbc.co.uk")]
+    (run / builder.RUN_FILENAME).write_text(
+        canonical_json(
+            {
+                "manifest_sha256": hashlib.sha256(
+                    (dataset / builder.MANIFEST_FILENAME).read_bytes()
+                ).hexdigest(),
+                "started_at": "2026-09-13T09:14:00Z",
+            }
+        ),
+        encoding="utf-8",
+        newline="",
+    )
+    return dataset
 
 
 # --- export-urls ------------------------------------------------------------
 
 
-def exported(tmp_path: Path, reader: Callable[[str, RobotsOutcome], FetchResult]) -> Path:
-    dataset, _results = extracted(tmp_path, reader)
+def exported(tmp_path: Path, *, readable: int | None = None) -> Path:
+    dataset = saved_run(tmp_path, readable=readable)
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
     )
-    assert (
-        builder.export_extraction(dataset, local, run_id="2026-09-13-1", root=tmp_path) == 0
-    )
+    assert builder.export_extraction(dataset, local, run_id=RUN_ID, root=tmp_path) == 0
     return dataset
 
 
 def export_of(dataset: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    run = dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1"
+    run = dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID
     rows = json.loads((run / builder.ARTICLES_FILENAME).read_text(encoding="utf-8"))
     meta = json.loads((run / builder.METADATA_FILENAME).read_text(encoding="utf-8"))
     return rows, meta
 
 
 def test_the_export_writes_one_row_per_input_line_not_per_identity(tmp_path: Path) -> None:
-    """A reused checkpoint saves a request; it never removes an input row."""
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
+    """One saved result stands for every line that carried its address."""
+    dataset = exported(tmp_path)
     rows, meta = export_of(dataset)
     assert len(rows) == 7
     assert meta["rows"] == 7
@@ -1019,9 +811,7 @@ def test_the_export_writes_one_row_per_input_line_not_per_identity(tmp_path: Pat
 def test_an_alias_keeps_its_own_line_and_address_and_the_same_article(
     tmp_path: Path,
 ) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
+    dataset = exported(tmp_path)
     rows, _meta = export_of(dataset)
     briefing = [row for row in rows if row["publisher"] == "chipbriefing"]
     assert len(briefing) == 2
@@ -1032,12 +822,10 @@ def test_an_alias_keeps_its_own_line_and_address_and_the_same_article(
 
 
 def test_the_export_counts_come_from_reading_the_file_back(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
+    dataset = exported(tmp_path)
     rows, meta = export_of(dataset)
     written = (
-        dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1" / builder.ARTICLES_FILENAME
+        dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID / builder.ARTICLES_FILENAME
     ).read_bytes()
     assert meta["output_sha256"] == hashlib.sha256(written).hexdigest()
     assert meta["rows"] == len(rows)
@@ -1047,10 +835,7 @@ def test_the_export_counts_come_from_reading_the_file_back(tmp_path: Path) -> No
 
 
 def test_a_failure_is_exported_as_a_row_with_no_text(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    urls = manifest_urls(dataset)
-    dataset = exported(tmp_path, served({urls[0]: article}))
+    dataset = exported(tmp_path, readable=1)
     rows, meta = export_of(dataset)
     failed = [row for row in rows if row["failure_code"]]
     assert failed, "a failure has to survive the export"
@@ -1059,30 +844,24 @@ def test_a_failure_is_exported_as_a_row_with_no_text(tmp_path: Path) -> None:
 
 
 def test_the_export_refuses_while_an_identity_has_no_result(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    extracted(tmp_path, served(all_pages(dataset, article)), limit=2)
+    dataset = saved_run(tmp_path, saved=2)
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
     )
-    assert builder.export_extraction(dataset, local, run_id="2026-09-13-1", root=tmp_path) == 1
+    assert builder.export_extraction(dataset, local, run_id=RUN_ID, root=tmp_path) == 1
     assert not (dataset / builder.EXTRACTIONS_DIRNAME).exists()
 
 
 def test_a_second_export_of_the_same_run_is_byte_identical(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
-    target = dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1" / builder.ARTICLES_FILENAME
+    dataset = exported(tmp_path)
+    target = dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID / builder.ARTICLES_FILENAME
     once = target.read_bytes()
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
     )
-    assert builder.export_extraction(dataset, local, run_id="2026-09-13-1", root=tmp_path) == 0
+    assert builder.export_extraction(dataset, local, run_id=RUN_ID, root=tmp_path) == 0
     assert target.read_bytes() == once
 
 
@@ -1090,47 +869,39 @@ def test_a_second_export_of_the_same_run_is_byte_identical(tmp_path: Path) -> No
 
 
 def test_a_clean_extraction_has_no_faults(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
-    assert builder.extraction_faults(dataset, "2026-09-13-1", tmp_path) == []
+    dataset = exported(tmp_path)
+    assert builder.extraction_faults(dataset, RUN_ID, tmp_path) == []
 
 
 def test_an_edited_article_stops_matching_its_digest(tmp_path: Path) -> None:
     """The one check that catches a text somebody changed in place."""
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
-    target = dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1" / builder.ARTICLES_FILENAME
+    dataset = exported(tmp_path)
+    target = dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID / builder.ARTICLES_FILENAME
     rows = json.loads(target.read_text(encoding="utf-8"))
     rows[0]["text"] = (rows[0]["text"] or "") + "a sentence nobody published\n"
     target.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8", newline="")
-    faults = builder.extraction_faults(dataset, "2026-09-13-1", tmp_path)
+    faults = builder.extraction_faults(dataset, RUN_ID, tmp_path)
     assert any("digest its text does not match" in fault for fault in faults)
 
 
 def test_a_missing_input_line_is_caught(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
-    target = dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1" / builder.ARTICLES_FILENAME
+    dataset = exported(tmp_path)
+    target = dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID / builder.ARTICLES_FILENAME
     rows = json.loads(target.read_text(encoding="utf-8"))
     target.write_text(json.dumps(rows[:-1], indent=2) + "\n", encoding="utf-8", newline="")
-    faults = builder.extraction_faults(dataset, "2026-09-13-1", tmp_path)
+    faults = builder.extraction_faults(dataset, RUN_ID, tmp_path)
     assert any("input lines exactly once" in fault for fault in faults)
 
 
 def test_metadata_naming_bytes_that_are_not_on_disk_is_caught(tmp_path: Path) -> None:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
-    run = dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1"
+    dataset = exported(tmp_path)
+    run = dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID
     meta = json.loads((run / builder.METADATA_FILENAME).read_text(encoding="utf-8"))
     meta["output_sha256"] = derive_text_digest("not the file")
     (run / builder.METADATA_FILENAME).write_text(
         json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline=""
     )
-    faults = builder.extraction_faults(dataset, "2026-09-13-1", tmp_path)
+    faults = builder.extraction_faults(dataset, RUN_ID, tmp_path)
     assert any("not the one on disk" in fault for fault in faults)
 
 
@@ -1411,13 +1182,10 @@ def test_the_same_pool_and_settings_allocate_the_same_articles() -> None:
 
 
 def selected(tmp_path: Path, **overrides: Any) -> tuple[Path, dict[str, Any], list[dict[str, Any]]]:
-    dataset, _meta = imported(tmp_path)
-    article = (PAGES / "article.html").read_bytes()
-    dataset = exported(tmp_path, served(all_pages(dataset, article)))
+    dataset = exported(tmp_path)
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
         selection=ReferenceSelectionSettings.model_validate(
             {"rows_per_domain_target": 1, "rows_max": 10, **overrides}
         ),
@@ -1426,7 +1194,7 @@ def selected(tmp_path: Path, **overrides: Any) -> tuple[Path, dict[str, Any], li
         builder.select_sample(
             dataset,
             local,
-            run_id="2026-09-13-1",
+            run_id=RUN_ID,
             selection_id="first",
             root=tmp_path,
         )
@@ -1457,7 +1225,7 @@ def test_the_sample_carries_the_digest_and_not_the_article(tmp_path: Path) -> No
 def test_a_sample_records_the_extraction_it_was_drawn_from(tmp_path: Path) -> None:
     dataset, meta, _rows = selected(tmp_path)
     source = (
-        dataset / builder.EXTRACTIONS_DIRNAME / "2026-09-13-1" / builder.ARTICLES_FILENAME
+        dataset / builder.EXTRACTIONS_DIRNAME / RUN_ID / builder.ARTICLES_FILENAME
     ).read_bytes()
     assert meta["selection_totals"]["extraction_sha256"] == hashlib.sha256(source).hexdigest()
     assert meta["input_sha256"] == hashlib.sha256(source).hexdigest()
@@ -1470,12 +1238,11 @@ def test_the_same_pool_and_settings_reproduce_the_same_sample(tmp_path: Path) ->
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
         selection=ReferenceSelectionSettings(rows_per_domain_target=1, rows_max=10),
     )
     assert (
         builder.select_sample(
-            dataset, local, run_id="2026-09-13-1", selection_id="first", root=tmp_path
+            dataset, local, run_id=RUN_ID, selection_id="first", root=tmp_path
         )
         == 0
     )
@@ -1488,12 +1255,11 @@ def test_a_different_sample_gets_its_own_directory(tmp_path: Path) -> None:
     local = ReferenceDatasetLocalConfig(
         version=ReferenceDatasetLocalConfig.schema_version(),
         input_file="reference-dataset-2/urls.txt",
-        request_delay_seconds=0.0,
         selection=ReferenceSelectionSettings(rows_per_domain_target=2, rows_max=3),
     )
     assert (
         builder.select_sample(
-            dataset, local, run_id="2026-09-13-1", selection_id="second", root=tmp_path
+            dataset, local, run_id=RUN_ID, selection_id="second", root=tmp_path
         )
         == 0
     )
