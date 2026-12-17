@@ -1,25 +1,26 @@
-/** Score one bounded window for an authorized job-local caller. */
-import { timingSafeEqual } from "node:crypto";
+/** Route faithfulness window and document requests across one verified model session. */
 import { createChildContext, readTraceContext } from "@idhazh/common-contracts";
 import type { ApiApplication } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
-import { LEASE_HEADER, SCORE_PATH, ScoreRequest, ScoreResult, VERSION } from "./declare-faithfulness-api";
+import { SCORE_PATH, ScoreRequest, ScoreResult, VERSION } from "./declare-faithfulness-api";
 import type { FaithfulnessStartup } from "./declare-faithfulness-api";
+import { checkFaithfulnessCaller } from "./guard-faithfulness-request";
 import type { FaithfulnessModel } from "./load-faithfulness-model";
+import { createFaithfulnessSession } from "./run-faithfulness-session";
 import { writeFaithfulnessEvent } from "./write-faithfulness-event";
+
+// Keep Bun's transport ceiling above the configured JSON limit so oversized requests receive JSON refusals.
+const LISTENER_MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 export function createFaithfulnessApp(
   model: FaithfulnessModel, startup: FaithfulnessStartup, host: string,
 ): ApiApplication {
   const settings = startup.assets.execution;
   const lease = Buffer.from(startup.lease, "ascii");
-  let active: Promise<number> | undefined;
-  let busy = false;
-  let closed = false;
-  let closing: Promise<void> | undefined;
+  const session = createFaithfulnessSession(model);
 
   return {
-    maxRequestBodyBytes: settings.max_request_bytes,
+    maxRequestBodyBytes: Math.max(settings.max_request_bytes * 2, LISTENER_MAX_BODY_BYTES),
     idleTimeoutMode: "per_request_opt_out",
     async fetch(request, bindings) {
       const operation = createChildContext(readTraceContext({
@@ -35,13 +36,11 @@ export function createFaithfulnessApp(
       if (request.method !== "POST" || new URL(request.url).pathname !== SCORE_PATH) {
         return error("FAITHFULNESS_ROUTE_NOT_FOUND", 404);
       }
-      const supplied = Buffer.from(request.headers.get(LEASE_HEADER) ?? "", "utf8");
-      if (
-        request.headers.get("host") !== host || request.headers.has("origin") ||
-        supplied.length !== lease.length || !timingSafeEqual(lease, supplied)
-      ) return error("FAITHFULNESS_FORBIDDEN", 403);
-      if (closed || busy) return error("FAITHFULNESS_BUSY", 503);
-      busy = true;
+      if (checkFaithfulnessCaller(request, host, lease) !== null) {
+        return error("FAITHFULNESS_FORBIDDEN", 403);
+      }
+      const turn = session.tryClaimImmediate();
+      if (turn === null) return error("FAITHFULNESS_BUSY", 503);
       try {
         let body: unknown;
         try {
@@ -58,27 +57,23 @@ export function createFaithfulnessApp(
         }
         const parsed = ScoreRequest.safeParse(body);
         if (!parsed.success) return error("INVALID_REQUEST", 400);
-        if (request.signal.aborted || closed) return error("FAITHFULNESS_BUSY", 503);
+        if (request.signal.aborted || session.status !== "ready") return error("FAITHFULNESS_BUSY", 503);
         bindings?.disableIdleTimeout?.();
-        active = model.score(parsed.data.source_text, parsed.data.summary_text);
         let result;
-        try { result = ScoreResult.parse({ version: VERSION, score: await active }); }
-        catch { return error("FAITHFULNESS_INFERENCE_FAILED", 500); }
+        try {
+          result = ScoreResult.parse({
+            version: VERSION,
+            score: await turn.scoreWindow(parsed.data.source_text, parsed.data.summary_text),
+          });
+        } catch { return error("FAITHFULNESS_INFERENCE_FAILED", 500); }
         writeFaithfulnessEvent("faithfulness-scorer.request", operation, { outcome: "completed" });
         return Response.json(result, {
           headers: { "Cache-Control": "no-store" },
         });
       } finally {
-        active = undefined;
-        busy = false;
+        turn.release();
       }
     },
-    close() {
-      closed = true;
-      return closing ??= (async () => {
-        if (active !== undefined) await Promise.allSettled([active]);
-        await model.close();
-      })();
-    },
+    close: () => session.close(),
   };
 }
