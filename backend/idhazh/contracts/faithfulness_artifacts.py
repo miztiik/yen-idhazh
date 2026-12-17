@@ -1,57 +1,12 @@
-"""Which verified model files and observed revision may a local scorer load?"""
+"""Which connection controls and score payloads may a digest worker exchange with its owned scorer?"""
 
-from typing import Annotated, Final, Literal
+from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints
 
-from idhazh.contracts.base import CommitSha, Model, RelPath, Sha256
+from idhazh.contracts.base import CommitSha, Model, Sha256
 
-FAITHFULNESS_ARTIFACT_VERSION: Final[Literal["2026-12-16"]] = "2026-12-16"
-_VERSIONED_ARTIFACTS = ConfigDict(
-    json_schema_extra={
-        "version": FAITHFULNESS_ARTIFACT_VERSION,
-        "read_compatibility": "Current only; prepare the scorer again after a format change.",
-        "changelog": [
-            {"version": FAITHFULNESS_ARTIFACT_VERSION, "change": "Declare verified scorer assets."},
-        ],
-    }
-)
 _Positive = Annotated[int, Field(strict=True, gt=0)]
-_ModelRepository = Annotated[str, StringConstraints(pattern=r"^[\w.-]+/[\w.-]+$")]
-
-
-class FaithfulnessExecution(Model):
-    threads: _Positive
-    max_request_bytes: _Positive
-    request_timeout_ms: _Positive
-
-
-class VerifiedFaithfulnessAssets(Model):
-    model_config = _VERSIONED_ARTIFACTS
-
-    version: Literal["2026-12-16"] = FAITHFULNESS_ARTIFACT_VERSION
-    graph: RelPath
-    tokenizer: RelPath
-    revision: CommitSha
-    weights_sha256: Sha256
-    graph_sha256: Sha256
-    tokenizer_sha256: Sha256
-    execution: FaithfulnessExecution
-
-
-class FaithfulnessAssetSettings(Model):
-    model_config = _VERSIONED_ARTIFACTS
-
-    version: Literal["2026-12-16"]
-    checkpoint: _ModelRepository
-    conversion: _ModelRepository
-    foundation: _ModelRepository
-    max_artifact_bytes: _Positive
-    max_tokenizer_bytes: _Positive
-    metadata_timeout_seconds: _Positive
-    execution: FaithfulnessExecution
-
-
 _RuntimeVersion = Annotated[str, StringConstraints(pattern=r"^[0-9][0-9A-Za-z.+_-]{0,63}$")]
 
 

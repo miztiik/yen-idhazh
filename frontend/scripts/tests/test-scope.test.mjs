@@ -346,7 +346,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 test('changes to the digest faithfulness path select its owned-model check', () => {
 	for (const path of [
 		'backend/idhazh/evals/call_faithfulness.py',
-		'backend/utilities/verify_faithfulness_weights.py',
+		'services/faithfulness-scorer/scripts/prepare-assets.ts',
 		'services/faithfulness-scorer/src/load-faithfulness-model.ts',
 		'tests/fixtures/hhem-evaluator/model-predictions.json'
 	]) {

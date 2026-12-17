@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -900,6 +900,18 @@ bun run services/text-encoder/scripts/prepare-assets.ts
 bun run --cwd services/text-encoder test:owned
 ```
 
+Check the locked Bun faithfulness scorer contracts and pure-TypeScript ONNX
+weight verifier offline, then prepare verified model assets and run the real
+model and owned-listener checks:
+
+```bash
+bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+bun run --cwd services/faithfulness-scorer check
+bun run --cwd services/faithfulness-scorer test
+bun run --cwd services/faithfulness-scorer prepare-assets
+bun run --cwd services/faithfulness-scorer test:model
+```
+
 Check the locked Bun cluster implementation, projection, and `assemble-story-day`
 contracts. Then run the real owned story-services and publication-race check
 against a disposable local origin:
@@ -1104,16 +1116,11 @@ against `files.pythonhosted.org`. `ensurepip` then `pip`
 is the path that works. If `uv` starts working, nothing in the repo depends on
 which installer produced the environment.
 
-Two extras are declared. Install only what you need:
-
-| Extra | Pulls | When |
-| --- | --- | --- |
-| `dev` | `ruff`, `mypy`, `pytest` and backend test dependencies | always - this is the gate set |
-| `faithfulness-assets` | Hub client, ONNX and safetensors readers | verify the job-local faithfulness model before starting its TypeScript scorer |
-
-The backend gate installs the asset readers for type checking; its score
-reduction tests need no model download. The faithfulness CI job additionally
-prepares real assets and checks the same local API the digest uses.
+One extra is declared: `dev` installs `ruff`, `mypy`, `pytest` and backend test
+dependencies. The faithfulness CI job prepares and verifies model assets through
+`services/faithfulness-scorer/scripts/prepare-assets.ts` in Bun without extra
+Python packages, then checks both the native TypeScript evaluator and the digest
+worker's local Python client.
 
 ## Running the gates when the machine is shared
 

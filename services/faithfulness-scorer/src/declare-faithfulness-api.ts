@@ -3,7 +3,10 @@ import { z } from "zod";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import type { HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 
+import { ModelRepositorySchema } from "./load-faithfulness-settings";
+
 export const VERSION = "2026-12-16";
+export const EVALUATE_VERSION = "2026-12-17";
 export const GROUP = "faithfulness-scorer";
 export const SCORE_PATH = `/api/${VERSION}/score-faithfulness-window`;
 export const LEASE_HEADER = "x-idhazh-faithfulness-lease";
@@ -14,13 +17,44 @@ const Commit = z.string().regex(/^[0-9a-f]{40}$/);
 const Version = z.literal(VERSION);
 const RuntimeVersion = z.string().regex(/^[0-9][0-9A-Za-z.+_-]{0,63}$/);
 
-export const AssetReceipt = z.strictObject({
+const ReceiptExecution = z.strictObject({
+  threads: Positive, max_request_bytes: Positive, request_timeout_ms: Positive,
+});
+
+const AssetReceipt20261217 = z.strictObject({
+  version: z.literal(EVALUATE_VERSION),
+  checkpoint: ModelRepositorySchema,
+  conversion: ModelRepositorySchema,
+  foundation: ModelRepositorySchema,
+  graph: PrivatePathSchema,
+  tokenizer: PrivatePathSchema,
+  revision: Commit,
+  conversion_revision: Commit,
+  foundation_revision: Commit,
+  weights_sha256: Sha256,
+  graph_sha256: Sha256,
+  tokenizer_sha256: Sha256,
+  execution: ReceiptExecution,
+});
+
+const AssetReceipt20261216 = z.strictObject({
   version: Version, graph: PrivatePathSchema, tokenizer: PrivatePathSchema,
   revision: Commit, weights_sha256: Sha256, graph_sha256: Sha256, tokenizer_sha256: Sha256,
-  execution: z.strictObject({
-    threads: Positive, max_request_bytes: Positive, request_timeout_ms: Positive,
-  }),
+  execution: ReceiptExecution,
 });
+
+export const AssetReceipt = z.discriminatedUnion("version", [
+  AssetReceipt20261217,
+  AssetReceipt20261216,
+]).meta({
+  version: EVALUATE_VERSION,
+  readCompatibility: "Read 2026-12-16 receipts and resolve repository identifiers from settings.",
+  changelog: [
+    { version: EVALUATE_VERSION, change: "Record verified repository identifiers and upstream commits." },
+    { version: VERSION, change: "Declare verified local scorer assets." },
+  ],
+});
+export type VerifiedAssetReceipt = z.infer<typeof AssetReceipt>;
 export const Startup = z.strictObject({
   ...ApiHostStartupSchema.shape,
   version: Version, group: z.literal(GROUP), nonce: z.uuid(), lease: Sha256,

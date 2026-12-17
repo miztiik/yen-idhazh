@@ -63,7 +63,7 @@ const FAITHFULNESS_TEST_INPUTS = [
 	/^packages\/common-contracts\//,
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
-	/^backend\/(?:idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)|utilities\/(?:prepare_faithfulness_assets|verify_faithfulness_weights)\.py)/,
+	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)/,
 	/^\.github\/(?:actions\/machine-apis\/|workflows\/(?:ci|digest)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
