@@ -69,14 +69,6 @@ def validate_relative_path(value: str) -> str:
 
 Uuid4 = Annotated[str, StringConstraints(strict=True, pattern=UUID4_PATTERN)]
 
-Uuid5 = Annotated[
-    str,
-    StringConstraints(
-        strict=True,
-        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
-    ),
-]
-
 Count = Annotated[int, Field(strict=True, ge=0)]
 
 PositiveCount = Annotated[int, Field(strict=True, gt=0)]

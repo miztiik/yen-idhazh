@@ -21,13 +21,12 @@ from summary_evaluator.serve_http.serve_api import create_app
 def test_standalone_exit_matches_the_actual_lifespan_without_opening_a_listener(
     cleanup_failure: bool,
 ) -> None:
-    api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
+    api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval").model_copy(
         update={"enabled_routes": ()}
     )
     stream = io.StringIO()
     evaluator = create_app(
         api,
-        None,
         REPOSITORY,
         writer=EventWriter(api.logging, stream),
     )
@@ -53,4 +52,4 @@ def test_standalone_exit_matches_the_actual_lifespan_without_opening_a_listener(
     assert isinstance(server.lifespan, LifespanOn)
     assert server.lifespan.shutdown_failed is cleanup_failure
     assert has_clean_lifespan(server) is not cleanup_failure
-    assert evaluator.state.controller is None and evaluator.state.unieval is None
+    assert evaluator.state.unieval is None

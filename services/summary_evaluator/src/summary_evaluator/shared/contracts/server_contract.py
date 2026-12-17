@@ -6,8 +6,8 @@ from pydantic import ConfigDict
 
 from summary_evaluator.shared.contracts.base import NativeContract
 
-SERVER_SCHEMA_VERSION: Final = "2026-11-07"
-ServerSchemaVersion = Literal["2026-11-07"]
+SERVER_SCHEMA_VERSION: Final = "2026-12-17"
+ServerSchemaVersion = Literal["2026-12-17"]
 
 
 class ServerContract(NativeContract):
@@ -19,6 +19,10 @@ class ServerContract(NativeContract):
             "changelog": [
                 {
                     "version": SERVER_SCHEMA_VERSION,
+                    "change": "Serve standalone UniEval health without retired Python HHEM.",
+                },
+                {
+                    "version": "2026-11-07",
                     "change": "Add explicit independent source-coverage routing and readiness.",
                 },
                 {
@@ -31,7 +35,7 @@ class ServerContract(NativeContract):
                 },
                 {
                     "version": "2026-11-03",
-                    "change": "Compose local HHEM and native llama APIs with safe diagnostics.",
+                    "change": "Earlier changes are in this file's git history.",
                 },
             ],
         }

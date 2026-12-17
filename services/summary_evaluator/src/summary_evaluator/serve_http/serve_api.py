@@ -1,15 +1,10 @@
-"""Which declared native components are registered with the shared FastAPI host?"""
+"""Which declared native component is registered with the shared FastAPI host?"""
 
 from functools import partial
 from pathlib import Path
 
 from fastapi import FastAPI
 
-from summary_evaluator.hhem.contracts.service_settings import ServiceSettings
-from summary_evaluator.hhem.create_api_component import (
-    create_api_component as create_hhem_component,
-)
-from summary_evaluator.hhem.maintain_worker import WorkerSupervisor
 from summary_evaluator.serve_http.compose_api import ComponentRegistration, compose_app
 from summary_evaluator.serve_http.contracts.api_settings import ApiSettings
 from summary_evaluator.serve_http.emit_events import EventWriter
@@ -23,11 +18,9 @@ from summary_evaluator.unieval.maintain_unieval_worker import UnievalSupervisor
 
 def create_app(
     api: ApiSettings,
-    settings: ServiceSettings | None,
     root: Path,
     context: StartupContext | None = None,
     *,
-    supervisor: WorkerSupervisor | None = None,
     writer: EventWriter | None = None,
     unieval_settings: UnievalSettings | None = None,
     unieval_supervisor: UnievalSupervisor | None = None,
@@ -38,13 +31,6 @@ def create_app(
         context,
         writer=writer,
         registrations=(
-            ComponentRegistration(
-                name="hhem",
-                state_attribute="controller",
-                create=lambda host, events: create_hhem_component(
-                    host, settings, supervisor=supervisor, writer=events.write
-                ),
-            ),
             ComponentRegistration(
                 name="unieval",
                 state_attribute="unieval",
