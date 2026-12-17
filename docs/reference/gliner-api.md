@@ -1,6 +1,6 @@
 # Native GLiNER2 API reference
 
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-12-17
 
 The exact routes, payloads, settings and safe diagnostic vocabulary of the
 independent local GLiNER2 provider.
@@ -20,8 +20,9 @@ Table A - Native operations
 | A3 | GET | `/api/2026-11-08/get-gliner-schema` | Native OpenAPI, without an interactive UI |
 
 Matching is exact. Unknown and trailing-slash paths return 404; wrong methods
-return 405 with `Allow`. The existing text-analysis settings supply the
-listener, body byte limit, absolute read deadline and shutdown deadline.
+return 405 with `Allow`. `config/text-analysis/gliner/settings.json` supplies
+the dedicated loopback listener (`127.0.0.1:3021`), body byte limit, absolute
+read deadline and shutdown deadline.
 Host and Origin guards run before body reading. Every response receives the
 host's W3C carrier rather than trace fields in its JSON body.
 
@@ -113,11 +114,11 @@ the native threshold. Scores are not calibrated document probabilities or
 an abstention guarantee. No extra source, label-count or token cap is added
 beyond the existing body bound and native input refusals.
 
-Analysis payload metadata and the current settings shape are `2026-11-10`;
-the route family and unchanged payload families retain their dates. No
-wire-version field is added. Saved reporting evidence is read by its declared
-request fields and complete leaf shape, never rewritten or retried as an
-older shape after current validation fails.
+Analysis payload metadata is `2026-11-10` and the current settings shape is
+`2026-12-17`; the route family and unchanged payload families retain their
+dates. No wire-version field is added. Saved reporting evidence is read by its
+declared request fields and complete leaf shape, never rewritten or retried as
+an older shape after current validation fails.
 
 ## Errors
 
@@ -164,26 +165,30 @@ model and expose direct long-text analysis.
 
 ## Settings
 
-`config/text-analysis/gliner/settings.json` is declared by `GlinerSettings`.
-The settings-shape date is independent of the route date. The exact
-`2026-11-08` shape remains readable with its former native entity cutoff
-of `0.5` and loaded-architecture overlap default. It cannot contain current
-control fields. Current files use the new dated shape; unknown dates,
-unknown keys and malformed current values fail without a previous-reader
-fallback. Saved settings bytes are never rewritten.
+`config/text-analysis/gliner/settings.json` is declared by `GlinerSettings`
+(`2026-12-17`). The settings-shape date is independent of the route date. Exact
+`2026-11-10` and `2026-11-08` shapes remain readable with the standalone
+listener default (`127.0.0.1:3021`, `1048576` max body bytes, `5000` ms body
+read deadline, `15000` ms shutdown deadline); `2026-11-08` also retains its
+former native entity cutoff of `0.5` and loaded-architecture overlap default.
+Historical shapes cannot contain later fields. Current files require explicit
+`listener` settings; unknown dates, unknown keys and malformed current values
+fail without a previous-reader fallback. Saved settings bytes are never
+rewritten.
 
 Table C - Configuration ownership
 
 | Id | Field | Rule |
 | --- | --- | --- |
-| C1 | `version`, `changelog` | Current dated shape, unique descending change dates |
+| C1 | `version`, `changelog` | Current dated shape (`2026-12-17`), unique descending change dates |
 | C2 | `enabled` | Boolean; default enabled |
-| C3 | `model.repo` | Required full Hub identifier; compatible names are not enumerated |
-| C4 | `model.base_url` | Required HTTPS download endpoint without credentials, query or fragment |
-| C5 | `logging.level` | `INFO`, `WARNING` or `ERROR`; default `INFO` |
-| C6 | `logging.max_event_bytes` | Positive event byte limit; default `4096` |
-| C7 | `entity_confidence_threshold` | Strict finite number in inclusive `[0, 1]`; default `0.8`, applied only through native per-entity configuration |
-| C8 | `overlap_policy` | `disallow` by default; `flat` aliases it and `allow` retains overlaps |
+| C3 | `listener` | Loopback `127.0.0.1`, port (`3021`), positive `max_body_bytes`, `body_read_timeout_ms`, `shutdown_timeout_ms` |
+| C4 | `model.repo` | Required full Hub identifier; compatible names are not enumerated |
+| C5 | `model.base_url` | Required HTTPS download endpoint without credentials, query or fragment |
+| C6 | `logging.level` | `INFO`, `WARNING` or `ERROR`; default `INFO` |
+| C7 | `logging.max_event_bytes` | Positive event byte limit; default `4096` |
+| C8 | `entity_confidence_threshold` | Strict finite number in inclusive `[0, 1]`; default `0.8`, applied only through native per-entity configuration |
+| C9 | `overlap_policy` | `disallow` by default; `flat` aliases it and `allow` retains overlaps |
 
 Absent or null per-label entity thresholds use the configured default.
 Explicit thresholds override it, including zero. Descriptions, dtype and
@@ -193,8 +198,8 @@ overlap selection operates within each entity type, not across types.
 
 Prepare the selected assets before a fresh start. Downloads use the configured
 endpoint; inference uses only local assets. There are no model revisions,
-request selectors, environment destination overrides, private taxonomies,
-host/port settings or permanent test-mode controls in this file.
+request selectors, environment destination overrides, private taxonomies or
+permanent test-mode controls in this file.
 
 ## Events
 

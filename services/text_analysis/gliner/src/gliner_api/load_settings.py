@@ -13,9 +13,17 @@ from gliner_api.configure_native_diagnostics import (
 )
 from gliner_api.declare_api_contracts import API_VERSION, ApiContract, Confidence
 
-SETTINGS_VERSION: Final = "2026-11-10"
+SETTINGS_VERSION: Final = "2026-12-17"
+PREVIOUS_SETTINGS_VERSION: Final = "2026-11-10"
 SETTINGS_PATH: Final = Path("config") / "text-analysis" / "gliner" / "settings.json"
 MODEL_CACHE_PATH: Final = Path("services") / "text_analysis" / "gliner" / "var" / "models"
+_DEFAULT_STANDALONE_LISTENER: Final[dict[str, object]] = {
+    "host": "127.0.0.1",
+    "port": 3021,
+    "max_body_bytes": 1_048_576,
+    "body_read_timeout_ms": 5_000,
+    "shutdown_timeout_ms": 15_000,
+}
 
 
 class SettingsLoadError(ValueError):
@@ -85,6 +93,16 @@ class ModelSettings(ApiContract):
         return value
 
 
+class GlinerListenerSettings(ApiContract):
+    """Bind one dedicated loopback listener and request/lifespan bounds."""
+
+    host: Literal["127.0.0.1"]
+    port: int = Field(ge=1, le=65535)
+    max_body_bytes: int = Field(gt=0)
+    body_read_timeout_ms: int = Field(gt=0)
+    shutdown_timeout_ms: int = Field(gt=0)
+
+
 class LoggingSettings(ApiContract):
     """Bound only the provider's validated stderr events."""
 
@@ -92,8 +110,8 @@ class LoggingSettings(ApiContract):
     max_event_bytes: int = Field(default=4096, gt=0)
 
 
-class _PreviousSettings(ApiContract):
-    """Read exactly the first settings shape before applying its native defaults."""
+class _Settings20261108(ApiContract):
+    """Read exact 2026-11-08 settings before applying standalone listener and native defaults."""
 
     version: str = Field(json_schema_extra={"const": API_VERSION})
     changelog: list[SettingsChange] = Field(min_length=1, max_length=5)
@@ -109,26 +127,62 @@ class _PreviousSettings(ApiContract):
             or versions[0] != self.version
             or versions != sorted(set(versions), reverse=True)
         ):
-            raise ValueError("Settings require the current dated shape and ordered changelog")
+            raise ValueError("Settings require the 2026-11-08 shape and ordered changelog")
+        return self
+
+
+class _Settings20261110(ApiContract):
+    """Read exact 2026-11-10 settings before applying standalone listener defaults."""
+
+    version: str = Field(json_schema_extra={"const": PREVIOUS_SETTINGS_VERSION})
+    changelog: list[SettingsChange] = Field(min_length=1, max_length=5)
+    enabled: bool = True
+    model: ModelSettings
+    logging: LoggingSettings = Field(default_factory=LoggingSettings)
+    entity_confidence_threshold: Confidence = 0.8
+    overlap_policy: Literal["disallow", "flat", "allow"] = "disallow"
+
+    @model_validator(mode="after")
+    def require_previous_settings_shape(self) -> Self:
+        versions = [entry.version for entry in self.changelog]
+        if (
+            self.version != PREVIOUS_SETTINGS_VERSION
+            or versions[0] != self.version
+            or versions != sorted(set(versions), reverse=True)
+        ):
+            raise ValueError("Settings require the 2026-11-10 shape and ordered changelog")
         return self
 
 
 class GlinerSettings(ApiContract):
-    """Read current controls or the exact historical configuration with native defaults."""
+    """Read current standalone settings or exact historical configurations."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "version": SETTINGS_VERSION,
+            "readCompatibility": (
+                "2026-11-10 and 2026-11-08 configurations remain readable without listener fields."
+            ),
             "changelog": [
-                {"version": SETTINGS_VERSION, "change": "Add native entity extraction controls."},
+                {
+                    "version": SETTINGS_VERSION,
+                    "change": "Add dedicated loopback listener settings for standalone serving.",
+                },
+                {
+                    "version": PREVIOUS_SETTINGS_VERSION,
+                    "change": "Add native entity extraction controls.",
+                },
                 {"version": API_VERSION, "change": "Declare local model and diagnostic settings."},
             ],
         }
     )
 
-    version: str = Field(json_schema_extra={"enum": [SETTINGS_VERSION, API_VERSION]})
+    version: str = Field(
+        json_schema_extra={"enum": [SETTINGS_VERSION, PREVIOUS_SETTINGS_VERSION, API_VERSION]}
+    )
     changelog: list[SettingsChange] = Field(min_length=1, max_length=5)
     enabled: bool = True
+    listener: GlinerListenerSettings
     model: ModelSettings
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
     entity_confidence_threshold: Confidence = 0.8
@@ -138,11 +192,17 @@ class GlinerSettings(ApiContract):
     @classmethod
     def read_previous_defaults(cls, value: object) -> object:
         if isinstance(value, dict) and value.get("version") == API_VERSION:
-            previous = _PreviousSettings.model_validate(value)
+            initial = _Settings20261108.model_validate(value)
             # None preserves the loaded architecture's former native overlap default.
-            return previous.model_dump() | {
+            return initial.model_dump() | {
+                "listener": _DEFAULT_STANDALONE_LISTENER,
                 "entity_confidence_threshold": 0.5,
                 "overlap_policy": None,
+            }
+        if isinstance(value, dict) and value.get("version") == PREVIOUS_SETTINGS_VERSION:
+            previous = _Settings20261110.model_validate(value)
+            return previous.model_dump() | {
+                "listener": _DEFAULT_STANDALONE_LISTENER,
             }
         return value
 
@@ -150,10 +210,10 @@ class GlinerSettings(ApiContract):
     def require_supported_settings_shape(self) -> Self:
         versions = [entry.version for entry in self.changelog]
         if (
-            self.version not in {SETTINGS_VERSION, API_VERSION}
+            self.version not in {SETTINGS_VERSION, PREVIOUS_SETTINGS_VERSION, API_VERSION}
             or versions[0] != self.version
             or versions != sorted(set(versions), reverse=True)
-            or (self.version == SETTINGS_VERSION and self.overlap_policy is None)
+            or (self.version != API_VERSION and self.overlap_policy is None)
         ):
             raise ValueError("Settings require a supported dated shape and ordered changelog")
         return self
