@@ -1,6 +1,6 @@
 # The on-device encoder, and what its vectors promise
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 
 On-device search only means anything if the runner and the reader's tab compute
 the same numbers from the same words. Four things hold that: the day names the
@@ -14,6 +14,14 @@ arrived late. The control that downloads the encoder is
 Published story membership uses the [separate cluster API](../cluster-stories.md),
 not the search vectors stored in `DigestEmbeddings`.
 
+In code, three modules answer one question each. `backend/idhazh/pack_vectors.py`
+holds how a vector is stored as bytes and read back, and the identifier, width,
+dtype and scale a payload names. `backend/idhazh/choose_searchable_text.py` holds
+which text of an item is embedded and whether it is worth a vector.
+`backend/idhazh/embed.py` holds what runs the model. The first two import nothing
+that loads a model, so what a payload promises does not depend on which runtime
+wrote its vectors.
+
 ## The archive names its encoder, and refuses vectors from any other
 
 On-device search on `/archive/` embeds a query in the tab and dot-products it against vectors the runner committed. That only means anything if both sides used the same encoder, so the payload has always carried `embeddings.model_id`. Until 2026-08-26 nothing read it: the browser checked the width and the dtype and nothing else, so a day written by a different 384-wide int8 encoder passed and was ranked. The scores looked like scores.
@@ -21,7 +29,7 @@ On-device search on `/archive/` embeds a query in the tab and dot-products it ag
 Three rules hold it together now.
 
 - **One identifier, and it is the runner's.** `embeddings.model_id` is a `Slug` in the payload contract - `^[a-z0-9]+(?:-[a-z0-9]+)*$` - so `all-minilm-l6-v2-quantized` is the only one of the two strings that can be written into a day at all. The browser used to hold the upstream repository's mixed-case `all-MiniLM-L6-v2` instead. That name could never have reached a payload, so reconciling to it would have meant widening a persisted contract to accommodate a spelling.
-- **The identifier and the path are different constants.** One constant used to be both, which is why the path could not be versioned without changing what the guard compares. `frontend/src/lib/assist/encoder.ts` now holds the identifier, the version and the width; `backend/tests/test_embed.py` reads that file and fails when it disagrees with `backend/idhazh/embed.py`. There is no config knob, on the grounds `embed.py` already gives for its own copy: a knob here is a way to turn the guard off by accident.
+- **The identifier and the path are different constants.** One constant used to be both, which is why the path could not be versioned without changing what the guard compares. `frontend/src/lib/assist/encoder.ts` now holds the identifier, the version and the width; `backend/tests/test_embed.py` reads that file and fails when it disagrees with `backend/idhazh/pack_vectors.py` (the identifier and the width) or `backend/idhazh/embed.py` (the directory). There is no config knob, for the reason the runner's own copy is a constant: a knob here is a way to turn the guard off by accident.
 - **The path carries the version, so different weights are a different URL.** `assist/models/<identifier>/<the date the weights were fetched>/`. A browser caches 43 MB on first search; without the date, a returning reader would answer new vectors with an old encoder and the only symptom would be worse ranking.
 
 The cost is paid on the day the date moves: every returning searcher downloads the encoder again, in full. That is why it moves when the weights move and at no other time.
@@ -99,7 +107,7 @@ After the repair, a re-encode of a repaired day reproduces it byte for byte: cos
 | Option | Why rejected | Authority |
 | --- | --- | --- |
 | Reconciling the encoder identifier to the upstream `all-MiniLM-L6-v2` | `embeddings.model_id` is a slug, so that spelling can never be written into a payload. Adopting it means widening a persisted contract to fit a capital letter, and re-stamping five committed days to buy nothing. | Fowler, Andre |
-| A config knob for the encoder identifier or its version | The guard compares a payload against this string. A knob is a way to turn the guard off by accident, which is the same reason `embed.py` refuses one for its own copy. | Andre |
+| A config knob for the encoder identifier or its version | The guard compares a payload against this string. A knob is a way to turn the guard off by accident, which is the same reason the runner's own copy, in `pack_vectors.py`, is a constant. | Andre |
 | Telling the reader their vectors are stale and offering to update | There is no update for them to take - the encoder is whatever this build committed. A prompt with no action behind it is a notification asking for thanks. | Jony, Reader |
 | Padding every sequence to the token cap so batch composition stops mattering | It was the first proposal and the measurement refused it. Fixed padding removes the *shape* a batch imposes, not the *scale* it sets: pad-to-cap against no padding still moved a component by 1.56e-2, and padding also moves the runner further from a browser that pads nothing. | Carmack, Guardrail #10 |
 | Accepting host variation and gating a re-encode on cosine alone | A cosine tolerance is the right check for a backfill, but leaving the arithmetic unpinned makes every future re-encode a fresh argument about which machine was right. | Carmack |

@@ -21,14 +21,12 @@ from typing import Any, Final
 import pytest
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
+from idhazh.choose_searchable_text import readable_share, text_for
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.base import SLUG_PATTERN
 from idhazh.contracts.digest_day import DigestDay, DigestEmbeddings
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.embed import (
-    DIMENSIONS,
-    DTYPE,
-    EMBEDDER_ID,
     ENCODER_DIRECTORY,
     MAX_TOKENS,
     MODEL_RELDIR,
@@ -36,13 +34,16 @@ from idhazh.embed import (
     TOKENIZER_RELPATH,
     Embedder,
     build_tokenizer,
+    session_options,
+)
+from idhazh.pack_vectors import (
+    DIMENSIONS,
+    DTYPE,
+    EMBEDDER_ID,
     cosine,
     dequantise,
     from_base64,
     quantise,
-    readable_share,
-    session_options,
-    text_for,
     to_base64,
 )
 

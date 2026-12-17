@@ -32,8 +32,9 @@ from idhazh.contracts.digest_day import DigestEmbeddings
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, Embedder, to_base64
+from idhazh.embed import Embedder
 from idhazh.evals.score import new_coherence_step, to_eval_row
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
 from idhazh.run_optional_step import OptionalStep
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble

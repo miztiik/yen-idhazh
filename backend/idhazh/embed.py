@@ -18,25 +18,23 @@ arithmetic is pinned rather than hoped for: one thread, sequential execution,
 one sequence per forward pass, and no padding. A vector is then a function of
 its own text and the weights - not of the host's core count, and not of which
 items happened to share its batch.
+
+This file is what runs the model. How a vector is stored as bytes lives in
+`pack_vectors.py`, and which text of an item is embedded lives in
+`choose_searchable_text.py`.
 """
 
 from __future__ import annotations
 
-import base64
-import binascii
-import math
-import unicodedata
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from idhazh.choose_searchable_text import is_readable
 from idhazh.contracts.knobs.assist import AssistConfig
+from idhazh.pack_vectors import EMBEDDER_ID
 
 if TYPE_CHECKING:
     from tokenizers import CompiledTokenizer
-
-    from idhazh.contracts.digest_day import DigestItem
-
-EMBEDDER_ID: Final = "all-minilm-l6-v2-quantized"
 
 # The date PROVENANCE.md records these weights were fetched, carried in the path
 # the browser loads them from. Different weights are then a different URL, so a
@@ -57,20 +55,12 @@ ENCODER_DIRECTORY: Final = "2026-08-22"
 # fetches. `frontend/static/` rather than `frontend/public/`: the latter is where
 # the pipeline writes its payloads, which the site reads at BUILD time through
 # the filesystem. Only `static/` is copied into the served bundle, so a vendored
-# asset a browser fetches at runtime has to live there. Built from the two
-# constants above so the path cannot disagree with the identifier it serves.
-# POSIX and digest-free, per CLAUDE.md section 2.
+# asset a browser fetches at runtime has to live there. Built from the
+# identifier and the directory date above so the path cannot disagree with the
+# identifier it serves. POSIX and digest-free, per CLAUDE.md section 2.
 MODEL_RELDIR: Final = f"frontend/static/assist/models/{EMBEDDER_ID}/{ENCODER_DIRECTORY}"
 ONNX_RELPATH: Final = f"{MODEL_RELDIR}/onnx/model_quantized.onnx"
 TOKENIZER_RELPATH: Final = f"{MODEL_RELDIR}/tokenizer.json"
-
-# 384 is the encoder's own width. The plan called for 256, which assumes a
-# Matryoshka-trained model whose vectors truncate cleanly; MiniLM is not one, so
-# truncating would discard a third of the signal to save 128 bytes an item. At
-# int8 the full width costs 384 bytes, and a fifteen-item day is under 8 KB of
-# base64 inside a payload that is already fetched.
-DIMENSIONS: Final = 384
-DTYPE: Final = "int8"
 
 # The cap a run uses when nobody configured one, read off the contract so the
 # number exists once. The knob is `assist.max_tokens`; it is not a safety guard
@@ -83,13 +73,6 @@ DTYPE: Final = "int8"
 # `backend/tests/test_embed.py` pins it to the configured cap - to what ships,
 # not to this line.
 MAX_TOKENS: Final = AssistConfig().max_tokens
-
-_SCALE: Final = 127.0
-
-# What a stored byte is multiplied by to get a component. The published month
-# index states it in its header rather than letting a reader assume it
-# (`idhazh/contracts/search_index.py`).
-VECTOR_SCALE: Final = 1.0 / _SCALE
 
 
 def session_options() -> Any:
@@ -187,15 +170,8 @@ class Embedder:
         return (self._root / ONNX_RELPATH).exists()
 
     def readable(self, text: str) -> bool:
-        """Whether this text is worth a vector at all.
-
-        The encoder answers every input, including one written in a script its
-        vocabulary does not carry. The answer is a unit vector like any other -
-        confident, well-formed, and about the characters rather than the story,
-        so no query a reader types will ever retrieve it. Degrade, do not fail:
-        the item publishes, it simply is not searchable.
-        """
-        return readable_share(text) >= self._assist.min_readable_letter_share
+        """Whether this text is worth a vector at all, by the configured readable share."""
+        return is_readable(text, self._assist.min_readable_letter_share)
 
     def load(self) -> None:
         if self._session is not None and self._tokenizer is not None:
@@ -259,78 +235,3 @@ def encoder_if_committed(
     """
     embedder = Embedder(root, assist)
     return EncoderOnFirstUse(embedder) if embedder.available else None
-
-
-def text_for(item: DigestItem) -> str:
-    """What a reader is actually searching: the headline and what we said about it."""
-    return f"{item.title}. {item.summary}"
-
-
-def readable_share(text: str) -> float:
-    """The share of the text's letters that are in the alphabet the encoder learned.
-
-    Letters, not tokens. The obvious test - how many tokens came back `[UNK]` -
-    does not work, and it fails in the direction that looks fine: the vocabulary
-    holds single Devanagari, Arabic and Cyrillic characters as subword pieces,
-    so a Hindi sentence spells out one character at a time and reports an
-    unknown share of 0.008 (measured 2026-08-26 with the committed tokenizer).
-    What the vocabulary lacks is the words, not the letters, so counting `[UNK]`
-    would call every one of those items readable.
-
-    Text with digits and no letters - a headline of numbers and punctuation -
-    scores 1.0, because the tokenizer reads digits regardless of language.
-    Punctuation-only text with neither letters nor digits scores 0.0 so
-    placeholder outputs like `"..."` do not receive identical vectors.
-    """
-    letters = [character for character in text if character.isalpha()]
-    if not letters:
-        return 1.0 if any(character.isalnum() for character in text) else 0.0
-    latin = sum(
-        1 for character in letters if unicodedata.name(character, "").startswith("LATIN")
-    )
-    return latin / len(letters)
-
-
-def quantise(vector: list[float]) -> bytes:
-    """int8, because the vectors are unit-length so every component is in [-1, 1].
-
-    Measured 2026-08-22: the round trip preserves cosine similarity to 0.999 on
-    real summaries, against a four-fold saving over float32.
-    """
-    if len(vector) != DIMENSIONS:
-        raise ValueError(f"expected {DIMENSIONS} dimensions, got {len(vector)}")
-    return bytes((round(max(-1.0, min(1.0, value)) * _SCALE) & 0xFF) for value in vector)
-
-
-def dequantise(raw: bytes) -> list[float]:
-    """Back to a unit vector, so a decoded vector is directly comparable."""
-    signed = [(byte - 256 if byte > 127 else byte) / _SCALE for byte in raw]
-    length = math.sqrt(sum(value * value for value in signed)) or 1.0
-    return [value / length for value in signed]
-
-
-def to_base64(vector: list[float]) -> str:
-    return base64.b64encode(quantise(vector)).decode("ascii")
-
-
-def from_base64(encoded: str) -> list[float]:
-    return dequantise(base64.b64decode(encoded))
-
-
-def vector_bytes(encoded: str, dimensions: int) -> bytes | None:
-    """The stored vector, or nothing when it is not the width this index names.
-
-    A short vector is the one failure that must never be written: the offsets
-    after it would all be wrong by its shortfall, every one of them would decode
-    cleanly, and every score would be nonsense.
-    """
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        return None
-    return raw if len(raw) == dimensions else None
-
-
-def cosine(left: list[float], right: list[float]) -> float:
-    """Both sides are unit-length by construction, so this is the dot product."""
-    return sum(a * b for a, b in zip(left, right, strict=True))

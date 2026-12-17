@@ -60,7 +60,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, Embedder, dequantise
+from idhazh.embed import Embedder
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, dequantise
 
 #: Where the pipeline writes the days the published site reads, one day's
 #: directory built straight from its own `YYYY-MM-DD`, never a glob.

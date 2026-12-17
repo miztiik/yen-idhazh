@@ -20,6 +20,7 @@ from typing import Final, Literal
 
 from idhazh import atomic_write, ledger, publication
 from idhazh.chart_evidence import published_chart_evidence
+from idhazh.choose_searchable_text import text_for
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import (
     DigestDay,
@@ -52,13 +53,12 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
-from idhazh.embed import (
+from idhazh.embed import Embedder
+from idhazh.pack_vectors import (
     DIMENSIONS,
     DTYPE,
     EMBEDDER_ID,
     VECTOR_SCALE,
-    Embedder,
-    text_for,
     to_base64,
     vector_bytes,
 )

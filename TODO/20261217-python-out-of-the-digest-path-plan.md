@@ -41,7 +41,7 @@ Table C - Delivery
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Make optional steps fail alone | - | A | DONE | cuddly-potato | - | App session `32eef068-072f-42a5-a4eb-990ca4eaa472`; branch `row-1-optional-steps-fail-alone` |
-| C2 | 2 | Name the vector helpers for what they answer | 1 | B | PENDING | - | - | - |
+| C2 | 2 | Name the vector helpers for what they answer | 1 | B | DONE | super-spork | - | App session `dcbacc86-b2e6-4ec5-9015-81b48df82a30`; branch `row-2-name-vector-helpers` |
 | C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | App session `a5b221d1-5474-45d3-8306-a390d5b0453e`; branch `row3-search-encoder-contracts` |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | PENDING | - | - | - |
 | C5 | 5 | Run a command under the search encoder | 4 | C | PENDING | - | - | - |
@@ -102,12 +102,13 @@ Table E - Rejected alternatives, row #1
 - **Level:** 2 - a structural move with many importers; no behaviour changes.
 - **Scope:** Move the pure vector helpers out of `embed.py` into two files whose first sentences name their questions, so the runtime that leaves later takes only runtime code with it.
 - **Files touched:**
-  - New: `backend/idhazh/pack_vectors.py` (how a unit vector is stored as bytes and read back: `quantise`, `dequantise`, `to_base64`, `from_base64`, `vector_bytes`, `cosine`, `DIMENSIONS`, `DTYPE`, `VECTOR_SCALE`, `EMBEDDER_ID`), `backend/idhazh/choose_searchable_text.py` (which text of an item is searched and whether it is worth a vector: `text_for`, `readable_share`, a pure readability test).
-  - Edit: `backend/idhazh/embed.py`, `backend/idhazh/assemble.py`, `backend/idhazh/classification.py`, `backend/idhazh/cli.py`, `backend/idhazh/evals/embedding_metrics.py`, `backend/idhazh/evals/retrieval.py`, `backend/idhazh/stages/assemble.py`, `backend/idhazh/stages/backfill_vectors.py`, `backend/idhazh/stages/work.py`, `backend/utilities/build_canary_day.py`, `backend/utilities/token_budget.py`.
-  - Tests: `backend/tests/test_embed.py`, `backend/tests/test_search_index.py`, `backend/tests/test_backfill_vectors.py`, `backend/tests/test_assemble_embeddings.py`, `backend/tests/test_embedding_metrics.py`.
-  - Docs: `docs/architecture/publishing/the-on-device-encoder-and-its-vectors.md`, `docs/concepts/config/appearance.md`.
-- **Acceptance gates:** Local: `ruff check .` and `mypy`. CI: the full suite. The importer list comes from a search of `backend/`, `frontend/` and `docs/` for `idhazh.embed`, `from idhazh import embed` and `embed.py`; each match that names a helper this row moved is repointed or reworded here, and a match that names the runtime stays until Row #17.
-- **Oracle:** The five test modules above pass with only their imports changed. The row is a rename, so the check passes at both ends by design; what it can still catch is an importer left on a name that moved. It settles no behaviour.
+  - New: `backend/idhazh/pack_vectors.py` (how a unit vector is stored as bytes and read back: `quantise`, `dequantise`, `to_base64`, `from_base64`, `vector_bytes`, `cosine`, `DIMENSIONS`, `DTYPE`, `VECTOR_SCALE`, `EMBEDDER_ID`), `backend/idhazh/choose_searchable_text.py` (which text of an item is searched and whether it is worth a vector: `text_for`, `readable_share`, and `is_readable(text, min_readable_letter_share)`, the pure readability test that `Embedder.readable` calls).
+  - Edit: `backend/idhazh/embed.py`, `backend/idhazh/assemble.py`, `backend/idhazh/evals/retrieval.py`, `backend/idhazh/stages/backfill_vectors.py`, `backend/utilities/build_canary_day.py`, `backend/utilities/token_budget.py`, `frontend/src/lib/assist/encoder.ts` (a comment that names the file that holds the identifier).
+  - Tests, imports only: `backend/tests/test_embed.py`, `backend/tests/test_search_index.py`, `backend/tests/test_backfill_vectors.py`, `backend/tests/test_assemble_embeddings.py`.
+  - Docs: `docs/architecture/publishing/the-on-device-encoder-and-its-vectors.md`.
+  - Searched and left alone, because each match names only the runtime that stays until Row #17: `backend/idhazh/classification.py`, `backend/idhazh/cli.py`, `backend/idhazh/evals/embedding_metrics.py`, `backend/idhazh/stages/assemble.py`, `backend/idhazh/stages/work.py`, `backend/tests/test_embedding_metrics.py`, `docs/concepts/config/appearance.md`.
+- **Acceptance gates:** Local: `ruff check .` and `mypy`. CI: the full suite. The importer list comes from a search of `backend/`, `frontend/`, `docs/`, `.github/` and `tools/` for `idhazh.embed`, `from idhazh import embed`, `embed.py` and each moved name; each match that names a helper this row moved is repointed or reworded here, and a match that names the runtime stays until Row #17.
+- **Oracle:** The five test modules pass; four of them change only their imports, and `test_embedding_metrics.py` imports only the runtime and is untouched. The row is a move and a rename, so the check passes at both ends by design; what can still fail is an importer left on a name that moved. `mypy` over `backend/` catches a Python one (`embed.py` still imports `EMBEDDER_ID` for its own path, so only `mypy` refuses a stale import of it) and the search catches a document or a comment. It settles no behaviour.
 
 Table F - Decisions, row #2
 

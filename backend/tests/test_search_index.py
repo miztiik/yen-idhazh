@@ -24,7 +24,14 @@ from idhazh import assemble, atomic_write
 from idhazh.contracts.base import canonical_json
 from idhazh.contracts.digest_day import DigestDay, DigestEmbeddings
 from idhazh.contracts.search_index import SearchIndex, SearchIndexEntry
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, VECTOR_SCALE, dequantise, from_base64
+from idhazh.pack_vectors import (
+    DIMENSIONS,
+    DTYPE,
+    EMBEDDER_ID,
+    VECTOR_SCALE,
+    dequantise,
+    from_base64,
+)
 from idhazh.stages import common
 from idhazh.stages.assemble import _index_root
 
