@@ -4,7 +4,8 @@ import { z } from "zod";
 import { ApiGroupSchema } from "./declare-api-identity";
 import type { ApiGroup } from "./declare-api-identity";
 
-export const HONO_SETTINGS_VERSION = "2026-12-16";
+export const HONO_SETTINGS_VERSION = "2026-12-17";
+const FAITHFULNESS_SETTINGS_VERSION = "2026-12-16";
 const ENCODER_SETTINGS_VERSION = "2026-12-08";
 const SIMILARITY_SETTINGS_VERSION = "2026-12-07";
 const CORPUS_SETTINGS_VERSION = "2026-12-06";
@@ -31,7 +32,8 @@ const SharedSettings = {
   idle_timeout_seconds: HonoServerSettingsSchema.shape.idle_timeout_seconds,
   supervision: SupervisionSettingsSchema,
 };
-const EncoderApiGroupSchema = ApiGroupSchema.exclude(["faithfulness-scorer"]);
+const FaithfulnessApiGroupSchema = ApiGroupSchema.exclude(["search-encoder"]);
+const EncoderApiGroupSchema = FaithfulnessApiGroupSchema.exclude(["faithfulness-scorer"]);
 const SimilarityApiGroupSchema = EncoderApiGroupSchema.exclude(["text-encoder"]);
 const CorpusApiGroupSchema = SimilarityApiGroupSchema.exclude(["similarity-judge"]);
 const ConfiguredAddressSchema = ListenerAddressSchema.extend({ supervision: SupervisionSettingsSchema.optional() });
@@ -40,6 +42,11 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     ...SharedSettings,
     version: z.literal(HONO_SETTINGS_VERSION),
     listeners: z.record(ApiGroupSchema, ConfiguredAddressSchema),
+  }),
+  z.strictObject({
+    ...SharedSettings,
+    version: z.literal(FAITHFULNESS_SETTINGS_VERSION),
+    listeners: z.record(FaithfulnessApiGroupSchema, ConfiguredAddressSchema),
   }),
   z.strictObject({
     ...SharedSettings,
@@ -66,7 +73,8 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
     });
     addresses.add(address);
   }
-  if ((value.version === HONO_SETTINGS_VERSION || value.version === ENCODER_SETTINGS_VERSION)
+  if ((value.version === HONO_SETTINGS_VERSION || value.version === FAITHFULNESS_SETTINGS_VERSION
+    || value.version === ENCODER_SETTINGS_VERSION)
     && value.listeners["text-encoder"].supervision === undefined) {
     context.addIssue({
       code: "custom", path: ["listeners", "text-encoder", "supervision"],
@@ -77,11 +85,11 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
   version: HONO_SETTINGS_VERSION,
   readCompatibility: "Read the previous maps for their declared groups only.",
   changelog: [
-    { version: HONO_SETTINGS_VERSION, change: "Add the job-local faithfulness scorer." },
+    { version: HONO_SETTINGS_VERSION, change: "Add the job-local search encoder." },
+    { version: FAITHFULNESS_SETTINGS_VERSION, change: "Add the job-local faithfulness scorer." },
     { version: ENCODER_SETTINGS_VERSION, change: "Add a text encoder listener with its own supervision deadlines." },
     { version: SIMILARITY_SETTINGS_VERSION, change: "Add an isolated similarity judge listener." },
-    { version: CORPUS_SETTINGS_VERSION, change: "Add an isolated corpus harvester listener." },
-    { version: "2026-12-05", change: "See git history for earlier listener-map changes." },
+    { version: CORPUS_SETTINGS_VERSION, change: "See git history for earlier listener-map changes." },
   ],
 });
 
@@ -90,9 +98,11 @@ export function selectHonoSettings(input: unknown, group: ApiGroup): HonoServerS
   const config = HonoServerConfigSchema.parse(input);
   if (!(selected in config.listeners)) throw new Error("The selected API listener is not configured");
   const address = config.version === HONO_SETTINGS_VERSION ? config.listeners[selected]
-    : config.version === ENCODER_SETTINGS_VERSION ? config.listeners[EncoderApiGroupSchema.parse(selected)]
-      : config.version === SIMILARITY_SETTINGS_VERSION ? config.listeners[SimilarityApiGroupSchema.parse(selected)]
-      : config.listeners[CorpusApiGroupSchema.parse(selected)];
+    : config.version === FAITHFULNESS_SETTINGS_VERSION
+      ? config.listeners[FaithfulnessApiGroupSchema.parse(selected)]
+      : config.version === ENCODER_SETTINGS_VERSION ? config.listeners[EncoderApiGroupSchema.parse(selected)]
+        : config.version === SIMILARITY_SETTINGS_VERSION ? config.listeners[SimilarityApiGroupSchema.parse(selected)]
+        : config.listeners[CorpusApiGroupSchema.parse(selected)];
   const override = "supervision" in address ? address.supervision : undefined;
   return HonoServerSettingsSchema.parse({
     hostname: address.hostname, port: address.port, idle_timeout_seconds: config.idle_timeout_seconds,

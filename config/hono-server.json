@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-16",
+  "version": "2026-12-17",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
@@ -17,6 +17,7 @@
         "forced_exit_timeout_ms": 10000
       }
     },
+    "search-encoder": { "hostname": "127.0.0.1", "port": 8798 },
     "text-encoder": {
       "hostname": "127.0.0.1",
       "port": 8796,

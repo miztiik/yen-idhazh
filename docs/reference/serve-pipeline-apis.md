@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-17
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-08` adds the text encoder. Maps dated `2026-12-07` and `2026-12-06` retain their original groups only. |
+| A1 | `version` | `2026-12-17` adds the search encoder. Maps dated `2026-12-16` (faithfulness scorer), `2026-12-08` (text encoder), `2026-12-07` and `2026-12-06` retain their original groups only, so an older map cannot name a later group. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -35,6 +35,8 @@ Table A - Listener settings
 | A12 | `listeners.corpus.port` | `8792`; isolates scratch-only article harvesting without enabling production calls. |
 | A13 | `listeners.similarity-judge.port` | `8793`; isolates prepared Content Similarity scoring in its own job-local process. |
 | A14 | `listeners.text-encoder` | Keeps port `8796` and its existing model startup and cleanup deadlines in the listener override; other groups retain the shared defaults. |
+| A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
+| A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -89,6 +91,8 @@ Table B - Route groups
 | B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
 | B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
+| B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
+| B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing
@@ -306,6 +310,12 @@ hosting and fingerprint installation closure and the already locked Hono
 version for composition; published-site bytes are unchanged. Existing
 standalone tools retain their own listener controls; workflows select the
 native entrypoint for their task.
+
+An optional model gets its own server group, not a route family inside a
+required model's application. One application marks itself failed on any
+request failure and then refuses every work route, so a search-vector failure
+inside the text encoder's application would stop story clustering. The search
+encoder therefore has its own group, listener and lease.
 
 Envelope validity alone does not establish payload safety. Normal mirrors
 accept only known event types validated by their producing component; shared
