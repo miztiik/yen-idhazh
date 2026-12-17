@@ -323,8 +323,8 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/discover.py'], true, false, false, false, false],
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
-		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true],
-		[['config/hono-server.json'], true, true, false, false, true],
+		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true],
+		[['config/hono-server.json'], true, true, false, false, true, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
@@ -334,12 +334,25 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness }, paths.join(', '));
+	}
+});
+
+test('changes to the digest faithfulness path select its owned-model check', () => {
+	for (const path of [
+		'backend/idhazh/evals/call_faithfulness.py',
+		'backend/utilities/verify_faithfulness_weights.py',
+		'services/faithfulness-scorer/src/load-faithfulness-model.ts',
+		'tests/fixtures/hhem-evaluator/model-predictions.json'
+	]) {
+		const selected = ciAnswer([path]);
+		assert.equal(selected.faithfulness, true, path);
+		assert.equal(selected.text_encoder, false, path);
 	}
 });
 

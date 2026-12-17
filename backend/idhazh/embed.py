@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING, Any, Final
 from idhazh.contracts.knobs.assist import AssistConfig
 
 if TYPE_CHECKING:
+    from tokenizers import CompiledTokenizer
+
     from idhazh.contracts.digest_day import DigestItem
 
 EMBEDDER_ID: Final = "all-minilm-l6-v2-quantized"
@@ -107,7 +109,7 @@ def session_options() -> Any:
     return options
 
 
-def build_tokenizer(root: Path, *, max_tokens: int = MAX_TOKENS) -> Any:
+def build_tokenizer(root: Path, *, max_tokens: int = MAX_TOKENS) -> CompiledTokenizer:
     """Truncated at the cap and padded to nothing, which is what the browser does.
 
     Both settings are overrides, not requests. The committed `tokenizer.json`
@@ -126,13 +128,13 @@ def build_tokenizer(root: Path, *, max_tokens: int = MAX_TOKENS) -> Any:
     return build_tokenizer_file(root / TOKENIZER_RELPATH, max_tokens=max_tokens)
 
 
-def build_tokenizer_file(path: Path, *, max_tokens: int) -> Any:
-    from tokenizers import Tokenizer
+def build_tokenizer_file(path: Path, *, max_tokens: int | None) -> CompiledTokenizer:
+    from tokenizers import Tokenizer, Truncation
 
     tokenizer = Tokenizer.from_file(str(path))
-    tokenizer.enable_truncation(max_length=max_tokens)
-    tokenizer.no_padding()
-    return tokenizer
+    tokenizer.truncation = None if max_tokens is None else Truncation(max_length=max_tokens)
+    tokenizer.padding = None
+    return tokenizer.compile()
 
 
 def build_encoder_session(model_path: Path) -> Any:
@@ -145,7 +147,9 @@ def build_encoder_session(model_path: Path) -> Any:
     )
 
 
-def encode_texts(session: Any, tokenizer: Any, texts: list[str]) -> list[list[float]]:
+def encode_texts(
+    session: Any, tokenizer: CompiledTokenizer, texts: list[str],
+) -> list[list[float]]:
     """Mean-pool and L2-normalise text with the runner's pinned arithmetic."""
     import numpy as np
 
@@ -176,7 +180,7 @@ class Embedder:
         self._root = root
         self._assist = assist or AssistConfig()
         self._session: Any | None = None
-        self._tokenizer: Any | None = None
+        self._tokenizer: CompiledTokenizer | None = None
 
     @property
     def available(self) -> bool:

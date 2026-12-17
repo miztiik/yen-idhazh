@@ -61,6 +61,7 @@ jobs:
       logic: ${{ steps.select.outputs.logic }}
       tooling: ${{ steps.select.outputs.tooling }}
       text_encoder: ${{ steps.select.outputs.text_encoder }}
+      faithfulness: ${{ steps.select.outputs.faithfulness }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -124,7 +125,7 @@ jobs:
 
       - name: Python checks and tests
         run: |
-          pip install -e ".[dev]"
+          pip install -e ".[dev,faithfulness-assets]"
           ruff check .
           mypy
           pytest
@@ -163,6 +164,40 @@ jobs:
             (cd "$package" && bun run check && bun run test)
             echo "::endgroup::"
           done
+
+  faithfulness:
+    needs: scope
+    if: needs.scope.outputs.faithfulness == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+      - name: Install and verify the faithfulness runtime
+        run: |
+          python -m pip install -e ".[faithfulness-assets]"
+          python -m pip check
+          PYTHONPATH=backend python -m utilities.prepare_faithfulness_assets
+          bun install --frozen-lockfile --cwd services/faithfulness-scorer
+          bun run --cwd services/faithfulness-scorer check
+          bun run --cwd services/faithfulness-scorer test:model
+      - name: Score over the owned API from the digest's Python client
+        env:
+          PYTHONPATH: backend
+        run: >-
+          bun run --no-install services/faithfulness-scorer/src/run-faithfulness-task.ts -- --
+          python services/faithfulness-scorer/test/check_owned_faithfulness.py
 
   text-encoder:
     needs: scope

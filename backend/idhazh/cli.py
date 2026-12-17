@@ -63,9 +63,7 @@ from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 from idhazh.embed import Embedder
 from idhazh.evals import sampling
-from idhazh.evals.hhem import (
-    HhemScorer,
-)
+from idhazh.evals.call_faithfulness import FaithfulnessError, FaithfulnessScorer
 from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
 from idhazh.publication_checks import PublicationCheckError
@@ -167,29 +165,23 @@ STAGES: Final[tuple[str, ...]] = (
 )
 
 
-def _scorer(enabled: bool) -> object | None:
+def _scorer(enabled: bool) -> FaithfulnessScorer | None:
     """The faithfulness scorer, or nothing at all.
 
-    A scorer that will not load costs the run its eval rows. It must never cost
-    the run its digest: `stage_assemble` already bands every item from the
-    model-free counterweights when no row exists. The first real runner attempt
-    died here - a transformers upgrade broke the checkpoint's own modelling code
-    and all four workers exited before summarizing a single article.
+    A scorer that cannot start costs the run its eval rows, not its digest.
     """
     if not enabled:
         common.LOG.warning("faithfulness scoring disabled - no eval rows will be written")
         return None
-    scorer = HhemScorer()
     try:
-        scorer.load()
-    except Exception as error:
+        return FaithfulnessScorer.from_task()
+    except FaithfulnessError as error:
         common.LOG.error(
             "the faithfulness scorer did not load, so this run writes no eval rows: %s: %s",
             type(error).__name__,
             error,
         )
         return None
-    return scorer
 
 
 def _scores_this_run(observability: ObservabilityConfig, *, run_id: str, flag_allows: bool) -> bool:

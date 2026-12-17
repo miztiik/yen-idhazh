@@ -36,11 +36,14 @@ import platform
 import statistics
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from idhazh.config import REPO_ROOT
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.embed import TOKENIZER_RELPATH, readable_share, text_for
+from idhazh.embed import TOKENIZER_RELPATH, build_tokenizer_file, readable_share, text_for
+
+if TYPE_CHECKING:
+    from tokenizers import CompiledTokenizer
 
 # Where the pipeline commits a published day. Relative and POSIX, per CLAUDE.md
 # section 2.
@@ -55,14 +58,9 @@ REPORTED_CAPS = (128, 256, 320, 384, 448, 512)
 REPORTED_CUTS = (0.25, 0.5, 0.75, 0.9)
 
 
-def raw_tokenizer(root: Path) -> Any:
+def raw_tokenizer(root: Path) -> CompiledTokenizer:
     """The tokenizer with truncation and padding both off. See trap 1 above."""
-    from tokenizers import Tokenizer
-
-    tokenizer = Tokenizer.from_file(str(root / TOKENIZER_RELPATH))
-    tokenizer.no_truncation()
-    tokenizer.no_padding()
-    return tokenizer
+    return build_tokenizer_file(root / TOKENIZER_RELPATH, max_tokens=None)
 
 
 def digest_paths(root: Path, days: list[str]) -> list[Path]:
@@ -78,7 +76,7 @@ def percentile(values: list[int], fraction: float) -> int:
     return ordered[min(len(ordered) - 1, round(fraction * (len(ordered) - 1)))]
 
 
-def measure_day(path: Path, tokenizer: Any) -> list[dict[str, Any]]:
+def measure_day(path: Path, tokenizer: CompiledTokenizer) -> list[dict[str, Any]]:
     day = DigestDay.from_json(path.read_text(encoding="utf-8"))
     rows: list[dict[str, Any]] = []
     for item in day.items:

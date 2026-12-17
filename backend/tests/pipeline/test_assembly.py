@@ -331,16 +331,8 @@ def test_replaying_original_fragments_cannot_overwrite_a_corrected_edition(
     assert path.read_bytes() == before
 
 
-def test_a_scorer_that_will_not_load_costs_rows_not_the_digest(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """The first real runner attempt died here: a transformers upgrade broke the
-    checkpoint's own modelling code and all four workers exited before
-    summarizing anything. Losing the scorer must cost eval rows and nothing else.
-    """
-
-    def explode(self: object) -> None:
-        raise AttributeError("'HHEMv2ForSequenceClassification' has no 'all_tied_weights_keys'")
-
-    monkeypatch.setattr("idhazh.evals.hhem.HhemScorer.load", explode)
+def test_a_missing_owned_scorer_costs_rows_not_the_digest(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("IDHAZH_FAITHFULNESS_BINDING", raising=False)
     assert cli._scorer(enabled=True) is None
 
 

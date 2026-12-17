@@ -47,13 +47,8 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
 from idhazh.embed import encoder_if_committed
 from idhazh.evals import evidence, metrics, score
-from idhazh.evals.hhem import (
-    HHEM_REVISION,
-    HHEM_SCORER_ID,
-    HhemScorer,
-    dual_score,
-    weights_digest,
-)
+from idhazh.evals.call_faithfulness import FaithfulnessError, FaithfulnessScorer
+from idhazh.evals.hhem import HHEM_SCORER_ID, dual_score
 from idhazh.fingerprint import (
     UNRECORDED_TEMPLATE,
     build_inputs,
@@ -524,7 +519,7 @@ def stage_work(
     plan: RunPlan,
     *,
     settings: config.Settings,
-    scorer: object | None,
+    scorer: FaithfulnessScorer | None,
     prepared: Mapping[str, PreparedArticle],
     shard: int = 0,
     model_endpoint: str | None = None,
@@ -626,11 +621,12 @@ def stage_work(
         sanitizer_version=sanitizer_version,
         markers=markers,
     )
-    scorer_version = metrics.scorer_version(
+    scorer_version = None if scorer is None else metrics.scorer_version(
         scorer_id=HHEM_SCORER_ID,
-        scorer_revision=HHEM_REVISION,
-        weights_sha256=weights_digest(scorer) if isinstance(scorer, HhemScorer) else "0" * 64,
+        scorer_revision=scorer.binding.revision,
+        weights_sha256=scorer.binding.weights_sha256,
         evaluation=settings.app.evaluation,
+        inference_sha256=scorer.inference_sha256,
     )
     # The sentence encoder `coherence` reads, built here and loaded by the first
     # item that reaches the scorer below. This is the job that COMPOSES an eval
@@ -851,7 +847,7 @@ def stage_work(
                     decision.none_reason.value if decision.none_reason else "-",
                     decision.decision_ms,
                 )
-            if summary.status is not SummaryStatus.OK or scorer is None:
+            if summary.status is not SummaryStatus.OK or scorer is None or scorer_version is None:
                 recorder.note(**watch.close().cells())
                 recorded = recorder.done()
                 persist(items_dir, recorded)
@@ -867,13 +863,24 @@ def stage_work(
             whole = work.source_text or seen
             with tracer.span(telemetry.SpanName.SCORE) as score_span:
                 score_started = time.monotonic()
-                hhem, hhem_full = dual_score(
-                    scorer,  # type: ignore[arg-type]
-                    seen_text=seen,
-                    full_text=whole,
-                    summary=summary.summary or "",
-                    evaluation=settings.app.evaluation,
-                )
+                try:
+                    hhem, hhem_full = dual_score(
+                        scorer,
+                        seen_text=seen,
+                        full_text=whole,
+                        summary=summary.summary or "",
+                        evaluation=settings.app.evaluation,
+                    )
+                except FaithfulnessError as error:
+                    LOG.error(
+                        "faithfulness scoring unavailable for item %s: %s", item.item_id, error
+                    )
+                    recorder.note(**watch.close().cells())
+                    recorded = recorder.done()
+                    persist(items_dir, recorded)
+                    finished.append(recorded)
+                    observation.completed_count = len(finished)
+                    continue
                 score_ms = int((time.monotonic() - score_started) * 1000)
                 row = score.to_eval_row(
                     item=item,

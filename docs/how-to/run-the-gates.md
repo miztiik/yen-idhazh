@@ -1109,20 +1109,11 @@ Two extras are declared. Install only what you need:
 | Extra | Pulls | When |
 | --- | --- | --- |
 | `dev` | `ruff`, `mypy`, `pytest` and backend test dependencies | always - this is the gate set |
-| `faithfulness` | `torch`, `transformers` | the HHEM scorer; multi-gigabyte, and its `transformers` holds `tokenizers` below 0.24, inside the base install's own ceiling of 1.0 |
+| `faithfulness-assets` | Hub client, ONNX and safetensors readers | verify the job-local faithfulness model before starting its TypeScript scorer |
 
-`faithfulness` is the heavy one, and it is the only one a gate does not need. No
-test imports it. Spans need no extra at all: the sink writes a JSON line with the
-standard library.
-
-**The two workflows that install `faithfulness` take `torch` from
-`https://download.pytorch.org/whl/cpu` first, then the extra.** The default PyPI
-wheel for Linux carries the graphics-card runtime, and a runner has no graphics
-card (`CLAUDE.md` Guardrail #2), so the plain install spent gigabytes on a
-runtime it could never execute. The index stays in the workflow rather than in
-the extra, because a local version pinned in `pyproject.toml` would follow a
-developer whose own machine does have a card. Install the extra however you like
-locally - nothing in the gate set imports it.
+The backend gate installs the asset readers for type checking; its score
+reduction tests need no model download. The faithfulness CI job additionally
+prepares real assets and checks the same local API the digest uses.
 
 ## Running the gates when the machine is shared
 

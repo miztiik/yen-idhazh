@@ -70,7 +70,11 @@ So the rule the encoder path holds to now:
 - **One sequence per forward pass, no padding, truncated at `assist.max_tokens`.** That is exactly what a tab does with a lone query, which is the only way the two sides can be compared at all.
 - **One intra-op thread, one inter-op thread, sequential execution, the CPU provider named.** The session used to be built with no options, so the thread count came from the host's core count and float addition is not associative.
 - **`onnxruntime` is pinned exactly, not floored.** A kernel rewrite in a patch release moves the bytes without moving any API a test watches.
-- **`tokenizers` is held below 1.0, not pinned exactly.** 1.0.0 split `Tokenizer` into an editable `Tokenizer` and a compiled `CompiledTokenizer`, and `enable_truncation`, `no_padding` and `Tokenizer.encode` no longer exist, so `embed.build_tokenizer_file` fails on its first call. A break that loud is what a ceiling answers; an exact pin is for a change no test watches. The ceiling lifts in the change that moves `embed.py` and `utilities/token_budget.py` to the compiled API and re-measures the vectors on 1.x, and that change also waits for a `transformers` that admits 1.x: every release the `faithfulness` extra admits holds `tokenizers` below 0.24.
+- **`tokenizers` uses the compiled 1.x API.** Set the cap and remove padding
+  before compilation. The budget tool disables both for a full token count.
+  Updated Unicode punctuation matches the current browser on the tested
+  Arabic and Kannada marks where the old runner differed. Historical vectors
+  remain readable; they were not recomputed by the dependency upgrade.
 
 The cost is about 14 percent of the encode stage - 121 ms an item before, 138 ms after, over 48 real items on a loaded developer machine - which is under a minute for every item ever published.
 
