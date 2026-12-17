@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "State (RPP index)",
+    "y": "Cost of living relative to national average"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-tzmbk16a1ebkdr7p",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "California","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "New Jersey","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hawaii","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "District of Columbia","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Illinois and Minnesota (national average)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Arkansas","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Oklahoma","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "West Virginia","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-686-691","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "111.3"},
+    {"derived": null,"element_id": "quantity-708-713","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "109.9"},
+    {"derived": null,"element_id": "quantity-730-735","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "109.8"},
+    {"derived": null,"element_id": "quantity-777-782","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "108.6"},
+    {"derived": null,"element_id": "quantity-935-938","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "100"},
+    {"derived": null,"element_id": "quantity-832-836","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "86.1"},
+    {"derived": null,"element_id": "quantity-851-855","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": null,"value": "87.2"},
+    {"derived": null,"element_id": "quantity-879-883","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "87.4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Regional Price Parities in 2025 vs National Average",
+  "type": "bar",
+  "version": "2026-11-25"
+}
