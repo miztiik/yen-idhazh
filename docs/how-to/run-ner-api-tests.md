@@ -1,10 +1,11 @@
-# Run the shared text-analysis APIs
+# Run the independent text-analysis APIs
 
-**Last Updated**: 2026-11-10
+**Last Updated**: 2026-12-17
 
-How the manual reporting workflow collects results from both independent
-providers on their existing shared listener. This procedure is project-specific
-because it uses their committed settings and registered `ner-tests.yml`.
+How the manual reporting workflow collects results from both standalone
+loopback providers (`127.0.0.1:3020` for spaCy and `127.0.0.1:3021` for GLiNER).
+This procedure is project-specific because it uses their committed settings and
+registered `ner-tests.yml`.
 
 ## Dispatch and inspect
 
@@ -23,23 +24,25 @@ code. A run on the default branch does not verify a different candidate.
 ## Prepare and collect on Linux
 
 Follow the [local execution boundary](run-the-gates.md#independent-text-analysis-service).
-The workflow verifies the named native locks, syncs the frozen GLiNER
-development environment, prepares the selected spaCy wheel and configured
-GLiNER snapshot. The providers retain independent production manifests.
+The workflow verifies the named native locks, syncs `services/text_analysis/spacy`
+and `services/text_analysis/gliner` (`--extra model --no-dev`) in their own
+independent `uv` environments, installs `@idhazh/text-analysis-caller` with Bun,
+and prepares the selected spaCy wheel and configured GLiNER snapshot.
 
-The caller under `tools/text-analysis-caller/` starts the existing
-`services/text_analysis/hosting/serve_apis.py` assembly as a child. It uses
-bounded readiness checks and the existing listener settings, sends one spaCy
-analysis POST, then dispatches one combined GLiNER entity/event extraction
-POST and one classification POST
-concurrently to `analyze-text-gliner`, using independent native schemas.
-Both GLiNER outcomes are awaited before it stops its owned
-process group in a `finally` path. The caller drains native stderr before
-readiness and throughout cleanup, then confirms EOF and finalizes each
-provider's `events.jsonl` before reporting and upload. The
+The TypeScript caller (`tools/text-analysis-caller/src/run-analysis.ts`) starts
+`python -m text_analysis --root .` (`127.0.0.1:3020`) and
+`python -m gliner_api --root .` (`127.0.0.1:3021`) as separate child process
+groups. It uses bounded readiness checks on each dedicated listener, sends one
+spaCy analysis POST, and dispatches one combined GLiNER entity/event extraction
+POST and one classification POST concurrently to `analyze-text-gliner`, using
+independent native schemas. Both GLiNER outcomes are awaited alongside spaCy
+before the caller stops both owned process groups in a `finally` path. Each
+provider's stderr pipe is drained independently before readiness and throughout
+cleanup, confirming EOF and finalizing each provider's `events.jsonl` before
+reporting and upload. The
 [event inspection guide](run-spacy-tests.md#console-and-saved-events) owns
 console mirroring, source isolation and capture-failure handling.
-The native provider still serializes its
+The native GLiNER provider still serializes its
 operations on one loaded model; caller concurrency adds no second model,
 server or download. Readiness and cleanup are operational steps, not inference
 tests. There are no synthetic inference probes, warm repeats or automatic
@@ -47,7 +50,7 @@ inference retries. The caller uses HTTP rather than provider extraction
 internals; neither API writes report files.
 
 Before startup, the caller saves an exact copy of each provider's settings
-bytes after validation with that provider's native model. It renders available
+bytes after validation with strict Zod v4 contracts. It renders available
 results from saved requests, responses and settings. Taxonomy-derived label
 definitions are retained in the classification request, not reconstructed
 from later configuration. It uploads two
@@ -63,29 +66,30 @@ uses saved native files without loading later configurations or a provider
 runtime. The report does not establish recognition quality, parallel native
 inference, throughput or news-pipeline integration. The
 [dispatch guide](run-spacy-tests.md#select-the-ref-and-inputs) owns task
-selection from the active taxonomy and the schema-only backend source-root setup.
+selection from the active taxonomy.
 
 The [caller configuration](run-spacy-tests.md#select-the-ref-and-inputs)
 owns the ordered entity descriptions, optional native event structure and
-explicit output flags. Its SDK-backed configuration is validated before
-the GLiNER requests, with no second entity vocabulary or extra inference
-operation. The committed reporting profile requests detailed evidence;
+explicit output flags. Its Zod v4 configuration (`CallerSettingsSchema`) is
+validated before the GLiNER requests, with no second entity vocabulary or extra
+inference operation. The committed reporting profile requests detailed evidence;
 provider defaults remain compact. Inspect candidate bindings and present
 metadata, not just row counts. A successful empty/omitted record root is
 different from not requested, failed or malformed evidence. Regeneration
 uses only saved native requests/results and never loads this configuration.
 
-## Start the same application
+## Start the standalone providers
 
-After preparing the Linux environment and its configured model assets:
+After preparing each Linux environment and its configured model assets:
 
 ```bash
-uv run --project services/text_analysis/gliner --no-sync python services/text_analysis/hosting/serve_apis.py --root .
+uv run --project services/text_analysis/spacy --no-sync python -m text_analysis --root .
+uv run --project services/text_analysis/gliner --no-sync python -m gliner_api --root .
 ```
 
-The command binds the existing listener from
-`config/text-analysis/settings.json`. The native API families remain independent;
-no second host or port setting is needed.
+Each command binds its dedicated loopback listener from
+`config/text-analysis/settings.json` (`127.0.0.1:3020`) and
+`config/text-analysis/gliner/settings.json` (`127.0.0.1:3021`).
 
 ## See also
 

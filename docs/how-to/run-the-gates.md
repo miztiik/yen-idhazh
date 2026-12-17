@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-17
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -471,9 +471,8 @@ weights or running inference.
 ### Independent GLiNER2 API
 
 The provider has its own CPython 3.12 manifest and frozen lock under
-`services/text_analysis/gliner/`. Its production dependencies do not import
-spaCy model/feature logic. The development group consumes the existing
-text-analysis settings loader and resolves compatible dependencies.
+`services/text_analysis/gliner/`. Neither its production nor its development
+dependencies import spaCy model, settings or feature logic.
 Executable validation of the pinned SDK's native schemas requires the
 existing model extra; the
 [dependency reference](../architecture/text-analysis/gliner-api.md#dependency-cost)
@@ -488,39 +487,29 @@ uv lock --locked --project .\services\text_analysis\gliner
 
 Follow the text-analysis no-local-provider-execution rule above. Do not install,
 import, lint, type-check or start this provider on the developer host.
-The [shared API guide](run-ner-api-tests.md) describes Linux preparation and
+The [independent API guide](run-ner-api-tests.md) describes Linux preparation and
 manual result collection. The reporting workflow does not run provider or
 host regression suites, and does not produce JUnit evidence. Inspect the
 shared changed-test selection and follow applicable ordinary CI gates
 independently. A result observation is not a test pass.
 
 These checks are not part of routine CI. Run them on demand on allowed Linux
-when the provider, hosting code or caller changes. From
-`services/text_analysis/gliner/`:
+when the provider changes. From `services/text_analysis/gliner/`:
 
 ```bash
-export PYTHONPATH="$PWD/../hosting:$PWD/../../../tools/text-analysis-caller:$PWD/../../../backend"
-export MYPYPATH="$PWD/../hosting:$PWD/../../../tools/text-analysis-caller"
 uv sync --frozen --extra model --group dev
 uv run --no-sync ruff check --config pyproject.toml src tests
 uv run --no-sync mypy --config-file pyproject.toml src tests
-uv run --no-sync mypy --config-file pyproject.toml --ignore-missing-imports --follow-imports=skip --platform linux --python-version 3.12 --strict ../../../tools/text-analysis-caller
 uv run --no-sync pytest -c pyproject.toml tests
-```
-
-Run caller lint from the repository root so first-party import discovery
-matches the documented host-safe caller check:
-
-```bash
-uv run --project services/text_analysis/gliner --no-sync ruff check --config services/text_analysis/gliner/pyproject.toml tools/text-analysis-caller
 ```
 
 These are real SDK schema/validation and model-free application checks,
 without weights, inference or internal extraction mocks. They include
-current and exact previous settings, independent output controls, native
-record metadata/capability refusals, empty-root handling and caller
-configuration. The separate standard-library report tests are runnable from
-the repository root with `python tools/text-analysis-caller/test_reports.py`.
+current (`2026-12-17`) and exact previous (`2026-11-10` and `2026-11-08`)
+settings, independent output controls, native record metadata/capability
+refusals, empty-root handling and caller configuration schema binding.
+The TypeScript caller checks (`tools/text-analysis-caller`) run automatically
+in CI's selected Bun gate.
 Use the existing reporting workflow separately on the exact candidate
 after applicable CI passes to observe real native entity/event extraction
 and independent classification. That observation does not establish
@@ -531,6 +520,17 @@ details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
 native lifecycle and diagnostic safety.
 
 ### Independent TypeScript packages and services
+
+For changes to the manual text-analysis caller (`tools/text-analysis-caller`),
+install `@idhazh/common-contracts` and the caller package (using
+`--linker=isolated` on Windows if file copying is blocked), then run:
+
+```powershell
+bun install --frozen-lockfile --cwd .\packages\common-contracts
+bun install --frozen-lockfile --cwd .\tools\text-analysis-caller
+bun run --cwd .\tools\text-analysis-caller check
+bun run --cwd .\tools\text-analysis-caller test
+```
 
 For changes to the article illustrator or its prompt profiles, run:
 

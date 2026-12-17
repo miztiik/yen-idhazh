@@ -1,6 +1,6 @@
 # How independent local Python APIs are hosted
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-17
 
 How independent Python APIs acquire one bounded loopback listener without
 giving the host ownership of service payloads or behavior.
@@ -157,7 +157,7 @@ cleanup without coupling independently evolving provider contracts.
 - [evaluation/summary-evaluator.md](evaluation/summary-evaluator.md) - how the
   evaluator adapts its scorer registrations to one host component.
 - [text-analysis/gliner-api.md](text-analysis/gliner-api.md) - independent
-  provider applications assembled on the existing text-analysis listener.
+  GLiNER2 provider hosted on its dedicated loopback listener.
 - [../reference/summary-evaluator-api.md](../reference/summary-evaluator-api.md) -
   the evaluator's unchanged wire contract.
 - [../reference/repository-layout.md](../reference/repository-layout.md) -

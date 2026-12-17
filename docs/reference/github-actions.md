@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-17
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -280,14 +280,16 @@ See [host metrics](host-metrics.md) for the fingerprint and its unavailable reas
 or tag; GitHub resolves it to `github.sha`. The workflow checks out that exact
 commit with credentials disabled and verifies the checkout before execution.
 
-The workflow prepares both providers in the frozen compatible environment.
-The caller in `tools/text-analysis-caller/` starts the existing shared API
-assembly, waits for bounded readiness, sends one spaCy analysis POST and
-concurrently dispatches one GLiNER NER POST and one classification POST using
-the unchanged dispatch source. It awaits both GLiNER outcomes before cleaning
-up its owned process group. Native operations remain serialized on the same
-loaded model. Dispatch text reaches the caller through the workflow event on stdin.
-Readiness and cleanup are operational work; no live-check suite, extra
+The workflow syncs `services/text_analysis/spacy` and `services/text_analysis/gliner`
+in their own independent `uv` environments and installs `@idhazh/text-analysis-caller`
+with Bun. The TypeScript caller (`tools/text-analysis-caller/src/run-analysis.ts`)
+starts both standalone loopback API processes (`127.0.0.1:3020` and `127.0.0.1:3021`),
+waits for bounded readiness, sends one spaCy analysis POST and concurrently
+dispatches one GLiNER NER POST and one classification POST using the unchanged
+dispatch source. It awaits both GLiNER outcomes alongside spaCy before cleaning
+up both owned process groups. Native GLiNER operations remain serialized on the
+same loaded model. Dispatch text reaches the caller through the workflow event
+on stdin. Readiness and cleanup are operational work; no live-check suite, extra
 inference calls or automatic inference retries run in this workflow.
 
 The job display name is `Text analysis`. Its Summary presents soft-wrapped
@@ -304,10 +306,10 @@ Only `spacy-results-YYYYMMDD-<run_id>-<attempt>` and
 is captured once near job start. Each independent always-run upload contains
 available exact native `request.json`, `response.json`, validated `settings.json`
 and a complete standalone `report.md`. GLiNER keeps NER in its root native
-files and adds only `classification/request.json`, `classification/response.json`
-and the exact validated `taxonomy.json` copy. Task definitions come from active
-taxonomy entries, using the existing backend schema through a step-local source
-root, without installing the backend runtime. Independent operation failures do
+files and adds `classification/request.json` and `classification/response.json`.
+Task definitions come from active taxonomy entries validated by
+`TaxonomyConfigSchema` in `@idhazh/text-analysis-caller`, without installing the
+backend runtime. Independent operation failures do
 not hide successful siblings; missing native output stays missing and failures
 remain nonzero. Offline replay uses these saved files, never current taxonomy.
 The existing retention policy applies. A combined
