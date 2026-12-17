@@ -440,6 +440,41 @@ Operational windowing, queue and timeout bounds live in
 [faithfulness architecture](../architecture/evaluation/digest-faithfulness.md)
 owns ONNX weight verification and runtime execution.
 
+## Current search-encoder family
+
+The job-local search encoder serves 384-wide vectors on the committed on-device
+search model. It runs as its own process on the `search-encoder` listener
+(`127.0.0.1:8798` in `config/hono-server.json`), apart from the required text
+encoder, so a failure of this optional encoder cannot stop the required one. Route constants, strict Zod v4
+contracts and the connection binding live in
+`services/text-encoder/src/declare-search-contracts.ts`; its bounds live in
+`config/text-encoder/search-settings.json`.
+
+Table P - Search-encoder operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| P1 | POST | `/api/2026-12-17/encode-search-texts` | Ordered texts and one token cap; one unit vector or typed skip per position, with the work done and the encoder identity. |
+| P2 | GET | `/api/2026-12-17/get-search-encoder-health` | Native PID, readiness and the encoder identity: model, weights digest, graph level and runtime versions. |
+| P3 | GET | `/api/2026-12-17/get-search-encoder-schema` | OpenAPI derived from the native Zod schemas; no interactive UI. |
+
+All three require the private job lease (`x-idhazh-search-encoder-lease`),
+forbid browser origins and foreign hosts, and return uncached responses. A
+request's `max_tokens` runs from 3 (`[CLS]`, one token and `[SEP]`) to the
+model's own position capacity, so both Python caps (`assist.max_tokens` and
+`classification_encoding.max_tokens`) stay where they are. A longer text is
+truncated at the cap, never refused; only an empty text and a text past
+`max_text_chars` are skipped in-band (`EMPTY_TEXT`, `TEXT_TOO_LARGE`).
+
+A caller receives its lease, the encoder identity and the request limits as
+JSON in `IDHAZH_SEARCH_ENCODER_BINDING`. The binding carries no address: the
+caller takes it only from the committed listener. The model identity is read
+from `classification_encoding` in `config/idhazh.json`, and the reader refuses
+a pooling or normalization other than `attention-mask-mean` and `l2`, a width
+other than 384 (in that block or in the model's own `config.json`), and browser
+and classification digest maps that differ. The
+[listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
+
 ## Upstream native-protocol exception
 
 Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and

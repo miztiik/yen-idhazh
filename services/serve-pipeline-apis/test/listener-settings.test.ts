@@ -21,6 +21,7 @@ const configuration = {
     "text-encoder": { hostname: "127.0.0.1", port: 8796,
       supervision: { readiness_timeout_ms: 180000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 10000 } },
     "faithfulness-scorer": { hostname: "127.0.0.1", port: 8797 },
+    "search-encoder": { hostname: "127.0.0.1", port: 8798 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -58,9 +59,9 @@ test("collisions and incomplete listener maps fail before process startup", () =
   }).success).toBe(false);
 });
 
-test("the previous map still serves its groups but cannot start the similarity judge", () => {
+test("every older map still serves its own groups and cannot name a group added later", () => {
   const { "similarity-judge": similarity, "text-encoder": encoder,
-    "faithfulness-scorer": scorer, ...listeners } = configuration.listeners;
+    "faithfulness-scorer": scorer, "search-encoder": search, ...listeners } = configuration.listeners;
   const previous = { ...configuration, version: "2026-12-06", listeners };
   const similarityMap = { ...configuration, version: "2026-12-07",
     listeners: { ...listeners, "similarity-judge": similarity } };
@@ -72,7 +73,27 @@ test("the previous map still serves its groups but cannot start the similarity j
   const encoderMap = { ...configuration, version: "2026-12-08",
     listeners: { ...listeners, "similarity-judge": similarity, "text-encoder": encoder } };
   expect(() => selectHonoSettings(encoderMap, "faithfulness-scorer")).toThrow("not configured");
+  const faithfulnessMap = { ...configuration, version: "2026-12-16",
+    listeners: { ...encoderMap.listeners, "faithfulness-scorer": scorer } };
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap]) {
+    expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
+    expect(() => selectHonoSettings(older, "search-encoder"), older.version).toThrow("not configured");
+    expect(HonoServerConfigSchema.safeParse({
+      ...older, listeners: { ...older.listeners, "search-encoder": search },
+    }).success, older.version).toBe(false);
+  }
+  const { supervision, ...unsupervised } = encoder;
+  for (const map of [configuration, faithfulnessMap, encoderMap]) {
+    expect(HonoServerConfigSchema.safeParse({
+      ...map, listeners: { ...map.listeners, "text-encoder": unsupervised },
+    }).success, map.version).toBe(false);
+  }
+  expect(selectHonoSettings(faithfulnessMap, "faithfulness-scorer").port).toBe(scorer.port);
   expect(selectHonoSettings(configuration, "faithfulness-scorer").port).toBe(scorer.port);
+  expect(selectHonoSettings(configuration, "search-encoder")).toEqual({
+    hostname: search.hostname, port: search.port,
+    idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
+  });
   expect(selectHonoSettings(similarityMap, "similarity-judge").supervision).toEqual(configuration.supervision);
   expect(selectHonoSettings(configuration, "text-encoder").supervision).toEqual(encoder.supervision);
   expect(selectHonoSettings(configuration, "similarity-judge").port).toBe(similarity.port);

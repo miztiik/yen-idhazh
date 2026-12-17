@@ -3,7 +3,7 @@ import { z } from "zod";
 
 export const ApiGroupSchema = z.enum([
   "planning", "machine", "delivery", "assembly", "guardrails", "corpus", "similarity-judge", "text-encoder",
-  "faithfulness-scorer",
+  "faithfulness-scorer", "search-encoder",
 ]);
 export type ApiGroup = z.infer<typeof ApiGroupSchema>;
 export const ApiReadySchema = z.strictObject({
@@ -17,14 +17,14 @@ export const ApiReadySchema = z.strictObject({
 }).refine(value => value.modules[0] === value.group, {
   path: ["modules"], message: "Readiness must identify only the selected native module",
 }).meta({
-  version: "2026-12-16",
+  version: "2026-12-17",
   readCompatibility: "current_only; private readiness identifies one native server module",
   changelog: [
+    { version: "2026-12-17", change: "Admit the local search encoder listener." },
     { version: "2026-12-16", change: "Admit the local faithfulness scoring listener." },
     { version: "2026-12-08", change: "Admit the independently owned text encoder listener." },
     { version: "2026-12-07", change: "Admit the independently owned similarity judge listener." },
-    { version: "2026-12-06", change: "Admit the independently owned corpus harvester listener." },
-    { version: "2026-11-07", change: "Identify independently owned native API servers." },
+    { version: "2026-12-06", change: "See git history for earlier readiness changes." },
   ],
 });
 export type ApiReady = z.infer<typeof ApiReadySchema>;
