@@ -1,6 +1,6 @@
 # Intelligent F.E.E.D - I Feed
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-17
 
 **Status: design proposal and guidelines, not deployed behavior.**
 F.E.E.D expands to Feed Evaluation & Execution Decider. Intelligent F.E.E.D -
@@ -930,7 +930,7 @@ writing them as a plan earlier states decisions nobody made.
 
 | Existing location | Where to continue |
 | --- | --- |
-| [probe_feeds.py](../../../backend/utilities/probe_feeds.py) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
+| [packages/feed-probe](../../../packages/feed-probe/) | Improve the admission report. Preserve production fetch/extraction behavior; replace the any-one-success admission interpretation. |
 | [source_health.py](../../../backend/idhazh/telemetry/publish/source_health.py) and [item health](item-health.md) | Reuse source-outcome definitions carefully. The public view's maturity is global, not each feed's history, and the public JSON is not planner control state. |
 | [Planner candidate screening](feed-screening.md) | Put temporary article-access decisions before spending the next article slot. The planner's selected-articles file records the selection; it does not make access decisions. |
 | [sources.py](../../../backend/idhazh/contracts/sources.py) | Define feed-specific catalog fields and compatible reads. Keep `added_on`, `retired_on` and an open lowercase `retirement_reason`; no `retirement_note`. |

@@ -803,7 +803,9 @@ def test_a_source_that_answers_but_does_not_read_is_named() -> None:
     alarm = source_health.yield_alarm(view, alarm_point=0.5, min_decisions=30)
     assert alarm is not None
     assert "wall 4/111 (4%)" in alarm
-    assert "probe_feeds.py" in alarm, "an alarm that names no next step is a nag"
+    assert "packages/feed-probe probe-feeds --from-config feeds --id <id>" in alarm, (
+        "an alarm that names no next step is a nag"
+    )
 
 
 @pytest.mark.parametrize(

@@ -1,6 +1,6 @@
 # Source-text API
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-17
 
 Which local HTTP operations clean source text, fence it for a model and check a turn marker, and what must a caller do with the answers? The rules the cleaner applies, and why it removes what it removes, belong to [the trust boundary](../architecture/sources/trust-boundary.md).
 
@@ -72,7 +72,7 @@ Table D - How each kind of command gets the listener
 | D1 | The digest work shard and the digest assembly | The measured launcher already starts the machine listener around them. |
 | D2 | The model-server entry proof, the planted-canary work step, the prompt-budget and record steps, digest recovery, and the pipeline-test plan, test-case and replay steps | `run-listener-task.ts` in the workflow step. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
-| D4 | A utility run by hand, such as `build_reference_dataset.py` or `label_queue.py` | `run-listener-task.ts` as above. |
+| D4 | A utility run by hand, such as `build_reference_dataset.py split` or `label_queue.py` | `run-listener-task.ts` as above. |
 | D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
 | D6 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 

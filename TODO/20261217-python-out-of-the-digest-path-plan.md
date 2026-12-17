@@ -40,7 +40,7 @@ Table C - Delivery
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | 1 | Make optional steps fail alone | - | A | PENDING | - | - | - |
+| C1 | 1 | Make optional steps fail alone | - | A | DONE | cuddly-potato | - | App session `32eef068-072f-42a5-a4eb-990ca4eaa472`; branch `row-1-optional-steps-fail-alone` |
 | C2 | 2 | Name the vector helpers for what they answer | 1 | B | PENDING | - | - | - |
 | C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | a5b221d1-5474-45d3-8306-a390d5b0453e |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | PENDING | - | - | - |
@@ -48,9 +48,9 @@ Table C - Delivery
 | C6 | 6 | Call the search encoder from Python | 2, 5 | D | PENDING | - | - | - |
 | C7 | 7 | Measure the TypeScript encoder against the Python one and the committed vectors | 6 | E | PENDING | - | - | - |
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
-| C9 | 9 | Extract the selected-articles assembler from the planner | - | G | PENDING | - | - | - |
+| C9 | 9 | Extract the selected-articles assembler from the planner | - | G | DONE | reimagined-enigma | - | 27c8df36-5df0-4c08-90fa-556454329310 |
 | C10 | 10 | Plan given pages with the planner's own code | 9 | G | PENDING | - | - | - |
-| C11 | 11 | Retire the Python hand tools that fetch pages | - | H | PENDING | - | - | - |
+| C11 | 11 | Retire the Python hand tools that fetch pages | - | H | DONE | probable-parakeet | - | session |
 | C12 | 12 | Plan the pipeline tests' pages with the script | 10 | G | PENDING | - | - | - |
 | C13 | 13 | Run the pipeline tests on the shared work-shard runtime | 8 | F | PENDING | - | - | - |
 | C14 | 14 | Retire the Python fetcher and drop protego | 11, 12 | H | PENDING | - | - | - |
@@ -345,9 +345,9 @@ Table U - Rejected alternatives, row #8
 - **Files touched:**
   - New: `services/feed-ingest-plan/src/build-digest-selected-artifact.ts`, `services/feed-ingest-plan/test/build-digest-selected-artifact.test.ts`.
   - Edit: `services/feed-ingest-plan/src/api/persistence-operation.ts`.
-  - The planner tests that reach persistence (search `executePersistence` and `persist-selected-articles` in `services/feed-ingest-plan/test`) run unchanged.
+  - The planner tests that reach persistence (search `executePersistence` and `persist_article_text` in `services/feed-ingest-plan/test`; `parsed-articles-workflow.test.ts` is the one that runs the digest artifact's branch) run unchanged.
 - **Acceptance gates:** Local: `bun run --cwd services/feed-ingest-plan check`; the named test only to debug. CI: the full planner suite.
-- **Oracle:** The existing persistence tests pass unchanged, and the new test feeds a fixed selected batch to the extracted function and compares its JSON string with the artifact `executePersistence` wrote for the same batch. The row is a refactor, so the check passes at both ends by design; what it can catch is a changed byte. It settles nothing about the script.
+- **Oracle:** The existing persistence tests pass unchanged, and the new test runs a fixed two-feed plan that asks for article text, feeds the selection the persist stage wrote to the extracted function and compares its JSON string with the artifact file (the digest branch cannot be handed a batch directly: its extraction evidence exists only inside such a plan run). The row is a refactor, so the check passes at both ends by design; what it can catch is a changed byte at the call site - rank offset, producer, configuration hash, tier or serialisation. An edit inside the assembler moves both sides of that comparison, so the extraction itself is checked once by writing the same fixed plan's artifact on the base commit and on the branch and comparing the two files with the random occurrence ids masked. It settles nothing about the script.
 
 Table V - Decisions, row #9
 
@@ -401,9 +401,9 @@ Table Y - Rejected alternatives, row #10
 - **Scope:** Delete `probe_feeds.py` and the reference-dataset tool's two network verbs, with their tests and the docs that name them.
 - **Files touched:**
   - Delete: `backend/utilities/probe_feeds.py`, `backend/tests/test_probe_feeds.py`.
-  - Edit: `backend/utilities/build_reference_dataset.py` (the verbs `fetch` and `extract-urls`, the functions `fetch_articles`, `_robots_for` and `extract_supplied`, and the helpers only they use), `backend/tests/test_reference_dataset.py` (the fetch tests and the `extract-urls` section), `backend/idhazh/telemetry/publish/source_health.py` (the alarm text names the retired probe and will name the TypeScript probe with the same flags), `backend/tests/test_publish_source_health.py` (the assertion that the alarm names a next step).
-  - Docs: `docs/how-to/measure-a-classifier.md` (the verb table and "Building it"), `docs/reference/source-text-api.md` (Table D row D4's example), `docs/architecture/sources/i-feed.md` (the table row that names `probe_feeds.py`), `docs/concepts/growing-reads.md` (the sentence that counts `plan` among four verbs).
-- **Acceptance gates:** Local: `ruff check .` and `mypy`; search `probe_feeds`, `fetch_articles`, `extract_supplied`, `_robots_for`, `build_reference_dataset.py fetch` and `extract-urls` across `backend/`, `docs/`, `frontend/` and `.github/` and confirm no live match remains. CI: the full suite.
+  - Edit: `backend/utilities/build_reference_dataset.py` (the verbs `fetch` and `extract-urls`, the functions `fetch_articles`, `_robots_for` and `extract_supplied`, and the helpers only they use: `_usable_text`, `open_run`, `checkpoint_path`, `outcome_of` and `extraction_of`), `backend/tests/test_reference_dataset.py` (the `extract-urls` section; no test calls `fetch_articles`, and the export, verify and select tests write their saved run from typed rows instead of calling the retired verb), `backend/idhazh/telemetry/publish/source_health.py` (the alarm text names the retired probe and will name the TypeScript probe with the same flags), `backend/tests/test_publish_source_health.py` (the assertion that the alarm names a next step), `packages/feed-probe/test/feed-probe-cli.test.ts` (one test for the derived-source-ID duplicate rule, whose only test was in the deleted Python file).
+  - Docs: `docs/how-to/measure-a-classifier.md` (the verb table and "Building it"), `docs/reference/source-text-api.md` (Table D row D4's example), `docs/architecture/sources/i-feed.md` (the table row that names `probe_feeds.py`), `docs/concepts/growing-reads.md` (the sentence that counts `plan` among four verbs), `docs/architecture/sources/discovery.md` (the two sentences that name the Python probe).
+- **Acceptance gates:** Local: `ruff check .` and `mypy`; `bun run --cwd packages/feed-probe check` and `test`; search `probe_feeds`, `fetch_articles`, `extract_supplied`, `_robots_for`, `build_reference_dataset.py fetch` and `extract-urls` across `backend/`, `docs/`, `frontend/` and `.github/` and confirm no live match remains. CI: the full suite.
 - **Oracle:** `backend/tests/test_reference_dataset.py` still passes for the offline verbs, `backend/tests/test_publish_source_health.py` passes with the alarm naming the TypeScript probe, and a search finds no caller of `fetch.fetch` or `robots_rules` left in the two tools. It cannot settle that nobody runs the tools from a checkout outside the repository.
 
 Table Z - Decisions, row #11
@@ -412,7 +412,7 @@ Table Z - Decisions, row #11
 | --- | --- | --- |
 | Z1 | `probe_feeds.py` retires: `packages/feed-probe` does the job on the planner's own fetcher, takes the same `--from-config`, `--id` and `--articles` flags, and the last source additions used it. The source-health alarm that tells an operator how to probe a feed names it. | Fowler |
 | Z2 | `build_reference_dataset.py` retires both network verbs, `fetch` and `extract-urls`; `extract_supplied` also reads pages and robots, so naming only `fetch` would miss it. The offline verbs, `ReferenceExtractionRow` and its robots field stay. The cost is no live rebuild of either dataset from Python: dataset 1 is frozen, and dataset 2's extraction is frozen with a plan that rejected refetching. A new dataset needs a named request built on a TypeScript reader. | Fowler |
-| Z3 | `ExtractConfig.request_delay_seconds` stays, for the frozen-config reason in Table B (B6). | Fowler |
+| Z3 | `reference_dataset.request_delay_seconds` and `article_words_min` (the committed block in `config/idhazh.json`) and `ReferenceDatasetLocalConfig.request_delay_seconds` (a frozen collection's `config.json`) stay and are read by nobody after this row, for the persisted-shape reason in Table B (B6). `ExtractConfig` holds `user_agent` and `request_timeout_seconds` and has no `request_delay_seconds`. | Fowler |
 
 Table AA - Rejected alternatives, row #11
 

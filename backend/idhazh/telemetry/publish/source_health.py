@@ -609,7 +609,7 @@ def yield_alarm(
         f"{len(worst)} source(s) answer but do not read, over {view.complete_dates} "
         f"complete day(s): {listed}. The bar is {alarm_point:.0%} of the addresses a "
         f"source owns, over at least {min_decisions} of them. Probe one with "
-        f"'python backend/utilities/probe_feeds.py --from-config feeds --id <id> "
+        f"'bun run --cwd packages/feed-probe probe-feeds --from-config feeds --id <id> "
         f"--articles 5', then retire it in config/sources.json or leave it."
     )
 

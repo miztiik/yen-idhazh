@@ -226,6 +226,21 @@ test("normalized URL duplicate detection is stable", () => {
     .toBe("https://example.com/feed.xml?a=1&b=2");
 });
 
+test("URL mode refuses an address whose derived source ID names a catalog feed", async () => {
+  const catalog = async () => ({
+    feeds: [{ id: "thevccorner", url: "https://example.org/feed", status: "active" }],
+  });
+  const resolve = (url: string) => {
+    const parsed = parseFeedProbeCliArguments([url]);
+    if (parsed.kind !== "options") throw new Error(`arguments refused: ${url}`);
+    return resolveFeedProbeTargets(parsed.options, catalog);
+  };
+  await expect(resolve("https://thevccorner.com/rss.xml"))
+    .rejects.toThrow("Duplicate catalog target: thevccorner");
+  const [fresh] = await resolve("https://new.example.org/feed");
+  expect(fresh?.status).toBe("draft");
+});
+
 test("catalog validation preserves defaults, classifications, lifecycle, bounds and duplicates", async () => {
   const entry = { id: "recorded-feed", url: "https://feed.example/rss", status: "active" } as const;
   expect(parseSourceCatalog({ feeds: [entry] }).sources).toEqual([{

@@ -634,6 +634,7 @@ def stage_work(
     # one back, so composing the column anywhere else would leave the durable
     # per-item payload carrying a null forever (`docs/concepts/evaluation.md`).
     encoder = encoder_if_committed(config.REPO_ROOT, settings.app.assist)
+    coherence_step = score.new_coherence_step()
     items_dir = _run_dir(plan.date) / "items"
     # The decision crosses to assembly; the worker's chart file must not enter its receipt.
     chart_scratch = items_dir.parent / "chart-scratch"
@@ -892,6 +893,7 @@ def stage_work(
                     hhem_full=hhem_full,
                     config=settings.app.evaluation,
                     encoder=encoder,
+                    coherence_step=coherence_step,
                     date=plan.date,
                     run_id=plan.run_id,
                     scorer_version=scorer_version,

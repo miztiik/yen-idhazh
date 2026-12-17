@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-17
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -217,7 +217,7 @@ reads are here and not how many. These are `backend/`'s;
 | `pipeline_test_state_verifier.refusals` | the raw days, compact periods and indexes under the roots, ledgers and UTC months a caller names | it is a proof command for a migration or trial cutover. The caller names each root, each ledger and each month, so another committed trial root or another month on disk adds no read until the command names it. The command validates stored files through the door's raw and compact checkers rather than walking `state/` to discover cases |
 
 **Two reads on this table are scheduled by nothing, and that is the whole of
-their cover.** `plan` is one of four verbs on
+their cover.** `plan` is a verb on
 `backend/utilities/build_reference_dataset.py`, a person runs it by hand, and its
 sibling `verify` - the one anybody might run twice - reads only the frozen set
 and the capped fine-tuning window. Measured 2026-09-13 on an Intel Core i7-1265U:

@@ -64,6 +64,7 @@ from idhazh.embed import (
 )
 from idhazh.placement import DeskBounds, desk_bounds, place, secondary_desk_of
 from idhazh.rank import desk_of, desks_below_floor
+from idhazh.run_optional_step import OptionalStep
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -244,10 +245,16 @@ def build_embeddings(
 ) -> DigestEmbeddings | None:
     """Vectors for the day's items, or nothing at all.
 
-    Returns `None` rather than raising when the encoder is missing or fails. A
-    day that cannot be searched on a device is a day that still publishes; the
-    search surface is secondary by construction and removing it must never cost
-    a reader a single summary.
+    Returns `None` rather than raising when the encoder is missing or fails, for
+    any cause. A day that cannot be searched on a device is a day that still
+    publishes; the search surface is secondary by construction and removing it
+    must never cost a reader a single summary. A failure is recorded once, with
+    the versions of what the call uses (`run_optional_step`).
+
+    What the encoder answers is checked here, outside that edge, and the check
+    still fails: a vector of another width, or another count than the texts it
+    was given, means the model changed under a committed format, and a quiet
+    `None` would hide it.
 
     An item the encoder cannot read is skipped rather than embedded, and the
     reason goes to the log the run keeps (section 1b). `vectors` is keyed by
@@ -256,29 +263,37 @@ def build_embeddings(
     """
     if not items or not embedder.available:
         return None
-    try:
-        embedder.load()
-        vectors: dict[str, str] = {}
-        for start in range(0, len(items), batch):
-            window = []
-            for item in items[start : start + batch]:
-                if embedder.readable(text_for(item)):
-                    window.append(item)
-                else:
-                    LOG.warning(
-                        "item %s gets no vector: its text is not in the alphabet the "
-                        "encoder was trained on, so any vector would be unretrievable",
-                        item.item_id,
-                    )
-            for item, vector in zip(
-                window, embedder.encode([text_for(i) for i in window]), strict=True
-            ):
-                vectors[item.item_id] = to_base64(vector)
-    except (OSError, RuntimeError, ValueError, ImportError):
+    windows: list[list[DigestItem]] = []
+    for start in range(0, len(items), batch):
+        window = []
+        for item in items[start : start + batch]:
+            if embedder.readable(text_for(item)):
+                window.append(item)
+            else:
+                LOG.warning(
+                    "item %s gets no vector: its text is not in the alphabet the "
+                    "encoder was trained on, so any vector would be unretrievable",
+                    item.item_id,
+                )
+        windows.append(window)
+    step = OptionalStep("search-vectors", distributions=("onnxruntime", "tokenizers", "numpy"))
+    answers = step.attempt(lambda: _encode_windows(embedder, windows), otherwise=None)
+    if answers is None:
         return None
+    vectors: dict[str, str] = {}
+    for window, window_vectors in zip(windows, answers, strict=True):
+        for item, vector in zip(window, window_vectors, strict=True):
+            vectors[item.item_id] = to_base64(vector)
     return DigestEmbeddings(
         model_id=EMBEDDER_ID, dimensions=DIMENSIONS, dtype=DTYPE, vectors=vectors
     )
+
+
+def _encode_windows(
+    embedder: Embedder, windows: Sequence[Sequence[DigestItem]]
+) -> list[list[list[float]]]:
+    embedder.load()
+    return [embedder.encode([text_for(item) for item in window]) for window in windows]
 
 
 def merge_embeddings(
