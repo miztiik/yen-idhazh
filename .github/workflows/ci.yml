@@ -170,8 +170,6 @@ jobs:
     if: needs.scope.outputs.faithfulness == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      ONNXRUNTIME_NODE_INSTALL: skip
     steps:
       - uses: actions/checkout@v6
         with:
@@ -189,7 +187,7 @@ jobs:
           python -m pip install -e ".[faithfulness-assets]"
           python -m pip check
           PYTHONPATH=backend python -m utilities.prepare_faithfulness_assets
-          bun install --frozen-lockfile --cwd services/faithfulness-scorer
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun run --cwd services/faithfulness-scorer check
           bun run --cwd services/faithfulness-scorer test:model
       - name: Score over the owned API from the digest's Python client

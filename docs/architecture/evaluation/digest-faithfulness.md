@@ -34,7 +34,8 @@ loaded as a fallback.
 Running the existing graph directly removes PyTorch and Transformers from the
 digest scorer without changing its model or thresholds. The extra ONNX and
 safetensors readers serve asset verification only. The native tokenizer and
-ONNX runtime stay on the runner and add no published-site bytes. The live-model
+ONNX runtime stay on the runner and add no published-site bytes. The bundled
+CPU runtime does not need installer scripts for accelerator downloads. The live-model
 gate compares confidence decisions as well as scores: the permitted absolute
 score error is `0.000001` against the recorded CPU predictor, and no recorded
 confidence band may change.
