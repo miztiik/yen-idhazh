@@ -1,14 +1,14 @@
 /** What the browser and the runner must agree about, in one place.
  *
- * `backend/idhazh/embed.py` stamps the identifier into every day payload and
- * loads the weights from the directory these constants name. The browser reads
- * that payload and fetches that directory. A disagreement between the two files
- * is neither a type error nor a 404 - it is a search that returns confident
- * nonsense - so `backend/tests/test_embed.py` reads this file and fails when
- * the two drift.
+ * `backend/idhazh/pack_vectors.py` holds the identifier every day payload
+ * carries, and `backend/idhazh/embed.py` loads the weights from the directory
+ * these constants name. The browser reads that payload and fetches that
+ * directory. A disagreement between this file and the runner's is neither a
+ * type error nor a 404 - it is a search that returns confident nonsense - so
+ * `backend/tests/test_embed.py` reads this file and fails when they drift.
  *
- * Contract, not configuration, on the grounds `embed.py` gives for its own
- * copy: a knob here is a way to turn the guard off by accident.
+ * Contract, not configuration, for the reason the runner's own copy is one: a
+ * knob here is a way to turn the guard off by accident.
  *
  * Nothing framework-specific is imported, on purpose. `search.ts` depends on
  * this module, and the browser suite imports `search.ts` directly in Node,

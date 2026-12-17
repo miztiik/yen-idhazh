@@ -14,8 +14,10 @@ from idhazh import (
     atomic_write,
     publication,
 )
+from idhazh.choose_searchable_text import text_for
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, ONNX_RELPATH, Embedder, text_for
+from idhazh.embed import ONNX_RELPATH, Embedder
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID
 from idhazh.stages.common import LOG, canonical_dates, published_days_on_dates
 
 

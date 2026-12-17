@@ -24,7 +24,8 @@ from idhazh import assemble, atomic_write
 from idhazh.contracts.digest_day import DigestDay, DigestEmbeddings
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.search_index import SearchIndex
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, Embedder, to_base64
+from idhazh.embed import Embedder
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
 from idhazh.publication import read_inventory, record_files
 from idhazh.stages.backfill_vectors import (
     earns_a_vector,

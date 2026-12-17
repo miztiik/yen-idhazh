@@ -38,9 +38,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from idhazh.choose_searchable_text import readable_share, text_for
 from idhazh.config import REPO_ROOT
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.embed import TOKENIZER_RELPATH, build_tokenizer_file, readable_share, text_for
+from idhazh.embed import TOKENIZER_RELPATH, build_tokenizer_file
 
 if TYPE_CHECKING:
     from tokenizers import CompiledTokenizer
