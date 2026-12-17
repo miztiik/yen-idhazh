@@ -1,4 +1,4 @@
-"""Which connection controls and score payloads may a digest worker exchange with its owned scorer?"""
+"""Which connection controls and score payloads cross the digest worker's owned scorer?"""
 
 from typing import Annotated, Literal
 
