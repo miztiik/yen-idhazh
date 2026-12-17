@@ -58,6 +58,7 @@ export type VerifiedAssetReceipt = z.infer<typeof AssetReceipt>;
 export const Startup = z.strictObject({
   ...ApiHostStartupSchema.shape,
   version: Version, group: z.literal(GROUP), nonce: z.uuid(), lease: Sha256,
+  settings_path: PrivatePathSchema.optional(),
   assets: AssetReceipt,
 });
 export type FaithfulnessStartup = z.infer<typeof Startup>;

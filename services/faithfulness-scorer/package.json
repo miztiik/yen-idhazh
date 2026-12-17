@@ -3,10 +3,18 @@
   "private": true,
   "type": "module",
   "description": "Run the faithfulness model locally with native tokenization and CPU ONNX inference.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contracts": "./src/declare-faithfulness-evaluation.ts",
+    "./settings": "./src/load-faithfulness-settings.ts",
+    "./supervise": "./src/supervise-faithfulness-scorer.ts",
+    "./server": "./src/start-faithfulness-server.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "prepare-assets": "bun run scripts/prepare-assets.ts",
-    "test": "bun test test/verify-faithfulness-weights.test.ts",
+    "serve": "bun run src/start-faithfulness-server.ts",
+    "test": "bun test test/verify-faithfulness-weights.test.ts test/evaluate-faithfulness.test.ts",
     "test:model": "bun test --timeout 120000 test/score-faithfulness.test.ts"
   },
   "dependencies": {
