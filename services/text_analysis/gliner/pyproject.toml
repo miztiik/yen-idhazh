@@ -13,6 +13,7 @@ dependencies = [
     "huggingface-hub>=0.36,<3",
     "local-api-host",
     "pydantic>=2.12,<3",
+    "uvicorn>=0.38,<1",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +29,6 @@ dev = [
     "pytest>=8.3,<10",
     "pytest-socket>=0.7,<1",
     "ruff>=0.9,<1",
-    "text-analysis",
 ]
 
 [[tool.uv.index]]
@@ -38,7 +38,6 @@ explicit = true
 
 [tool.uv.sources]
 local-api-host = { path = "../../local_api_host" }
-text-analysis = { path = "../spacy" }
 torch = { index = "pytorch-cpu" }
 
 [tool.hatch.build.targets.wheel]
@@ -55,16 +54,12 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-mypy_path = ["src", "../../local_api_host/src", "../spacy/src"]
+mypy_path = ["src", "../../local_api_host/src"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
 module = ["gliner2", "gliner2.*", "transformers", "transformers.*", "torch", "torch.*"]
 ignore_missing_imports = true
-
-[[tool.mypy.overrides]]
-module = ["text_analysis", "text_analysis.*"]
-follow_imports = "silent"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
