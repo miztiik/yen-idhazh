@@ -42,7 +42,7 @@ Table C - Delivery
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C1 | 1 | Make optional steps fail alone | - | A | DONE | cuddly-potato | - | App session `32eef068-072f-42a5-a4eb-990ca4eaa472`; branch `row-1-optional-steps-fail-alone` |
 | C2 | 2 | Name the vector helpers for what they answer | 1 | B | PENDING | - | - | - |
-| C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | a5b221d1-5474-45d3-8306-a390d5b0453e |
+| C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | App session `a5b221d1-5474-45d3-8306-a390d5b0453e`; branch `row3-search-encoder-contracts` |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | PENDING | - | - | - |
 | C5 | 5 | Run a command under the search encoder | 4 | C | PENDING | - | - | - |
 | C6 | 6 | Call the search encoder from Python | 2, 5 | D | PENDING | - | - | - |
