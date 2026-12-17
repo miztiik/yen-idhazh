@@ -27,7 +27,8 @@ outputs:
 # `config/hono-server.json`; the action takes no address (CLAUDE.md Guardrail #11).
 #
 # A new API is one preparation step and one line in the step that names them here, plus one entry in the composer's list;
-# a caller changes only to switch it off.
+# a caller changes only to switch it off. The name printed here is the key of that entry: the composer refuses a name its
+# list does not hold, and a refused call runs nothing.
 runs:
   using: composite
   steps:
