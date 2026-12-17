@@ -50,7 +50,7 @@ Table C - Delivery
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
 | C9 | 9 | Extract the selected-articles assembler from the planner | - | G | PENDING | - | - | - |
 | C10 | 10 | Plan given pages with the planner's own code | 9 | G | PENDING | - | - | - |
-| C11 | 11 | Retire the Python hand tools that fetch pages | - | H | PENDING | - | - | - |
+| C11 | 11 | Retire the Python hand tools that fetch pages | - | H | DONE | probable-parakeet | - | session |
 | C12 | 12 | Plan the pipeline tests' pages with the script | 10 | G | PENDING | - | - | - |
 | C13 | 13 | Run the pipeline tests on the shared work-shard runtime | 8 | F | PENDING | - | - | - |
 | C14 | 14 | Retire the Python fetcher and drop protego | 11, 12 | H | PENDING | - | - | - |
@@ -399,8 +399,8 @@ Table Y - Rejected alternatives, row #10
 - **Scope:** Delete `probe_feeds.py` and the reference-dataset tool's two network verbs, with their tests and the docs that name them.
 - **Files touched:**
   - Delete: `backend/utilities/probe_feeds.py`, `backend/tests/test_probe_feeds.py`.
-  - Edit: `backend/utilities/build_reference_dataset.py` (the verbs `fetch` and `extract-urls`, the functions `fetch_articles`, `_robots_for` and `extract_supplied`, and the helpers only they use), `backend/tests/test_reference_dataset.py` (the fetch tests and the `extract-urls` section), `backend/idhazh/telemetry/publish/source_health.py` (the alarm text names the retired probe and will name the TypeScript probe with the same flags), `backend/tests/test_publish_source_health.py` (the assertion that the alarm names a next step).
-  - Docs: `docs/how-to/measure-a-classifier.md` (the verb table and "Building it"), `docs/reference/source-text-api.md` (Table D row D4's example), `docs/architecture/sources/i-feed.md` (the table row that names `probe_feeds.py`), `docs/concepts/growing-reads.md` (the sentence that counts `plan` among four verbs).
+  - Edit: `backend/utilities/build_reference_dataset.py` (the verbs `fetch` and `extract-urls`, the functions `fetch_articles`, `_robots_for` and `extract_supplied`, and the helpers only they use: `_usable_text`, `open_run`, `checkpoint_path`, `outcome_of` and `extraction_of`), `backend/tests/test_reference_dataset.py` (the `extract-urls` section; no test calls `fetch_articles`, and the export, verify and select tests write their saved run from typed rows instead of calling the retired verb), `backend/idhazh/telemetry/publish/source_health.py` (the alarm text names the retired probe and will name the TypeScript probe with the same flags), `backend/tests/test_publish_source_health.py` (the assertion that the alarm names a next step).
+  - Docs: `docs/how-to/measure-a-classifier.md` (the verb table and "Building it"), `docs/reference/source-text-api.md` (Table D row D4's example), `docs/architecture/sources/i-feed.md` (the table row that names `probe_feeds.py`), `docs/concepts/growing-reads.md` (the sentence that counts `plan` among four verbs), `docs/architecture/sources/discovery.md` (the two sentences that name the Python probe).
 - **Acceptance gates:** Local: `ruff check .` and `mypy`; search `probe_feeds`, `fetch_articles`, `extract_supplied`, `_robots_for`, `build_reference_dataset.py fetch` and `extract-urls` across `backend/`, `docs/`, `frontend/` and `.github/` and confirm no live match remains. CI: the full suite.
 - **Oracle:** `backend/tests/test_reference_dataset.py` still passes for the offline verbs, `backend/tests/test_publish_source_health.py` passes with the alarm naming the TypeScript probe, and a search finds no caller of `fetch.fetch` or `robots_rules` left in the two tools. It cannot settle that nobody runs the tools from a checkout outside the repository.
 
@@ -410,7 +410,7 @@ Table Z - Decisions, row #11
 | --- | --- | --- |
 | Z1 | `probe_feeds.py` retires: `packages/feed-probe` does the job on the planner's own fetcher, takes the same `--from-config`, `--id` and `--articles` flags, and the last source additions used it. The source-health alarm that tells an operator how to probe a feed names it. | Fowler |
 | Z2 | `build_reference_dataset.py` retires both network verbs, `fetch` and `extract-urls`; `extract_supplied` also reads pages and robots, so naming only `fetch` would miss it. The offline verbs, `ReferenceExtractionRow` and its robots field stay. The cost is no live rebuild of either dataset from Python: dataset 1 is frozen, and dataset 2's extraction is frozen with a plan that rejected refetching. A new dataset needs a named request built on a TypeScript reader. | Fowler |
-| Z3 | `ExtractConfig.request_delay_seconds` stays, for the frozen-config reason in Table B (B6). | Fowler |
+| Z3 | `reference_dataset.request_delay_seconds` and `article_words_min` (the committed block in `config/idhazh.json`) and `ReferenceDatasetLocalConfig.request_delay_seconds` (a frozen collection's `config.json`) stay and are read by nobody after this row, for the persisted-shape reason in Table B (B6). `ExtractConfig` holds `user_agent` and `request_timeout_seconds` and has no `request_delay_seconds`. | Fowler |
 
 Table AA - Rejected alternatives, row #11
 
