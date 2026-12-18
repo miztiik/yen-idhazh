@@ -44,7 +44,7 @@ Table C - Delivery
 | C2 | 2 | Name the vector helpers for what they answer | 1 | B | DONE | super-spork | - | App session `dcbacc86-b2e6-4ec5-9015-81b48df82a30`; branch `row-2-name-vector-helpers` |
 | C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | App session `a5b221d1-5474-45d3-8306-a390d5b0453e`; branch `row3-search-encoder-contracts` |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | DONE | friendly-system | - | App session `87116133-2531-456e-9124-73e491157afd`; branch `row-4-serve-search-vectors` |
-| C5 | 5 | Run a command under the search encoder | 4 | C | PENDING | - | - | - |
+| C5 | 5 | Run a command under the search encoder | 4 | C | DONE | urban-fishstick | - | App session `ee283bb8-6007-48fc-90a7-0fb238bcb9b0`; branch `row-5-run-under-search-encoder` |
 | C6 | 6 | Call the search encoder from Python | 2, 5 | D | PENDING | - | - | - |
 | C7 | 7 | Measure the TypeScript encoder against the Python one and the committed vectors | 6 | E | PENDING | - | - | - |
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
