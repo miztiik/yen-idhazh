@@ -110,15 +110,17 @@ jobs:
         with:
           bun-version: '1.3.13'
 
-      - name: Install digest item identity codec
-        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        run: bun install --frozen-lockfile --cwd packages/common-contracts
-
-      # Reading a drawn page cleans its text through the machine listener, so the
-      # runtime that listener runs on is installed here, in the one job that reads pages.
+      # Install-only: the planner's package links the machine runtime's packages
+      # (host-probes among them), so they are installed before it. No listener starts
+      # in this job. The page-planning script reads and cleans each page in process,
+      # and no Python program here cleans text.
       - name: Install the machine listener
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         uses: ./.github/actions/machine-apis
+
+      - name: Install the page planner
+        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+        run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
       # One release selection reaches every runner and its runtime stamp.
       - id: runtime
@@ -137,15 +139,19 @@ jobs:
       #
       # It prints the seed and the addresses as well as publishing them, because
       # a result whose inputs are only in a step output is a result nobody can
-      # read six weeks later off the run log alone.
+      # read six weeks later off the run log alone. It also writes the request the
+      # plan step reads: the drawn pages, the shard count, the run and the commit.
       - name: Pick the articles
         id: pick
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         env:
           PICK_SEED: ${{ github.run_id }}
+          RUN_EXECUTION: ${{ github.run_id }}
+          RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           python3 backend/utilities/pipeline_draw.py pick --seed "$PICK_SEED" \
+            --execution "$RUN_EXECUTION" --commit "$RUN_COMMIT" \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # Which model this dispatch runs, read once and handed to every runner. The
@@ -169,31 +175,25 @@ jobs:
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # One selected-articles file, in the planner's format, written once from the
-      # addresses the draw chose. This step reads each drawn page with the
-      # pipeline's own fetcher and extractor, so the runners work on the text
-      # this job read rather than each fetching their own. A drawn page that
-      # cannot be read fails the job here, before any runner starts a model.
+      # request the draw made. The planner's page-planning script reads each drawn
+      # page with the planner's own fetch, parse and input-limit code, so the
+      # runners work on the text this job read rather than each fetching their own.
+      # A drawn page that cannot be read fails the job here, before any runner
+      # starts a model, and the message names its address, its feed and why.
       #
-      # Everything but the address comes off the feed in `config/sources.json`,
+      # The tier, weight and publisher come off the feed in `config/sources.json`,
       # so this step invents nothing about a source. The item id is derived by the
-      # same codec the planner uses, because a test that minted its own would
-      # file its results under ids the pipeline never writes.
+      # planner's own codec, because a test that minted its own would file its
+      # results under ids the pipeline never writes.
       - name: Plan the articles
         id: plan
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        env:
-          PICKED_ADDRESSES: ${{ steps.pick.outputs.addresses }}
-          PICKED_FEEDS: ${{ steps.pick.outputs.feeds }}
-          RUN_EXECUTION: ${{ github.run_id }}
-          RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
-          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
-            python3 backend/utilities/pipeline_draw.py plan \
-            --addresses "$PICKED_ADDRESSES" \
-            --feeds "$PICKED_FEEDS" \
-            --execution "$RUN_EXECUTION" \
-            --commit "$RUN_COMMIT" | tee /dev/stderr >> "$GITHUB_OUTPUT"
+          bun run --no-install --cwd services/feed-ingest-plan plan-given-pages \
+            --request backend/var/pipeline-tests/given-pages-request.json \
+            --output backend/var/pipeline-tests/selected-articles.json \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The matrix, read off config: one entry for every runner of every test
       # case `config/pipeline-tests.json` switches on. A test case that is off
@@ -221,12 +221,15 @@ jobs:
             --item-ids "$RETAINED_ITEM_IDS" \
             --candidate-models-file "$CANDIDATE_MODELS_FILE"
 
+      # An error rather than a warning when the plan step wrote its file somewhere
+      # else, so the job fails here and not at every runner's download.
       - name: Upload the selected articles
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         uses: actions/upload-artifact@v7
         with:
           name: pipeline-tests-plan-${{ github.run_id }}
           path: backend/var/pipeline-tests/selected-articles.json
+          if-no-files-found: error
           retention-days: 90
 
       - name: Upload the validated retained inputs

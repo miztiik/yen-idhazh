@@ -12,15 +12,16 @@ planner, not handed to digest workers as articles. There is no source quota by
 section and no Python acquisition fallback. The digest workers read the planner's
 selected-articles file for that run; they do not open feeds.
 
-Python pipeline tests still fetch their explicitly named inputs
-through their existing permission checks. A pipeline-test draw binds each named
-article to its carrying feed, derives its ID with the shared URL-key ID codec,
-fetches its page once and writes the planner's selected-articles file for the
-digest workers; it does not choose article labels or authorize a digest
+Pipeline tests read their explicitly named inputs with the planner's own code. A
+pipeline-test draw names each article with its carrying feed; the planner's
+page-planning script
+([planning pages a test names](feed-plan-runner.md#planning-pages-a-test-names))
+derives its ID with the shared URL-key ID codec, reads its page once through the
+planner's fetch checks and writes the planner's selected-articles file for the
+digest workers. It does not choose article labels or authorize a digest
 publication. Saved editions and retained replay continue to use their recorded
-identities and inputs without refetch. The draw needs Bun
-and the locked shared contract package:
-`bun install --frozen-lockfile --cwd packages/common-contracts`.
+identities and inputs without refetch. The script needs Bun and the planner's
+locked install: `bun install --frozen-lockfile --cwd services/feed-ingest-plan`.
 
 The sections below describe saved Python ranking evidence unless they explicitly
 name current feed admission or the published leading stories.
