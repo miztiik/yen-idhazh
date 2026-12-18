@@ -303,6 +303,8 @@ async function main(): Promise<void> {
       });
     }
   } finally {
+    let machine = null;
+    let serverProjection = null;
     try {
       if (!currentEvidence) throw new Error("No current machine server evidence was started");
       const file = Bun.file(join(runtime, "logs", "hono-server-machine.json"));
@@ -318,6 +320,8 @@ async function main(): Promise<void> {
       }
       profile ??= server.reported_profiles.at(-1) ?? null;
       cleanupErrorCode ??= server.cleanup_error_code;
+      serverProjection = parseMachineServerProjection(server);
+      if (profile !== null) machine = projectMachineProfile(profile);
     } catch {
       clean = false;
       server = null;
@@ -338,8 +342,8 @@ async function main(): Promise<void> {
       error_code: errorCode,
       cleanup_error_code: cleanupErrorCode,
       http_status: httpStatus,
-      machine: profile === null ? null : projectMachineProfile(profile),
-      server: server === null ? null : parseMachineServerProjection(server),
+      machine,
+      server: serverProjection,
     });
     process.off("SIGINT", abort);
     process.off("SIGTERM", abort);

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HostHardwareRowSchema } from "@idhazh/common-contracts";
+import { TaskSampleSchema } from "@idhazh/host-probes/profile";
 import { z } from "zod";
 import {
   EvaluateFaithfulnessResultSchema,
@@ -265,7 +266,7 @@ export const HardwareSchema = z.strictObject({
 export type Hardware = z.infer<typeof HardwareSchema>;
 
 const MachineSampleProjectionSchema = z.strictObject({
-  phase: z.enum(["start", "interval", "stop"]),
+  phase: TaskSampleSchema.shape.phase,
   memory_kb: z.strictObject({
     total: z.int().nonnegative().nullable(),
     available: z.int().nonnegative().nullable(),
@@ -304,6 +305,7 @@ export function isMeasurementComplete(machine: MachineUsage | null): boolean {
   const closingMemory = machine.samples[1].memory_kb;
   return (
     machine.end_reason === "explicit_stop"
+    && machine.samples[1].phase === "closing"
     && machine.cpu.reason === null
     && closingMemory.total !== null
     && closingMemory.available !== null

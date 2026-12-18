@@ -53,7 +53,6 @@ from summary_evaluator.unieval.contracts.unieval_result import UnievalResult
 from summary_evaluator.unieval.create_api_component import (
     create_api_component as create_unieval_component,
 )
-from summary_evaluator.unieval.fail_unieval import UnievalFailure
 from summary_evaluator.unieval.unieval_router import UNIEVAL_HEALTH_PATH, UNIEVAL_PATH
 
 
@@ -364,9 +363,11 @@ def test_startup_failure_cleans_unieval_component_and_retains_native_errors() ->
         with pytest.raises(BaseExceptionGroup) as observed:
             async with app.router.lifespan_context(app):
                 raise AssertionError("A failed startup cannot enter the request-serving lifespan")
-        assert isinstance(observed.value.exceptions[0], RuntimeFailure)
-        assert observed.value.exceptions[0].code == "LOGGING_FAILED"
-        assert any(isinstance(error, UnievalFailure) for error in observed.value.exceptions)
+        startup, component_cleanup, host_cleanup = observed.value.exceptions
+        assert isinstance(startup, RuntimeFailure) and startup.code == "LOGGING_FAILED"
+        assert isinstance(component_cleanup, RuntimeFailure)
+        assert component_cleanup.code == "LOGGING_FAILED"
+        assert isinstance(host_cleanup, RuntimeFailure) and host_cleanup.code == "LOGGING_FAILED"
         assert app.state.unieval.stopping and app.state.unieval.loading_task is None
         assert app.state.unieval.worker.process is None and app.state.unieval.worker.exit_confirmed
 

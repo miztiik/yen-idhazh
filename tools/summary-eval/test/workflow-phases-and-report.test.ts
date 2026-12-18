@@ -158,6 +158,7 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
       expect(genPhase.status).toBe("complete");
       expect(genPhase.shutdown.llama_stopped).toBe(true);
       expect(genPhase.shutdown.host_stopped).toBe(true);
+      expect(genPhase.machine?.samples.map(sample => sample.phase)).toEqual(["poll", "closing"]);
 
       const evalPhase = await collectWorkflowPhase({
         root: ws.root,

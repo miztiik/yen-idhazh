@@ -102,6 +102,8 @@ code and any observed HTTP status. The caller validates the owned identity befor
 retaining that code in phase errors and reports. Fast child exit does not erase
 an already received failure packet. Original work and cleanup causes remain
 separate; raw exception text and invalid configuration values are not emitted.
+Machine samples keep their native phase labels. The first retained sample can
+be a poll; a complete profile still requires an observed closing sample.
 After observing child exit, the owner drains its control reader within the
 existing forced-stop bound before falling back to a generic exit error. Cleanup
 also retains a startup cause recovered later, even when readiness was never

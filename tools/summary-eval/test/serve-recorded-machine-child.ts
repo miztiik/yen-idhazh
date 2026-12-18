@@ -54,8 +54,8 @@ process.stdout.write(`${JSON.stringify({
     machine_available_min_kb: 12_000_000,
     unavailable: {},
     samples: [
-      { phase: "start", memory_kb: { total: 16_384_000, available: 13_000_000 }, unavailable: {} },
-      { phase: "stop", memory_kb: { total: 16_384_000, available: 12_288_000 }, unavailable: {} },
+      { phase: "poll", memory_kb: { total: 16_384_000, available: 13_000_000 }, unavailable: {} },
+      { phase: "closing", memory_kb: { total: 16_384_000, available: 12_288_000 }, unavailable: {} },
     ],
   },
   server: {
