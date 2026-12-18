@@ -157,16 +157,6 @@ export async function withSupervisedUnievalScorer(input: {
     if (exitedPromise === null) return true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (input.prepare !== undefined) {
-        try {
-          await input.prepare();
-        } catch {
-          throw new WorkflowError(
-            input.signal?.aborted ? "TASK_CANCELLED" : "ASSET_FAILED", "preparation", "unieval",
-          );
-        }
-      }
-      startedAtMs = performance.now();
       return await Promise.race([
         exitedPromise.then(() => true),
         new Promise<false>(resolveTimeout => {
@@ -179,6 +169,16 @@ export async function withSupervisedUnievalScorer(input: {
   }
 
   try {
+    if (input.prepare !== undefined) {
+      try {
+        await input.prepare();
+      } catch {
+        throw new WorkflowError(
+          input.signal?.aborted ? "TASK_CANCELLED" : "ASSET_FAILED", "preparation", "unieval",
+        );
+      }
+    }
+    startedAtMs = performance.now();
     await assertPortUnbound(listener.host, listener.port);
     const spec = input.commandOverride
       ?? resolveDefaultUnievalCommand(input.root, input.logDirectoryRelative, input.run);
