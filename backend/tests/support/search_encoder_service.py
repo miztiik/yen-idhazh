@@ -133,8 +133,9 @@ class SearchEncoderServer:
             raise RuntimeError(
                 f"the search-encoder test listener failed to start; run: {_INSTALL}\n{stderr}"
             )
-        self._ready = json.loads(ready_line)
-        return self._ready
+        ready: dict[str, Any] = json.loads(ready_line)
+        self._ready = ready
+        return ready
 
     def origin(self) -> str:
         return str(self._start()["origin"])
