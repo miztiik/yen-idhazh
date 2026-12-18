@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { HostHardwareRowSchema } from "@idhazh/common-contracts";
-import { TaskSampleSchema } from "@idhazh/host-probes/profile";
+import { TaskSamplePhaseSchema } from "@idhazh/common-contracts/schemas/task-sample-phase";
 import { z } from "zod";
 import {
   EvaluateFaithfulnessResultSchema,
@@ -266,7 +266,7 @@ export const HardwareSchema = z.strictObject({
 export type Hardware = z.infer<typeof HardwareSchema>;
 
 const MachineSampleProjectionSchema = z.strictObject({
-  phase: TaskSampleSchema.shape.phase,
+  phase: TaskSamplePhaseSchema,
   memory_kb: z.strictObject({
     total: z.int().nonnegative().nullable(),
     available: z.int().nonnegative().nullable(),
