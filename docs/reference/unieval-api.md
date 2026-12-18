@@ -1,6 +1,6 @@
 # UniEval evaluation API
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-18
 
 Which requests, applicable scores and settings belong to the local API.
 The [architecture](../architecture/evaluation/unieval-api.md) defines score
@@ -20,10 +20,9 @@ rewriting their versions, hashes or meaning; invalid current data never selects
 an older reader. Genuine recordings remain unchanged. There are no old-route aliases.
 There is no result store, polling API or published-data contract.
 
-The comparison workflow starts separate HHEM and native UniEval APIs.
-Full-source and source-window checks remain part of this native calculation,
-not the retired legacy coverage service. Independent-reference relevance keeps
-its meaning but runs only when selected and a reference is supplied.
+The comparison workflow starts the TypeScript HHEM API and the Python UniEval
+API separately. UniEval owns both full-source and windowed consistency.
+Relevance runs only when selected and an independent reference is supplied.
 
 Table A - Native operations
 
@@ -125,9 +124,8 @@ The default files have no final newline, matching the original inline strings.
 `prompts.positive_answer` and `prompts.negative_answer` remain in JSON.
 Unknown substitutions, conversions and format specifications fail before
 scoring. Paths are validated before text is read; absent files and invalid
-UTF-8 fail by the named file, without logging its contents.
-These questions belong to native UniEval, not the independent generator or
-the source-coverage worker's pinned upstream question construction.
+UTF-8 fail by the named file, without logging its contents. These questions
+belong to UniEval and are not used by the generator.
 
 The config contains the immutable model revision and finite file list.
 `assets.sentences` declares the pinned sentence archive, digest, language,

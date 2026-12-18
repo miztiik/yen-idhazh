@@ -1,6 +1,6 @@
 # How the UniEval API checks a complete source
 
-**Last Updated**: 2026-11-13
+**Last Updated**: 2026-12-18
 
 How the local evaluator produces applicable distinct scores without silently
 cutting the article or replacing an unfinished result. The
@@ -106,8 +106,8 @@ worker, not on the HTTP event loop. Body reservations and deadlines still
 apply before reading a request.
 
 Requests and progress use bounded JSON bytes over owned pipes. A lifetime
-watcher stops the child when its parent disappears; Linux also uses the
-kernel parent-death mechanism shared with HHEM. Cancellation and request
+watcher stops the child when its parent disappears; Linux also delivers a
+kernel parent-death signal. Cancellation and request
 deadlines close the exact child's lifetime pipe and confirm its joined
 exit, escalating to a kill of that owned process if needed. A failed worker
 does not start an automatic restart loop.
@@ -117,9 +117,8 @@ is a child of that request; its planning, prediction and final packets all
 retain the issued operation. Native sentence/window indexing and reduction
 remain unchanged, without fake per-item work or another calculation.
 
-Shared health retains separate component states. An unavailable UniEval
-worker does not erase HHEM's readiness or completed result. Disabled UniEval
-does not read its configuration or load its optional model dependencies.
+UniEval health reports its own worker state. Disabled UniEval does not read
+its configuration or load its optional model dependencies.
 Health and admission check the actual owned process, not only its cached
 loaded identity. An observed idle exit closes UniEval admission and joins
 that child before reporting `WORKER_EXITED`. Concurrent observers share the
@@ -200,6 +199,6 @@ execution. Workflow delivery remains a separate integration.
 ## See also
 
 - [../../reference/unieval-api.md](../../reference/unieval-api.md) - native fields, preparation and errors.
-- [summary-evaluator.md](summary-evaluator.md) - shared app composition and logging.
+- [summary-evaluator.md](summary-evaluator.md) - standalone application composition and logging.
 - [hhem-evaluation-api.md](hhem-evaluation-api.md) - independent HHEM process ownership.
 - [../../concepts/evaluation.md](../../concepts/evaluation.md) - published evaluation semantics.

@@ -4,25 +4,21 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadFaithfulnessCallerSettings } from "../src/contracts/faithfulness-wire.schema";
+import { describeSummaryEvalArtifactSchemas, SUMMARY_EVAL_VERSION } from "../src/contracts/summary-eval-artifacts.schema";
+import { ApiDeploymentConfigurationSchema, loadUnievalCallerSettings } from "../src/contracts/unieval-wire.schema";
+import { loadWorkflowSettings } from "../src/contracts/workflow-settings.schema";
 import {
-  ApiDeploymentConfigurationSchema,
   buildConstrainedSummaryPayload,
   deriveTurnMarkersFromRenderings,
-  describeSummaryEvalArtifactSchemas,
   extractCompletionAnswerContent,
-  loadFaithfulnessCallerSettings,
-  loadUnievalCallerSettings,
-  loadWorkflowSettings,
-  parseManualEventObject,
   PROBE_FOLLOW_UP,
   PROBE_REPLY,
   PROBE_SYSTEM,
   PROBE_USER,
-  selectEvaluationModel,
-  stageRunConfiguration,
-  SUMMARY_EVAL_VERSION,
-  verifyStagedSelection,
-} from "../src/index";
+} from "../src/derive-turn-markers";
+import { parseManualEventObject } from "../src/read-dispatch-inputs";
+import { selectEvaluationModel, stageRunConfiguration, verifyStagedSelection } from "../src/select-evaluation-model";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
