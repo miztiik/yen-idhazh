@@ -306,22 +306,24 @@ def test_summary_question_overflow_is_distinct_from_reserved_window_geometry(
 
 
 def test_normalized_character_offsets_refuse_impossible_overlap_only_for_consistency() -> None:
-    _, settings = unieval_settings(max_input_tokens=4096)
+    _, settings = unieval_settings(
+        max_input_tokens=1024, source_window_tokens=70, source_overlap_tokens=69,
+    )
     resources = load_unieval_resources(settings, REPOSITORY)
     request = UnievalRequest(
         source_text="\ufdfa" * 50,
-        summary_text="word " * 4003 + ".",
+        summary_text="A short claim.",
         reference_summary_text="Words.",
         evaluate_relevance=True,
         consistency_source_mode="all_source_windows",
     )
     plan = prepare_unieval(request, settings, resources)
-    assert any(
-        error.code == "WINDOW_BUDGET_INSUFFICIENT" and error.dimension == "consistency"
-        for error in plan.errors
-    )
+    assert [(error.code, error.dimension) for error in plan.errors] == [
+        ("WINDOW_BUDGET_INSUFFICIENT", "consistency")
+    ]
     assert plan.work.consistency.planned is None
-    assert plan.work.fluency.planned == plan.work.relevance.planned == 1
+    assert plan.work.fluency.planned == plan.work.coherence.planned == 1
+    assert plan.work.relevance.planned == 1
     assert not plan.work.source_spans
 
 

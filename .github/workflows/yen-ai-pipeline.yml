@@ -92,6 +92,7 @@ jobs:
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Start selected model
+        id: model
         uses: ./.github/actions/model-server
         with:
           probe_url: ${{ steps.request.outputs.probe_url }}
@@ -123,7 +124,7 @@ jobs:
 
       - name: Confirm generation processes have stopped
         id: stop
-        if: always()
+        if: ${{ always() && steps.model.outcome != 'skipped' && steps.model.outcome != '' }}
         run: >-
           bun run --no-install tools/summary-eval/src/run-score-saved.ts
           --root . stop-generation

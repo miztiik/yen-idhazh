@@ -261,6 +261,9 @@ install with `--linker=isolated`; do not change either package manifest or lock.
 After a source merge, refresh copied local dependencies with
 `--force --linker=isolated` before diagnosing a missing-field type error as an
 application defect.
+Keep local `file:` resolutions in committed Bun locks POSIX-separated,
+including nested dependencies. Windows paths that install locally can fail
+on the Linux runner that actually scores summaries.
 
 The default `summary_evaluator` dependency set includes the pinned tokenizer and
 sentence-rule libraries for UniEval, without the backend or the `model` extra.

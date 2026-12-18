@@ -53,6 +53,7 @@ Use the intended verified ref and retain its actual
 ```powershell
 $inputs = Get-Content -Raw .\tests\fixtures\unieval-evaluator\workflow-inputs.json |
   ConvertFrom-Json -AsHashtable
+$inputs["evaluate_relevance"] = ([string]$inputs["evaluate_relevance"]).ToLowerInvariant()
 $inputs["consistency_source_mode"] = "all_source_windows"
 $inputs | ConvertTo-Json -Compress |
   gh workflow run summary-eval-tests.yml --ref main --json

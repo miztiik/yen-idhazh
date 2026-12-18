@@ -1,5 +1,4 @@
 /** Export TypeScript UniEval wire JSON Schemas and vocabularies for cross-language parity checks. */
-import { readFileSync } from "node:fs";
 import { z } from "../../../tools/summary-eval/node_modules/zod";
 import {
   SummaryEvaluatorApiHealthSchema,
@@ -13,7 +12,7 @@ import {
   UnievalResultSchema,
 } from "../../../tools/summary-eval/src/contracts/unieval-wire.schema";
 
-const event: unknown = JSON.parse(readFileSync(0, "utf8"));
+const event: unknown = JSON.parse(Bun.argv[2] ?? "null");
 process.stdout.write(`${JSON.stringify({
   dimensions: UNIEVAL_DIMENSIONS,
   errorCodes: UnievalErrorCodeSchema.options,

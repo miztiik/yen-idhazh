@@ -271,11 +271,10 @@ def test_typescript_caller_wire_schemas_match_python_unieval_fields_and_vocabula
             json.dumps({**event.model_dump(mode="json"), "time": "2026-12-17T01:00:00+01:00"})
         )
     completed = subprocess.run(
-        [bun, "run", "--no-install", str(bridge)],
+        [bun, "run", "--no-install", str(bridge), event.model_dump_json()],
         cwd=REPOSITORY,
         capture_output=True,
         text=True,
-        input=event.model_dump_json(),
         timeout=30,
         check=False,
     )
