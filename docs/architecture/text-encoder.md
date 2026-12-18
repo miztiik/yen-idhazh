@@ -143,11 +143,11 @@ waiting loses its place; one that leaves while running does not free the model.
 An empty text and a text past `max_text_chars` are skipped in-band; no other
 valid input is refused. A failed encoding marks the process failed.
 
-Events are `search-encoder.lifecycle` (`started`, `ready` with the identity, load
-time and resident memory, `stopped` with resident memory, `failed`) and
-`search-encoder.request` (work counts, queue wait and typed refusals). They never
-carry text, vectors, leases or paths, and there is no Task Performance receipt:
-the work runs inside the caller's measured task.
+Events are `search-encoder.lifecycle` (`started`, `verifying-assets` at the `DEBUG`
+level, `ready` with the identity, load time and resident memory, `stopped` with
+resident memory, `failed`) and `search-encoder.request` (work counts, queue wait
+and typed refusals). They never carry text, vectors, leases or paths, and there is
+no Task Performance receipt: the work runs inside the caller's measured task.
 
 `bun run --cwd services/text-encoder test:search-model` proves the committed model
 loads and answers; the [native gates](../how-to/run-the-gates.md#native-text-encoder)
@@ -179,10 +179,11 @@ The search encoder is its own process, not a route family of the text encoder,
 because the two differ in kind: the text encoder is required and about 1.12 GB,
 search is optional and 23 MB, and one application with one failure latch would
 let an optional failure stop clustering. It runs on Transformers.js, as the
-package already does, so one tokenizer implementation serves the runner and the
-browser's reader; the loader owns the one place that library differs from
-Python's, the closing separator under truncation. About half of the published
-items reach the 256-token cap, so leaving it would read a different token
+package already does and as the browser's reader does, so the tokenizer is the
+reader's library and not a second implementation; the loader owns the one place
+that library differs from Python's, the closing separator under truncation.
+About half of the published items reach the 256-token cap, so leaving it would
+read a different token
 sequence for each of them. A full queue refuses and a short wait queues: a
 refusal followed by the caller dropping the step would make which articles get
 semantic tags depend on timing.

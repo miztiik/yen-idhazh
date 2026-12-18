@@ -25,7 +25,14 @@ export function serveSearchEncoder() {
         emitSearchEvent("search-encoder.lifecycle", { version: SEARCH_VERSION, phase: "started" }, context);
         try {
           const [serverSettings, config] = await Promise.all([
-            loadHonoSettings(process.cwd(), SEARCH_GROUP), loadSearchConfig(),
+            loadHonoSettings(process.cwd(), SEARCH_GROUP),
+            loadSearchConfig({
+              onVerifying: settings => {
+                if (settings.logging.level === "DEBUG") {
+                  emitSearchEvent("search-encoder.lifecycle", { version: SEARCH_VERSION, phase: "verifying-assets" }, context);
+                }
+              },
+            }),
           ]);
           if (!isDeepStrictEqual(startup.server, serverSettings)
             || startup.lease.length !== config.settings.lease_bytes * 2) {

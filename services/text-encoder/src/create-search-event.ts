@@ -12,7 +12,7 @@ const duration = z.number().finite().nonnegative();
 // Resident memory when the event is written; the stopped reading includes the memory the served work grew.
 const rssBytes = z.int().positive();
 const LifecycleData = z.union([
-  z.strictObject({ version, phase: z.literal("started") }),
+  z.strictObject({ version, phase: z.enum(["started", "verifying-assets"]) }),
   z.strictObject({
     version, phase: z.literal("ready"), encoder: SearchIdentitySchema, load_ms: duration, rss_bytes: rssBytes,
   }),

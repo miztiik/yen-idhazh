@@ -27,7 +27,9 @@ export interface SearchConfig {
 
 const readJson = async (path: string): Promise<unknown> => JSON.parse(await readFile(path, "utf8"));
 
-export async function loadSearchConfig(options: { root?: string } = {}): Promise<SearchConfig> {
+export async function loadSearchConfig(
+  options: { root?: string; onVerifying?: (settings: SearchSettings) => void } = {},
+): Promise<SearchConfig> {
   const root = resolve(options.root ?? process.cwd());
   const [settings, committed] = await Promise.all([
     readJson(join(root, SEARCH_SETTINGS_PATH)).then(value => SearchSettingsSchema.parse(value)),
@@ -35,6 +37,7 @@ export async function loadSearchConfig(options: { root?: string } = {}): Promise
   ]);
   const encoding = committed.classification_encoding;
   const directory = join(root, encoding.asset_directory);
+  options.onVerifying?.(settings);
   await verifySearchAssets(directory, encoding.model_digests);
   const metadata = SearchModelMetadataSchema.parse(await readJson(join(directory, MODEL_METADATA_FILENAME)));
   return {
