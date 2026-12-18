@@ -75,6 +75,14 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             },
         ),
         (
+            "pull_request",
+            ["tools/summary-eval/src/run-summary-eval.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false",
+            },
+        ),
+        (
             "push",
             ["docs/a.md"],
             {

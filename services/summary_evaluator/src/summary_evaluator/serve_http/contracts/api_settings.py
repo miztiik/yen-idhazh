@@ -8,9 +8,9 @@ from summary_evaluator.shared.contracts.base import PositiveCount, RelativePath
 from summary_evaluator.shared.contracts.server_contract import ServerContract
 from summary_evaluator.shared.contracts.service_settings import ListenerSettings, LoggingSettings
 
-ApiComponent = Literal["hhem", "unieval"]
-API_SETTINGS_SCHEMA_VERSION: Final = "2026-11-08"
-ApiSettingsVersion = Literal["2026-11-08"]
+ApiComponent = Literal["unieval"]
+API_SETTINGS_SCHEMA_VERSION: Final = "2026-12-17"
+ApiSettingsVersion = Literal["2026-12-17"]
 
 
 class ApiSettings(ServerContract):
@@ -20,11 +20,15 @@ class ApiSettings(ServerContract):
         json_schema_extra={
             "version": API_SETTINGS_SCHEMA_VERSION,
             "readCompatibility": (
-                "frozen settings resolve only to maintained scorers with propagation disabled"
+                "frozen 2026-11-08 and 2026-11-07 settings resolve only to maintained UniEval"
             ),
             "changelog": [
                 {
                     "version": API_SETTINGS_SCHEMA_VERSION,
+                    "change": "Narrow standalone evaluator selection to UniEval.",
+                },
+                {
+                    "version": "2026-11-08",
                     "change": "Configure actual API and worker trace propagation.",
                 },
                 {"version": "2026-11-07", "change": "Retain HHEM and native UniEval selection."},

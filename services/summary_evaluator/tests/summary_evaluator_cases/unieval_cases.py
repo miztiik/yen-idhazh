@@ -229,7 +229,6 @@ async def running_unieval(
     )
     app = create_app(
         api,
-        None,
         REPOSITORY,
         writer=events,
         unieval_settings=selected,

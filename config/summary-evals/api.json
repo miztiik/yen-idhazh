@@ -1,12 +1,6 @@
 {
-  "version": "2026-11-08",
+  "version": "2026-12-17",
   "listeners": {
-    "hhem": {
-      "host": "127.0.0.1",
-      "port": 3010,
-      "max_body_bytes": 1048576,
-      "body_read_timeout_ms": 5000
-    },
     "unieval": {
       "host": "127.0.0.1",
       "port": 3011,
