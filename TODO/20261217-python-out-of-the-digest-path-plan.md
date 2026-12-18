@@ -45,7 +45,7 @@ Table C - Delivery
 | C3 | 3 | Declare the search-encoder group and contracts | - | C | DONE | fantastic-chainsaw | - | App session `a5b221d1-5474-45d3-8306-a390d5b0453e`; branch `row3-search-encoder-contracts` |
 | C4 | 4 | Serve search vectors from their own process | 3 | C | DONE | friendly-system | - | App session `87116133-2531-456e-9124-73e491157afd`; branch `row-4-serve-search-vectors` |
 | C5 | 5 | Run a command under the search encoder | 4 | C | DONE | urban-fishstick | - | App session `ee283bb8-6007-48fc-90a7-0fb238bcb9b0`; branch `row-5-run-under-search-encoder` |
-| C6 | 6 | Call the search encoder from Python | 2, 5 | D | PENDING | - | - | - |
+| C6 | 6 | Call the search encoder from Python | 2, 5 | D | DONE | probable-couscous | - | App session `00a721fe-76a2-419a-bf8c-d942fa1eb268`; branch `row-6-python-search-encoder-client` |
 | C7 | 7 | Measure the TypeScript encoder against the Python one and the committed vectors | 6 | E | PENDING | - | - | - |
 | C8 | 8 | Define the work-shard runtime once | - | F | PENDING | - | - | - |
 | C9 | 9 | Extract the selected-articles assembler from the planner | - | G | DONE | reimagined-enigma | - | 27c8df36-5df0-4c08-90fa-556454329310 |
@@ -229,9 +229,9 @@ Table M - Rejected alternatives, row #5
 - **Scope:** A thin Python client reads the committed address and the binding, sends bounded requests and returns vectors, with no caller switched.
 - **Files touched:**
   - New: `backend/idhazh/ask_search_encoder.py`, `backend/idhazh/contracts/search_encoder_binding.py`, `backend/tests/support/search_encoder_service.py`, `backend/tests/test_search_encoder_client.py`, `backend/tests/contracts/test_search_encoder_binding.py`.
-  - Edit: `.github/workflows/ci.yml` (job `gates`: install the text-encoder package for the Python tests), `docs/how-to/run-the-gates.md`, `docs/architecture/text-encoder.md`.
+  - Edit: `.github/workflows/ci.yml` (job `gates`: install the text-encoder package for the Python tests), `backend/tests/conftest.py` (the two fixtures the client test and the contract test share: one lazy listener per worker, and `real_search_encoder`), `docs/how-to/run-the-gates.md`, `docs/architecture/text-encoder.md`.
 - **Acceptance gates:** Local: `ruff check .` and `mypy`; the new tests need Bun and `bun install --frozen-lockfile --cwd services/text-encoder` and run only to debug. CI: the full suite with the added install step.
-- **Oracle:** Against the real test listener from Row #4, with no mock: the client returns 384-wide unit vectors for ordered texts and splits a batch larger than `max_texts` into several requests; a query retrieves the item it is about, an unrelated query scores lower, and the ranking survives `quantise` (the ranking guards `test_embed.py` carries today); it raises `SearchEncoderError` on a refusal, a skipped text, a timeout and an answer past its byte bound; it compares the process's `weights_sha256` with the committed digest and raises `ValueError`, outside the edge, on disagreement; an environment value naming another address changes nothing. The Python copy of the binding and the Zod schema agree on a real listener's identity. It cannot settle parity with the Python encoder.
+- **Oracle:** Against the real test listener from Row #4: the client returns 384-wide unit vectors for ordered texts and splits a batch larger than `max_texts` into several requests; a query retrieves the item it is about, an unrelated query scores lower, and the ranking survives `quantise` (the ranking guards `test_embed.py` carries today); it raises `SearchEncoderError` on a refusal, a skipped text and an answer past its byte bound; against a loopback listener that stays silent or plays one fixed answer back (the real process can be made to do neither) it raises `SearchEncoderError` on a timeout and on an answer that is not usable, and never lets one surface as `ValueError`; it compares the process's `weights_sha256` with the committed digest and raises `ValueError` when the client is built, outside the edge, on disagreement; an environment value naming another address changes nothing, and not even the test seam can name a host past loopback. The Python copy of the binding and the Zod schema agree on a real listener's identity. It cannot settle parity with the Python encoder.
 
 Table N - Decisions, row #6
 
@@ -243,6 +243,8 @@ Table N - Decisions, row #6
 | N4 | A skipped text raises: the Python path always returned one vector per input and its callers rely on it. | Fowler |
 | N5 | A lazy, non-autouse pytest fixture starts the real listener once per worker, as the source-text one does, with a `use_test_listener` seam. Tests where the model is not under test drive the `Encoder` protocol with a recorded answer: real vectors keyed by exact text that raises on any other text. | Fowler |
 | N6 | The `gates` job installs the text-encoder package; a test that needs it fails with the install instruction and never skips. | Fowler |
+| N7 | The client reads the binding when it is built, and every check of our own side raises `ValueError` there, outside Row #1's edge: committed config that cannot be read, a binding that is not the copied shape (its message never prints the lease), a `weights_sha256` that is not the committed digest, a cap outside 3 to `limits.max_tokens`. Only a missing process raises `SearchEncoderError`, at the first `encode`. Handed to Rows #15 and #16: the position is the caller's, so each proves it with a binding of other weights that makes its stage raise `ValueError` with no drop recorded. | Fowler |
+| N8 | The binding is copied whole and closed. An answer, a result and a refusal are copied as the fields Python reads, so the owner can add a field without breaking a caller. The two named tests compare each model with the schema a real listener serves and name the kinds of result, so a third kind fails CI before it fails a run. | Fowler |
 
 Table O - Rejected alternatives, row #6
 
@@ -250,6 +252,7 @@ Table O - Rejected alternatives, row #6
 | --- | --- | --- | --- | --- |
 | O1 | An environment value for the address | Article text goes only where a committed value sends it (Guardrail #11). | A control other than a reviewed diff; none is proposed. | Fowler |
 | O2 | An in-process fake encoder in every test | The guarantee under test would not run. | The tests it hides: price by listing which assertions need real vectors. | Fowler |
+| O3 | Compare the digest at the first request, or in a verify method each caller must call | Inside the edge the comparison is swallowed and a process serving other weights reads as "no vectors today"; a method one call site forgets lets other weights write vectors into closed days. | A call and a test at every site: the tags, coherence, assemble, backfill, canary-day builder and retrieval callers. | Fowler |
 
 ## 8. Row #7 - Measure the TypeScript encoder against the Python one and the committed vectors
 
