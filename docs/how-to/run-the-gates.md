@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -130,6 +130,17 @@ listener address is never used. This needs Bun and the machine runtime: run the 
 `packages/common-contracts`, `packages/ledger-file-writer`, `services/serve-pipeline-apis`,
 `services/host-fingerprints`, `services/task-performance` and `services/host-probes`).
 Without it the first test that cleans text stops with the listener's startup error.
+
+Every backend test that encodes text through the search encoder runs the real TypeScript
+process the same way. A session fixture starts
+`services/text-encoder/test/serve-search-encoder.ts` once per pytest worker, only when a
+test asks for it, on an ephemeral loopback port. Such a test requests
+`real_search_encoder`, which points the Python client at that process and exports the
+binding a wrapped command would carry. The committed model loads from disk and nothing
+downloads. This needs the machine APIs setup above and the package's frozen install,
+`bun install --frozen-lockfile --cwd services/text-encoder` (with
+`ONNXRUNTIME_NODE_INSTALL=skip`, as the `gates` job runs it). Without it the first such
+test fails with that instruction; it never skips.
 
 Run records under `backend/var/checks/` hold the source fingerprint, selected
 groups and specs, exit status, step durations, test counts and queue/startup
@@ -909,7 +920,9 @@ punctuation boundaries); run it to prove the model loads and answers before a jo
 wraps a command in the process. A caller's tests that need a real search encoder
 start `bun run services/text-encoder/test/serve-search-encoder.ts` from the
 repository root, which serves on an ephemeral port and prints its origin, lease
-and binding as one JSON line; closing its stdin stops it.
+and binding as one JSON line; closing its stdin stops it. The Python suite starts it
+through its `real_search_encoder` fixture, described with the source-text one under
+[select local checks](#select-local-checks-and-let-ci-verify-the-change).
 
 Check the locked Bun faithfulness scorer contracts and pure-TypeScript ONNX
 weight verifier offline, then prepare verified model assets and run the real
