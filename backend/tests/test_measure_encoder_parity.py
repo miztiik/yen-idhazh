@@ -52,6 +52,7 @@ from utilities.read_parity_inputs import (
     read_published_day,
 )
 from utilities.read_reader_token_ids import read_reader_token_ids
+from utilities.record_parity_conditions import parse_cpuinfo
 from utilities.write_parity_reading import jsonable, render_verdicts
 
 
@@ -443,6 +444,19 @@ def test_a_written_reading_names_keys_by_count_and_never_carries_a_text() -> Non
     assert written["vectors"]["keys_read"] == 1
     assert "keys" not in written["vectors"]
     assert written["coverage"] == {"named": 1, "covered": 1, "set_aside": {}}
+
+
+def test_the_cpu_a_reading_names_is_the_first_processors_model_and_sorted_flags() -> None:
+    cpuinfo = (
+        "processor\t: 0\nmodel name\t: Example CPU @ 3.00GHz\nflags\t\t: sse4_2 avx512f avx2\n\n"
+        "processor\t: 1\nmodel name\t: Another CPU\nflags\t\t: sse2\n"
+    )
+
+    assert parse_cpuinfo(cpuinfo) == {
+        "model_name": "Example CPU @ 3.00GHz",
+        "flags": ["avx2", "avx512f", "sse4_2"],
+    }
+    assert parse_cpuinfo("") == {"model_name": "", "flags": []}
 
 
 # -- the reader script's protocol -----------------------------------------------------------

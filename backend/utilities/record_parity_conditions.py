@@ -20,8 +20,8 @@ from typing import Any, Final
 
 #: Where a Linux machine describes its processors. Other systems fall back to `platform`.
 CPUINFO: Final = Path("/proc/cpuinfo")
-#: What a hosted runner exports to say which image it is.
-RUNNER_IMAGE_VARIABLES: Final = (
+#: What a hosted runner exports to say which image and commit the reading was taken on.
+RUNNER_VARIABLES: Final = (
     "ImageOS",
     "ImageVersion",
     "RUNNER_OS",
@@ -71,7 +71,7 @@ def read_conditions(
         "cpu": cpu,
         "logical_cpus": os.cpu_count(),
         "platform": platform.platform(),
-        "runner": {name: os.environ[name] for name in RUNNER_IMAGE_VARIABLES if name in os.environ},
+        "runner": {name: os.environ[name] for name in RUNNER_VARIABLES if name in os.environ},
         "python": platform.python_version(),
         "python_libraries": dict(python_versions),
         "node": _version_of("node"),
