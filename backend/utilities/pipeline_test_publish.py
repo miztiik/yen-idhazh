@@ -59,13 +59,19 @@ def land(
         parts = artifact.relative_to(tree).parts
         name, tier, *tail = parts
         if tier == artifacts.TRACES:
+            path = trace_roots[name].joinpath(*tail).as_posix()
+        else:
+            path = "/".join(("state", tier, TRIAL_STATE_PREFIX, name, *tail))
+        data = artifact.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        baseline = git.entry(source, path)
+        if tier == artifacts.TRACES:
             day = "-".join(tail[:3])
             own = f"{day}-{execution}-{attempt}-"
             if not artifact.name.startswith(own):
                 raise IntegrityError(
                     "trace belongs to another executed invocation", (str(artifact),)
                 )
-            path = trace_roots[name].joinpath(*tail).as_posix()
         else:
             identity = ledger.read_envelope(artifact).identity
             if (
@@ -74,10 +80,6 @@ def land(
                 or identity.git_sha != code_sha
             ):
                 raise IntegrityError("raw artifact belongs to another invocation", (str(artifact),))
-            path = "/".join(("state", tier, TRIAL_STATE_PREFIX, name, *tail))
-        data = artifact.read_bytes()
-        digest = hashlib.sha256(data).hexdigest()
-        baseline = git.entry(source, path)
         if baseline is not None and (
             baseline.mode != "100644"
             or hashlib.sha256(git.blob(baseline.oid, fetches=True)).hexdigest() != digest
