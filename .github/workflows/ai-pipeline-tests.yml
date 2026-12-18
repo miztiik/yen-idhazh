@@ -140,9 +140,13 @@ jobs:
           if [ ! -f package.json ]; then npm init -y; fi
           npm pkg set type="module"
           npm install --no-audit --no-fund defuddle linkedom feedsmith tidy-url
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+          bun install --frozen-lockfile --cwd tools/summary-eval
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Start selected model
+        id: model
         uses: ./.github/actions/model-server
         with:
           probe_url: ${{ steps.request.outputs.probe_url }}
@@ -175,18 +179,18 @@ jobs:
 
       - name: Confirm generation has stopped before native evaluation
         id: stop
-        if: always()
+        if: ${{ always() && steps.model.outcome != 'skipped' && steps.model.outcome != '' }}
         run: |
           set -euo pipefail
-          services/summary_evaluator/.venv/bin/python \
-            tools/summary-eval/score-saved.py --root . stop-generation \
+          bun run --no-install tools/summary-eval/src/run-score-saved.ts \
+            --root . stop-generation \
             --pid-file llama-server.pid
           sudo sync && echo 3 | sudo tee /proc/sys/vm/drop_caches
 
       - name: Prepare saved inference for native evaluation
         if: ${{ !cancelled() && steps.inference.outcome == 'success' && steps.stop.outcome == 'success' }}
         run: >-
-          bun run --no-install tools/summary-eval/export-saved-summaries.ts
+          bun run --no-install tools/summary-eval/src/export-saved-summaries.ts
           --format pipeline --input pipeline-events.jsonl
           --output saved-summary-requests.jsonl
 
@@ -194,8 +198,8 @@ jobs:
         id: scores
         if: ${{ !cancelled() && steps.inference.outcome == 'success' && steps.stop.outcome == 'success' }}
         run: >-
-          services/summary_evaluator/.venv/bin/python
-          tools/summary-eval/score-saved.py --root . evaluate
+          bun run --no-install tools/summary-eval/src/run-score-saved.ts
+          --root . evaluate
           --requests saved-summary-requests.jsonl
 
       - name: Upload Logs and JSONL Telemetry

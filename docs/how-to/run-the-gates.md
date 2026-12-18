@@ -180,9 +180,14 @@ does not install frontend packages for it; the selector uses Node's built-ins.
 `ciAnswer` uses each PR or push's changed paths. `code` selects the two
 application jobs. `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
-`logic` and `tooling` select the corresponding frontend tests. Dispatch
+`logic` and `tooling` select the corresponding frontend tests. `unieval` runs
+the standalone Python suite and cross-language wire check on Linux. Dispatch
 and unreadable ranges select all these checks. A document named in
 `frontend/scripts/doc-test-inputs.ts` is a test input, not a docs-only edit.
+
+The UniEval job also runs the production saved-score caller with one
+project-authored pair. That check downloads the declared models and uses
+both owned APIs. The Python suite still runs offline.
 
 **A push to `main` keeps the run it started.** A pull request cancels its own
 older run, because a newer commit supersedes it. A push does not, and the two
@@ -207,34 +212,32 @@ the real site build and smoke do not certify the whole archive.
 
 ### Independent Python service contracts
 
-Project bindings: the summary evaluator uses its own CPython 3.12 environment and
-manifest. Its frozen environment installs the sibling `local_api_host` path
-dependency; the evaluator's strict type path includes that package, and the
-complete suites exercise it through the real evaluator adapter. Validate both
-locks without installing before preparing the environment:
+Project bindings: the standalone UniEval summary evaluator (`services/summary_evaluator`)
+uses its own CPython 3.12 environment and manifest. Its frozen environment
+installs the sibling `local_api_host` path dependency; the evaluator's strict
+type path includes that package, and the offline suite exercises it through the
+UniEval adapter. Validate both locks without installing before preparing the
+environment:
 
 ```powershell
 uv lock --locked --project .\services\local_api_host
 uv lock --locked --project .\services\summary_evaluator
 ```
 
-Inspect the shared selection without changing its selector. Prepare the existing
-writer for the real UUID comparison, then run from the service directory:
+Inspect the shared selection without changing its selector, prepare `@idhazh/summary-eval`
+for the cross-language UniEval JSON Schema parity check (`tests/check_unieval_wire_schemas.ts`),
+then run from the service directory:
 
 ```powershell
 npm --prefix .\frontend run test:changed -- --list
 bun install --frozen-lockfile --cwd .\packages\common-contracts
-bun install --frozen-lockfile --cwd .\packages\ledger-file-writer
-bun install --frozen-lockfile --cwd .\packages\data-delivery
+bun install --frozen-lockfile --cwd .\tools\summary-eval
 Set-Location .\services\summary_evaluator
 uv sync --frozen --group dev
 uv run --frozen python .\scripts\prepare-unieval-resources.py --root '..\..'
 uv run --frozen ruff check src tests scripts
-Push-Location ..\..
-uv run --project .\services\summary_evaluator --frozen ruff check .\tools\summary-eval
-Pop-Location
-uv run --frozen mypy src tests ../../tools/summary-eval/summary_eval_pipeline ../../tools/summary-eval/summary_eval_tests
-uv run --frozen pytest tests/test_contracts.py tests/test_settings.py tests/test_event_ids.py tests/test_server_events.py
+uv run --frozen mypy src tests
+uv run --frozen pytest tests
 ```
 
 On Windows hosts where registry downloads fail through uv, keep the same
@@ -257,206 +260,31 @@ commands so they use the checked environment. The manual scoring workflow keeps
 its frozen uv preparation. No lock, model extra, backend installation or
 destination changes.
 
-If Bun cannot copy the local writer dependency on Windows, repeat its locked
+If Bun cannot copy a local `file:` dependency on Windows, repeat its locked
 install with `--linker=isolated`; do not change either package manifest or lock.
-After a source merge, a copied local dependency can still expose its earlier
-contract fields. Refresh that package's frozen install with
+After a source merge, refresh copied local dependencies with
 `--force --linker=isolated` before diagnosing a missing-field type error as an
-application defect. This refresh changes installed copies, not source limits
-or committed manifests.
-The evaluator's complete offline suites, strict types and lint remain explicit
-native verification; there is no automatic evaluator Linux gate in
-`ci.yml`. The remaining backend suite does not execute these service paths.
-The dedicated manual `summary-eval-tests.yml`
-workflow exercises live HHEM and UniEval scoring separately; the
-[manual procedure](run-hhem-evaluation-api.md) owns dispatch and live evidence.
-The default service dependency set includes neither the backend nor the model
-extra.
-The `src` package is installed from this project, not supplied through pytest's
-source path. Shared test support is `tests/summary_evaluator_cases`; the
-comparison tool's independent tests are under
-`tools/summary-eval/summary_eval_tests`. The explicit pytest configuration names
-both suites and the tool's Python import root; it does not install a separate
-caller distribution. The three tool launchers still establish backend imports
-before entering their existing task modules.
-The named UUID test fails with preparation
-instructions when its real TypeScript dependency is absent; it never skips.
-The default service environment includes the pinned tokenizer and sentence-rule
-libraries for UniEval. Preparation fetches only their named resources, not
-Torch or weights; tests read them locally. The
+application defect.
+Keep local `file:` resolutions in committed Bun locks POSIX-separated,
+including nested dependencies. Windows paths that install locally can fail
+on the Linux runner that actually scores summaries.
+
+The default `summary_evaluator` dependency set includes the pinned tokenizer and
+sentence-rule libraries for UniEval, without the backend or the `model` extra.
+Preparation fetches only those named resources, not PyTorch or T5 weights. The
 [UniEval run guide](run-unieval-evaluation-api.md) owns model preparation and
-actual prediction capture.
-These checks certify contracts and configuration, not model loading, scoring
-by the real model. For a runtime change, use one combined selected invocation:
+prediction capture (`scripts/capture-unieval-recordings.py`).
 
-```powershell
-uv run --frozen pytest tests/test_windows.py tests/test_scoring.py tests/test_api.py tests/test_server_lifecycle.py tests/test_worker_lifecycle.py tests/test_text_boundaries.py
-```
-
-The runtime cases compose the actual ASGI lifespan, owned multiprocessing byte
-pipes and recorded predictions at the model boundary. The primary/full timeout
-case must retain the exact primary maximum, confirm the old PID's exit, keep
-queued identities and deadlines, and load the same replacement identity.
-No ordinary test opens an HTTP listener or downloads model assets.
-The named `test_scorer_api_isolation.py` cases additionally spawn the actual
-owned Uvicorn lifespans with no listening sockets. Native ASGI operations use
-the existing recorded model boundaries. Restarting each selected API must
-change its own process/application identity while the sibling API, worker and
-already saved result remain unchanged. Different worker PIDs behind one API
-cannot pass this check. Run it explicitly with the complete offline Linux suite;
-a Windows skip is not API-process isolation evidence.
-The evaluator application has no generation route or client lifespan.
-Direct native generation cases live with the workflow and replay the named
-model response at the HTTPX boundary; they do not start an evaluation proxy.
-They prove the caller's transport and final-answer controls, not live model execution.
-File-mirror cases use real
-unopenable or unwritable files; they must not turn a completed score into a
-failed evaluation.
-The standalone exit cases run real Uvicorn with an empty socket list and the
-actual evaluator lifespan. They must exit nonzero on observed shutdown failure,
-without opening an HTTP listener or weakening the socket guard.
-The socket guard allows only Unix-domain sockets for local event-loop IPC.
-Windows asyncio needs an internal TCP socket pair and cannot run these ASGI
-cases under that guard. Record this platform limitation rather than weakening
-the guard; run the complete offline service suite on Linux.
-
-Real recordings are a separate operator check, not an ordinary test. From the
-service directory, prepare a separate environment so later offline checks
-do not inherit optional model packages:
-
-```powershell
-$env:UV_PROJECT_ENVIRONMENT = Join-Path (Get-Location) 'var\model-venv'
-uv sync --frozen --extra model --group dev
-uv run --frozen --extra model python .\scripts\capture-model-recordings.py --root '..\..'
-```
-
-Keep the model-extra selector while using that environment. In a fresh shell,
-ordinary commands use the service's default environment again.
-Commit only the named bounded fixtures and actual provenance, never `var/`,
-weights, caches or raw third-party diagnostics. A cached-only reload must match
-the captured model identity. Recordings do not replace the offline service checks.
-The [service reference](../reference/hhem-evaluation-api.md) owns the fields
-and dependency boundary.
-
-For the manual caller, complete the native preparation above, then prepare the
-existing locked host APIs and shared application from the repository root.
-Run the complete caller suite on Linux from the service directory:
-
-```powershell
-bun install --frozen-lockfile --cwd .\packages\common-contracts
-bun install --frozen-lockfile --cwd .\services\serve-pipeline-apis
-bun install --frozen-lockfile --cwd .\packages\ledger-file-writer
-bun install --frozen-lockfile --cwd .\services\host-fingerprints
-bun install --frozen-lockfile --cwd .\services\host-probes
-Set-Location .\services\summary_evaluator
-uv run --frozen ruff check src tests scripts
-Push-Location ..\..
-uv run --project .\services\summary_evaluator --frozen ruff check .\tools\summary-eval
-Pop-Location
-uv run --frozen mypy src tests ../../tools/summary-eval/summary_eval_pipeline ../../tools/summary-eval/summary_eval_tests
-uv run --frozen pytest -c pyproject.toml ../../tools/summary-eval/summary_eval_tests
-```
-
-The host compatibility test exports the actual native schemas through Bun,
-including the consumed shared-server outcomes. Recorded host cases select the
-committed registry from the caller's root, not an installed package location;
-safe stage/status diagnostics retain a failed native boundary.
-The backend artifact guard resolves the workflow's two configured directories
-from that named settings file, so a path change cannot hide behind a fixed test value.
-The generation checks bind source, answer, nullable reference identity,
-relevance selection, model and run before either evaluator can start.
-Named readers preserve the prior four-score native result and both shared and
-independent phase/report evidence without relabelling bytes or hashes. Current
-invalid data never retries as historical. The reference-free native-pair oracle
-uses the real ASGI worker and unchanged captured prompt predictions, requiring
-three applicable scores, an authorized skip and no relevance work. Direct native
-generation checks use the recorded HTTP boundary,
-without evaluator configuration or a forwarding application. They cover exact
-UTF-8 request/response byte limits and one byte above each limit, refused
-redirects and encodings, cancellation, unchanged sampling pass-through and fresh
-requests. Native pair checks run the actual shared app and owned workers with
-recorded predictions only at the model boundary. They retain a completed
-sibling, incomplete dimensions, native error HTTP bodies and actual zeroes;
-response-boundary damage must not become a score. The health-isolation
-regression uses a real failed UniEval child and a join lasting
-longer than the unchanged health request deadline. The actual transport failure
-must remain in evidence while an already-ready HHEM worker scores.
-The named live fixture's
-long coherence input and source-tail spans use the actual pinned tokenizer,
-not word counts. Historical four-score/window journeys select relevance and
-`all_source_windows` explicitly without changing recorded inputs or predictions.
-The default-mode oracle in `test_unieval_windows.py` requires one complete source
-span and one comparison per native summary sentence; its explicit override
-retains complete window geometry. It counts assembled inputs against the unchanged
-operator allowance, not advisory tokenizer metadata. Executable platform-input,
-native-request and response-binding cases verify empty mode omission and both
-exact override spellings. Separate declaration invocations keep model selection real.
-The machine-task regression launches the actual Python owner, Bun helper and
-machine-only Hono child over private pipes and a generated loopback listener
-configuration. It sends the serialized Python run including its source revision,
-then verifies real readiness, native fingerprint/profile output and confirmed
-stop against the native server evidence. External metadata is disabled only
-in its generated test configuration; no article text, model weights or
-external network access is used. Invalid settings, an occupied listener and
-invalid close data must retain
-safe failure codes without adopting an unrelated process or losing cancelled
-measurements. These actual collector cases run on Linux, not as Windows passes.
-Control scheduling cases use the actual coded failed-child subprocess and its
-real parser. Barriers expose queue timeout just before validated controls arrive
-and delayed recovery during cleanup; both original and cleanup causes must
-survive without another process implementation or a longer timeout.
-Preparation cases call the existing runtime utility's missing-token refusal
-before network access, verify step-only secret wiring, and retain real missing
-input/authentication failures with both model phases not run. They download no
-assets and create no replacement model files.
-Run workflow Ruff from the repository root so its backend source discovery
-matches the repository-wide gate; an explicit config path from the service
-directory changes how Ruff resolves relative source roots.
-Missing preparation fails; it does not skip. Recorded-boundary integration composes the
-real ASGI handler/controller and the native host handler/collector over test
-pipes with named proc fixtures. It opens no HTTP listener. The existing
-Windows asyncio socket-pair limitation above also applies to these cases.
-The native launch-boundary cases additionally require Linux `setpriv` and
-the kernel's parent-death and child-adoption operations. They use actual
-processes and a private pre-arm pipe, not model weights or network access.
-They prove refusal when the owner dies before protection is armed, confirmed
-kernel stop after exec, and normal same-PID startup/shutdown. Run these cases
-on Linux; their Windows skips do not count as launch-boundary proof.
-Run the complete offline evaluator and workflow suites explicitly on Linux
-from the service directory:
-
-```powershell
-uv run --frozen pytest -c pyproject.toml tests ../../tools/summary-eval/summary_eval_tests
-```
-
-Keep the socket guard and resource preparation above. These native checks are
-separate from the real-model manual workflow and do not run automatically in CI.
-Windows contract or lint results do not replace Linux process,
-ASGI and serialized Python-to-Bun bridge evidence.
-
-When a local Linux host is unavailable, arrange explicit verification on a
-controlled Linux host. Neither the remaining backend CI suite nor a `ci.yml`
-dispatch supplies evaluator Linux evidence. Retain the tested source revision
-and current native result. A changed candidate needs applicable new evidence;
-unchanged tested inputs reuse their passed run.
-The complete pytest roots retain both native scorer/API/process suites,
-strict previous-settings and disabled-coverage health reading, and both API
-isolation directions. Windows portable records must list omitted ASGI/control
-cases rather than count them as Linux proof.
-
-Owned-process fixtures launch the actual CPython executable with the same
-environment's installed packages: a Windows virtual-environment redirector
-has a different PID. The runtime ownership check stays strict.
-The local caller checks require the host's locked dependencies, not model packages.
-Ordinary evaluator preparation
-installs neither feed-ingest-plan nor data-delivery.
-Workflow files have no dedicated content tests. CI retains its full backend and
-native TypeScript suites; explicit evaluator checks remain focused on application
-programs rather than declarations that call them.
-Review the actual manual string field directly; declaration parsing is not
-proof that platform inputs reach the native scorer.
-The [manual procedure](run-hhem-evaluation-api.md) owns registration and real
-hosted evidence; offline results do not close that check.
+Runtime ASGI cases (`test_unieval_api.py`, `test_scorer_trace_isolation.py`,
+`test_server_lifecycle.py`) compose the real FastAPI lifespan, owned
+multiprocessing pipes and recorded predictions at the model boundary under the
+socket guard (Unix-domain sockets only). Windows asyncio requires an internal
+TCP socket pair and skips those ASGI cases under the socket guard; record that
+platform limitation rather than weakening the guard, and run the complete
+offline service suite on Linux when changing ASGI or worker lifecycle code.
+The dedicated manual `summary-eval-tests.yml` workflow exercises live generation,
+`services/faithfulness-scorer` and `services/summary_evaluator` separately; the
+[manual procedure](run-hhem-evaluation-api.md) owns dispatch and live evidence.
 
 ### Independent text-analysis service
 
@@ -531,6 +359,34 @@ details; the [architecture](../architecture/text-analysis/gliner-api.md) owns
 native lifecycle and diagnostic safety.
 
 ### Independent TypeScript packages and services
+
+For changes to the summary evaluation caller (`tools/summary-eval`) or
+standalone faithfulness scorer (`services/faithfulness-scorer`), install locked
+dependencies (using `--linker=isolated` on Windows if file copying is blocked),
+then run:
+
+```powershell
+bun install --frozen-lockfile --cwd .\packages\common-contracts
+bun install --frozen-lockfile --cwd .\services\serve-pipeline-apis
+bun install --frozen-lockfile --cwd .\packages\ledger-file-writer
+bun install --frozen-lockfile --cwd .\services\host-fingerprints
+bun install --frozen-lockfile --cwd .\services\host-probes
+bun install --frozen-lockfile --cwd .\services\summary-generator
+bun install --frozen-lockfile --cwd .\tools\select-runtime-release
+bun install --frozen-lockfile --cwd .\tools\ai-pipeline-experiment
+bun install --frozen-lockfile --cwd .\tools\summary-generator-caller
+bun install --frozen-lockfile --cwd .\tools\summary-eval
+bun install --frozen-lockfile --ignore-scripts --cwd .\services\faithfulness-scorer
+bun run --cwd .\tools\summary-eval check
+bun run --cwd .\tools\summary-eval test
+bun run --cwd .\services\faithfulness-scorer check
+bun run --cwd .\services\faithfulness-scorer test
+```
+
+Both suites run automatically in CI (`other_services` and `faithfulness`),
+verifying strict Zod v4 contracts, JSON Schema wire parity, loopback HTTP
+orchestration, sibling failure isolation and escaped Markdown reporting without
+downloading model weights.
 
 For changes to the manual text-analysis caller (`tools/text-analysis-caller`),
 install `@idhazh/common-contracts` and the caller package (using
@@ -679,19 +535,6 @@ the planner selection. Standard in-memory `Request`/`Response` dispatch checks
 bind the exported paths, native payloads, old-path 404s and unchanged method
 refusals. Keep the existing owned-child cases: uncached process identity and
 the selected module's additional native readiness are both required.
-
-Type-check the comparison workflow's native bridge with Node and the probe
-package's explicit locked Bun type binding:
-
-```powershell
-node .\services\host-probes\node_modules\typescript\bin\tsc --noEmit --target ESNext --module ESNext --moduleResolution Bundler --strict --noUncheckedIndexedAccess --exactOptionalPropertyTypes --noUnusedLocals --noUnusedParameters --verbatimModuleSyntax --skipLibCheck --types .\services\host-probes\node_modules\@types\bun .\tools\summary-eval\machine-task.ts .\tools\summary-eval\machine-results.ts .\tools\summary-eval\summary_eval_tests\host-profile-bridge.ts
-```
-
-The bridge remains an importer of the native route constants. Its offline
-Python schema and recorded-measurement cases above exercise the real handler
-and private pipes. Explicit Linux service/workflow verification covers the
-actual machine child, PID ownership and confirmed cleanup; Windows passes do
-not replace it.
 
 For native API event changes, use the same declared checks and combine these
 functional cases within each package invocation:

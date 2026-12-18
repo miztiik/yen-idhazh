@@ -31,7 +31,7 @@ Table A - Native operations
 | --- | --- | --- |
 | A1 | `POST /api/2026-11-05/evaluate-summary-unieval` | Perform one synchronous evaluation of every applicable dimension. |
 | A2 | `GET /api/2026-11-05/get-unieval-health` | Observe this component's actual model, worker, queue and failure state. |
-| A3 | `GET /api/2026-11-05/get-summary-evaluator-health` | This UniEval application's readiness and identity; other scorer slots are disabled. |
+| A3 | `GET /api/2026-11-05/get-summary-evaluator-health` | This UniEval application's readiness and identity. No other scorer is served by this process. |
 
 `config/summary-evals/api.json` owns `listeners.unieval` and logging. Select
 `--routes unieval` for this independent process. Disabled

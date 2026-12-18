@@ -35,6 +35,7 @@ export type CiAnswer = {
 	tooling: boolean;
 	text_encoder: boolean;
 	faithfulness: boolean;
+	unieval: boolean;
 };
 
 // Native packages share configuration, contracts, and recorded inputs.
@@ -43,8 +44,8 @@ const BUN_TEST_INPUTS = [
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
-	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-generator-caller|text-analysis-caller)\//,
-	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|yen-ai-pipeline)\.yml$)/,
+	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
@@ -70,6 +71,16 @@ const FAITHFULNESS_TEST_INPUTS = [
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
+const UNIEVAL_TEST_INPUTS = [
+	/^services\/(?:local_api_host|summary_evaluator)\//,
+	/^tools\/summary-eval\//,
+	/^tests\/fixtures\/unieval-evaluator\//,
+	/^config\/(?:summary-evals\/(?:api\.json$|unieval-evaluator\/)|prompts\/evaluate-)/,
+	/^packages\/common-contracts\/(?:package\.json|bun\.lock|src\/(?:propagate-trace-context\.ts|schemas\/faithfulness-.*\.schema\.ts))$/,
+	/^\.github\/workflows\/(?:ci|summary-eval-tests|ai-pipeline-tests|yen-ai-pipeline)\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
 export function ciAnswer(paths: readonly string[]): CiAnswer {
 	const { groups, contracts, tooling, reasons } = selectPaths(paths);
 	return {
@@ -78,7 +89,8 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		logic: groups.includes('logic'),
 		tooling,
 		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path))),
-		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path)))
+		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
+		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path)))
 	};
 }
 

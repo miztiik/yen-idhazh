@@ -1,0 +1,7 @@
+{
+  "extends": "../../packages/common-contracts/tsconfig.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

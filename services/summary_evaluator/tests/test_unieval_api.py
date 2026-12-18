@@ -5,30 +5,24 @@ import hashlib
 import io
 from collections.abc import AsyncIterator
 
-import httpx
 import pytest
+from starlette.types import ASGIApp, Message, Scope
 from summary_evaluator_cases.contract_examples import API_SETTINGS_FILE, REPOSITORY
-from summary_evaluator_cases.replay_predictions import Scenario, read_recordings
-from summary_evaluator_cases.service_cases import RecordedSupervisor, service_settings
 from summary_evaluator_cases.unieval_cases import (
-    RecordedUnievalSupervisor,
-    UnievalScenario,
     read_unieval_recordings,
     recorded_unieval_request,
     running_unieval,
-    unieval_settings,
 )
 
-from summary_evaluator.hhem.contracts.evaluation_result import EvaluationResult
 from summary_evaluator.serve_http.api_settings import load_scorer_api_settings
-from summary_evaluator.serve_http.contracts.api_settings import ApiSettings
+from summary_evaluator.serve_http.contracts.error_detail import ApiErrorResult
 from summary_evaluator.serve_http.emit_events import EventWriter
 from summary_evaluator.serve_http.serve_api import create_app
 from summary_evaluator.shared.contracts.api_paths import (
     API_HEALTH_PATH,
-    EVALUATE_PATH,
-    HHEM_HEALTH_PATH,
+    API_SCHEMA_PATH,
 )
+from summary_evaluator.shared.contracts.error_policy import ERROR_POLICIES, ErrorCode
 from summary_evaluator.unieval.contracts.unieval_result import UnievalResult
 from summary_evaluator.unieval.unieval_router import UNIEVAL_HEALTH_PATH, UNIEVAL_PATH
 
@@ -42,8 +36,14 @@ def test_real_component_health_and_reference_identity_are_bound_to_actual_work()
             assert health.status_code == shared.status_code == 200
             assert worker.worker is not None
             assert shared.json()["unieval"]["worker"]["pid"] == worker.worker.pid
-            assert shared.json()["hhem"]["status"] == "disabled"
-            assert (await client.get(HHEM_HEALTH_PATH)).status_code == 404
+            assert "hhem" not in shared.json()
+            for retired_path in (
+                "/api/2026-11-05/evaluate-summary-hhem",
+                "/api/2026-11-05/get-hhem-health",
+                "/api/2026-11-05/evaluate-summary-coverage",
+                "/v1/chat/completions",
+            ):
+                assert (await client.get(retired_path)).status_code == 404
             response = await client.post(
                 UNIEVAL_PATH, json=recorded_unieval_request(inputs.cases[1].request).model_dump()
             )
@@ -59,79 +59,61 @@ def test_real_component_health_and_reference_identity_are_bound_to_actual_work()
     asyncio.run(check())
 
 
-@pytest.mark.parametrize("idle_exit", [False, True])
-def test_unieval_worker_failure_does_not_close_or_block_the_hhem_component(
-    idle_exit: bool,
+@pytest.mark.parametrize(
+    "path", [API_HEALTH_PATH, API_SCHEMA_PATH, UNIEVAL_HEALTH_PATH, "/unknown"]
+)
+@pytest.mark.parametrize(
+    ("headers", "code"),
+    [
+        (((b"origin", b"https://PrivateOriginCanary.invalid"),), "ORIGIN_FORBIDDEN"),
+        (((b"host", b"PrivateHostCanary.invalid"),), "HOST_FORBIDDEN"),
+    ],
+)
+def test_operational_and_unknown_routes_refuse_unsafe_authority_without_reading_or_echoing(
+    path: str, headers: tuple[tuple[bytes, bytes], ...], code: ErrorCode
 ) -> None:
     async def check() -> None:
-        selected_api, selected_unieval = unieval_settings(
-            api=load_scorer_api_settings(API_SETTINGS_FILE, "hhem")
+        api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval").model_copy(
+            update={"enabled_routes": ()}
         )
-        api = ApiSettings.model_validate_json(
-            selected_api.model_copy(
-                update={"enabled_routes": ("hhem", "unieval")}
-            ).model_dump_json()
-        )
-        hhem = service_settings()
-        hhem_worker = RecordedSupervisor(hhem, (Scenario(),))
-        unieval_worker = RecordedUnievalSupervisor(
-            selected_unieval, None if idle_exit else UnievalScenario(crash_at=0)
-        )
-        writer = EventWriter(api.logging, io.StringIO())
-        app = create_app(
-            api,
-            hhem,
-            REPOSITORY,
-            writer=writer,
-            supervisor=hhem_worker,
-            unieval_settings=selected_unieval,
-            unieval_supervisor=unieval_worker,
-        )
-        try:
-            async with app.router.lifespan_context(app):
-                await app.state.controller.loading_task
-                await app.state.unieval.loading_task
-                async with httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app),
-                    base_url="http://127.0.0.1:3010",
-                    trust_env=False,
-                ) as client:
-                    if idle_exit:
-                        assert unieval_worker.process is not None
-                        assert unieval_worker.lifetime is not None
-                        process = unieval_worker.process
-                        unieval_worker.lifetime.close()
-                        await asyncio.to_thread(
-                            process.join, selected_unieval.worker.stop_grace_ms / 1000
-                        )
-                        assert not process.is_alive() and process.exitcode == 0
-                        response = await client.get(UNIEVAL_HEALTH_PATH)
-                        assert response.status_code == 503
-                        assert response.json()["failure_code"] == "WORKER_EXITED"
-                    else:
-                        inputs, _, _ = read_unieval_recordings()
-                        response = await client.post(
-                            UNIEVAL_PATH,
-                            json=recorded_unieval_request(inputs.cases[0].request).model_dump(),
-                        )
-                        assert response.status_code == 500
-                    assert unieval_worker.exit_confirmed
-                    assert (await client.get(API_HEALTH_PATH)).status_code == 503
-                    assert (await client.get(HHEM_HEALTH_PATH)).status_code == 200
-                    hhem_inputs, predictions, _ = read_recordings(REPOSITORY)
-                    response = await client.post(
-                        EVALUATE_PATH,
-                        json={
-                            "source_text": hhem_inputs.cases[0].source_text,
-                            "summary_text": hhem_inputs.cases[0].summary_text,
-                        },
-                    )
-                    result = EvaluationResult.model_validate_json(response.content)
-                    assert response.status_code == 200
-                    assert result.hhem == predictions.cases[0].score
-        finally:
-            hhem_worker.close_controls()
-        assert hhem_worker.exit_confirmed and unieval_worker.exit_confirmed
+        stream = io.StringIO()
+        app: ASGIApp = create_app(api, REPOSITORY, writer=EventWriter(api.logging, stream))
+        body_reads = 0
+        messages: list[Message] = []
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "headers": [
+                (b"host", b"127.0.0.1:3011"),
+                (b"content-type", b"application/json"),
+                *headers,
+            ],
+            "client": ("127.0.0.1", 12345),
+            "server": ("127.0.0.1", 3011),
+        }
+
+        async def receive() -> Message:
+            nonlocal body_reads
+            body_reads += 1
+            return {"type": "http.request", "body": b"PrivateUnreadBodyCanary", "more_body": False}
+
+        async def send(message: Message) -> None:
+            messages.append(message)
+
+        async with app.router.lifespan_context(app):  # type: ignore[attr-defined]
+            await app(scope, receive, send)
+            assert body_reads == 0 and messages[0]["status"] == 403
+            response = ApiErrorResult.model_validate_json(messages[1]["body"])
+            assert response.error.code == code
+            assert response.error.message == ERROR_POLICIES[code].message
+            assert response.error.type == "api_error"
+            assert "Private" not in messages[1]["body"].decode() + stream.getvalue()
 
     asyncio.run(check())
 

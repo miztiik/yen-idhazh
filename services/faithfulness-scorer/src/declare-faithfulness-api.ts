@@ -3,13 +3,13 @@ import { z } from "zod";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 import type { HttpChildFailurePolicy } from "@idhazh/serve-pipeline-apis/child-failure";
 
+import { EVALUATE_VERSION, LEASE_HEADER } from "./declare-faithfulness-evaluation";
 import { ModelRepositorySchema } from "./load-faithfulness-settings";
 
+export { EVALUATE_VERSION, LEASE_HEADER };
 export const VERSION = "2026-12-16";
-export const EVALUATE_VERSION = "2026-12-17";
 export const GROUP = "faithfulness-scorer";
 export const SCORE_PATH = `/api/${VERSION}/score-faithfulness-window`;
-export const LEASE_HEADER = "x-idhazh-faithfulness-lease";
 export const BINDING_ENV = "IDHAZH_FAITHFULNESS_BINDING";
 const Positive = z.int().positive();
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
