@@ -185,10 +185,9 @@ the standalone Python suite and cross-language wire check on Linux. Dispatch
 and unreadable ranges select all these checks. A document named in
 `frontend/scripts/doc-test-inputs.ts` is a test input, not a docs-only edit.
 
-The UniEval job also loads the declared CPU weights and scores one public,
-project-authored pair through the same TypeScript caller and owned HTTP
-process as the manual workflows. It downloads the model once for this check;
-the Python suite still runs offline.
+The UniEval job also runs the production saved-score caller with one
+project-authored pair. That check downloads the declared models and uses
+both owned APIs. The Python suite still runs offline.
 
 **A push to `main` keeps the run it started.** A pull request cancels its own
 older run, because a newer commit supersedes it. A push does not, and the two
