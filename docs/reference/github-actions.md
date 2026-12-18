@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -184,8 +184,9 @@ fails the job, so a run never goes on with less than it asked for. The digest's
 `work` shard asks for the scorer unless the dispatch turned it off. The
 planted-canary job names no API, because it works without the scorer by design,
 but its work command still runs through the composer, so a new API reaches it
-with no workflow edit. The machine listener stays each caller's own choice: the
-digest's command records through `measure`, the canary's runs under
+with no workflow edit. The [pipeline tests](#pipeline-tests) are the third caller
+and the one that runs `strict`. The machine listener stays each caller's own
+choice: the digest's command records through `measure`, the other two run under
 `run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
 step `Prepare work APIs` ends its log with `work APIs prepared: faithfulness`,
 the work step's log then carries a `faithfulness-scorer.lifecycle` event with
@@ -446,6 +447,24 @@ third with `429 BUSY`, and the work stage does not retry. A test case whose
 `n_parallel` puts more than two shards on a runner therefore publishes the items
 that lose the race without names; the committed cases hold one or two.
 
+Each runner also prepares the job-local APIs a production shard's command runs
+inside, through the same [action and composer](#content-refresh), and runs its
+test-case command inside them in `strict` mode: an API the dispatch asked for that
+cannot prepare or start fails the test case, so a trial never runs with less than
+production has. The faithfulness scorer is the one API today. It is off unless the
+dispatch's `faithfulness` input is on (random mode only), because it is a second
+model download on every runner and these tests check that a model walks the path,
+not how well it summarizes. That input also passes `--faithfulness` to the runner's
+work command. Off, `work` skips the scorer and the step `Prepare work APIs` ends
+its log with `work APIs prepared: none`. On, that line names `faithfulness` and the
+runner's log carries a `faithfulness-scorer.lifecycle` event with outcome `ready`.
+The shards of one runner share its one scorer. The extra download time, and the
+memory a scorer shared by several shards takes beside the model server, are not
+measured yet: read the step's time on the first dispatch with the input on, and
+measure before dispatching it for a test case whose `n_parallel` is above 1. Once
+the scorer is running, a score that fails costs that item its score and the runner
+goes on, as in production.
+
 Optional `retained_source_run` and `retained_item_ids` inputs instead select
 bounded native Articles from one completed Content refresh attempt. This mode
 uses the committed production model for a summary request and, if admitted,
@@ -535,6 +554,13 @@ and [weight rules](site-weight.md).
   one shard per runner and commits it, while the pipeline tests run several
   shards per runner and commit only trial ledgers, and no shared job holds both
   without those inputs. Only the preparation and the wrapper chain are shared.
+- The pipeline tests run that wrapper chain in strict mode, where production
+  degrades: an API the dispatch asked for that cannot start fails the test case,
+  because a trial that silently lacked it would test less than it claims. Once
+  an API has started, a failure follows production's own handling, because making
+  a dropped optional step fail a test would give that step a second behaviour
+  production must not have. The scorer is off by default there because those
+  runs did not carry its download and memory and nobody asked them to test it.
 
 ## See also
 
