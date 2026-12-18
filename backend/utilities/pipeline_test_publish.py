@@ -20,9 +20,25 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from utilities import pipeline_test_ledgers as artifacts
 from utilities.publication_git import Repository
-from utilities.publication_request import IntegrityError, PublicationRequest, Write, safe_file
+from utilities.publication_request import (
+    PLAIN_MODE,
+    Entry,
+    IntegrityError,
+    PublicationRequest,
+    Write,
+    safe_file,
+)
 from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
+
+
+def _already_committed(git: Repository, baseline: Entry | None, digest: str) -> bool:
+    """Whether the committed file at this path is a plain file holding exactly these bytes."""
+    return (
+        baseline is not None
+        and baseline.mode == PLAIN_MODE
+        and hashlib.sha256(git.blob(baseline.oid, fetches=True)).hexdigest() == digest
+    )
 
 
 def land(
@@ -65,6 +81,10 @@ def land(
         data = artifact.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         baseline = git.entry(source, path)
+        # The runner's checkout already holds the day's earlier dispatches, so the artifact
+        # carries their committed files. Ownership vouches for bytes new to the repository.
+        if _already_committed(git, baseline, digest):
+            continue
         if tier == artifacts.TRACES:
             day = "-".join(tail[:3])
             own = f"{day}-{execution}-{attempt}-"
@@ -80,10 +100,7 @@ def land(
                 or identity.git_sha != code_sha
             ):
                 raise IntegrityError("raw artifact belongs to another invocation", (str(artifact),))
-        if baseline is not None and (
-            baseline.mode != "100644"
-            or hashlib.sha256(git.blob(baseline.oid, fetches=True)).hexdigest() != digest
-        ):
+        if baseline is not None:
             raise IntegrityError("immutable artifact identity already has different bytes", (path,))
         target = safe_file(repo, path, exists=False)
         if target.exists() and target.read_bytes() != data:

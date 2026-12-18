@@ -434,7 +434,11 @@ collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 downloaded rows and config-derived paths before staging them. Gather only the draw's
 named UTC day from each declared ledger, not a trial root's accumulated history.
 Every runner names the checked-out commit in its ledger identity, so the commit
-job rejects a result made from a different code version.
+job rejects a result made from a different code version, unless that exact file
+is already committed at its path: the checkout holds the day's earlier
+dispatches, so a later dispatch's artifact carries their files too, and the
+commit job leaves those out. A dispatch whose artifact holds only such files
+commits nothing and succeeds.
 Never write reader-facing payloads.
 
 Each runner of a test case starts the same text-analysis service through the
