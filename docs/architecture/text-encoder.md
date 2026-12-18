@@ -1,6 +1,6 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
@@ -156,6 +156,46 @@ list the rest. `bun run services/text-encoder/test/serve-search-encoder.ts` serv
 the same application on an ephemeral port for a caller's tests and prints one JSON
 line with its origin, its lease and the binding a caller would receive.
 
+### Running a command under it
+
+`src/run-search-encoder-task.ts` runs one command beside a verified search encoder: it
+starts the process, hands the command its binding through the environment and stops the
+process when the command ends. From the repository root:
+
+```bash
+bun run services/text-encoder/src/run-search-encoder-task.ts [--allow-unencoded] -- COMMAND [ARGS]
+```
+
+Without the flag, `bun run` needs its own delimiter first (`-- -- COMMAND`), as for the
+text encoder's task above.
+
+The binding is JSON in `IDHAZH_SEARCH_ENCODER_BINDING`: the lease, what the vectors are
+(model, width, pooling, normalization, weights digest, graph level, runtime versions) and
+the limits a request must stay within (`max_texts`, `max_tokens`, `request_timeout_ms`,
+`max_response_bytes`). It carries no address, so article text can go only where a committed
+value sends it: a caller takes the address from `listeners["search-encoder"]` in
+`config/hono-server.json` and sends the lease with every request. Every child the command
+starts inherits the binding, and a command that already carries one is refused.
+
+Before the command runs, the wrapper hashes the committed model files, waits for the
+process to report ready and accepts it only if its health route reports the committed
+identity; the runtime versions are the process's own to report. The wrapper's exit code is
+the command's. When the command ends, or the wrapper is interrupted, the process is closed
+through its private pipe and killed only if it outlasts the shared drain wait; a command
+that ignores a stop signal is killed after the shared forced-exit wait
+([listener waits](../reference/serve-pipeline-apis.md#listener-authority)). The run's server
+evidence and log are written under `backend/var/search-encoder`.
+
+What a missing encoder costs depends on the caller, so the flag is opt-in. Without
+`--allow-unencoded`, a process that cannot start, or one lost while the command runs, fails
+the run, and a command that has not started never starts: a backfill, a pipeline test or a
+canary-day build must not pass while doing less. With it, a process that cannot start
+makes the wrapper run the command once without the variable and write one
+`search-encoder.lifecycle` `failed` event of its own (`STARTUP_FAILED`; the process may
+have written its own as well). A process lost while the command runs lets the command
+finish, and the wrapper writes one `TASK_FAILED` event and returns the command's own
+exit code. A command that has already run is never run again.
+
 ## Design rationale
 
 Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
@@ -188,6 +228,14 @@ read a different token
 sequence for each of them. A full queue refuses and a short wait queues: a
 refusal followed by the caller dropping the step would make which articles get
 semantic tags depend on timing.
+
+The binding travels in the environment and not as an appended `--encoder-binding`
+file, as the text encoder's task passes it: an appended argument reaches only the
+launcher, so every Python entry point behind it would have to strip the argument and
+every child it starts would need the path. The wrapper is its own file and not a preset
+of the text encoder's task, because a preset would tie the optional process to the
+required one's recording, startup and health shape. A command is never run twice: one
+that has already produced output cannot be assumed safe to repeat.
 
 ## See also
 
