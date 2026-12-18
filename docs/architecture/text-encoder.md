@@ -138,9 +138,10 @@ Table B - What a vector depends on
 Requests wait in a first-in first-out queue. One runs, up to
 `max_queued_requests` more wait in arrival order, and any further request is
 refused `BUSY`. The body is read and checked before a request takes a place,
-and a request that has one no longer idles out. A caller that leaves while
-waiting loses its place; one that leaves while running does not free the model.
-An empty text and a text past `max_text_chars` are skipped in-band; no other
+and a request that has one no longer idles out. A caller that leaves while it is
+sending or waiting is released at once, and closing the listener refuses the
+waiting requests as `BUSY`; a caller that leaves while running does not free the
+model. An empty text and a text past `max_text_chars` are skipped in-band; no other
 valid input is refused. A failed encoding marks the process failed.
 
 Events are `search-encoder.lifecycle` (`started`, `verifying-assets` at the `DEBUG`

@@ -25,6 +25,17 @@ function refusal(code: EncoderErrorCode, status: number, headers?: Record<string
   return reply(SearchRefusalSchema.parse({ version: SEARCH_VERSION, status: "refused", code }), status, headers);
 }
 
+// A caller that leaves, or a server that is closing, aborts the request's signal; a half-sent body would otherwise
+// hold the read, and the shutdown, until the read's own timeout.
+function readBody(request: Request, maxBytes: number, timeout: { ms: number; onCleanupError: () => void }) {
+  return new Promise<unknown>((resolve, reject) => {
+    const leave = () => reject(new CommandBodyError(400, "Operator request aborted"));
+    request.signal.addEventListener("abort", leave, { once: true });
+    readOperatorCommand(request, maxBytes, timeout).then(resolve, reject)
+      .finally(() => request.signal.removeEventListener("abort", leave));
+  });
+}
+
 export function createSearchApp(input: {
   settings: SearchSettings; model: SearchModel; lease: string; host: string | (() => string);
   context: OperationMetadata; queue?: SearchQueue;
@@ -49,7 +60,7 @@ export function createSearchApp(input: {
     // The body is read and validated before the request takes a queue place, so the timeout bounds the read alone.
     let body: unknown;
     try {
-      body = await readOperatorCommand(request, settings.max_body_bytes, {
+      body = await readBody(request, settings.max_body_bytes, {
         ms: settings.request_timeout_ms,
         onCleanupError: () => emitSearchEvent("search-encoder.request",
           { version: SEARCH_VERSION, phase: "refused", code: "INPUT_TIMEOUT" }, operation),
@@ -65,7 +76,8 @@ export function createSearchApp(input: {
     bindings?.disableIdleTimeout?.();
     const turn = await queue.acquire(request.signal);
     if (turn === "BUSY") return refuse(operation, "BUSY", 503);
-    if (turn === "ABORTED") return refuse(operation, "INVALID_REQUEST", 422);
+    // Closing the listener aborts every request's signal before it closes this application.
+    if (turn === "ABORTED") return closing ? refuse(operation, "BUSY", 503) : refuse(operation, "INVALID_REQUEST", 422);
     let result: Awaited<ReturnType<typeof encodeSearchTexts>>;
     try {
       if (failed) return refuse(operation, "ENCODING_FAILED", 503);

@@ -1,15 +1,17 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext } from "@idhazh/common-contracts";
+import { createApiApp } from "@idhazh/serve-pipeline-apis/app";
+import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import type { z } from "zod";
 import { createSearchApp } from "../src/create-search-app";
 import type { EncoderErrorCode } from "../src/declare-encoder-contracts";
 import {
-  SEARCH_ENCODE_PATH, SEARCH_HEALTH_PATH, SEARCH_LEASE_HEADER, SEARCH_SCHEMA_PATH, SEARCH_DIMENSIONS,
+  SEARCH_ENCODE_PATH, SEARCH_GROUP, SEARCH_HEALTH_PATH, SEARCH_LEASE_HEADER, SEARCH_SCHEMA_PATH, SEARCH_DIMENSIONS,
   SearchBindingSchema, SearchHealthSchema, SearchRefusalSchema, SearchTextsResultSchema,
 } from "../src/declare-search-contracts";
 import type { SearchSettings } from "../src/declare-search-contracts";
@@ -101,11 +103,11 @@ async function until(condition: () => boolean, what: string) {
   }
 }
 
-// An answer that must arrive while a gate is still closed: a request quietly queued instead fails here, not at the test timeout.
+// An answer that must arrive without anything else happening: a request that is quietly held instead fails here, not at the test timeout.
 async function promptly<T>(pending: T | Promise<T>, what: string): Promise<T> {
   const timeout = Symbol("timeout");
   const outcome = await Promise.race([pending, Bun.sleep(10_000).then(() => timeout)]);
-  if (outcome === timeout) throw new Error(`${what} was not answered while the gate was closed`);
+  if (outcome === timeout) throw new Error(`${what} was not answered within 10 s`);
   return outcome as T;
 }
 
@@ -322,6 +324,12 @@ test("every refusal names its code, and the host, origin and lease guards come f
     ["too many texts", request(SEARCH_ENCODE_PATH, { body: { ...body, texts: Array(config.settings.max_texts + 1).fill("text") } }), 422, "INVALID_REQUEST"],
     ["another media type", request(SEARCH_ENCODE_PATH, { body: "text", headers: { "Content-Type": "text/plain" } }), 422, "UNSUPPORTED_MEDIA"],
     ["a body past its bound", request(SEARCH_ENCODE_PATH, { body: { ...body, texts: ["x".repeat(4096)] } }), 413, "BODY_TOO_LARGE"],
+    // A request that fails a guard and something else after it is answered by the guard.
+    ["a wrong lease on an unknown path", request("/api/2026-12-17/nope", { body, lease: "cd".repeat(32) }), 403, "LEASE_FORBIDDEN"],
+    ["a wrong lease and a wrong method", request(SEARCH_ENCODE_PATH, { method: "GET", lease: "cd".repeat(32) }), 403, "LEASE_FORBIDDEN"],
+    ["a wrong lease and a body that is not JSON", request(SEARCH_ENCODE_PATH, { body: "{", lease: "cd".repeat(32) }), 403, "LEASE_FORBIDDEN"],
+    ["a foreign host and a wrong lease", request(SEARCH_ENCODE_PATH, { body, lease: "cd".repeat(32), headers: { host: "example.invalid:80" } }), 403, "HOST_FORBIDDEN"],
+    ["a browser origin and a wrong lease", request(SEARCH_ENCODE_PATH, { body, lease: "cd".repeat(32), headers: { origin: "https://example.invalid" } }), 403, "ORIGIN_FORBIDDEN"],
   ];
   for (const [name, refused, status, code] of cases) {
     const response = app.fetch(refused, bindings);
@@ -355,13 +363,22 @@ test("an encoding failure latches the process: later requests are refused and he
   expect(health.status).toBe("failed");
 });
 
-test("closing drains the admitted request, refuses the waiting one and disposes the model", async () => {
+test("closing the listener drains the admitted request, refuses the waiting one as BUSY and disposes the model", async () => {
   const disposable = await loadSearchModel(config);
   const log: string[] = [];
   let open = () => {};
   const gate = new Promise<void>(resolve => { open = resolve; });
   const queue = createSearchQueue(2);
-  const app = makeApp({ model: gated(disposable, gate, log), queue });
+  // The composition the process serves: closing it aborts every request's signal before it closes the application.
+  const app = createApiApp({
+    identity: ApiReadySchema.parse({
+      event: "typescript_api_ready", nonce: randomUUID(), pid: process.pid, port: 8798,
+      group: SEARCH_GROUP, modules: [SEARCH_GROUP], enabled: true,
+    }),
+    create: () => createSearchApp({
+      settings: config.settings, model: gated(disposable, gate, log), lease, host, context: createRootContext(), queue,
+    }),
+  });
   const running = encode(app, ["running text"]);
   await until(() => log.length === 1, "the request to start its forward pass");
   const waiting = encode(app, ["waiting text"]);
@@ -369,13 +386,26 @@ test("closing drains the admitted request, refuses the waiting one and disposes 
   let closed = false;
   const closing = app.close().then(() => { closed = true; });
   expect(await refusedWith(promptly(waiting, "the waiting request"), 503)).toBe("BUSY");
-  expect(await refusedWith(promptly(encode(app, ["late text"]), "the late request"), 503)).toBe("BUSY");
+  const late = await promptly(encode(app, ["late text"]), "the late request");
+  expect(late.status).toBe(503);
+  expect(await late.json()).toEqual({ code: "SERVER_CLOSING" });
   await Bun.sleep(25);
   expect(closed).toBe(false);
   open();
   expect((await read(running)).results[0]).toMatchObject({ status: "encoded" });
   await closing;
   expect(() => disposable.tokenize("after close", CAP)).toThrow();
+});
+
+test("a caller that leaves in the middle of its body is released at once", async () => {
+  const leaving = new AbortController();
+  const stalled = new Request(`http://${host}${SEARCH_ENCODE_PATH}`, {
+    method: "POST", headers: { host, "Content-Type": "application/json", [SEARCH_LEASE_HEADER]: lease },
+    // The first read of the body is the moment the caller leaves, and no byte ever follows.
+    body: new ReadableStream({ pull() { leaving.abort(); return new Promise<void>(() => {}); } }),
+    duplex: "half", signal: leaving.signal,
+  } as RequestInit);
+  expect(await refusedWith(promptly(makeApp().fetch(stalled), "the stalled request"), 422)).toBe("INVALID_REQUEST");
 });
 
 test("the asset check names a missing directory, a missing file and a changed file", async () => {
