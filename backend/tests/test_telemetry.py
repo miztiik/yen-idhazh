@@ -44,7 +44,7 @@ from idhazh.contracts.item_health import (
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.elements import ExtractionHealth
-from idhazh.fetch import BLOCKED_REASONS, FetchResult, refused
+from idhazh.fetch import BLOCKED_REASONS, ROBOTS_REFUSALS, FetchResult
 from idhazh.llm.server import Completion, parse_completion
 from idhazh.stages.common import _log_no_reply
 from idhazh.telemetry.census import EXTRACTION_CELLS
@@ -52,6 +52,13 @@ from idhazh.telemetry.census import EXTRACTION_CELLS
 
 def item() -> PlannedItem:
     return plan().items[0]
+
+
+def robots_refusal(permission: RobotsOutcome) -> FetchResult:
+    """The result a run recorded when a host's robots file said no, or could not be read."""
+    return FetchResult(
+        FetchOutcome.ROBOTS_DENIED, detail=ROBOTS_REFUSALS[permission], robots=permission
+    )
 
 
 def article() -> Article:
@@ -91,14 +98,14 @@ def row_for(code: FailureCode) -> ItemHealthRow:
         case FailureCode.ROBOTS_DENIED:
             failed = extract.to_article(
                 item(),
-                refused(RobotsOutcome.DENIED),
+                robots_refusal(RobotsOutcome.DENIED),
                 config=settings.app.extract,
                 fetched_at="2026-08-21T06:00:00Z",
             )
         case FailureCode.ROBOTS_UNREACHABLE:
             failed = extract.to_article(
                 item(),
-                refused(RobotsOutcome.UNREACHABLE),
+                robots_refusal(RobotsOutcome.UNREACHABLE),
                 config=settings.app.extract,
                 fetched_at="2026-08-21T06:00:00Z",
             )
@@ -415,7 +422,7 @@ def test_current_and_historical_failure_codes_retain_their_typed_outcomes(code: 
 
 
 @pytest.mark.parametrize("permission", [RobotsOutcome.DENIED, RobotsOutcome.UNREACHABLE])
-def test_every_refusal_the_fetcher_writes_arrives_here_typed(
+def test_every_robots_refusal_a_run_recorded_arrives_here_typed(
     permission: RobotsOutcome,
 ) -> None:
     """The two modules spell the reason once, in `fetch`, and read it back here.
@@ -427,7 +434,7 @@ def test_every_refusal_the_fetcher_writes_arrives_here_typed(
     settings = config.load(CONFIG_DIR)
     article = extract.to_article(
         item(),
-        refused(permission),
+        robots_refusal(permission),
         config=settings.app.extract,
         fetched_at="2026-08-21T06:00:00Z",
     )
@@ -440,7 +447,7 @@ def test_every_refusal_the_fetcher_writes_arrives_here_typed(
 
 
 @pytest.mark.parametrize("reason", sorted(BLOCKED_REASONS))
-def test_every_address_the_fetcher_blocks_arrives_here_typed(reason: str) -> None:
+def test_every_blocked_address_reason_a_run_recorded_arrives_here_typed(reason: str) -> None:
     """The same drift, one branch along: `fetch` owns the reasons and this reads them."""
     settings = config.load(CONFIG_DIR)
     article = extract.to_article(

@@ -7,12 +7,11 @@ oldest end. So the test drives it with recorded answers - what
 `GET /repos/{account}/{repo}`, `.../actions/artifacts` and `.../actions/runs`
 really returned - and never the network (Guardrail #7).
 
-The transport is the declared injection point, the way `idhazh.fetch` takes its
-connection class. Nothing here is a stand-in for the adapter: the adapter runs,
-against bytes an API really produced. The runs and the repository were recorded
-from this repository on 2026-10-04, each run trimmed to the fields that say
-which run it is; the artifacts on 2026-10-05, each trimmed to the four fields
-`describe` reads.
+The transport is the declared injection point. Nothing here is a stand-in for the
+adapter: the adapter runs, against bytes an API really produced. The runs and the
+repository were recorded from this repository on 2026-10-04, each run trimmed to
+the fields that say which run it is; the artifacts on 2026-10-05, each trimmed to
+the four fields `describe` reads.
 """
 
 from __future__ import annotations

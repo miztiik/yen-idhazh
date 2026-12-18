@@ -1,35 +1,22 @@
-"""Unit-tier tests for fetch policy and extraction.
+"""Unit-tier tests for extraction.
 
-Every fetch decision worth getting wrong is a pure function over a status code,
-a robots file or an address, so all of them are tested and none of them needs a
-socket. The function that opens the connection is a thin wrapper; where the
-order of two reads is the thing under test, the socket edge is supplied as a
-reader over a committed capture rather than mocked (Guardrail #7).
-
-The extraction tests are about the trust boundary and about the failures that
-are supposed to degrade rather than raise.
-
-CI runs this whole file on both ends of the interpreter range `pyproject.toml`
-declares, because the robots corpus below has to read the same way on each.
+The tests are about the trust boundary and about the failures that are supposed to
+degrade rather than raise. A page arrives as a `FetchResult` built from a committed
+capture or from a string this file builds, so nothing here opens a socket (Guardrail #7):
+nothing in Python reads a page from the open web any more. What `fetch` still holds - the
+status mapping and the timing cells that older rows carry - is tested beside it.
 """
 
 from __future__ import annotations
 
-import socket
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Literal, NamedTuple
 
 import pytest
-from support.fetch_transport import InterruptedBodyEndpoint
-from support.paths import CONFIG_DIR, FIXTURES_DIR, read_text
+from support.paths import FIXTURES_DIR, read_text
 
-from idhazh import config
-from idhazh import fetch as fetch_module
 from idhazh.contracts.article import Article, ArticleStatus, TitleSource
 from idhazh.contracts.base import derive_url_key
-from idhazh.contracts.feed_health import FetchOutcome, RobotsOutcome
+from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow
 from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.run_plan import PlannedItem
@@ -50,22 +37,7 @@ from idhazh.extract import (
     to_article,
     truncate_to_tokens,
 )
-from idhazh.fetch import (
-    ROBOTS_REFUSALS,
-    FetchResult,
-    FetchTimings,
-    RobotsRules,
-    address_is_dialable,
-    backoff_delays,
-    classify_status,
-    fetch,
-    origin,
-    read_capped,
-    refused,
-    robots_rules,
-    robots_url,
-)
-from idhazh.stages import common
+from idhazh.fetch import FetchResult, FetchTimings, classify_status
 
 PAGES = FIXTURES_DIR / "pages"
 SHORT_SOURCES = FIXTURES_DIR / "short-sources"
@@ -113,339 +85,7 @@ def disposition(article_status: ArticleStatus, brief: bool, code: FailureCode | 
     return "reject_listing"
 
 
-# --- Where a request may be sent --------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        "http://169.254.169.254/latest/meta-data/",
-        "http://127.0.0.1:8080/admin",
-        "http://localhost/",
-        "http://10.0.0.5/internal",
-        "http://192.168.1.1/",
-        "http://[::1]/",
-        "http://build.internal/secrets",
-        "file:///etc/passwd",
-        "gopher://example.org/",
-    ],
-)
-def test_a_hostile_feed_cannot_aim_the_fetcher_inward(url: str) -> None:
-    """A feed is a stranger's list of addresses to request from inside CI."""
-    dialable, why = address_is_dialable(url)
-    assert not dialable
-    assert why
-
-
-@pytest.mark.parametrize("url", ["https://newsroom.example-grid.com/a", "http://example.org/b?c=1"])
-def test_an_ordinary_public_address_is_dialable(url: str) -> None:
-    assert address_is_dialable(url) == (True, None)
-
-
-def test_a_non_numeric_port_is_an_invalid_address_not_an_exception() -> None:
-    assert address_is_dialable("https://x.example:not-a-port/article") == (
-        False,
-        "port is not a number",
-    )
-
-
-# --- Asking the host -------------------------------------------------------
-
-ROBOTS = FIXTURES_DIR / "robots"
-AGENT = "yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)"
-HOST = "https://x.example"
-
-#: Every path the corpus is asked about, in the order the digest below covers.
-ROBOTS_PATHS = (
-    "/",
-    "/public/a",
-    "/private/a",
-    "/alpha/x",
-    "/beta/x",
-    "/gamma/x",
-    "/docs/public/a",
-    "/docs/private/a",
-    "/ledger",
-    "/a/b.pdf",
-    "/a/b.pdf?x=1",
-    "/tmp/1/cache/z",
-    "/tmp/1/keep/z",
-    "/~archive/x",
-    "/%7Earchive/x",
-    "/reports/a%2Fb",
-    "/reports/a/b",
-    "/orphan/a",
-    "/nocolon/a",
-)
-
-
-class RobotsCase(NamedTuple):
-    """One committed file, what it is here to cover, and both of its answers."""
-
-    fixture: str
-    covers: str
-    allowed: tuple[str, ...]
-    denied: tuple[str, ...]
-
-
-ROBOTS_CASES = (
-    RobotsCase(
-        "crawler-specific-group.txt",
-        "a group naming this crawler beats the wildcard group",
-        ("/", "/public/a"),
-        ("/private/a",),
-    ),
-    RobotsCase(
-        "another-crawlers-group.txt",
-        "a group naming somebody else does not bind us, and the wildcard group does",
-        ("/", "/public/a"),
-        ("/private/a",),
-    ),
-    RobotsCase(
-        "repeated-groups.txt",
-        "two groups for one agent are one group",
-        ("/gamma/x",),
-        ("/alpha/x", "/beta/x"),
-    ),
-    RobotsCase(
-        "longest-match.txt",
-        "the longest matching rule wins, whichever order the two are written in",
-        ("/docs/public/a",),
-        ("/docs/private/a",),
-    ),
-    RobotsCase(
-        "wildcards.txt",
-        "a star spans anything and a dollar pins the end of the path",
-        ("/a/b.pdf?x=1", "/tmp/1/keep/z"),
-        ("/a/b.pdf", "/tmp/1/cache/z"),
-    ),
-    RobotsCase(
-        "percent-encoding.txt",
-        "an unreserved character survives encoding, and a reserved one is a different path",
-        ("/reports/a/b",),
-        ("/~archive/x", "/%7Earchive/x", "/reports/a%2Fb"),
-    ),
-    RobotsCase(
-        "malformed.txt",
-        "a rule before any group, a line with no colon, and a field nobody defined",
-        ("/orphan/a", "/nocolon/a"),
-        ("/private/a",),
-    ),
-)
-
-
-def rules_for(fixture: str) -> RobotsRules:
-    """Read a committed file the way a run reads a served one."""
-    return robots_rules(
-        FetchResult(FetchOutcome.OK, status=200, body=(ROBOTS / fixture).read_bytes())
-    )
-
-
-@pytest.mark.parametrize("case", ROBOTS_CASES, ids=lambda case: case.fixture)
-def test_a_committed_robots_file_permits_and_refuses_exactly_what_it_says(
-    case: RobotsCase,
-) -> None:
-    """One file, both answers, so a swapped call cannot pass.
-
-    `Protego.can_fetch` takes the URL first and the agent second, the opposite
-    order to the standard library's `RobotFileParser.can_fetch`. A swap is
-    silent: it answers every question the same way, so a case that only ever
-    expected a refusal would pass with the arguments the wrong way round. Every
-    case here carries at least one of each.
-    """
-    assert case.allowed and case.denied, f"{case.fixture} must cover both answers"
-    rules = rules_for(case.fixture)
-    for path in case.allowed:
-        assert rules.permits(AGENT, HOST + path) is RobotsOutcome.ALLOWED, case.covers
-    for path in case.denied:
-        assert rules.permits(AGENT, HOST + path) is RobotsOutcome.DENIED, case.covers
-
-
-def test_an_allowance_wins_a_tie_and_a_blanket_refusal_still_refuses() -> None:
-    """RFC 9309 section 2.2.2, with its control beside it.
-
-    One path and two files, so a call that answered every question the same way
-    fails here whichever constant it returned.
-    """
-    assert rules_for("allow-on-tie.txt").permits(AGENT, f"{HOST}/ledger") is RobotsOutcome.ALLOWED
-    assert (
-        rules_for("blanket-disallow.txt").permits(AGENT, f"{HOST}/ledger") is RobotsOutcome.DENIED
-    )
-
-
-def test_a_file_that_publishes_no_rules_permits_every_path() -> None:
-    rules = rules_for("no-rules.txt")
-    for path in ROBOTS_PATHS:
-        assert rules.permits(AGENT, HOST + path) is RobotsOutcome.ALLOWED
-
-
-def test_a_group_naming_another_crawler_does_not_bind_us() -> None:
-    """Our identity carries a contact address, and it is what we are judged as.
-
-    The same file refuses a crawler with no group of its own, which is what
-    says the wildcard group is being read rather than ignored.
-    """
-    rules = rules_for("crawler-specific-group.txt")
-    assert rules.permits(AGENT, f"{HOST}/") is RobotsOutcome.ALLOWED
-    assert rules.permits("GPTBot", f"{HOST}/") is RobotsOutcome.DENIED
-
-
-@pytest.mark.parametrize(
-    ("url", "expected"),
-    [
-        ("https://x.example/deep/path?q=1", "https://x.example"),
-        ("HTTPS://X.Example/a", "https://x.example"),
-        ("https://x.example:443/a", "https://x.example"),
-        ("http://x.example:80/a", "http://x.example"),
-        ("https://x.example:8443/a", "https://x.example:8443"),
-        ("http://[2606:4700:4700::1111]/a", "http://[2606:4700:4700::1111]"),
-    ],
-)
-def test_one_host_is_one_document_however_its_address_is_spelled(url: str, expected: str) -> None:
-    """RFC 9309 section 2.3 scopes a robots file to its own authority."""
-    assert origin(url) == expected
-
-
-def test_robots_is_looked_for_at_the_host_root() -> None:
-    assert robots_url("https://X.example/deep/path?q=1") == "https://x.example/robots.txt"
-
-
-# --- What one robots.txt response means (RFC 9309 section 2.3.1) ------------
-
-
-def test_a_served_robots_file_is_the_rules() -> None:
-    body = b"User-agent: *\nDisallow: /private/\n"
-    rules = robots_rules(FetchResult(FetchOutcome.OK, status=200, body=body))
-    assert rules.permits(AGENT, f"{HOST}/private/a") is RobotsOutcome.DENIED
-    assert rules.permits(AGENT, f"{HOST}/public/a") is RobotsOutcome.ALLOWED
-
-
-@pytest.mark.parametrize("status", [401, 403, 404, 410, 451])
-def test_a_host_that_publishes_no_rules_permits_the_target(status: int) -> None:
-    """RFC 9309 sec 2.3.1.3: a 4xx other than 429 means the crawler may access anything.
-
-    Ten of our feeds sit on hosts that serve no robots.txt at all. Reading that
-    as a refusal was us inventing a rule the host never wrote.
-    """
-    rules = robots_rules(FetchResult(classify_status(status), status=status))
-    assert rules.permits(AGENT, f"{HOST}/a") is RobotsOutcome.ALLOWED
-
-
-@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
-def test_a_host_that_did_not_answer_leaves_permission_unknown(status: int) -> None:
-    """RFC 9309 sec 2.3.1.4: unreachable means the rules are unknown, so nothing is asked."""
-    rules = robots_rules(FetchResult(classify_status(status), status=status))
-    assert rules.permits(AGENT, f"{HOST}/a") is RobotsOutcome.UNREACHABLE
-
-
-@pytest.mark.parametrize("failure", ["TimeoutError", "ConnectionResetError", "URLError"])
-def test_a_transport_failure_leaves_permission_unknown(failure: str) -> None:
-    rules = robots_rules(FetchResult(FetchOutcome.TRANSIENT, detail=failure))
-    assert rules.permits(AGENT, f"{HOST}/a") is RobotsOutcome.UNREACHABLE
-
-
-def test_a_blocked_address_leaves_permission_unknown() -> None:
-    rules = robots_rules(FetchResult(FetchOutcome.BLOCKED, detail="address resolves inward"))
-    assert rules.permits(AGENT, f"{HOST}/a") is RobotsOutcome.UNREACHABLE
-
-
-# --- What a permission costs the target -------------------------------------
-
-
-@pytest.mark.parametrize("permission", [RobotsOutcome.DENIED, RobotsOutcome.UNREACHABLE])
-def test_a_target_without_permission_reaches_no_socket(permission: RobotsOutcome) -> None:
-    """Assuming consent from silence is how a polite crawler becomes an impolite one.
-
-    A refusal and an unestablished permission are different facts, and the
-    result says which as a value rather than only as a sentence.
-    """
-    result = fetch("https://example.org/a", config=ExtractConfig(), permission=permission)
-    assert result.outcome is FetchOutcome.ROBOTS_DENIED
-    assert result.robots is permission
-    assert result.detail == ROBOTS_REFUSALS[permission]
-    assert result == refused(permission)
-
-
-def served(body: str) -> FetchResult:
-    return FetchResult(FetchOutcome.OK, status=200, body=body.encode("utf-8"))
-
-
-class Recorder:
-    """The socket edge, standing in for a real one and remembering what it was asked.
-
-    This is not a mock of our own logic: it is one implementation of the same
-    `Fetcher` signature every stage already takes, answering from a committed
-    capture. The order of the two reads is the policy under test, and policy is
-    what a test has to be able to get wrong (Guardrail #7).
-    """
-
-    def __init__(self, answer: FetchResult) -> None:
-        self.answer = answer
-        self.asked: list[str] = []
-
-    def __call__(self, url: str) -> FetchResult:
-        self.asked.append(url)
-        if url.endswith("/robots.txt"):
-            return self.answer
-        return served("<html><body><p>the article body</p></body></html>")
-
-
-def test_a_refused_target_is_never_asked_and_the_next_run_asks_again() -> None:
-    """The whole order, in the two runs it takes to see it.
-
-    Nothing about a refusal is persisted and the cache lives inside one
-    `live_fetcher`, so the next run starts with an empty one and asks the host
-    again. That costs no stored state to honour.
-    """
-    settings = config.load(CONFIG_DIR)
-    target = f"{HOST}/private/a"
-
-    refusing = Recorder(served(read_text(ROBOTS / "crawler-specific-group.txt")))
-    refusal = common.live_fetcher(settings, read_address=refusing)(target)
-    assert refusing.asked == [f"{HOST}/robots.txt"]
-    assert refusal.outcome is FetchOutcome.ROBOTS_DENIED
-    assert refusal.robots is RobotsOutcome.DENIED
-
-    permitting = Recorder(served(read_text(ROBOTS / "no-rules.txt")))
-    allowed = common.live_fetcher(settings, read_address=permitting)(target)
-    assert permitting.asked == [f"{HOST}/robots.txt", target]
-    assert allowed.outcome is FetchOutcome.OK
-
-
-def test_a_target_whose_rules_nobody_answered_for_is_never_asked() -> None:
-    settings = config.load(CONFIG_DIR)
-    silent = Recorder(FetchResult(FetchOutcome.TRANSIENT, status=503, detail="HTTP 503"))
-    result = common.live_fetcher(settings, read_address=silent)(f"{HOST}/a")
-    assert silent.asked == [f"{HOST}/robots.txt"]
-    assert result.outcome is FetchOutcome.ROBOTS_DENIED
-    assert result.robots is RobotsOutcome.UNREACHABLE
-
-
-def test_an_invalid_target_is_blocked_before_a_socket_edge_is_asked() -> None:
-    recorder = Recorder(FetchResult(FetchOutcome.OK, status=200, body=b""))
-    result = common.live_fetcher(
-        config.load(CONFIG_DIR), read_address=recorder
-    )("https://x.example:not-a-port/article")
-    assert result.outcome is FetchOutcome.BLOCKED
-    assert result.detail == "port is not a number"
-    assert recorder.asked == []
-
-
-def test_one_host_is_asked_for_its_rules_once_a_run() -> None:
-    """However many of its pages a run reads, and however the addresses are spelled."""
-    settings = config.load(CONFIG_DIR)
-    recorder = Recorder(served(read_text(ROBOTS / "no-rules.txt")))
-    read = common.live_fetcher(settings, read_address=recorder)
-    read(f"{HOST}/one")
-    read("HTTPS://X.Example:443/two")
-    assert recorder.asked == [
-        f"{HOST}/robots.txt",
-        f"{HOST}/one",
-        "HTTPS://X.Example:443/two",
-    ]
-
-
-# --- Retry budget -----------------------------------------------------------
+# --- What a status code means ----------------------------------------------
 
 
 @pytest.mark.parametrize("status", [200, 204])
@@ -464,287 +104,12 @@ def test_a_permanent_status_is_recorded_and_skipped(status: int) -> None:
     assert classify_status(status) is FetchOutcome.PERMANENT
 
 
-def test_the_retry_budget_is_finite_and_config_driven() -> None:
-    delays = backoff_delays(ExtractConfig())
-    assert len(delays) == ExtractConfig().max_retries
-    assert delays == sorted(delays), "backoff grows"
-    assert delays != sorted(delays, reverse=True)
-
-
-def test_a_zero_retry_budget_is_honoured() -> None:
-    assert backoff_delays(ExtractConfig(max_retries=0)) == []
-
-
-# --- Where the milliseconds went -------------------------------------------
-
-
-class _LoopbackSite:
-    """A real HTTP server on 127.0.0.1, answering on a schedule the test sets.
-
-    A server rather than a recorded response, because the numbers under test
-    belong to a socket: a handshake that never happened cannot be timed, and a
-    playback would leave both cells reading zero however the code split them.
-    Nothing here reaches the network - the address is the loopback and the port
-    is whatever the kernel handed out (Guardrail #7).
-    """
-
-    def __init__(self, *, first_byte_delay: float = 0.0, failures: int = 0) -> None:
-        self.first_byte_delay = first_byte_delay
-        self.failures = failures
-        self.served = 0
-        self.requested_paths: list[str] = []
-        site = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                site.served += 1
-                site.requested_paths.append(self.path)
-                time.sleep(site.first_byte_delay)
-                if site.served <= site.failures:
-                    self.send_response(503)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                body = b"<html><body><p>the article body</p></body></html>"
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                return
-
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-
-    def __enter__(self) -> _LoopbackSite:
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self._server.shutdown()
-        self._server.server_close()
-        self._thread.join(timeout=5)
-
-    @property
-    def url(self) -> str:
-        return f"http://127.0.0.1:{self._server.server_port}/article"
-
-
-def _let_the_loopback_be_dialled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stand the two address guards aside so a test server can be the host.
-
-    They exist to stop a hostile feed aiming the fetcher inward, and refusing
-    127.0.0.1 is exactly the job they do (Guardrail #11). Both are pure
-    predicates with their own tests above; what these tests are about is the
-    clock, and a clock needs a real socket.
-    """
-    monkeypatch.setattr(fetch_module, "address_is_dialable", lambda url: (True, None))
-    monkeypatch.setattr(fetch_module, "resolves_to_public", lambda host: True)
-
-
-def _delay_the_handshake(monkeypatch: pytest.MonkeyPatch, seconds: float) -> None:
-    """Make a real connect take real time, without touching the code under test.
-
-    `http.client` opens its socket through `socket.create_connection`, so a
-    delay there lands inside `connect` - which is the half the connect cell is
-    supposed to hold.
-    """
-    real = socket.create_connection
-
-    def slow(*args: Any, **kwargs: Any) -> socket.socket:
-        time.sleep(seconds)
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(socket, "create_connection", slow)
+# --- The timing cells name census columns -----------------------------------
 
 
 def test_every_timing_names_a_census_column() -> None:
     """The cells go straight into the item record, which refuses an unknown key."""
     assert set(FetchTimings().cells()) <= set(ItemHealthRow.csv_columns())
-
-
-def test_a_unicode_path_is_encoded_before_the_http_request(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with _LoopbackSite() as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        result = fetch(
-            f"{site.url}-\u2015",
-            config=ExtractConfig(),
-            permission=RobotsOutcome.ALLOWED,
-        )
-
-    assert result.ok
-    assert site.requested_paths == ["/article-%E2%80%95"]
-
-
-def test_the_handshake_and_the_wait_land_in_different_columns(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The two halves a slow item is made of, told apart.
-
-    One delay is injected inside the connect and one inside the server before
-    it answers. A stopwatch round the whole call would put both in one number,
-    so these assertions fail if either delay lands in the other's cell.
-    """
-    with _LoopbackSite(first_byte_delay=0.25) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        _delay_the_handshake(monkeypatch, 0.25)
-        started = time.monotonic()
-        result = fetch(site.url, config=ExtractConfig(), permission=RobotsOutcome.ALLOWED)
-        fetch_ms = int((time.monotonic() - started) * 1000)
-
-    assert result.ok
-    connect_ms = result.timings.fetch_connect_ms
-    ttfb_ms = result.timings.fetch_ttfb_ms
-    assert connect_ms is not None and ttfb_ms is not None
-    assert connect_ms >= 200, "the injected handshake belongs to the connect cell"
-    assert ttfb_ms >= 200, "the injected wait belongs to the first-byte cell"
-    assert connect_ms + ttfb_ms <= fetch_ms
-    assert result.timings.retry_count == 0
-
-
-def test_a_host_that_fails_twice_says_what_the_retries_cost(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The count and the cost come from the loop, not from a counter beside it."""
-    budget = ExtractConfig(max_retries=3, backoff_initial_seconds=0.01, backoff_multiplier=2.0)
-    with _LoopbackSite(first_byte_delay=0.1, failures=2) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        result = fetch(site.url, config=budget, permission=RobotsOutcome.ALLOWED)
-
-    assert result.ok
-    assert site.served == 3, "two refusals and the answer"
-    assert result.timings.retry_count == 2
-    retry_total_ms = result.timings.retry_total_ms
-    assert retry_total_ms is not None
-    assert retry_total_ms >= 200, "the two failed attempts are inside it"
-
-
-@pytest.mark.parametrize("failure", ["timeout", "incomplete", "headers"])
-def test_an_interrupted_response_retries_and_closes_each_response(
-    failure: Literal["timeout", "incomplete", "headers"], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    body = (PAGES / "article.html").read_bytes()
-    budget = ExtractConfig(
-        max_retries=1, request_timeout_seconds=0.15, backoff_initial_seconds=0.01
-    )
-    with InterruptedBodyEndpoint(body, failure=failure, failures=1) as site:
-        site.allow_and_observe(monkeypatch)
-        result = fetch(site.url, config=budget, permission=RobotsOutcome.ALLOWED)
-
-    assert site.served == 2
-    assert result.ok and result.status == 200
-    assert result.body == body and not result.body_truncated
-    assert result.timings.retry_count == 1
-    assert len(site.responses) == 2
-    assert all(response.isclosed() and response.fp is None for response in site.responses)
-    assert fetch_module._HANDSHAKES.get() is None
-
-
-@pytest.mark.parametrize("retries", [0, 1])
-@pytest.mark.parametrize("failure", ["timeout", "incomplete"])
-def test_an_exhausted_body_read_is_transient_with_the_received_status_and_timing(
-    failure: Literal["timeout", "incomplete"],
-    retries: int,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    budget = ExtractConfig(
-        max_retries=retries, request_timeout_seconds=0.15, backoff_initial_seconds=0.01
-    )
-    with InterruptedBodyEndpoint(
-        (PAGES / "article.html").read_bytes(), failure=failure, failures=retries + 1
-    ) as site:
-        site.allow_and_observe(monkeypatch)
-        started = time.monotonic()
-        result = fetch(site.url, config=budget, permission=RobotsOutcome.ALLOWED)
-        elapsed_ms = int((time.monotonic() - started) * 1000)
-
-    assert site.served == retries + 1
-    assert result.outcome is FetchOutcome.TRANSIENT
-    assert result.status == 200 and result.robots is RobotsOutcome.ALLOWED
-    assert result.detail == ("TimeoutError" if failure == "timeout" else "IncompleteRead")
-    assert result.body == b"" and not result.body_truncated
-    assert result.timings.retry_count == retries
-    assert result.timings.fetch_connect_ms is not None
-    assert result.timings.fetch_ttfb_ms is not None
-    assert result.timings.retry_total_ms is not None
-    if failure == "timeout":
-        assert elapsed_ms >= (retries + 1) * 100
-        assert result.timings.fetch_ttfb_ms < 100, "body wait is not header wait"
-        assert result.timings.retry_total_ms >= retries * 100
-    assert len(site.responses) == retries + 1
-    assert all(response.isclosed() and response.fp is None for response in site.responses)
-
-
-@pytest.mark.parametrize("status,retries", [(404, 0), (503, 1)])
-def test_error_responses_close_and_keep_the_existing_http_retry_policy(
-    status: int, retries: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    budget = ExtractConfig(max_retries=1, backoff_initial_seconds=0.01)
-    with InterruptedBodyEndpoint(
-        (PAGES / "article.html").read_bytes(), failure="incomplete", failures=0, status=status
-    ) as site:
-        site.allow_and_observe(monkeypatch)
-        result = fetch(site.url, config=budget, permission=RobotsOutcome.ALLOWED)
-
-    assert result.outcome is classify_status(status)
-    assert result.status == status and result.detail == f"HTTP {status}"
-    assert result.body == b""
-    assert result.timings.retry_count == retries
-    assert site.served == retries + 1
-    assert all(response.isclosed() and response.fp is None for response in site.responses)
-
-
-def test_a_read_that_reached_no_socket_records_nothing_rather_than_zero() -> None:
-    """A blocked address opened no connection, and zero would claim one had."""
-    result = fetch(
-        "http://127.0.0.1:8080/admin",
-        config=ExtractConfig(),
-        permission=RobotsOutcome.ALLOWED,
-    )
-
-    assert result.outcome is FetchOutcome.BLOCKED
-    assert all(value is None for value in result.timings.cells().values())
-
-
-def test_the_permission_check_is_priced_on_the_read_that_paid_for_it() -> None:
-    """Both a refusal and a success carry what establishing permission cost."""
-    settings = config.load(CONFIG_DIR)
-
-    refusing = Recorder(served(read_text(ROBOTS / "crawler-specific-group.txt")))
-    refusal = common.live_fetcher(settings, read_address=refusing)(f"{HOST}/private/a")
-    assert refusal.outcome is FetchOutcome.ROBOTS_DENIED
-    assert refusal.timings.robots_ms is not None
-
-    permitting = Recorder(served(read_text(ROBOTS / "no-rules.txt")))
-    allowed = common.live_fetcher(settings, read_address=permitting)(f"{HOST}/a")
-    assert allowed.outcome is FetchOutcome.OK
-    assert allowed.timings.robots_ms is not None
-
-
-# --- Bodies -----------------------------------------------------------------
-
-
-class _Response:
-    def __init__(self, payload: bytes) -> None:
-        self._payload = payload
-
-    def read(self, size: int) -> bytes:
-        return self._payload[:size]
-
-
-def test_an_oversized_body_is_capped_and_says_so() -> None:
-    body, truncated = read_capped(_Response(b"x" * 500), 100)
-    assert len(body) == 100
-    assert truncated
-
-
-def test_a_body_inside_the_cap_is_not_flagged() -> None:
-    body, truncated = read_capped(_Response(b"x" * 50), 100)
-    assert body == b"x" * 50
-    assert not truncated
 
 
 # --- Extraction: the trust boundary -----------------------------------------
@@ -1383,106 +748,47 @@ def built_page(title: str | None) -> str:
     return f"<html><head><title>{escaped}</title></head><body>{_PAGE_BODY}</body></html>"
 
 
-class _TitleSite:
-    """A real HTTP server on 127.0.0.1 answering with one built page per path.
-
-    A server rather than a hand-made `FetchResult`, because the fallback reads
-    the same bytes the fetch returned and a constructed payload could agree with
-    the extractor while the socket disagreed with both. The address is the
-    loopback and the port is whatever the kernel handed out, so nothing here
-    reaches the network (Guardrail #7).
-    """
-
-    def __init__(self, pages: dict[str, str]) -> None:
-        self.pages = pages
-        site = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_GET(self) -> None:
-                html = site.pages.get(self.path)
-                if html is None:
-                    self.send_response(404)
-                    self.send_header("Content-Length", "0")
-                    self.end_headers()
-                    return
-                body = html.encode("utf-8")
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-                return
-
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-
-    def __enter__(self) -> _TitleSite:
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        self._server.shutdown()
-        self._server.server_close()
-        self._thread.join(timeout=5)
-
-    def url(self, path: str) -> str:
-        return f"http://127.0.0.1:{self._server.server_port}{path}"
+def planned_with(title: str | None) -> PlannedItem:
+    """The same planned item, under whichever headline its feed carried."""
+    return ITEM.model_copy(update={"title": title})
 
 
-def planned_at(url: str, *, title: str | None = None) -> PlannedItem:
-    """The same planned item, aimed at whichever port the kernel handed out."""
-    return ITEM.model_copy(
-        update={"title": title, "canonical_url": url, "url_key": derive_url_key(url)}
-    )
+def read_page(title: str | None) -> FetchResult:
+    """What one successful read of a built page hands the extractor."""
+    return FetchResult(FetchOutcome.OK, status=200, body=built_page(title).encode("utf-8"))
 
 
-def read_over_the_loopback(url: str) -> FetchResult:
-    return fetch(url, config=ExtractConfig(), permission=RobotsOutcome.ALLOWED)
-
-
-def test_the_feed_headline_wins_when_the_feed_carried_one(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_feed_headline_wins_when_the_feed_carried_one() -> None:
     """The page is asked second, so a page can never displace a headline we were given.
 
     The order is the control. A page title is the more attacker-controlled of
     the two strings, and this is what keeps it from overwriting the headline a
     source we chose put on the item (Guardrail #11).
     """
-    with _TitleSite({"/a": built_page("The page says something else entirely")}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title="Interconnector cleared for 2027")
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with("Interconnector cleared for 2027"),
+        read_page("The page says something else entirely"),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK
     assert article.title == "Interconnector cleared for 2027"
     assert article.title_source is TitleSource.FEED
 
 
-def test_a_feed_that_named_nothing_publishes_under_the_page_s_own_headline(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_feed_that_named_nothing_publishes_under_the_page_s_own_headline() -> None:
     """The degradation this fixes: the headline was parsed and then thrown away.
 
     The page had already been fetched and already been parsed for its body. The
     item was refused beside the very string that answers it.
     """
-    with _TitleSite({"/a": built_page("Interconnector cleared for 2027")}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=None)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with(None),
+        read_page("Interconnector cleared for 2027"),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK, "the page named it, so there is a headline"
     assert article.title == "Interconnector cleared for 2027"
@@ -1495,18 +801,15 @@ def test_a_feed_that_named_nothing_publishes_under_the_page_s_own_headline(
     ids=["absent", "whitespace"],
 )
 def test_an_item_no_one_named_keeps_its_body_for_summarization(
-    headline: str | None, what: str, monkeypatch: pytest.MonkeyPatch
+    headline: str | None, what: str
 ) -> None:
     """A missing source headline does not discard an acceptable article body."""
-    with _TitleSite({"/a": built_page(None)}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=headline)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with(headline),
+        read_page(None),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK, what
     assert article.failure_code is None
@@ -1515,9 +818,7 @@ def test_an_item_no_one_named_keeps_its_body_for_summarization(
     assert article.title_source is None
 
 
-def test_a_page_headline_is_cleaned_by_the_rule_a_feed_headline_is_cleaned_by(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_page_headline_is_cleaned_by_the_rule_a_feed_headline_is_cleaned_by() -> None:
     """One cleaner, not two (Guardrail #5), and the equality is the whole claim.
 
     `clean_title` is what a feed headline passes through, so asserting the
@@ -1532,15 +833,13 @@ def test_a_page_headline_is_cleaned_by_the_rule_a_feed_headline_is_cleaned_by(
     the difference between the two paths: same function, same sanitizer, same
     whitespace rule, a tighter number and a refusal instead of a cut.
     """
-    with _TitleSite({"/a": built_page(_HOSTILE_HEADLINE)}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=None)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    item = planned_with(None)
+    article = to_article(
+        item,
+        read_page(_HOSTILE_HEADLINE),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK
     assert article.title == clean_title(
@@ -1558,9 +857,7 @@ def test_a_page_headline_is_cleaned_by_the_rule_a_feed_headline_is_cleaned_by(
     assert article.url_key == derive_url_key(item.canonical_url)
 
 
-def test_a_page_headline_past_its_bound_is_refused_rather_than_cut(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_page_headline_past_its_bound_is_refused_rather_than_cut() -> None:
     """The page path's bound, and the thing it refuses to do at it.
 
     Nothing bounds a page `<title>` but whoever wrote the page, so a title far
@@ -1572,15 +869,12 @@ def test_a_page_headline_past_its_bound_is_refused_rather_than_cut(
     assert len(_LONG_HEADLINE) == 250, "this headline has to be past the page bound to prove it"
     assert len(_LONG_HEADLINE) > PAGE_TITLE_MAX_CHARS
 
-    with _TitleSite({"/a": built_page(_LONG_HEADLINE)}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=None)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with(None),
+        read_page(_LONG_HEADLINE),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK
     assert article.failure_code is None
@@ -1589,9 +883,7 @@ def test_a_page_headline_past_its_bound_is_refused_rather_than_cut(
     assert article.title_source is None
 
 
-def test_the_same_headline_from_a_feed_still_publishes_whole(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_the_same_headline_from_a_feed_still_publishes_whole() -> None:
     """The bite proof for the test above: the refusal is the page path's, not the string's.
 
     Without this, a cleaner that had simply started refusing every long headline
@@ -1599,15 +891,12 @@ def test_the_same_headline_from_a_feed_still_publishes_whole(
     archive. The same 250 characters arrive down the feed path here and publish
     whole - inside `TITLE_MAX_CHARS`, so there is nothing to cut either.
     """
-    with _TitleSite({"/a": built_page(None)}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=_LONG_HEADLINE)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with(_LONG_HEADLINE),
+        read_page(None),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK
     assert article.title == _LONG_HEADLINE
@@ -1615,19 +904,14 @@ def test_the_same_headline_from_a_feed_still_publishes_whole(
     assert len(_LONG_HEADLINE) <= TITLE_MAX_CHARS, "a feed headline is cut at 500, not at 250"
 
 
-def test_a_page_with_a_blank_headline_keeps_only_its_body(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_page_with_a_blank_headline_keeps_only_its_body() -> None:
     """An empty headline is not a headline, whichever of the two said it."""
-    with _TitleSite({"/a": built_page("   ")}) as site:
-        _let_the_loopback_be_dialled(monkeypatch)
-        item = planned_at(site.url("/a"), title=None)
-        article = to_article(
-            item,
-            read_over_the_loopback(item.canonical_url),
-            config=ExtractConfig(),
-            fetched_at=FETCHED_AT,
-        )
+    article = to_article(
+        planned_with(None),
+        read_page("   "),
+        config=ExtractConfig(),
+        fetched_at=FETCHED_AT,
+    )
 
     assert article.status is ArticleStatus.OK
     assert article.failure_code is None
