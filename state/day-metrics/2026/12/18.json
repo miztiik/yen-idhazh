@@ -1,0 +1,53 @@
+{
+  "addresses_considered": null,
+  "date": "2026-12-18",
+  "extraction": {
+    "chartable": 2,
+    "chartable_charted": 0,
+    "chartable_published": 2,
+    "elements_found": 273,
+    "items": 3,
+    "narrative": 0,
+    "span_integrity_pass": 3,
+    "unclassified": 1
+  },
+  "extraction_suspect": 0,
+  "instruments": [
+    {"column": "coherence","stat": {"count": 3,"maximum": 0.4035296600233427,"minimum": 0.2665120603247743,"p25": 0.2665120603247743,"p50": 0.3593568989934188,"p75": 0.4035296600233427,"total": 1.0293986193415359}},
+    {"column": "compression","stat": {"count": 3,"maximum": 0.2184959349593496,"minimum": 0.05397923875432526,"p25": 0.05397923875432526,"p50": 0.16342141863699583,"p75": 0.2184959349593496,"total": 0.4358965923506707}},
+    {"column": "hhem","stat": {"count": 3,"maximum": 0.8164545309903262,"minimum": 0.17296970935297695,"p25": 0.17296970935297695,"p50": 0.28156933478474777,"p75": 0.8164545309903262,"total": 1.2709935751280508}},
+    {"column": "hhem_delta","stat": {"count": 3,"maximum": 0.0,"minimum": 0.0,"p25": 0.0,"p50": 0.0,"p75": 0.0,"total": 0.0}},
+    {"column": "hhem_full","stat": {"count": 3,"maximum": 0.8164545309903262,"minimum": 0.17296970935297695,"p25": 0.17296970935297695,"p50": 0.28156933478474777,"p75": 0.8164545309903262,"total": 1.2709935751280508}},
+    {"column": "score_ms","stat": {"count": 3,"maximum": 10174.0,"minimum": 4249.0,"p25": 4249.0,"p50": 4599.0,"p75": 10174.0,"total": 19022.0}},
+    {"column": "source_words","stat": {"count": 3,"maximum": 3163.0,"minimum": 958.0,"p25": 958.0,"p50": 1448.0,"p75": 3163.0,"total": 5569.0}},
+    {"column": "source_words_before_cap","stat": {"count": 3,"maximum": 3163.0,"minimum": 958.0,"p25": 958.0,"p50": 1448.0,"p75": 3163.0,"total": 5569.0}},
+    {"column": "summary_words","stat": {"count": 3,"maximum": 235.0,"minimum": 156.0,"p25": 156.0,"p50": 215.0,"p75": 235.0,"total": 606.0}}
+  ],
+  "items_failed": 0,
+  "items_planned": 3,
+  "items_published": 3,
+  "items_truncated": 0,
+  "model_id": "ornith-1-5-9b-q4-k-m",
+  "revision": 1,
+  "runs": 1,
+  "sources": [
+    {"published": 1,"source_id": "guardian-world","truncated": 0},
+    {"published": 1,"source_id": "huggingface-blog","truncated": 0},
+    {"published": 1,"source_id": "straitstimes-business","truncated": 0}
+  ],
+  "sources_present": 3,
+  "stage_timing": [
+    {"max_ms": 523658,"p50_ms": 359074,"p90_ms": 490741,"stage": "summarize","sum_ms": 1082233,"timed": 3}
+  ],
+  "summaries_scored": 3,
+  "throughput": {
+    "cached_tokens": 9600,
+    "decode_ms": 400121,
+    "input_tokens": 20838,
+    "items": 3,
+    "output_tokens": 1263,
+    "prefill_ms": 681753
+  },
+  "version": "2026-11-15",
+  "visuals_rendered": 0
+}
