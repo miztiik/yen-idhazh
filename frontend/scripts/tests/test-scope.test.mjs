@@ -363,6 +363,13 @@ test('changes to the digest faithfulness path select its owned-model check', () 
 	}
 });
 
+test('the work-shard runtime selects the checks of the APIs it prepares and of the wrappers its composer names', () => {
+	const action = ciAnswer(['.github/actions/prepare-work-apis/action.yml']);
+	assert.equal(action.faithfulness, true);
+	assert.equal(action.text_encoder, true);
+	assert.equal(ciAnswer(['services/faithfulness-scorer/src/run-faithfulness-task.ts']).bun, true);
+});
+
 test('the protected model-label document selects its logic contract', () => {
 	const page = CONSOLE_MODEL_LABELS_PAGE;
 	assert.ok(existsSync(join(FRONTEND, '..', page)));

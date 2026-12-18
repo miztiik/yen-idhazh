@@ -41,6 +41,8 @@ export type CiAnswer = {
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
+	// The work-shard composer's test reads each wrapper entry its list names.
+	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	/^tools\/(?:article-illustrator|council-caller|select-runtime-release|summary-generator-caller|text-analysis-caller)\//,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
@@ -54,7 +56,7 @@ const TEXT_ENCODER_TEST_INPUTS = [
 	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
 	/^backend\/idhazh\/contracts\//,
 	/^backend\/utilities\/digest_(?:assemble|publish|recover)\.py$/,
-	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
+	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
@@ -64,7 +66,7 @@ const FAITHFULNESS_TEST_INPUTS = [
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
 	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)/,
-	/^\.github\/(?:actions\/machine-apis\/|workflows\/(?:ci|digest)\.yml$)/,
+	/^\.github\/(?:actions\/(?:machine-apis|prepare-work-apis)\/|workflows\/(?:ci|digest)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
