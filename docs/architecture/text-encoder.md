@@ -199,6 +199,43 @@ finish, and the wrapper writes one `TASK_FAILED` event and returns the command's
 exit code. A command is tried once: one that has already run is never run again, and
 one that could not be started fails the run with one `TASK_FAILED` event.
 
+### Calling it from Python
+
+`backend/idhazh/ask_search_encoder.py` is Python's whole side of the exchange.
+`SearchEncoderClient(max_tokens=...)` takes the address from `listeners["search-encoder"]`
+in `config/hono-server.json` and the lease, identity and limits from the binding in the
+environment; no environment value can name another address. Its `encode(texts)` is the
+`Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
+`max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
+search vectors, coherence, the vector backfill and the retrieval tool, and
+`classification_encoding.max_tokens` for article tags. Nothing calls the client yet; the
+in-process encoder still writes every published vector.
+
+Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
+so a caller that treats a `ValueError` as bad input never takes a missing process for a bad
+article: no binding in the environment (raised at the first `encode`, not when the client
+is built), a refusal (named by its code), a skipped text (one skipped text fails its whole
+call, because callers rely on one vector per input), no answer within
+`request_timeout_ms`, an answer past `max_response_bytes`, and an answer that is not the
+declared shape or holds another count than the texts. A step no summary needs catches it
+and drops itself ([principles](../concepts/principles.md)).
+
+Our own side fails differently. Building the client raises `ValueError`, outside any such
+step, when the committed config cannot be read, when a binding is present but is not the
+copied shape, when its `weights_sha256` is not the committed digest
+(`classification_encoding.model_digests` for `model_file`), or when the cap is outside 3 to
+the binding's `limits.max_tokens`.
+
+`backend/idhazh/contracts/search_encoder_binding.py` is the Python copy of the TypeScript
+shapes: the binding in full, and the answer and a refusal as the fields Python reads.
+`backend/tests/contracts/test_search_encoder_binding.py` holds it in step. It asks a real
+listener for the schema the Zod contracts generate and compares the field sets, then the
+vocabularies, patterns and bounds, the protocol names, and the identity a live process
+reports. `backend/tests/test_search_encoder_client.py` runs the client against that real
+process on the committed model; the
+[native gates](../how-to/run-the-gates.md#select-local-checks-and-let-ci-verify-the-change)
+say how the tests start it.
+
 ## Design rationale
 
 Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
@@ -239,6 +276,15 @@ every child it starts would need the path. The wrapper is its own file and not a
 of the text encoder's task, because a preset would tie the optional process to the
 required one's recording, startup and health shape. A command is never run twice: one
 that has already produced output cannot be assumed safe to repeat.
+
+The Python client compares the process's weights digest with the committed digest when
+it is built, and not at the first request. The first request runs inside an optional
+step, which records whatever it raises once and drops the step, so a disagreement about
+which model is serving would read as "no vectors today" and stop nothing. A missing
+binding is the opposite case, an optional process that is not there, so it raises at the
+first request, inside the step. The copy of the binding is closed, because both sides must
+agree on all of it; the copy of an answer holds only the fields Python reads, so the
+TypeScript owner can add one without breaking a caller.
 
 ## See also
 

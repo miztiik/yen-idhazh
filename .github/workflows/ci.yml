@@ -117,6 +117,12 @@ jobs:
           bun install --frozen-lockfile --cwd services/top-stories
           bun install --frozen-lockfile --cwd services/cluster-stories
 
+      # The search-encoder client tests run the real process on the committed model.
+      - name: Install the search encoder for Python tests
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --cwd services/text-encoder
+
       - name: Install corpus API for Python contract checks
         run: bun install --frozen-lockfile --cwd services/harvest-corpus
 
