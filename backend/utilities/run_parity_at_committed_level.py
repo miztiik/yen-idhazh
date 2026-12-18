@@ -198,6 +198,13 @@ def measure_at_committed_level(run: ParityRun) -> dict[str, Any]:
     service_vectors: dict[str, list[float]] = {}
     cited: set[str] = set()
 
+    if "p1" in wanted:
+        # First: it is cheap and depends most on what this machine has installed, so a fault in a
+        # reader's runtime stops the run before the hour of encoding is paid for.
+        token_ids, reader_runtimes = _read_token_ids(run, named)
+        measured["token_ids"] = token_ids
+        measured["reader_runtimes"] = reader_runtimes
+        verdicts.append(judge_token_ids(token_ids, run.thresholds))
     if wanted & {"p2", "p3"}:
         search_texts = named.search_texts()
         python_vectors = encode_all(arms.python_search, search_texts, "python search vectors")
@@ -236,11 +243,6 @@ def measure_at_committed_level(run: ParityRun) -> dict[str, Any]:
         python_tags=arms.python_tags,
         service_tags=arms.service_tags,
     )
-    if "p1" in wanted:
-        token_ids, reader_runtimes = _read_token_ids(run, named)
-        measured["token_ids"] = token_ids
-        measured["reader_runtimes"] = reader_runtimes
-        verdicts.append(judge_token_ids(token_ids, run.thresholds))
     if "p5" in wanted:
         measured["dropped_tokens"] = _read_dropped(run, named)
     if python_vectors:
