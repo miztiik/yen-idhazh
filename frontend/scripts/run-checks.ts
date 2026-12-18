@@ -81,7 +81,7 @@ export function pythonModulesFor(selected: Selection): string[] {
 		// `vl_convert` was here until 2026-09-13. The reader's browser draws the chart
 		// and the pipeline renders nothing, so the package is not installed and probing
 		// for it fails every browser run on a correct environment.
-		modules.push('pydantic', 'feedparser', 'protego', 'trafilatura', 'onnxruntime', 'tokenizers');
+		modules.push('pydantic', 'feedparser', 'trafilatura', 'onnxruntime', 'tokenizers');
 	}
 	return modules;
 }

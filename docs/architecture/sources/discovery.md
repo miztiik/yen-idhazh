@@ -1,6 +1,6 @@
 # Source Discovery
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 How a feed enters the catalog and how its identity survives a change in source or article labels.
 
 ## Live acquisition
@@ -294,8 +294,8 @@ check. It uses the shared TypeScript source fetcher,
 configured request controls, public-address check and bounded article count,
 paywall evidence and text extractor. It makes no model call and changes neither
 curation nor the pipeline health ledgers.
-It fetches only feed and article targets; Python's separate robots policy is
-unchanged.
+It fetches only feed and article targets, and no code reads robots files
+([trust-boundary.md](trust-boundary.md#no-code-reads-robots-files)).
 
 The TypeScript probe is a minimum access check, not an editorial acceptance gate. Its
 current limits matter when reading a green exit code:

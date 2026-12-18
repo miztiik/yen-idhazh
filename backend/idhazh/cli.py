@@ -426,8 +426,7 @@ def _dispatch(
     if args.stage == "derived-paths":
         # Above everything, including the config-dependent verbs: it reads one
         # tuple and prints one line, and the commit step that consumes it runs
-        # seconds later. A fetcher started here would read every host's
-        # robots.txt to answer a question about a tuple.
+        # seconds later.
         if args.day_dir is None:
             parser.error(
                 "derived-paths needs --day-dir: two of the paths sit inside the day this "
@@ -437,8 +436,7 @@ def _dispatch(
         return 0
 
     if args.stage == "site-weight":
-        # Placed above the fetcher because measuring a directory reads no socket,
-        # and starting one to do it would read every host's robots.txt for nothing.
+        # Measuring a directory reads no socket.
         if args.site_tree is None:
             parser.error("site-weight needs --site-tree: the built bundle to measure")
         return site_weight.stage_site_weight(
@@ -455,9 +453,7 @@ def _dispatch(
         return published_columns.check(args.site_tree, settings.ledgers.data_explorer_ledgers)
 
     if args.stage == "check-publication":
-        # Above the fetcher for the same reason site-weight is: reading committed
-        # files decides nothing about the open web, and starting a fetcher to do
-        # it would read every host's robots.txt for nothing.
+        # Reading committed files decides nothing about the open web.
         #
         # A wiring fault in the check package is not a broken day, so it exits on
         # its own code: 1 says a day is wrong, 2 says the thing that checks days

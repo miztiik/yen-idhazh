@@ -17,20 +17,20 @@ the whole collection.
 
 **The transport is an injection point, so a test needs no network**
 (Guardrail #7). `Api` is the whole surface the two builders below use, and the
-default is `RestApi`. A test hands in a reader over a recorded page instead, the
-way `idhazh.fetch` takes its connection class.
+default is `RestApi`. A test hands in a reader over a recorded page instead.
 
 **A refused DELETE is read by `error_cause`, never here.** A member already
 gone counts as deleted; every other answer goes to the pass that asked, which
 records a member GitHub will not delete and stops for anything else. So the
 one table of what GitHub's answers mean is the classifier's.
 
-**Standard library HTTP, deliberately** (Guardrail #8). `idhazh.fetch` already
-reads the open web with `urllib.request`, so the house pattern exists and this
-adds no dependency for the two gardener tasks that call it once a wake. The
-beneficiary `httpx` or `requests` would have is connection pooling across a few
-dozen requests, which is worth nothing here: a pass does at most `ceiling`
-deletes and each one is a round trip to a rate-limited API.
+**Standard library HTTP, deliberately** (Guardrail #8). The two gardener tasks
+call it once a wake, so the standard library is enough and this adds no
+dependency. The beneficiary `httpx` or `requests` would have is connection
+pooling across a few dozen requests, which is worth nothing here: a pass does at
+most `ceiling` deletes and each one is a round trip to a rate-limited API. It
+dials one fixed host, `API_ROOT`, and no address read from a page or a feed ever
+reaches it.
 
 **The token and the repository come from the environment, and the token never
 reaches a log record** (section 1b). Actions sets both for the step that runs the

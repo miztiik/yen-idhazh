@@ -1,6 +1,6 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-18
 
 What a run records about its own inputs, where each value is read from, and the one alarm built on that record. This page owns the enumeration and what the record cannot see.
 
@@ -111,11 +111,11 @@ pins nothing. It is now true of a configuration this project supports, and what
 would settle it is reading the server's own `/props`.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
-decision.** `FETCHER_VERSION` in `backend/idhazh/fetch.py` is bumped when fetch
-behaviour changes, and nothing records it - `PipelineInputs` carries the
-extractor and the sanitizer versions and not this one. Changing which pages a run
-is allowed to read therefore leaves the record where it was, so two runs under
-different fetch policies read as one
+decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
+that reads pages stamps `extractor_version` from its parsing and cleaning code and
+the libraries it runs, not from its transport code, and `PipelineInputs` records
+nothing else about which pages a run is allowed to read. Changing that leaves the
+record where it was, so two runs under different fetch policies read as one
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)). Adding it is one
 field and one changelog entry; it is unwritten because nothing has yet needed to
 tell two fetch policies apart.

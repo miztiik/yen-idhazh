@@ -1,6 +1,6 @@
 # Saved Feed Health
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-18
 
 What the saved feed-health, feed-retirements and item-health rows say about a source, what the saved source-health view publishes from them, and what the console draws from both. No run decides anything from these rows.
 
@@ -34,7 +34,7 @@ The former Python plan stage filed one row per feed per run, whether or not the 
 | `items` | Entries the feed yielded. Zero beside `ok` is a feed that parses to nothing. |
 | `detail` | Our own one-line reason, never the response body. |
 | `endpoint_key` | Which address was asked: the sha256 of the configured feed URL, so a feed whose URL is edited is a different endpoint with no inherited record. |
-| `robots_outcome`, `robots_checked_at`, `robots_status` | What the site's `robots.txt` said (`allowed`, `denied`, or `unreachable` when permission could not be established), when permission was established, and what `robots.txt` itself answered with. |
+| `robots_outcome`, `robots_checked_at`, `robots_status` | What the site's `robots.txt` said (`allowed`, `denied`, or `unreachable` when permission could not be established), when permission was established, and what `robots.txt` itself answered with. No producer writes them now: the reader that did is retired, and they stay so the rows it wrote stay readable. |
 | `target_attempted` | Whether the feed address itself was requested. False for a read that stopped at `robots.txt` or rested the feed. |
 | `publisher_id` | The curated publisher identity known when the row was made. |
 
@@ -47,7 +47,7 @@ What a later reading needs is whether the address is worth asking again. `403` a
 | Outcome | What it means | Counts against the feed |
 | --- | --- | --- |
 | `ok` | The feed answered and parsed | **Only if it returned zero items** |
-| `robots_denied` | `robots.txt` said no, or could not be read | No |
+| `robots_denied` | `robots.txt` said no, or could not be read. No producer writes it now; older rows keep it. | No |
 | `blocked` | We were refused | Yes |
 | `permanent` | Gone, and staying gone | Yes |
 | `transient` | Timed out, or the host was briefly unwell | Yes |
@@ -138,7 +138,7 @@ Permission, availability, retirement and the publishing record are decided from 
 | Retirement | Does the saved retirement ledger hold this address? | `state/raw/feed-retirements/` |
 | Publishing record | What was it offered, and what did it publish? | item-health |
 
-Permission is `allowed`, `denied`, `unreachable`, `unrecorded` (no saved row records an answer for the address, which is not the same fact as `allowed`) or `unavailable` (the newest answers disagree, so the latest is not proved). A saved row may carry the old catalog cohort as `vertical`; a new publication omits it.
+Permission is `allowed`, `denied`, `unreachable`, `unrecorded` (no saved row records an answer for the address, which is not the same fact as `allowed`) or `unavailable` (the newest answers disagree, so the latest is not proved). No run asks a site's robots file now, so Permission is the last answer the saved rows record and it does not move. A saved row may carry the old catalog cohort as `vertical`; a new publication omits it.
 
 **No column combines two of them.** One credibility score across the four was refused: they are four questions with four remedies, and one number tells an operator that something is wrong and nothing about what to do.
 
@@ -211,7 +211,7 @@ The Voices failure panel names only the feeds that failed. That is the right lis
 - [feed-availability.md](feed-availability.md) - the planner's rest and retirement rules.
 - [feed-plan-runner.md](feed-plan-runner.md) - how a planner run applies them.
 - [item-health.md](item-health.md) - the item-grain ledger that records planned item outcomes.
-- [trust-boundary.md](trust-boundary.md) - what happens to the bytes a healthy feed returns, and how `robots.txt` is read.
+- [trust-boundary.md](trust-boundary.md) - what happens to the bytes a healthy feed returns, and why no code reads `robots.txt` now.
 - [freshness.md](freshness.md) - the run schedule and what stops an article publishing twice.
 - [i-feed.md](i-feed.md) - a proposed earned source model; nothing on this page implements it.
 - [../publishing/who-supplied-the-day-and-which-feeds-failed.md](../publishing/who-supplied-the-day-and-which-feeds-failed.md) - the Voices panels that draw these rows.
