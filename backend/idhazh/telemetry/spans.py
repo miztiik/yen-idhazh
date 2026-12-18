@@ -216,13 +216,13 @@ class Tracer:
     """The sink, and whichever spans are open above the one being started.
 
     Not a global and not ambient to the process. A tracer is an argument, the
-    way the fetcher and the clock are arguments, so a test drives it with no
-    network and no process state to reset between cases (Guardrail #7).
+    way the clock is an argument, so a test drives it with no network and no
+    process state to reset between cases (Guardrail #7).
 
     It carries the open stack because the nesting a span buys has to survive a
-    seam. The robots read is four call frames below `stage_work`, behind the
-    `Fetcher` type the whole pipeline passes around, and a parent it cannot see
-    is a parent it cannot record.
+    seam: a step opened several call frames below the stage that owns the trace
+    still has to find its parent, and a parent it cannot see is a parent it
+    cannot record.
 
     Spans close in the order they opened, because the pipeline is one item at a
     time inside one shard. That stack is the whole of the nesting machinery.

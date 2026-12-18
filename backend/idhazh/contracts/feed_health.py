@@ -108,9 +108,9 @@ FAILING_OUTCOMES: frozenset[FetchOutcome] = frozenset(
 #: on a refusal is the sharper error: it would let a dead address launder its
 #: record every time the site said no.
 #:
-#: `ROBOTS_DENIED` covers both robots answers, because `fetch.refused` writes it
-#: for a refusal and for a robots.txt we could not read. Which of the two it was
-#: is in `robots_outcome`, and availability does not care.
+#: `ROBOTS_DENIED` covers both robots answers, because the retired Python fetcher
+#: wrote it for a refusal and for a robots.txt it could not read. Which of the two
+#: it was is in `robots_outcome`, and availability does not care.
 PRESERVING_OUTCOMES: frozenset[FetchOutcome] = frozenset(
     {FetchOutcome.ROBOTS_DENIED, FetchOutcome.SKIPPED}
 )

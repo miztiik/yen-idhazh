@@ -58,32 +58,6 @@ dependencies = [
     # The compiled 1.x API matches the published browser's tokenizer on the
     # BERT punctuation boundaries that differed on 0.23.
     "tokenizers>=1,<2",
-    # One reading of robots.txt on every interpreter we support. The standard
-    # library's `urllib.robotparser` disagrees with itself across the declared
-    # range: 3.12 takes the first matching group and the first matching rule,
-    # 3.14 merges repeated groups and applies longest-match with `*` and `$`.
-    # One committed file can therefore be read as allowed on one runner and
-    # refused on another, which makes our own crawling unreproducible - and
-    # this is the control Guardrail #11 rests on, so it may not be version-dependent.
-    #
-    # Pinned exactly, not floored, for the same reason `onnxruntime` is: the
-    # answer is a permission, and a patch release that changed one precedence
-    # rule would silently move which pages a run may read.
-    #
-    # From the package index, 2026-09-02: a 10,296-byte pure-Python wheel,
-    # BSD-3-Clause, from the Scrapy organisation, no declared dependencies,
-    # requires-python >= 3.10. Measured 2026-09-02 on `ubuntu-latest`
-    # (Linux 6.17.0-1022-azure x86_64, 4 vCPU, 16 GB), CPython 3.12.14, in a
-    # throwaway workflow off `main`: 0.661 / 0.449 / 0.454 s to install
-    # (n=3, mean 0.521, spread 0.212 - sample 1 downloads the wheel and the
-    # other two read pip's cache) and 53,292 installed bytes over 17 files. It
-    # adds one line to `pip list` and moves no version that was already there,
-    # It ships `py.typed`, so
-    # `mypy --strict` needs no override. Full method and the developer-box
-    # contrast in docs/reference/pipeline-cost.md.
-    #
-    # Beneficiary: one reading of robots.txt on every interpreter we support.
-    "protego==0.6.2",
     # The parquet engine behind the ledger door. Beneficiary: every ledger read
     # or written through the door, all of it through the one module that imports
     # the engine, `backend/idhazh/ledger/parquet.py`.
