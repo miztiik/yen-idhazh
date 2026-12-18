@@ -1,6 +1,6 @@
 # The Trust Boundary
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-18
 
 Where a stranger's bytes stop being instructions and become data, what actually enforces that, and the planted attacks that assert it on every change. This is the operational home of Guardrail #11.
 
@@ -103,86 +103,38 @@ The cleaner's identity is a recorded pipeline input ([../contracts/determinism.m
 
 ## The address is untrusted before the text is
 
-A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The following DNS-resolution and crawler-identity rules describe Python extraction:
+A feed is a stranger's list of addresses, and the pipeline dials them from inside CI with a repository token in the environment. So an address is validated before it is dialled, not after. The feed planner's source fetcher is the only reader of feeds and articles ([isolated feed harvesting](feed-harvesting.md)); no Python code fetches a page, so no Python code dials a stranger's address. The planner checks the target before every dispatch, redirect hops included:
 
-- **Only `http` and `https`.** A `file://` entry in a feed is not a fetch, it is a read of the build machine.
-- **The loopback, private, link-local and reserved ranges are refused**, by literal and again after DNS resolution. A cloud metadata endpoint is otherwise one feed entry away, and it is the single highest-value target on a build runner.
+- **Only `http` and `https`, and no credentials in the address.** A `file://` entry in a feed is not a fetch, it is a read of the build machine.
+- **Loopback, private, link-local and reserved addresses written as numbers are refused.** A cloud metadata endpoint is otherwise one feed entry away, and it is the single highest-value target on a build runner.
 - **Names that resolve inward are refused** - `localhost`, and the `.local` / `.internal` / `.localdomain` suffixes.
 
+**A name that resolves to a private address is not caught.** The planner does not look a name up, pin the address it dials or defend against DNS rebinding, because its HTTP client resolves names itself ([feed-harvesting.md](feed-harvesting.md#inputs-and-identity)). The Python fetcher also checked the address a name resolved to, and it left with its last caller, so no code checks that now. Closing the gap means resolving the name first and dialling that answer, which is a change to the planner's transport and not to this page.
+
 An offered address can be an internationalized URL even though HTTP request
-targets are ASCII. Discovery converts Unicode host labels to IDNA and UTF-8
-encodes Unicode path, query and fragment characters as percent escapes. The
-same reusable conversion runs again at address validation, robots matching and
-the socket edge, so a raw Unicode URL and its already escaped spelling have
-one identity and one permission decision. Conversion failure blocks that
-address; it does not stop its feed or shard.
+targets are ASCII. Python's `discover.canonicalise` converts Unicode host labels
+to IDNA and UTF-8 encodes Unicode path, query and fragment characters as percent
+escapes, so a raw Unicode URL and its already escaped spelling have one
+identity. A link it cannot convert is dropped; it does not stop its feed or
+shard.
 
 This is Guardrail #11 applied one step earlier than it is usually read. "Fetched text never becomes a URL to fetch" is the well-known half; the half that bites in CI is that a *feed entry* is fetched text too.
 
-**An unreachable `robots.txt` is a refusal, not a permission.** Assuming consent from silence is how a polite crawler becomes an impolite one, and the failure mode is asymmetric: the cost of skipping a host wrongly is one missing item, and the cost of crawling one wrongly is a complaint we cannot take back.
+Retries, deadlines and body limits are the source fetcher's, and its page owns them ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)); this page does not restate them.
 
-**A host that answers "no such file" is not silent, though.** RFC 9309 section 2.3.1 splits the failures in two, and so does `robots_rules`:
+### No code reads robots files
 
-| The host said | We read it as | Why |
+**No code in this repository reads a `robots.txt` file or asks a host for permission.** The Python reader left with the last Python page fetcher. It read each origin's file once a run, refused a target the file disallowed or one whose file nobody could read, and parsed the rules with `protego`. The planner stopped reading them on 2026-11-02, and its schemas record the removal ([feed-harvesting.md](feed-harvesting.md#request-and-extraction-controls)). Nothing writes a robots answer now, and the rows written while a reader ran keep theirs.
+
+What stays is vocabulary, because those rows and traces are still read and the code that reads them must not lose a word it decodes:
+
+| Kept word | Where it lives | Who still reads it |
 | --- | --- | --- |
-| 2xx | the rules it published | It answered with a file. |
-| 4xx other than 429 | no restrictions | Section 2.3.1.3. A definite answer that it publishes no rules for this path. |
-| 429, 5xx, timeout, reset, blocked address | unknown, so refuse | Section 2.3.1.4. Nobody answered, so the rules stay unknown. |
+| `RobotsOutcome` (`allowed`, `denied`, `unreachable`) and `FetchOutcome.ROBOTS_DENIED` | `backend/idhazh/contracts/feed_health.py` | The source-health view takes the newest robots answer on record, and the Voices failure panel counts `robots_denied` reads. |
+| `FailureCode.ROBOTS_DENIED` and `ROBOTS_UNREACHABLE`, and the two refusal sentences in `ROBOTS_REFUSALS` | `backend/idhazh/contracts/item_health.py`, `backend/idhazh/fetch.py` | The census types an old refusal by reading its sentence back, and the console names both codes. |
+| The `robots_ms` cell, and the `robots` span with its two attributes | `ItemHealthRow`, `backend/idhazh/telemetry/spans.py` | The run timeline and the fetch-time panel read the cell from older rows, and traces written earlier carry the span. |
 
-`classify_status` already draws that line - 429 and 5xx are transient because they are worth asking again, and the other 4xx are permanent because they are not - so the policy is one branch over an outcome, not a second table of status codes.
-
-Treating every failure as a refusal was measured on `ubuntu-latest` on 2026-08-23 to cost **17 feeds**, by running the same day twice against the same feed list: 115 feeds read on the old policy, 132 on the new one. Ten of the recovered hosts serve no `robots.txt` at all. That is a rule we invented and the host never wrote. The genuine refusals still refuse - 14 feeds remain refused, including two disallowed by a served file and one host that resets the connection. Numbers and method in [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
-
-**A permanent status is recorded and skipped, never retried.** Retrying a 404 burns the budget the transient failures need, and on a shared runner that budget is wall-clock the rest of the matrix is waiting on.
-
-Opening a response, reading its bounded body and closing it share one transport
-retry policy. A timeout, connection failure or incomplete chunked body uses
-`extract.max_retries`, the configured backoff and
-`extract.request_timeout_seconds`. Every response closes before the next
-attempt. Partial bytes from a failed attempt are discarded, never extracted.
-When the budget ends, the item records a transient fetch failure, with the
-existing `network_error` item-health code, and the shard continues with its
-siblings. An HTTP error response closes without reading its
-body; a permanent status still stops after one attempt.
-
-The final attempt retains the received HTTP status and its header timing even
-when its body fails. A response with HTTP 200 can therefore carry a transport
-failure: the headers arrived, but the article did not. First-byte time excludes
-the body wait. Retry time includes prior failed reads and their backoff. A
-failure before headers arrived has no status or first-byte reading.
-
-### One reading of a robots file, on every interpreter we support
-
-A control that answers differently on two runners is not a control. Until 2026-09-02 this one did: `urllib.robotparser` disagrees with itself across the range `pyproject.toml` declares. Python 3.12 takes the first group whose agent matches and the first rule inside it that matches; Python 3.14 merges every group for one agent and applies longest-match with `*` and `$`. One committed file can therefore be read as permitted on one runner and refused on another, and which pages this crawler may read is not allowed to depend on which machine picked up the job.
-
-`protego` replaces it - one implementation of RFC 9309 for the whole range, from the Scrapy organisation, BSD-3-Clause, with no dependencies of its own. Its cost is in [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md), and it is the smallest thing in the manifest. It is pinned exactly rather than floored, for the reason `onnxruntime` is: the answer is a permission, and a patch release that changed one precedence rule would silently move which pages a run may read.
-
-Ten captured files under `tests/fixtures/robots/` carry the cases the two implementations disagree about - a group naming this crawler, a group naming somebody else, repeated groups, longest match, allow on a tie, `*`, a terminal `$`, percent encoding and a file full of malformed lines. CI runs them on **3.12 and 3.14**, and the whole grid of ten files against nineteen paths reduces to one digest, so a disagreement about a single rule fails the build rather than changing what a run may read.
-
-Two arguments swap silently and neither answer is wrong-looking: `Protego.can_fetch(url, user_agent)` takes them in the opposite order to `RobotFileParser.can_fetch(useragent, url)`, and a swap answers every question the same way. So every fixture case asserts a permitted path **and** a refused one, and a call that returned one constant fails whichever constant it returned.
-
-**A group naming another crawler does not bind us.** The identity stays `yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)`, which carries a contact address a publisher can act on. Sending a user agent a site allows would defeat the publisher's stated policy and throw that address away.
-
-The isolated TypeScript planner instead uses
-[native browser transport](feed-harvesting.md#request-and-extraction-controls).
-It rejects unsafe schemes, credentials, local names and explicit private or
-reserved addresses before each manual redirect dispatch. Impit resolves
-hostnames; this path has no project DNS lookup, socket address pinning or
-DNS-rebinding protection. It keeps native browser headers and fetches only
-the required feed and article targets. It does not retrieve, parse or enforce
-robots files, and has no robots policy setting or permission result.
-Python's transport, permission rules and declared identity remain unchanged.
-
-### Permission is a value, and a target without it is never requested
-
-The rules are read once per normalised origin - scheme, host and port, lower-cased, with the default port dropped - and every target path is then evaluated against that one parsed document. A host is asked for its rules once a run however many of its pages the run reads and however its addresses are spelled.
-
-The answer is a `RobotsOutcome`: `allowed`, `denied`, or `unreachable` when nobody answered. It rides on the fetch result and on the `robots` span, so the reason a page was skipped is a value the item-health classifier reads rather than a sentence it matches. The two refusal sentences are written once, in `fetch`, and read back by `telemetry` - they used to be a literal in each, where rewording one turned a refusal into `unknown` with a diagnostic sentence in the ledger, and every gate stayed green.
-
-Nothing about a refusal is persisted and no robots body is ever stored. The cache lives inside one fetcher and one fetcher lives for one run, so the next run asks the host again, at no cost in stored state. A recheck on a clock was rejected: scheduled runs are irregular, a timer delays a same-day recovery, and no measurement justifies the delay it would buy.
-
-A denied or unknown target is **not requested**. The refusal is built without an address being read, which is asserted by recording what the socket edge was asked: only `/robots.txt` while permission is refused or unknown, then `/robots.txt` followed by the target on the run permission returns.
-
+A refusal is a value and not a sentence. `RobotsOutcome` rides on the fetch result, so the item-health classifier reads a value, and the two refusal sentences are written once, in `fetch`, and read back by `telemetry`. They used to be a literal in each, where rewording one turned a refusal into `unknown` with a diagnostic sentence in the ledger, and every gate stayed green.
 
 ## Extraction records shape and access
 
@@ -394,6 +346,8 @@ reached only through a proxy: `model_server.base_url` allows another host, thoug
 committed uses one. If one ever does, the way back is a committed setting a person reads
 in a diff, as the address is, and not an environment one.
 
+**No code reads robots files, and the words older rows carry stay.** The Python page fetcher, its robots reader and `protego` left once the planner was the only reader of pages and no Python caller fetched the open web, so they sat on no live path. The planner's own checks govern the address, and the sanitizer, the fence and the output schema govern the text; a robots file governed neither (Guardrail #11). What this leaves: nothing asks a publisher's robots file before a page is read, which has held since the planner stopped asking, and nothing checks the address a name resolves to, as the first section of this page says. The vocabulary stays because a committed row is not rewritten and its readers would lose the words they decode; deleting `RobotsOutcome`, the two failure codes or the `robots_ms` cell would move a persisted shape. A reader of robots files belongs in the planner's fetcher, where the page is read; a Python copy would read nothing. Authority: Fowler.
+
 ## Rejected alternatives
 
 | Option | Why rejected | Authority |
@@ -406,11 +360,6 @@ in a diff, as the address is, and not an environment one.
 | Keep a Python copy of the rules and hold it equal to the TypeScript one with a parity test | The two copies differed on 6.1% of 30,000 random hostile strings while agreeing on every committed canary: a parity test sees the inputs it is given, and a drift cleans an article two ways under one identity. | Fowler |
 | Start a TypeScript program for each Python cleaning call | A process start costs far more than the cleaning it wraps, and a Python process cleaning hundreds of strings would pay it each time. One listener, started once around a command, answers every call. | Carmack |
 | Keep source URLs in the body text | The item's link comes from the feed, not the page's prose, so a body address has no legitimate reader and one hostile use. | Andre |
-| Keep `urllib.robotparser` | Two supported interpreters read one committed file two ways, so what this crawler may read depended on which runner picked up the job. A control with a version-dependent answer is not a control. | Carmack |
-| Pin the whole project to Python 3.14 | A parser the size of five source files isolates the inconsistent primitive without narrowing the supported range or disturbing the compiled dependency matrix. | Carmack |
-| Recheck a refusal on a 24-hour timer | Scheduled runs are irregular, a timer delays a same-day recovery, and no measurement justifies the delay it buys. One process is one run, which is the cadence already. | Carmack |
-| Send a user agent a site allows | It defeats the publisher's stated policy and discards the contact address our identity exists to carry. | Guardrail #11 |
-| Persist the robots body as evidence | The lifecycle needs a typed decision, not a publisher-controlled document inside `state/`. | Fowler |
 | Keep the prompt beside the summary | The prompt contains the article body, and that non-goal is the one still standing. It stays behind its own flag, default off. | Guardrail #11 |
 
 ## See also
