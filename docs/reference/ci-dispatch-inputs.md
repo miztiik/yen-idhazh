@@ -1,6 +1,6 @@
 # Dispatch inputs
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-18
 
 What shape a `workflow_dispatch` input has to have, which shapes exist, and what
 checks each one. One of them decides a published address, which is why the list
@@ -10,7 +10,7 @@ is closed rather than open. The workflows that take these inputs are in
 ## Every dispatch input has a shape, and one of them decides a published address
 
 A `workflow_dispatch` form is free text unless somebody constrained it. Eight
-workflows declare 27 inputs between them. Until 2026-08-27 one of those was
+workflows declare 28 inputs between them. Until 2026-08-27 one of those was
 constrained by nothing at all, and it was the one that decides where a day is
 published.
 
@@ -39,13 +39,13 @@ under the paste is reading a script the input has already edited.
 
 ### Three shapes, and a closed list
 
-Every one of the 27 inputs is one of three things. This is a maintained
+Every one of the 28 inputs is one of three things. This is a maintained
 documentation inventory; tests do not read workflow files to discover or verify
 these declarations.
 
 | Shape | What it means | Count |
 | --- | --- | --- |
-| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 6 |
+| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 7 |
 | Read by name | The value never lands in a script. It reaches a step as an environment variable, and the program that reads it decides what it means. | 12 |
 | Matched | The workflow matches the value against an anchored pattern before anything acts on it. | 9 |
 
@@ -53,7 +53,8 @@ The named inputs:
 
 - **Enumerated** - `backfill.commit`,
  `digest.faithfulness`,
- `idhazh-gardener.force`.
+ `idhazh-gardener.force`,
+ `idhazh-pipeline-tests.faithfulness`.
 - **Read by name** - `backfill.days`, `digest.date`, `digest.article_limit`,
  `digest.shards`, `candidate_models_file` on
  `idhazh-pipeline-tests.yaml`. That value becomes a
@@ -87,6 +88,12 @@ worker count.
 The repository, commit, filename, digest, byte count, alias and quantisation
 come from that file under `config/models/`; the workflow validates its path and
 does not accept copied model fields.
+
+**`idhazh-pipeline-tests.faithfulness` switches the scorer on for every runner.**
+It is a checkbox, off by default, and random mode alone reads it: the scorer is a
+second model download per runner and these runs check execution. The one value
+feeds both the preparation action and the work command's flag, so the two cannot
+disagree.
 
 `drift.yml` was the other one worth fixing. Its two window sizes were pasted
 into a Python program inside the step, so a value that is not a number was a
