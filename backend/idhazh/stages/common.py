@@ -10,9 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 from typing import Any, Final, NamedTuple
@@ -24,16 +23,11 @@ from idhazh import (
     assemble,
     config,
     elements,
-    fetch,
     ledger,
     telemetry,
 )
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.contracts.feed_health import (
-    FetchOutcome,
-    RobotsOutcome,
-)
 from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemStage
 from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
@@ -47,7 +41,6 @@ from idhazh.llm.server import (
     post,
 )
 from idhazh.telemetry.record import recorded_row
-from idhazh.url_transport import InvalidTransportUrlError
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -106,9 +99,6 @@ def _run_dir(date: str) -> Path:
     return VAR_ROOT / date
 
 
-Fetcher = Callable[[str], fetch.FetchResult]
-
-
 def silent_tracer() -> telemetry.Tracer:
     """A tracer that records nothing, so no call site has to branch on a toggle.
 
@@ -116,75 +106,6 @@ def silent_tracer() -> telemetry.Tracer:
     shared one would let two callers pop each other's spans.
     """
     return telemetry.Tracer(sink=telemetry.NullSink(), now=assemble.utc_now)
-
-
-def live_fetcher(
-    settings: config.Settings,
-    *,
-    tracer: telemetry.Tracer | None = None,
-    read_address: Fetcher | None = None,
-) -> Fetcher:
-    """The real thing: one robots read per origin, honoured on every later read.
-
-    The cache lives in the closure rather than in a module global, so a caller
-    decides its lifetime instead of the interpreter deciding it. One of these
-    lives for one run, which is also the recheck cadence a refusal gets: nothing
-    about a refusal is persisted, so the next run asks the host again.
-
-    The document is cached per normalised origin rather than per `netloc`, so
-    one host is asked once however it is spelled across a feed's addresses.
-
-    A target the host refused, or one whose rules nobody could establish, is
-    never requested. The refusal is built here and no address is read.
-
-    `read_address` is how one address is read, and it is injectable because the
-    socket is the one thing here a fixture cannot stand in for. The order - the
-    host's rules first, the target only if they allow it - is the policy this
-    function exists for, and policy is what a test has to be able to get wrong
-    (Guardrail #7).
-
-    `tracer` is what makes the robots read visible, and the same reading now
-    lands on the result as `robots_ms`, so the ledger carries the split the
-    span was already drawing. `fetch_ms` is one number covering both reads, so
-    the first item from a host with a slow robots.txt reads as a slow article
-    and the next twenty from that host read as fast ones for no stated reason.
-    """
-    rules: dict[str, fetch.RobotsRules] = {}
-    trace = tracer if tracer is not None else silent_tracer()
-    agent = settings.app.extract.user_agent
-    read_one = read_address if read_address is not None else _permitted_reader(settings)
-
-    def read(url: str) -> fetch.FetchResult:
-        try:
-            where = fetch.origin(url)
-        except InvalidTransportUrlError as error:
-            return fetch.FetchResult(
-                FetchOutcome.BLOCKED, detail=str(error)
-            )
-        asking = time.monotonic()
-        with trace.span(telemetry.SpanName.ROBOTS) as span:
-            span.set(telemetry.AttrKey.ROBOTS_CACHED, where in rules)
-            if where not in rules:
-                # A host that answered "no such file" publishes no rules; a host
-                # that did not answer at all stays a refusal (RFC 9309 sec 2.3.1).
-                rules[where] = fetch.robots_rules(read_one(fetch.robots_url(url)))
-            permission = rules[where].permits(agent, url)
-            span.set(telemetry.AttrKey.ROBOTS_OUTCOME, permission.value)
-        robots_ms = int((time.monotonic() - asking) * 1000)
-        if permission is not RobotsOutcome.ALLOWED:
-            return fetch.refused(permission).with_robots_ms(robots_ms)
-        return read_one(url).with_robots_ms(robots_ms)
-
-    return read
-
-
-def _permitted_reader(settings: config.Settings) -> Fetcher:
-    """Read one address we already have permission for. The socket edge."""
-
-    def read(url: str) -> fetch.FetchResult:
-        return fetch.fetch(url, config=settings.app.extract, permission=RobotsOutcome.ALLOWED)
-
-    return read
 
 
 def _log_no_reply(

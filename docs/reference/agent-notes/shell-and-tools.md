@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-12-16
+**Last Updated**: 2026-12-18
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -44,6 +44,9 @@ A source-binding oracle also checks the resolved path, not only matching bytes.
 If the install still resolves a copied package, bind only the confirmed local
 junction to the manifest's exact `file:` target and verify `realpath` again.
 Never remove its target, edit package sources, or change shared package settings.
+
+**A first frozen install of a package with `file:` dependencies can fail with `EPERM: failed copying files from cache to destination` (seen 2026-12-18, Bun 1.3.13, Windows).**
+The registry dependencies install, the exit code is 1 and the dependency's directory under `node_modules/@idhazh/` is left empty. The same frozen install with `--force --linker=isolated` succeeds; run `git status` after it, because a lockfile it rewrote is not a result to keep.
 
 ## Bun request bodies
 

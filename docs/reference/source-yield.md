@@ -1,10 +1,10 @@
 # What our sources give us
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-18
 
 What our sources actually give us, and what the rules around them cost: how many
-configured feeds resolve, what the `robots.txt` policy recovered, what the robots
-parser costs as a dependency, and why an extracted item fails.
+configured feeds resolve, what the `robots.txt` policy recovered while it ran, and
+why an extracted item fails.
 
 This is the third of three measurement pages and the only one about the world
 outside the pipeline. [pipeline-cost.md](pipeline-cost.md) holds the producer - the
@@ -45,6 +45,8 @@ afterwards is what costs, not deciding the day. Model inference timing belongs
 to [pipeline-cost.md](pipeline-cost.md) and the live telemetry ledgers.
 
 ## What the robots policy cost
+
+No code reads robots files now ([the trust boundary](../architecture/sources/trust-boundary.md#no-code-reads-robots-files)). These are the figures from when the policy ran.
 
 ### On the runner (authoritative)
 
@@ -95,76 +97,6 @@ IP is not a runner IP, and several of the 403s were a WAF answering a
 datacentre address. The runner recovered 17. **The laptop over-counted by two,
 in the direction predicted** - which is the reason the runner table sits above
 this one and the laptop table is kept only for the contrast.
-
-## What the robots parser costs, 2026-09-02
-
-`protego==0.6.2` replaced `urllib.robotparser` because the standard library
-reads one committed file two ways across the interpreter range
-`pyproject.toml` declares - Python 3.12 takes the first matching group and the
-first matching rule, Python 3.14 merges repeated groups and applies
-longest-match. See
-[the trust boundary](../architecture/sources/trust-boundary.md). This is what
-that dependency costs (Guardrail #8, Guardrail #10).
-
-### On the runner (authoritative)
-
-**Measured 2026-09-02** on `ubuntu-latest` (Linux 6.17.0-1022-azure x86_64,
-4 vCPU, 16,766,414,848 bytes of RAM), CPython 3.12.14, in a throwaway workflow
-on a branch cut from `main` - so the baseline is `pip install -e ".[dev]"` with
-no protego in it. Run `33668824024`; the branch was deleted once the log was
-read.
-
-| Quantity | Value |
-| --- | --- |
-| Install seconds | 0.661, 0.449, 0.454 (n=3, mean **0.521**, spread **0.212**) |
-| Installed bytes | 422,890,458 -> 422,943,750, so **+53,292** |
-| Installed files | 10,317 -> 10,334, so **+17** |
-| `pip list --format=freeze` | one line added, `Protego==0.6.2`; none removed, no version moved |
-
-Sample 1 includes the wheel download and samples 2 and 3 read pip's local
-cache, which is what the 0.212 s spread on a 0.521 s mean is. Half a second
-against the 15 minutes the `gates` job is allowed is not a number any design
-turns on; it is here because Guardrail #8 asks what a dependency costs.
-
-### Against the figure the plan recorded
-
-The plan recorded a **10,296-byte wheel** from the package index and left the
-installed size unmeasured. Installed, it is **53,292 bytes - 5.18 times the
-wheel**. That ratio is what unpacking a zip and byte-compiling it costs, not a
-dependency that turned out bigger than it looked: the Python source alone is
-**19,709 bytes over five modules, 1.91 times the wheel**, and the rest is
-30,496 bytes of bytecode pip generates and 9,142 bytes of packaging metadata
-(counted per file on the developer box, below).
-
-In absolute terms it is **7.3 percent of PyYAML's 728,341 installed bytes**, a
-dependency nobody has argued about, and **0.15 percent of the 34,782,285 that
-`shellcheck-py` held while it was one.**
-
-**The installed figure is the baseline, and the wheel figure is not.** Maintainer
-ruling, 2026-09-02, on reading the two numbers above: `protego` is inside the
-budget, and every future size comparison for this dependency is made against
-**53,292 installed bytes and 0.521 s to install**. A wheel is a zip, so the
-unpacked source, the bytecode pip generates and the packaging metadata are three
-different things - a comparison anchored on the 10,296-byte wheel understates
-what the runner actually holds by 5.18 times, and would let a package grow five
-fold before anything read as a change.
-
-**Beneficiary:** one reading of `robots.txt` on every interpreter the project
-supports. That is the control Guardrail #11 rests on, and it may not have an answer
-that depends on which runner picked up the job.
-
-### On a developer machine (kept for the contrast)
-
-**Measured 2026-09-02** (CPython 3.14.2) by summing
-`site-packages` before and after: 356,807,900 -> 356,867,247 bytes over
-11,027 -> 11,044 files, so **+59,347 bytes over 17 files**. That is 6,055 bytes
-over the runner's figure, and the cp314 bytecode is where it goes. Installing
-it took 5.02 s here (n=1, with the test suite on the same box), so read that as
-an upper bound and the runner's 0.521 s as the number.
-
-`protego` ships `py.typed`, so `mypy --strict` needs no `ignore_missing_imports`
-entry for it - measured by running the gate with the package installed and no
-override: 0 errors over 141 source files.
 
 ## Why the other items failed
 
@@ -228,6 +160,6 @@ movement count.
 - [pipeline-cost.md](pipeline-cost.md) - the producer: the model, the runner, memory and throughput.
 - [site-weight.md](site-weight.md) - what the reader downloads.
 - [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed rows and the source-health view that record how a source behaved.
-- [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - the robots rule the parser enforces.
+- [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what the planner checks before it dials an address, and why no code reads robots files now.
 - [../concepts/config/source-lifecycle.md](../concepts/config/source-lifecycle.md) - the settings that rest, retire or keep out a feed, and what the remaining `collect` settings tune.
 - [../../CLAUDE.md](../../CLAUDE.md) - Guardrail #8 (a dependency names its cost) and Guardrail #10 (measured, not estimated).

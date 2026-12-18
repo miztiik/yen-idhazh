@@ -148,8 +148,22 @@ class ExtractConfig(Model):
     max_retries: int = Field(default=3, ge=0)
     backoff_initial_seconds: float = Field(default=1.0, ge=0.0)
     backoff_multiplier: float = Field(default=2.0, ge=1.0)
-    request_timeout_seconds: float = Field(default=20.0, gt=0.0)
-    user_agent: str = Field(default="yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)")
+    request_timeout_seconds: float = Field(
+        default=20.0,
+        gt=0.0,
+        description=(
+            "Read by no run now: the Python page fetcher that used it is retired. It stays "
+            "because `config/idhazh.json` names it, a frozen reference collection's config "
+            "may too, and a field this model does not declare is refused."
+        ),
+    )
+    user_agent: str = Field(
+        default="yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)",
+        description=(
+            "Read by no run now: the Python page fetcher that sent it is retired. It stays "
+            "for the same reason `request_timeout_seconds` does."
+        ),
+    )
 
 
 class ElementsConfig(Model):

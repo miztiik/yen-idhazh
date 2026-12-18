@@ -50,9 +50,9 @@ UNNAMED_COMMIT: Final = "0" * 40
 #: import it from here, so the three programs cannot name two folders.
 TEST_CASES_ROOT = Path("backend/var/test-cases")
 
-#: The one selected-articles file every test case runs, written by the plan job
-#: before any runner starts. The draw imports it from here, so the two programs
-#: cannot name two files.
+#: The one selected-articles file every test case runs, written by the plan job's
+#: page-planning script before any runner starts. The workflow names the same path
+#: in that step and in the upload, because a workflow cannot import it.
 SELECTED_ARTICLES_FILE = Path("backend/var/pipeline-tests/selected-articles.json")
 
 #: Where a run writes, before the test case takes it.

@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -36,7 +36,7 @@ Table A - Listener settings
 | A13 | `listeners.similarity-judge.port` | `8793`; isolates prepared Content Similarity scoring in its own job-local process. |
 | A14 | `listeners.text-encoder` | Keeps port `8796` and its existing model startup and cleanup deadlines in the listener override; other groups retain the shared defaults. |
 | A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
-| A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. |
+| A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. Its [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) waits the readiness wait for a ready process, the shutdown wait for it to drain, and gives its command the forced-exit wait to leave after a stop signal. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -92,7 +92,7 @@ Table B - Route groups
 | B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
-| B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. |
+| B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

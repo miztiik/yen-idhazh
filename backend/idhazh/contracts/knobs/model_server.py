@@ -80,8 +80,8 @@ def is_loopback(base_url: str) -> bool:
     nobody wrote down, and a hosts entry can point `127.0.0.1` at a tunnel to a
     second machine, so the lookup buys false confidence rather than truth.
 
-    This is not `fetch.py`'s inward-address check and must not share its set.
-    That one errs wide, because a wrong yes lets a stranger's feed reach inside
+    This is not a check on a stranger's address and must not be used as one.
+    That kind errs wide, because a wrong yes lets a stranger's feed reach inside
     the runner. This one errs narrow, because its caller writes what it answers
     into a run record. An address this cannot place answers no rather than
     raising: `resolve_base_url` already refuses a malformed address at config

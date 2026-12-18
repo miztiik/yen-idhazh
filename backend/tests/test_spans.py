@@ -480,44 +480,6 @@ class Collect:
         return None
 
 
-def test_the_robots_read_is_a_span_inside_the_fetch() -> None:
-    """The sub-step that is the whole argument for spans over another column.
-
-    `fetch_ms` is one number covering the robots read and the article read, so
-    the first item from a host with a slow robots.txt reads as a slow article
-    and the nineteen after it read as fast ones for no stated reason. Nothing
-    short of a nested span can say that, and no ledger column should try.
-
-    The address is a loopback one, which `fetch.address_is_dialable` refuses
-    before any socket is opened - so this runs the real fetcher with no network
-    (Guardrail #7).
-    """
-    sink = Collect()
-    tracer = telemetry.Tracer(sink=sink, now=lambda: "2026-08-30T06:00:00Z")
-    read = common.live_fetcher(config.load(CONFIG_DIR), tracer=tracer)
-    first, second = plan(item_count=2).items
-
-    with (
-        tracer.trace(f"2026-08-30-1-{first.item_id}"),
-        tracer.span(telemetry.SpanName.FETCH) as outer,
-    ):
-        result = read("http://127.0.0.1:9/article")
-        outer.set(telemetry.AttrKey.OUTCOME, result.outcome.value)
-
-    names = [span.name for span in sink.written]
-    assert names == [telemetry.SpanName.ROBOTS, telemetry.SpanName.FETCH]
-    robots, fetch_span = sink.written
-    assert robots.parent_id == fetch_span.span_id
-    assert robots.attributes["robots_cached"] is False
-    # Nobody answered for a loopback address, so permission stays unknown and
-    # the target is never asked. The span says which of the three it was.
-    assert robots.attributes["robots_outcome"] == "unreachable"
-
-    with tracer.trace(f"2026-08-30-1-{second.item_id}"), tracer.span(telemetry.SpanName.FETCH):
-        read("http://127.0.0.1:9/another")
-    assert sink.written[-2].attributes["robots_cached"] is True
-
-
 def test_a_span_id_is_unique_across_the_two_passes_of_one_item() -> None:
     """The work stage opens one item's tree twice, in two loops over the shard.
 

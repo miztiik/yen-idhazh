@@ -492,7 +492,7 @@ class ReferenceDatasetLocalConfig(Contract):
     extract: ExtractConfig = Field(
         default_factory=ExtractConfig,
         description=(
-            "The settings `fetch.fetch` already consumes. `truncation_cap_tokens` caps "
+            "The extraction settings. `truncation_cap_tokens` caps "
             "what a model reads and is never applied to saved text."
         ),
     )
