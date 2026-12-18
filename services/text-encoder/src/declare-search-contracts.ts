@@ -17,7 +17,7 @@ export const SEARCH_POOLING = "attention-mask-mean" as const;
 export const SEARCH_NORMALIZATION = "l2" as const;
 // [CLS], one token and [SEP]: a smaller cap cannot hold a sentence.
 export const SEARCH_MIN_TOKENS = 3 as const;
-const MODEL_METADATA_FILENAME = "config.json";
+export const MODEL_METADATA_FILENAME = "config.json";
 
 const meta = {
   version: SEARCH_VERSION,

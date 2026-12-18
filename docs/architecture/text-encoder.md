@@ -1,10 +1,11 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-17
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
-It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md).
+It is separate from the [browser search encoder](publishing/the-on-device-encoder-and-its-vectors.md),
+whose model the package's second, optional process [serves to Python callers](#the-search-encoder).
 
 ## Install and prepare
 
@@ -108,6 +109,53 @@ child, not the caller. Unknown resources remain null. Failed recording is
 reported and never creates a success receipt. The receipt does not publish
 state or authorize a release.
 
+## The search encoder
+
+The search encoder is a second process in this package. It serves 384-wide
+vectors from the int8 MiniLM the browser also loads, so a Python caller can write
+and measure search vectors with the arithmetic they were written with. It is
+optional: the text encoder above stays required, and a failure here stops
+neither it nor a shard. It writes no vector; the caller publishes.
+
+It starts from committed files alone. `config/text-encoder/search-settings.json`
+holds its bounds, `classification_encoding` in `config/idhazh.json` names the
+model, its files and their digests, and the model's own `config.json` caps a
+request's `max_tokens`. At start the process hashes every file the digest map
+names; a missing or changed file stops the start. It records the weights digest
+and the runtime versions (Bun, Transformers.js, ONNX Runtime) in its identity and
+never refuses a start over a version: how far those versions move a vector is
+measured, not pinned.
+
+Table B - What a vector depends on
+
+| Id | Rule | Why |
+| --- | --- | --- |
+| B1 | One sequence per forward pass, never padded or batched | The graph is dynamically quantised and reads its activation scale from the tensor it is given, so a neighbour or a pad token would move the vector. |
+| B2 | One intra-op thread, one inter-op thread, sequential execution, the CPU provider named, the graph level from settings (`all`) | Float addition is not associative, so the thread count picks the answer. `all` is the arithmetic the committed vectors were written with. |
+| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that Python's tokenizer keeps. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
+| B4 | The library's mean pooling over the attention mask, then L2 normalisation | The pooling and normalisation the committed config names; any other value stops the start. |
+
+Requests wait in a first-in first-out queue. One runs, up to
+`max_queued_requests` more wait in arrival order, and any further request is
+refused `BUSY`. The body is read and checked before a request takes a place,
+and a request that has one no longer idles out. A caller that leaves while it is
+sending or waiting is released at once, and closing the listener refuses the
+waiting requests as `BUSY`; a caller that leaves while running does not free the
+model. An empty text and a text past `max_text_chars` are skipped in-band; no other
+valid input is refused. A failed encoding marks the process failed.
+
+Events are `search-encoder.lifecycle` (`started`, `verifying-assets` at the `DEBUG`
+level, `ready` with the identity, load time and resident memory, `stopped` with
+resident memory, `failed`) and `search-encoder.request` (work counts, queue wait
+and typed refusals). They never carry text, vectors, leases or paths, and there is
+no Task Performance receipt: the work runs inside the caller's measured task.
+
+`bun run --cwd services/text-encoder test:search-model` proves the committed model
+loads and answers; the [native gates](../how-to/run-the-gates.md#native-text-encoder)
+list the rest. `bun run services/text-encoder/test/serve-search-encoder.ts` serves
+the same application on an ephemeral port for a caller's tests and prints one JSON
+line with its origin, its lease and the binding a caller would receive.
+
 ## Design rationale
 
 Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
@@ -128,7 +176,22 @@ summit and hub leaks (`0.049` to `0.326 <= 0.42`), cutting weight download by
 `68.0%` (`91.0 MB` vs `284.2 MB`) and pair latency by `65.3%` (`139.5 ms` vs
 `401.8 ms`) so 160 pairs fit inside the 25-second Stage-2 cap.
 
+The search encoder is its own process, not a route family of the text encoder,
+because the two differ in kind: the text encoder is required and about 1.12 GB,
+search is optional and 23 MB, and one application with one failure latch would
+let an optional failure stop clustering. It runs on Transformers.js, as the
+package already does and as the browser's reader does, so the tokenizer is the
+reader's library and not a second implementation; the loader owns the one place
+that library differs from Python's, the closing separator under truncation.
+About half of the published items reach the 256-token cap, so leaving it would
+read a different token
+sequence for each of them. A full queue refuses and a short wait queues: a
+refusal followed by the caller dropping the step would make which articles get
+semantic tags depend on timing.
+
 ## See also
 
 - [cluster-stories.md](cluster-stories.md) - how Digest and Council use the vectors.
 - [../reference/api-routing.md](../reference/api-routing.md#current-text-encoder-family) - dated encoder operations.
+- [../reference/api-routing.md](../reference/api-routing.md#current-search-encoder-family) - dated search-encoder operations.
+- [publishing/the-on-device-encoder-and-its-vectors.md](publishing/the-on-device-encoder-and-its-vectors.md) - why a search vector must depend on its own text alone.

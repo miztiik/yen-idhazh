@@ -900,6 +900,17 @@ bun run services/text-encoder/scripts/prepare-assets.ts
 bun run --cwd services/text-encoder test:owned
 ```
 
+The `test` script also runs the search encoder's tests against the committed int8
+model, so they need no prepared assets and download nothing.
+`bun run --cwd services/text-encoder test:search-model` runs only its four
+model-backed checks (a text alone against the same text inside crowds,
+truncation at the cap, vector width and length, and the browser's token ids at the
+punctuation boundaries); run it to prove the model loads and answers before a job
+wraps a command in the process. A caller's tests that need a real search encoder
+start `bun run services/text-encoder/test/serve-search-encoder.ts` from the
+repository root, which serves on an ephemeral port and prints its origin, lease
+and binding as one JSON line; closing its stdin stops it.
+
 Check the locked Bun faithfulness scorer contracts and pure-TypeScript ONNX
 weight verifier offline, then prepare verified model assets and run the real
 model and owned-listener checks:

@@ -473,6 +473,8 @@ from `classification_encoding` in `config/idhazh.json`, and the reader refuses
 a pooling or normalization other than `attention-mask-mean` and `l2`, a width
 other than 384 (in that block or in the model's own `config.json`), and browser
 and classification digest maps that differ. The
+[search encoder page](../architecture/text-encoder.md#the-search-encoder) owns
+the queue, the arithmetic rules and the events, and the
 [listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
 
 ## Upstream native-protocol exception
