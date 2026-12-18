@@ -17,7 +17,6 @@ export const SUMMARY_EVALUATOR_API_PREFIX = `/api/${SUMMARY_EVALUATOR_HTTP_VERSI
 export const UNIEVAL_EVALUATE_PATH = `${SUMMARY_EVALUATOR_API_PREFIX}/evaluate-summary-unieval` as const;
 export const UNIEVAL_HEALTH_PATH = `${SUMMARY_EVALUATOR_API_PREFIX}/get-unieval-health` as const;
 export const SUMMARY_EVALUATOR_HEALTH_PATH = `${SUMMARY_EVALUATOR_API_PREFIX}/get-summary-evaluator-health` as const;
-export const SUMMARY_EVALUATOR_SCHEMA_PATH = `${SUMMARY_EVALUATOR_API_PREFIX}/get-summary-evaluator-schema` as const;
 
 export const SUMMARY_EVALUATOR_SERVER_VERSION = "2026-12-17" as const;
 export const UNIEVAL_VERSION = "2026-11-04" as const;

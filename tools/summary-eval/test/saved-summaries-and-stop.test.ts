@@ -7,14 +7,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createChildContext, createCloudEvent, createRootContext, writeTraceContext } from "@idhazh/common-contracts";
 import { SummaryWorkflowDataSchema } from "../../summary-generator-caller/contracts/summary-workflow.schema";
-import {
-  exportSavedSummaries,
-  loadFaithfulnessCallerSettings,
-  loadWorkflowSettings,
-  runScoreSavedEvaluation,
-  stopGenerationProcesses,
-  withSupervisedFaithfulnessScorer,
-} from "../src/index";
+import { loadFaithfulnessCallerSettings } from "../src/contracts/faithfulness-wire.schema";
+import { loadWorkflowSettings } from "../src/contracts/workflow-settings.schema";
+import { exportSavedSummaries } from "../src/export-saved-summaries";
+import { runScoreSavedEvaluation } from "../src/score-saved-summaries";
+import { stopGenerationProcesses } from "../src/stop-generation-processes";
+import { withSupervisedFaithfulnessScorer } from "../src/supervise-faithfulness-api";
 import { createLoopbackFaithfulnessSupervisor, getFreeLoopbackPort } from "./loopback-evaluators-fixture";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));

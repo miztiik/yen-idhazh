@@ -1,6 +1,6 @@
 # Generate and evaluate one summary
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 How to dispatch `summary-eval-tests.yml` and inspect the generated answer,
 actual HHEM (`faithfulness-scorer`) and applicable UniEval scores, machine readings and owned-process cleanup. This procedure
@@ -89,8 +89,10 @@ upstream scorer's configurable constructor default. Inspect the actual generated
 coherence prompt: it must exceed that default and fit the configured resource
 allowance without clipping. Require all four actual scores, every planned
 sentence/window comparison, source spans from zero through the source's final
-character, both independently stopped API processes and their joined worker exits. Three completed dimensions, an
-unexercised larger setting or an offline recording cannot close live proof.
+character, confirmed exits for the separate TypeScript HHEM and Python UniEval
+API processes, and a joined exit for UniEval's model worker. Three completed
+dimensions, an unexercised larger setting or an offline recording cannot close
+live proof.
 
 For the default full-source mode, require one complete original-source span
 and one consistency comparison per native summary sentence, not a single

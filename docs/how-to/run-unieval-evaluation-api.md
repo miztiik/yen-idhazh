@@ -1,10 +1,12 @@
 # Run the local UniEval API
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-18
 
 How to prepare the named resources, start the real evaluator and retain its
 actual applicable-score response. This is separate from workflow generation.
 The [reference](../reference/unieval-api.md) owns request fields and modes.
+The [design rationale](../architecture/evaluation/summary-evaluator.md#design-rationale)
+explains why UniEval inference stays in Python.
 
 ## Prepare offline-check resources
 
@@ -36,8 +38,8 @@ uv run --frozen --extra model python -m summary_evaluator --root '..\..' --route
 The committed `listeners.unieval` configuration owns this API's loopback address,
 with default port 3011. This invocation loads no HHEM
 model and starts no native llama process. Check UniEval's component health,
-not only its listening socket. Stopping this API does not stop a separately
-running HHEM or coverage API or worker.
+not only its listening socket. Stopping this API stops its owned model worker
+without stopping the separate TypeScript HHEM API.
 
 Write a bounded JSON request with the exact source and generated summary.
 Omit the reference for ordinary evaluation. For reference agreement, supply the

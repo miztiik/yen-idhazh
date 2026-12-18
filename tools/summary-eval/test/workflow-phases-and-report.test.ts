@@ -4,16 +4,16 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { publishEvaluationReport } from "../src/collect-evaluation-results";
 import {
-  collectWorkflowPhase,
   GenerationReceiptSchema,
   PhaseEvidenceSchema,
   PipelineEvidenceSchema,
-  prepareEvaluationAssets,
   PreparedRunSchema,
-  publishEvaluationReport,
-  renderSavedScoresReport,
-} from "../src/index";
+} from "../src/contracts/summary-eval-artifacts.schema";
+import { prepareEvaluationAssets } from "../src/prepare-evaluation-run";
+import { renderSavedScoresReport } from "../src/render-saved-scores";
+import { collectWorkflowPhase } from "../src/run-workflow-phase";
 import { createLoopbackFaithfulnessSupervisor, getFreeLoopbackPort } from "./loopback-evaluators-fixture";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));

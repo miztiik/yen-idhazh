@@ -1,6 +1,6 @@
 # Pipeline summary evaluation
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 How `Yen-Summarizers` and `Yen-AI-Pipeline` score their saved summaries and
 report native results without changing generation or either evaluator API.
@@ -35,8 +35,10 @@ environment.
 
 `tools/summary-eval/src/run-score-saved.ts` dispatches `stop-generation` and
 `evaluate`. `stop-generation` reads only the PID files named by the workflow.
-A standard-library Linux helper uses the same kernel process descriptor to
-signal and confirm exit, so PID reuse cannot redirect the forced stop.
+The standard-library Python helper
+[`stop-linux-process.py`](../../tools/summary-eval/stop-linux-process.py) uses
+the same Linux process descriptor (`pidfd`) to signal the generator and confirm
+its exit, so PID reuse cannot redirect the forced stop.
 Invalid PID metadata or unconfirmed exit fails the step and prevents scoring.
 
 `evaluate` independently prepares HHEM ONNX assets (`services/faithfulness-scorer/scripts/prepare-assets.ts`)

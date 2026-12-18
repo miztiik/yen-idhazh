@@ -1,6 +1,6 @@
 # How the standalone Python API serves UniEval evaluation
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 How `summary-evaluator` serves standalone UniEval summary evaluation on its
 dedicated loopback listener with an isolated queue and owned model worker,
@@ -72,12 +72,16 @@ A failed file mirror emits `LOG_FILE_UNAVAILABLE` on stderr and sets
 
 ## Design rationale
 
-Keeping UniEval in its isolated locked Python environment preserves the upstream
-T5/SentencePiece/Punkt scoring implementation behind a loopback HTTP boundary
-(BUY over BUILD) while retiring duplicate Python PyTorch HHEM code in favor of
-TypeScript `@idhazh/faithfulness-scorer`. Narrowing `config/summary-evals/api.json`
-to `2026-12-17` (`listeners.unieval`) removes dead HHEM listener configuration
-while `serve_http/contracts/previous_api_settings.py` retains read-side
+UniEval inference stays in its isolated Python environment because the official
+T5 summarization checkpoint ships PyTorch weights, not a ready ONNX export.
+The existing tokenizer preserves exact source spans, and Punkt preserves the
+summary sentence boundaries used in
+[windowed consistency scoring](unieval-api.md#complete-source-processing).
+Keeping this implementation avoids maintaining a custom model conversion or
+rewriting the scoring. HHEM uses ONNX weights in the separate TypeScript scorer.
+
+`config/summary-evals/api.json` declares only `listeners.unieval` as of
+`2026-12-17`. `serve_http/contracts/previous_api_settings.py` retains read-side
 compatibility for `2026-11-08` and `2026-11-07` configurations, resolving only
 `unieval` and refusing retired `hhem` and `coverage` routes.
 
