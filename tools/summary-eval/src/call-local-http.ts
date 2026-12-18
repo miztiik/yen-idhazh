@@ -15,7 +15,7 @@ const PROXY_ENV_NAMES = [
   "all_proxy",
 ] as const;
 
-export interface ResponseTraceObservation {
+interface ResponseTraceObservation {
   readonly traceparent: string | null;
   readonly tracestate: string | null;
   readonly valid_operation: OperationMetadata | null;
@@ -69,7 +69,7 @@ export async function callLocalJsonApi<T>(input: {
   headers?: Readonly<Record<string, string>> | undefined;
   operationMetadata?: OperationMetadata | undefined;
   signal?: AbortSignal | undefined;
-  observeTrace?: ((observation: ResponseTraceObservation) => void) | undefined;
+  responseTrace?: "required" | "absent";
   env?: Readonly<Record<string, string | undefined>> | undefined;
 }): Promise<{ status: number; data: T; headers: http.IncomingHttpHeaders }> {
   assertNoProxyEnvironment(input.env ?? process.env, input.phase, input.service);
@@ -124,8 +124,19 @@ export async function callLocalJsonApi<T>(input: {
           fail(new WorkflowError("RESPONSE_INVALID", input.phase, input.service, status));
           return;
         }
-        if (input.observeTrace !== undefined) {
-          input.observeTrace(observeTraceHeaders(res.headers));
+        if (input.responseTrace !== undefined) {
+          const observed = observeTraceHeaders(res.headers);
+          const sent = input.operationMetadata;
+          const valid = input.responseTrace === "absent"
+            ? observed.traceparent === null && observed.tracestate === null
+            : sent !== undefined && observed.valid_operation !== null
+              && observed.valid_operation.traceId === sent.traceId
+              && observed.valid_operation.spanId !== sent.spanId;
+          if (!valid) {
+            res.destroy();
+            fail(new WorkflowError("RECEIPT_INVALID", input.phase, input.service, status));
+            return;
+          }
         }
         const chunks: Buffer[] = [];
         let receivedBytes = 0;
@@ -181,12 +192,6 @@ export async function callLocalJsonApi<T>(input: {
       }
     };
 
-    if (combinedSignal.aborted) {
-      onAbort();
-      return;
-    }
-    combinedSignal.addEventListener("abort", onAbort, { once: true });
-    req.setTimeout(0);
     req.once("error", () => {
       if (input.signal?.aborted) {
         fail(new WorkflowError("TASK_CANCELLED", input.phase, input.service));
@@ -194,6 +199,12 @@ export async function callLocalJsonApi<T>(input: {
         fail(new WorkflowError("HTTP_FAILED", input.phase, input.service));
       }
     });
+    if (combinedSignal.aborted) {
+      onAbort();
+      return;
+    }
+    combinedSignal.addEventListener("abort", onAbort, { once: true });
+    req.setTimeout(0);
     if (input.bodyBytes !== undefined) {
       req.write(input.bodyBytes);
     }

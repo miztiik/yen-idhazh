@@ -40,7 +40,7 @@ async function main(): Promise<void> {
       if (pidFiles.length === 0 || values.requests !== undefined) {
         throw new WorkflowError("INPUT_INVALID", "input");
       }
-      const errors = await stopGenerationProcesses(root, pidFiles, workflowSettings);
+      const errors = await stopGenerationProcesses(root, pidFiles, workflowSettings, controller.signal);
       for (const detail of errors) {
         process.stderr.write(`${JSON.stringify(detail)}\n`);
       }

@@ -1,13 +1,12 @@
 /** How does the caller start, verify health for, and cleanly stop the standalone Python UniEval loopback API? */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import net from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { createChildContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { callLocalJsonApi } from "./call-local-http";
-import type { ResponseTraceObservation } from "./call-local-http";
+import { assertPortUnbound, linuxProcessOwnsPort } from "./check-owned-listener";
 import {
   ServerOutcomeSchema,
   UnievalScorerEvidenceSchema,
@@ -20,6 +19,7 @@ import {
   SummaryEvaluatorApiHealthSchema,
   SummaryEvaluatorServerEventSchema,
   UNIEVAL_EVALUATE_PATH,
+  UNIEVAL_ERROR_POLICIES,
   UnievalResultSchema,
 } from "./contracts/unieval-wire.schema";
 import type {
@@ -71,16 +71,6 @@ export function resolveDefaultUnievalCommand(
   };
 }
 
-async function assertPortUnbound(host: "127.0.0.1" | "::1", port: number): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const probe = net.createServer();
-    probe.once("error", rejectPromise);
-    probe.listen({ host, port, exclusive: true }, () => {
-      probe.close(err => (err ? rejectPromise(err) : resolvePromise()));
-    });
-  });
-}
-
 function attachValidatedStderrDrain(
   stream: NodeJS.ReadableStream,
   maxEventBytes: number,
@@ -128,19 +118,20 @@ export async function withSupervisedUnievalScorer(input: {
   unievalSettings: LoadedUnievalCallerSettings;
   workflowSettings: WorkflowSettings;
   signal?: AbortSignal | undefined;
+  prepare?: (() => Promise<void>) | undefined;
   commandOverride?: UnievalCommandSpec | undefined;
   onReady?: ((snapshot: UnievalScorerEvidence) => void) | undefined;
   evaluate: (
     callUnieval: (
       request: UnievalRequest,
-      observeTrace?: ((obs: ResponseTraceObservation) => void) | undefined,
     ) => Promise<{ status: number; result: UnievalResult }>,
   ) => Promise<void>;
 }): Promise<UnievalScorerEvidence> {
   const { listener } = input.unievalSettings.api;
   const formattedHost = listener.host === "::1" ? "[::1]" : listener.host;
   const origin = `http://${formattedHost}:${listener.port}`;
-  const startedAtMs = performance.now();
+  const responseTrace = input.unievalSettings.api.propagate_trace_context ? "required" : "absent";
+  let startedAtMs = performance.now();
 
   let child: ChildProcess | null = null;
   let exitedPromise: Promise<{ code: number | null; signal: NodeJS.Signals | null }> | null = null;
@@ -166,6 +157,16 @@ export async function withSupervisedUnievalScorer(input: {
     if (exitedPromise === null) return true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
+      if (input.prepare !== undefined) {
+        try {
+          await input.prepare();
+        } catch {
+          throw new WorkflowError(
+            input.signal?.aborted ? "TASK_CANCELLED" : "ASSET_FAILED", "preparation", "unieval",
+          );
+        }
+      }
+      startedAtMs = performance.now();
       return await Promise.race([
         exitedPromise.then(() => true),
         new Promise<false>(resolveTimeout => {
@@ -187,16 +188,6 @@ export async function withSupervisedUnievalScorer(input: {
       stdio: ["ignore", "ignore", "pipe"],
       detached: process.platform !== "win32",
     });
-    if (proc.pid === undefined || proc.stderr === null) {
-      throw new WorkflowError("STARTUP_FAILED", "startup", "api");
-    }
-    child = proc;
-    observedPid = proc.pid;
-    stderrDrainPromise = attachValidatedStderrDrain(
-      proc.stderr,
-      input.unievalSettings.api.logging.max_event_bytes,
-      () => { invalidStderrObserved = true; },
-    );
     exitedPromise = new Promise(resolveExit => {
       proc.once("exit", (code, sig) => {
         exitObserved = true;
@@ -206,10 +197,19 @@ export async function withSupervisedUnievalScorer(input: {
       });
       proc.once("error", () => {
         exitObserved = true;
-        resolveExit({ code: 1, signal: null });
+        resolveExit({ code: null, signal: null });
       });
     });
-
+    if (proc.pid === undefined || proc.stderr === null) {
+      throw new WorkflowError("STARTUP_FAILED", "startup", "unieval");
+    }
+    child = proc;
+    observedPid = proc.pid;
+    stderrDrainPromise = attachValidatedStderrDrain(
+      proc.stderr,
+      input.unievalSettings.api.logging.max_event_bytes,
+      () => { invalidStderrObserved = true; },
+    );
     const deadline = startedAtMs + input.unievalSettings.worker.startup_timeout_ms;
     while (performance.now() < deadline) {
       input.signal?.throwIfAborted();
@@ -227,6 +227,7 @@ export async function withSupervisedUnievalScorer(input: {
           service: "unieval",
           phase: "health",
           operationMetadata: createChildContext(input.phaseOperation),
+          responseTrace,
           signal: input.signal,
         });
         const health = healthReply.data;
@@ -252,6 +253,9 @@ export async function withSupervisedUnievalScorer(input: {
             model === null
             || worker === null
             || worker.pid === observedPid
+            || (process.platform === "linux" && !linuxProcessOwnsPort(
+              observedPid, listener.port, input.workflowSettings.native_max_metadata_bytes, "unieval",
+            ))
             || model.reference !== input.unievalSettings.assets.model.reference
             || model.loaded_revision !== input.unievalSettings.assets.model.revision
             || model.reference_code_revision !== input.unievalSettings.assets.reference_code_revision
@@ -302,7 +306,7 @@ export async function withSupervisedUnievalScorer(input: {
     }
 
     const readyUnievalHealth = observedHealth.unieval;
-    await input.evaluate(async (requestPayload, observeTrace) => {
+    await input.evaluate(async requestPayload => {
       if (exitObserved) {
         throw new WorkflowError("CHILD_EXITED", "evaluation", "unieval");
       }
@@ -325,9 +329,16 @@ export async function withSupervisedUnievalScorer(input: {
         phase: "evaluation",
         bodyBytes: encoded,
         operationMetadata: callOperation,
+        responseTrace,
         signal: input.signal,
-        observeTrace,
       });
+      const nativeCode = data.errors[0]?.code;
+      if (status !== (nativeCode === undefined ? 200 : UNIEVAL_ERROR_POLICIES[nativeCode].httpStatus ?? 500)) {
+        throw new WorkflowError("RECEIPT_INVALID", "evaluation", "unieval", status);
+      }
+      if (data.request_id === null && data.correlation_id === null && data.status === "failed") {
+        throw new WorkflowError("EVALUATION_FAILED", "evaluation", "unieval", status, nativeCode);
+      }
       if (
         data.request_id !== requestPayload.request_id
         || data.correlation_id !== requestPayload.correlation_id
@@ -345,7 +356,7 @@ export async function withSupervisedUnievalScorer(input: {
     });
   } catch (error) {
     startupMs ??= performance.now() - startedAtMs;
-    if (startupState !== "ready") {
+    if (startupState !== "ready" && (!(error instanceof WorkflowError) || error.error.phase !== "preparation")) {
       startupState = "failed";
     }
     const wrapped = error instanceof WorkflowError
@@ -413,7 +424,7 @@ export async function withSupervisedUnievalScorer(input: {
       startup: startupState,
       startup_ms: startupMs,
       shutdown: shutdownState,
-      exit_code: exitCode ?? (exitSignal === "SIGTERM" ? 0 : exitSignal === "SIGKILL" ? -9 : null),
+      exit_code: exitCode ?? (exitSignal === "SIGTERM" ? -15 : exitSignal === "SIGKILL" ? -9 : null),
       log_filename: logFilename,
       log_available: logAvailable,
       error_code: outcomeErrorCode,

@@ -11,7 +11,7 @@ this page owns the shared route convention.
 Every first-party operation uses `/api/{YYYY-MM-DD}/{verb-noun-operation}`.
 The date is a declared protocol constant, never the request date or a value
 computed from the clock. Operation names are lowercase, hyphen-separated and
-start with a verb: `evaluate-summary-hhem`, `get-hhem-health` and
+start with a verb: `evaluate-faithfulness`, `evaluate-summary-unieval` and
 `get-summary-evaluator-schema` are examples. Health and schema operations
 follow the same convention; framework defaults are not exceptions.
 
@@ -30,29 +30,29 @@ Each changed payload family follows its own declared compatibility rule.
 
 ## Current evaluator family
 
-The `summary-evaluator` HTTP protocol uses the fixed date `2026-11-05`.
-Its constants live in
+The standalone Python `summary-evaluator` HTTP protocol uses the fixed date
+`2026-11-05` for UniEval scoring, health and OpenAPI schema routes on
+`127.0.0.1:3011`. Its constants live in
 `services/summary_evaluator/src/summary_evaluator/shared/contracts/api_paths.py`
-and `unieval/unieval_router.py`. The installed distribution and import package
-are `summary_evaluator`; their release date remains independent of the HTTP date.
+and `unieval/unieval_router.py`. Standalone HHEM faithfulness evaluation lives
+in the separate TypeScript `faithfulness-scorer` family below (Table O).
 
 Table A - Evaluator operations
 
 | Id | Method | Path | Availability |
 | --- | --- | --- | --- |
-| A1 | POST | `/api/2026-11-05/evaluate-summary-hhem` | Only with HHEM enabled. |
-| A2 | GET | `/api/2026-11-05/get-hhem-health` | Only with HHEM enabled. |
-| A3 | POST | `/api/2026-11-05/evaluate-summary-unieval` | Only with UniEval enabled. |
-| A4 | GET | `/api/2026-11-05/get-unieval-health` | Only with UniEval enabled. |
-| A5 | GET | `/api/2026-11-05/get-summary-evaluator-health` | Always registered; HTTP 200 requires every enabled scorer to be ready. |
-| A6 | GET | `/api/2026-11-05/get-summary-evaluator-schema` | Always registered; no interactive documentation UI. |
+| A1 | POST | `/api/2026-11-05/evaluate-summary-unieval` | Only with UniEval enabled. |
+| A2 | GET | `/api/2026-11-05/get-unieval-health` | Only with UniEval enabled. |
+| A3 | GET | `/api/2026-11-05/get-summary-evaluator-health` | Always registered; HTTP 200 requires UniEval to be ready. |
+| A4 | GET | `/api/2026-11-05/get-summary-evaluator-schema` | Always registered; no interactive documentation UI. |
 
-The application schemas are `2026-11-07`, HHEM's scoring
-schema remains `2026-11-02`, and native UniEval's scoring schema remains `2026-11-04`.
-Coverage operations and selection are retired without aliases or scorer
-fallbacks; their HTTP paths use the normal unknown-route refusal.
+The application and diagnostic-event schemas are `2026-12-17`, UniEval's health
+schema remains `2026-11-04`, its request schema is `2026-11-08`, and its result
+schema is `2026-11-09`. Retired Python HHEM and coverage routes return HTTP 404
+without aliases or redirects.
 The [application reference](summary-evaluator-api.md) owns strict live
-validation, narrow previous-shape readers, local refusals and listener settings.
+validation, `2026-11-08` and `2026-11-07` settings readers, local refusals and
+listener settings.
 
 ## Current generator family
 
@@ -421,8 +421,9 @@ serves both the digest worker's `2026-12-16` single-window route and the
 `2026-12-17` standalone document-evaluation, health and schema operations on
 the `faithfulness-scorer` listener (`127.0.0.1:8797` in
 `config/hono-server.json`). Route constants and strict Zod v4 contracts live in
-`services/faithfulness-scorer/src/declare-faithfulness-api.ts` and
-`services/faithfulness-scorer/src/declare-faithfulness-evaluation.ts`.
+`services/faithfulness-scorer/src/declare-faithfulness-api.ts` (digest window route)
+and `packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts`
+(document evaluation, health and schema).
 
 Table O - Faithfulness-scorer operations
 

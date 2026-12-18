@@ -306,10 +306,7 @@ def test_summary_question_overflow_is_distinct_from_reserved_window_geometry(
 
 
 def test_normalized_character_offsets_refuse_impossible_overlap_only_for_consistency() -> None:
-    api = load_scorer_api_settings(
-        REPOSITORY / "config" / "summary-evals" / "api.json", "unieval"
-    )
-    settings = load_unieval_settings(REPOSITORY, api)
+    _, settings = unieval_settings(max_input_tokens=4096)
     resources = load_unieval_resources(settings, REPOSITORY)
     request = UnievalRequest(
         source_text="\ufdfa" * 50,

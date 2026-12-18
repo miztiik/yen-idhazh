@@ -12,6 +12,7 @@ import {
   prepareEvaluationAssets,
   PreparedRunSchema,
   publishEvaluationReport,
+  renderSavedScoresReport,
 } from "../src/index";
 import { createLoopbackFaithfulnessSupervisor, getFreeLoopbackPort } from "./loopback-evaluators-fixture";
 
@@ -124,8 +125,6 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
         env: ws.env,
         hooks: {
           prepareLlama: async () => {},
-          prepareFaithfulness: async () => {},
-          prepareUnieval: async () => {},
         },
       });
       expect(prepared.status).toBe("complete");
@@ -165,6 +164,8 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
         phase: "evaluation",
         env: ws.env,
         overrides: {
+          prepareFaithfulness: async () => {},
+          prepareUnieval: async () => {},
           faithfulnessSupervisor: createLoopbackFaithfulnessSupervisor(REPO_ROOT, "ok"),
           unievalCommand: {
             executable: process.execPath,
@@ -208,7 +209,7 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
     } finally {
       rmSync(ws.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   test("preserves sibling faithfulness score as partial when UniEval fails", async () => {
     const ws = await createIsolatedWorkspace();
@@ -218,8 +219,6 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
         env: ws.env,
         hooks: {
           prepareLlama: async () => {},
-          prepareFaithfulness: async () => {},
-          prepareUnieval: async () => {},
         },
       });
       await collectWorkflowPhase({
@@ -253,6 +252,8 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
         phase: "evaluation",
         env: ws.env,
         overrides: {
+          prepareFaithfulness: async () => {},
+          prepareUnieval: async () => {},
           faithfulnessSupervisor: createLoopbackFaithfulnessSupervisor(REPO_ROOT, "ok"),
           unievalCommand: {
             executable: process.execPath,
@@ -271,9 +272,19 @@ describe("end-to-end summary-eval workflow phases and reporting", () => {
 
       const published = publishEvaluationReport(ws.root, ws.env);
       expect(published.status).toBe("partial");
-      expect(readFileSync(ws.stepSummaryPath, "utf8")).toContain("MODEL_SCORING_FAILED");
+      const report = readFileSync(ws.stepSummaryPath, "utf8");
+      expect(report).toContain("MODEL_SCORING_FAILED");
+      expect(report).toContain("<code>The scoring model could not finish the window.</code>");
+      const savedReport = renderSavedScoresReport([{
+        key: "recorded",
+        outcomes: { faithfulness: evalPhase.evaluation, unieval: evalPhase.unieval },
+        errors: evalPhase.errors,
+      }], []);
+      expect(savedReport).toContain("Fluency | Not available | Failed");
+      expect(savedReport).toContain("Coherence | Not available | No result");
+      expect(savedReport).toContain("`MODEL_SCORING_FAILED` (HTTP 500)");
     } finally {
       rmSync(ws.root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

@@ -720,9 +720,10 @@ export type SummaryEvaluatorApiHealth = z.infer<typeof SummaryEvaluatorApiHealth
 
 export const SummaryEvaluatorDiagnosticDataSchema = z.strictObject({
   component: z.enum(["api", "unieval", "coverage", "log"]),
-  action: z.enum(["started", "ready", "completed", "stopped", "unavailable", "failed"]),
-  level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]),
+  action: z.enum(["started", "ready", "completed", "stopped", "unavailable", "failed", "cancelled"]),
+  level: z.enum(["INFO", "WARNING", "ERROR"]),
   code: z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/).nullable().default(null),
+  http_status: z.int().min(100).max(599).nullable().default(null),
   execution_id: Uuid4Schema.nullable().default(null),
   duration_ms: MillisecondsSchema.nullable().default(null),
   log_file: RelativePosixPathSchema.nullable().default(null),
@@ -733,7 +734,7 @@ export const SummaryEvaluatorServerEventSchema = z.strictObject({
   id: Uuid4Schema,
   source: z.literal("/fastapi-server"),
   type: z.string(),
-  time: z.iso.datetime({ offset: true }),
+  time: z.iso.datetime({ offset: true }).refine(value => /(?:Z|[+-]00:00)$/.test(value), "Time must use UTC"),
   datacontenttype: z.literal("application/json"),
   traceparent: z.string().optional(),
   tracestate: z.string().optional(),

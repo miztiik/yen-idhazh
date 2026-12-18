@@ -2,7 +2,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import type { ResponseTraceObservation } from "./call-local-http";
 import { EvaluateFaithfulnessRequestSchema } from "./contracts/faithfulness-wire.schema";
 import type {
   EvaluateFaithfulnessRequest,
@@ -32,16 +31,12 @@ import type { UnievalCommandSpec } from "./supervise-unieval-api";
 export interface PairEvaluationOutcomes {
   faithfulness: EvaluateFaithfulnessResult | null;
   unieval: UnievalResult | null;
-  faithfulnessTrace: ResponseTraceObservation | null;
-  unievalTrace: ResponseTraceObservation | null;
 }
 
 export function createEmptyPairOutcomes(): PairEvaluationOutcomes {
   return {
     faithfulness: null,
     unieval: null,
-    faithfulnessTrace: null,
-    unievalTrace: null,
   };
 }
 
@@ -115,6 +110,8 @@ export async function scoreRequestsAcrossIndependentApis(input: {
   faithfulnessSettings: FaithfulnessCallerSettings;
   unievalSettings: LoadedUnievalCallerSettings;
   workflowSettings: WorkflowSettings;
+  prepareFaithfulness?: (() => Promise<void>) | undefined;
+  prepareUnieval?: (() => Promise<void>) | undefined;
   pairs: readonly {
     readonly faithfulnessRequest: EvaluateFaithfulnessRequest;
     readonly unievalRequest: UnievalRequest;
@@ -159,18 +156,19 @@ export async function scoreRequestsAcrossIndependentApis(input: {
     callerSettings: input.faithfulnessSettings,
     workflowSettings: input.workflowSettings,
     signal: input.signal,
+    prepare: input.prepareFaithfulness,
     superviseOverride: input.faithfulnessSupervisorOverride,
     onReady: input.onFaithfulnessReady,
     async evaluate(callFaithfulness) {
       for (const pair of input.pairs) {
         try {
-          const { status, result } = await callFaithfulness(pair.faithfulnessRequest, obs => {
-            pair.outcomes.faithfulnessTrace = obs;
-          });
+          const { status, result } = await callFaithfulness(pair.faithfulnessRequest);
           pair.outcomes.faithfulness = result;
           if (status !== 200 || result.status !== "complete") {
             pair.errors.push(
-              new WorkflowError("EVALUATION_FAILED", "evaluation", "faithfulness-scorer", status).error,
+              new WorkflowError(
+                "EVALUATION_FAILED", "evaluation", "faithfulness-scorer", status, result.errors[0]?.code,
+              ).error,
             );
           }
         } catch (error) {
@@ -197,6 +195,7 @@ export async function scoreRequestsAcrossIndependentApis(input: {
     unievalSettings: input.unievalSettings,
     workflowSettings: input.workflowSettings,
     signal: input.signal,
+    prepare: input.prepareUnieval,
     commandOverride: input.unievalCommandOverride,
     onReady: input.onUnievalReady,
     async evaluate(callUnieval) {
@@ -205,15 +204,15 @@ export async function scoreRequestsAcrossIndependentApis(input: {
           const expectedRefHash = pair.unievalRequest.reference_summary_text !== undefined
             ? textSha256(pair.unievalRequest.reference_summary_text)
             : null;
-          const { status, result } = await callUnieval(pair.unievalRequest, obs => {
-            pair.outcomes.unievalTrace = obs;
-          });
+          const { status, result } = await callUnieval(pair.unievalRequest);
           if (result.reference_summary_sha256 !== expectedRefHash) {
             throw new WorkflowError("RECEIPT_INVALID", "evaluation", "unieval", status);
           }
           pair.outcomes.unieval = result;
           if (status !== 200 || result.status !== "complete") {
-            pair.errors.push(new WorkflowError("EVALUATION_FAILED", "evaluation", "unieval", status).error);
+            pair.errors.push(new WorkflowError(
+              "EVALUATION_FAILED", "evaluation", "unieval", status, result.errors[0]?.code,
+            ).error);
           }
         } catch (error) {
           if (error instanceof WorkflowError) {

@@ -143,9 +143,6 @@ export async function runScoreSavedEvaluation(options: {
       catch { throw new WorkflowError("INPUT_INVALID", "input"); }
     })();
 
-    let faithfulnessPrepFailed = false;
-    let unievalPrepFailed = false;
-
     const prepFaithfulness = options.prepareFaithfulness
       ?? (async (r: string, sig: AbortSignal) => {
         if (!existsSync(join(r, DEFAULT_FAITHFULNESS_ASSETS_PATH))) {
@@ -153,17 +150,6 @@ export async function runScoreSavedEvaluation(options: {
         }
       });
     const prepUnieval = options.prepareUnieval ?? runUnievalResourcePrepSubprocess;
-
-    await Promise.all([
-      prepFaithfulness(root, signal).catch(() => {
-        faithfulnessPrepFailed = true;
-        workflowErrors.push(new WorkflowError("ASSET_FAILED", "preparation", "faithfulness-scorer").error);
-      }),
-      prepUnieval(root, signal).catch(() => {
-        unievalPrepFailed = true;
-        workflowErrors.push(new WorkflowError("ASSET_FAILED", "preparation", "unieval").error);
-      }),
-    ]);
 
     const run = buildSavedRunIdentity(env);
     const operation = createRootContext();
@@ -194,12 +180,10 @@ export async function runScoreSavedEvaluation(options: {
       unievalSettings,
       workflowSettings: options.workflowSettings,
       signal,
-      faithfulnessSupervisorOverride: faithfulnessPrepFailed
-        ? async () => { throw new WorkflowError("ASSET_FAILED", "preparation", "faithfulness-scorer"); }
-        : options.faithfulnessSupervisorOverride,
-      unievalCommandOverride: unievalPrepFailed
-        ? { executable: "false", args: [] }
-        : options.unievalCommandOverride,
+      prepareFaithfulness: () => prepFaithfulness(root, signal),
+      prepareUnieval: () => prepUnieval(root, signal),
+      faithfulnessSupervisorOverride: options.faithfulnessSupervisorOverride,
+      unievalCommandOverride: options.unievalCommandOverride,
       pairs: summaries.map(entry => ({
         faithfulnessRequest: entry.request,
         unievalRequest: UnievalRequestSchema.parse({
@@ -214,8 +198,7 @@ export async function runScoreSavedEvaluation(options: {
       })),
     });
 
-    if (!faithfulnessPrepFailed) workflowErrors.push(...scored.faithfulnessEvidence.errors);
-    if (!unievalPrepFailed) workflowErrors.push(...scored.unievalEvidence.errors);
+    workflowErrors.push(...scored.faithfulnessEvidence.errors, ...scored.unievalEvidence.errors);
   } catch (error) {
     if (error instanceof WorkflowError) {
       workflowErrors.push(error.error);

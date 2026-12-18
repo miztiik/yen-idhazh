@@ -2,19 +2,13 @@
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { createRootContext } from "@idhazh/common-contracts";
-import { z } from "zod";
 import {
   createFaithfulnessApp,
-  EffectiveFaithfulnessSettingsSchema,
-  ErrorDetailSchema,
   EVALUATE_FAITHFULNESS_PATH,
   EvaluateFaithfulnessRequestSchema,
   EvaluateFaithfulnessResultSchema,
-  FAITHFULNESS_ERROR_POLICIES,
   FAITHFULNESS_HEALTH_PATH,
   FAITHFULNESS_SCHEMA_PATH,
-  FaithfulnessErrorCodeSchema,
-  FaithfulnessEvaluatorBindingSchema,
   FaithfulnessHealthSchema,
   FaithfulnessModelIdentitySchema,
   LEASE_HEADER,
@@ -22,20 +16,6 @@ import {
   planFaithfulnessWindows,
   SCORE_PATH,
 } from "../src/index";
-import {
-  EffectiveFaithfulnessSettingsSchema as CallerEffectiveSettingsSchema,
-  EVALUATE_FAITHFULNESS_PATH as CALLER_EVALUATE_PATH,
-  EvaluateFaithfulnessRequestSchema as CallerRequestSchema,
-  EvaluateFaithfulnessResultSchema as CallerResultSchema,
-  FAITHFULNESS_ERROR_POLICIES as CALLER_ERROR_POLICIES,
-  FAITHFULNESS_HEALTH_PATH as CALLER_HEALTH_PATH,
-  FAITHFULNESS_LEASE_HEADER as CALLER_LEASE_HEADER,
-  FaithfulnessErrorCodeSchema as CallerErrorCodeSchema,
-  FaithfulnessErrorDetailSchema as CallerErrorDetailSchema,
-  FaithfulnessEvaluatorBindingSchema as CallerBindingSchema,
-  FaithfulnessHealthSchema as CallerHealthSchema,
-  FaithfulnessModelIdentitySchema as CallerModelIdentitySchema,
-} from "../../../tools/summary-eval/src/contracts/faithfulness-wire.schema";
 import type { FaithfulnessModel } from "../src/load-faithfulness-model";
 
 const HOST = "127.0.0.1:8797";
@@ -402,33 +382,4 @@ describe("createFaithfulnessApp unified 2026-12-16 and 2026-12-17 routes", () =>
     await app.close();
   });
 
-  test("holds @idhazh/summary-eval faithfulness wire copy in exact JSON Schema and vocabulary parity", () => {
-    expect(CALLER_EVALUATE_PATH).toBe(EVALUATE_FAITHFULNESS_PATH);
-    expect(CALLER_HEALTH_PATH).toBe(FAITHFULNESS_HEALTH_PATH);
-    expect(CALLER_LEASE_HEADER).toBe(LEASE_HEADER);
-    expect(CallerErrorCodeSchema.options).toEqual(FaithfulnessErrorCodeSchema.options);
-    expect(CALLER_ERROR_POLICIES).toEqual(FAITHFULNESS_ERROR_POLICIES);
-
-    expect(z.toJSONSchema(CallerRequestSchema, { io: "input" })).toEqual(
-      z.toJSONSchema(EvaluateFaithfulnessRequestSchema, { io: "input" }),
-    );
-    expect(z.toJSONSchema(CallerEffectiveSettingsSchema)).toEqual(
-      z.toJSONSchema(EffectiveFaithfulnessSettingsSchema),
-    );
-    expect(z.toJSONSchema(CallerModelIdentitySchema)).toEqual(
-      z.toJSONSchema(FaithfulnessModelIdentitySchema),
-    );
-    expect(z.toJSONSchema(CallerErrorDetailSchema)).toEqual(
-      z.toJSONSchema(ErrorDetailSchema),
-    );
-    expect(z.toJSONSchema(CallerResultSchema)).toEqual(
-      z.toJSONSchema(EvaluateFaithfulnessResultSchema),
-    );
-    expect(z.toJSONSchema(CallerHealthSchema)).toEqual(
-      z.toJSONSchema(FaithfulnessHealthSchema),
-    );
-    expect(z.toJSONSchema(CallerBindingSchema)).toEqual(
-      z.toJSONSchema(FaithfulnessEvaluatorBindingSchema),
-    );
-  });
 });

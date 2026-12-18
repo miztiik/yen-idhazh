@@ -4,18 +4,20 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { createChildContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { createCurrentServerEvidenceSchema, serverEvidenceFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
 import { callLocalJsonApi } from "./call-local-http";
-import type { ResponseTraceObservation } from "./call-local-http";
 import {
   DEFAULT_FAITHFULNESS_ASSETS_PATH,
   DEFAULT_FAITHFULNESS_SETTINGS_PATH,
   EVALUATE_FAITHFULNESS_PATH,
   EvaluateFaithfulnessResultSchema,
+  FAITHFULNESS_ERROR_POLICIES,
   FAITHFULNESS_HEALTH_PATH,
   FAITHFULNESS_LEASE_HEADER,
   FaithfulnessEvaluatorBindingSchema,
   FaithfulnessHealthSchema,
+  FaithfulnessRefusalSchema,
 } from "./contracts/faithfulness-wire.schema";
 import type {
   EvaluateFaithfulnessRequest,
@@ -37,6 +39,7 @@ import type {
   RunIdentity,
 } from "./contracts/summary-eval-artifacts.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
+import { readJsonArtifact } from "./write-atomic-result";
 
 export type FaithfulnessSupervisorFn = <T>(input: {
   root: string;
@@ -56,6 +59,8 @@ export type FaithfulnessSupervisorFn = <T>(input: {
 const SuperviseModuleSchema = z.object({
   superviseFaithfulnessScorer: z.custom<FaithfulnessSupervisorFn>(v => typeof v === "function"),
 });
+const NativeServerEvidence = createCurrentServerEvidenceSchema(z.never());
+const EvaluationReply = z.union([EvaluateFaithfulnessResultSchema, FaithfulnessRefusalSchema]);
 
 async function loadDefaultFaithfulnessSupervisor(root: string): Promise<FaithfulnessSupervisorFn> {
   const moduleUrl = pathToFileURL(
@@ -78,12 +83,12 @@ export async function withSupervisedFaithfulnessScorer(input: {
   callerSettings: FaithfulnessCallerSettings;
   workflowSettings: WorkflowSettings;
   signal?: AbortSignal | undefined;
+  prepare?: (() => Promise<void>) | undefined;
   superviseOverride?: FaithfulnessSupervisorFn | undefined;
   onReady?: ((snapshot: FaithfulnessScorerEvidence) => void) | undefined;
   evaluate: (
     callFaithfulness: (
       request: EvaluateFaithfulnessRequest,
-      observeTrace?: ((obs: ResponseTraceObservation) => void) | undefined,
     ) => Promise<{ status: number; result: EvaluateFaithfulnessResult }>,
   ) => Promise<void>;
 }): Promise<FaithfulnessSessionResult> {
@@ -100,10 +105,21 @@ export async function withSupervisedFaithfulnessScorer(input: {
   let outcomeErrorCode = null as string | null;
   let cleanupErrorCode = null as string | null;
   let honoServer = null as HonoServerOutcome | null;
+  let supervisionAttempted = false;
   const apiErrors: PipelineError[] = [];
 
   try {
+    if (input.prepare !== undefined) {
+      try {
+        await input.prepare();
+      } catch {
+        throw new WorkflowError(
+          input.signal?.aborted ? "TASK_CANCELLED" : "ASSET_FAILED", "preparation", "faithfulness-scorer",
+        );
+      }
+    }
     const supervise = input.superviseOverride ?? await loadDefaultFaithfulnessSupervisor(input.root);
+    supervisionAttempted = true;
     await supervise({
       root: input.root,
       directory: input.logDirectoryRelative,
@@ -130,6 +146,7 @@ export async function withSupervisedFaithfulnessScorer(input: {
           phase: "health",
           headers: { [FAITHFULNESS_LEASE_HEADER]: binding.lease },
           operationMetadata: createChildContext(input.phaseOperation),
+          responseTrace: "required",
           signal: sessionSignal,
         });
         const health = healthCheck.data;
@@ -167,7 +184,7 @@ export async function withSupervisedFaithfulnessScorer(input: {
           errors: [],
         }));
 
-        await input.evaluate(async (requestPayload, observeTrace) => {
+        await input.evaluate(async requestPayload => {
           const encoded = Buffer.from(JSON.stringify(requestPayload), "utf8");
           if (encoded.byteLength > binding.max_request_bytes) {
             throw new WorkflowError("INPUT_TOO_LARGE", "evaluation", "faithfulness-scorer");
@@ -176,7 +193,7 @@ export async function withSupervisedFaithfulnessScorer(input: {
           const { status, data } = await callLocalJsonApi({
             method: "POST",
             url: `${binding.origin}${EVALUATE_FAITHFULNESS_PATH}`,
-            schema: EvaluateFaithfulnessResultSchema,
+            schema: EvaluationReply,
             timeoutMs:
               input.callerSettings.queue.wait_timeout_ms
               + binding.request_timeout_ms
@@ -187,31 +204,45 @@ export async function withSupervisedFaithfulnessScorer(input: {
             bodyBytes: encoded,
             headers: { [FAITHFULNESS_LEASE_HEADER]: binding.lease },
             operationMetadata: callOperation,
+            responseTrace: "required",
             signal: sessionSignal,
-            observeTrace,
           });
+          if (data.status === "refused") {
+            throw new WorkflowError("EVALUATION_FAILED", "evaluation", "faithfulness-scorer", status, data.code);
+          }
+          const nativeCode = data.errors[0]?.code;
           if (
-            data.request_id !== requestPayload.request_id
-            || data.correlation_id !== requestPayload.correlation_id
-            || data.service_instance_id !== binding.service_instance_id
+            data.service_instance_id !== binding.service_instance_id
             || data.pid !== binding.pid
             || (data.model !== null && !isDeepStrictEqual(data.model, binding.model))
+            || status !== (nativeCode === undefined ? 200 : FAITHFULNESS_ERROR_POLICIES[nativeCode].httpStatus ?? 500)
           ) {
+            throw new WorkflowError("RECEIPT_INVALID", "evaluation", "faithfulness-scorer", status);
+          }
+          if (data.request_id === null && data.correlation_id === null && data.status === "failed") {
+            throw new WorkflowError("EVALUATION_FAILED", "evaluation", "faithfulness-scorer", status, nativeCode);
+          }
+          if (data.request_id !== requestPayload.request_id || data.correlation_id !== requestPayload.correlation_id) {
+            throw new WorkflowError("RECEIPT_INVALID", "evaluation", "faithfulness-scorer", status);
+          }
+          const controls = data.effective_settings;
+          if (controls !== null && (
+            controls.chunk_words !== (requestPayload.chunk_words ?? input.callerSettings.scoring.chunk_words)
+            || controls.chunk_overlap_words !== (requestPayload.chunk_overlap_words ?? input.callerSettings.scoring.chunk_overlap_words)
+            || controls.hhem_full !== (requestPayload.hhem_full ?? input.callerSettings.response.hhem_full)
+            || controls.include_window_details !== (requestPayload.include_window_details ?? input.callerSettings.response.include_window_details)
+          )) {
             throw new WorkflowError("RECEIPT_INVALID", "evaluation", "faithfulness-scorer", status);
           }
           return { status, result: data };
         });
       },
     });
-    if (startupState === "ready") {
-      shutdownState = "stopped";
-      exitCode = 0;
-    }
   } catch (error) {
     startupMs ??= performance.now() - startedAtMs;
-    if (startupState !== "ready") {
+    if (supervisionAttempted && startupState !== "ready") {
       startupState = "failed";
-    } else {
+    } else if (startupState === "ready") {
       shutdownState = "failed";
       cleanupErrorCode = "SERVICE_STOP_FAILED";
     }
@@ -234,31 +265,39 @@ export async function withSupervisedFaithfulnessScorer(input: {
     }
   }
 
-  try {
-    const evidenceFile = Bun.file(
-      join(input.root, input.logDirectoryRelative, "hono-server-faithfulness-scorer.json"),
-    );
-    if (await evidenceFile.exists() && evidenceFile.size <= input.workflowSettings.max_response_bytes) {
-      const rawServer: unknown = await evidenceFile.json();
-      const parsedServer = HonoServerOutcomeSchema.safeParse(rawServer);
-      if (parsedServer.success) {
-        honoServer = parsedServer.data;
-        startupState = honoServer.startup === "ready" && observedHealth?.status === "ready"
-          ? "ready"
-          : honoServer.startup === "not_started"
-          ? startupState
-          : "failed";
-        startupMs = honoServer.startup_ms ?? startupMs;
-        shutdownState = honoServer.shutdown;
-        exitCode = honoServer.exit_code;
-        logFilename = honoServer.log_filename;
-        logAvailable = honoServer.log_available;
-        outcomeErrorCode ??= honoServer.error_code;
-        cleanupErrorCode ??= honoServer.cleanup_error_code;
+  if (supervisionAttempted) {
+    try {
+      const { value: native } = readJsonArtifact(
+        join(input.root, input.logDirectoryRelative, serverEvidenceFilename("faithfulness-scorer")),
+        input.workflowSettings.max_response_bytes,
+        NativeServerEvidence,
+        "cleanup",
+      );
+      if (native.group !== "faithfulness-scorer" || native.run_id !== input.run.run_id
+        || native.attempt !== input.run.attempt || native.started_at !== input.run.started_at
+        || (observedBinding !== null && (native.pid !== observedBinding.pid
+          || native.identity?.nonce !== observedBinding.service_instance_id))) {
+        throw new WorkflowError("RECEIPT_INVALID", "cleanup", "faithfulness-scorer");
+      }
+      const { run_id: _run, attempt: _attempt, started_at: _start, reported_profiles: _profiles, ...outcome } = native;
+      honoServer = HonoServerOutcomeSchema.parse(outcome);
+      startupState = honoServer.startup === "ready" && observedHealth?.status !== "ready"
+        ? "failed"
+        : honoServer.startup;
+      startupMs = honoServer.startup_ms;
+      shutdownState = honoServer.shutdown;
+      exitCode = honoServer.exit_code;
+      logFilename = honoServer.log_filename;
+      logAvailable = honoServer.log_available;
+      outcomeErrorCode ??= honoServer.error_code;
+      cleanupErrorCode ??= honoServer.cleanup_error_code;
+    } catch {
+      if (startupState === "ready") {
+        shutdownState = "failed";
+        cleanupErrorCode ??= "EVENT_STREAM_FAILED";
+        apiErrors.push(new WorkflowError("EVENT_STREAM_FAILED", "cleanup", "faithfulness-scorer").error);
       }
     }
-  } catch {
-    // Keep in-memory lifecycle observations if optional Hono evidence file was not written.
   }
 
   const evidence = FaithfulnessScorerEvidenceSchema.parse({

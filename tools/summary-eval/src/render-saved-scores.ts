@@ -12,6 +12,12 @@ function describeScore(value: number | null | undefined): string {
   return value === null || value === undefined ? "Not available" : String(value);
 }
 
+function describeError(error: PipelineError): string {
+  const cause = error.source_code === null ? "" : ` / \`${error.source_code}\``;
+  const http = error.http_status === null ? "" : ` (HTTP ${error.http_status})`;
+  return `\`${error.code}\`${cause}${http}`;
+}
+
 export function renderSavedScoresReport(
   summaries: readonly SavedSummaryItem[],
   workflowErrors: readonly PipelineError[],
@@ -48,13 +54,17 @@ export function renderSavedScoresReport(
     );
 
     (["fluency", "coherence", "consistency", "relevance"] as const).forEach((dimension, dimIdx) => {
-      let status: string = unieval?.status ?? "not available";
-      if (dimension === "relevance" && unieval !== null && unieval.relevance_skip_reason !== null) {
-        status = `Skipped: ${unieval.relevance_skip_reason}`;
-      }
+      const score = scores?.[dimension] ?? null;
+      const status = score !== null
+        ? "Complete"
+        : dimension === "relevance"
+        ? `Skipped: ${unieval?.relevance_skip_reason === "disabled" ? "disabled" : "no reference"}`
+        : unieval?.errors.some(error => error.dimension === dimension)
+        ? "Failed"
+        : "No result";
       const label = `${dimension.charAt(0).toUpperCase()}${dimension.slice(1)}`;
       lines.push(
-        `| C${itemNum}.${dimIdx + 1} | ${label} | ${describeScore(scores?.[dimension])} | ${status} | ${
+        `| C${itemNum}.${dimIdx + 1} | ${label} | ${describeScore(score)} | ${status} | ${
           dimension === "consistency" ? consistencyMode : "-"
         } |`,
       );
@@ -76,17 +86,16 @@ export function renderSavedScoresReport(
         const detail = uniErr.input_tokens !== null
           ? ` (${uniErr.input_tokens} assembled input tokens; configured allowance ${uniErr.allowed_tokens})`
           : "";
-        lines.push(`- Item ${itemNum} UniEval: \`${uniErr.code}\`${detail}.`);
+        lines.push(`- Item ${itemNum} UniEval ${uniErr.dimension ?? "request"}: \`${uniErr.code}\`${detail}.`);
       }
     }
     for (const itemErr of summary.errors) {
-      lines.push(`- Item ${itemNum} ${itemErr.service}: \`${itemErr.code}\`.`);
+      lines.push(`- Item ${itemNum} ${itemErr.service}: ${describeError(itemErr)}.`);
     }
   });
 
   for (const wfErr of workflowErrors) {
-    const cause = wfErr.source_code !== null ? ` / \`${wfErr.source_code}\`` : "";
-    lines.push(`- ${wfErr.service} ${wfErr.phase}: \`${wfErr.code}\`${cause}.`);
+    lines.push(`- ${wfErr.service} ${wfErr.phase}: ${describeError(wfErr)}.`);
   }
 
   if (summaries.length === 0) {

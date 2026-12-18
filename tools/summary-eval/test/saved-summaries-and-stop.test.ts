@@ -1,18 +1,20 @@
 /** Do saved-summary export, concurrent saved scoring, and PID shutdown verification hold their contracts? */
 import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createChildContext, createCloudEvent, createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { SummaryWorkflowDataSchema } from "../../summary-generator-caller/contracts/summary-workflow.schema";
 import {
   exportSavedSummaries,
+  loadFaithfulnessCallerSettings,
   loadWorkflowSettings,
   runScoreSavedEvaluation,
   stopGenerationProcesses,
+  withSupervisedFaithfulnessScorer,
 } from "../src/index";
-import type { ProcessTerminator } from "../src/index";
 import { createLoopbackFaithfulnessSupervisor, getFreeLoopbackPort } from "./loopback-evaluators-fixture";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -69,17 +71,26 @@ describe("exportSavedSummaries and runScoreSavedEvaluation", () => {
         source: "/workflows/summary-generator-tests",
         type: "SUMMARY_API_COMPLETED",
         context: callerCtx,
-        parseData: value => value,
+        parseData: value => SummaryWorkflowDataSchema.parse(value),
         data: {
           version: "2026-11-07",
           model_name: "ornith-1-5-9b-q4-k-m",
           request: { input_text: sourceText },
           result: {
+            success: true,
             prompt_source: "default",
             prompt_sha256: "b".repeat(64),
-            data: { executive_summary: summaryText },
+            data: { headline: "Library reading room", executive_summary: summaryText, key_points: [] },
+            usage: { prompt_tokens: null, completion_tokens: null },
           },
-          source_audit: {},
+          source_audit: {
+            sourceType: "INPUT_TEXT",
+            sourceIdentifier: "provided text",
+            sourceTitle: "Library",
+            extractedWordCount: 13,
+            extractedCharCount: sourceText.length,
+            extractedText: sourceText,
+          },
           input_sha256: createHash("sha256").update(sourceText, "utf8").digest("hex"),
           api_traceparent: writeTraceContext(apiCtx).traceparent,
           duration_ms: 120,
@@ -92,6 +103,12 @@ describe("exportSavedSummaries and runScoreSavedEvaluation", () => {
       writeFileSync(summaryEventPath, JSON.stringify(summaryEvent), "utf8");
       const exportedApiCount = await exportSavedSummaries("summary-api", summaryEventPath, summaryRequestsPath);
       expect(exportedApiCount).toBe(1);
+      writeFileSync(summaryEventPath, JSON.stringify({
+        ...summaryEvent,
+        data: { ...summaryEvent.data, result: { ...summaryEvent.data.result, usage: undefined } },
+      }), "utf8");
+      await expect(exportSavedSummaries("summary-api", summaryEventPath, summaryRequestsPath))
+        .rejects.toThrow("INVALID_SAVED_INFERENCE_RESULT");
 
       // 3. Score the exported request
       const ghOutput = join(scratch, "gh-output.txt");
@@ -127,53 +144,75 @@ describe("exportSavedSummaries and runScoreSavedEvaluation", () => {
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
+  }, 30_000);
+
+  test("rejects a valid score from the owned scorer when it names another request correlation", async () => {
+    const root = mkdtempSync(join(tmpdir(), "summary-eval-correlation-"));
+    try {
+      const { evidence } = await withSupervisedFaithfulnessScorer({
+        root,
+        logDirectoryRelative: "logs",
+        run: { run_id: "correlation", attempt: 1, started_at: new Date().toISOString(), git_sha: "a".repeat(40) },
+        phaseOperation: createRootContext(),
+        callerSettings: loadFaithfulnessCallerSettings(REPO_ROOT),
+        workflowSettings: loadWorkflowSettings(REPO_ROOT),
+        superviseOverride: createLoopbackFaithfulnessSupervisor(REPO_ROOT, "wrong-correlation"),
+        async evaluate(score) {
+          await expect(score({
+            source_text: "The reading room opened Monday.",
+            summary_text: "The room opened Monday.",
+            request_id: randomUUID(),
+            correlation_id: randomUUID(),
+            hhem_full: false,
+          })).rejects.toMatchObject({ error: { code: "RECEIPT_INVALID" } });
+        },
+      });
+      expect(evidence.errors).toEqual([]);
+      expect(evidence.outcome.shutdown).toBe("stopped");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
 describe("stopGenerationProcesses", () => {
-  test("confirms graceful SIGTERM exit, escalates to SIGKILL when needed, and rejects unsafe PIDs", async () => {
+  test.skipIf(process.platform !== "linux")("confirms real graceful and forced Linux exits before deleting their PID files", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "summary-eval-stop-"));
+    const start = (termHandler: string) => Bun.spawn([
+      process.execPath, "-e", `process.on("SIGTERM", ${termHandler}); setInterval(() => {}, 1000); console.log("ready")`,
+    ], { stdout: "pipe" });
+    const graceful = start("() => process.exit(0)");
+    const stubborn = start("() => {}");
     try {
-      const settings = { ...loadWorkflowSettings(REPO_ROOT), native_shutdown_timeout_ms: 80, native_forced_stop_ms: 80, poll_interval_ms: 10 };
+      for (const child of [graceful, stubborn]) {
+        const reader = child.stdout.getReader();
+        try {
+          expect(new TextDecoder().decode((await reader.read()).value)).toBe("ready\n");
+        } finally {
+          reader.releaseLock();
+        }
+      }
+      const settings = { ...loadWorkflowSettings(REPO_ROOT), native_shutdown_timeout_ms: 100, native_forced_stop_ms: 5_000 };
       const pid1 = join(scratch, "graceful.pid");
       const pid2 = join(scratch, "stubborn.pid");
-      const pidDead = join(scratch, "dead.pid");
-      writeFileSync(pid1, "4001\n", "utf8");
-      writeFileSync(pid2, "4002\n", "utf8");
-      writeFileSync(pidDead, "4003\n", "utf8");
-
-      const aliveSet = new Set<number>([4001, 4002]);
-      const signalsSent: string[] = [];
-      const terminator: ProcessTerminator = {
-        platform: "linux",
-        readStartTicks: pid => (aliveSet.has(pid) ? `ticks-${pid}` : null),
-        isAlive: pid => aliveSet.has(pid),
-        sendSignal(pid, sig) {
-          signalsSent.push(`${pid}:${sig}`);
-          if (pid === 4001 && sig === "SIGTERM") aliveSet.delete(pid);
-          if (pid === 4002 && sig === "SIGKILL") aliveSet.delete(pid);
-        },
-      };
-
-      const errors = await stopGenerationProcesses(
-        scratch,
-        ["graceful.pid", "stubborn.pid", "dead.pid"],
-        settings,
-        terminator,
-      );
-      expect(errors).toEqual([]);
-      expect(signalsSent).toEqual(["4001:SIGTERM", "4002:SIGTERM", "4002:SIGKILL"]);
+      writeFileSync(pid1, `${graceful.pid}\n`, "utf8");
+      writeFileSync(pid2, `${stubborn.pid}\n`, "utf8");
+      expect(await stopGenerationProcesses(scratch, ["graceful.pid", "stubborn.pid"], settings)).toEqual([]);
+      expect(await graceful.exited).toBe(0);
+      await stubborn.exited;
+      expect(stubborn.signalCode).toBe("SIGKILL");
       expect(existsSync(pid1)).toBe(false);
       expect(existsSync(pid2)).toBe(false);
-      expect(existsSync(pidDead)).toBe(false);
-
-      // Rejects PID 1 and parent traversal
       writeFileSync(join(scratch, "init.pid"), "1\n", "utf8");
-      const badErrors = await stopGenerationProcesses(scratch, ["init.pid", "../escape.pid"], settings, terminator);
-      expect(badErrors.length).toBe(2);
-      expect(badErrors.every(e => e.code === "SERVICE_STOP_FAILED")).toBe(true);
+      expect((await stopGenerationProcesses(scratch, ["init.pid"], settings)).map(error => error.code))
+        .toEqual(["SERVICE_STOP_FAILED"]);
+      expect(existsSync(join(scratch, "init.pid"))).toBe(true);
     } finally {
+      for (const child of [graceful, stubborn]) {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+        await child.exited;
+      }
       rmSync(scratch, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });

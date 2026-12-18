@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import net from "node:net";
 import { join } from "node:path";
 import { createChildContext, createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { SERVER_EVIDENCE_VERSION, serverLogFilename } from "@idhazh/serve-pipeline-apis/evidence";
 import {
   EVALUATE_FAITHFULNESS_PATH,
   EvaluateFaithfulnessRequestSchema,
@@ -30,7 +31,7 @@ export async function getFreeLoopbackPort(): Promise<number> {
 
 export function createLoopbackFaithfulnessSupervisor(
   fixtureRoot: string,
-  mode: "ok" | "fail-evaluate" | "fail-startup" = "ok",
+  mode: "ok" | "fail-evaluate" | "fail-startup" | "wrong-correlation" = "ok",
 ): FaithfulnessSupervisorFn {
   const inputsRaw = JSON.parse(
     readFileSync(join(fixtureRoot, "tests", "fixtures", "hhem-evaluator", "model-inputs.json"), "utf8"),
@@ -155,7 +156,7 @@ export function createLoopbackFaithfulnessSupervisor(
               pid: serverPid,
               execution_id: randomUUID(),
               request_id: parsedReq.request_id ?? randomUUID(),
-              correlation_id: parsedReq.correlation_id ?? randomUUID(),
+              correlation_id: mode === "wrong-correlation" ? randomUUID() : parsedReq.correlation_id ?? randomUUID(),
               hhem: score,
               hhem_full: null,
               hhem_delta: null,
@@ -192,12 +193,16 @@ export function createLoopbackFaithfulnessSupervisor(
 
     try {
       const result = await input.request(binding, input.signal ?? new AbortController().signal);
+      if (input.run === undefined) throw new Error("Missing run for scorer lifecycle evidence");
       writeTextAtomic(
         join(input.root, input.directory, "hono-server-faithfulness-scorer.json"),
         `${JSON.stringify({
-          version: "2026-11-08",
+          version: SERVER_EVIDENCE_VERSION,
           server_name: "hono-server",
           group: "faithfulness-scorer",
+          run_id: input.run.run_id,
+          attempt: input.run.attempt,
+          started_at: input.run.started_at,
           pid: serverPid,
           listener: { hostname: "127.0.0.1", port: server.port },
           identity: {
@@ -213,10 +218,11 @@ export function createLoopbackFaithfulnessSupervisor(
           startup_ms: 5.5,
           shutdown: "stopped",
           exit_code: 0,
-          log_filename: "hono-server-faithfulness-scorer.log",
+          log_filename: serverLogFilename("faithfulness-scorer", input.run),
           log_available: true,
           error_code: null,
           cleanup_error_code: null,
+          reported_profiles: [],
         })}\n`,
       );
       return result;

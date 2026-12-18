@@ -80,7 +80,8 @@ export class SupervisedMachineTask {
   private readonly startupId = randomUUID();
   private child: ChildProcess | null = null;
   private packetIterator: AsyncGenerator<unknown> | null = null;
-  private exitedPromise: Promise<number | null> | null = null;
+  private exitedPromise: Promise<{ code: number | null }> | null = null;
+  private inputFailed = false;
   private lifecycleTimeoutMs: number | null = null;
   hardware: Hardware | null = null;
 
@@ -104,17 +105,17 @@ export class SupervisedMachineTask {
       env: process.env,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    this.exitedPromise = new Promise(resolveExit => {
+      proc.once("exit", code => resolveExit({ code }));
+      proc.once("error", () => resolveExit({ code: null }));
+    });
     if (proc.pid === undefined || proc.stdin === null || proc.stdout === null) {
       throw new WorkflowError("STARTUP_FAILED", "startup", "host");
     }
+    proc.stdin.on("error", () => { this.inputFailed = true; });
     proc.stderr?.resume();
     this.child = proc;
     this.packetIterator = readPackets(proc.stdout, this.settings.control_max_bytes);
-    this.exitedPromise = new Promise(resolveExit => {
-      proc.once("exit", code => resolveExit(code));
-      proc.once("error", () => resolveExit(1));
-    });
-
     const startupPacket = {
       version: MACHINE_STARTUP_VERSION,
       operation_metadata: this.operationMetadata,
@@ -178,19 +179,14 @@ export class SupervisedMachineTask {
       ? this.lifecycleTimeoutMs + this.settings.host_stop_grace_ms
       : this.settings.host_shutdown_timeout_ms;
 
-    try {
-      if (this.child.stdin && !this.child.stdin.destroyed) {
-        this.child.stdin.write(`${JSON.stringify({ kind: "stop", outcome: workComplete ? "success" : "error" })}\n`);
-        this.child.stdin.end();
-      }
-    } catch {
-      // Child may have closed stdin early; read packet or reap below.
+    if (this.child.stdin && !this.child.stdin.destroyed && !this.inputFailed) {
+      this.child.stdin.end(`${JSON.stringify({ kind: "stop", outcome: workComplete ? "success" : "error" })}\n`);
     }
 
     let stoppedCleanly = false;
     try {
       const packet = await this.readNextPacket(closeTimeoutMs, "cleanup");
-      if (packet.kind === "stopped" && packet.startup_id === this.startupId) {
+      if (packet.kind === "stopped" && packet.startup_id === this.startupId && packet.pid === this.child.pid) {
         machine = packet.machine;
         server = packet.server;
         stoppedCleanly = packet.clean;
@@ -209,24 +205,23 @@ export class SupervisedMachineTask {
       );
     }
 
-    let exitCode = await this.waitExit(this.settings.host_stop_grace_ms);
-    if (exitCode === null) {
+    let exit = await this.waitExit(this.settings.host_stop_grace_ms);
+    if (exit === null) {
       this.child.kill("SIGTERM");
-      exitCode = await this.waitExit(this.settings.host_stop_grace_ms);
-      if (exitCode === null) {
+      exit = await this.waitExit(this.settings.host_stop_grace_ms);
+      if (exit === null) {
         this.child.kill("SIGKILL");
-        exitCode = await this.waitExit(this.settings.host_forced_stop_ms);
+        await this.waitExit(this.settings.host_forced_stop_ms);
       }
       stoppedCleanly = false;
       errors.push(new WorkflowError("SERVICE_STOP_FAILED", "cleanup", "host").error);
-    } else if (exitCode !== 0 && stoppedCleanly) {
+    } else if (exit.code !== 0 && stoppedCleanly) {
       stoppedCleanly = false;
       errors.push(new WorkflowError("SERVICE_STOP_FAILED", "cleanup", "host").error);
     }
 
-    const hostStopped = exitCode !== null && (exitCode === 0 || !stoppedCleanly ? exitCode === 0 : true);
     return {
-      hostStopped,
+      hostStopped: stoppedCleanly && exit?.code === 0,
       machine,
       server,
       errors,
@@ -268,8 +263,8 @@ export class SupervisedMachineTask {
     return parsed.data;
   }
 
-  private async waitExit(timeoutMs: number): Promise<number | null> {
-    if (this.exitedPromise === null) return 0;
+  private async waitExit(timeoutMs: number): Promise<{ code: number | null } | null> {
+    if (this.exitedPromise === null) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([

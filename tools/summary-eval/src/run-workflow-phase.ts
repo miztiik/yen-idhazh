@@ -30,7 +30,9 @@ import {
   createEmptyPairOutcomes,
   scoreRequestsAcrossIndependentApis,
 } from "./evaluate-summary-pair";
-import { readPreparedRun } from "./prepare-evaluation-run";
+import {
+  readPreparedRun, runFaithfulnessAssetPrepSubprocess, runUnievalResourcePrepSubprocess,
+} from "./prepare-evaluation-run";
 import { readManualInputs } from "./read-dispatch-inputs";
 import { verifyStagedSelection } from "./select-evaluation-model";
 import type { FaithfulnessSupervisorFn } from "./supervise-faithfulness-api";
@@ -44,6 +46,8 @@ import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 export interface PhaseRuntimeOverrides {
   readonly llamaCommand?: LlamaCommandOverride;
   readonly machineCommand?: MachineTaskCommandOverride;
+  readonly prepareFaithfulness?: () => Promise<void>;
+  readonly prepareUnieval?: () => Promise<void>;
   readonly faithfulnessSupervisor?: FaithfulnessSupervisorFn;
   readonly unievalCommand?: UnievalCommandSpec;
 }
@@ -238,6 +242,10 @@ export async function collectWorkflowPhase(options: {
         unievalSettings,
         workflowSettings: settings,
         signal: options.signal,
+        prepareFaithfulness: options.overrides?.prepareFaithfulness
+          ?? (() => runFaithfulnessAssetPrepSubprocess(root, options.signal ?? new AbortController().signal)),
+        prepareUnieval: options.overrides?.prepareUnieval
+          ?? (() => runUnievalResourcePrepSubprocess(root, options.signal ?? new AbortController().signal)),
         faithfulnessSupervisorOverride: options.overrides?.faithfulnessSupervisor,
         unievalCommandOverride: options.overrides?.unievalCommand,
         onFaithfulnessReady: snapshot => { faithfulnessSnapshot = snapshot; },

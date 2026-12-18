@@ -22,6 +22,10 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#x27;");
 }
 
+function diagnosticText(value: string): string {
+  return `<code>${escapeHtml(value.replaceAll(/[\r\n]+/g, " "))}</code>`;
+}
+
 export function formatSecondsCeiling(milliseconds: number | null): string {
   if (milliseconds === null) return "Not available";
   const roundedMillis = Math.ceil(milliseconds);
@@ -62,7 +66,7 @@ function describePipelineError(
   if (error.service !== scorer) location.push(error.service);
   if (error.http_status !== null) location.push(`HTTP ${error.http_status}`);
   const cause = error.source_code !== null ? ` (cause ${error.source_code})` : "";
-  return `- ${location.join(" / ")}: ${error.code}${cause} - ${error.message}`;
+  return `- ${location.join(" / ")}: ${error.code}${cause} - ${diagnosticText(error.message)}`;
 }
 
 function describeEvaluatorStatus(
@@ -271,15 +275,20 @@ export function renderEvaluationReport(
     const measurements = dimErrors
       .map(describeUnievalInputSize)
       .filter(text => text !== "-");
-    const state = dimension === "relevance" && relevanceSkip === "disabled"
+    const skipReason = relevanceSkip ?? (!inputs.evaluate_relevance
+      ? "disabled"
+      : inputs.reference_summary_text === undefined ? "reference_not_supplied" : null);
+    const state = dimension === "relevance" && skipReason === "disabled"
       ? "Skipped - disabled"
-      : dimension === "relevance" && relevanceSkip === "reference_not_supplied"
+      : dimension === "relevance" && skipReason === "reference_not_supplied"
       ? "Skipped - reference not supplied"
       : score !== null
       ? "Complete"
       : dimErrors.length > 0
       ? `Failed - ${dimErrors.map(e => e.code).join(", ")}`
-      : "Not run";
+      : unieval?.errors.some(err => err.dimension === null)
+      ? "No result - request failed"
+      : "No result";
     return [
       dimension,
       score,
@@ -420,14 +429,14 @@ export function renderEvaluationReport(
   if (faithfulness !== null) {
     errorLines.push(
       ...faithfulness.errors.map(
-        err => `- evaluation / faithfulness-scorer / ${err.phase}: ${err.code} - ${err.message}`,
+        err => `- evaluation / faithfulness-scorer / ${err.phase}: ${err.code} - ${diagnosticText(err.message)}`,
       ),
     );
   }
   if (unieval !== null) {
     errorLines.push(
       ...unieval.errors.map(
-        err => `- evaluation / unieval / ${err.dimension ?? "request"}: ${err.code} - ${err.message}`,
+        err => `- evaluation / unieval / ${err.dimension ?? "request"}: ${err.code} - ${diagnosticText(err.message)}`,
       ),
     );
   }

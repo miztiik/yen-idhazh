@@ -35,6 +35,7 @@ export type CiAnswer = {
 	tooling: boolean;
 	text_encoder: boolean;
 	faithfulness: boolean;
+	unieval: boolean;
 };
 
 // Native packages share configuration, contracts, and recorded inputs.
@@ -62,13 +63,22 @@ const TEXT_ENCODER_TEST_INPUTS = [
 
 const FAITHFULNESS_TEST_INPUTS = [
 	/^services\/(?:faithfulness-scorer|serve-pipeline-apis)\//,
-	/^tools\/summary-eval\/src\/contracts\/faithfulness-wire\.schema\.ts$/,
 	/^packages\/common-contracts\//,
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
 	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)/,
 	/^\.github\/(?:actions\/(?:machine-apis|prepare-work-apis)\/|workflows\/(?:ci|digest)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
+const UNIEVAL_TEST_INPUTS = [
+	/^services\/(?:local_api_host|summary_evaluator)\//,
+	/^tools\/summary-eval\//,
+	/^tests\/fixtures\/unieval-evaluator\//,
+	/^config\/(?:summary-evals\/(?:api\.json$|unieval-evaluator\/)|prompts\/evaluate-)/,
+	/^packages\/common-contracts\/(?:package\.json|bun\.lock|src\/(?:propagate-trace-context\.ts|schemas\/faithfulness-.*\.schema\.ts))$/,
+	/^\.github\/workflows\/(?:ci|summary-eval-tests|ai-pipeline-tests|yen-ai-pipeline)\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
 export function ciAnswer(paths: readonly string[]): CiAnswer {
@@ -79,7 +89,8 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		logic: groups.includes('logic'),
 		tooling,
 		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path))),
-		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path)))
+		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
+		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path)))
 	};
 }
 

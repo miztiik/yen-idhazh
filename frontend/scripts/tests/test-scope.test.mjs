@@ -90,17 +90,20 @@ test('the text-analysis caller and its manual workflow select the native gate', 
 		assert.equal(answer.bun, true, path);
 	}
 });
-test('the summary-eval caller and its manual workflow select the native gate and faithfulness parity check', () => {
+test('the summary-eval caller and its manual workflow select the native and UniEval gates', () => {
 	for (const path of ['tools/summary-eval/src/run-summary-eval.ts', '.github/workflows/summary-eval-tests.yml']) {
 		const answer = ciAnswer([path]);
 		assert.equal(answer.code, true, path);
 		assert.equal(answer.bun, true, path);
+		assert.equal(answer.unieval, true, path);
 		assert.equal(answer.faithfulness, false, path);
 	}
-	const wireAnswer = ciAnswer(['tools/summary-eval/src/contracts/faithfulness-wire.schema.ts']);
+	const wireAnswer = ciAnswer(['packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts']);
 	assert.equal(wireAnswer.code, true);
 	assert.equal(wireAnswer.bun, true);
 	assert.equal(wireAnswer.faithfulness, true);
+	assert.equal(wireAnswer.unieval, true);
+	assert.equal(ciAnswer(['services/summary_evaluator/src/summary_evaluator/serve_http/serve_api.py']).unieval, true);
 });
 
 function tmpdir() {
@@ -353,12 +356,12 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval }, paths.join(', '));
 	}
 });
 

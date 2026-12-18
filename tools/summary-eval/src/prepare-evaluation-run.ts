@@ -1,4 +1,4 @@
-/** How are the selected run, model weights, faithfulness ONNX assets, and UniEval resources prepared before generation? */
+/** How are the selected generation assets prepared and each scorer's assets checked? */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync } from "node:fs";
@@ -21,8 +21,6 @@ import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 
 export interface PrepareAssetHooks {
   readonly prepareLlama?: (root: string, outputDir: string, selected: SelectedEvaluationModel, signal: AbortSignal) => Promise<void>;
-  readonly prepareFaithfulness?: (root: string, signal: AbortSignal) => Promise<void>;
-  readonly prepareUnieval?: (root: string, signal: AbortSignal) => Promise<void>;
 }
 
 function resolveGitSha(root: string, env: Readonly<Record<string, string | undefined>>): string {
@@ -195,12 +193,7 @@ export async function prepareEvaluationAssets(options: {
     stageRunConfiguration(root, outputDir, selected);
     const prepareLlama = options.hooks?.prepareLlama
       ?? ((r, out, sel, sig) => defaultPrepareLlama(r, out, sel, sig, env));
-    const prepareFaithfulness = options.hooks?.prepareFaithfulness ?? runFaithfulnessAssetPrepSubprocess;
-    const prepareUnieval = options.hooks?.prepareUnieval ?? runUnievalResourcePrepSubprocess;
-
     await prepareLlama(root, outputDir, selected, signal);
-    await prepareFaithfulness(root, signal);
-    await prepareUnieval(root, signal);
   } catch (error) {
     if (error instanceof WorkflowError) {
       failure = error;

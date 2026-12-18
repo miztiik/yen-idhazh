@@ -1,13 +1,12 @@
 /** How does the generation phase launch, verify socket ownership for, log, and reap its owned llama-server process? */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, closeSync, mkdirSync, openSync, readdirSync, readlinkSync, readSync } from "node:fs";
-import net from "node:net";
-import { endianness } from "node:os";
+import { appendFileSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { callLocalJsonApi } from "./call-local-http";
+import { assertPortUnbound, linuxProcessOwnsPort } from "./check-owned-listener";
 import {
   LoadedModelSchema,
   ServerOutcomeSchema,
@@ -101,16 +100,6 @@ class NativeLlamaLog {
   }
 }
 
-async function assertLoopbackPortUnbound(host: "127.0.0.1" | "::1", port: number): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const probe = net.createServer();
-    probe.once("error", rejectPromise);
-    probe.listen({ host, port, exclusive: true }, () => {
-      probe.close(err => (err ? rejectPromise(err) : resolvePromise()));
-    });
-  });
-}
-
 function wrapLinuxParentDeathCommand(command: [string, ...string[]]): [string, ...string[]] {
   const setpriv = Bun.which("setpriv");
   const bash = Bun.which("bash");
@@ -128,52 +117,6 @@ function wrapLinuxParentDeathCommand(command: [string, ...string[]]): [string, .
     String(process.pid),
     ...command,
   ];
-}
-
-function linuxProcessOwnsPort(pid: number, port: number, maxBytes: number): boolean {
-  const socketInodes = new Set<string>();
-  for (const fdEntry of readdirSync(`/proc/${pid}/fd`)) {
-    try {
-      const link = readlinkSync(`/proc/${pid}/fd/${fdEntry}`);
-      if (link.startsWith("socket:[") && link.endsWith("]")) {
-        socketInodes.add(link.slice(8, -1));
-      }
-    } catch {
-      // File descriptor may close concurrently during startup.
-    }
-  }
-  const _little = endianness() === "LE";
-  void _little;
-  for (const table of ["tcp", "tcp6"] as const) {
-    const fd = openSync(`/proc/${pid}/net/${table}`, "r");
-    const buf = Buffer.allocUnsafe(maxBytes + 1);
-    let len = 0;
-    try {
-      while (len < buf.length) {
-        const read = readSync(fd, buf, len, buf.length - len, null);
-        if (read === 0) break;
-        len += read;
-      }
-    } finally {
-      closeSync(fd);
-    }
-    if (len > maxBytes) {
-      throw new WorkflowError("RESPONSE_TOO_LARGE", "health", "llama");
-    }
-    const rows = buf.toString("ascii", 0, len).split("\n").slice(1);
-    for (const row of rows) {
-      const fields = row.trim().split(/\s+/);
-      if (fields.length <= 9 || fields[3] !== "0A") continue;
-      const localAddr = fields[1] ?? "";
-      const colonIdx = localAddr.lastIndexOf(":");
-      if (colonIdx < 0) continue;
-      const rowPort = Number.parseInt(localAddr.slice(colonIdx + 1), 16);
-      if (rowPort === port && socketInodes.has(fields[9]!)) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 export class SupervisedLlamaServer {
@@ -207,7 +150,7 @@ export class SupervisedLlamaServer {
 
   async start(signal?: AbortSignal): Promise<void> {
     try {
-      await assertLoopbackPortUnbound(this.selected.native.host, this.selected.native.port);
+      await assertPortUnbound(this.selected.native.host, this.selected.native.port);
       if (!this.commandOverride?.skipWeightDigestCheck) {
         await verifyDeclaredModelWeights(
           this.root,
@@ -246,10 +189,6 @@ export class SupervisedLlamaServer {
         env: spawnEnv,
         stdio: ["ignore", "ignore", "ignore"],
       });
-      if (proc.pid === undefined) {
-        throw new Error("Failed to spawn llama-server");
-      }
-      this.child = proc;
       this.exitedPromise = new Promise(resolveExit => {
         proc.once("exit", (code, sig) => {
           this.exitObserved = true;
@@ -262,6 +201,10 @@ export class SupervisedLlamaServer {
           resolveExit({ code: 1, signal: null });
         });
       });
+      if (proc.pid === undefined) {
+        throw new Error("Failed to spawn llama-server");
+      }
+      this.child = proc;
     } catch {
       this.startup = "failed";
       this.errorCode = "STARTUP_FAILED";
@@ -314,7 +257,7 @@ export class SupervisedLlamaServer {
             const skipKernelCheck = this.commandOverride?.skipPortOwnerKernelCheck ?? (process.platform !== "linux");
             const ownsPort = skipKernelCheck
               ? true
-              : linuxProcessOwnsPort(pid, this.selected.native.port, this.settings.native_max_metadata_bytes);
+              : linuxProcessOwnsPort(pid, this.selected.native.port, this.settings.native_max_metadata_bytes, "llama");
             if (
               (propsReply.data.model_path !== expectedRel && propsReply.data.model_path !== expectedAbs)
               || propsReply.data.model_alias !== this.selected.identity.model_id

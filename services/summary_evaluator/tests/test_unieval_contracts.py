@@ -250,7 +250,7 @@ def test_typescript_caller_wire_schemas_match_python_unieval_fields_and_vocabula
     import subprocess
 
     from summary_evaluator.serve_http.contracts.api_health import ApiHealth
-    from summary_evaluator.serve_http.contracts.server_event import ServerEvent
+    from summary_evaluator.serve_http.contracts.server_event import ApiDiagnosticData, ServerEvent
     from summary_evaluator.unieval.contracts.unieval_result import UnievalHealth
 
     bun = shutil.which("bun")
@@ -263,11 +263,19 @@ def test_typescript_caller_wire_schemas_match_python_unieval_fields_and_vocabula
     bridge = (
         REPOSITORY / "services" / "summary_evaluator" / "tests" / "check_unieval_wire_schemas.ts"
     )
+    event = ServerEvent.diagnostic(
+        ApiDiagnosticData(component="unieval", action="cancelled", level="ERROR", http_status=503)
+    )
+    with pytest.raises(ValidationError, match="UTC"):
+        ServerEvent.model_validate_json(
+            json.dumps({**event.model_dump(mode="json"), "time": "2026-12-17T01:00:00+01:00"})
+        )
     completed = subprocess.run(
         [bun, "run", "--no-install", str(bridge)],
         cwd=REPOSITORY,
         capture_output=True,
         text=True,
+        input=event.model_dump_json(),
         timeout=30,
         check=False,
     )
@@ -297,6 +305,11 @@ def test_typescript_caller_wire_schemas_match_python_unieval_fields_and_vocabula
     assert exported["errorMessages"] == {
         code: policy.message for code, policy in POLICIES.items()
     }
+    assert exported["httpStatuses"] == {
+        code: policy.http_status for code, policy in POLICIES.items()
+    }
+    assert exported["acceptsEvent"]
+    assert not exported["acceptsNonUtcEvent"]
 
     for name, py_model in (
         ("UnievalRequest", UnievalRequest),

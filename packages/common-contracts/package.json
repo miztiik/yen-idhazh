@@ -19,6 +19,8 @@
     "./observation-order": "./src/observation-order.ts",
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
+    "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
+    "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
     "./story-draw/grid": "./src/story-draw/cut-story-draw-grid.ts",
     "./story-draw/ratio": "./src/story-draw/exact-story-draw-ratio.ts"
