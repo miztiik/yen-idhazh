@@ -20,7 +20,8 @@ async function runSearchEncoderTask(command: string[], allowUnencoded: boolean):
   });
   const controller = new AbortController();
   let interruptedExit: number | undefined;
-  let callerStarted = false;
+  // Set before the command is spawned, so a command that could not be spawned is not tried a second time.
+  let commandTried = false;
   let callerExit: number | undefined;
   const interrupt = (code: number) => () => {
     interruptedExit ??= code;
@@ -31,11 +32,11 @@ async function runSearchEncoderTask(command: string[], allowUnencoded: boolean):
 
   async function runCaller(signal: AbortSignal, binding?: string) {
     signal.throwIfAborted();
+    commandTried = true;
     const caller = Bun.spawn(command, {
       stdin: "inherit", stdout: "inherit", stderr: "inherit",
       env: binding === undefined ? process.env : { ...process.env, [SEARCH_BINDING_VARIABLE]: binding },
     });
-    callerStarted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stopCaller = () => {
       if (caller.exitCode !== null || caller.signalCode !== null || timer !== undefined) return;
@@ -69,12 +70,13 @@ async function runSearchEncoderTask(command: string[], allowUnencoded: boolean):
   } catch {
     if (interruptedExit !== undefined) return interruptedExit;
     emitSearchEvent("search-encoder.lifecycle", {
-      version: SEARCH_VERSION, phase: "failed", code: callerStarted ? "TASK_FAILED" : "STARTUP_FAILED",
+      version: SEARCH_VERSION, phase: "failed", code: commandTried ? "TASK_FAILED" : "STARTUP_FAILED",
     }, run.context);
     if (!allowUnencoded) return 1;
-    // The command has already run: its own exit code is the result and it is never run a second time.
-    if (callerStarted) return callerExit ?? 1;
-    return await runCaller(controller.signal);
+    // The command was already tried: its own exit code is the result and it is never run a second time.
+    if (commandTried) return callerExit ?? 1;
+    const code = await runCaller(controller.signal);
+    return interruptedExit ?? code;
   } finally {
     process.off("SIGINT", onInterrupt);
     process.off("SIGTERM", onTerminate);

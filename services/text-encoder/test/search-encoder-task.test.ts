@@ -61,24 +61,37 @@ async function makeRoot(assets: "committed" | "absent") {
 type Layout = Awaited<ReturnType<typeof makeRoot>>;
 
 type Event = { type: string; data: { phase?: string; code?: string } };
-async function runWrapper(layout: Layout, command: string, options: { allow?: boolean; environment?: Record<string, string> } = {}) {
+// A string is a Bun script run as the command; an array is the command itself.
+function startWrapper(layout: Layout, command: string | string[], options: { allow?: boolean; environment?: Record<string, string> } = {}) {
   const child = Bun.spawn([
     process.execPath, "run", wrapper, ...(options.allow ? ["--allow-unencoded"] : ["--"]), "--",
-    process.execPath, "-e", command,
+    ...(typeof command === "string" ? [process.execPath, "-e", command] : command),
   ], {
     cwd: layout.root, stdin: "ignore", stdout: "pipe", stderr: "pipe",
     env: { ...cleanEnvironment, [RUN_LOG_VARIABLE]: layout.runLog, ...options.environment },
   });
-  const [stdout, stderr, exit] = await Promise.all([
-    new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
-  ]);
-  // Every line of the shared stderr stream is one structured event.
-  const events = stderr.split("\n").filter(line => line.trim() !== "").map(line => {
-    try { return JSON.parse(line) as Event; } catch { throw new Error(`stderr line is not a structured event: ${line}`); }
-  });
-  const lifecycle = (phase: string) =>
-    events.filter(event => event.type === "search-encoder.lifecycle" && event.data.phase === phase);
-  return { exit, stdout, stderr, events, lifecycle, runs: await readFile(layout.runLog, "utf8").catch(() => "") };
+  const finished = (async () => {
+    const [stdout, stderr, exit] = await Promise.all([
+      new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited,
+    ]);
+    // Every line of the shared stderr stream is one structured event.
+    const events = stderr.split("\n").filter(line => line.trim() !== "").map(line => {
+      try { return JSON.parse(line) as Event; } catch { throw new Error(`stderr line is not a structured event: ${line}`); }
+    });
+    const lifecycle = (phase: string) =>
+      events.filter(event => event.type === "search-encoder.lifecycle" && event.data.phase === phase);
+    return { exit, stdout, stderr, events, lifecycle, runs: await readFile(layout.runLog, "utf8").catch(() => "") };
+  })();
+  return { child, finished };
+}
+const runWrapper = (...args: Parameters<typeof startWrapper>) => startWrapper(...args).finished;
+
+async function waitForRunLog(layout: Layout, text: string) {
+  const deadline = performance.now() + 120_000;
+  while (!(await readFile(layout.runLog, "utf8").catch(() => "")).includes(text)) {
+    if (performance.now() > deadline) throw new Error(`The command never wrote ${JSON.stringify(text)}`);
+    await Bun.sleep(50);
+  }
 }
 
 const script = (...lines: string[]) => [
@@ -198,3 +211,33 @@ test("a caller that already carries a binding is refused, with or without --allo
     expect(run.lifecycle("started")).toEqual([]);
   }
 });
+
+test("a command that cannot be started is one task failure: the process is stopped and the command is not tried unencoded", async () => {
+  const layout = await makeRoot("committed");
+  const run = await runWrapper(layout, [join(layout.root, "no-such-command")], { allow: true });
+  expect(run.exit).toBe(1);
+  expect(failed(run)).toEqual(["TASK_FAILED"]);
+  expect(run.lifecycle("stopped")).toHaveLength(1);
+});
+
+// A signal reaches a handler only on POSIX: on Windows kill() ends the process without running one.
+const whereSignalsRun = process.platform === "win32" ? test.skip : test;
+for (const [assets, where] of [["committed", "under the process"], ["absent", "without it"]] as const) {
+  whereSignalsRun(`interrupting the wrapper while its command runs ${where} stops the command first and returns 130`, async () => {
+    const layout = await makeRoot(assets);
+    const running = startWrapper(layout, script(
+      `process.on("SIGTERM", () => { appendFileSync(process.env.${RUN_LOG_VARIABLE}, "terminated\\n"); process.exit(0); });`,
+      `appendFileSync(process.env.${RUN_LOG_VARIABLE}, "ready\\n");`,
+      "await Bun.sleep(60_000);",
+    ), { allow: true });
+    await waitForRunLog(layout, "ready");
+    running.child.kill("SIGINT");
+    const run = await running.finished;
+    // The command exits 0 on its stop signal: the wrapper still reports the interruption, and never runs the command again.
+    expect(run.exit).toBe(130);
+    expect(run.runs).toBe("ran\nready\nterminated\n");
+    // An interruption is not a failure; only the start that failed before it is recorded.
+    expect(failed(run)).toEqual(assets === "absent" ? ["STARTUP_FAILED"] : []);
+    expect(run.lifecycle("stopped")).toHaveLength(assets === "absent" ? 0 : 1);
+  });
+}

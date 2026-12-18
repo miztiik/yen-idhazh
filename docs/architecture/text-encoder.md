@@ -180,9 +180,11 @@ starts inherits the binding, and a command that already carries one is refused.
 Before the command runs, the wrapper hashes the committed model files, waits for the
 process to report ready and accepts it only if its health route reports the committed
 identity; the runtime versions are the process's own to report. The wrapper's exit code is
-the command's. When the command ends, or the wrapper is interrupted, the process is closed
-through its private pipe and killed only if it outlasts the shared drain wait; a command
-that ignores a stop signal is killed after the shared forced-exit wait
+the command's, except after an interruption (SIGINT or SIGTERM): that stops the command
+first, never runs it unencoded and returns 130 or 143. When the command ends, or the
+wrapper is interrupted, the process is closed through its private pipe and killed only if
+it outlasts the shared drain wait; a command that ignores a stop signal is killed after the
+shared forced-exit wait
 ([listener waits](../reference/serve-pipeline-apis.md#listener-authority)). The run's server
 evidence and log are written under `backend/var/search-encoder`.
 
@@ -194,7 +196,8 @@ makes the wrapper run the command once without the variable and write one
 `search-encoder.lifecycle` `failed` event of its own (`STARTUP_FAILED`; the process may
 have written its own as well). A process lost while the command runs lets the command
 finish, and the wrapper writes one `TASK_FAILED` event and returns the command's own
-exit code. A command that has already run is never run again.
+exit code. A command is tried once: one that has already run is never run again, and
+one that could not be started fails the run with one `TASK_FAILED` event.
 
 ## Design rationale
 
