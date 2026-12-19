@@ -72,7 +72,7 @@ export const DOWNLOAD_MB_ELSEWHERE = 50;
  * This is not a fallback. Nothing merges `config/` over it, so it is the only
  * cap a tab ever uses, and the number it has to equal is `assist.max_tokens`
  * in `config/idhazh.json` - the cap the runner truncated the items at.
- * `backend/tests/test_embed.py` refuses a build where the two differ, so
+ * `backend/tests/test_pack_vectors.py` refuses a build where the two differ, so
  * editing that knob means editing this line in the same commit.
  */
 export const MAX_TOKENS = 256;

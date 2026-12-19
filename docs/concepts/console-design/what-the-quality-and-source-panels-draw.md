@@ -1,6 +1,6 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-19
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
@@ -333,7 +333,7 @@ the track and the row takes one more line of type.
 [summary-console contract](../../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md#design-rationale)
 names the lost readings and the remaining backend records. No hidden query,
 source join or historical mixed-confidence aggregate replaces the removed
-surfaces. Coherence remains an actual signed reading in the daily table.
+surfaces.
 
 **Mini-chart scope is not selected-window history.** Passing every selected
 change into every short line wrongly described older, undrawn days as missing

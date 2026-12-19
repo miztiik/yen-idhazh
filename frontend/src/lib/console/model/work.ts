@@ -1,7 +1,7 @@
 /** What the summarizer did on one day's own articles, and what the cap cost.
  *
  * Counts, cut shares and writing clocks describe the day's recorded articles.
- * Faithfulness and coherence are reduced separately from their own measurements.
+ * Faithfulness is reduced from its recorded measurements.
  *
  * The source table lives here too rather than in a module of its own: it reads
  * the same two ledgers, and it needs the same one definition of what a cut is.

@@ -1,6 +1,6 @@
 """What does one parity run hold fixed while its statistics are read?
 
-The checkout, the committed settings, the named inputs and the thresholds, and the two numbers that
+The checkout, the committed settings, the named inputs and the thresholds, and the numbers that
 bound a child process and a printed table. A statistic takes this and nothing about how it was
 asked for, so the command line is read once, in `measure_encoder_parity.py`.
 """
@@ -17,8 +17,10 @@ from idhazh.contracts.knobs.classification_encoding import ClassificationEncodin
 from utilities.judge_parity_readings import Thresholds
 from utilities.read_parity_inputs import ParityInputs
 
-#: The statistics of Table P that the committed graph level reads, as the plan numbers them.
-STATISTICS: Final = ("p1", "p2", "p3", "p4", "p5", "p7")
+#: The statistics the standing reading takes, as the benchmark page numbers them: P1 token ids,
+#: P2 vectors against the committed bytes, P3 recall over the labelled queries, P5 what each cap
+#: drops.
+STATISTICS: Final = ("p1", "p2", "p3", "p5")
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +33,8 @@ class ParityRun:
     statistics: frozenset[str]
     #: Caps the dropped-token distribution is read at.
     reported_caps: tuple[int, ...]
-    #: Bound on one child process (a tokenizer script, the label command).
+    #: Bound on one child process (a tokenizer script).
     subprocess_timeout_seconds: float
-    #: How many times each arm encodes the named day's texts for the speed comparison.
-    timing_passes: int
 
     @property
     def assist(self) -> AssistConfig:

@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-19
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -59,7 +59,7 @@ months. Day-page coverage remains separate.
 
 **Five more are the build's, and neither file's readers are in a tab.** `model_base_url`, `model_cdn_origins`, `model_revision`, `model_digests` and `model_fetch_deadline_ms` are the encoder's failover leg, read by `vite.config.ts` and `svelte.config.js` through `frontend/asset-base.js`. The pipeline file declares them and the appearance file declares none of them, for the same reason as the two above: nothing the published surface is drawn from reads any of them. One of them is roughly 600 bytes of hex, so the keep-list matters more than it did - declared in `AssistConfig` on the frontend they would ride in the prerendered `/archive/` document and its `__data.json` twin, against a ceiling of 7,553 gzipped bytes, for a value no component reads.
 
-**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. What changed on 2026-09-05 is what the gate compares it against. `test_the_browser_reads_a_query_exactly_as_far_as_the_runner_read_the_items` in `backend/tests/test_embed.py` compared the literal against `AssistConfig.max_tokens` - the contract default - while `Embedder` truncates at `self._assist.max_tokens`, the committed knob. Set `assist.max_tokens` to 384 in `config/idhazh.json` and leave `loader.ts` alone and the old assertion was still `256 == 256`: green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
+**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. What changed on 2026-09-05 is what the gate compares it against. `test_the_browser_reads_a_query_exactly_as_far_as_the_runner_read_the_items` in `backend/tests/test_pack_vectors.py` compares the literal against the committed `assist.max_tokens`, the cap the digest hands the search encoder. It first compared the contract default, `AssistConfig.max_tokens`, while the runner truncated at the committed knob. Set `assist.max_tokens` to 384 in `config/idhazh.json` and leave `loader.ts` alone and that assertion was still `256 == 256`: green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
 
 The rule the two shapes of mirror follow:
 
@@ -536,8 +536,9 @@ of them are set from what was measured rather than from taste.
  the longest is 280, so 256 reads 99.95 percent of every token published. The
  0.58 percent of items that do run over lose a mean of 13 tokens off the end.
  Raising it would buy that 0.05 percent and re-date every committed vector, so
- it stays. `backend/utilities/token_budget.py` reproduces the sweep, and a test
- fails if a future day's p95 ever climbs above the cap.
+ it stays. What each cap drops is recorded on the
+ [standing reading](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md#what-each-cap-drops),
+ and `backend/utilities/measure_encoder_parity.py --statistic p5` reproduces it.
 - `assist.min_readable_letter_share` (0.5) is how much of an item's alphabet the
  encoder has to know before the item gets a vector at all. The committed
  weights carry an English uncased vocabulary. An item in another script still

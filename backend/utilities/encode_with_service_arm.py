@@ -26,7 +26,7 @@ from idhazh.ask_search_encoder import (
     SearchEncoderError,
 )
 from idhazh.contracts.search_encoder_binding import SearchBinding
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 
 SERVICE_TOKEN_IDS_SCRIPT: Final = "services/text-encoder/scripts/read-search-token-ids.ts"
 _WRAPPER: Final = "services/text-encoder/src/run-search-encoder-task.ts"

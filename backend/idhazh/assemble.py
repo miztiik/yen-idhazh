@@ -54,7 +54,7 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.pack_vectors import (
     DIMENSIONS,
     DTYPE,

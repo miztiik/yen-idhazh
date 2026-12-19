@@ -25,7 +25,9 @@ for (const evidence of ['missing', 'quiet', 'populated'] as const) {
 				await expect(page.locator('[data-kpi="Published summaries checked"] [data-kpi-value]')).toHaveText('1');
 				await expect(page.locator('[data-model-cards] [data-kpi]')).toHaveCount(7);
 				await page.locator('[data-model-table-control] > summary').click();
-				await expect(page.locator('[data-instrument="coherence"]').first()).toHaveText('-0.25');
+				await expect(page.locator('[data-instrument="coherence"]')).toHaveCount(0);
+				await expect(page.locator('[data-model-table] tbody tr')).toHaveCount(1);
+				await expect(page.locator('[data-model-table] tbody td[data-model-cell]').first()).not.toBeEmpty();
 				await expect(page.locator('[data-model-cards]')).not.toContainText('Marked "not sure"');
 				await expect(page.locator('[data-console-panel-id="doubt-reasons"], [data-console-panel-id="source-doubts"]')).toHaveCount(0);
 				await page.locator('[data-window-preset="1"]').click();

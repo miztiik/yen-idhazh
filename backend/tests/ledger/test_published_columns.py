@@ -11,6 +11,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ServerJob
+from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow
 from idhazh.contracts.file_envelope import Compression, FileEnvelope, Format, Period, WriterIdentity
 from idhazh.contracts.host_fingerprint import HOST_HARDWARE_VERSION, HostFingerprintRow
@@ -237,6 +238,43 @@ def test_older_file_lacking_a_newer_column_passes_and_prints(
         )
         assert published_columns.check(nested_tree, [LedgerName.TASK_PERFORMANCE]) == 1
         assert f"column={column_name}" in capsys.readouterr().out
+
+
+def test_a_retired_eval_column_is_accepted_only_under_its_old_row_stamp(
+    tmp_path: Path, capsys: CaptureFixture[str],
+) -> None:
+    site_tree = tmp_path / "site"
+    row = fixture_rows(EvalRow)[0]
+    (raw,) = ledger.persist(
+        site_tree / "state", [row], ledger=LedgerName.SUMMARY_QUALITY_EVALS,
+        covers=row.date, identity=_identity(), fmt=Format.PARQUET,
+    )
+    metadata, rows = parquet.read(raw.read_bytes())
+    old_columns = (
+        *file_columns(EvalRow),
+        Column("coherence", ColumnType.FLOAT64, False),
+    )
+    old_rows = [{**rows[0], "coherence": 0.41}]
+
+    raw.write_bytes(parquet.render(
+        old_columns, old_rows,
+        envelope={**metadata, b"schema_version": b"2026-12-08"},
+        compression=Compression.NONE,
+    ))
+    assert published_columns.check(site_tree, [LedgerName.SUMMARY_QUALITY_EVALS]) == 0
+    assert "history 2026-12-08: 1 file(s), missing [none], extra [coherence]" in (
+        capsys.readouterr().out
+    )
+
+    raw.write_bytes(parquet.render(
+        old_columns, old_rows,
+        envelope={**metadata, b"schema_version": EvalRow.schema_version().encode("ascii")},
+        compression=Compression.NONE,
+    ))
+    assert published_columns.check(site_tree, [LedgerName.SUMMARY_QUALITY_EVALS]) == 1
+    printed = capsys.readouterr().out
+    assert "published-columns FAIL F1 ledger=summary-quality-evals" in printed
+    assert "column=coherence" in printed
 
 
 def test_f1_current_stamp_with_missing_column_fails_and_prints(

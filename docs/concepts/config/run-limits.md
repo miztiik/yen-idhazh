@@ -111,6 +111,13 @@ A guard set near the working range is the worst of both. It fires on good runs, 
 
 ## Design rationale
 
+**Planner index ceilings cover a full window of verified file digests.**
+The compact planner index carries one file digest per packed period. A
+ceiling based on row counts and sizes alone would reject a healthy, filled
+planner window. The payload contract check sizes a full window with those
+digests and keeps the same twofold margin; neither the site cap nor the
+cold console load budget changes.
+
 **Shard fan-out (`partition.max_shards`) is the scaling lever for wall clock.**
 Each shard runs on its own runner with its own CPUs and RAM, so widening
 `partition.max_shards` shrinks the largest shard proportionally at the cost of

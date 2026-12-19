@@ -28,6 +28,13 @@ const nativeContracts: Readonly<Record<string, ContractSource>> = {
 export function typeToLogical(type: PublishedType): LogicalType {
   if (type.kind === "scalar") {
     if (!type.scalar) throw new TypeError("Published ledger scalar type is missing its scalar kind");
+    if (type.scalar === "list<string>") {
+      // The Python flat-list column uses Arrow's nullable item field.
+      return {
+        kind: "list", nullable: type.nullable, itemNullable: true,
+        itemType: { kind: "scalar", scalar: "string", nullable: true },
+      };
+    }
     return { kind: "scalar", scalar: type.scalar, nullable: type.nullable };
   }
   if (type.kind === "list") {

@@ -2,10 +2,15 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { trialLedgerSources } from '../scripts/trial-ledger-sources';
+import { withTrialLedgers } from '../src/lib/console/explorer/registry';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
+import { compactBytes } from '../src/lib/data/fetched-bytes';
 import { consentedSelection, parseLedgerCatalog } from '../src/lib/data/ledger-catalog';
+import { COMPACT_INDEX_STAMP } from '../src/lib/data/compact-index';
+import { pageKeeper } from '../src/lib/data/page-keeper';
 import { setAsideSentence } from '../src/lib/console/recording';
-import { dataPath, indexPath, ledgerFolder } from '../src/lib/data/slice-reader';
+import { dataPath, indexPath, ledgerFolder, readIndexFrom } from '../src/lib/data/slice-reader';
 
 function registry() {
 	return JSON.parse(readFileSync(new URL('../../config/ledgers.json', import.meta.url), 'utf8'));
@@ -45,6 +50,42 @@ test('native Node and browser-compatible imports validate the same committed cat
 test('Task Performance is selectable through its consented standalone prefix', () => {
 	expect(consentedSelection(configuredCatalog, ['task-performance'])).toEqual({ names: ['task-performance'], notice: null });
 	expect(indexPath(configuredCatalog, 'task-performance', 'daily')).toBe('compact/task-performance/index/daily.json');
+});
+
+test('all and only production Parquet ledgers are offered to Explorer', () => {
+	expect(configuredCatalog.entries.filter((entry) => entry.publish_to_data_explorer).map((entry) => entry.name))
+		.toEqual(configuredCatalog.entries.filter((entry) => entry.grain === 'raw-and-compact').map((entry) => entry.name));
+});
+
+test('a configured trial table reads its own compact path and accepts only its stored ledger name', async () => {
+	const catalog = withTrialLedgers(configuredCatalog, trialLedgerSources());
+	const name = 'pipeline-tests-production-settings-summary-quality-evals';
+	const expected = '/state/compact/pipeline-tests/production-settings/summary-quality-evals/index/daily.json';
+	const requests: string[] = [];
+	let indexed = 'summary-quality-evals';
+	const keeper = pageKeeper(compactBytes('', async (url) => {
+		requests.push(url);
+		return Response.json({
+			ledger: indexed, period: 'daily', version: COMPACT_INDEX_STAMP,
+			entries: [], coverage: []
+		});
+	}), async () => { throw new Error('an index read cannot open DuckDB'); }, catalog);
+
+	expect(consentedSelection(catalog, [name]).names).toEqual([name]);
+	expect(await readIndexFrom(keeper, name, 'daily')).toMatchObject({ index: { ledger: 'summary-quality-evals' } });
+	expect(requests).toEqual([expected]);
+	expect(indexPath(catalog, 'summary-quality-evals', 'daily')).toBe('compact/summary-quality-evals/index/daily.json');
+	indexed = 'visual-design-attempts';
+	expect(await readIndexFrom(keeper.freshIndexes(), name, 'daily'))
+		.toMatchObject({ refused: { reason: 'unreadable', detail: expect.stringContaining(indexed) } });
+});
+
+test('a trial table follows the current consent of its production ledger', () => {
+	const payload = registry();
+	const family = payload.families.find((one: { name: string }) => one.name === 'visual-design-attempts');
+	family.ledgers[0].publish_to_data_explorer = false;
+	const catalog = withTrialLedgers(parseLedgerCatalog(payload), trialLedgerSources());
+	expect(consentedSelection(catalog, ['pipeline-tests-production-settings-visual-design-attempts']).names).toEqual([]);
 });
 
 test('a safe new runtime name resolves from the supplied catalog without a compiled name list', () => {

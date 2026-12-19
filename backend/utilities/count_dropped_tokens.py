@@ -1,9 +1,9 @@
 """How many tokens does each cap drop from the named texts?
 
-One untruncated pass of Python's tokenizer gives every text's length with both special tokens
-counted. A text is cut when its length is past the cap; the tokens a cut drops are the length less
-the cap. This reproduces what `token_budget.py` reported for named days, and replaces its headline
-figure, which counted items over a cap on a corpus that has since moved.
+One untruncated pass of the reader's tokenizer (`read_untruncated_lengths.py`) gives every text's
+length with both special tokens counted. A text is cut when its length is past the cap; the tokens
+a cut drops are the length less the cap. The share cut and the distribution of what is dropped are
+what a decision to move the cap has to read.
 """
 
 from __future__ import annotations

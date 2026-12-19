@@ -1,6 +1,6 @@
 # Which console panel answers what
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-19
 
 The console tells an operator what happened to the pipeline; the digest tells a
 reader what happened in the world. This page owns the routes and panel placement.
@@ -15,8 +15,8 @@ reader what happened in the world. This page owns the routes and panel placement
 - Design loading, empty, missing and failed states per panel. A failed request must not blank the route or hide usable content.
 
 Private inputs remain build-time exceptions: Pipelines reads manifests, published
-item facts and day metrics; Summaries keeps its retained cards, daily coherence
-and bounded publication dates; Voices keeps the source census, source decisions and feed
+item facts and day metrics; Summaries keeps its retained cards, daily model-work
+figures and bounded publication dates; Voices keeps the source census, source decisions and feed
 inputs. Those inputs
 are not newly published by removing the chart engine. Hardware's page carries
 configuration and words, then asks its three native ledgers in the browser.
@@ -104,7 +104,7 @@ Summaries retains model-work cards, throughput, item cost, daily length cutoffs,
 HHEM faithfulness with a note where its full-article reading differs, checking
 cost and summary length. [Article input and compression](../../concepts/console-design/what-the-quality-and-source-panels-draw.md#article-input-length-separates-extraction-from-summarizing)
 aligns evaluated inputs and extraction cuts under the same UTC control. Its daily
-table retains coherence. Mixed reason
+table lists work counts and timings. Mixed reason
 breakdowns and source doubt rankings have no panel, query or private aggregate.
 
 ### Each route owns its config, expectations and gate drivers

@@ -84,22 +84,17 @@ names each one under `series`.
 
 | Ledger | Full record retention | After expiry | Configuration |
 | --- | --- | --- | --- |
-| `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | 45 to 76 days of daily files, then 14 absorbed months of full records | Delete expired month files and raw files in those months; no aggregate | `config/gardener/compact-visual-design-attempts.json` |
+| `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Full records through the standard yearly policy | No aggregate; old year files expire | `config/gardener/compact-visual-design-attempts.json` |
 | the feed-health ledger, `state/raw/feed-health/` and `state/compact/feed-health/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - a per-feed-per-run record is not a total worth keeping | `config/gardener/compact-feed-health.json` |
 | the host-fingerprint ledger, `state/raw/host-fingerprint/` and `state/compact/host-fingerprint/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - one job's silicon on one run, and a total over an old month names no machine | `config/gardener/compact-host-fingerprint.json`; native read floors stay enforced |
 
-Both follow the chain every registered compaction follows: live packing, month
+Production and pipeline-test Parquet follow the same chain: live packing, month
 files kept until their year is packed, and a year expiring 36 calendar months
 after it ends
 ([the declarations that ship](idhazh-gardener.md#the-compaction-declarations-that-ship)).
 
-Visual attempt retention has one authoritative value: `monthly_window.value`
-in its compaction declaration, set to 14 months. Standard compaction counts
-that window after the month becomes absorbable, 45 days after its UTC end.
-It packs full rows without loss and deletes expired months live, in bounded
-passes. It does not pack years or retain permanent totals. The old
-`observability.visuals_full_grain_months` and `visual_aggregate_keep_months`
-names are refused with the other retired knobs.
+The old `observability.visuals_full_grain_months` and
+`visual_aggregate_keep_months` names are refused with the other retired knobs.
 
 The telemetry and run-timeline public copies and their switches and retention
 knobs are retired. A config still spelling a removed observability knob is
@@ -117,7 +112,7 @@ the read opens is refused.** The seen ledger's compaction is held above
 `collect.seen_window_days`, counterfactual scores above `lens_weights.window_days`,
 published addresses above `collect.published_window_days`, and the similarity
 holdout's hand marks above `similarity.holdout_reach_days`; the last two are 730
-days, or two years. All sixteen ledgers follow the
+days, or two years. All Parquet ledgers follow the
 [yearly policy](idhazh-gardener.md#the-compaction-declarations-that-ship).
 A forever reader is refused while finite yearly pruning is enabled.
 Each floor belongs to the ledger and is held against the compaction that
@@ -130,13 +125,9 @@ evidence an operator opens to see one recent run step by step, and the committed
 record is the span rollup, so a trace past its window is deleted whole rather
 than folded - a fold would invent a total nobody reads. Seven days covers a week
 of runs and keeps the tree one size whatever the project's age (Guardrail #12).
-`state/<run.trial_state_dirname>/<run.trial_case_dirname>/` keeps 90 days when a
-case slug is set, the window of `config/gardener/trials.json`. Nothing reads
-those rows at all - no published series, no gate, no console band. That age is
-about disk and about a reader who opens `state/` and wonders what a directory
-is, so it needs no full-grain window, no summary and no published pair. Ninety
-days is the artifact retention this project already uses everywhere else, so a
-trial's rows outlive the run's own artifacts by nothing.
+`state/raw/traces/pipeline-tests/<case>/` has a separate 90-day report-only
+window in `config/gardener/trials.json`. Trial Parquet uses the yearly policy;
+that trace task neither reads nor deletes it.
 
 **A summary is kept forever unless a value says otherwise, and a finite value
 must sit above its own full-grain window.** The gardener loader refuses any

@@ -1,5 +1,5 @@
 import { chartConfig, committedFloor, consoleConfig, evaluationConfig, leadingMin, leadingStories, observabilityConfig, uiConfig } from '$lib/server/config';
-import { evalDays, type DayScoredCounts } from '$lib/console/eval-instruments';
+import { type DayScoredCounts } from '$lib/console/eval-instruments';
 import { modelWork, workDates } from '$lib/server/model-work';
 import { evalRows, itemHealthRows } from '$lib/server/ledger-rows';
 import { dayMetrics, publishedDates } from '$lib/server/payload';
@@ -10,9 +10,8 @@ import { summaryInputSettings } from '$lib/server/summary-input-settings';
 
 export const prerender = true;
 export type { CapPoint, DayWindow, Distribution, ModelDay, ModelRow, RunLength, ScoreCost, WriteBin, WriteTimes } from '$lib/server/model-work';
-export type { EvalDay } from '$lib/console/eval-instruments';
 
-/** Keep private cards, coherence and bounded publication dates build-time; chart settings carry no ledger rows. */
+/** Keep private cards and bounded publication dates build-time; chart settings carry no ledger rows. */
 export async function load() {
 	const shared = consoleConfig();
 	const widest = Math.max(...shared.window_presets);
@@ -29,12 +28,6 @@ export async function load() {
 		const settled = counts.get(row.day.date);
 		return [{ ...row.day, models: [], summaries: settled?.scored ?? null }];
 	});
-	const instruments = evalDays(scores.rows).map((value) => ({
-		date: value.date,
-		recorded: {
-			coherence: value.recorded.coherence ?? null
-		}
-	}));
 	const evaluation = evaluationConfig();
 	const repo = uiConfig().repo_url.replace(/\/+$/, '');
 	const recording = observabilityConfig();
@@ -52,7 +45,7 @@ export async function load() {
 	return {
 		cardDays: scores.read.state === 'read' || health.read.state === 'read' ? days : null,
 		cardReads: { article: health.read, score: scores.read },
-		instruments, publishedDates: publishedDates(undefined, widest), windowDay: day, chart: chartConfig(),
+		publishedDates: publishedDates(undefined, widest), windowDay: day, chart: chartConfig(),
 		summaryInputSettings: summaryInputSettings(),
 		committedFloor: committedFloor(),
 		leadingMin: leadingMin(), leadingStories: leadingStories(),

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { decodeQuestion, encodeQuestion, explorerAddress, parseExplorerAddress, requestTargetBytes } from '../src/lib/console/explorer/address';
+import { trialLedgerSources } from '../scripts/trial-ledger-sources';
+import { withTrialLedgers } from '../src/lib/console/explorer/registry';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
 import type { LedgerName } from '../src/lib/data/slice-shapes';
 import { explorerConfig } from '../src/lib/server/config';
@@ -12,7 +14,7 @@ const WINDOW_PRESETS = [1, 7, 14, 30, 90] as const;
 const TODAY = '2026-10-04';
 const CUSTOM_FROM = '2026-04-05';
 const CUSTOM_END = '2026-04-12';
-const ENABLED_LEDGER_NAMES = configuredCatalog.entries
+const ENABLED_LEDGER_NAMES = withTrialLedgers(configuredCatalog, trialLedgerSources()).entries
 	.filter((entry) => entry.publish_to_data_explorer)
 	.map((entry) => entry.name);
 const PARSE_OPTIONS = { ledgerNames: ENABLED_LEDGER_NAMES, windowPresets: WINDOW_PRESETS, defaultDays: 14, today: TODAY, reachDays: 365 };
@@ -44,6 +46,7 @@ test('a statement at the configured maximum fits a shared link with every enable
 	const address = await explorerAddress({ basePath: BASE_PATH, ledgers: ENABLED_LEDGER_NAMES, days: 90, from: CUSTOM_FROM, end: CUSTOM_END, statement, maxBytes: REQUEST_TARGET_LIMIT });
 	expect(address.linkedStatement).toBe(true);
 	expect(address.query).toContain(`q=${encodedQuestion}`);
+	expect(new URLSearchParams(address.query).get('ledgers')).toMatch(/^~/);
 	expect(requestTargetBytes(address.href)).toBeLessThanOrEqual(REQUEST_TARGET_LIMIT);
 	const parsed = await parseExplorerAddress(address.query, PARSE_OPTIONS);
 	expect(parsed.statement).toBe(statement);
@@ -51,6 +54,18 @@ test('a statement at the configured maximum fits a shared link with every enable
 	expect(parsed.from).toBe(CUSTOM_FROM);
 	expect(parsed.end).toBe(CUSTOM_END);
 	expect(parsed.days).toBe(8);
+});
+
+test('a compressed ledger hint larger than the available list leaves the question intact', async () => {
+	const hint = await encodeQuestion('gardener');
+	const question = await encodeQuestion('select 1');
+	const parsed = await parseExplorerAddress(`ledgers=%7E${hint}&q=${question}`, {
+		...PARSE_OPTIONS, ledgerNames: ['seen']
+	});
+	expect(parsed).toMatchObject({
+		ledgers: [], statement: 'select 1',
+		notices: ['The ledger list in this link could not be read, so it was left out.']
+	});
 });
 
 test('a link too long for the byte bound carries ledgers and days only', async () => {

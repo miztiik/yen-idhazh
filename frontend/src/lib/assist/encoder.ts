@@ -1,11 +1,12 @@
 /** What the browser and the runner must agree about, in one place.
  *
  * `backend/idhazh/pack_vectors.py` holds the identifier every day payload
- * carries, and `backend/idhazh/embed.py` loads the weights from the directory
- * these constants name. The browser reads that payload and fetches that
+ * carries, and the search encoder loads the weights from the directory these
+ * constants name (`classification_encoding.asset_directory` in
+ * `config/idhazh.json`). The browser reads that payload and fetches that
  * directory. A disagreement between this file and the runner's is neither a
  * type error nor a 404 - it is a search that returns confident nonsense - so
- * `backend/tests/test_embed.py` reads this file and fails when they drift.
+ * `backend/tests/test_pack_vectors.py` reads this file and fails when they drift.
  *
  * Contract, not configuration, for the reason the runner's own copy is one: a
  * knob here is a way to turn the guard off by accident.
@@ -42,7 +43,7 @@ export const ENCODER_DIRECTORY = '2026-08-22';
 /** The upstream commit the committed weights are the bytes of.
  *
  * Forty hex characters, and the same value as `assist.model_revision` in
- * `config/idhazh.json` - `backend/tests/test_embed.py` fails when the two
+ * `config/idhazh.json` - `backend/tests/test_pack_vectors.py` fails when the two
  * differ. It is what the failover leg pins its fetch to, so the second origin
  * is asked for the bytes this manifest describes rather than for whatever was
  * uploaded to a branch last.

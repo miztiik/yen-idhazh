@@ -211,7 +211,10 @@ TypeScript writer. Initial checkout acquires the planner's saved data with code.
 That adapter checks exact canonical local raw and compact paths, settles rows through their declared identities,
 and returns verified output bytes and exact deletion paths. Missing, changed
 or unsupported members refuse the period; no Python planner row model or
-second scheduler is added. Readers include late raw planner work beside
+second scheduler is added. An empty planner period advances its index without
+writing a Parquet file, so an entire batch of empty days cannot block later
+raw days. A missing file named by an index is refused, not marked empty.
+Readers include late raw planner work beside
 compact coverage; another family keeps its existing compact-first rule.
 
 ### Host fingerprint packing

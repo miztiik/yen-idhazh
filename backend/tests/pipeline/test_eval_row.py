@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import json
 
 import pytest
 from support.paths import REPO_ROOT, read_text
@@ -79,7 +80,7 @@ def test_the_producer_writes_only_retained_measurements_and_faithfulness_confide
 
     retired = {
         "unsupported_numbers", "hedge_dropped", "extractiveness", "verbatim_run",
-        "self_repetition", "semantic_coverage", "evidential_density",
+        "self_repetition", "coherence", "semantic_coverage", "evidential_density",
         "speculative_density", "determinism_violation",
     }
     assert retired.isdisjoint(built.model_dump())
@@ -90,6 +91,23 @@ def test_the_producer_writes_only_retained_measurements_and_faithfulness_confide
     assert built.hhem_full == 0.89
     assert built.summary_words == metrics.word_count(text)
     assert built.compression == metrics.compression(text, source)
+
+
+def test_historical_coherence_cells_are_discarded_without_changing_retained_values() -> None:
+    current = row()
+    old_json = current.model_dump(mode="json") | {"coherence": 0.41}
+    old_csv = current.csv_row() | {"coherence": "0.41"}
+
+    from_json = EvalRow.from_json(json.dumps(old_json))
+    from_csv = EvalRow.from_csv_row(old_csv)
+
+    assert from_json == from_csv == current
+    assert from_json.version == current.version
+    assert from_json.item_id == current.item_id
+    assert from_json.hhem == current.hhem
+    assert from_json.hhem_full == current.hhem_full
+    assert from_json.scorer_version == current.scorer_version
+    assert "coherence" not in from_json.model_dump()
 
 
 def test_the_truncation_gap_is_computed_not_asserted() -> None:

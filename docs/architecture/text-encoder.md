@@ -113,7 +113,7 @@ state or authorize a release.
 
 The search encoder is a second process in this package. It serves 384-wide
 vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors with the arithmetic they were written with. It is
+and measure search vectors from the weights a reader's tab queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
@@ -123,8 +123,9 @@ model, its files and their digests, and the model's own `config.json` caps a
 request's `max_tokens`. At start the process hashes every file the digest map
 names; a missing or changed file stops the start. It records the weights digest
 and the runtime versions (Bun, Transformers.js, ONNX Runtime) in its identity and
-never refuses a start over a version: how far those versions move a vector is
-measured, not pinned.
+never refuses a start over a version: the lockfile fixes the installed release, and how far a
+version moves a vector is measured. [The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+takes that measurement, and is re-run when `services/text-encoder/bun.lock` changes.
 
 Table B - What a vector depends on
 
@@ -132,7 +133,7 @@ Table B - What a vector depends on
 | --- | --- | --- |
 | B1 | One sequence per forward pass, never padded or batched | The graph is dynamically quantised and reads its activation scale from the tensor it is given, so a neighbour or a pad token would move the vector. |
 | B2 | One intra-op thread, one inter-op thread, sequential execution, the CPU provider named, the graph level from settings (`all`) | Float addition is not associative, so the thread count picks the answer. `all` is the arithmetic the committed vectors were written with. |
-| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that Python's tokenizer keeps. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
+| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that every committed vector's tokens end with. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
 | B4 | The library's mean pooling over the attention mask, then L2 normalisation | The pooling and normalisation the committed config names; any other value stops the start. |
 
 Requests wait in a first-in first-out queue. One runs, up to
@@ -175,7 +176,7 @@ Each digest work shard and planted-canary runner gets one search process through
 the [shared work runtime](../reference/github-actions.md#content-refresh).
 Pipeline-test shards on one runner share its process and bounded queue. A local
 work command can use the wrapper above; without it the worker uses phrase tags
-and records no coherence.
+alone.
 
 Digest assembly and Recovery use `--allow-unencoded` when creating fragments.
 They can publish without new search vectors. A named repair, full canary-day
@@ -220,10 +221,9 @@ in `config/hono-server.json` and the lease, identity and limits from the binding
 environment; no environment value can name another address. Its `encode(texts)` is the
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
 `max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
-search vectors, coherence, the vector backfill and the retrieval tool, and
+search vectors, the vector backfill and the retrieval tool, and
 `classification_encoding.max_tokens` for article tags. The work shard uses the
-client for both [article tags](../concepts/classification.md#label-decisions-for-prepared-shards)
-and summary coherence.
+client for [article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad
@@ -261,9 +261,9 @@ takes one request body on stdin, runs the loader the route calls over its texts 
 prints the ids it reads together with the identity it loaded. A caller that compares those ids
 with another tokenizer's compares that identity with the running process's first, so ids from
 another model, graph level or library cannot pass for the process's.
-[The parity measurement](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
-asks it, and holds the service's vectors, ids, retrieval, label decisions and coherence against
-Python's encoder and the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
+[The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+asks it, and holds the service's ids against the reader's tokenizer and its vectors and
+retrieval against the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
 instrument.
 
 ## Design rationale
@@ -292,7 +292,8 @@ search is optional and 23 MB, and one application with one failure latch would
 let an optional failure stop clustering. It runs on Transformers.js, as the
 package already does and as the browser's reader does, so the tokenizer is the
 reader's library and not a second implementation; the loader owns the one place
-that library differs from Python's, the closing separator under truncation.
+that library differs from the tokenizer that wrote the first committed vectors, the closing
+separator under truncation.
 About half of the published items reach the 256-token cap, so leaving it would
 read a different token
 sequence for each of them. A full queue refuses and a short wait queues: a

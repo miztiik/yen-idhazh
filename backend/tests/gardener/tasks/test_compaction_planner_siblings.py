@@ -4,21 +4,25 @@ from __future__ import annotations
 
 import shutil
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from typing import Final
 
 import pytest
 
-from idhazh import ledger
+from idhazh import config, ledger
+from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Format, Period
 from idhazh.contracts.gardener_events import CompactionStep
-from idhazh.contracts.ledger_index import CompactIndex
+from idhazh.contracts.gardener_fault import GardenerFault
+from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks._compact_tree import CompactTree
 from idhazh.ledger.planner_maintenance import maintain_period
 
 from .._garden import planner_raw_fixture
+from ._task import run_declared
 
 pytestmark = pytest.mark.contract
 
@@ -121,6 +125,71 @@ def test_file_only_caller_compacts_recorded_native_rows_without_git(
     downloaded = tree.listing.downloaded()
     assert downloaded is not None and set(downloaded.values()) == {0}
     assert raw.is_file(), "planning changes must not delete input before the pass applies"
+
+
+def test_scheduled_pass_crosses_a_full_batch_of_empty_planner_days(tmp_path: Path) -> None:
+    which = LedgerName.FEED_INGEST_PLAN_PLAN_RUNS
+    tree, raw = fixture_tree(tmp_path, which)
+    index = ledger.compact_index_path(tree.state_dir, which, Period.DAILY)
+    index.write_text(
+        CompactIndex.from_period_entries(
+            ledger=which,
+            period=Period.DAILY,
+            entries=[CompactEntry(covers="2026-10-18", rows=0, bytes=0, state=EntryState.EMPTY)],
+        ).to_json(),
+        encoding="ascii",
+    )
+    name = config.compaction_task(which)
+    policy = config.load_gardener().tasks[name].model_copy(update={"max_periods_per_run": 2})
+
+    def coverage() -> dict[str, EntryState]:
+        return {
+            entry.covers: entry.state
+            for entry in CompactIndex.read(index).period_entries
+        }
+
+    first = run_declared(name, policy, tmp_path, today=date(2026, 10, 24), first_year="2026")
+    assert first.stopped_because is StopReason.CEILING
+    assert first.resume_from == "2026-10-21"
+    checked = coverage()
+    assert checked["2026-10-19"] is checked["2026-10-20"] is EntryState.EMPTY
+    assert raw.is_file()
+
+    run_declared(name, policy, tmp_path, today=date(2026, 10, 25), first_year="2026")
+    day = "2026-10-21"
+    assert coverage()[day] is EntryState.PACKED
+    assert ledger.compact_path(tree.state_dir, which, Period.DAILY, day).is_file()
+    assert not raw.exists()
+
+
+def test_empty_planner_month_preserves_lost_day_coverage(tmp_path: Path) -> None:
+    tree, _ = fixture_tree(tmp_path, LedgerName.FEED_INGEST_PLAN_PLAN_RUNS)
+    day = "2026-09-05"
+    tree.daily[day] = CompactEntry(covers=day, rows=0, bytes=0, state=EntryState.LOST)
+
+    assert tree.compact_planner_period(
+        Period.MONTHLY, "2026-09", step=CompactionStep.CLOSE_MONTHS, most=100,
+    ) is None
+
+    assert not tree.daily
+    entry = tree.monthly["2026-09"]
+    assert entry.state is EntryState.EMPTY
+    assert entry.lost_days == [day]
+    assert tree.monthly_through == "2026-09"
+
+
+def test_planner_month_refuses_to_hide_a_missing_indexed_day(tmp_path: Path) -> None:
+    tree, raw = fixture_tree(tmp_path, LedgerName.FEED_INGEST_PLAN_PLAN_RUNS)
+    day = "2026-10-18"
+    tree.daily[day] = CompactEntry(covers=day, rows=1, bytes=32)
+
+    stop = tree.compact_planner_period(
+        Period.MONTHLY, "2026-10", step=CompactionStep.CLOSE_MONTHS, most=100,
+    )
+
+    assert stop is not None and stop.fault is GardenerFault.PACKED_FILE_UNREADABLE
+    assert day in tree.daily and not tree.monthly and not tree.changes
+    assert raw.is_file()
 
 
 @pytest.mark.parametrize("which", PLANNER_LEDGERS)

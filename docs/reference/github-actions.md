@@ -181,8 +181,8 @@ APIs, in the order its list declares. Each wrapper starts its API, hands the
 command a binding through the environment and returns the command's exit code.
 Without `strict`, an API that fails to prepare is left out and one that fails to
 start lets the command run without it. Without the scorer, the shard publishes
-unscored items; without the search encoder, it uses phrase tags and leaves
-coherence null on scored rows. With `strict`, either failure fails the job.
+unscored items; without the search encoder, it uses phrase tags. With `strict`,
+either failure fails the job.
 The digest's `work` shard asks for the scorer unless the dispatch turned it off.
 The planted-canary job uses the encoder but not the scorer. The
 [pipeline tests](#pipeline-tests) are the third caller
@@ -191,9 +191,8 @@ choice: the digest's command records through `measure`, the other two run under
 `run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
 step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
 enabled and ready), the work log shows one `search-encoder.lifecycle` start
-event per work shard, and the day's new scored rows with multiple sentences
-hold non-null coherence. When the scorer is enabled and ready, the work log
-also shows a `faithfulness-scorer.lifecycle` event with outcome `ready`,
+event per work shard. When the scorer is enabled and ready, the work log also
+shows a `faithfulness-scorer.lifecycle` event with outcome `ready`,
 and its evaluation rows hold `hhem` scores.
 
 Pages publication, digest assembly, vector backfill and CI's backend, site and
@@ -447,7 +446,9 @@ is already committed at its path: the checkout holds the day's earlier
 dispatches, so a later dispatch's artifact carries their files too, and the
 commit job leaves those out. A dispatch whose artifact holds only such files
 commits nothing and succeeds.
-Never write reader-facing payloads.
+The dispatch never writes production ledgers or digest/site payloads. Gardener
+packs its Parquet independently, and Explorer can query that compact data as
+separate trial tables.
 
 Each runner of a test case starts the same text-analysis service through the
 shared action, before its model server and with the same optional behaviour, and

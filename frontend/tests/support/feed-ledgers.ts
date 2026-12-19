@@ -1,4 +1,4 @@
-/** Generate the four current planner ledgers and stage their actual bytes for delivery tests. */
+/** Generate the planner ledgers and stage their actual bytes for delivery tests. */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -6,7 +6,7 @@ import { ledgerCopy } from '../../scripts/published-ledgers.mjs';
 import { buildLedger } from './ledger-lifecycle';
 
 export const FEED_LEDGERS = [
-	'discovered-articles', 'selected-articles', 'feed-health-state', 'plan-runs'
+	'discovered-articles', 'selected-articles', 'rejected-articles', 'feed-health-state', 'plan-runs'
 ] as const;
 
 export interface FeedFixture {

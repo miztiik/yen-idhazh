@@ -1,12 +1,11 @@
 """Does an arm give the same vector for the same text when it is asked again in another order?
 
-An encoder that batches or pads lets a text's vector depend on what it was encoded beside; the
-plan's own measurements put that at about 1e-2 a component (padding the same sentence to the cap
-moved it that far). Asking a second time with the texts reversed and regrouped changes every
-text's neighbours, so a repeat in the same grouping - which would repeat such an error exactly -
-cannot pass for reproduction. The second pass covers the texts the caller names; one mismatch
-extends it to every text the arm encoded, and the reading says how many it checked and never "all"
-unless it was.
+An encoder that batches or pads lets a text's vector depend on what it was encoded beside; padding
+the same sentence to the cap moved its vector by about 1e-2 a component when that was measured.
+Asking a second time with the texts reversed and regrouped changes every text's neighbours, so a
+repeat in the same grouping - which would repeat such an error exactly - cannot pass for
+reproduction. The second pass covers the texts the caller names; one mismatch extends it to every
+text the arm encoded, and the reading says how many it checked and never "all" unless it was.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 
 #: Texts to a request in the second pass; the first pass groups differently.
 REGROUP = 7

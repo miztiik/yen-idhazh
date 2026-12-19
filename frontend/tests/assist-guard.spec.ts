@@ -15,7 +15,7 @@ import { monthShard } from './support/month-shard';
  *
  * The shard is generated (`support/month-shard.ts`), never read from the
  * committed archive. Whether the runner and the browser name the same encoder
- * is held by `backend/tests/test_embed.py`, which reads `encoder.ts`; whether
+ * is held by `backend/tests/test_pack_vectors.py`, which reads `encoder.ts`; whether
  * the offsets fit the vector file is held on the writer's side.
  */
 

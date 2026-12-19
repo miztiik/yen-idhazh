@@ -30,9 +30,9 @@ test('a text past the cap is cut at the cap, and the library keeps no closing se
 		const [ids] = tokenize([long], cap).reading.ids;
 		assert.equal(ids.length, cap, `cap ${cap}`);
 		assert.equal(ids[0], CLS);
-		// The reader's library slices to the cap and does not restore the separator that Python's tokenizer
-		// and the search service keep. This script must not repair it: the difference is what the
-		// measurement reads.
+		// The reader's library slices to the cap and does not restore the separator that the search service
+		// restores and every committed vector keeps. This script must not repair it: the difference is
+		// what the measurement reads.
 		assert.notEqual(ids.at(-1), SEP, `cap ${cap}`);
 	}
 });
