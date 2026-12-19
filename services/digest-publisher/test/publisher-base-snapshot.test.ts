@@ -24,7 +24,12 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     await writeFile(join(repo, "data", "mutable"), "old");
     await writeFile(join(repo, "data", "delete"), "remove");
     await writeFile(join(repo, "data", "immutable"), "fixed");
+    await mkdir(join(repo, "data", "fragments"));
+    await writeFile(join(repo, "data", "fragments", "one.json"), "{}");
+    await writeFile(join(repo, "data", "fragments", "ignored.txt"), "not a fragment");
     git(repo, "add", "data");
+    const unsafeOid = git(repo, "hash-object", "-w", "data/immutable");
+    git(repo, "update-index", "--add", "--cacheinfo", `120000,${unsafeOid},data/unsafe/bad.json`);
     git(repo, "commit", "-m", "base");
     git(repo, "push", "origin", "main");
     const originalHead = git(repo, "rev-parse", "HEAD");
@@ -41,6 +46,9 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     expect(await first.hasDirectory("data")).toBe(true);
     expect(await first.hasDirectory("absent")).toBe(false);
     await expect(first.hasDirectory("data/mutable")).rejects.toThrow("not a directory");
+    expect(await first.listJsonFiles("data/fragments")).toEqual(["data/fragments/one.json"]);
+    expect(await first.listJsonFiles("absent")).toEqual([]);
+    await expect(first.listJsonFiles("data/unsafe")).rejects.toThrow("not a plain file");
     const files = await first.materializeNamed(["data/mutable", "data/absent"]);
     expect(files.get("data/mutable")?.bytes.toString()).toBe("old");
     expect(files.get("data/absent")).toBeNull();
@@ -76,7 +84,9 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     expect(git(root, "--git-dir", remote, "rev-parse", "main")).toBe(originalHead);
 
     await writeFile(join(repo, "data", "mutable"), "concurrent");
+    await writeFile(join(repo, "data", "fragments", "two.json"), "{}");
     git(repo, "add", "data/mutable");
+    git(repo, "add", "data/fragments/two.json");
     git(repo, "commit", "-m", "move main");
     git(repo, "push", "origin", "main");
     const moved = git(repo, "rev-parse", "HEAD");
@@ -95,6 +105,10 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
       expect((error as PreparedBatchDeliveryError).observedTip).toBe(moved);
     }
     const second = await create();
+    expect(await first.listJsonFiles("data/fragments")).toEqual(["data/fragments/one.json"]);
+    expect(await second.listJsonFiles("data/fragments")).toEqual([
+      "data/fragments/one.json", "data/fragments/two.json",
+    ]);
     for (const [path, content] of [["new", "new"], ["updated", "updated"], ["created", "created"]] as const) {
       await writeFile(join(second.outputRoot, path), content);
     }

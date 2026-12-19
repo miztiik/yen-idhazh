@@ -147,6 +147,28 @@ export class PublisherBaseGit {
     return (await this.lookup(path, "directory")) !== null;
   }
 
+  /** Read only the JSON file names directly under one named day directory. */
+  async listJsonFiles(path: string): Promise<string[]> {
+    const directory = await this.lookup(path, "directory");
+    if (directory === null) return [];
+    const output = await this.run(["ls-tree", "-z", directory.oid], this.limits.maxTotalBytes, true);
+    if (output.length === 0) return [];
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
+    if (!text.endsWith("\0")) throw new Error("Invalid Git directory listing");
+    const names: string[] = [];
+    for (const entry of text.slice(0, -1).split("\0")) {
+      const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(entry);
+      if (!match || match[4]!.includes("/")) throw new Error("Unexpected Git directory entry");
+      if (!match[4]!.endsWith(".json")) continue;
+      if (match[1] !== "100644" || match[2] !== "blob") {
+        throw new Error("Named JSON entry is not a plain file");
+      }
+      names.push(namedPath(`${path}/${match[4]}`));
+      if (names.length > this.limits.maxFiles) throw new Error("Named publisher paths exceed limits");
+    }
+    return names;
+  }
+
   async read(entry: BaseEntry): Promise<Buffer> {
     const sizeText = (await this.run(["cat-file", "-s", entry.oid], 1024 * 1024, true)).toString().trim();
     if (!/^(0|[1-9][0-9]*)$/.test(sizeText)) throw new Error("Invalid Git blob size");
