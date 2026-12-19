@@ -32,7 +32,7 @@ export async function readPublisherDayBase(input: {
   if ((day !== null && day.date !== date) || (manifest !== null && manifest.date !== date)) {
     throw new Error("Base digest evidence belongs to another day");
   }
-  const paths = await input.snapshot.listJsonFiles(fragmentDirectory);
+  const paths = await input.snapshot.listDayFiles(fragmentDirectory, ".json");
   const entries = await input.snapshot.readNamed(paths);
   const fragments = paths.map(path => {
     const file = entries.get(path);

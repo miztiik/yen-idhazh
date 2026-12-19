@@ -71,7 +71,9 @@ export class PublisherBaseSnapshot {
 
   hasDirectory(path: string): Promise<boolean> { return this.git.hasDirectory(path); }
 
-  listJsonFiles(path: string): Promise<string[]> { return this.git.listJsonFiles(path); }
+  listDayFiles(path: string, suffix: ".json" | ".parquet"): Promise<string[]> {
+    return this.git.listDayFiles(path, suffix);
+  }
 
   static async create(input: {
     repository: string;

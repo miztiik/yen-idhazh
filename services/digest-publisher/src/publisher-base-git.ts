@@ -147,8 +147,9 @@ export class PublisherBaseGit {
     return (await this.lookup(path, "directory")) !== null;
   }
 
-  /** Read only the JSON file names directly under one named day directory. */
-  async listJsonFiles(path: string): Promise<string[]> {
+  /** Read only the matching file names directly under one named day directory. */
+  async listDayFiles(path: string, suffix: ".json" | ".parquet"): Promise<string[]> {
+    if (suffix !== ".json" && suffix !== ".parquet") throw new Error("Unsupported day file format");
     const directory = await this.lookup(path, "directory");
     if (directory === null) return [];
     const output = await this.run(["ls-tree", "-z", directory.oid], this.limits.maxTotalBytes, true);
@@ -159,9 +160,9 @@ export class PublisherBaseGit {
     for (const entry of text.slice(0, -1).split("\0")) {
       const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(entry);
       if (!match || match[4]!.includes("/")) throw new Error("Unexpected Git directory entry");
-      if (!match[4]!.endsWith(".json")) continue;
+      if (!match[4]!.endsWith(suffix)) continue;
       if (match[1] !== "100644" || match[2] !== "blob") {
-        throw new Error("Named JSON entry is not a plain file");
+        throw new Error("Named day entry is not a plain file");
       }
       names.push(namedPath(`${path}/${match[4]}`));
       if (names.length > this.limits.maxFiles) throw new Error("Named publisher paths exceed limits");
