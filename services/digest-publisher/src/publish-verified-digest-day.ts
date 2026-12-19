@@ -1,15 +1,13 @@
 /** How is a candidate bound to the story projection of its fetched base? */
-import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
 import {
   publishDigestDay, type PublishDigestDayInput,
 } from "../../../backend/digest-publication/src/publish-digest-day";
-import { readPublishedUrlKeys } from "../../cluster-stories/src/settle-story-clusters-candidate";
-import { readVerifiedStoryDraft, readVerifiedStoryHistory } from "./prepare-verified-story-draft";
+import { readVerifiedStoryDraft } from "./prepare-verified-story-draft";
 import { requestOwnedStoryDay } from "./request-owned-story-day";
-import { readPublisherMonthChartBase } from "./read-publisher-month-chart-base";
+import { readVerifiedDigestBase } from "./read-verified-digest-base";
 
 type StoryRequest = Parameters<typeof requestOwnedStoryDay>[0];
 type Candidate = Omit<PublishDigestDayInput, "assembly"> & {
@@ -17,8 +15,9 @@ type Candidate = Omit<PublishDigestDayInput, "assembly"> & {
 };
 type VerifiedBase = Pick<PublishDigestDayInput["base"],
   "day" | "fragments" | "manifest" | "publishedUrlKeys" | "monthDays" | "chartPaths">;
+type InspectionCandidate = Pick<Candidate, "admission" | "assembly"> & { base: VerifiedBase };
 
-function assertProducerOwnedFields(candidate: Candidate) {
+function assertProducerOwnedFields(candidate: Pick<Candidate, "assembly">) {
   if (Object.hasOwn(candidate.assembly, "projectedStoryFields")
     || Object.hasOwn(candidate.assembly, "leads")
     || Object.hasOwn(candidate.assembly, "embeddings")) {
@@ -27,7 +26,7 @@ function assertProducerOwnedFields(candidate: Candidate) {
 }
 
 /** Compare the entire named base before deciding whether a story request is needed. */
-export function inspectVerifiedDigestCandidate(candidate: Candidate, verified: VerifiedBase) {
+export function inspectVerifiedDigestCandidate(candidate: InspectionCandidate, verified: VerifiedBase) {
   assertProducerOwnedFields(candidate);
   if (!isDeepStrictEqual(candidate.base.day, verified.day)
     || !isDeepStrictEqual(candidate.base.fragments, verified.fragments)
@@ -58,19 +57,11 @@ export async function publishVerifiedDigestDay(input: {
   const { candidate } = input;
   candidate.signal.throwIfAborted();
   assertProducerOwnedFields(candidate);
-  const held = readVerifiedStoryHistory(input);
-  const date = candidate.admission.workers.selection.date;
-  if (held.history.date !== date) throw new Error("Story history belongs to another edition");
-  const configRoot = held.configRoot;
-  const [monthChart, publishedKeys] = await Promise.all([
-    readPublisherMonthChartBase({ snapshot: input.snapshot, admission: candidate.admission, configRoot }),
-    readPublishedUrlKeys(
-      join(held.root, ...held.history.baseDir.split("/"), "state"), date,
-      held.history.publishedWindowDays, configRoot,
-    ),
-  ]);
+  const monthChart = await readVerifiedDigestBase({
+    snapshot: input.snapshot, history: input.history, admission: candidate.admission,
+  });
   const inspected = inspectVerifiedDigestCandidate(candidate, {
-    ...monthChart.base, publishedUrlKeys: publishedKeys,
+    ...monthChart.base, publishedUrlKeys: monthChart.publishedUrlKeys,
     monthDays: monthChart.monthDays, chartPaths: monthChart.chartPaths,
   });
   if (inspected.kind !== "changed") {

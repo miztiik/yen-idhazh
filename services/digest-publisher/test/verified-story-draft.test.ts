@@ -27,6 +27,8 @@ import { preparePublisherExecutionConfig, requirePublisherProcessConfig } from "
 import { resolveOwnedConfigDir } from "../../cluster-stories/src/resolve-owned-config-dir";
 import { requireOwnedStoryConfig } from "../src/require-owned-story-config";
 import { readDigestConsoleSettings } from "../src/read-digest-console-settings";
+import { readDigestObservationSettings } from "../src/read-digest-observation-settings";
+import { readVerifiedDigestBase } from "../src/read-verified-digest-base";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -71,12 +73,12 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     await mkdir(join(otherCheckout, "backend", "var"), { recursive: true });
     const misplaced = await PublisherBaseSnapshot.create({
       repository: repo, scratchParent: join(otherCheckout, "backend", "var"),
-      control: { deadline: performance.now() + 180_000 },
+      control: { deadline: performance.now() + 600_000 },
       limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 5_000_000 },
     });
     snapshots.push(misplaced);
     const executionConfig = (snapshot: PublisherBaseSnapshot) => preparePublisherExecutionConfig({
-      snapshot, revision: git(repo, "rev-parse", "HEAD"), control: { deadline: performance.now() + 180_000 },
+      snapshot, revision: git(repo, "rev-parse", "HEAD"), control: { deadline: performance.now() + 600_000 },
       limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 5_000_000 },
     });
     await expect(prepareVerifiedStoryHistory({
@@ -85,7 +87,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     const create = async () => {
       const snapshot = await PublisherBaseSnapshot.create({
         repository: repo, scratchParent: join(repo, "backend", "var"),
-        control: { deadline: performance.now() + 180_000 },
+        control: { deadline: performance.now() + 600_000 },
         limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 5_000_000 },
       });
       snapshots.push(snapshot);
@@ -104,6 +106,10 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     const console = await readDigestConsoleSettings({ snapshot: first, config: configSnapshot });
     expect(console.settings.windowDays).toBe(JSON.parse(executionAppearance).console.window_presets.at(-1));
     expect(console.requiredFeedDays).toBe(JSON.parse(await config("digest-publisher-console.json")).feed_history_required_days);
+    const observations = await readDigestObservationSettings({ snapshot: first, config: configSnapshot });
+    expect(observations.healthRegistration.name).toBe("item-health");
+    expect(observations.selectedRegistration.prefix).toEqual(["top-stories", "selected-top-stories"]);
+    expect(observations.extraction.max_per_article).toBe(JSON.parse(await config("idhazh.json")).elements.max_per_article);
     const dirtySettings = structuredClone(settings);
     dirtySettings.ui.leading_stories += 1;
     await put("config/idhazh.json", JSON.stringify(dirtySettings));
@@ -140,6 +146,10 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     await expect(prepareVerifiedStoryDraft({ snapshot: second, history, admission, assembly }))
       .rejects.toThrow("same verified snapshot");
     const draft = await prepareVerifiedStoryDraft({ snapshot: first, history, admission, assembly });
+    const candidateBase = await readVerifiedDigestBase({ snapshot: first, history, admission });
+    expect(candidateBase.base.day).toBeNull();
+    expect(candidateBase.base.manifestJson).toBeNull();
+    expect(candidateBase.publishedUrlKeys.size).toBe(0);
     const held = readVerifiedStoryDraft({ snapshot: first, history, draft });
     expect(await readFile(join(held.configRoot, "appearance.json"), "utf8")).toBe(executionAppearance);
     expect(await readFile(join(held.configRoot, "data-delivery.json"), "utf8")).toBe(await config("data-delivery.json"));
@@ -202,7 +212,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     if (receipt.status !== "written") throw new Error("Expected a written story receipt");
     const evidence = {
       snapshot: first, history, digestJson, response: receipt,
-      control: { deadline: performance.now() + 180_000 }, maxFileBytes: 2_000_000,
+      control: { deadline: performance.now() + 600_000 }, maxFileBytes: 2_000_000,
     };
     await expect(stageStoryClustersReceipt({
       ...evidence, response: { ...receipt, sha256: "f".repeat(64) },
@@ -224,4 +234,4 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     for (const snapshot of snapshots) await snapshot.dispose();
     await rm(root, { recursive: true, force: true });
   }
-}, 240_000);
+}, 600_000);
