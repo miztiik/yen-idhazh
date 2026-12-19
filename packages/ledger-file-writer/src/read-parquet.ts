@@ -18,6 +18,7 @@ import type { LogicalField, LogicalType } from "./parquet/row-digest";
 import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
 import type { z } from "zod";
 import { LedgerHistoryReadError } from "./ledger-history-error";
+import { rawRowMatchesWriter } from "./row-identity";
 
 let initialization: ReturnType<typeof initializeParquet> | undefined;
 export type ReadLedgerFile<T extends object> = Readonly<{
@@ -221,10 +222,8 @@ export async function readLedgerParquet<T extends object>(
       || (envelope.tier === "compact" && identity.covers.startsWith(`${envelope.covers}-`)))) {
       throw new LedgerHistoryReadError("Stored row belongs to another ledger or period");
     }
-    if (envelope.tier === "raw" && (identity.unit_id !== envelope.unit_id
-      || identity.run_id !== writer.run_id || identity.attempt !== writer.attempt
-      || identity.job !== writer.job || identity.pipeline_name !== writer.pipeline_name
-      || identity.task_name !== writer.task_name || identity.shard !== writer.shard)) {
+    if (envelope.tier === "raw"
+      && !rawRowMatchesWriter(identity, writer, envelope.unit_id, rowFields.includes("run_id"))) {
       throw new LedgerHistoryReadError("Raw row identity differs from its writer envelope");
     }
     const storedRow = projectionContract === undefined

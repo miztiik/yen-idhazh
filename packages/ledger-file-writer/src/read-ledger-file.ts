@@ -12,6 +12,7 @@ import { readVerifiedLedgerJson } from "./read-verified-ledger-json";
 import { describeObjectSchema } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
+import { rawRowMatchesWriter } from "./row-identity";
 
 export async function readLedgerFile<T extends object>(
   path: string, ledger: RowIdentity["ledger"],
@@ -68,10 +69,8 @@ async function readFileContainer<T extends object>(
       || (envelope.tier === "compact" && identity.covers.startsWith(`${envelope.covers}-`)))) {
       throw new LedgerHistoryReadError("Stored JSON row belongs to another ledger or period");
     }
-    if (envelope.tier === "raw" && (identity.unit_id !== envelope.unit_id
-      || identity.run_id !== writer.run_id || identity.attempt !== writer.attempt
-      || identity.job !== writer.job || identity.pipeline_name !== writer.pipeline_name
-      || identity.task_name !== writer.task_name || identity.shard !== writer.shard)) {
+    if (envelope.tier === "raw"
+      && !rawRowMatchesWriter(identity, writer, envelope.unit_id, rowFields.includes("run_id"))) {
       throw new LedgerHistoryReadError("Raw JSON row identity differs from its writer envelope");
     }
     if (projection !== undefined && projection.projectedFields.some(field => !Object.hasOwn(record, field))) {
