@@ -183,10 +183,11 @@ Without `strict`, an API that fails to prepare is left out and one that fails to
 start lets the command run without it. Without the scorer, the shard publishes
 unscored items; without the search encoder, it uses phrase tags. With `strict`,
 either failure fails the job.
-The digest's `work` shard asks for the scorer unless the dispatch turned it off.
-The planted-canary job uses the encoder but not the scorer. The
-[pipeline tests](#pipeline-tests) are the third caller
-and the one that runs `strict`. The scheduled Work command opens one owned
+The digest and [pipeline trial](#pipeline-tests) jobs prepare the scorer only
+when their dispatch permits it and the checked-out evaluation policy
+[draws the run](../concepts/evaluation.md#the-scorer-is-sampled-by-run-and-nothing-else-is).
+Work uses the same decision; planted canaries always leave the scorer off.
+Only the trials run `strict`. The scheduled Work command opens one owned
 machine listener for ready-work measurements and the model owner's verified
 close. Record reads the sealed item files after that listener stops. The flat
 `items-*` artifact is uploaded before telemetry delivery, even when Work fails.

@@ -1,5 +1,5 @@
 /** Run the same native Work handoff for a canary or an unpublished trial shard. */
-import { link, mkdir, readFile } from "node:fs/promises";
+import { appendFile, link, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { RelPathSchema } from "@idhazh/common-contracts";
@@ -10,6 +10,7 @@ import {
   ARTICLE_MEMBER_SUFFIX, EVAL_MEMBER_SUFFIX, HEALTH_MEMBER_SUFFIX, PIPELINE_INPUTS_FILENAME,
   SUMMARY_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX,
 } from "../src/digest-item-members";
+import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
@@ -55,8 +56,8 @@ async function runPrivateShard(
       "dispatch-count": { type: "string" }, faithfulness: { type: "string" }, "test-case": { type: "string" },
     },
   });
-  const [mode] = z.tuple([z.enum(["canary", "trial"])]).parse(positionals);
-  const trial = mode === "trial" ? Case.parse(values["test-case"]) : undefined;
+  const [mode] = z.tuple([z.enum(["canary", "trial", "prepare-trial"])]).parse(positionals);
+  const trial = mode === "canary" ? undefined : Case.parse(values["test-case"]);
   if (process.env.GITHUB_JOB !== (mode === "canary" ? "run-model-guardrails-canaries" : "test-case")
     || (mode === "canary" && values["test-case"] !== undefined)) {
     throw new Error("Unpublished Work expects its declared Actions job");
@@ -67,9 +68,16 @@ async function runPrivateShard(
     controls: { date: values.date, shard: values.shard, dispatchCount: values["dispatch-count"], faithfulness: values.faithfulness },
     actions: process.env, signal,
   });
-  if (!trusted.hasItems) return { planned: 0, completed: 0, abandoned: 0 };
-  const { date, writer, dispatchCount, shard, selectedArticlesPath, faithfulness } = trusted;
+  const { date, writer, dispatchCount, shard, selectedArticlesPath } = trusted;
   const configDirectory = trial === undefined ? join(root, "config") : join(root, "backend", "var", "test-cases", trial, "config");
+  const faithfulness = trial !== undefined && trusted.faithfulness;
+  if (mode === "prepare-trial") {
+    const { observability } = await readDigestWorkSettings(configDirectory);
+    const effective = shouldScoreDigestRun(observability, writer.run_id, faithfulness);
+    await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `faithfulness=${effective}\n`);
+    return;
+  }
+  if (!trusted.hasItems) return { planned: 0, completed: 0, abandoned: 0 };
   const scratch = join(root, "backend", "var", trial === undefined ? "digest-canary-work" : "digest-trial-work",
     ...(trial === undefined ? [] : [trial]), String(shard));
   const sharedItems = join(root, "backend", "var", "run", date, "items");
@@ -140,7 +148,8 @@ if (import.meta.main) {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
   try {
-    console.log(JSON.stringify(await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal)));
+    const result = await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal);
+    if (result !== undefined) console.log(JSON.stringify(result));
   } catch {
     console.error(JSON.stringify({ event: "private_digest_shard_failed", cancelled: controller.signal.aborted }));
     process.exitCode = 1;

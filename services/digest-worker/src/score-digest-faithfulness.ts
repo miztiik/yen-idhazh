@@ -113,7 +113,7 @@ export async function requestDigestFaithfulness(input: {
   request: ReturnType<typeof createDigestFaithfulnessRequest>;
   signal: AbortSignal;
   maxResponseBytes: number;
-  transport?: (url: URL, init: ReturnType<typeof createDigestFaithfulnessRequest>["init"]) => Promise<Response>;
+  transport?: DigestFaithfulnessTransport;
   onResponse?: (response: Response) => void;
   onHttpDuration?: (elapsedMs: number) => void;
   now?: () => number;
@@ -141,6 +141,10 @@ export async function requestDigestFaithfulness(input: {
   });
 }
 
+export type DigestFaithfulnessTransport = (
+  url: URL, init: ReturnType<typeof createDigestFaithfulnessRequest>["init"],
+) => Promise<Response>;
+
 export async function readDigestEvaluationSettings(root: string): Promise<DigestEvaluationSettings> {
   const raw = JSON.parse(await readFile(join(root, "config", "idhazh.json"), "utf8")) as unknown;
   const parsed = DigestEvaluationSettingsSchema.safeParse(raw);
@@ -164,6 +168,7 @@ export async function createDigestFaithfulnessScorer(
   onUnmeasuredScore?: () => void,
   observations?: ReturnType<typeof measureDigestOperations>,
   trace?: ReturnType<typeof createDigestTrace>,
+  transport?: DigestFaithfulnessTransport,
 ): Promise<DigestFaithfulnessScorer | undefined> {
   if (rawBinding === undefined) return undefined;
   const binding = parseBinding(rawBinding);
@@ -179,7 +184,7 @@ export async function createDigestFaithfulnessScorer(
         onHttpDuration?: (elapsedMs: number) => void,
       ) => {
         const request = createDigestFaithfulnessRequest(origin, binding, sourceText, summaryText, signal, requestOperation);
-        return requestDigestFaithfulness({ request, signal, maxResponseBytes, onResponse: received, onHttpDuration });
+        return requestDigestFaithfulness({ request, signal, maxResponseBytes, onResponse: received, onHttpDuration, transport });
       };
       if (operation === undefined || observations === undefined) {
         onUnmeasuredScore?.();

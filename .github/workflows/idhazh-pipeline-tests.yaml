@@ -325,17 +325,29 @@ jobs:
 
       - uses: ./.github/actions/digest-work-runtime
 
+      - name: Resolve the trial's scorer draw
+        id: trial_work
+        env:
+          TEST_CASE: ${{ matrix.test_case }}
+          RUN_DATE: ${{ needs.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ needs.plan.outputs.dispatch_count }}
+          FAITHFULNESS: ${{ inputs.faithfulness }}
+        run: >-
+          bun run --no-install services/digest-worker/scripts/run-private-digest-shard.ts
+          prepare-trial --date "$RUN_DATE" --test-case "$TEST_CASE"
+          --dispatch-count "$DISPATCH_COUNT" --shard 0 --faithfulness "$FAITHFULNESS"
+          --selected-articles backend/var/pipeline-tests/selected-articles.json
+
       # The job-local APIs the work command runs inside, prepared while the
       # runner's memory is still free by the one action a production shard uses.
-      # Strict, unlike production: an API the dispatch asked for that cannot
-      # prepare fails the test case here, before the model server starts, so a
-      # trial never silently lacks a process production has. With the scorer off
-      # nothing is prepared and the command runs bare.
+      # Strict, unlike production: failure to prepare an admitted API fails the
+      # trial before model startup. A run not drawn for scoring still prepares
+      # the search encoder.
       - name: Prepare work APIs
         id: work_apis
         uses: ./.github/actions/prepare-work-apis
         with:
-          faithfulness: ${{ inputs.faithfulness }}
+          faithfulness: ${{ steps.trial_work.outputs.faithfulness }}
           strict: 'true'
 
       # The service the production work stage calls, started the way production

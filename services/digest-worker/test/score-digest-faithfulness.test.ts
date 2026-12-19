@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
@@ -22,7 +22,9 @@ import {
   readDigestFaithfulnessResponse,
   scoreDigestFaithfulness,
 } from "../src/score-digest-faithfulness";
-import { buildDigestEvalRow, digestScorerVersion } from "../src/build-digest-eval-row";
+import {
+  buildDigestEvalRow, DigestEvaluationPolicySchema, digestScorerVersion, prepareDigestScoring,
+} from "../src/build-digest-eval-row";
 
 function binding() {
   return JSON.stringify({
@@ -127,6 +129,31 @@ test("owned scorer request uses the committed listener and validates recorded re
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test.each([
+  ["enabled and drawn", true, true, "2026-12-18-3", true],
+  ["disabled but drawn", false, true, "2026-12-18-3", false],
+  ["enabled but not drawn", true, true, "2026-12-18-1", false],
+  ["drawn but opted out", true, false, "2026-12-18-3", false],
+] as const)("Work opens its bound scorer only when evaluation is %s", async (
+  _case, enabled, requested, runId, expected,
+) => {
+  const root = resolve(import.meta.dir, "../../..");
+  // Python's half-rate draw admits run 3 and leaves out run 1 on this date.
+  const observability = DigestEvaluationPolicySchema.parse({ evaluation_enabled: enabled, sample_rate: 0.5 });
+  let calls = 0;
+  const scoring = await prepareDigestScoring({
+    root, observability, requested, runId, rawBinding: binding(),
+    transport: async (url, init) => {
+      expect(url.pathname).toBe(SCORE_PATH);
+      expect(init.headers[LEASE_HEADER]).toBe("a".repeat(64));
+      calls += 1;
+      return Response.json({ version: VERSION, score: 0.73 });
+    },
+  });
+  expect(await scoring?.scorer.score("source", "summary", new AbortController().signal)).toBe(expected ? 0.73 : undefined);
+  expect(calls).toBe(expected ? 1 : 0);
 });
 
 test("evaluation records capped and full scores with the bound scorer identity", async () => {

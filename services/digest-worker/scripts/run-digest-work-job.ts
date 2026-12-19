@@ -13,6 +13,7 @@ import { runRecordingTask } from "../../host-probes/src/api/run-recording-task";
 import { runShardMemory } from "../../host-probes/src/diagnostics/shard-memory-cli";
 import { prepareTaskCgroup } from "../../host-probes/src/task-cgroup/own-task-cgroup";
 import { readCgroupToken, TASK_CGROUP_ENV } from "../../host-probes/src/task-cgroup/task-cgroup-source";
+import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { captureWorkModel, closeAndRecordWorkModel, RuntimeOutcomeSchema, warnWork } from "./close-work-model";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
@@ -91,7 +92,9 @@ async function prepare(layout: Layout, signal: AbortSignal) {
   }
   await appendFile(z.string().min(1).parse(process.env.GITHUB_ENV),
     `WORK_SELECTION_SHA256=${trusted.selectionHash}\nWORK_MEMORY_ENABLED=${memory}\n`);
-  await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT), `has_items=${trusted.hasItems}\n`);
+  const faithfulness = shouldScoreDigestRun(settings.observability, trusted.writer.run_id, trusted.faithfulness);
+  await appendFile(z.string().min(1).parse(process.env.GITHUB_OUTPUT),
+    `has_items=${trusted.hasItems}\nfaithfulness=${faithfulness}\n`);
 }
 
 async function work(layout: Layout, signal: AbortSignal) {

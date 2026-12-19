@@ -428,7 +428,7 @@ jobs:
         continue-on-error: true
         uses: ./.github/actions/prepare-work-apis
         with:
-          faithfulness: ${{ needs.plan-feed-ingestion.outputs.faithfulness }}
+          faithfulness: ${{ steps.selected-input.outputs.faithfulness }}
 
       # Prepare spaCy before the model takes memory. If spaCy is unavailable,
       # native Work still summarizes and records the degradation per item.

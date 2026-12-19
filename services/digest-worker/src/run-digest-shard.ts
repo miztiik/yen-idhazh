@@ -4,15 +4,11 @@ import { join } from "node:path";
 import { createRootContext, readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
-import { BINDING_ENV, Binding } from "@idhazh/faithfulness-scorer";
+import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import { z } from "zod";
 import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
-import {
-  createDigestFaithfulnessScorerForRun,
-  digestScorerVersion,
-  readDigestEvaluationConfig,
-} from "./build-digest-eval-row";
+import { DigestEvaluationPolicySchema, prepareDigestScoring } from "./build-digest-eval-row";
 import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
 import { createDigestModelExchange } from "./digest-model-exchange";
 import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
@@ -32,7 +28,7 @@ import { createDigestCaptureWriter } from "./write-digest-private-capture";
 import { writeDigestPipelineInputs } from "./write-digest-item-members";
 
 const WorkSettingsSchema = z.object({
-  observability: z.object({ tracing_enabled: z.boolean() }),
+  observability: DigestEvaluationPolicySchema.extend({ tracing_enabled: z.boolean() }),
   logging: z.object({ capture_prompts: z.boolean(), capture_replies: z.boolean() }),
   extract: z.object({
     truncation_cap_tokens: z.int().positive(),
@@ -188,25 +184,11 @@ export async function runDigestShard(input: {
     reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
-  const unavailableScore = () => observations?.markUnavailable("score-faithfulness-window");
-  const scoringConfig = await readDigestEvaluationConfig(input.root);
-  const bindingValue = process.env[BINDING_ENV];
-  const scorer = input.faithfulness
-    ? await createDigestFaithfulnessScorerForRun(input.root, bindingValue, operation, unavailableScore, observations, trace)
-    : undefined;
-  if (input.faithfulness && scorer === undefined) {
-    console.error(JSON.stringify({ event: "digest_faithfulness_unavailable", reason: "missing_binding" }));
-  }
-  if (scorer !== undefined && bindingValue === undefined) {
-    throw new Error("Digest faithfulness scorer is missing its verified binding");
-  }
-  const scoring = scorer === undefined || bindingValue === undefined ? undefined : {
-    scorer,
-    scorerVersion: digestScorerVersion({
-      binding: Binding.parse(JSON.parse(bindingValue) as unknown), ...scoringConfig,
-    }),
-    ...scoringConfig,
-  };
+  const scoring = await prepareDigestScoring({
+    root: input.root, observability: settings.observability, runId: selection.run_id, requested: input.faithfulness,
+    rawBinding: process.env[BINDING_ENV], operation, observations, trace,
+    onUnmeasuredScore: () => observations?.markUnavailable("score-faithfulness-window"),
+  });
   let recordVisual: Awaited<ReturnType<typeof prepareDigestVisualAttemptRecorder>> | undefined;
   if (visualAttemptStateRoot !== undefined && input.onVisualAttempt !== undefined) {
     try {

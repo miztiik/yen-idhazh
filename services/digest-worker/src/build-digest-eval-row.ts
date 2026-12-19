@@ -7,7 +7,8 @@ import type { Article } from "@idhazh/common-contracts/schemas/article";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import type { EvalRow } from "@idhazh/common-contracts/schemas/eval-row";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
-import { BINDING_ENV, Binding } from "@idhazh/faithfulness-scorer";
+import { Binding } from "@idhazh/faithfulness-scorer";
+import { sampleDigestEvaluationRun } from "../../../packages/common-contracts/src/sample-digest-evaluation-run";
 import { z } from "zod";
 import {
   createDigestFaithfulnessScorer,
@@ -18,6 +19,7 @@ import {
 import type {
   DigestEvaluationSettings,
   DigestFaithfulnessScorer,
+  DigestFaithfulnessTransport,
 } from "./score-digest-faithfulness";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { createDigestTrace } from "./record-digest-trace";
@@ -47,15 +49,41 @@ export function digestScorerVersion(input: {
   ].join(";");
 }
 
-export async function createDigestFaithfulnessScorerForRun(
-  root: string,
-  rawBinding: string | undefined = process.env[BINDING_ENV],
-  operation?: OperationMetadata,
-  onUnmeasuredScore?: () => void,
-  observations?: ReturnType<typeof measureDigestOperations>,
-  trace?: ReturnType<typeof createDigestTrace>,
-): Promise<DigestFaithfulnessScorer | undefined> {
-  return createDigestFaithfulnessScorer(root, rawBinding, operation, onUnmeasuredScore, observations, trace);
+export const DigestEvaluationPolicySchema = z.object({
+  evaluation_enabled: z.boolean().default(true),
+  sample_rate: z.number().gt(0).max(1).default(1),
+});
+type DigestEvaluationPolicy = z.infer<typeof DigestEvaluationPolicySchema>;
+
+export function shouldScoreDigestRun(
+  { evaluation_enabled, sample_rate }: DigestEvaluationPolicy, runId: string, requested: boolean,
+): boolean {
+  return requested && evaluation_enabled && sampleDigestEvaluationRun(runId, sample_rate);
+}
+
+export async function prepareDigestScoring(input: {
+  root: string;
+  observability: DigestEvaluationPolicy;
+  runId: string;
+  requested: boolean;
+  rawBinding: string | undefined;
+  operation?: OperationMetadata;
+  onUnmeasuredScore?: () => void;
+  observations?: ReturnType<typeof measureDigestOperations>;
+  trace?: ReturnType<typeof createDigestTrace>;
+  transport?: DigestFaithfulnessTransport;
+}) {
+  const config = await readDigestEvaluationConfig(input.root);
+  if (!shouldScoreDigestRun(input.observability, input.runId, input.requested)) return undefined;
+  if (input.rawBinding === undefined) {
+    console.error(JSON.stringify({ event: "digest_faithfulness_unavailable", reason: "missing_binding" }));
+    return undefined;
+  }
+  const scorer = await createDigestFaithfulnessScorer(
+    input.root, input.rawBinding, input.operation, input.onUnmeasuredScore, input.observations, input.trace, input.transport,
+  );
+  if (scorer === undefined) throw new Error("Digest faithfulness scorer is missing its verified binding");
+  return { scorer, ...config, scorerVersion: digestScorerVersion({ binding: Binding.parse(JSON.parse(input.rawBinding)), ...config }) };
 }
 
 function roundToEven(value: number, places: number): number {
