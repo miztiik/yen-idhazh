@@ -34,6 +34,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { publicationPeriodDays } from '../../packages/common-contracts/src/utc-publication-window.ts';
 import { siteKeepsFrom } from '../src/lib/data/site-window.ts';
 import { newestNamed } from '../src/lib/data/slice.ts';
 import { COMPACT_INDEX_STAMP, compactPeriods, readIndex } from '../src/lib/data/compact-index.ts';
@@ -89,37 +90,6 @@ function dayNumber(day) {
 	return Math.floor(Date.UTC(Number(found[1]), Number(found[2]) - 1, Number(found[3])) / 86_400_000);
 }
 
-/** @param {string} month */
-function monthRange(month) {
-	const found = /^(\d{4})-(\d{2})$/.exec(month);
-	if (!found) return null;
-	const first = Math.floor(Date.UTC(Number(found[1]), Number(found[2]) - 1, 1) / 86_400_000);
-	const after = Math.floor(Date.UTC(Number(found[1]), Number(found[2]), 1) / 86_400_000);
-	return { first, last: after - 1 };
-}
-
-/** @param {string} year */
-function yearRange(year) {
-	if (!/^\d{4}$/.test(year)) return null;
-	const first = Math.floor(Date.UTC(Number(year), 0, 1) / 86_400_000);
-	const after = Math.floor(Date.UTC(Number(year) + 1, 0, 1) / 86_400_000);
-	return { first, last: after - 1 };
-}
-
-/**
- * @param {Period} period
- * @param {unknown} covers
- */
-function entryRange(period, covers) {
-	if (typeof covers !== 'string') return null;
-	if (period === 'daily') {
-		const day = dayNumber(covers);
-		return day === null ? null : { first: day, last: day };
-	}
-	if (period === 'monthly') return monthRange(covers);
-	return yearRange(covers);
-}
-
 /**
  * The file a validated period names under `compact/<ledger>/`.
  *
@@ -167,8 +137,10 @@ function filesNamedIn(text, ledger, folder, period, firstDay, lastDay) {
 	if (typeof index === 'string') return index;
 	/** @param {{covers: string}} entry */
 	const kept = (entry) => {
-		const range = entryRange(period, entry.covers);
-		return range !== null && range.last >= firstDay && range.first <= lastDay;
+		const { start, end } = publicationPeriodDays(period, entry.covers);
+		const first = dayNumber(start);
+		const last = dayNumber(end);
+		return first !== null && last !== null && last >= firstDay && first <= lastDay;
 	};
 	const entries = index.entries.filter(kept);
 	const files = entries.map(entry => `compact/${folder}/${namedFile(period, entry.covers)}`);

@@ -31,7 +31,7 @@ export function buildRawDayPath(root: string, prefix: readonly string[], covers:
 export function buildCompactPath(
   root: string,
   prefix: readonly string[],
-  period: Extract<LedgerPeriod, { tier: "compact" }>,
+  period: Pick<Extract<LedgerPeriod, { tier: "compact" }>, "period" | "covers">,
 ): string {
   const parts = period.period === "daily"
     ? [period.covers.slice(0, 4), period.covers.slice(5, 7), `${period.covers.slice(8, 10)}.parquet`]
