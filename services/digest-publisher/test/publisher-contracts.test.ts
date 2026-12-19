@@ -5,6 +5,7 @@ import {
   PublishDigestRefusalSchema, PublishDigestRequestSchema, PublishDigestResultSchema,
 } from "../src/declare-publisher-contracts";
 import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
+import { createPublisherReceipt } from "../src/create-publisher-receipt";
 
 test("the command accepts only current publication or a named retained attempt", () => {
   expect(PublishDigestRequestSchema.safeParse({ source: "current", mode: "publish" }).success).toBe(true);
@@ -52,6 +53,25 @@ test("receipt paths are sorted, unique and cannot name both a write and a deleti
   expect(PublishDigestReceiptSchema.safeParse({ ...receipt, writes: [receipt.writes[0], receipt.writes[0]] }).success).toBe(false);
   expect(PublishDigestReceiptSchema.safeParse({ ...receipt, deletions: [{ ...receipt.deletions[0], path: "state/a" }] }).success).toBe(false);
   expect(PublishDigestReceiptSchema.safeParse({ ...receipt, deletions: [{ path: "state/b", baseline: { mode: "100755", oid: "c".repeat(40) } }] }).success).toBe(false);
+});
+
+test("receipt identifies the prepared writes and deletions without exposing source paths", () => {
+  const writer = { run_id: "2026-12-19-21", attempt: 1, job: "assemble", shard: 0, producer: "digest", git_sha: "a".repeat(40) };
+  const batch = {
+    base_commit: "a".repeat(40),
+    operations: [
+      { kind: "replace", path: "state/z", source_path: "private/z", sha256: "b".repeat(64), baseline: null },
+      { kind: "delete", path: "state/d", baseline: { mode: "100644", oid: "c".repeat(40) } },
+      { kind: "add", path: "state/a", source_path: "private/a", sha256: "d".repeat(64) },
+    ],
+  };
+  const result = createPublisherReceipt({ writer, batch });
+  expect(result.receipt.writes.map(write => write.path)).toEqual(["state/a", "state/z"]);
+  expect(result.receipt.deletions[0]?.path).toBe("state/d");
+  expect(result.bytes.toString()).not.toContain("private/");
+  expect(result.sha256).toBe(createPublisherReceipt({
+    writer, batch: { ...batch, operations: [...batch.operations].reverse() },
+  }).sha256);
 });
 
 test("the generated route schema names the publication, health and schema operations", () => {
