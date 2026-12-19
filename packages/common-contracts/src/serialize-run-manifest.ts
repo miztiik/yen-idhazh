@@ -1,5 +1,7 @@
 /** How is a validated run manifest written with compact short records? */
 import { RunManifestSchema } from "./schemas/digest-run-manifest.schema";
+import type { DigestDay } from "./schemas/digest-day.schema";
+import { readRunManifest } from "./read-run-manifest";
 import { serializeRecordsJson } from "./serialize-records-json";
 import { pythonFloat } from "./spell-python-float";
 
@@ -65,12 +67,12 @@ function restoreFloatSpellings(value: unknown, source: unknown, path: (string | 
 
 export function serializeRunManifest(
   value: unknown,
-  options: { retainedJson?: string; modelConfigJson?: string } = {},
+  options: { retainedJson?: string; retainedDay?: DigestDay | null; modelConfigJson?: string } = {},
 ): string {
   const manifest = RunManifestSchema.parse(value);
   let retained: unknown = undefined;
   if (options.retainedJson !== undefined) {
-    RunManifestSchema.parse(JSON.parse(options.retainedJson));
+    readRunManifest(JSON.parse(options.retainedJson), options.retainedDay);
     retained = sourceNumbers(options.retainedJson);
   }
   const config = options.modelConfigJson === undefined ? undefined : sourceNumbers(options.modelConfigJson);

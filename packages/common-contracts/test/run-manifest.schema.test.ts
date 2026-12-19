@@ -1,7 +1,9 @@
 /** Do retained run manifests keep their clocks, identities and accounting? */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { RunManifestSchema } from "../src/schemas/digest-run-manifest.schema";
+import { readRunManifest } from "../src/read-run-manifest";
+import { DigestDaySchema } from "../src/schemas/digest-day.schema";
+import { RunManifestSchema, RUN_MANIFEST_VERSION } from "../src/schemas/digest-run-manifest.schema";
 import { serializeRunManifest } from "../src/serialize-run-manifest";
 
 function fixture(name: string): Record<string, unknown> {
@@ -46,6 +48,25 @@ describe("run manifest", () => {
     ]) {
       expect(RunManifestSchema.safeParse({ ...raw, runs }).success).toBe(false);
     }
+  });
+
+  test("recounts former whole-day vertical totals against the run that introduced each story", () => {
+    const raw = readFileSync(new URL("../../../tests/fixtures/contracts/run-manifest/two-runs.json", import.meta.url), "utf8");
+    const legacy = raw.replace('"id": "ai","planned": 2,"published": 2', '"id": "ai","planned": 2,"published": 3');
+    const value = JSON.parse(legacy);
+    const day = DigestDaySchema.parse(JSON.parse(readFileSync(new URL(
+      "../../../tests/fixtures/contracts/digest-day/two-runs.json", import.meta.url,
+    ), "utf8")));
+
+    expect(RunManifestSchema.safeParse(value).success).toBe(false);
+    const migrated = readRunManifest(value, day);
+    expect(migrated.version).toBe(RUN_MANIFEST_VERSION);
+    expect(migrated.runs.map(run => run.verticals.find(count => count.id === "ai")?.published)).toEqual([1, 1]);
+    const output = serializeRunManifest(migrated, { retainedJson: legacy, retainedDay: day });
+    expect(output).toContain('"temperature": 0.0');
+    expect(RunManifestSchema.parse(JSON.parse(output))).toEqual(migrated);
+    expect(() => readRunManifest({ ...value, version: RUN_MANIFEST_VERSION }, day)).toThrow("cannot publish more");
+    expect(() => readRunManifest({ ...value, date: "2026-08-22" }, day)).toThrow();
   });
 
   test("keeps retained model-setting float spellings and writes typed rates as floats", () => {

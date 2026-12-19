@@ -47,6 +47,7 @@
     "./records-json": "./src/serialize-records-json.ts",
     "./serialize-visual-data": "./src/serialize-visual-data.ts",
     "./serialize-run-manifest": "./src/serialize-run-manifest.ts",
+    "./read-run-manifest": "./src/read-run-manifest.ts",
     "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
     "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",

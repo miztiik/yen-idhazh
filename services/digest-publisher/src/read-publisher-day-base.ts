@@ -2,7 +2,7 @@
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { DigestDaySchema } from "@idhazh/common-contracts/schemas/digest-day";
 import { DigestRunFragmentSchema } from "@idhazh/common-contracts/schemas/digest-run-fragment";
-import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
+import { readRunManifest } from "@idhazh/common-contracts/read-run-manifest";
 import { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 
 export async function readPublisherDayBase(input: {
@@ -28,7 +28,7 @@ export async function readPublisherDayBase(input: {
   const dayJson = dayFile ? decoder.decode(dayFile.bytes) : null;
   const manifestJson = manifestFile ? decoder.decode(manifestFile.bytes) : null;
   const day = dayJson === null ? null : DigestDaySchema.parse(JSON.parse(dayJson));
-  const manifest = manifestJson === null ? null : RunManifestSchema.parse(JSON.parse(manifestJson));
+  const manifest = manifestJson === null ? null : readRunManifest(JSON.parse(manifestJson), day);
   if ((day !== null && day.date !== date) || (manifest !== null && manifest.date !== date)) {
     throw new Error("Base digest evidence belongs to another day");
   }

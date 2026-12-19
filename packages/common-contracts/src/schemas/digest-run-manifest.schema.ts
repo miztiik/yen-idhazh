@@ -10,6 +10,7 @@ import { EvaluationModelRefSchema } from "./similarity-judge-evaluation.schema";
 import { ChartEvidenceSchema } from "./visual-decision.schema";
 
 export const RUN_MANIFEST_VERSION = "2026-11-15";
+export const RUN_VERTICAL_COUNT_OVERFLOW = "a vertical cannot publish more items than it planned";
 
 export const ModelUseSchema = z.strictObject({
   role: z.enum(["summarize", "route"]),
@@ -24,7 +25,7 @@ export const VerticalCountSchema = z.strictObject({
   eligible_feeds: CountSchema.nullable().default(null),
   feed_floor: CountSchema.nullable().default(null),
 }).superRefine((value, ctx) => {
-  if (value.published > value.planned) reject(ctx, "a vertical cannot publish more items than it planned");
+  if (value.published > value.planned) reject(ctx, RUN_VERTICAL_COUNT_OVERFLOW);
 });
 
 export const ConfigDigestSchema = z.strictObject({
@@ -112,7 +113,7 @@ export const RunManifestSchema = z.strictObject({
     { version: "2026-09-23", change: "The recorded sampling block is every key sent, not the three read by name.", why: "Ten keys could move the decode with the record unchanged." },
     { version: "2026-09-20", change: "Earlier changes are in this file's git history.", why: "A changelog says what moved lately; git is the archive." },
   ],
-  readCompatibility: "Discard historical run determinism_violations and pipeline_fingerprints; preserve run counts, clocks, outcomes and input manifests.",
+  readCompatibility: "Discard retired run fields. When continuing a saved historical edition, recount legacy vertical publications per introducing run from its matching day.",
 });
 
 export type RunRecord = z.infer<typeof RunRecordSchema>;

@@ -164,7 +164,9 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     decisions: admission.workers.items.flatMap(item => item.visual === null ? [] : [item.visual]),
   });
   const manifestJson = serializeRunManifest(manifest, {
-    ...(input.manifest.previousJson === undefined ? {} : { retainedJson: input.manifest.previousJson }),
+    ...(input.manifest.previousJson === undefined ? {} : {
+      retainedJson: input.manifest.previousJson, retainedDay: previous,
+    }),
     modelConfigJson: input.manifest.settings.modelConfigJson,
   });
   const metrics = buildDayMetrics({
