@@ -56,7 +56,7 @@ Table C - Delivery
 | C14 | 14 | Retire the Python fetcher and drop protego | 11, 12 | H | DONE | miniature-meme | - | App session `f3d8c9bd-e80e-49a6-b418-ca509facd87b`; branch `row-14-retire-fetcher-drop-protego` |
 | C15 | 15 | Encode article tags and coherence through the search encoder | 1, 2, 6, 7, 8, 13 | I | DONE | congenial-dollop | - | branch `digest-tags-coherence-typescript` |
 | C16 | 16 | Write published search vectors through the search encoder | 7, 15 | I | DONE | cautious-lamp | - | branch `digest-publish-typescript-vectors` |
-| C17 | 17 | Delete the in-process encoder, onnxruntime and tokenizers | 14, 15, 16 | I | PENDING | - | - | - |
+| C17 | 17 | Delete the in-process encoder, onnxruntime and tokenizers | 14, 15, 16 | I | DONE | literate-guacamole | - | App session `164f39ba-32be-4cd3-a6c3-6b7c625b0fcb`; branch `row-17-delete-in-process-encoder` |
 
 Rows that name the same file do not run together whatever their group says: a row is ready when its `Depends-on` are `DONE` and its `Files touched` list is disjoint from every row in flight.
 

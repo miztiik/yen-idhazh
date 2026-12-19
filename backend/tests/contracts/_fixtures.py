@@ -208,9 +208,10 @@ MOVED_BLOCKS = (("ui", "digest"), ("console", "console"), ("assist", "assist"))
 #: reason each one is not the appearance file's to declare. Both are on
 #: `AssistConfig` and neither is drawn, so the frontend's own `AssistConfig`
 #: interface declares neither. `max_tokens` and `min_readable_letter_share` are
-#: the encoder's, read by `backend/idhazh/embed.py`; the appearance file carried
-#: a copy of each with the same value until the keep-list stopped the page
-#: receiving either, and a copy nothing reads was deleted (2026-09-05).
+#: the encoder's, read by the digest when it asks the search encoder for vectors;
+#: the appearance file carried a copy of each with the same value until the
+#: keep-list stopped the page receiving either, and a copy nothing reads was
+#: deleted (2026-09-05).
 PIPELINE_OWNED = {
     "max_tokens",
     "min_readable_letter_share",

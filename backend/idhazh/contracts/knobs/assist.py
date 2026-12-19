@@ -97,7 +97,7 @@ class AssistConfig(Model):
             "NOT identify one commit - the parent carries the same five files - so it "
             "is the head of main on the fetch date rather than something derived from "
             "the bytes. ENCODER_VERSION in frontend/src/lib/assist/encoder.ts is the "
-            "browser's copy and backend/tests/test_embed.py fails when the two differ."
+            "browser's copy and backend/tests/test_pack_vectors.py fails when the two differ."
         ),
     )
     model_digests: dict[str, str] = Field(
@@ -127,7 +127,7 @@ class AssistConfig(Model):
             "permission for a second party to put bytes into a reader's tab. "
             "Re-derived from the committed files and equal to what the "
             "upstream tree reports at model_revision; "
-            "backend/tests/test_embed.py hashes the committed files against this map, "
+            "backend/tests/test_pack_vectors.py hashes the committed files against this map, "
             "so a manifest that drifts from the weights fails the build rather than "
             "failing closed on every reader."
         ),

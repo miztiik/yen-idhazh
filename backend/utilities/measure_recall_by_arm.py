@@ -1,12 +1,11 @@
-"""Does a corpus made by the service find the answers a corpus made by Python finds?
+"""Does a corpus made by the service find the answers the committed corpus finds?
 
-The six labelled days are searched five ways with the production ranking twin
-(`idhazh.evals.retrieval`): over the committed bytes (C), over vectors Python re-encoded (P), over
-vectors the service encoded (T), and over two mixes in which the days alternate between the two, so
-a reader's index that holds both arithmetics is read too. Query vectors are Python's and held
-fixed, as a tab embeds its own query whichever writer made the corpus. The number is a lower bound
-for the reason `retrieval.py` states: the labels were pooled from an index that saw part of the
-corpus.
+The six labelled days are searched four ways with the production ranking twin
+(`idhazh.evals.retrieval`): over the committed bytes (C), over vectors the service encoded (T), and
+over two mixes in which the days alternate between the two, so a reader's index that holds both
+arithmetics is read too. Query vectors are the service's and held fixed, as a tab embeds its own
+query whichever writer made the corpus. The number is a lower bound for the reason `retrieval.py`
+states: the labels were pooled from an index that saw part of the corpus.
 """
 
 from __future__ import annotations
@@ -43,7 +42,7 @@ class MovedAnswer:
     key: str
     direction: str
     score_service: float | None
-    score_python: float | None
+    score_committed: float | None
     #: In the corpus that lacks the answer: its score less the floor, and less the last slot's.
     gap_to_floor: float | None
     gap_to_last_slot: float | None
@@ -97,20 +96,20 @@ def _answers_found(
 def _moved_answers(
     queries: tuple[retrieval.LabelledQuery, ...],
     query_vectors: list[list[float]],
-    python: retrieval.Corpus,
+    committed: retrieval.Corpus,
     service: retrieval.Corpus,
     limit: int,
     floor: float,
 ) -> list[MovedAnswer]:
-    python_vectors = {item.address: item.vector for item in python.items}
+    committed_vectors = {item.address: item.vector for item in committed.items}
     service_vectors = {item.address: item.vector for item in service.items}
     moved: list[MovedAnswer] = []
     for query, vector in zip(queries, query_vectors, strict=True):
-        found_python, hits_python = _answers_found(python, query, vector, limit, floor)
+        found_committed, hits_committed = _answers_found(committed, query, vector, limit, floor)
         found_service, hits_service = _answers_found(service, query, vector, limit, floor)
         for direction, addresses, absent_hits, absent_vectors in (
-            ("lost", sorted(found_python - found_service), hits_service, service_vectors),
-            ("gained", sorted(found_service - found_python), hits_python, python_vectors),
+            ("lost", sorted(found_committed - found_service), hits_service, service_vectors),
+            ("gained", sorted(found_service - found_committed), hits_committed, committed_vectors),
         ):
             last_slot = absent_hits[limit - 1].score if len(absent_hits) >= limit else None
             for address in addresses:
@@ -121,7 +120,7 @@ def _moved_answers(
                         key=f"{address[0]}/{address[1]}",
                         direction=direction,
                         score_service=_score(vector, service_vectors[address]),
-                        score_python=_score(vector, python_vectors[address]),
+                        score_committed=_score(vector, committed_vectors[address]),
                         gap_to_floor=None if absent is None else absent - floor,
                         gap_to_last_slot=(
                             None if absent is None or last_slot is None else absent - last_slot
@@ -136,22 +135,16 @@ def measure_recall(
     queries: tuple[retrieval.LabelledQuery, ...],
     query_vectors: list[list[float]],
     *,
-    python_bytes: Mapping[str, bytes],
     service_bytes: Mapping[str, bytes],
     limit: int,
     floor: float,
 ) -> RecallReading:
-    """Recall at `limit` over the five corpora of the named days, and every answer that moved."""
+    """Recall at `limit` over the four corpora of the named days, and every answer that moved."""
     named = [day.key(item) for day in days for item in day.earning]
     coverage = cover(
         named,
-        [key for key in named if key in python_bytes and key in service_bytes],
-        {
-            "no Python vector": [key for key in named if key not in python_bytes],
-            "no service vector": [
-                key for key in named if key in python_bytes and key not in service_bytes
-            ],
-        },
+        [key for key in named if key in service_bytes],
+        {"no service vector": [key for key in named if key not in service_bytes]},
     )
     usable = set(coverage.covered)
     committed = {
@@ -160,20 +153,18 @@ def measure_recall(
         for item in day.items
         if item.item_id in day.committed
     }
-    python = {key: python_bytes[key] for key in usable}
     service = {key: service_bytes[key] for key in usable}
 
     def alternate(service_days: set[int]) -> dict[str, bytes | None]:
         mixed: dict[str, bytes | None] = {}
         for index, day in enumerate(days):
-            source = service if index in service_days else python
+            source = service if index in service_days else committed
             mixed.update({day.key(item): source.get(day.key(item)) for item in day.items})
         return mixed
 
     indexes = range(len(days))
     stored: dict[str, Mapping[str, bytes | None]] = {
         "committed": committed,
-        "python": python,
         "service": service,
         "mixed_service_on_days_1_3_5": alternate({i for i in indexes if i % 2 == 0}),
         "mixed_service_on_days_2_4_6": alternate({i for i in indexes if i % 2 == 1}),
@@ -184,7 +175,9 @@ def measure_recall(
         for name, corpus in built.items()
     }
     gold = sum(len(set(query.relevant)) for query in queries)
-    moved = _moved_answers(queries, query_vectors, built["python"], built["service"], limit, floor)
+    moved = _moved_answers(
+        queries, query_vectors, built["committed"], built["service"], limit, floor
+    )
     return RecallReading(
         coverage=coverage,
         gold_answers=gold,

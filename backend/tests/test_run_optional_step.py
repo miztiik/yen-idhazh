@@ -22,11 +22,11 @@ def test_an_interrupt_is_not_a_failed_optional_step() -> None:
     assert not step.dropped
 
 
-def test_a_distribution_that_is_not_installed_reads_as_absent_and_the_step_still_drops(
+def test_a_dropped_step_is_not_called_again_and_records_the_type_but_not_the_message(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Recording why must never be what fails the run."""
-    step = OptionalStep("anything", distributions=("no-such-distribution-is-installed",))
+    """One failure costs one call and one record, and the record never carries a library's text."""
+    step = OptionalStep("anything")
     asked = []
 
     def raises() -> None:
@@ -40,6 +40,5 @@ def test_a_distribution_that_is_not_installed_reads_as_absent_and_the_step_still
     assert (first, second) == ("nothing", "nothing")
     assert asked == [1], "a dropped step is not called again"
     (said,) = [record.getMessage() for record in caplog.records]
-    assert "no-such-distribution-is-installed=absent" in said
     assert "ValueError" in said
     assert "must not be logged" not in said

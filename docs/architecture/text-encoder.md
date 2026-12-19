@@ -113,18 +113,27 @@ state or authorize a release.
 
 The search encoder is a second process in this package. It serves 384-wide
 vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors with the arithmetic they were written with. It is
+and measure search vectors from the weights a reader's tab queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
 It starts from committed files alone. `config/text-encoder/search-settings.json`
 holds its bounds, `classification_encoding` in `config/idhazh.json` names the
 model, its files and their digests, and the model's own `config.json` caps a
-request's `max_tokens`. At start the process hashes every file the digest map
-names; a missing or changed file stops the start. It records the weights digest
+request's `max_tokens`. The bounds in `search-settings.json` are estimates, not
+measurements of this process: they copy the text encoder's request bounds (texts,
+characters, body, response and lease sizes) and the faithfulness scorer's request
+timeout, and a measured run moves them in the file with no source edit. At start the
+process hashes every file the digest map
+names; a missing or changed file stops the start. The browser's copy of those
+digests, `assist.model_digests` in the same file, is a second list of the same
+hashes; the process refuses to start when the two lists differ, so a reader's tab
+and the pipeline cannot read different weights. One list in place of two would
+change the config contract (Level 5). It records the weights digest
 and the runtime versions (Bun, Transformers.js, ONNX Runtime) in its identity and
-never refuses a start over a version: how far those versions move a vector is
-measured, not pinned.
+never refuses a start over a version: the lockfile fixes the installed release, and how far a
+version moves a vector is measured. [The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+takes that measurement, and is re-run when `services/text-encoder/bun.lock` changes.
 
 Table B - What a vector depends on
 
@@ -132,7 +141,7 @@ Table B - What a vector depends on
 | --- | --- | --- |
 | B1 | One sequence per forward pass, never padded or batched | The graph is dynamically quantised and reads its activation scale from the tensor it is given, so a neighbour or a pad token would move the vector. |
 | B2 | One intra-op thread, one inter-op thread, sequential execution, the CPU provider named, the graph level from settings (`all`) | Float addition is not associative, so the thread count picks the answer. `all` is the arithmetic the committed vectors were written with. |
-| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that Python's tokenizer keeps. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
+| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that every committed vector's tokens end with. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
 | B4 | The library's mean pooling over the attention mask, then L2 normalisation | The pooling and normalisation the committed config names; any other value stops the start. |
 
 Requests wait in a first-in first-out queue. One runs, up to
@@ -150,7 +159,11 @@ resident memory, `failed`) and `search-encoder.request` (work counts, queue wait
 and typed refusals). They never carry text, vectors, leases or paths, and there is
 no Task Performance receipt of its own. For a work shard, the process sits
 outside the measured command, but the command's wait for vectors remains in its
-elapsed time.
+elapsed time. Read from the `ready` and `stopped` events of nine digest work
+shards from five runs on `ubuntu-latest` runners on 2026-12-19, the process
+loaded in 270 to 1,301 ms (median 393 ms) and held 219 to 243 MB resident when
+ready and 206 to 254 MB at stop, under 2% of a runner's 16 GB. Nine readings
+support no threshold.
 
 `bun run --cwd services/text-encoder test:search-model` proves the committed model
 loads and answers; the [native gates](../how-to/run-the-gates.md#native-text-encoder)
@@ -260,10 +273,10 @@ takes one request body on stdin, runs the loader the route calls over its texts 
 prints the ids it reads together with the identity it loaded. A caller that compares those ids
 with another tokenizer's compares that identity with the running process's first, so ids from
 another model, graph level or library cannot pass for the process's.
-[The parity measurement](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
-asks it, and holds the service's vectors, ids, retrieval and label decisions against Python's
-encoder and the committed bytes. Its P7 coherence comparison is historical; P7 is no longer
-runnable. `backend/utilities/measure_encoder_parity.py` is the current instrument.
+[The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+asks it, and holds the service's ids against the reader's tokenizer and its vectors and
+retrieval against the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
+instrument.
 
 ## Design rationale
 
@@ -291,10 +304,14 @@ search is optional and 23 MB, and one application with one failure latch would
 let an optional failure stop clustering. It runs on Transformers.js, as the
 package already does and as the browser's reader does, so the tokenizer is the
 reader's library and not a second implementation; the loader owns the one place
-that library differs from Python's, the closing separator under truncation.
-About half of the published items reach the 256-token cap, so leaving it would
-read a different token
-sequence for each of them. A full queue refuses and a short wait queues: a
+that library differs from the tokenizer that wrote the first committed vectors, the closing
+separator under truncation.
+Over 1Dec to 17Dec, 4,128 of the 8,058 embedded items (51.2%) are cut by the
+256-token cap, and 51.9% reach it, so leaving that difference would read a
+different token sequence for each cut item. (Counted on 2026-12-19 from the
+`embeddings.vectors` of `frontend/public/digest/2026/12/01/digest.json` to
+`17/digest.json`, tokenizing each item's `title. summary` with the committed
+tokenizer and no truncation.) A full queue refuses and a short wait queues: a
 refusal followed by the caller dropping the step would make which articles get
 semantic tags depend on timing.
 

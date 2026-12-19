@@ -32,14 +32,13 @@ BOUNDARY_TEXTS: Final = ("a\u061db", "a\u0c84b")
 
 REFERENCE_DATASET_RELDIR: Final = "corpus/reference-dataset-1"
 DEV_SPLIT_RELPATH: Final = f"{REFERENCE_DATASET_RELDIR}/splits/dev.txt"
+
 _URL_KEY: Final = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True, slots=True)
 class PublishedItem:
     item_id: str
-    title: str
-    summary: str
     #: What a reader searches and what a published vector is made from.
     text: str
     earns_a_vector: bool
@@ -71,7 +70,7 @@ class PublishedDay:
 @dataclass(frozen=True, slots=True)
 class DevArticle:
     url_key: str
-    #: The text production compares with the targets: the headline, then the body.
+    #: The headline, then the body: the text a label decision is made from.
     text: str
 
 
@@ -85,8 +84,6 @@ def read_published_day(root: Path, date: str, *, min_readable_letter_share: floa
         items.append(
             PublishedItem(
                 item_id=item.item_id,
-                title=item.title,
-                summary=item.summary,
                 text=text,
                 earns_a_vector=is_readable(text, min_readable_letter_share),
             )
@@ -158,9 +155,9 @@ class ParityInputs:
 def read_parity_inputs(
     root: Path, inputs_root: Path, date: str, *, min_readable_letter_share: float
 ) -> ParityInputs:
-    """Every named input of one measurement. Published days come from `root`; the labelled queries
-    and reference dataset come from `inputs_root`, which is the same tree in a real run and a small
-    one in a test."""
+    """Every named input of one measurement. Published days come from `root`; the labelled
+    queries and the reference dataset from `inputs_root`, which is the same tree in a real run
+    and a small one in a test."""
     queries, retrieval_dates = read_labelled_queries(inputs_root)
     return ParityInputs(
         day=read_published_day(root, date, min_readable_letter_share=min_readable_letter_share),
