@@ -1,12 +1,20 @@
 /** Does global screening preserve actual admission evidence without persisting rejection ledgers? */
 import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
   createRootContext, CandidateRejectionRecordSchema, DiscoveredArticleRowSchema, DropReasonSchema, FeedIngestCandidateSchema,
   HarvestDiagnosticsSchema, createCandidateId,
   ScreenedCandidateSchema,
 } from "@idhazh/common-contracts";
+import { persistLedger } from "@idhazh/ledger-file-writer";
 import { loadPlanningConfig } from "../src/config/resolve-policy";
+import { loadPlanInputs } from "../src/load-plan-inputs";
+import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "../src/metrics/publication-evidence";
+import { readExclusionEvidence } from "../src/read-ledger-history/read-exclusion-evidence";
 import { harvestFeeds, HarvestObservationSchema } from "@idhazh/feed-ingest-plan/harvest-feeds";
 import { screenArticleCandidates } from "../src/screen-article-candidates/triage-gates";
 import type { ScreeningInput } from "../src/screen-article-candidates/triage-gates";
@@ -87,6 +95,40 @@ test("shared earlier failures ignore retired robots reasons but retain applicabl
     }
   }
   expect(input).toEqual(before);
+});
+
+test("an address published nine days before the run is refused under the committed planner window", async () => {
+  const { input, candidate } = await inputs();
+  const planner = await loadPlanInputs(fileURLToPath(new URL("../../../", import.meta.url)));
+  const window = planner.clock_config.collect.published_window_days;
+  const publishedOn = new Date(Date.parse(input.run.now) - 9 * 86_400_000).toISOString().slice(0, 10);
+  const root = await mkdtemp(join(tmpdir(), "published-window-"));
+  try {
+    await persistLedger({
+      ledger: "published", registryEntry: planner.registrations.published, outputRoot: join(root, "state"),
+      ledgerSettings: planner.ledgerSettings,
+      rowContract: { schema: PublishedRowSchema, schemaVersion: PUBLISHED_ROW_SCHEMA_VERSION },
+      period: { tier: "raw", covers: publishedOn }, writerContext: context().writer,
+      rows: [PublishedRowSchema.parse({
+        version: PUBLISHED_ROW_SCHEMA_VERSION, url_key: candidate.url_key, published_on: publishedOn, item_id: "published-01",
+      })],
+    });
+    const held = await readExclusionEvidence({
+      root, now: input.run.now, publishedWindowDays: window, settledFailureCodes: [],
+      publishedRegistration: planner.registrations.published, itemHealthRegistration: planner.registrations.item_health,
+      publishedDays: [], settledFailureDays: [],
+    });
+    const result = await screenArticleCandidates({
+      ...input, exclusions: {
+        published_window_days: window, published_on: Object.fromEntries(held.published_on), settled_failure_codes: {},
+      },
+    });
+    expect(result.rejections.map(row => row.drop_reason)).toEqual(["ALREADY_PUBLISHED"]);
+    expect(result.rejections[0]!.details).toMatchObject({
+      matched_url_key: candidate.url_key, published_on: publishedOn, history_window_days: window,
+    });
+    expect(result.admitted).toEqual([]);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 test("recorded word, blocking, precedence and exact freshness boundaries", async () => {

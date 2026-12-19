@@ -72,12 +72,10 @@ export async function loadPlanInputs(root: string, settingsPath?: string, prepar
   if (extraction.ledger.compression_raw !== harvest.config.seal.compression) {
     throw new Error("ledger.compression_raw differs from planning config.seal.compression");
   }
-  const publishedWindowDays = settings.inputs.published_url_lookback_days
-    ?? extraction.collect.published_window_days;
   return {
     root, settings, harvest, event_source: PLANNER_EVENT_SOURCE,
     clock_config: { collect: {
-      ...extraction.collect, published_window_days: publishedWindowDays,
+      ...extraction.collect,
       settled_failure_codes: extraction.collect.settled_failure_codes.flatMap(code => {
         const eligible = PlannerItemFailureCodeSchema.safeParse(code);
         return eligible.success ? [eligible.data] : [];

@@ -12,6 +12,7 @@
     "./schemas/similarity-holdout-pair": "./src/schemas/similarity-holdout-pair.schema.ts",
     "./schemas/similarity-judge-evaluation": "./src/schemas/similarity-judge-evaluation.schema.ts",
     "./schemas/story-event-decision": "./src/schemas/story-event-decision.schema.ts",
+    "./schemas/task-sample-phase": "./src/schemas/task-sample-phase.schema.ts",
     "./create-cloud-event": "./src/create-cloud-event.ts",
     "./read-cloud-event": "./src/read-cloud-event.ts",
     "./create-operation-context": "./src/create-operation-context.ts",
@@ -19,6 +20,8 @@
     "./observation-order": "./src/observation-order.ts",
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
+    "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
+    "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
     "./story-draw/grid": "./src/story-draw/cut-story-draw-grid.ts",
     "./story-draw/ratio": "./src/story-draw/exact-story-draw-ratio.ts"

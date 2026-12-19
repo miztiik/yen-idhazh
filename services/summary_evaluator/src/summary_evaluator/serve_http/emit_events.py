@@ -15,7 +15,6 @@ from local_api_host.propagate_trace_context import (
 )
 from pydantic import TypeAdapter
 
-from summary_evaluator.hhem.contracts.evaluation_event import EvaluationEvent
 from summary_evaluator.serve_http.contracts.api_settings import ApiComponent
 from summary_evaluator.serve_http.contracts.server_event import (
     ApiDiagnosticData,
@@ -111,19 +110,6 @@ class EventWriter:
         if type(propagate_trace_context) is not bool:
             raise ValueError("Trace emission requires a validated boolean mode")
         self.propagate_trace_context = propagate_trace_context
-
-    def write(
-        self, event: EvaluationEvent, operation_metadata: OperationMetadata | None = None
-    ) -> None:
-        try:
-            envelope = ServerEvent.from_evaluation(
-                event,
-                operation_metadata,
-                propagate_trace_context=self.propagate_trace_context,
-            )
-        except ValueError:
-            raise RuntimeFailure("LOGGING_FAILED") from None
-        self.write_server_event(envelope, operation_metadata)
 
     def write_server_event(
         self, event: ServerEvent, operation_metadata: OperationMetadata | None = None

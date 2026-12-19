@@ -19,12 +19,16 @@ class ApiDeploymentSettings(ServerContract):
         json_schema_extra={
             "version": API_SETTINGS_SCHEMA_VERSION,
             "readCompatibility": (
-                "frozen two/three-listener or single-listener settings resolve "
-                "with propagation disabled"
+                "frozen 2026-11-08 two-listener settings keep trace propagation; "
+                "frozen 2026-11-07 settings resolve with propagation disabled"
             ),
             "changelog": [
                 {
                     "version": API_SETTINGS_SCHEMA_VERSION,
+                    "change": "Declare standalone UniEval listener configuration.",
+                },
+                {
+                    "version": "2026-11-08",
                     "change": "Configure actual API and worker trace propagation.",
                 },
                 {"version": "2026-11-07", "change": "Separate HHEM and UniEval listeners."},

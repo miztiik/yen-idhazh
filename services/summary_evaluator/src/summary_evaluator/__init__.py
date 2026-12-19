@@ -1,1 +1,1 @@
-"""Validate independent HHEM evaluation inputs and outcomes."""
+"""Validate standalone UniEval evaluation inputs and outcomes."""

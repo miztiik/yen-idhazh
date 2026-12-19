@@ -1,0 +1,71 @@
+name: Prepare work APIs
+description: Prepare the job-local APIs a work shard's command runs inside, and say which of them are ready.
+
+inputs:
+  faithfulness:
+    description: >-
+      `true` prepares the faithfulness scorer: its locked install, its verified model files and its recorded score
+      cases. `false` leaves it out. Any other value fails the step.
+    required: false
+    default: 'false'
+  strict:
+    description: >-
+      `true` fails the step when a requested API does not prepare, so a run never goes on with less than it asked for.
+      `false` leaves that API out of `prepared` and lets the command run without it. Any other value fails the step.
+    required: false
+    default: 'false'
+
+outputs:
+  prepared:
+    description: >-
+      The APIs that prepared, comma-separated, as `run-work-apis.ts --prepared` takes them. Empty when none did.
+    value: ${{ steps.prepared.outputs.prepared }}
+
+# This action only prepares: it installs and checks what an API needs, then names the APIs that are ready. The caller
+# starts them, by passing `prepared` to `services/host-probes/src/api/run-work-apis.ts` around its own command, because a
+# composite action cannot hold that command or the steps after it. Each API binds the loopback address committed in
+# `config/hono-server.json`; the action takes no address (CLAUDE.md Guardrail #11).
+#
+# A new API is one preparation step and one line in the step that names them here, plus one entry in the composer's list;
+# a caller changes only to switch it off. The name printed here is the key of that entry: the composer refuses a name its
+# list does not hold, and a refused call runs nothing.
+runs:
+  using: composite
+  steps:
+    # A misspelt value would otherwise read as `false`, and a caller that meant `strict` would run lenient.
+    - name: Refuse a value this action does not know
+      shell: bash
+      env:
+        FAITHFULNESS: ${{ inputs.faithfulness }}
+        STRICT: ${{ inputs.strict }}
+      run: |
+        for value in "$FAITHFULNESS" "$STRICT"; do
+          case "$value" in
+            true|false) ;;
+            *) echo "::error title=Work APIs::faithfulness and strict must each be true or false, not '${value}'"; exit 1 ;;
+          esac
+        done
+
+    - name: Verify faithfulness model and install its native API
+      id: faithfulness
+      if: inputs.faithfulness == 'true'
+      continue-on-error: ${{ inputs.strict != 'true' }}
+      shell: bash
+      run: |
+        bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
+        bun run --cwd services/faithfulness-scorer prepare-assets
+        bun run --cwd services/faithfulness-scorer test:model
+
+    # The outcome, not the output: a step that failed under `continue-on-error` still reports `failure` here.
+    - name: Name the APIs that prepared
+      id: prepared
+      shell: bash
+      env:
+        FAITHFULNESS_OUTCOME: ${{ steps.faithfulness.outcome }}
+      run: |
+        set -euo pipefail
+        prepared=()
+        if [ "$FAITHFULNESS_OUTCOME" = success ]; then prepared+=(faithfulness); fi
+        list=$(IFS=,; echo "${prepared[*]-}")
+        echo "prepared=${list}" >> "$GITHUB_OUTPUT"
+        echo "work APIs prepared: ${list:-none}"

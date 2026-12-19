@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-18
 
 Start here when a workflow delivers generated files. Python jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
@@ -175,8 +175,12 @@ in the chosen source tree; an unavailable blob is an error, not absence.
 Vector backfill is an additional client of `record_publish.py`; it observes its
 real producer and has a separate concrete declaration. The pipeline-test
 publisher checks downloaded artifacts, executed raw identities and declared
-case roots before invoking the same publisher. Empty artifacts publish
-nothing; committed UUID collisions and foreign local bytes are refused.
+case roots before invoking the same publisher. A file whose bytes are already
+the committed plain blob at its path is left out before the identity check: a
+runner's checkout holds the day's earlier dispatches, so its artifact carries
+their files beside its own. Empty artifacts, and artifacts holding only such
+files, publish nothing; a different committed blob at an existing path and
+foreign local bytes are refused.
 
 ## The deadline bounds retries
 
@@ -426,6 +430,17 @@ The gardener's existing publisher still lands compact planner changes. Its
 Python scheduler receives a TypeScript maintenance receipt containing the
 verified compact bytes and exact source paths; this is not a second publisher
 or a permission to alter other families.
+
+The pipeline-test publisher asks that an artifact file belong to the invoking
+dispatch only when its bytes are new to the repository. A runner gathers a whole
+UTC day from a checkout that already holds the day's earlier dispatches, so
+every later dispatch uploads their committed files beside its own. The
+ownership check vouches for bytes about to enter the repository; a file that is
+already the committed plain blob at its path adds none. Leaving it out removes
+no refusal: every other file meets the same checks, and a different blob at an
+existing path is still refused. The rule is not applied in `gather`, because
+that runs beside fetched text and a filter that dropped this dispatch's own
+files would publish nothing and still succeed.
 
 Maintainer-approved on 2026-10-09: the Python publisher reuses a private index,
 exact-change checks and sparse-safe publication. Rebase, broad staging and

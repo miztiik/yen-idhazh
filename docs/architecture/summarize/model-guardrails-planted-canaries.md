@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-17
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -287,8 +287,8 @@ Table H - The job's steps, in order
 | H1 | Checkout, the machine runtime and the locked packages the later steps use | The job starts | Bun and the installed packages |
 | H2 | Pick: `pick-planted-canaries.ts` (G1) | Always | `sources_file`, `pick_count` and `canary_ids` |
 | H3 | Plan: the digest's planner entry `run-feed-ingest-plan.ts`, with `SOURCES_FILE` the picked file, `PERSIST_ARTICLE_TEXT` true, `ARTICLE_LIMIT` the pick count and `SHARDS` 1 | `pick_count` is above 0 | `selected-articles.json` under `backend/var/feed-ingest-plan/`, and the planner's ledgers under `$RUNNER_TEMP/feed-ingest-plan/state/`; neither is committed or uploaded |
-| H4 | Python, then the `model-server` action with the planner job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | A healthy `llama-server` |
-| H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness`, run under `run-listener-task.ts` because the worker cleans every page through the machine listener ([how a command gets the listener](../../reference/source-text-api.md#run-a-command-that-cleans)) | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
+| H4 | Python, the work-APIs preparation (no API requested: the job runs without the scorer), then the `model-server` action with the planner job's runtime outputs and the digest's reply checks | `selected_count` is above 0 | An empty `prepared` list and a healthy `llama-server` |
+| H5 | Work: `python -m idhazh work --shard 0 --selected-articles <the planner's file> --no-faithfulness`, run under `run-listener-task.ts` because the worker cleans every page through the machine listener ([how a command gets the listener](../../reference/source-text-api.md#run-a-command-that-cleans)), itself run through `run-work-apis.ts` with H4's `prepared` list so a later API needs no edit here ([the work-shard runtime](../../reference/github-actions.md#content-refresh)) | `selected_count` is above 0 | `<item_id>.*.json` under `backend/var/run/<the planner's day>/items/` |
 | H6 | Persist: `persist-planted-canaries.ts` (G2) with `COMMIT_CANARIES` true | `pick_count` is above 0, even after an earlier step failed | One `canary-runs` file and the job's telemetry, committed |
 
 The rules the steps share:

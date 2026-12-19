@@ -84,11 +84,15 @@ jobs:
       - name: Install Dependencies
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           bun install --frozen-lockfile --cwd services/summary-generator
           bun install --frozen-lockfile --cwd tools/summary-generator-caller
+          bun install --frozen-lockfile --cwd tools/summary-eval
           uv sync --project services/summary_evaluator --frozen --extra model --no-dev
 
       - name: Start selected model
+        id: model
         uses: ./.github/actions/model-server
         with:
           probe_url: ${{ steps.request.outputs.probe_url }}
@@ -120,17 +124,17 @@ jobs:
 
       - name: Confirm generation processes have stopped
         id: stop
-        if: always()
+        if: ${{ always() && steps.model.outcome != 'skipped' && steps.model.outcome != '' }}
         run: >-
-          services/summary_evaluator/.venv/bin/python
-          tools/summary-eval/score-saved.py --root . stop-generation
+          bun run --no-install tools/summary-eval/src/run-score-saved.ts
+          --root . stop-generation
           --pid-file services/summary-generator/.summary-generator.pid
           --pid-file llama-server.pid
 
       - name: Prepare the saved summary for native evaluation
         if: ${{ !cancelled() && steps.summary.outcome == 'success' && steps.stop.outcome == 'success' }}
         run: >-
-          bun run --no-install tools/summary-eval/export-saved-summaries.ts
+          bun run --no-install tools/summary-eval/src/export-saved-summaries.ts
           --format summary-api
           --input "${{ steps.summary.outputs.output_directory }}/summary-events.jsonl"
           --output saved-summary-requests.jsonl
@@ -139,8 +143,8 @@ jobs:
         id: scores
         if: ${{ !cancelled() && steps.summary.outcome == 'success' && steps.stop.outcome == 'success' }}
         run: >-
-          services/summary_evaluator/.venv/bin/python
-          tools/summary-eval/score-saved.py --root . evaluate
+          bun run --no-install tools/summary-eval/src/run-score-saved.ts
+          --root . evaluate
           --requests saved-summary-requests.jsonl
 
       - name: Upload Logs and Telemetry

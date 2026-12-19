@@ -20,9 +20,11 @@ on, a runner that holds no shard, or a dispatch with no selected-articles file -
 and any other non-zero code is the one the pipeline itself returned. A person
 reading the run page can then tell a typo from a test case that really failed.
 
-The faithfulness scorer is skipped. It is a second model download, and this
-workflow checks that a model walks the production path; it does not assess
-summary quality.
+The faithfulness scorer is skipped unless `--faithfulness` is passed. It is a
+second model download per runner, and this workflow checks that a model walks
+the production path; it does not assess summary quality. The flag does not start
+the scorer: the workflow runs this program inside the scorer's process, and
+every shard inherits its binding through the environment.
 """
 
 from __future__ import annotations
@@ -103,6 +105,26 @@ def _stage(
     ]
 
 
+def work_command(
+    *,
+    date: str,
+    execution: int,
+    config_root: Path,
+    shard: int,
+    commit: str = UNNAMED_COMMIT,
+    faithfulness: bool = False,
+) -> list[str]:
+    """The `work` command for one shard: the production one, with the scorer skipped unless asked.
+
+    The flag is the only difference, so a run that scores works the same shard,
+    day, config and commit as one that does not.
+    """
+    command = _stage(
+        "work", date=date, execution=execution, config_root=config_root, shard=shard, commit=commit
+    )
+    return command if faithfulness else [*command, "--no-faithfulness"]
+
+
 def _refuse(message: str) -> int:
     print(message, file=sys.stderr)
     return REFUSED
@@ -115,6 +137,7 @@ def run(
     runner: int,
     execution: int,
     commit: str = UNNAMED_COMMIT,
+    faithfulness: bool = False,
 ) -> int:
     """Work every shard this runner holds at once, record each, and file the run.
 
@@ -159,17 +182,14 @@ def run(
     started = time.monotonic()
     working = [
         subprocess.Popen(
-            [
-                *_stage(
-                    "work",
-                    date=date,
-                    execution=execution,
-                    config_root=config_root,
-                    shard=shard,
-                    commit=commit,
-                ),
-                "--no-faithfulness",
-            ]
+            work_command(
+                date=date,
+                execution=execution,
+                config_root=config_root,
+                shard=shard,
+                commit=commit,
+                faithfulness=faithfulness,
+            )
         )
         for shard in held
     ]
@@ -215,6 +235,11 @@ def main(argv: list[str] | None = None) -> int:
         default=UNNAMED_COMMIT,
         help="the commit the runner checked out; workflow dispatches pass the real SHA",
     )
+    one.add_argument(
+        "--faithfulness",
+        action="store_true",
+        help="let work score summaries (the caller starts the scorer around this program)",
+    )
     args = parser.parse_args(argv)
 
     settings = PipelineTestsConfig.from_json(
@@ -230,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
         args.runner,
         args.execution,
         commit=args.commit,
+        faithfulness=args.faithfulness,
     )
 
 

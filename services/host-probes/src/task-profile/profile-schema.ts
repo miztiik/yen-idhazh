@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { TaskCgroupReadingSchema, TaskProcessCoverageSchema, TaskProcessReadingsSchema } from "@idhazh/common-contracts";
 import { OperationMetadataSchema } from "@idhazh/common-contracts/schemas/operation-metadata";
+import { TaskSamplePhaseSchema } from "@idhazh/common-contracts/schemas/task-sample-phase";
 import { MAX_TIMER_DELAY_MS, TaskProfileConfigSchema } from "../config";
 import { UNAVAILABLE_REASONS } from "../probe/proc-reader";
 import { ItemPollMsSchema, ItemWindowMetadataSchema } from "./item-window-schema";
@@ -67,7 +68,7 @@ const ProcessSummarySchema = z.strictObject({
   sampled_cpu_max_percent_one_core: z.number().finite().nonnegative().nullable(),
 });
 export const TaskSampleSchema = z.strictObject({
-  phase: z.enum(["opening", "poll", "closing"]),
+  phase: TaskSamplePhaseSchema,
   observed_at: z.iso.datetime(), elapsed_ms: milliseconds,
   cpu_window: z.strictObject({
     interval_ms: milliseconds, full_window: z.boolean(), cpu: CpuObservationSchema,

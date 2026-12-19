@@ -35,8 +35,12 @@
 # other job keeps `contents: read`. What the runners produced - the article
 # text included - leaves only as an artifact.
 #
-# The faithfulness scorer is skipped. It would add a second model download to a
-# workflow that checks execution rather than summary quality.
+# The faithfulness scorer is off unless the dispatch turns on `faithfulness`: it
+# is a second model download for every runner, in a workflow that checks
+# execution rather than summary quality. A runner prepares and runs inside the
+# same job-local APIs a production shard does, in strict mode, so an API the
+# dispatch asked for that cannot prepare or start fails the test case instead of
+# letting a trial run without a process production has.
 #
 # Optional retained inputs bypass the draw and every experimental case. Only
 # selected native Articles cross into a fresh, artifact-only production call;
@@ -52,6 +56,10 @@ on:
       candidate_models_file:
         description: 'Models file under config/, for example models/gemma-4-e4b-qat.json. Empty runs the configured model.'
         default: ''
+      faithfulness:
+        description: 'Random mode only. Run the faithfulness scorer on every runner (a second model download each). Off by default: these runs check execution, not summary quality.'
+        type: boolean
+        default: false
       retained_source_run:
         description: 'Completed Content refresh run ID. Empty preserves the random mode.'
         type: string
@@ -308,6 +316,25 @@ jobs:
           python3 backend/utilities/pipeline_test_case_config.py \
             --config-root backend/var/candidate-config
 
+      # Install-only, as in the plan job: the preparation below installs the
+      # scorer, whose packages link this runtime's. The model server's own
+      # preparation of the listener then pays a no-op install.
+      - name: Install the machine listener
+        uses: ./.github/actions/machine-apis
+
+      # The job-local APIs the work command runs inside, prepared while the
+      # runner's memory is still free by the one action a production shard uses.
+      # Strict, unlike production: an API the dispatch asked for that cannot
+      # prepare fails the test case here, before the model server starts, so a
+      # trial never silently lacks a process production has. With the scorer off
+      # nothing is prepared and the command runs bare.
+      - name: Prepare work APIs
+        id: work_apis
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: ${{ inputs.faithfulness }}
+          strict: 'true'
+
       # The service the production work stage calls, started the way production
       # starts it: before the model server, while the runner's memory is still
       # free. It is optional there and here, so a runner whose service will not
@@ -336,6 +363,13 @@ jobs:
       # selected-articles file and takes the articles it assigns to that shard.
       # `LLAMA_CPP_BUILD` is what the run manifest stamps as the build that
       # decoded the bytes.
+      #
+      # The command runs inside the APIs prepared above, wrapped by the composer
+      # production uses and in strict mode, so an API that cannot start stops the
+      # test case before the command runs. The shards are children of
+      # `pipeline_test_case.py` and inherit the API's binding through the
+      # environment. The machine listener stays the command's own wrapper, as in
+      # the planted-canary job. `--faithfulness` lets `work` use the scorer.
       - name: Run the test case
         env:
           TEST_CASE: ${{ matrix.test_case }}
@@ -344,12 +378,18 @@ jobs:
           RUN_EXECUTION: ${{ github.run_id }}
           RUN_COMMIT: ${{ github.sha }}
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
+          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
+          FAITHFULNESS: ${{ inputs.faithfulness }}
         run: |
           set -euo pipefail
-          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+          SCORER=()
+          if [ "$FAITHFULNESS" = true ]; then SCORER=(--faithfulness); fi
+          bun run --no-install services/host-probes/src/api/run-work-apis.ts \
+            --prepared "$WORK_APIS_PREPARED" --strict -- \
+            bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
             python3 backend/utilities/pipeline_test_case.py run \
             "$TEST_CASE" "$RUN_DATE" --runner "$RUNNER" --execution "$RUN_EXECUTION" \
-            --commit "$RUN_COMMIT"
+            --commit "$RUN_COMMIT" "${SCORER[@]}"
 
       # Stop the service whatever the test case did. The next step saves its log
       # beside the model server's.

@@ -282,42 +282,24 @@ defines live ownership and the absence of restart recovery.
 
 ## 6. HHEM execution and event identity
 
-The independent evaluator creates a fresh lowercase UUIDv4 for each HTTP
-attempt before reading its body. Service lifecycle work has a separate
-execution identity. A caller's request and correlation IDs do not determine
-either execution identity.
+The standalone TypeScript faithfulness evaluator (`services/faithfulness-scorer`)
+creates a fresh lowercase UUIDv4 `execution_id` for each HTTP evaluation attempt
+before reading its body, and a separate `service_instance_id` UUIDv4 per server
+lifetime. A caller's `request_id` and `correlation_id` do not determine either
+identity.
 
-Supplied request and correlation IDs must be hyphenated UUIDv4 strings. Keep
-their exact spelling, including letter case. Only omission generates a new
-lowercase UUIDv4; explicit null and invalid supplied IDs are refused.
+Supplied `request_id` and `correlation_id` values must be hyphenated UUIDv4
+strings; their exact spelling (including letter case) is preserved. Only
+omission generates a fresh lowercase UUIDv4; explicit null and invalid supplied
+IDs are refused.
 
-Each operation gets a fresh UUIDv4 retained across its phases. One parent
-emitter orders events with a positive sequence starting at one per execution.
-Use the DNS namespace `6ba7b810-9dad-11d1-80b4-00c04fd430c8` and standard
-UUIDv5 with exactly this UTF-8 name, without a trailing newline:
-
-```text
-hhem
-{execution_id}
-{sequence}
-```
-
-`services/summary_evaluator/src/summary_evaluator/hhem/resolve_ids.py` declares this encoding
-once and uses Python's standard UUID implementation. The named
-`tests/fixtures/hhem-evaluator/event-id-vectors.json` vectors also run through
-the existing TypeScript `createUuidV5` implementation. Missing Bun or its locked
-dependencies fails that comparison; no TypeScript runtime is added to the
-service installation.
-
-The shared Python server carries each HHEM event in CloudEvents 1.0. Its
-envelope `id` is the native `event_id`, and `time` is the native UTC
-`occurred_at`; the native ordered event is `data`. API, native UniEval,
-historical coverage and diagnostic-file occurrences instead receive fresh UUIDv4 event IDs. Their
-producer `source` is the fixed URI reference `/fastapi-server`. These are
-native Python events, not manufactured TypeScript trace identifiers.
-Readers accept the structured envelope, never unwrapped HHEM data. A saved
-envelope may have valid `traceparent` and optional canonical `tracestate`.
-Both absent means untraced and both remain omitted after serialization.
+`services/faithfulness-scorer/src/write-faithfulness-event.ts` emits body-free
+CloudEvents 1.0 JSONL records with `source: "/services/faithfulness-scorer"`,
+fresh UUIDv4 event IDs, UTC `time`, and W3C `traceparent` / `tracestate`
+carriers derived from the receiving operation. The standalone Python UniEval
+server (`services/summary_evaluator`) likewise emits body-free CloudEvents 1.0
+records with `source: "/fastapi-server"` and fresh UUIDv4 event IDs; optional
+`traceparent` and canonical `tracestate` carriers stay omitted when untraced.
 Explicit null, a malformed supplied carrier or state without a parent is
 rejected; reading never creates an operation, occurrence or timestamp.
 The envelope's schema date and read-compatibility metadata do not change

@@ -183,6 +183,9 @@ def gather(state: Path, tree: Path, *, roots: list[str], days: Sequence[str]) ->
     One fixed destination rather than a glob over `state/`, so the artifact's
     root directory is the same whichever test cases produced a file. Each
     copied directory holds one named day, never a trial root's accumulated days.
+    That day can already hold earlier dispatches' committed files, so the
+    artifact is the day's files and not only this dispatch's;
+    `pipeline_test_publish.land` leaves the committed ones out.
     A raw ledger's files are read tier-first, from
     `state/raw/pipeline-tests/<case>/<ledger>/`, and a trace file is read from
     `state/raw/traces/pipeline-tests/<case>/`

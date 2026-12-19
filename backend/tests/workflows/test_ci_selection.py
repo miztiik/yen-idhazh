@@ -47,7 +47,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             ["docs/a.md", "frontend/src/routes/+page.svelte"],
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
-                "text_encoder": "false", "faithfulness": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
             },
         ),
         (
@@ -55,7 +55,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             ["backend/idhazh/discover.py"],
             {
                 "code": "true", "bun": "false", "logic": "false", "tooling": "false",
-                "text_encoder": "false", "faithfulness": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
             },
         ),
         (
@@ -63,7 +63,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             ["services/feed-ingest-plan/bun.lock"],
             {
                 "code": "true", "bun": "true", "logic": "false", "tooling": "false",
-                "text_encoder": "false", "faithfulness": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
             },
         ),
         (
@@ -71,7 +71,15 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             ["services/cluster-stories/src/run-digest-story-task.ts"],
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
-                "text_encoder": "true", "faithfulness": "false",
+                "text_encoder": "true", "faithfulness": "false", "unieval": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["tools/summary-eval/src/run-summary-eval.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "true",
             },
         ),
         (
@@ -79,7 +87,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             ["docs/a.md"],
             {
                 "code": "false", "bun": "false", "logic": "false", "tooling": "false",
-                "text_encoder": "false", "faithfulness": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
             },
         ),
     ],

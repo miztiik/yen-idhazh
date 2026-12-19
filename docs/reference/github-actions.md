@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -167,6 +167,31 @@ cached, because every shard would save the same entry. The service log, events
 without article text, is uploaded with the model server's runtime log. The
 service only adds to what the work stage can do, so a failed install or start
 never fails the shard.
+
+A work shard's command also runs inside the job-local APIs its job prepared. The
+shared [`prepare-work-apis` action](../../.github/actions/prepare-work-apis/action.yml)
+installs and checks what each requested API needs (today the faithfulness scorer:
+its locked install, its verified model files and its recorded score cases) and
+names the ones that are ready in its `prepared` output. The composer,
+[`run-work-apis.ts`](../../services/host-probes/src/api/run-work-apis.ts) (the one
+program that wraps a command in its APIs), then wraps the command in exactly those
+APIs, in the order its list declares. Each wrapper starts its API, hands the
+command a binding through the environment and returns the command's exit code.
+Without `strict`, an API that fails to prepare is left out and one that fails to
+start lets the command run without it, so a shard whose scorer is unavailable
+still works its items and publishes them unscored. With `strict`, either failure
+fails the job, so a run never goes on with less than it asked for. The digest's
+`work` shard asks for the scorer unless the dispatch turned it off. The
+planted-canary job names no API, because it works without the scorer by design,
+but its work command still runs through the composer, so a new API reaches it
+with no workflow edit. The [pipeline tests](#pipeline-tests) are the third caller
+and the one that runs `strict`. The machine listener stays each caller's own
+choice: the digest's command records through `measure`, the other two run under
+`run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
+step `Prepare work APIs` ends its log with `work APIs prepared: faithfulness`,
+the work step's log then carries a `faithfulness-scorer.lifecycle` event with
+outcome `ready` (outcome `unavailable` means the shard ran unscored), and the
+day's evaluation rows hold `hhem` scores.
 
 Pages publication, digest assembly, vector backfill and CI's backend, site and
 browser jobs use the shared `publication-runtime` action. It installs Bun and
@@ -409,7 +434,11 @@ collisions - ledgers land tier-first at `state/raw/pipeline-tests/<case>/` and
 downloaded rows and config-derived paths before staging them. Gather only the draw's
 named UTC day from each declared ledger, not a trial root's accumulated history.
 Every runner names the checked-out commit in its ledger identity, so the commit
-job rejects a result made from a different code version.
+job rejects a result made from a different code version, unless that exact file
+is already committed at its path: the checkout holds the day's earlier
+dispatches, so a later dispatch's artifact carries their files too, and the
+commit job leaves those out. A dispatch whose artifact holds only such files
+commits nothing and succeeds.
 Never write reader-facing payloads.
 
 Each runner of a test case starts the same text-analysis service through the
@@ -421,6 +450,24 @@ verification folder. The service answers two requests at a time and refuses a
 third with `429 BUSY`, and the work stage does not retry. A test case whose
 `n_parallel` puts more than two shards on a runner therefore publishes the items
 that lose the race without names; the committed cases hold one or two.
+
+Each runner also prepares the job-local APIs a production shard's command runs
+inside, through the same [action and composer](#content-refresh), and runs its
+test-case command inside them in `strict` mode: an API the dispatch asked for that
+cannot prepare or start fails the test case, so a trial never runs with less than
+production has. The faithfulness scorer is the one API today. It is off unless the
+dispatch's `faithfulness` input is on (random mode only), because it is a second
+model download on every runner and these tests check that a model walks the path,
+not how well it summarizes. That input also passes `--faithfulness` to the runner's
+work command. Off, `work` skips the scorer and the step `Prepare work APIs` ends
+its log with `work APIs prepared: none`. On, that line names `faithfulness` and the
+runner's log carries a `faithfulness-scorer.lifecycle` event with outcome `ready`.
+The shards of one runner share its one scorer. The extra download time, and the
+memory a scorer shared by several shards takes beside the model server, are not
+measured yet: read the step's time on the first dispatch with the input on, and
+measure before dispatching it for a test case whose `n_parallel` is above 1. Once
+the scorer is running, a score that fails costs that item its score and the runner
+goes on, as in production.
 
 Optional `retained_source_run` and `retained_item_ids` inputs instead select
 bounded native Articles from one completed Content refresh attempt. This mode
@@ -500,6 +547,24 @@ and [weight rules](site-weight.md).
   service adds, not the job. One action starts and stops it, so those jobs cannot
   drift apart; a composite action cannot run after its caller's later steps, so a
   caller names it twice and the second call carries `if: always()`.
+- One composer and one composite action define the APIs a work command runs
+  inside, so a new API is one list entry and one preparation block and no
+  workflow edit. A composite action alone cannot hold the command or the steps
+  after it, so each caller would still spell the wrapper chain and drift from
+  the others. A reusable workflow for `work` would need inputs for shards per
+  runner, config root and whether to commit, which is a trial mode in a second
+  file, and its timeout, runner and `env` would live in the called file. So the
+  jobs that run a work shard stay jobs of their own workflows: production runs
+  one shard per runner and commits it, while the pipeline tests run several
+  shards per runner and commit only trial ledgers, and no shared job holds both
+  without those inputs. Only the preparation and the wrapper chain are shared.
+- The pipeline tests run that wrapper chain in strict mode, where production
+  degrades: an API the dispatch asked for that cannot start fails the test case,
+  because a trial that silently lacked it would test less than it claims. Once
+  an API has started, a failure follows production's own handling, because making
+  a dropped optional step fail a test would give that step a second behaviour
+  production must not have. The scorer is off by default there because those
+  runs did not carry its download and memory and nobody asked them to test it.
 
 ## See also
 

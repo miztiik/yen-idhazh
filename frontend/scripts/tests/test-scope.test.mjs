@@ -90,6 +90,21 @@ test('the text-analysis caller and its manual workflow select the native gate', 
 		assert.equal(answer.bun, true, path);
 	}
 });
+test('the summary-eval caller and its manual workflow select the native and UniEval gates', () => {
+	for (const path of ['tools/summary-eval/src/run-summary-eval.ts', '.github/workflows/summary-eval-tests.yml']) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+		assert.equal(answer.unieval, true, path);
+		assert.equal(answer.faithfulness, false, path);
+	}
+	const wireAnswer = ciAnswer(['packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts']);
+	assert.equal(wireAnswer.code, true);
+	assert.equal(wireAnswer.bun, true);
+	assert.equal(wireAnswer.faithfulness, true);
+	assert.equal(wireAnswer.unieval, true);
+	assert.equal(ciAnswer(['services/summary_evaluator/src/summary_evaluator/serve_http/serve_api.py']).unieval, true);
+});
 
 function tmpdir() {
 	const path = resolve(FRONTEND, '../backend/var/checks/scope-tests');
@@ -341,12 +356,12 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval }, paths.join(', '));
 	}
 });
 
@@ -361,6 +376,13 @@ test('changes to the digest faithfulness path select its owned-model check', () 
 		assert.equal(selected.faithfulness, true, path);
 		assert.equal(selected.text_encoder, false, path);
 	}
+});
+
+test('the work-shard runtime selects the checks of the APIs it prepares and of the wrappers its composer names', () => {
+	const action = ciAnswer(['.github/actions/prepare-work-apis/action.yml']);
+	assert.equal(action.faithfulness, true);
+	assert.equal(action.text_encoder, true);
+	assert.equal(ciAnswer(['services/faithfulness-scorer/src/run-faithfulness-task.ts']).bun, true);
 });
 
 test('the protected model-label document selects its logic contract', () => {

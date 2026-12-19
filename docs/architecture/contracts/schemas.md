@@ -58,15 +58,18 @@ normalization and membership reconciliation. The current worker label exchange
 and served digest use these declarations; historical labels remain readable
 under the [classification rules](../../concepts/classification.md).
 
-Transient evaluation API contracts live only in
-the `hhem/contracts/`, `unieval/contracts/`, `serve_http/contracts/` and
-`shared/contracts/` children of `services/summary_evaluator/src/summary_evaluator/`.
-Their native Pydantic models own validation and on-demand schemas without importing the backend or
-entering its persisted-contract registry. The
-[service reference](../../reference/hhem-evaluation-api.md) owns their current
-fields, versions and startup settings. Caller-saved responses are outputs of
-one run, not inputs to a later run; adding such a reader requires a persisted
-contract design first.
+Transient evaluation API contracts live in
+`packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts` (Zod v4
+schemas for standalone HHEM document evaluation, health and bindings) and in the
+`unieval/contracts/`, `serve_http/contracts/` and `shared/contracts/` children
+of `services/summary_evaluator/src/summary_evaluator/` (Pydantic models for
+standalone UniEval evaluation). Neither imports the backend or enters its
+persisted-contract registry. The
+[HHEM reference](../../reference/hhem-evaluation-api.md) and
+[UniEval reference](../../reference/unieval-api.md) own their current fields,
+versions and startup settings. Caller-saved responses are outputs of one run,
+not inputs to a later run; adding such a reader requires a persisted contract
+design first.
 
 Transient text-analysis settings, HTTP, worker and CloudEvents contracts live
 under `services/text_analysis/spacy/src/text_analysis/`. Their strict Pydantic models
@@ -84,12 +87,12 @@ their own metadata. Older settings inherit their recorded feature defaults,
 and historical term limits remain unknown. The native reader validates the
 request, health and result together without rewriting retained artifacts.
 
-The manual summary workflow's same-run generation, phase evidence and private launcher packets
-live outside that API, under
-`tools/summary-eval/summary_eval_pipeline/`. The
-[workflow reference](../../reference/summary-evaluation-workflow.md) owns
-their fields and the narrow reader held against native TypeScript host
-schemas. The evaluator package does not import these workflow contracts.
+The manual summary workflow's same-run preparation, generation, phase evidence
+and combined report Zod v4 contracts live under `tools/summary-eval/src/contracts/`.
+Named cross-package contract tests hold its faithfulness and UniEval wire copies
+in step with `services/faithfulness-scorer` and `services/summary_evaluator`.
+The [workflow reference](../../reference/summary-evaluation-workflow.md) owns
+these disposable same-run artifacts. Neither scorer imports workflow contracts.
 
 The independent generator caller owns its analysis request/result, event,
 telemetry, environment and summary-workflow schemas in
