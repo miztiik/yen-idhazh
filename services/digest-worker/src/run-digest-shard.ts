@@ -207,12 +207,18 @@ export async function runDigestShard(input: {
     }),
     ...scoringConfig,
   };
-  const recordVisual = visualAttemptStateRoot === undefined || input.onVisualAttempt === undefined
-    ? undefined
-    : await prepareDigestVisualAttemptRecorder({
-      configDirectory, stateRoot: visualAttemptStateRoot,
-      selection, writer, exchange, onCompleted: input.onVisualAttempt,
-    });
+  let recordVisual: Awaited<ReturnType<typeof prepareDigestVisualAttemptRecorder>> | undefined;
+  if (visualAttemptStateRoot !== undefined && input.onVisualAttempt !== undefined) {
+    try {
+      recordVisual = await prepareDigestVisualAttemptRecorder({
+        configDirectory, stateRoot: visualAttemptStateRoot,
+        selection, writer, exchange, onCompleted: input.onVisualAttempt,
+      });
+    } catch {
+      input.signal.throwIfAborted();
+      console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "setup" }));
+    }
+  }
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;

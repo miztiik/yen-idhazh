@@ -369,7 +369,11 @@ async function sendCompletion(
     reply = await sendCompletionRequest(exchange, payload, signal);
     return reply;
   } finally {
-    await exchange.onModelCall?.({ article, call, payload, reply });
+    try {
+      await exchange.onModelCall?.({ article, call, payload, reply });
+    } catch {
+      console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
+    }
   }
 }
 

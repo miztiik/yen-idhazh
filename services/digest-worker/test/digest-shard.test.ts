@@ -580,7 +580,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const recorded = await recordDigestShardLaunch({
     ...recordInput(recording), configDirectory: configRoot, itemsDirectory, stateRoot: sealedRoot,
   });
-  expect(recorded.items_recorded).toBe(1);
+  expect(recorded).toMatchObject({ items_planned: 2, items_recorded: 1, eval_rows_recorded: 0 });
   const warnings: string[] = [];
   const evidenceInput = {
     date: "2026-12-18", writer, configDirectory: configRoot, performanceDirectory: launch.performanceDirectory,
@@ -740,14 +740,23 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(failureReceipt.row).toMatchObject({ outcome: "error", completed_count: 1 });
 }, 30_000);
 
-test("Work records wind decisions before scoring, including cancellation", async () => {
-  for (const outcome of ["chart", "none", "cancel"] as const) {
+test("Work retains wind decisions before scoring and seals items without optional telemetry", async () => {
+  for (const outcome of ["chart", "none", "cancel", "telemetry-unavailable"] as const) {
     const root = await temporaryRoot();
     const recording = await writeRecording(root);
     const itemsDirectory = join(root, "new-items");
     const evidenceDirectory = join(root, "evidence");
     const captureDirectory = join(root, "captures");
-    await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
+    if (outcome === "telemetry-unavailable") {
+      await mkdir(join(recording.stateRoot, "raw"));
+      await Promise.all([
+        writeFile(evidenceDirectory, ""),
+        writeFile(captureDirectory, ""),
+        writeFile(join(recording.stateRoot, "raw", "visual-design-attempts"), ""),
+      ]);
+    } else {
+      await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
+    }
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
     const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
     const fullText = `${text} The report also described grid expansion.`;
@@ -843,6 +852,13 @@ test("Work records wind decisions before scoring, including cancellation", async
     });
     if (outcome === "cancel") await expect(processing).rejects.toThrow();
     else await processing;
+    if (outcome === "telemetry-unavailable") {
+      expect(completed).toHaveLength(0);
+      expect(await recordDigestShard({ ...recordInput(recording), itemsDirectory })).toMatchObject({
+        status: "written", items_recorded: 1, eval_rows_recorded: 1,
+      });
+      continue;
+    }
     expect(completed).toHaveLength(1);
     const catalog = parseLedgerCatalog(await Bun.file(join(recording.configDirectory, "ledgers.json")).json());
     const verified = await verifyDigestRecordFiles({

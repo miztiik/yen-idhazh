@@ -20,8 +20,11 @@ const familyOf: Record<NonNullable<VisualDecision["planned_type"]>, VisualAttemp
   whowhat: "infographic", keyfacts: "infographic",
 };
 
-export function digestVisualAttemptProducer(visualId: string): string {
-  return `${VISUAL_ATTEMPT_PRODUCER}:${visualId}`;
+export function digestVisualAttemptWriter(work: WriterIdentity, visualId: string): WriterIdentity {
+  return WriterIdentitySchema.parse({
+    ...work, pipeline_name: null, task_name: null, job: "work",
+    producer: `${VISUAL_ATTEMPT_PRODUCER}:${visualId}`,
+  });
 }
 
 export function projectDigestVisualAttempt(input: {
@@ -80,7 +83,7 @@ export async function recordDigestVisualAttempt(input: {
     outputRoot: input.stateRoot,
     registryEntry: input.registration,
     ledgerSettings: input.ledgerSettings,
-    writerContext: { ...input.writer, producer: digestVisualAttemptProducer(row.visual_id) },
+    writerContext: digestVisualAttemptWriter(input.writer, row.visual_id),
     period: { tier: "raw", covers: input.date },
     rows: [row],
   });

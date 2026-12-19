@@ -94,7 +94,12 @@ export async function processDigestShardWork(input: {
         });
         visual = decision.decision;
         summary = addDigestVisualCall(summary, decision.reply, Math.trunc(performance.now() - started));
-        await input.recordVisual?.({ article: work.article, summary, visual });
+        try {
+          await input.recordVisual?.({ article: work.article, summary, visual });
+        } catch {
+          input.signal.throwIfAborted();
+          console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
+        }
         await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
         if (input.scoring !== undefined) {
           evalRow = await buildDigestEvalRow({
@@ -104,10 +109,15 @@ export async function processDigestShardWork(input: {
           if (evalRow !== undefined) {
             if (input.evidenceDirectory !== undefined) {
               if (summary.summary === null) throw new Error("Scored digest summary has no text");
-              await writeDigestPrivateEvidence({
-                directory: input.evidenceDirectory, row: evalRow,
-                premise: work.article.text ?? "", summary: summary.summary,
-              });
+              try {
+                await writeDigestPrivateEvidence({
+                  directory: input.evidenceDirectory, row: evalRow,
+                  premise: work.article.text ?? "", summary: summary.summary,
+                });
+              } catch {
+                input.signal.throwIfAborted();
+                console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
+              }
             }
             await writeDigestItemProgress({
               itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow,

@@ -17,6 +17,7 @@ import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh
 import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/deliver-work-receipts";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
 import { digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
+import { digestVisualAttemptWriter } from "../src/record-digest-visual-attempt";
 import { readRetainedWorkVisualAttempts } from "./retain-work-visual-attempts";
 
 export const WORK_RECEIPT_ROOTS = { state: "state", performance: "performance" } as const;
@@ -108,10 +109,7 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
       throw new Error("Record output falls outside its registered Work shard scope");
     }
     const visualId = scope.name === VISUAL_ATTEMPT_LEDGER ? Sha256Schema.parse(file.visual_id) : undefined;
-    const writer = visualId === undefined ? recordWriter : {
-      ...input.writer, pipeline_name: null, task_name: null, job: "work",
-      producer: `idhazh.telemetry.visual_attempts:${visualId}`,
-    };
+    const writer = visualId === undefined ? recordWriter : digestVisualAttemptWriter(input.writer, visualId);
     const name = visualId === undefined ? scope.name : `${scope.name}:${visualId}`;
     const target = visualId === undefined ? `state/${scope.day}` : `state/${path}`;
     if (!isDeepStrictEqual(file.writer, writer) || seenRecord.has(name)) {
