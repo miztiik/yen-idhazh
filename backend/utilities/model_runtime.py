@@ -1,6 +1,6 @@
 """What does a runner need to serve the model its config names, and is it here and correct?
 
-Five verbs, one program. They were four shell scripts and a fifth module, and
+The runtime verbs share one program. They were shell scripts and a module, and
 every one of the boundaries between them invented a format so the next one
 could read it: the pin was shell variables two scripts sourced, and the server
 command line was written NUL-joined to a file four workflow blocks read back
