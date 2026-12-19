@@ -26,6 +26,7 @@ import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
 import { resolveOwnedConfigDir } from "../../cluster-stories/src/resolve-owned-config-dir";
 import { requireOwnedStoryConfig } from "../src/require-owned-story-config";
+import { readDigestConsoleSettings } from "../src/read-digest-console-settings";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -52,7 +53,8 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     git(repo, "remote", "add", "origin", join(root, "origin.git"));
     for (const path of [
       "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
-      "gardener/compact-story-clusters.json", "taxonomy.json", "watchlist.json",
+      "gardener/compact-story-clusters.json", "taxonomy.json", "watchlist.json", "appearance.json",
+      "digest-publisher-console.json",
     ]) await put(`config/${path}`, await config(path));
     const registry = JSON.parse(await config("ledgers.json"));
     registry.families.find((family: { name: string }) => family.name === "story-clusters").onboarded = DATE;
@@ -90,6 +92,11 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     };
     const first = await create();
     const configSnapshot = await executionConfig(first);
+    const executionAppearance = await config("appearance.json");
+    await put("config/appearance.json", "{}");
+    const console = await readDigestConsoleSettings({ snapshot: first, config: configSnapshot });
+    expect(console.settings.windowDays).toBe(JSON.parse(executionAppearance).console.window_presets.at(-1));
+    expect(console.requiredFeedDays).toBe(JSON.parse(await config("digest-publisher-console.json")).feed_history_required_days);
     const dirtySettings = structuredClone(settings);
     dirtySettings.ui.leading_stories += 1;
     await put("config/idhazh.json", JSON.stringify(dirtySettings));
@@ -127,6 +134,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
       .rejects.toThrow("same verified snapshot");
     const draft = await prepareVerifiedStoryDraft({ snapshot: first, history, admission, assembly });
     const held = readVerifiedStoryDraft({ snapshot: first, history, draft });
+    expect(await readFile(join(held.configRoot, "appearance.json"), "utf8")).toBe(executionAppearance);
     expect(await resolveOwnedConfigDir(repo, held.configRoot)).toBe(held.configRoot);
     await requireOwnedStoryConfig(held.configRoot, held.configRoot);
     await expect(requireOwnedStoryConfig(null, held.configRoot)).rejects.toThrow("execution configuration");
