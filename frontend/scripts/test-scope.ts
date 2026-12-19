@@ -47,7 +47,7 @@ const BUN_TEST_INPUTS = [
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
 	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
-	/^\.github\/workflows\/digest(?:-recovery)?\.yml$/,
+	/^\.github\/(?:actions\/digest-work-runtime\/|workflows\/(?:(?:digest(?:-recovery)?|backfill)\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];

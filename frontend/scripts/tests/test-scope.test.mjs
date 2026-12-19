@@ -88,12 +88,15 @@ test('publication checker changes select the native gate', () => {
 	assert.equal(answer.code, true);
 	assert.equal(answer.bun, true);
 });
-test('each native digest producer or consumer independently selects the native gate', () => {
+test('each native digest package or runtime boundary independently selects the native gate', () => {
 	for (const path of [
 		'backend/visuals/src/index.ts',
 		'backend/digest-publication/src/assemble-digest-day.ts',
 		'services/digest-publisher/src/prepare-publisher-authority.ts',
-		'services/digest-worker/src/run-digest-shard.ts'
+		'services/digest-worker/src/run-digest-shard.ts',
+		'.github/actions/digest-work-runtime/action.yml',
+		'.github/workflows/idhazh-pipeline-tests.yaml',
+		'.github/workflows/backfill.yml'
 	]) {
 		const answer = ciAnswer([path]);
 		assert.equal(answer.code, true, path);
