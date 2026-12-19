@@ -12,12 +12,12 @@ import { serializeDigestDay } from "../../../backend/digest-publication/src/seri
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
 import { publishDigestDay } from "../../../backend/digest-publication/src/publish-digest-day";
-import { recordDigestMonthInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
 import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
-import { upsertPublicationStateEntries } from "../src/deliver-work-receipts";
+import { prepareDigestDelivery } from "../src/prepare-digest-delivery";
 import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
 import { stageDigestObservations } from "../src/stage-digest-observations";
+import { stageDigestConsole } from "../src/stage-digest-console";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -60,13 +60,14 @@ test("stages the real candidate, preserving base projections and leaving duplica
       selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
       completedShards: [shard(0, workerPayloads(article, { chart: true, evaluation: 0.8 }))],
     });
+    const publisherWriter = WriterIdentitySchema.parse({
+      run_id: `${DATE}-9`, attempt: 1, job: "assemble", shard: 0,
+      pipeline_name: "digest", task_name: "assemble", producer: "tests.publisher", git_sha: "a".repeat(40),
+    });
     const observations = await stageDigestObservations({
       snapshot, configRoot: join(project, "config"), digestRoot: "frontend/public/digest", windowDays: 1,
       admission: admission.workers,
-      writer: WriterIdentitySchema.parse({
-        run_id: `${DATE}-9`, attempt: 1, job: "assemble", shard: 0,
-        pipeline_name: "digest", task_name: "assemble", producer: "tests.publisher", git_sha: "a".repeat(40),
-      }),
+      writer: publisherWriter,
       settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
       extraction: { max_per_article: 50, min_chart_points: 2 },
       healthRegistration: {
@@ -132,34 +133,26 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const ledgerPath = "state/additional-ledger/2026/12/18.json";
     const consoleFile = join(snapshot.outputRoot, ...consolePath.split("/"));
     const ledgerFile = join(snapshot.outputRoot, ...ledgerPath.split("/"));
-    await writeFile(consoleFile, "new band");
+    const consoleInput = {
+      snapshot, candidate: stagedCandidate, registrations, date: DATE, generatedAt: AT,
+      configRoot: join(project, "config"),
+      settings: { windowDays: 1, successFloorPct: 70, quarantineAfter: 2, reliabilityFloor: 0.5,
+        minimumDecisions: 30, declineRateFloor: 0, declineRateCeiling: 1 },
+      requiredFeedDays: 1, sources: [],
+      compaction: { compactionLagDays: 0, rowsUncompacted: 0, coversThrough: null },
+      signal,
+    };
+    await expect(stageDigestConsole({ ...consoleInput, date: "2026-02-30" })).rejects.toThrow("real UTC day");
+    const console = await stageDigestConsole(consoleInput);
+    expect(console.band.verdict.date).toBe(DATE);
     await mkdir(dirname(ledgerFile), { recursive: true });
     await writeFile(ledgerFile, "ledger");
     await expect(snapshot.prepare({
       writes: [{ kind: "add", path: ledgerPath, sourcePath: ledgerPath }],
       deletions: stagedCandidate.deletions, permissions: stagedCandidate.permissions,
     })).rejects.toThrow("Unauthorized add");
-    await recordDigestMonthInventory(join(snapshot.outputRoot, "frontend", "public"), "2026-12");
-    const inventoryFile = join(snapshot.outputRoot, ...stagedCandidate.inventory.path.split("/"));
-    await writeFile(inventoryFile, upsertPublicationStateEntries(
-      await readFile(inventoryFile, "utf8"), { "additional-ledger/2026/12/18.json": 6 },
-    ));
-    const inventoryBytes = await readFile(inventoryFile);
-    const writes = stagedCandidate.writes.filter(write => write.path !== stagedCandidate.inventory!.path);
-    if (!inventoryBytes.equals(stagedCandidate.inventory.baseline.bytes)) {
-      writes.push({ kind: "replace", path: stagedCandidate.inventory.path, sourcePath: stagedCandidate.inventory.path });
-    }
-    const batch = await snapshot.prepare({
-      writes: [...writes, ...observations.writes,
-        { kind: "replace", path: consolePath, sourcePath: consolePath },
-        { kind: "add", path: ledgerPath, sourcePath: ledgerPath },
-      ],
-      deletions: stagedCandidate.deletions,
-      permissions: {
-        add: [...stagedCandidate.permissions.add, ...observations.permissions.add, ledgerPath],
-        replace: [...stagedCandidate.permissions.replace, consolePath],
-        delete: [...stagedCandidate.permissions.delete],
-      },
+    const { batch, receipt } = await prepareDigestDelivery({
+      snapshot, candidate: stagedCandidate, observations, console, writer: publisherWriter, signal,
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";
@@ -171,11 +164,18 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(operations.get(consolePath)).toMatchObject({
       kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
     });
-    expect(operations.get(ledgerPath)?.kind).toBe("add");
-    expect(await readFile(consoleFile, "utf8")).toBe("new band");
+    for (const observation of observations.writes) {
+      expect(operations.get(observation.path)?.kind).toBe("add");
+      expect(receipt.receipt.writes.some(write => write.path === observation.path)).toBe(true);
+    }
+    expect(JSON.parse(await readFile(consoleFile, "utf8")).verdict.date).toBe(DATE);
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
+    for (const observation of observations.writes) {
+      expect(inventory.entries.find((entry: { root: string; path: string }) =>
+        entry.root === "state" && entry.path === observation.path.slice("state/".length))).toBeDefined();
+    }
     const unchanged = await publishDigestDay({ ...input, search: null,
       base: { ...input.base, day: candidate.assembly.day, fragments: [candidate.assembly.fragment],
         manifest: candidate.manifest, publishedUrlKeys: new Set([article.url_key]) } });

@@ -49,6 +49,8 @@ export async function materializeConsoleInputs(input: {
   windowDays: number;
   /** The manifest the caller will overlay before composing, if any. */
   candidateManifest?: unknown;
+  /** The changed candidate's manifest will be staged after observation rows are read. */
+  candidateDayPending?: boolean;
 }) {
   const today = day(input.today);
   if (!Number.isSafeInteger(input.windowDays) || input.windowDays < 1) throw new Error("Invalid console window");
@@ -84,7 +86,7 @@ export async function materializeConsoleInputs(input: {
   const end = new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth() + 1, 0));
   let anchor = today;
   for (const date of daysAscending(start.toISOString().slice(0, 10), end.toISOString().slice(0, 10)).reverse()) {
-    if (await manifest(date)) { anchor = date; break; }
+    if (date === today && input.candidateDayPending || await manifest(date)) { anchor = date; break; }
   }
   const first = offset(anchor, 1 - input.windowDays);
   const prior = offset(first, -input.windowDays);
@@ -92,7 +94,9 @@ export async function materializeConsoleInputs(input: {
   await fetch(`state/${metrics.prefix}/${today.replaceAll("-", "/")}.json`);
   for (const date of daysAscending(first, anchor)) {
     const held = await manifest(date);
-    if (held) await fetch(`state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`);
+    if (held || date === today && input.candidateDayPending) {
+      await fetch(`state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`);
+    }
   }
   for (const date of daysAscending(prior, offset(first, -1)).reverse()) {
     const held = await manifest(date);
