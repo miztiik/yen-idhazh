@@ -20,10 +20,11 @@ names the addresses on each side.
 
 **What it does not settle by itself.** Whether the ranking is any good. Pass
 `--quality` and it also embeds the committed query set
-(`tests/fixtures/search/retrieval-queries.json`) with the committed encoder,
+(`tests/fixtures/search/retrieval-queries.json`) with the owned search encoder,
 ranks it over the named days with the configured floor and slot count, and
 prints recall and the floor's null-score evidence. Those are measurements an
-operator tunes against; no test gates them.
+operator tunes against; no test gates them. For this mode, prefix the Python
+command with `bun run --no-install services/text-encoder/src/run-search-encoder-task.ts -- --`.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ import argparse
 from collections.abc import Sequence
 from pathlib import Path
 
-from idhazh.config import DEFAULT_CONFIG_DIR, REPO_ROOT
-from idhazh.contracts.app_config import AppConfig
+from idhazh.ask_search_encoder import SearchEncoderClient
+from idhazh.config import DEFAULT_CONFIG_DIR, REPO_ROOT, load_app
 from idhazh.evals import retrieval
 
 
@@ -70,12 +71,11 @@ def report(root: Path, days: Sequence[str], months: Sequence[str]) -> tuple[str,
 
 def quality(root: Path, days: Sequence[str]) -> str:
     """Recall and the floor's null-score evidence over the named days. A reading, not a gate."""
-    assist = AppConfig.from_json(
-        (DEFAULT_CONFIG_DIR / "idhazh.json").read_text(encoding="utf-8")
-    ).assist
+    assist = load_app(DEFAULT_CONFIG_DIR).assist
+    encoder = SearchEncoderClient(max_tokens=assist.max_tokens)
     corpus = retrieval.load_corpus(root, days=days)
     queries = retrieval.load_queries(root)
-    embedded = retrieval.embed_queries(root, queries)
+    embedded = retrieval.embed_queries(queries, encoder=encoder)
     report = retrieval.evaluate(
         corpus, queries, embedded, limit=assist.result_limit, floor=assist.similarity_floor
     )

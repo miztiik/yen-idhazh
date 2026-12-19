@@ -20,7 +20,7 @@ from typing import Final, Literal
 
 from idhazh import atomic_write, ledger, publication
 from idhazh.chart_evidence import published_chart_evidence
-from idhazh.choose_searchable_text import text_for
+from idhazh.choose_searchable_text import is_readable, text_for
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import (
     DigestDay,
@@ -36,6 +36,7 @@ from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.eval_row import BandReason, ConfidenceBand
 from idhazh.contracts.fingerprint import PipelineInputs
 from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome
+from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import (
@@ -53,7 +54,7 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
-from idhazh.embed import Embedder
+from idhazh.evals.embedding_metrics import Encoder
 from idhazh.pack_vectors import (
     DIMENSIONS,
     DTYPE,
@@ -241,59 +242,46 @@ def vertical_names(taxonomy: Taxonomy) -> dict[str, str]:
 
 
 def build_embeddings(
-    items: Sequence[DigestItem], embedder: Embedder, *, batch: int = 16
+    items: Sequence[DigestItem],
+    encoder: Encoder,
+    assist: AssistConfig,
+    *,
+    optional_step: OptionalStep | None = None,
 ) -> DigestEmbeddings | None:
-    """Vectors for the day's items, or nothing at all.
+    """Pack a vector per readable item; only publication can opt to drop a failed call.
 
-    Returns `None` rather than raising when the encoder is missing or fails, for
-    any cause. A day that cannot be searched on a device is a day that still
-    publishes; the search surface is secondary by construction and removing it
-    must never cost a reader a single summary. A failure is recorded once, with
-    the versions of what the call uses (`run_optional_step`).
-
-    What the encoder answers is checked here, outside that edge, and the check
-    still fails: a vector of another width, or another count than the texts it
-    was given, means the model changed under a committed format, and a quiet
-    `None` would hide it.
-
-    An item the encoder cannot read is skipped rather than embedded, and the
-    reason goes to the log the run keeps (section 1b). `vectors` is keyed by
-    item id, so a skipped item is simply absent - the reader-side decoder
-    already handles a day where not every item has one.
+    The caller validates the encoder binding before it reaches this optional edge.
+    The packer's width and count checks also stay outside it.
     """
-    if not items or not embedder.available:
+    if not items:
         return None
-    windows: list[list[DigestItem]] = []
-    for start in range(0, len(items), batch):
-        window = []
-        for item in items[start : start + batch]:
-            if embedder.readable(text_for(item)):
-                window.append(item)
-            else:
-                LOG.warning(
-                    "item %s gets no vector: its text is not in the alphabet the "
-                    "encoder was trained on, so any vector would be unretrievable",
-                    item.item_id,
-                )
-        windows.append(window)
-    step = OptionalStep("search-vectors", distributions=("onnxruntime", "tokenizers", "numpy"))
-    answers = step.attempt(lambda: _encode_windows(embedder, windows), otherwise=None)
+    readable: list[tuple[str, str]] = []
+    for item in items:
+        text = text_for(item)
+        if is_readable(text, assist.min_readable_letter_share):
+            readable.append((item.item_id, text))
+        else:
+            LOG.warning(
+                "item %s gets no vector: its text is not in the alphabet the "
+                "encoder was trained on, so any vector would be unretrievable",
+                item.item_id,
+            )
+
+    def encode() -> list[list[float]]:
+        return encoder.encode([text for _, text in readable])
+
+    if optional_step is not None:
+        answers = optional_step.attempt(encode, otherwise=None)
+    else:
+        answers = encode()
     if answers is None:
         return None
-    vectors: dict[str, str] = {}
-    for window, window_vectors in zip(windows, answers, strict=True):
-        for item, vector in zip(window, window_vectors, strict=True):
-            vectors[item.item_id] = to_base64(vector)
+    vectors = {
+        item_id: to_base64(vector) for (item_id, _), vector in zip(readable, answers, strict=True)
+    }
     return DigestEmbeddings(
         model_id=EMBEDDER_ID, dimensions=DIMENSIONS, dtype=DTYPE, vectors=vectors
     )
-
-
-def _encode_windows(
-    embedder: Embedder, windows: Sequence[Sequence[DigestItem]]
-) -> list[list[list[float]]]:
-    embedder.load()
-    return [embedder.encode([text_for(item) for item in window]) for window in windows]
 
 
 def merge_embeddings(

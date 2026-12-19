@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Final, NamedTuple
 
 from idhazh import config, ledger
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.assemble import (
     build_embeddings,
     day_dir,
@@ -47,6 +48,7 @@ from idhazh.assemble import (
     to_digest_visual,
 )
 from idhazh.atomic_write import write_atomic
+from idhazh.choose_searchable_text import is_readable
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import (
     Contract,
@@ -128,7 +130,6 @@ from idhazh.contracts.visual_data import (
     VisualMark,
 )
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
-from idhazh.embed import Embedder
 from idhazh.evals import metrics, score, writer
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
@@ -917,7 +918,8 @@ def _project_canary_groups(
 
 def build(
     target: Path, evaluation: EvaluationConfig, visuals: VisualsConfig, *,
-    encoder: AssistConfig | None = None,
+    assist: AssistConfig,
+    encoder: SearchEncoderClient,
     grouping_state: Path | None = None,
 ) -> DigestDay:
     items = published_items(evaluation)
@@ -936,23 +938,21 @@ def build(
     # which is the sentence the reader sees most.
     recipe = _load_cluster_recipe(config.DEFAULT_CONFIG_DIR)
     policy = recipe.get("policy")
-    encoder = encoder or AssistConfig()
-    embedder = Embedder(config.REPO_ROOT, encoder)
-    embeddings = build_embeddings(items, embedder)
-    if embeddings is None:
-        # The edge in `build_embeddings` turns an encoder that raises into no
-        # vectors; a fixture day without them would quietly test less.
+    embeddings = build_embeddings(items, encoder, assist)
+    if embeddings is None or not embeddings.vectors:
         raise RuntimeError("the canary day needs search vectors and the encoder gave none")
     title_vectors: dict[str, list[float]] | None = None
     if isinstance(policy, Mapping) and bool(policy.get("use_title_vectors")):
-        readable_items = [item for item in items if item.title and embedder.readable(item.title)]
+        readable_items = [
+            item for item in items
+            if item.title and is_readable(item.title, assist.min_readable_letter_share)
+        ]
         if readable_items:
-            embedder.load()
             title_vectors = {
-                item.item_id: [float(value) for value in vec]
-                for item, vec in zip(
+                item.item_id: vector
+                for item, vector in zip(
                     readable_items,
-                    embedder.encode([item.title for item in readable_items]),
+                    encoder.encode([item.title for item in readable_items]),
                     strict=True,
                 )
             }
@@ -2382,16 +2382,18 @@ def main() -> int:
         written = console_payloads(state_root=args.state, digest_root=args.out)
         print(f"wrote {written} console payload file(s) the browser suite fetches")
         return 0
+    app = config.load().app
+    encoder = SearchEncoderClient(max_tokens=app.assist.max_tokens)
+    encoder.require_binding()
     clear_output(args.out, args.state)
 
-    app = config.load().app
     quiet = earlier_days()
     first = quiet_day(args.out, quiet[0])
     for date in quiet[1:]:
         quiet_day(args.out, date)
     file_story_clusters_fixture(args.state, first)
     day = build(
-        args.out, app.evaluation, app.visuals, encoder=app.assist,
+        args.out, app.evaluation, app.visuals, assist=app.assist, encoder=encoder,
         grouping_state=args.state,
     )
     runs = manifest(args.out, len(day.items))

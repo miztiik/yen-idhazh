@@ -177,6 +177,11 @@ Pipeline-test shards on one runner share its process and bounded queue. A local
 work command can use the wrapper above; without it the worker uses phrase tags
 and records no coherence.
 
+Digest assembly and Recovery use `--allow-unencoded` when creating fragments.
+They can publish without new search vectors. A named repair, full canary-day
+generation or retrieval quality measurement uses the strict wrapper. Membership
+measurement and canary metadata commands do not encode.
+
 The binding is JSON in `IDHAZH_SEARCH_ENCODER_BINDING`: the lease, what the vectors are
 (model, width, pooling, normalization, weights digest, graph level, runtime versions) and
 the limits a request must stay within (`max_texts`, `max_tokens`, `request_timeout_ms`,
@@ -222,12 +227,16 @@ and summary coherence.
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad
-article: no binding in the environment (raised at the first `encode`, not when the client
-is built), a refusal (named by its code), a skipped text (one skipped text fails its whole
+article: no binding in the environment (raised at the first nonempty `encode`, not when the
+client is built), a refusal (named by its code), a skipped text (one skipped text fails its whole
 call, because callers rely on one vector per input), no answer within
 `request_timeout_ms`, an answer past `max_response_bytes`, and an answer that is not the
 declared shape or holds another count than the texts. A step no summary needs catches it
 and drops itself ([principles](../concepts/principles.md)).
+
+Strict callers use `require_binding()` before doing work that might not call
+`encode`, including a named repair of a complete day. An empty encode does not
+check a binding.
 
 Our own side fails differently. Building the client raises `ValueError`, outside any such
 step, when the committed config cannot be read, when a binding is present but is not the
