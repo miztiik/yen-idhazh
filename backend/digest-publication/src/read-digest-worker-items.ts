@@ -98,6 +98,12 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
+export function isSettledWorkerItem(item: DigestWorkerItem): boolean {
+  return item.article !== null && (item.article.status !== "ok"
+    || DEGRADED_WITHOUT_SUMMARY.has(item.article.failure_code ?? "")
+    || item.summary !== null);
+}
+
 function isFailed(item: DigestWorkerItem): boolean {
   if (item.health !== null) return item.health.outcome === "failed";
   if (item.article === null || item.article.status !== "ok") return true;

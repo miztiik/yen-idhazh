@@ -21,6 +21,7 @@ import type {
   AssembleDigestDayInput, AssembleDigestDayResult,
 } from "./digest-day-assembly.types";
 import { writeDigestItemCharts } from "./write-digest-item-charts";
+import { isSettledWorkerItem } from "./read-digest-worker-items";
 
 type DigestRunFragment = z.infer<typeof DigestRunFragmentSchema>;
 
@@ -73,7 +74,7 @@ export function assembleDigestDay(input: AssembleDigestDayInput): AssembleDigest
   const admittedIds = new Set(admitted.map(item => item.selected.item_id));
   const prepared = prepareDigestRunItems(workers, admittedIds, input);
   if (admitted.length === 0) {
-    if (workers.items.some(item => item.article === null)) {
+    if (workers.items.some(item => !isSettledWorkerItem(item))) {
       throw new Error("cannot settle duplicate selection with unfinished worker output");
     }
     return {

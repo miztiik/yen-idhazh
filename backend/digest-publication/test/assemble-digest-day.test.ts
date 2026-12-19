@@ -290,6 +290,14 @@ describe("native day assembly", () => {
     expect(() => assembleDigestDay({
       ...assemblyInput(incomplete), existingDay: previous,
     })).toThrow("unfinished worker output");
+    const extractedOnly = readDigestWorkerItems({
+      selection: selection([duplicate]), dispatchCount: 1, accountingDate: DATE,
+      completedShards: [shard(0, workerPayloads(duplicate)
+        .filter(member => member.name === "inputs.json" || member.name.endsWith(".article.json")))],
+    });
+    expect(() => assembleDigestDay({
+      ...assemblyInput(extractedOnly), existingDay: previous,
+    })).toThrow("unfinished worker output");
   });
 
   test("keeps distinct resource queries and does not count skipped duplicates as failed", () => {
