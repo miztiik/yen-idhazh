@@ -8,6 +8,8 @@ import { DeliveryPathSchema } from "@idhazh/data-delivery";
 
 const exec = promisify(execFile);
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+// CreateProcessW limits one command line to 32,767 UTF-16 code units.
+const WINDOWS_COMMAND_LINE_LIMIT = 32_767;
 const environmentKeys = [
   "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_INDEX_VERSION",
   "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX",
@@ -160,6 +162,71 @@ export class PublisherBaseGit {
 
   entry(path: string): Promise<BaseEntry | null> {
     return this.lookup(path, "file");
+  }
+
+  async entries(paths: readonly string[]): Promise<Map<string, BaseEntry | null>> {
+    checkNamedCount(paths, this.limits);
+    const levels = new Map<number, Set<string>>();
+    for (const path of paths) {
+      const parts = path.split("/");
+      for (let depth = 1; depth <= parts.length; depth++) {
+        const names = levels.get(depth) ?? new Set<string>();
+        names.add(parts.slice(0, depth).join("/"));
+        levels.set(depth, names);
+      }
+    }
+    const found = new Map<string, BaseEntry>();
+    for (const names of levels.values()) {
+      const pending = [...names];
+      while (pending.length > 0) {
+        const chunk: string[] = [];
+        let length = this.commit.length + 1024;
+        while (pending.length > 0) {
+          const next = pending[0]!;
+          // Quoting can double each input character; keep the whole command below the OS limit.
+          const cost = next.length * 2 + 3;
+          if (length + cost >= WINDOWS_COMMAND_LINE_LIMIT) {
+            if (chunk.length === 0) throw new Error("Named Git path exceeds command limit");
+            break;
+          }
+          chunk.push(pending.shift()!);
+          length += cost;
+        }
+        const allowed = new Set(chunk);
+        const maxBuffer = Math.max(1024, chunk.reduce(
+          (sum, path) => sum + Buffer.byteLength(path) + this.commit.length + 20, 0,
+        ));
+        const output = await this.run(["ls-tree", "-z", this.commit, "--", ...chunk], maxBuffer);
+        if (output.length === 0) continue;
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
+        if (!text.endsWith("\0")) throw new Error("Invalid named Git entries");
+        for (const line of text.slice(0, -1).split("\0")) {
+          const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(line);
+          if (!match || !allowed.has(match[4]!) || found.has(match[4]!)) {
+            throw new Error("Unexpected named Git entry");
+          }
+          found.set(match[4]!, { mode: match[1]!, type: match[2]!, oid: match[3]! });
+        }
+      }
+    }
+    const result = new Map<string, BaseEntry | null>();
+    for (const path of paths) {
+      const parts = path.split("/");
+      let missing = false;
+      for (let depth = 1; depth < parts.length; depth++) {
+        const parent = found.get(parts.slice(0, depth).join("/"));
+        if (!parent) { missing = true; break; }
+        if (parent.mode !== "040000" || parent.type !== "tree") {
+          throw new Error(`Non-directory base parent: ${path}`);
+        }
+      }
+      const entry = missing ? undefined : found.get(path);
+      if (entry && (entry.mode !== "100644" || entry.type !== "blob")) {
+        throw new Error(`Base entry is not a plain file: ${path}`);
+      }
+      result.set(path, entry ?? null);
+    }
+    return result;
   }
 
   async hasDirectory(path: string): Promise<boolean> {

@@ -61,6 +61,15 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     ]);
     expect(await first.listDayFiles("absent", ".json")).toEqual([]);
     await expect(first.listDayFiles("data/unsafe", ".json")).rejects.toThrow("not a plain file");
+    const mixed = await first.readNamed([
+      "data/mutable", "data/fragments/one.json", "data/missing/child", "data/absent",
+    ]);
+    expect(mixed.get("data/mutable")?.bytes.toString()).toBe("old");
+    expect(mixed.get("data/fragments/one.json")?.bytes.toString()).toBe("{}");
+    expect(mixed.get("data/missing/child")).toBeNull();
+    expect(mixed.get("data/absent")).toBeNull();
+    await expect(first.readNamed(["data/mutable/child"])).rejects.toThrow("Non-directory");
+    await expect(first.readNamed(["data/unsafe/bad.json/child"])).rejects.toThrow("Non-directory");
     const files = await first.materializeNamed(["data/mutable", "data/absent"]);
     expect(files.get("data/mutable")?.bytes.toString()).toBe("old");
     expect(files.get("data/absent")).toBeNull();

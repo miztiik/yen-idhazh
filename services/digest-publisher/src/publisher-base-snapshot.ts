@@ -127,9 +127,10 @@ export class PublisherBaseSnapshot {
     checkNamedCount(paths, this.git.limits);
     let total = 0;
     const result = new Map<string, PublisherNamedFile | null>();
+    const entries = await this.git.entries(paths);
     for (const path of paths) {
-      const entry = await this.git.entry(path);
-      if (entry === null) { result.set(path, null); continue; }
+      const entry = entries.get(path);
+      if (!entry) { result.set(path, null); continue; }
       const bytes = await this.git.read(entry);
       total += bytes.length;
       if (total > this.git.limits.maxTotalBytes) throw new Error("Base files exceed total limit");
