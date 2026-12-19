@@ -138,8 +138,8 @@ The existing digest publisher checks the completed fragment against that plan
 and the candidate's exact base on first admission and on a changed tip. The
 base digest and manifest must be
 paired and name the same date. Items whose IDs the edition already holds are
-dropped by the existing merge; the gate checks the day ceiling and published
-URL keys only for the remaining items. With no remaining items it does not
+dropped by the existing merge; the gate checks published URL keys only for the
+remaining items. With no remaining items it does not
 read the published ledger. A run present without its retained fragment, or a
 retained fragment whose run is absent, refuses delivery. A day can
 hold both Python-planned and TypeScript-planned runs: each keeps its rank
@@ -234,7 +234,8 @@ identity. Callers finish each file before handoff and do not change it during
 delivery. Ordinary Git delivery remains append-only. It refuses immutable
 collisions, writes unfiltered Git blobs and uses a private candidate on fetched
 `main`. Artifact-directory delivery remains immutable and compares bytes
-directly. Neither destination supports deletion.
+directly. The existing `safe_persist_data` destinations do not support
+deletion; the exact-base API below is Git-only.
 
 ### Deliver a verified batch
 
@@ -291,6 +292,30 @@ versioned private outcome, bound to its startup nonce and the exact response
 trace. A success must match the confirmed commit and complete target set.
 An absent, foreign or ambiguous outcome provides no count and cannot
 authorize replay. The HTTP status and body are unchanged.
+
+### Commit an exact-base batch
+
+`commitPreparedBatch` accepts a caller-prepared `base_commit` and named
+`add`, `replace` and `delete` operations. Its independently supplied
+`permittedPaths` authorize each operation; the operation list grants no path
+authority. Add targets must be absent on the base, replacements must match
+their declared plain-file baseline (or require absence with `null`), and
+deletions must match a declared plain-file baseline. Write sources are checked
+again against their SHA-256 values before a private candidate is built.
+Absent-path writes, including replacements with a `null` baseline, are checked
+against Git ignore rules. Candidate creation tolerates missing untouched blobs
+in a blobless checkout and verifies every named operation.
+
+The fetched `main` must still equal `base_commit` before preparation. The
+candidate must have that exact commit as its only parent, and a lease compares
+the remote `main` with the same base when pushing. A concurrent change anywhere
+therefore returns `base_moved`, even when it touches none of the operation
+paths; this API never reparents or retries the batch. After a push, it rereads
+every operation on the observed tip before returning success. A potentially
+accepted push whose full operation set is not visible returns `lost`. Results
+and typed failures include the observed tip when available and actual push
+count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
+route or `safe_persist_data` contract changes.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
@@ -390,6 +415,9 @@ enable the expensive memory copy. Only jobs selected by its config knob copy.
 
 ## Design rationale
 
+The candidate has no daily item-count veto: an item count does not measure
+whether the published site fits. The built-site byte limit remains in force.
+
 Overlapping runs can select the same item before either publishes. The gate
 therefore admits what the existing merge can safely keep instead of refusing
 the whole candidate. A retry uses membership containment rather than equality:
@@ -403,6 +431,12 @@ inferred types live beside the delivery code rather than in the persisted
 contract collection. The API does not know planner registrations or ledger
 formats. A caller must first validate its completed output and provide
 permissions independently from the output paths.
+
+An exact-base batch is a single Git transaction because the caller's prepared
+outputs may depend on repository inputs outside the operation paths. Reparenting
+only the named files would publish results computed from a different source
+revision. The delivery library therefore compares one prepared parent, refuses
+an advanced `main`, and leaves rebuilding and retry policy with the caller.
 
 Verified publication uses the same route and writer. The producer's verified
 batch belongs on the private startup pipe because the HTTP caller only

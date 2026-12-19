@@ -167,9 +167,9 @@ The [digest item ID](../contracts/identity.md#typescript-resource-addresses) is 
 
 ## What sizes a day
 
-`run.safety_ceiling_per_day` is a separate setting in [`config/idhazh.json`](../../../config/idhazh.json). It limits what the whole day may publish across all its runs: the publication check refuses a selected candidate whose new items, added to the items the day's edition already holds, would pass it. So it counts what earlier runs of this date actually put in front of a reader, and a run that planned an item and then failed to publish it costs the day nothing.
-
-**Both ceilings are guardrails, not rules.** They only ever refuse. Neither ranks content or reorders it, and a day under its ceiling is untouched. Lowering the day ceiling is an editorial decision about how long a day should be.
+There is no daily item-count ceiling. The publication gate checks completed
+input and published addresses; the built-site gate checks actual bytes against
+the platform limit.
 
 ## How much of a day one publication may be
 
@@ -235,7 +235,7 @@ The price is a wider read before the first fetch, bounded by the cover rather th
 
 | Option | Why rejected |
 | --- | --- |
-| A daily item cap | Decides how many good articles a day is allowed to have before knowing what the day contains. The score orders the articles and a cap only truncates that order; `run.safety_ceiling_per_day` guards the day and decides nothing else. |
+| A daily item cap | Decides how many good articles a day may have before knowing what the day contains; item count does not measure the published site's bytes. |
 | Treating an undated article as brand new every run | It would win the top slot on every run forever. First sight is the fix, and it costs one append-only row in `discovered-articles`. |
 | Rejecting any future date outright | Clock skew between a publisher and the runner is normal and small. A zero tolerance would drop real articles for being three minutes early. |
 | Keeping rank position as the item id | Run 2 of a day renumbers every story, and anything that moved one place publishes twice. |

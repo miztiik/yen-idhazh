@@ -46,7 +46,8 @@
     {"bytes": 191261,"covers": "2026-12-13","rows": 691},
     {"bytes": 132286,"covers": "2026-12-14","rows": 464},
     {"bytes": 172282,"covers": "2026-12-15","rows": 621},
-    {"bytes": 244328,"covers": "2026-12-16","rows": 1002}
+    {"bytes": 244328,"covers": "2026-12-16","rows": 1002},
+    {"bytes": 213171,"covers": "2026-12-17","rows": 766}
   ],
   "ledger": "summary-quality-evals",
   "period": "daily",
