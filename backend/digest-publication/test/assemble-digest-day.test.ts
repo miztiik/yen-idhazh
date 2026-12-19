@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import {
   DigestDaySchema,
   DigestItemSchema,
@@ -8,6 +13,7 @@ import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/
 import { deriveDigestItemId } from "../../../packages/common-contracts/src/schemas/primitives";
 import { assembleDigestDay } from "../src/assemble-digest-day";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
+import { recordPublishedRows } from "../src/record-published-rows";
 import {
   AT, DATE, RUN_ID, selectedArticle, selection, shard, workerPayloads,
 } from "./read-worker-fixtures";
@@ -165,6 +171,44 @@ describe("digest run fragment contract", () => {
 });
 
 describe("native day assembly", () => {
+  test("records only fresh published items in the native raw ledger", async () => {
+    const duplicate = selectedArticle(1);
+    const fresh = selectedArticle(2);
+    const selected = workers([duplicate, fresh]);
+    const previous = existingDay([publishedItem(duplicate.canonical_url)]);
+    const prior = fragment(`${DATE}-9`, AT, previous.items);
+    const assembly = assembleDigestDay({
+      ...assemblyInput(selected), existingDay: previous, acceptedFragments: [prior],
+    });
+    const stateRoot = await mkdtemp(join(tmpdir(), "published-ledger-"));
+    try {
+      const result = await recordPublishedRows({
+        assembly, workers: selected, stateRoot,
+        registration: {
+          name: "published", family: "published", grain: "raw-and-compact",
+          lifecycle_status: "active", prefix: ["published"],
+        },
+        settings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+        writer: WriterIdentitySchema.parse({
+          run_id: RUN_ID, attempt: 1, job: "assemble", shard: 0, producer: "test.publisher", git_sha: "a".repeat(40),
+        }),
+      });
+      expect(result.status).toBe("written");
+      if (result.status !== "written") throw new Error("expected a published ledger file");
+      const receipt = result.files[0];
+      if (!receipt) throw new Error("expected a published ledger receipt");
+      const saved = await readLedgerParquet(join(stateRoot, ...receipt.path.split("/")), "published", {
+        schema: PublishedRowSchema, schemaVersion: PUBLISHED_ROW_SCHEMA_VERSION,
+      });
+      expect(saved.rows.map(entry => entry.row)).toEqual([{
+        version: PUBLISHED_ROW_SCHEMA_VERSION, url_key: fresh.url_key,
+        published_on: DATE, item_id: fresh.item_id,
+      }]);
+    } finally {
+      await rm(stateRoot, { recursive: true, force: true });
+    }
+  });
+
   test("refuses a rendered chart with invalid data or another item identity", () => {
     const current = selectedArticle(1);
     const source = workers([current], { charts: new Set([current.item_id]) });
