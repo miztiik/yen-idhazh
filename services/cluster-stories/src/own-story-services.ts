@@ -29,6 +29,7 @@ import {
 } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
 import { formatLoopbackOrigin, readCommittedTopStoriesOrigin } from "./request-top-stories";
+import { resolveOwnedConfigDir } from "./resolve-owned-config-dir";
 
 export class ClusterServiceOwnershipError extends Error {}
 
@@ -134,6 +135,7 @@ export type OwnedClusterListener = {
   settings: Settings;
   recipe: Recipe;
   expected: RecipeIdentity;
+  configDir: string | null;
   read: (path: string, body?: unknown, timeoutMs?: number, extraHeaders?: Record<string, string>) => Promise<Uint8Array>;
   cluster: (request: ClusterStoriesRequest, timeoutMs?: number) => Promise<ClusterStoriesResult>;
   assembleStoryDay: (request: AssembleStoryDayRequest, timeoutMs?: number) => Promise<PreparedStoryDay>;
@@ -151,6 +153,7 @@ export async function ownClusterListener(input: {
   signal?: AbortSignal;
 }): Promise<OwnedClusterListener> {
   const realRoot = resolve(input.root);
+  const configDir = input.configDir === undefined ? null : await resolveOwnedConfigDir(realRoot, input.configDir);
   const settingsPath = resolve(input.settingsFile);
   const encoderBindingPath = resolve(input.encoderBindingFile);
   const settings = await loadClusterSettings(settingsPath);
@@ -183,7 +186,7 @@ export async function ownClusterListener(input: {
   if (input.topStoriesOrigin !== undefined) {
     args.push("--top-stories-origin", input.topStoriesOrigin);
   }
-  if (input.configDir !== undefined) args.push("--config-dir", input.configDir);
+  if (configDir !== null) args.push("--config-dir", configDir);
   const child = Bun.spawn(args, {
     cwd: realRoot,
     env: childEnv,
@@ -326,6 +329,7 @@ export async function ownClusterListener(input: {
     settings,
     recipe,
     expected,
+    configDir,
     read,
     async cluster(request, timeoutMs) {
       const raw = await read(CLUSTER_PATH, request, timeoutMs);

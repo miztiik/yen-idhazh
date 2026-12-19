@@ -1,5 +1,5 @@
 /** How does a snapshot-bound draft request story projections from the owned listener? */
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { roundToEven } from "../../../backend/digest-publication/src/round-to-even";
@@ -97,7 +97,10 @@ export async function buildOwnedStoryDayRequest(input: {
   draft: VerifiedStoryDraft;
   cluster: OwnedClusterListener;
 }) {
-  const { configWorkspace, history } = readVerifiedStoryDraft(input);
+  const { configWorkspace, configRoot, history } = readVerifiedStoryDraft(input);
+  if (input.cluster.configDir !== await realpath(configRoot)) {
+    throw new Error("Story listener does not use this execution configuration");
+  }
   await verifyStoryRecipeSnapshot({
     root: configWorkspace,
     historyRecipeSha256: history.recipeSha256,

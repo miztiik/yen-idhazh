@@ -70,7 +70,10 @@ export async function stageStoryClustersEvidence(input: {
   if (!Number.isSafeInteger(input.maxFileBytes) || input.maxFileBytes < 1) {
     throw new Error("Story receipt file limit is invalid");
   }
-  const { history } = readVerifiedStoryHistory(input);
+  const { history, configRoot } = readVerifiedStoryHistory(input);
+  if (cluster.configDir !== await realpath(configRoot)) {
+    throw new Error("Story recorder does not use this execution configuration");
+  }
   const day = DigestDaySchema.parse(JSON.parse(input.digestJson));
   const writer = WriterIdentitySchema.parse(input.writer);
   if (day.date !== history.date || input.digestJson !== serializeDigestDay(day)) {
