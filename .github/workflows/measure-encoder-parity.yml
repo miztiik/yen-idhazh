@@ -1,0 +1,108 @@
+# THROWAWAY: lives only on a branch named measure-encoder-parity-<UTC day>; never merged, never a gate.
+# It commits no data and publishes nothing: the reading is a run artifact. The named day is the
+# branch name's suffix, so a push starts the run and nothing has to be typed into a form.
+name: Measure encoder parity (throwaway)
+
+on:
+  push:
+    branches: ['measure-encoder-parity-*']
+
+permissions:
+  contents: read
+
+# One measurement at a time: a neighbour moves every figure.
+concurrency:
+  group: measure-encoder-parity
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    # An estimate: about 20,000 encodes in all (two phases, two arms) at 25 to 140 ms each is 8 to 47
+    # minutes, so two hours means a hang. The wall the job answers to is the platform's 6 h
+    # (Guardrail #2).
+    timeout-minutes: 120
+    env:
+      REF_NAME: ${{ github.ref_name }}
+      ONNXRUNTIME_NODE_INSTALL: skip
+      PYTHONPATH: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Name the day, and refuse one that is not closed
+        run: |
+          set -euo pipefail
+          day="${REF_NAME#measure-encoder-parity-}"
+          [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "::error::no UTC day named"; exit 1; }
+          today="$(date -u +%F)"
+          [[ "$day" < "$today" ]] || { echo "::error::$day is not a closed UTC day"; exit 1; }
+          echo "DAY=$day" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - uses: ./.github/actions/machine-apis
+
+      - name: Install the search encoder, the label planner and the reader's library
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --cwd services/text-encoder
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+          npm ci --prefix frontend --ignore-scripts
+
+      - name: Install the Python package
+        run: pip install -e .
+
+      - name: Record the machine the reading is about
+        run: |
+          lscpu | tee machine-lscpu.txt
+          python -c "import onnxruntime, tokenizers, numpy; print(onnxruntime.__version__, tokenizers.__version__, numpy.__version__)"
+
+      - name: Prove the committed model loads and answers
+        run: bun run --cwd services/text-encoder test:search-model
+
+      - name: Read the committed graph level (P1 to P5 and P7)
+        run: |
+          set -euo pipefail
+          bun run services/text-encoder/src/run-search-encoder-task.ts -- -- \
+            python backend/utilities/measure_encoder_parity.py --day "$DAY" --out reading-committed-level.json \
+            2>&1 | tee measure-committed-level.log
+
+      - name: Set the basic graph level, in this checkout only
+        run: |
+          set -euo pipefail
+          settings=config/text-encoder/search-settings.json
+          python - "$settings" <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          settings = json.load(open(path, encoding="utf-8"))
+          settings["graph_optimization_level"] = "basic"
+          json.dump(settings, open(path, "w", encoding="utf-8"), indent=2)
+          PY
+          grep -n graph_optimization_level "$settings"
+
+      - name: Read the basic graph level (P6)
+        run: |
+          set -euo pipefail
+          bun run services/text-encoder/src/run-search-encoder-task.ts -- -- \
+            python backend/utilities/measure_encoder_parity.py --day "$DAY" --graph-level basic --out reading-basic-level.json \
+            2>&1 | tee measure-basic-level.log
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: encoder-parity-reading-${{ env.DAY }}
+          path: |
+            reading-*.json
+            measure-*.log
+            machine-lscpu.txt
+          retention-days: 30
