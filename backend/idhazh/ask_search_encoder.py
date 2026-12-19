@@ -145,8 +145,9 @@ class SearchEncoderClient:
     """Unit vectors from the owned search process, through the `Encoder` protocol.
 
     Building one needs neither the network nor a binding, so a run that has no process
-    gets its `SearchEncoderError` at the first `encode`, inside whatever optional step
-    called it. Our own side is checked here instead, outside any such step, because a
+    gets its `SearchEncoderError` at the first nonempty `encode`, inside whatever optional
+    step called it. A strict caller can require a binding before doing any work. Our own
+    side is checked here instead, outside any such step, because a
     quiet drop would hide it: config we committed, a binding that is not the shape this
     code copies, weights that are not the committed ones, or a cap the model cannot read.
     Those raise `ValueError`.
@@ -168,6 +169,12 @@ class SearchEncoderClient:
                 max_tokens=max_tokens,
             )
 
+    def require_binding(self) -> SearchBinding:
+        """Refuse a strict command without a binding, even when there's no text to encode."""
+        if self._binding is None:
+            raise SearchEncoderError(f"the run has no owned search encoder; run it with {_WRAPPER}")
+        return self._binding
+
     def encode(self, texts: list[str]) -> list[list[float]]:
         """One unit vector per text, in order; a batch past `max_texts` goes in several requests.
 
@@ -176,9 +183,7 @@ class SearchEncoderClient:
         """
         if not texts:
             return []
-        binding = self._binding
-        if binding is None:
-            raise SearchEncoderError(f"the run has no owned search encoder; run it with {_WRAPPER}")
+        binding = self.require_binding()
         per_request = binding.limits.max_texts
         vectors: list[list[float]] = []
         for start in range(0, len(texts), per_request):

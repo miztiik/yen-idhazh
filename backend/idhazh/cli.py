@@ -57,11 +57,11 @@ from idhazh import (
     path_classes,
     read_selected_articles,
 )
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.knobs.observability import ObservabilityConfig
-from idhazh.embed import Embedder
 from idhazh.evals import sampling
 from idhazh.evals.call_faithfulness import FaithfulnessError, FaithfulnessScorer
 from idhazh.gardener import cli as gardener_cli
@@ -473,12 +473,16 @@ def _dispatch(
     date = args.date or _today()
 
     if args.stage == "backfill-vectors":
+        assist = settings.app.assist
         return backfill_vectors.stage_backfill_vectors(
             root=common.PUBLIC_ROOT,
             index_root=assemble_stage._index_root(),
             today=min(date, _today()),
             dates=args.day,
-            embedder=Embedder(config.REPO_ROOT, settings.app.assist),
+            encoder=SearchEncoderClient(
+                max_tokens=assist.max_tokens, config_dir=settings.config_dir
+            ),
+            assist=assist,
         )
 
     if args.stage == "work":

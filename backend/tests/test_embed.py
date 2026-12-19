@@ -15,12 +15,12 @@ import base64
 import hashlib
 import math
 import re
-from pathlib import Path
 from typing import Any, Final
 
 import pytest
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 
+from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE, SearchEncoderClient
 from idhazh.choose_searchable_text import readable_share, text_for
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.base import SLUG_PATTERN
@@ -46,6 +46,7 @@ from idhazh.pack_vectors import (
     quantise,
     to_base64,
 )
+from idhazh.run_optional_step import OptionalStep
 
 # The browser's half of the same contract. POSIX and relative, per CLAUDE.md
 # section 2.
@@ -409,8 +410,9 @@ class TestWhatTheEncoderCannotRead:
         assert Embedder(REPO_ROOT, AssistConfig()).readable(tamil) is False
         assert Embedder(REPO_ROOT, AssistConfig(min_readable_letter_share=0.0)).readable(tamil)
 
+    @pytest.mark.usefixtures("real_search_encoder")
     def test_the_oracle_an_unreadable_item_carries_no_vector(
-        self, embedder: Embedder, digest_day_ok: DigestDay
+        self, digest_day_ok: DigestDay
     ) -> None:
         """The encoder answers anything, confidently. That is the whole problem.
 
@@ -434,14 +436,17 @@ class TestWhatTheEncoderCannotRead:
             }
         )
 
-        block = build_embeddings([readable, unreadable], embedder)
+        assist = AssistConfig()
+        encoder = SearchEncoderClient(max_tokens=assist.max_tokens)
+        block = build_embeddings([readable, unreadable], encoder, assist)
 
         assert block is not None
-        assert readable.item_id in block.vectors
-        assert unreadable.item_id not in block.vectors
+        (answer,) = encoder.encode([text_for(readable)])
+        assert block.vectors == {readable.item_id: to_base64(answer)}
 
+    @pytest.mark.usefixtures("real_search_encoder")
     def test_an_unreadable_day_publishes_with_an_empty_block(
-        self, embedder: Embedder, digest_day_ok: DigestDay
+        self, digest_day_ok: DigestDay
     ) -> None:
         """Degrade, do not fail. A day nobody can search still reaches a reader."""
         from idhazh.assemble import build_embeddings
@@ -453,7 +458,8 @@ class TestWhatTheEncoderCannotRead:
             }
         )
 
-        block = build_embeddings([only], embedder)
+        assist = AssistConfig()
+        block = build_embeddings([only], SearchEncoderClient(max_tokens=assist.max_tokens), assist)
 
         assert block is not None
         assert block.vectors == {}
@@ -476,9 +482,16 @@ class TestDayPayload:
         assert item.summary in rendered
 
     def test_an_absent_encoder_yields_no_block_rather_than_an_error(
-        self, tmp_path: Path, digest_day_ok: DigestDay
+        self, monkeypatch: pytest.MonkeyPatch, digest_day_ok: DigestDay
     ) -> None:
         """A day that cannot be searched still publishes."""
         from idhazh.assemble import build_embeddings
 
-        assert build_embeddings(digest_day_ok.items, Embedder(tmp_path)) is None
+        monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+        assist = AssistConfig()
+        assert build_embeddings(
+            digest_day_ok.items,
+            SearchEncoderClient(max_tokens=assist.max_tokens),
+            assist,
+            optional_step=OptionalStep("search-vectors"),
+        ) is None

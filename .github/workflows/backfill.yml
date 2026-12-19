@@ -59,10 +59,13 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      # No dev extra: the encoder and the tokenizer are base dependencies, and
-      # the weights are committed under frontend/static/.
       - name: Install
         run: pip install -e .
+
+      - name: Install the search encoder
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --cwd services/text-encoder
 
       - name: Re-encode named days and say what changed
         env:
@@ -78,7 +81,8 @@ jobs:
           for day in "${days[@]}"; do
             args+=(--day "$day")
           done
-          python backend/utilities/record_publish.py run backfill backfill-vectors "${args[@]}"
+          bun run --no-install services/text-encoder/src/run-search-encoder-task.ts -- -- \
+            python backend/utilities/record_publish.py run backfill backfill-vectors "${args[@]}"
           git diff --stat -- frontend/public/digest/
           python3 backend/utilities/backfill_report.py "${args[@]}"
           python -m idhazh check-publication "${args[@]}"

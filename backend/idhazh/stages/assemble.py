@@ -23,6 +23,7 @@ from idhazh import (
     run_context,
     telemetry,
 )
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.digest_day import DigestDay, DigestItem, DigestLead, EarlierStory
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
@@ -39,12 +40,13 @@ from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.top_stories_selection import TopStoriesSelectionResult
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
-from idhazh.embed import Embedder
 from idhazh.evals import sampling, score, writer
+from idhazh.evals.embedding_metrics import Encoder
 from idhazh.fingerprint import (
     prose_changed_alone,
 )
 from idhazh.render import write_charts_from_decisions
+from idhazh.run_optional_step import OptionalStep
 from idhazh.stages import common
 from idhazh.stages.common import (
     INPUTS_PAYLOAD,
@@ -267,7 +269,7 @@ def stage_assemble(
     writer_identity: WriterIdentity | None = None,
     reuse_fragment: bool = False,
     clustering: StoryDayContext | None = None,
-    encoder: Embedder | None = None,
+    encoder: Encoder | None = None,
 ) -> DigestDay:
     """Collect whatever finished, publish it, and append the ledger.
 
@@ -276,7 +278,8 @@ def stage_assemble(
     not disagree with them, and disagreeing is the only thing the cell is for.
 
     `encoder` is what writes the run's search vectors; `None` builds the production
-    one. A search-vector step that raises costs the day its vectors and nothing else.
+    one. A failed search call costs the run its new vectors and nothing else.
+    An incompatible binding still fails assembly, and sealed fragments are never encoded again.
     """
     publication.read_inventory(common.PUBLIC_ROOT.parent)
     items_dir = _run_dir(plan.date) / "items"
@@ -362,7 +365,6 @@ def stage_assemble(
         )
 
     generated_at = assemble.utc_now()
-    embedder = Embedder(config.REPO_ROOT, settings.app.assist) if encoder is None else encoder
     identity = writer_identity or WriterIdentity(
         run_id=run_id,
         attempt=run_context.run_attempt(),
@@ -379,15 +381,9 @@ def stage_assemble(
     # A run that comes back keeps the clock it already filed under. That clock
     # is what puts this run's block where it is, so moving it would move a whole
     # block past one a reader has already read.
-    landed_at = (
-        DigestRunFragment.read(fragment_file).completed_at
-        if fragment_file.exists()
-        else generated_at
-    )
+    existing_fragment = DigestRunFragment.read(fragment_file) if fragment_file.exists() else None
     failed_item_ids = [row.item_id for row in item_health_rows if row.outcome is ItemOutcome.FAILED]
-    retained_fragment = (
-        DigestRunFragment.read(fragment_file) if reuse_fragment and fragment_file.exists() else None
-    )
+    retained_fragment = existing_fragment if reuse_fragment else None
     sealed_fields = {"band", "band_reason", "source_kind"}
     if retained_fragment is not None and (
         retained_fragment.date != plan.date
@@ -407,17 +403,24 @@ def stage_assemble(
         and retained_fragment is None
         and ledger.accepts_new_rows(LedgerName.DIGEST_FRAGMENTS, len(digest_items))
     ):
+        assist = settings.app.assist
+        if encoder is None:
+            encoder = SearchEncoderClient(
+                max_tokens=assist.max_tokens, config_dir=settings.config_dir
+            )
         atomic_write.write_atomic(
             fragment_file,
             DigestRunFragment(
                 version=DigestRunFragment.schema_version(),
                 date=plan.date,
                 run_id=run_id,
-                completed_at=landed_at,
+                completed_at=existing_fragment.completed_at if existing_fragment else generated_at,
                 items=digest_items,
                 items_planned=len(plan.items),
                 failed_item_ids=failed_item_ids,
-                embeddings=assemble.build_embeddings(digest_items, embedder),
+                embeddings=assemble.build_embeddings(
+                    digest_items, encoder, assist, optional_step=OptionalStep("search-vectors")
+                ),
             ).to_json(),
         )
 

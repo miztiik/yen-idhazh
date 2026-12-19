@@ -1,26 +1,26 @@
 # The on-device encoder, and what its vectors promise
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
-On-device search only means anything if the runner and the reader's tab compute
-the same numbers from the same words. Four things hold that: the day names the
-encoder that wrote its vectors, the browser refuses vectors from any other, the
-encoder itself has a second origin that is safe only because of a manifest, and
-the arithmetic is pinned so one sentence embeds the same way in a batch and
-alone. This page holds all four, and the repair that had to run when one of them
-arrived late. The control that downloads the encoder is
+On-device search can rank stories only when the runner and the reader's tab
+write comparable vectors. The day names its model and the browser refuses any
+other. A manifest verifies the weights even when downloaded from a second
+origin, and each text is encoded in isolation so its neighbours cannot change
+the result. This page also describes the repair for wrong blocks. The control
+that downloads the encoder is
 [how-a-reader-finds-a-story.md](how-a-reader-finds-a-story.md).
 
 Published story membership uses the [separate cluster API](../cluster-stories.md),
 not the search vectors stored in `DigestEmbeddings`.
 
-In code, three modules answer one question each. `backend/idhazh/pack_vectors.py`
+`backend/idhazh/pack_vectors.py`
 holds how a vector is stored as bytes and read back, and the identifier, width,
 dtype and scale a payload names. `backend/idhazh/choose_searchable_text.py` holds
 which text of an item is embedded and whether it is worth a vector.
-`backend/idhazh/embed.py` holds what runs the model. The first two import nothing
-that loads a model, so what a payload promises does not depend on which runtime
-wrote its vectors.
+`backend/idhazh/ask_search_encoder.py` calls the
+[job-local search encoder](../text-encoder.md#the-search-encoder) for new
+published vectors. The text and byte rules load no model, so the published
+format does not depend on which runtime wrote the vectors.
 
 ## The archive names its encoder, and refuses vectors from any other
 
@@ -73,9 +73,10 @@ Naming the encoder is only half the promise. The other half is that the runner a
 
 The committed encoder is **dynamically quantised** - 24 `DynamicQuantizeLinear` nodes feeding 36 `MatMulInteger`. A dynamic quantiser reads its activation scale off whatever tensor it is handed, so every sentence in a batch helps set the range the other fifteen are measured against, and so does every pad token. The runner used to embed sixteen items at a time padded to the longest of them; the browser embeds one query with no padding. Measured 2026-08-25 over 48 committed items, the two paths agreed byte for byte on **0 of 48**, and the cosine between them bottomed out at 0.9926. Two batches of sixteen that shared one sentence disagreed about that sentence by up to 1.46e-2 per component - far above anything int8 quantisation hides.
 
-So the rule the encoder path holds to now:
+The current writer and the browser each use one sequence per forward pass,
+without padding. The writer passes `assist.max_tokens` as the cap. The legacy
+Python writer used these additional controls:
 
-- **One sequence per forward pass, no padding, truncated at `assist.max_tokens`.** That is exactly what a tab does with a lone query, which is the only way the two sides can be compared at all.
 - **One intra-op thread, one inter-op thread, sequential execution, the CPU provider named.** The session used to be built with no options, so the thread count came from the host's core count and float addition is not associative.
 - **`onnxruntime` is pinned exactly, not floored.** A kernel rewrite in a patch release moves the bytes without moving any API a test watches.
 - **`tokenizers` uses the compiled 1.x API.** Set the cap and remove padding
@@ -86,13 +87,18 @@ So the rule the encoder path holds to now:
 
 The cost is about 14 percent of the encode stage - 121 ms an item before, 138 ms after, over 48 real items on a loaded developer machine - which is under a minute for every item ever published.
 
-A vector that predates this rule cannot be told apart from one that follows it, because `DigestEmbeddings` records the model, the width and the dtype and not the arithmetic. That is why the repair below re-encodes a short day whole.
+A vector that predates this rule cannot be told apart from one that follows it, because `DigestEmbeddings` records the model, the width and the dtype and not the arithmetic.
 
 ## The committed days were part empty, and part written by a retired arithmetic
 
 The day builder used to replace a day's embeddings block instead of merging it, so a day that ran five times kept the last run's vectors alone. It merges now. Nothing revisits a closed day, though - a scheduled run only ever appends to the current one - so the days already committed stayed wrong until something went back for them. On 2026-08-26 the five closed days held 439 vectors for the 1,614 items that had earned one. `python -m idhazh backfill-vectors` is that something, and [`../../reference/github-actions.md`](../../reference/github-actions.md#vector-backfill) owns how it is run.
 
-**The repair re-encodes a wrong day whole rather than topping it up**, and the reason came out of the measurement rather than the design. Re-encoding the 439 vectors those days already carried reproduced them at a median cosine of 0.9936 - not 1.0 - and moved the top-10 neighbour list of 413 of them. The same test against the day CI had written hours earlier returned a median cosine of exactly 1.000000 with 54 of 80 vectors byte-identical. So the gap was the code, not the machine: every closed day predates the commit that stopped `encode` padding its input and batching it, and its vectors carry an arithmetic the browser's query encoder no longer uses. Filling only the gaps would have left one block holding two arithmetics, and a reader's query cannot rank two populations it cannot compare fairly. One block, one encoder - the same rule `assemble.merge_embeddings` already applies across model ids.
+**A named repair replaces a wrong day's block rather than topping it up.**
+That rule comes from the earlier repair: re-encoding the 439 vectors those
+days carried reproduced them at a median cosine of 0.9936 rather than 1.0
+and moved the top-10 neighbours of 413. Those vectors predated the fix for
+padding and batching. A complete block is left untouched, even if its writer
+has since changed.
 
 After the repair, a re-encode of a repaired day reproduces it byte for byte: cosine 1.000000 over 180 sampled vectors, zero rank movement, maximum byte delta 0.
 
@@ -101,6 +107,16 @@ After the repair, a re-encode of a repaired day reproduces it byte for byte: cos
 **The current UTC day is excluded and always will be.** A day payload is one JSON file with no union merge, and the scheduled pipeline appends to the live day several times an hour. Two producers writing it do not interleave - one wins whole and the other one's run is gone.
 
 **Two days are still short of that promise, and nothing can see it.** 2026-08-21 and 2026-08-22 already carried a vector for every item they earned, so the repair skipped them - which is what makes the command safe to dispatch twice. Their 14 vectors are still the retired arithmetic. `DigestEmbeddings` records the model, the width and the dtype, and nothing records which encoder path wrote a vector, so no detector can tell a stale block from a current one when the counts agree. Fixing that means a field on a persisted contract, which is a `CLAUDE.md` section 6 Level 5 change and belongs to whoever signs it.
+
+## Design rationale
+
+The TypeScript writer starts with the first new fragment it assembles; it does
+not wait for a UTC day boundary. The model ID, width, int8 format and scale are
+unchanged. There is no archive migration: legacy vectors stay encoded as
+written, so the transition day can carry both runtimes' bytes in one block.
+The [comparison against committed vectors](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+measures that mixed corpus rather than requiring a rewrite. Delivery retries and
+recovery with a retained fragment reuse its bytes rather than choosing a writer again.
 
 ## Rejected alternatives
 

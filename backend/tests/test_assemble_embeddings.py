@@ -6,42 +6,53 @@ vector for every item it published, not only for the last run's. Each run
 encodes the items it summarized, so a block that replaced its predecessor left
 the committed 2026-08-24 day with 145 vectors for 731 items.
 
-Integration tier (CLAUDE.md section 13). Real payloads on disk, the committed
-encoder, and the assemble stage as the pipeline runs it. No mocks, no network.
-
-The final test class stands in for the encoder, and only there. Its `encode` meets a
-real `AttributeError` raised by a real module, carrying planted text, which is
-the failure a library release can bring and no list of expected types names.
+Integration tier: real payloads on disk, the real loopback encoder, and the
+assemble stage as the pipeline runs it.
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import logging
 from pathlib import Path
 
 import pytest
-from pipeline._builders import FULL_TEXT, article, article_for, plan, summary, summary_for
+from pipeline._builders import (
+    FULL_TEXT,
+    article,
+    article_for,
+    isolate_ledgers,
+    plan,
+    summary,
+    summary_for,
+)
 from pytest import MonkeyPatch
-from support.dropped_steps import assert_dropped_once_and_said_why, raise_a_real_attribute_error
-from support.ledger import seed_publication_inventory
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.dropped_steps import assert_dropped_once_and_said_why
+from support.paths import CONFIG_DIR
+from support.search_encoder_service import SearchEncoderServer
 
 from idhazh import assemble, config
 from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE, SearchEncoderClient
+from idhazh.choose_searchable_text import text_for
 from idhazh.contracts.digest_day import DigestEmbeddings
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
-from idhazh.embed import Embedder
 from idhazh.evals.score import new_coherence_step, to_eval_row
-from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, to_base64
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, quantise, to_base64
 from idhazh.run_optional_step import OptionalStep
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.common import _load_day
 
 FIRST_ID, SECOND_ID = (item.item_id for item in plan().items[:2])
+
+
+def bind_wrong_weights(monkeypatch: MonkeyPatch, server: SearchEncoderServer) -> None:
+    binding = server.binding()
+    binding["encoder"]["weights_sha256"] = "0" * 64
+    monkeypatch.setenv(SEARCH_ENCODER_BINDING_VARIABLE, json.dumps(binding))
 
 
 def plan_for(*indexes: int, execution: int = 1) -> RunPlan:
@@ -94,18 +105,14 @@ def vector(value: float) -> str:
     return to_base64([value] * DIMENSIONS)
 
 
+@pytest.mark.usefixtures("real_search_encoder")
 class TestTheStageAssembledTwice:
     def test_the_oracle_a_second_run_keeps_the_first_runs_vectors(
         self, tmp_path: Path, monkeypatch: MonkeyPatch
     ) -> None:
         """Two runs, disjoint items. The vector keys equal the day's item ids."""
-        if not Embedder(REPO_ROOT).available:
-            pytest.skip("the encoder is not committed in this checkout")
         settings = config.load(CONFIG_DIR)
-        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-        seed_publication_inventory(tmp_path / "public")
-        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
-        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        isolate_ledgers(tmp_path, monkeypatch)
         items_dir = tmp_path / "run" / plan().date / "items"
         write_payloads(items_dir, plan().items[0])
 
@@ -124,19 +131,22 @@ class TestTheStageAssembledTwice:
         assert second.embeddings.vectors[FIRST_ID] == first.embeddings.vectors[FIRST_ID], (
             "the first run's vector is carried, not re-encoded"
         )
-        assert second.embeddings.vectors[SECOND_ID] != second.embeddings.vectors[FIRST_ID]
+        encoder = SearchEncoderClient(max_tokens=settings.app.assist.max_tokens)
+        expected = encoder.encode([text_for(item) for item in second.items])
+        assert {
+            item_id: base64.b64decode(vector)
+            for item_id, vector in second.embeddings.vectors.items()
+        } == {
+            item.item_id: quantise(vector)
+            for item, vector in zip(second.items, expected, strict=True)
+        }
 
     def test_the_carried_vectors_survive_the_committed_json(
         self, tmp_path: Path, monkeypatch: MonkeyPatch
     ) -> None:
         """The next run reads the day off disk, so the merge is only as good as the file."""
-        if not Embedder(REPO_ROOT).available:
-            pytest.skip("the encoder is not committed in this checkout")
         settings = config.load(CONFIG_DIR)
-        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-        seed_publication_inventory(tmp_path / "public")
-        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
-        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        isolate_ledgers(tmp_path, monkeypatch)
         items_dir = tmp_path / "run" / plan().date / "items"
         for index in (0, 1):
             write_payloads(items_dir, plan().items[index])
@@ -157,13 +167,8 @@ class TestTheStageAssembledTwice:
         self, tmp_path: Path, monkeypatch: MonkeyPatch
     ) -> None:
         """A build outside the owned job must not group with browser search vectors."""
-        if not Embedder(REPO_ROOT).available:
-            pytest.skip("the encoder is not committed in this checkout")
         settings = config.load(CONFIG_DIR)
-        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-        seed_publication_inventory(tmp_path / "public")
-        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
-        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        isolate_ledgers(tmp_path, monkeypatch)
         items_dir = tmp_path / "run" / plan().date / "items"
         for index in (0, 1):
             write_payloads(items_dir, plan().items[index])
@@ -175,6 +180,44 @@ class TestTheStageAssembledTwice:
         assert day.embeddings is not None
         assert [item.also_covered_by for item in day.items] == [None, None]
         assert [item.same_story_as for item in day.items] == [None, None]
+
+    @pytest.mark.parametrize("regenerate_only", [True, False], ids=["delivery-retry", "recovery"])
+    def test_a_sealed_fragment_is_reused_without_building_an_encoder(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch, real_search_encoder: SearchEncoderServer,
+        regenerate_only: bool,
+    ) -> None:
+        settings = config.load(CONFIG_DIR)
+        isolate_ledgers(tmp_path, monkeypatch)
+        run = plan_for(0)
+        write_payloads(common.VAR_ROOT / run.date / "items", run.items[0])
+        first = stage_assemble(run, settings=settings, commit_sha="a" * 40)
+        fragment = assemble.fragment_path(common.STATE_ROOT, date=run.date, run_id=run.run_id)
+        sealed = fragment.read_bytes()
+        bind_wrong_weights(monkeypatch, real_search_encoder)
+
+        replayed = stage_assemble(
+            run, settings=settings, commit_sha="a" * 40,
+            regenerate_only=regenerate_only, reuse_fragment=not regenerate_only,
+        )
+
+        assert first.embeddings is not None and replayed.embeddings == first.embeddings
+        assert fragment.read_bytes() == sealed
+
+    def test_wrong_weights_refuse_a_new_fragment(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch, real_search_encoder: SearchEncoderServer,
+    ) -> None:
+        settings = config.load(CONFIG_DIR)
+        isolate_ledgers(tmp_path, monkeypatch)
+        run = plan_for(0)
+        write_payloads(common.VAR_ROOT / run.date / "items", run.items[0])
+        bind_wrong_weights(monkeypatch, real_search_encoder)
+
+        with pytest.raises(ValueError, match="weights_sha256"):
+            stage_assemble(run, settings=settings, commit_sha="a" * 40)
+
+        assert not assemble.fragment_path(
+            common.STATE_ROOT, date=run.date, run_id=run.run_id
+        ).exists()
 
 
 class TestTheMerge:
@@ -217,57 +260,34 @@ class TestTheMerge:
         assert merged.vectors == {SECOND_ID: vector(0.5)}
 
 
-class EncoderWhoseRuntimeRaises(Embedder):
-    """The encoder as a model runtime could leave it: present, loadable, raising on use."""
-
-    def __init__(self) -> None:
-        super().__init__(REPO_ROOT)
-        self.calls = 0
-
-    @property
-    def available(self) -> bool:
-        return True
-
-    def load(self) -> None:
-        return None
-
-    def encode(self, texts: list[str]) -> list[list[float]]:
-        self.calls += 1
-        raise_a_real_attribute_error()
-
-
-class TestAnEncoderThatRaises:
-    def test_the_oracle_a_day_publishes_without_vectors_and_says_why_once(
+class TestAnUnboundEncoder:
+    def test_a_day_publishes_without_vectors_and_says_why_once(
         self,
         tmp_path: Path,
         monkeypatch: MonkeyPatch,
         caplog: pytest.LogCaptureFixture,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """Before the edge this `AttributeError` left the stage and no day was published."""
+        monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
         settings = config.load(CONFIG_DIR)
-        monkeypatch.setattr(common, "VAR_ROOT", tmp_path / "run")
-        seed_publication_inventory(tmp_path / "public")
-        monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
-        monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
+        isolate_ledgers(tmp_path, monkeypatch)
         items_dir = tmp_path / "run" / plan().date / "items"
         for item in plan().items[:2]:
             write_payloads(items_dir, item)
-        encoder = EncoderWhoseRuntimeRaises()
-
         with caplog.at_level(logging.WARNING, logger="idhazh"):
             day = stage_assemble(
                 plan_for(0, 1),
                 settings=settings,
                 commit_sha="a" * 40,
                 runner="fixture",
-                encoder=encoder,
             )
 
         assert [item.item_id for item in day.items] == [FIRST_ID, SECOND_ID]
         assert day.embeddings is None
-        assert encoder.calls == 1
-        assert_dropped_once_and_said_why("search-vectors", caplog, capsys.readouterr().err)
+        assert_dropped_once_and_said_why(
+            "search-vectors", caplog, capsys.readouterr().err,
+            error="SearchEncoderError", distributions=(),
+        )
 
     def test_a_missing_coherence_binding_costs_that_column_alone(
         self, monkeypatch: MonkeyPatch,

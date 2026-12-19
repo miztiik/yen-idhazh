@@ -3,9 +3,8 @@
 Every test here fixes behaviour: the ranking order, the capped denominator, the
 split between a miss and an absence, and which exact days or month shards a
 named read opens. Vectors are built by hand and archives are built under
-`tmp_path`, so every test here says the same thing on any corpus and on any
-day - none of them opens the committed archive, and none of them runs the
-real encoder.
+`tmp_path`, so no test opens the committed archive. A wiring check embeds its
+own queries through the real listener without scoring the archive.
 
 **Whether archive search is actually any GOOD never lands here.** That is a
 quality measurement on published data, not a behaviour this code can get
@@ -24,13 +23,21 @@ from pathlib import Path
 
 import pytest
 
+from idhazh import config
+from idhazh.ask_search_encoder import (
+    SEARCH_ENCODER_BINDING_VARIABLE,
+    SearchEncoderClient,
+    SearchEncoderError,
+)
 from idhazh.evals import retrieval
 from idhazh.evals.retrieval import (
     Corpus,
     CorpusItem,
+    LabelledQuery,
     QueryOutcome,
     RetrievalReport,
 )
+from utilities import measure_retrieval
 
 
 def unit(*values: float) -> tuple[float, ...]:
@@ -307,6 +314,37 @@ def test_load_index_corpus_reads_exactly_the_named_months_and_no_other(tmp_path:
     assert retrieval.load_index_corpus(tmp_path, months=["2026-07"]).items == ()
     with pytest.raises(json.JSONDecodeError):
         retrieval.load_index_corpus(tmp_path, months=["2026-09"])
+
+
+def test_membership_needs_no_binding_but_quality_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+    date, month = "2026-08-26", "2026-08"
+    write_day(tmp_path, date, day_payload(date))
+    shard = tmp_path / retrieval.INDEX_RELDIR / f"{month}.json"
+    shard.parent.mkdir(parents=True)
+    shard.write_text(
+        json.dumps({"entries": [{"date": date, "item_id": "ai-01", "vector": None}]}),
+        encoding="utf-8",
+    )
+    queries = tmp_path / retrieval.QUERY_SET_RELPATH
+    queries.parent.mkdir(parents=True)
+    queries.write_text('{"queries": []}', encoding="utf-8")
+
+    assert measure_retrieval.report(tmp_path, days=[date], months=[month])[1] == 0
+    with pytest.raises(SearchEncoderError, match=r"run-search-encoder-task\.ts"):
+        measure_retrieval.quality(tmp_path, days=[date])
+
+
+@pytest.mark.usefixtures("real_search_encoder")
+def test_query_vectors_follow_input_order_through_the_search_encoder() -> None:
+    assist = config.load_app(config.DEFAULT_CONFIG_DIR).assist
+    encoder = SearchEncoderClient(max_tokens=assist.max_tokens)
+    texts = ["solar generation", "chip memory"]
+    queries = tuple(LabelledQuery(id=text, query=text, intent="", relevant=()) for text in texts)
+
+    assert retrieval.embed_queries(queries, encoder=encoder) == encoder.encode(texts)
 
 
 # --------------------------------------------------------------------------

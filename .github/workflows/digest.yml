@@ -768,6 +768,7 @@ jobs:
         run: |
           set -euo pipefail
           python backend/utilities/digest_publish.py measure \
+            bun run --no-install services/text-encoder/src/run-search-encoder-task.ts --allow-unencoded -- \
             bun run --no-install services/cluster-stories/src/run-digest-story-task.ts \
             --preset "$STORY_PRESET" \
             --run-id "${{ github.run_id }}" \

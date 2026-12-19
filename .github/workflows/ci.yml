@@ -342,6 +342,12 @@ jobs:
       - name: Type-check the site
         run: npm run check
 
+      - name: Install the search encoder for logic fixtures
+        if: needs.scope.outputs.logic == 'true'
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --cwd ../services/text-encoder
+
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'
         run: npm run test:logic -- --forbid-only

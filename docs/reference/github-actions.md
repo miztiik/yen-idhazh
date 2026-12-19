@@ -203,6 +203,12 @@ before assembly, re-encoding or site work. This startup check reads no ledger
 files; the later published-column check still validates the built site's actual
 files.
 
+The measured `Assemble and publish` step starts the
+[search encoder](../architecture/text-encoder.md#running-a-command-under-it)
+around the story supervisor, using the existing story-services install.
+Assembly can still publish when the encoder is unavailable; a binding that
+names different weights fails the run.
+
 ## Assembly recovery
 
 `digest-recovery.yml` runs current default-branch code against a completed
@@ -230,7 +236,8 @@ To reproduce assembly locally, use the workflow's command from a clean
 checkout with the publication runtime, site dependencies and pinned encoder
 assets prepared. The encoder imports Host Probes even when it does not record.
 Install the shared machine runtime without a pipeline or accounting date so
-recovery leaves machine recording off. The command runs
+recovery leaves machine recording off. The machine listener wraps the
+optional search encoder, which wraps
 `services/cluster-stories/src/run-digest-story-task.ts recover`, which
 supervises the owned [native encoder](../architecture/text-encoder.md), Top
 Stories and cluster-stories listeners. The direct utility can restore without
@@ -250,9 +257,10 @@ execution, attempt and current code. No plan is saved or committed for a
 recovery.
 
 Recovery does not plan, fetch source articles, start the summary model or
-rerun summaries or judges. Normal assembly's local search encoder still creates
-search vectors. A retained source fragment is reused only when it matches the
-saved completed items; conflicting source bytes refuse recovery.
+rerun summaries or judges. A new fragment takes vectors from the search encoder
+when it is available. A matching retained source fragment is reused as-is,
+including its vectors; conflicting source bytes refuse recovery. Delivery
+retries use the sealed fragments without calling the encoder.
 Recovery publishes only its independently verified digest. It neither harvests
 nor replays corpus inputs; optional harvesting belongs to the normal digest
 path ([harvest-corpus-api.md](harvest-corpus-api.md)).
@@ -500,10 +508,11 @@ the production writer as a merge gate.
 ## Vector backfill
 
 Enter `days` as a whitespace-separated list of UTC dates in `YYYY-MM-DD` form.
-The workflow passes each date as a separate `--day`; no days means no work, and
-the job does not discover historical days. Dispatch without `commit` first.
-Repair only closed UTC days, and re-encode a wrong day in full so old and new
-vector arithmetic cannot mix. Validate payloads and build before committing.
+The workflow requires at least one date and passes each as a separate `--day`;
+it does not discover historical days. Dispatch without `commit` first.
+The strict [search-encoder wrapper](../architecture/text-encoder.md#running-a-command-under-it)
+is required even if every named day is already complete. Only closed UTC days
+with wrong blocks are re-encoded, in full. Validate payloads and build before committing.
 The weight check follows the commit: excess weight must not discard a valid
 repair. See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
 and [weight rules](site-weight.md).
