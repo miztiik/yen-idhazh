@@ -1008,16 +1008,17 @@ def test_daily_publication_ceiling_is_discarded_only_from_older_configs() -> Non
 
 def test_retired_batch_ceiling_reads_same_day_and_older_formats_without_affecting_sizing() -> None:
     for version in ("2026-12-15", "2026-12-19"):
+        run: dict[str, int] = {"safety_ceiling_per_run": 80, "shard_timeout_minutes": 123}
         payload = {
             "version": version, "models_file": "models/test.json",
-            "run": {"safety_ceiling_per_run": 80, "shard_timeout_minutes": 123},
+            "run": run,
         }
         migrated = AppConfig.model_validate(payload).model_dump(mode="json")
         assert "safety_ceiling_per_run" not in migrated["run"]
         assert migrated["run"]["shard_timeout_minutes"] == 123
-        assert payload["run"]["safety_ceiling_per_run"] == 80
+        assert run["safety_ceiling_per_run"] == 80
         if version < "2026-12-19":
-            payload["run"]["safety_ceiling_per_day"] = 640
+            run["safety_ceiling_per_day"] = 640
             assert "safety_ceiling_per_day" not in AppConfig.model_validate(payload).run.model_dump()
     for patch in (
         {"run": {"safety_ceiling_per_run": 80}},
@@ -1026,7 +1027,7 @@ def test_retired_batch_ceiling_reads_same_day_and_older_formats_without_affectin
     ):
         with pytest.raises(ValidationError, match="extra_forbidden"):
             AppConfig.model_validate({"models_file": "models/test.json", **patch})
-    current = AppConfig(models_file="models/test.json")
+    current = AppConfig.model_validate({"models_file": "models/test.json"})
     assert "safety_ceiling_per_run" not in type(current.run).model_fields
     assert AppConfig.model_validate(current.model_dump()).run == current.run
 
