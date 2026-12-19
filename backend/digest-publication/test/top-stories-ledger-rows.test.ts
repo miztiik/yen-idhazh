@@ -8,6 +8,12 @@ import {
   SelectedTopStoryRowSchema, SelectionRunRowSchema,
 } from "../src/top-stories-ledger-rows";
 
+function storedColumns(fields: readonly {
+  name: string; nullable: boolean; type: { kind: string; scalar?: string };
+}[]) {
+  return fields.map(({ name, nullable, type }) => [name, nullable, type.kind, type.scalar ?? null]);
+}
+
 test("binds the current stored columns and stamps to the Python-owned projections", () => {
   for (const [name, version, schema] of [
     ["selected-top-stories", SELECTED_TOP_STORY_ROW_VERSION, SelectedTopStoryRowSchema],
@@ -16,10 +22,6 @@ test("binds the current stored columns and stamps to the Python-owned projection
     const expected = PythonOwnedLedgerProjections[name]!;
     expect(expected.schemaVersion).toBe(version);
     const actual = appendIdentityColumns(describeObjectSchema(schema).fields, FILE_ENVELOPE_VERSION);
-    expect(actual.map(field => ({
-      name: field.name, nullable: field.nullable, kind: field.type.kind, scalar: field.type.scalar,
-    }))).toEqual(expected.fields.map(field => ({
-      name: field.name, nullable: field.nullable, kind: field.type.kind, scalar: field.type.scalar,
-    })));
+    expect(storedColumns(actual)).toEqual(storedColumns(expected.fields));
   }
 });
