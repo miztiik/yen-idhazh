@@ -136,6 +136,10 @@ export async function readDayMetricsLedger(
         }
       }
       if (file === undefined) throw new Error("missing compact file");
+      if (file.envelope.ledger !== ledger || file.envelope.tier !== "compact"
+        || file.envelope.covers !== covers || file.envelope.period !== period) {
+        throw new Error("compact file does not match its indexed period");
+      }
       const rows = settle([file.rows.filter(held => held.identity.covers === date)], ledger,
         cell => warn("settled-cell", stem, cell)).map(held => held.row);
       return { rows, complete: warnings.every(warning => warning.kind === "settled-cell"), warnings };

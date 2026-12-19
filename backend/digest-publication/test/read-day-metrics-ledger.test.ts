@@ -158,6 +158,23 @@ test("prepares the named day record from settled ledger evidence", async () => {
   });
 });
 
+test("refuses a compact file whose envelope names a different day", async () => {
+  await withState(async state => {
+    const other = "2026-08-20";
+    const row = { ...await fixture("item-health-row/published.json"), date: other, run_id: `${other}-1` };
+    const result = await file(state, "item-health", [row], writer(1), 1, "daily", true, other);
+    await put(join(state, "compact", "item-health", "daily", "2026", "08", "21.json"),
+      await readFile(join(state, "compact", "item-health", "daily", "2026", "08", "20.json")));
+    await index(state, "item-health", "yearly", []);
+    await index(state, "item-health", "monthly", []);
+    await index(state, "item-health", "daily", [{ ...result, covers: day }]);
+    const read = await readDayMetricsLedger({ stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "item-health" });
+    expect(read.complete).toBe(false);
+    expect(read.rows).toEqual([]);
+    expect(read.warnings.map(warning => warning.kind)).toContain("compact");
+  });
+});
+
 test("settles real raw files by attempt, measurement key and machine evidence", async () => {
   await withState(async state => {
     const evalFixture = await fixture("eval-row/high.json");

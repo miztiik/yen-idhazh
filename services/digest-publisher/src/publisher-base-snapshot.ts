@@ -68,6 +68,7 @@ export class PublisherBaseSnapshot {
   ) {}
 
   get baseCommit(): string { return this.git.commit; }
+  get repositoryRoot(): string { return this.git.repository; }
 
   hasDirectory(path: string): Promise<boolean> { return this.git.hasDirectory(path); }
 
@@ -85,7 +86,28 @@ export class PublisherBaseSnapshot {
   }): Promise<PublisherBaseSnapshot> {
     if (!isAbsolute(input.scratchParent)) throw new Error("Scratch parent must be absolute");
     const git = await PublisherBaseGit.fetch(input.repository, input.control, input.limits);
-    const parent = await realpath(input.scratchParent);
+    return this.fromGit(git, input.scratchParent, input.control);
+  }
+
+  static async fromCheckedOutCommit(input: {
+    repository: string;
+    expectedCommit: string;
+    scratchParent: string;
+    control: PublisherBaseControl;
+    limits: PublisherBaseLimits;
+  }): Promise<PublisherBaseSnapshot> {
+    if (!isAbsolute(input.scratchParent)) throw new Error("Scratch parent must be absolute");
+    const git = await PublisherBaseGit.fromCheckedOutCommit(
+      input.repository, input.expectedCommit, input.control, input.limits,
+    );
+    return this.fromGit(git, input.scratchParent, input.control);
+  }
+
+  private static async fromGit(
+    git: PublisherBaseGit, scratchParent: string, control: PublisherBaseControl,
+  ): Promise<PublisherBaseSnapshot> {
+    if (!isAbsolute(scratchParent)) throw new Error("Scratch parent must be absolute");
+    const parent = await realpath(scratchParent);
     const scratch = await mkdtemp(join(parent, "digest-publisher-"));
     try {
       await chmod(scratch, 0o700);
@@ -93,8 +115,8 @@ export class PublisherBaseSnapshot {
       const outputs = join(scratch, "outputs");
       await mkdir(inputs, { mode: 0o700 });
       await mkdir(outputs, { mode: 0o700 });
-      checkControl(input.control);
-      return new PublisherBaseSnapshot(git, input.control, scratch, inputs, outputs);
+      checkControl(control);
+      return new PublisherBaseSnapshot(git, control, scratch, inputs, outputs);
     } catch (error) {
       await rm(scratch, { recursive: true, force: true });
       throw error;

@@ -84,6 +84,23 @@ export class PublisherBaseGit {
     return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch);
   }
 
+  static async fromCheckedOutCommit(
+    repository: string, expectedCommit: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
+  ): Promise<PublisherBaseGit> {
+    checkControl(control);
+    checkLimits(limits);
+    if (!isAbsolute(repository) || !objectId.test(expectedCommit)) {
+      throw new Error("A repository root and full checked-out commit are required");
+    }
+    const root = await realpath(repository);
+    const run = (args: string[]) => PublisherBaseGit.git(root, args, control, 1024 * 1024);
+    const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
+    if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
+    const commit = (await run(["rev-parse", "--verify", "HEAD^{commit}"])).toString().trim();
+    if (commit !== expectedCommit) throw new Error("Checked-out commit differs from the trusted revision");
+    return new PublisherBaseGit(root, commit, control, limits);
+  }
+
   static async fetch(
     repository: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
   ): Promise<PublisherBaseGit> {
