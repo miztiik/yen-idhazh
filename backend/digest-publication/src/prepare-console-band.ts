@@ -27,7 +27,7 @@ export async function prepareConsoleBand(input: {
 }) {
   const { digestRoot, stateRoot, configRoot, settings } = input;
   const history = await readConsoleManifestHistory({
-    digestRoot, stateRoot, today: input.today, windowDays: settings.windowDays,
+    digestRoot, stateRoot, configRoot, today: input.today, windowDays: settings.windowDays,
   });
   const hostFirst = new Date(`${history.first}T00:00:00Z`);
   hostFirst.setUTCDate(hostFirst.getUTCDate() - 1);

@@ -4,6 +4,7 @@ import { DateStampSchema } from "@idhazh/common-contracts";
 import { daysAscending, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
+import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 
 function windowMonths(days: number): number {
   let widest = 1;
@@ -34,6 +35,7 @@ async function optional(root: string, name: string): Promise<string | null> {
 export async function readConsoleManifestHistory(input: {
   digestRoot: string;
   stateRoot: string;
+  configRoot: string;
   today: string;
   windowDays: number;
 }) {
@@ -43,6 +45,10 @@ export async function readConsoleManifestHistory(input: {
     || !Number.isSafeInteger(input.windowDays) || input.windowDays < 1) {
     throw new Error("Invalid console manifest window");
   }
+  const registry = await regularLedgerPath(input.configRoot, "ledgers.json", "file",
+    () => new Error("Ledger registry is not a regular file"));
+  const metricsLedger = parseLedgerCatalog(JSON.parse(await readFile(registry, "utf8"))).require("day-metrics");
+  if (metricsLedger.grain !== "day") throw new Error("day-metrics ledger registration is invalid");
   const monthEnd = new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth() + 1, 0));
   const oldest = new Date(Date.UTC(clock.getUTCFullYear(), clock.getUTCMonth() - windowMonths(input.windowDays) + 1, 1));
   const discovery = daysAscending(oldest.toISOString().slice(0, 10), monthEnd.toISOString().slice(0, 10)).reverse();
@@ -71,7 +77,7 @@ export async function readConsoleManifestHistory(input: {
     const held = await manifest(date);
     if (!held) continue;
     manifests.push(held);
-    const raw = await optional(input.stateRoot, `day-metrics/${date.replaceAll("-", "/")}.json`);
+    const raw = await optional(input.stateRoot, `${metricsLedger.prefix}/${date.replaceAll("-", "/")}.json`);
     if (raw !== null) {
       const record = DayMetricsSchema.parse(JSON.parse(raw));
       if (record.date !== date) throw new Error("Console day metrics belong to another day");
