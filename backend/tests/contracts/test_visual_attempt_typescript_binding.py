@@ -11,6 +11,7 @@ import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT
 
 from idhazh import ledger
+from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.contracts.visual_telemetry import FAMILY_OF, VisualAttemptRow
 from idhazh.elements import ExtractionHealth
@@ -93,7 +94,17 @@ console.log(JSON.stringify({version:VISUAL_ATTEMPT_ROW_VERSION,
         assert native["fields"] == list(VisualAttemptRow.model_fields)
         assert native["rows"] == expected
         for receipt, row in zip(native["receipts"], expected[:2], strict=True):
-            stored = ledger.load([root / receipt["path"]], model=VisualAttemptRow)
+            path = root / receipt["path"]
+            identity = WriterIdentity(
+                run_id=run_id,
+                attempt=1,
+                job="work",
+                shard=0,
+                producer=f"idhazh.telemetry.visual_attempts:{row['visual_id']}",
+                git_sha="a" * 40,
+            )
+            assert ledger.read_envelope(path).identity.model_dump() == identity.model_dump()
+            stored = ledger.load([path], model=VisualAttemptRow)
             assert [value.model_dump(mode="json") for value in stored] == [row]
     finally:
         shutil.rmtree(root, ignore_errors=True)
