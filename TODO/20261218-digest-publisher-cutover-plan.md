@@ -87,7 +87,7 @@ Table F - Delivery
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F1 | 1 | Use one planner batch limit and scale worker fan-out | 3, 7 | B | PENDING | - | - | - |
 | F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | DONE | urban-pancake | #2507 | session |
-| F3 | 3 | Build and validate the site without Python | - | A | IN-FLIGHT | fuzzy-train | - | session |
+| F3 | 3 | Build and validate the site without Python | - | A | DONE | fuzzy-train | - | session |
 | F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | PENDING | - | - | - |
 | F5 | 5 | Complete native operational utilities and missing task records | 4 | C | PENDING | - | - | - |
 | F6 | 6 | Cut Work and Record over to native shard commands | 5 | D | PENDING | - | - | - |

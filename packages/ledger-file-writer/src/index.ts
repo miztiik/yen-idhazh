@@ -20,13 +20,16 @@ export { createUnitId } from "./uuid/unit-id";
 export { createUuidV5 } from "./uuid/name-id";
 export type { UnitIdentity } from "./uuid/unit-id";
 export { digestRows } from "./parquet/row-digest";
-export { parquetFieldMismatch } from "./parquet/read-verified-table";
 export type { LogicalField, LogicalType } from "./parquet/row-digest";
 export { describeObjectSchema, appendIdentityColumns } from "./row-schema";
 export { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet, readStoredPlannerParquet } from "./read-planner-file";
+export { validatePlannerFiles } from "./validate-planner-files";
 export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
-export { checkParquetFields, readParquetFooter, readVerifiedParquetRows } from "./parquet/read-verified-table";
+export {
+  checkParquetFields, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
+  readParquetFooter, readVerifiedParquetRows,
+} from "./parquet/read-verified-table";
 export { readVerifiedLedgerJson } from "./read-verified-ledger-json";
 export { buildIdentityCells } from "./row-identity";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";

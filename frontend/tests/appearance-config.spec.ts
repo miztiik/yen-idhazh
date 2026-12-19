@@ -11,7 +11,10 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { assistConfig, consoleConfig, explorerConfig, mergeLayers, routeConsoles, routeConsolesFrom } from '../src/lib/server/config';
+import {
+	assistConfig, chartConfig, consoleConfig, consoleStyleConfig, explorerConfig, frameConfig, mergeLayers,
+	motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom, storyComparisonColorsConfig, themeConfig
+} from '../src/lib/server/config';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import type { RouteId } from '../src/lib/console/band';
@@ -20,6 +23,8 @@ import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
+import { frameCssInputSchema } from '../scripts/validate-frame-css';
+import { READER_PALETTE_DEFAULTS } from '../scripts/reader-palette';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -263,6 +268,38 @@ test.describe('the appearance config migration', () => {
 });
 
 test.describe('the committed appearance file', () => {
+	test('refuses invalid supplied and resolved CSS inputs before rendering', async () => {
+		expect(() => frameCssInputSchema.parse({ frame: null })).toThrow();
+		expect(() => frameCssInputSchema.parse({ console_style: { layout: { rail_width_rem: null } } })).toThrow();
+		await expect(renderFrameCss({ frame: { reading_max_px: 1500, console_max_px: 1200 } })).rejects.toThrow();
+		await expect(renderFrameCss({ motion: { duration_fast_ms: 250 } })).rejects.toThrow();
+		await expect(renderFrameCss({ console_style: { typography: { body: { size_rem: 2 } } } })).rejects.toThrow();
+		await expect(renderFrameCss({
+			reader_palette: { light: { label_ramp: { ...READER_PALETTE_DEFAULTS.light.label_ramp, bg_lightness: 0.36 } } }
+		})).rejects.toThrow();
+	});
+	test('native config readers preserve the committed frame CSS', async () => {
+		const actual = await renderFrameCss({
+			frame: frameConfig(),
+			theme: themeConfig(),
+			motion: motionConfig(),
+			chart: chartConfig(),
+			console_style: consoleStyleConfig(),
+			story_comparison_colors: storyComparisonColorsConfig(),
+			reader_palette: readerPaletteConfig()
+		});
+		const committed = readFileSync(join(REPO, 'frontend', 'src', 'styles', 'frame.generated.css'), 'utf8');
+		expect(actual).toBe(committed);
+	});
+
+	test('fills omitted comparison colors without changing supplied colors', async () => {
+		const css = await renderFrameCss({ story_comparison_colors: { light: { measure: '#000000' } } });
+		expect(css).toContain('--story-chart-measure: #000000;');
+		expect(css).toContain('--story-chart-above-zero: #206e49;');
+		expect(css).toContain('--story-chart-measure: #a56eff;');
+		expect(css).not.toContain('undefined');
+	});
+
 	test('a partial console style keeps per-role defaults and replaces a palette whole', () => {
 		const defaults = resolveConsoleStyle();
 		const categorical = ['#112231', '#112232', '#112233', '#112234', '#112235', '#112236', '#112237', '#112238'];
