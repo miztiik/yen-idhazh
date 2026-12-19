@@ -24,6 +24,10 @@ they are `partition.shard_size` and `partition.max_shards` in
 `config/feed-ingest-plan.json`. A configuration dated before 2026-12-11 has them
 discarded on read.
 
+The retired `run.safety_ceiling_per_day` is discarded from configurations dated
+before 2026-12-19 and refused in current configurations. Publication checks
+actual site bytes rather than refusing eligible items based on a daily count.
+
 The `work` job's timeout is `run.shard_timeout_minutes`: the planner job reads it
 from `config/idhazh.json` and hands every worker the same value.
 
@@ -135,7 +139,7 @@ or insufficient room selects summary-only without a retry or larger window.
 
 | Option | Why rejected | Authority |
 | --- | --- | --- |
-| A daily item cap as the run-shape knob | It decides how many good articles a day may have before knowing what the day contains. The safety ceiling catches the failure a cap was accidentally also catching. | Reader |
+| A daily item cap as the run-shape knob | It decides how many good articles a day may have before knowing what the day contains, without measuring site size. | Reader |
 | Using a role-level token budget as the summary length control | A length set by a token budget fails as a malformed object rather than as a long summary, so the error names the decoder instead of the prompt. The role's two budgets were retired on 2026-09-21 for a related reason: neither bounded anything the window and the timeout did not. | Andre |
 | Raising the `work` job's `timeout-minutes` so a bigger item ceiling fits | The budget is the platform, not a preference (Guardrail #2). The ceiling is the knob; the timeout is not. Since 2026-08-27 there is no `timeout-minutes` to raise - the job reads `run.shard_timeout_minutes`, and raising that needs a measured worker that does not fit. | Carmack |
 | Leaving the work fan-out a fixed four | It made the shard-size knob read as configuration and behave as decoration, and it paid the weights restore four times on a day that needed one worker. | Fowler |

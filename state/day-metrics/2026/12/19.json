@@ -1,0 +1,53 @@
+{
+  "addresses_considered": null,
+  "date": "2026-12-19",
+  "extraction": {
+    "chartable": 3,
+    "chartable_charted": 0,
+    "chartable_published": 3,
+    "elements_found": 88,
+    "items": 3,
+    "narrative": 0,
+    "span_integrity_pass": 3,
+    "unclassified": 0
+  },
+  "extraction_suspect": 0,
+  "instruments": [
+    {"column": "coherence","stat": {"count": 3,"maximum": 0.41182202339105195,"minimum": 0.3141195297453147,"p25": 0.3141195297453147,"p50": 0.3292719356822188,"p75": 0.41182202339105195,"total": 1.0552134888185853}},
+    {"column": "compression","stat": {"count": 3,"maximum": 0.20315091210613598,"minimum": 0.03639618138424821,"p25": 0.03639618138424821,"p50": 0.10539067231980617,"p75": 0.20315091210613598,"total": 0.34493776581019037}},
+    {"column": "hhem","stat": {"count": 3,"maximum": 0.9264511699743496,"minimum": 0.44086591054619906,"p25": 0.44086591054619906,"p50": 0.9089335956719442,"p75": 0.9264511699743496,"total": 2.2762506761924928}},
+    {"column": "hhem_delta","stat": {"count": 3,"maximum": 0.0,"minimum": 0.0,"p25": 0.0,"p50": 0.0,"p75": 0.0,"total": 0.0}},
+    {"column": "hhem_full","stat": {"count": 3,"maximum": 0.9264511699743496,"minimum": 0.44086591054619906,"p25": 0.44086591054619906,"p50": 0.9089335956719442,"p75": 0.9264511699743496,"total": 2.2762506761924928}},
+    {"column": "score_ms","stat": {"count": 3,"maximum": 5575.0,"minimum": 2962.0,"p25": 2962.0,"p50": 4038.0,"p75": 5575.0,"total": 12575.0}},
+    {"column": "source_words","stat": {"count": 3,"maximum": 1679.0,"minimum": 1186.0,"p25": 1186.0,"p50": 1674.0,"p75": 1679.0,"total": 4539.0}},
+    {"column": "source_words_before_cap","stat": {"count": 3,"maximum": 1679.0,"minimum": 1186.0,"p25": 1186.0,"p50": 1674.0,"p75": 1679.0,"total": 4539.0}},
+    {"column": "summary_words","stat": {"count": 3,"maximum": 245.0,"minimum": 61.0,"p25": 61.0,"p50": 174.0,"p75": 245.0,"total": 480.0}}
+  ],
+  "items_failed": 0,
+  "items_planned": 3,
+  "items_published": 3,
+  "items_truncated": 0,
+  "model_id": "ornith-1-5-9b-q4-k-m",
+  "revision": 1,
+  "runs": 1,
+  "sources": [
+    {"published": 1,"source_id": "bbc-world","truncated": 0},
+    {"published": 1,"source_id": "guardian-world","truncated": 0},
+    {"published": 1,"source_id": "inside-climate-news","truncated": 0}
+  ],
+  "sources_present": 3,
+  "stage_timing": [
+    {"max_ms": 215185,"p50_ms": 211334,"p90_ms": 214415,"stage": "summarize","sum_ms": 558629,"timed": 3}
+  ],
+  "summaries_scored": 3,
+  "throughput": {
+    "cached_tokens": 6312,
+    "decode_ms": 308954,
+    "input_tokens": 14566,
+    "items": 3,
+    "output_tokens": 943,
+    "prefill_ms": 249230
+  },
+  "version": "2026-11-15",
+  "visuals_rendered": 0
+}

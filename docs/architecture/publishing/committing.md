@@ -138,8 +138,8 @@ The existing digest publisher checks the completed fragment against that plan
 and the candidate's exact base on first admission and on a changed tip. The
 base digest and manifest must be
 paired and name the same date. Items whose IDs the edition already holds are
-dropped by the existing merge; the gate checks the day ceiling and published
-URL keys only for the remaining items. With no remaining items it does not
+dropped by the existing merge; the gate checks published URL keys only for the
+remaining items. With no remaining items it does not
 read the published ledger. A run present without its retained fragment, or a
 retained fragment whose run is absent, refuses delivery. A day can
 hold both Python-planned and TypeScript-planned runs: each keeps its rank
@@ -389,6 +389,9 @@ Machine recording is a separate adoption step. Follow
 enable the expensive memory copy. Only jobs selected by its config knob copy.
 
 ## Design rationale
+
+The candidate has no daily item-count veto: an item count does not measure
+whether the published site fits. The built-site byte limit remains in force.
 
 Overlapping runs can select the same item before either publishes. The gate
 therefore admits what the existing merge can safely keep instead of refusing

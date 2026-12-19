@@ -45,8 +45,10 @@ test("CLI blanks are absent; typed API strings, nulls, unknown fields and invali
   const inputs = await loadPlanInputs(root);
   const settings = ServiceSettingsSchema.parse(await Bun.file(join(root, "config", "feed-ingest-plan-service.json")).json());
   const globalConfig = await Bun.file(join(root, "config", "idhazh.json")).json();
-  expect(inputs.clock_config.collect.published_window_days).toBe(settings.inputs.published_url_lookback_days
-    ?? globalConfig.collect.published_window_days);
+  expect(inputs.clock_config.collect.published_window_days).toBe(globalConfig.collect.published_window_days);
+  expect(ServiceSettingsSchema.safeParse({
+    ...settings, inputs: { ...settings.inputs, published_url_lookback_days: 7 },
+  }).success).toBe(false);
   expect(inputs.settings.listener).toEqual(settings.listener);
   expect(inputs.settings).not.toHaveProperty("run");
   expect(inputs.settings.inputs.discovered_files).toEqual([]);

@@ -1,6 +1,6 @@
 # Freshness and Identity
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-18
 
 How often the pipeline runs, what makes an article worth today's slot, what stops the same article being published twice, and how an item keeps its name across the runs of one day. This page owns the decisions the planner makes before any model loads.
 
@@ -84,7 +84,7 @@ This is the fix for a real hazard, not tidiness. Both fallbacks above - an undat
 
 An article published at 23:00 on Monday is seven hours old at 06:00 on Tuesday. Any freshness rule you can write will happily plan it a second time.
 
-So the assemble stage files every address it published into the published ledger, one raw file a run under `state/raw/published/<YYYY>/<MM>/<DD>/`. The planner skips any address already in it within `inputs.published_url_lookback_days` of its run (7 days in `config/feed-ingest-plan-service.json`), refusing it as `ALREADY_PUBLISHED` ([screening](feed-screening.md#gates-and-timing)). The publication step reads the same ledger over `collect.published_window_days` and refuses a selected candidate that holds an address already published inside it. **The assemble stage writes the ledger, not the planner** - until a digest is committed, nothing was published, and a run that dies mid-way must not leave behind a claim that it finished.
+So the assemble stage files every address it published into the published ledger, one raw file a run under `state/raw/published/<YYYY>/<MM>/<DD>/`. The planner skips any address already in it within `collect.published_window_days` of its run (730 days in `config/idhazh.json`), refusing it as `ALREADY_PUBLISHED` ([screening](feed-screening.md#gates-and-timing)). The publication step reads the same ledger over the same setting and refuses a selected candidate that holds an address already published inside it. That refusal is the backstop for a plan made from an older checkout than the ledger it publishes into, and a plan made from the current ledger never meets it ([why one window](#the-planner-and-the-publication-step-read-one-published-window)). **The assemble stage writes the ledger, not the planner** - until a digest is committed, nothing was published, and a run that dies mid-way must not leave behind a claim that it finished.
 
 No run rewrites a row another run filed. A mutable `published` flag would turn an append into a read-modify-write over the whole history, and two runs racing on that would lose rows.
 
@@ -167,9 +167,9 @@ The [digest item ID](../contracts/identity.md#typescript-resource-addresses) is 
 
 ## What sizes a day
 
-`run.safety_ceiling_per_day` is a separate setting in [`config/idhazh.json`](../../../config/idhazh.json). It limits what the whole day may publish across all its runs: the publication check refuses a selected candidate whose new items, added to the items the day's edition already holds, would pass it. So it counts what earlier runs of this date actually put in front of a reader, and a run that planned an item and then failed to publish it costs the day nothing.
-
-**Both ceilings are guardrails, not rules.** They only ever refuse. Neither ranks content or reorders it, and a day under its ceiling is untouched. Lowering the day ceiling is an editorial decision about how long a day should be.
+There is no daily item-count ceiling. The publication gate checks completed
+input and published addresses; the built-site gate checks actual bytes against
+the platform limit.
 
 ## How much of a day one publication may be
 
@@ -225,11 +225,17 @@ their reason, so a thin day can say whether the gate or a quiet feed list did
 it. The threshold is `curate_articles.global_age_ceiling_hours` in
 `config/feed-ingest-plan.json` and moving it is a config edit.
 
+### The planner and the publication step read one published window
+
+Both answer "was this address already published?", so both read `collect.published_window_days` and the planner has no window of its own. A planner window shorter than the publication window lets an address published inside the gap pass planning, rank into the selection and be summarized, and then publication refuses the whole selection - not that one address - after every worker shard has run. The gap also buys nothing: an address the planner lets through there could never have been published.
+
+The price is a wider read before the first fetch, bounded by the cover rather than by the repository's age (Guardrail #12). On a development machine the planner's two published reads (the run's day and the next) took about 3.2 s over the full 730 days of the committed ledger, against 0.6 s over 7 days: 59 files and 44,000 rows per read against 16 files and 3,900 rows. Rows grow with the days published, so a full two years is an estimate of about 5 times that, and the plan job has 6 hours. The planner reads a finite window only, so a cover of `-1` (never forget) fails planning at load rather than letting the two readers disagree again.
+
 ## Rejected alternatives
 
 | Option | Why rejected |
 | --- | --- |
-| A daily item cap | Decides how many good articles a day is allowed to have before knowing what the day contains. The score orders the articles and a cap only truncates that order; `run.safety_ceiling_per_day` guards the day and decides nothing else. |
+| A daily item cap | Decides how many good articles a day may have before knowing what the day contains; item count does not measure the published site's bytes. |
 | Treating an undated article as brand new every run | It would win the top slot on every run forever. First sight is the fix, and it costs one append-only row in `discovered-articles`. |
 | Rejecting any future date outright | Clock skew between a publisher and the runner is normal and small. A zero tolerance would drop real articles for being three minutes early. |
 | Keeping rank position as the item id | Run 2 of a day renumbers every story, and anything that moved one place publishes twice. |
