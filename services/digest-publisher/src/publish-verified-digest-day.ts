@@ -1,8 +1,6 @@
 /** How is a candidate bound to the story projection of its fetched base? */
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
 import {
@@ -11,13 +9,14 @@ import {
 import { readPublishedUrlKeys } from "../../cluster-stories/src/settle-story-clusters-candidate";
 import { readVerifiedStoryDraft, readVerifiedStoryHistory } from "./prepare-verified-story-draft";
 import { requestOwnedStoryDay } from "./request-owned-story-day";
-import { readPublisherDayBase } from "./read-publisher-day-base";
+import { readPublisherMonthChartBase } from "./read-publisher-month-chart-base";
 
 type StoryRequest = Parameters<typeof requestOwnedStoryDay>[0];
 type Candidate = Omit<PublishDigestDayInput, "assembly"> & {
   assembly: Omit<PublishDigestDayInput["assembly"], "projectedStoryFields" | "leads">;
 };
-type VerifiedBase = Pick<PublishDigestDayInput["base"], "day" | "fragments" | "manifest" | "publishedUrlKeys">;
+type VerifiedBase = Pick<PublishDigestDayInput["base"],
+  "day" | "fragments" | "manifest" | "publishedUrlKeys" | "monthDays" | "chartPaths">;
 
 function assertProducerOwnedFields(candidate: Candidate) {
   if (Object.hasOwn(candidate.assembly, "projectedStoryFields")
@@ -33,7 +32,9 @@ export function inspectVerifiedDigestCandidate(candidate: Candidate, verified: V
   if (!isDeepStrictEqual(candidate.base.day, verified.day)
     || !isDeepStrictEqual(candidate.base.fragments, verified.fragments)
     || !isDeepStrictEqual(candidate.base.manifest, verified.manifest)
-    || !isDeepStrictEqual(candidate.base.publishedUrlKeys, verified.publishedUrlKeys)) {
+    || !isDeepStrictEqual(candidate.base.publishedUrlKeys, verified.publishedUrlKeys)
+    || !isDeepStrictEqual(candidate.base.monthDays, verified.monthDays)
+    || !isDeepStrictEqual(candidate.base.chartPaths, verified.chartPaths)) {
     throw new Error("Candidate input differs from its verified story snapshot");
   }
   const previous = candidate.base.day === null ? null : DigestDaySchema.parse(candidate.base.day);
@@ -61,22 +62,19 @@ export async function publishVerifiedDigestDay(input: {
   const date = candidate.admission.workers.selection.date;
   if (held.history.date !== date) throw new Error("Story history belongs to another edition");
   const configRoot = join(held.root, "config");
-  const catalog = parseLedgerCatalog(JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8")));
-  const registration = catalog.require("digest-fragments");
-  if (registration.grain !== "tree") throw new Error("Digest fragments registration is invalid");
-  const [base, publishedKeys] = await Promise.all([
-    readPublisherDayBase({
-      snapshot: input.snapshot, date, digestRoot: "frontend/public/digest",
-      fragmentsRoot: `state/${registration.prefix}`,
-    }),
+  const [monthChart, publishedKeys] = await Promise.all([
+    readPublisherMonthChartBase({ snapshot: input.snapshot, admission: candidate.admission }),
     readPublishedUrlKeys(
       join(held.root, ...held.history.baseDir.split("/"), "state"), date,
       held.history.publishedWindowDays, configRoot,
     ),
   ]);
-  const inspected = inspectVerifiedDigestCandidate(candidate, { ...base, publishedUrlKeys: publishedKeys });
+  const inspected = inspectVerifiedDigestCandidate(candidate, {
+    ...monthChart.base, publishedUrlKeys: publishedKeys,
+    monthDays: monthChart.monthDays, chartPaths: monthChart.chartPaths,
+  });
   if (inspected.kind !== "changed") {
-    return { candidate: await publishDigestDay(candidate), story: null };
+    return { candidate: await publishDigestDay(candidate), story: null, baseChartFiles: monthChart.chartFiles };
   }
   if (input.story === null) throw new Error("A verified story draft and owned listener are required");
   const storyInput = { ...input.story, snapshot: input.snapshot, history: input.history };
@@ -96,5 +94,5 @@ export async function publishVerifiedDigestDay(input: {
     },
     manifestRecord: { ...candidate.manifestRecord, same_story_floor_applied: story.sameStoryFloorApplied },
   });
-  return { candidate: result, story };
+  return { candidate: result, story, baseChartFiles: monthChart.chartFiles };
 }

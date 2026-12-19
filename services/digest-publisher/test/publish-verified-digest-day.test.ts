@@ -78,3 +78,24 @@ test("rejects a mismatched edition before taking the pre-fragment path", () => {
   expect(() => inspectVerifiedDigestCandidate(legacy, candidate.base))
     .toThrow("differs from its verified story snapshot");
 });
+
+test("refuses different month or chart evidence on unchanged and legacy paths", () => {
+  const { candidate, article } = candidateInput();
+  const duplicate = {
+    ...candidate, base: { ...candidate.base, publishedUrlKeys: new Set([article.url_key]) },
+  };
+  const day = DigestDaySchema.parse({
+    date: DATE, generated_at: AT, partial: false, items_planned: 0, items_failed: 0,
+    runs: [{ n: 1, at: AT, run_id: null, completed_at: null, items_added: 0 }], items: [],
+  });
+  const legacy = { ...candidate, base: { ...candidate.base, day } };
+  for (const [held, kind] of [[duplicate, "unchanged"], [legacy, "legacy"]] as const) {
+    expect(inspectVerifiedDigestCandidate(held, held.base).kind).toBe(kind);
+    expect(() => inspectVerifiedDigestCandidate(held, {
+      ...held.base, monthDays: [{ date: "2026-12-17", items: [] }],
+    })).toThrow("differs from its verified story snapshot");
+    expect(() => inspectVerifiedDigestCandidate(held, {
+      ...held.base, chartPaths: new Set(["digest/2026/12/18/article-1.json"]),
+    })).toThrow("differs from its verified story snapshot");
+  }
+});
