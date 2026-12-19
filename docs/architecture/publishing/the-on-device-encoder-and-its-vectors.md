@@ -113,6 +113,11 @@ written, so the transition day can carry both runtimes' bytes in one block.
 The [comparison against committed vectors](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
 measures that mixed corpus rather than requiring a rewrite. Delivery retries and
 recovery with a retained fragment reuse its bytes rather than choosing a writer again.
+The first run on a commit that holds the TypeScript writer started at 11:17 UTC on
+2026-12-19: every vector in an earlier day, and in that day's two earlier runs, was
+written by Python's encoder. No field of the payload says which writer wrote a
+vector, so that instant is the only record of it; a field that recorded it, or a
+re-encode of the archive to one arithmetic, is the Level 5 change described above.
 
 **Parity is measured and not pinned, because host variation already exists in
 production.** The Python encoder ran under an exactly pinned `onnxruntime` and a
