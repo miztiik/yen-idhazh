@@ -1,5 +1,5 @@
 /** How does a snapshot-bound draft request story projections from the owned listener? */
-import { readFile, realpath } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { roundToEven } from "../../../backend/digest-publication/src/round-to-even";
@@ -14,6 +14,7 @@ import {
 } from "./prepare-verified-story-draft";
 import { verifyStoryDayReply } from "./verify-story-day-reply";
 import { verifyStoryRecipeSnapshot } from "./read-committed-story-recipe";
+import { requireOwnedStoryConfig } from "./require-owned-story-config";
 
 const SourceConfig = z.object({
   assemble: z.object({ top_stories_api: z.object({
@@ -98,9 +99,7 @@ export async function buildOwnedStoryDayRequest(input: {
   cluster: OwnedClusterListener;
 }) {
   const { configWorkspace, configRoot, history } = readVerifiedStoryDraft(input);
-  if (input.cluster.configDir !== await realpath(configRoot)) {
-    throw new Error("Story listener does not use this execution configuration");
-  }
+  await requireOwnedStoryConfig(input.cluster.configDir, configRoot);
   await verifyStoryRecipeSnapshot({
     root: configWorkspace,
     historyRecipeSha256: history.recipeSha256,
