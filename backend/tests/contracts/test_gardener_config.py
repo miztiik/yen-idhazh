@@ -26,11 +26,13 @@ from idhazh.contracts.knobs.gardener import (
     CompactionPolicy,
     GardenerConfig,
     HistoryPolicy,
-    MonthsWindow,
     RetentionPolicy,
+    TaskLifecycleStatus,
+    TaskPolicy,
     Window,
 )
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX, PipelineTestsConfig
 
 pytestmark = pytest.mark.contract
@@ -96,32 +98,6 @@ MONTHS = {"unit": "months", "value": 14}
 #: The two declarations used for minimum monthly-wait regressions.
 PACKED_LIVE: Final = ("compact-host-fingerprint", "compact-item-health")
 
-RETENTION_LEDGERS: Final = (
-    "council-run-records", "counterfactual-scores", "feed-health",
-    "feed-retirements", "gardener", "host-fingerprint", "item-health",
-    "item-health-summary", "published", "seen", "summary-quality-evals",
-    "run-shards",
-    "story-clusters", "story-grouping",
-    "task-performance",
-    "harvest-corpus-runs",
-    "visual-prunes",
-)
-MOVED_LEDGER_TASKS: Final = (
-    "compact-feed-ingest-plan-discovered-articles",
-    "compact-feed-ingest-plan-selected-articles",
-    "compact-feed-ingest-plan-rejected-articles",
-    "compact-feed-ingest-plan-feed-health-state",
-    "compact-feed-ingest-plan-plan-runs",
-    "compact-content-similarity-judge-holdout-pairs",
-    "compact-content-similarity-judge-pair-verdicts",
-    "compact-content-similarity-judge-threshold-history",
-    "compact-model-guardrails-canary-runs",
-    "compact-model-guardrails-canary-verdicts",
-    "compact-top-stories-selected-top-stories",
-    "compact-top-stories-selection-runs",
-)
-
-
 def test_the_committed_gardener_config_loads_and_the_squash_is_its_one_history_task() -> None:
     settings = config.load_gardener()
     assert (settings.config.attempts, settings.config.shards) == (6, 5)
@@ -163,79 +139,42 @@ def test_a_squash_pushes_at_least_once_and_never_waits_less_than_nothing(
         assert all(key in message for key in changes)
 
 
-def test_every_ledger_uses_the_approved_live_retention_chain() -> None:
-    """Ordinary production compactions pack live and expire."""
-    tasks = config.load_gardener().tasks
-    retained = (*(f"compact-{name}" for name in RETENTION_LEDGERS), *MOVED_LEDGER_TASKS)
-    assert {
-        name
-        for name, policy in tasks.items()
-        if isinstance(policy, CompactionPolicy) and name.startswith("compact-")
-        and not name.startswith("compact-trial-")
-    } == {
-        *retained,
-        "compact-visual-design-attempts",
-        "compact-pages-publications",
-        "compact-live-telemetry-runs",
-    }
-    for name in retained:
-        policy = tasks[name]
-        assert isinstance(policy, CompactionPolicy), name
-        assert (
-            policy.dry_run, policy.compact_after_days, policy.daily_keep_days,
-            policy.monthly_keep_days,
-            policy.yearly_keep_months, policy.yearly_prune_enable,
-        ) == (False, 1, 45, 93, 36, True), name
-        assert policy.monthly_window.unit == "forever", name
-    attempts = tasks["compact-visual-design-attempts"]
-    assert isinstance(attempts, CompactionPolicy)
-    assert attempts.monthly_window == MonthsWindow(unit="months", value=14)
-    assert attempts.monthly_keep_days is None
-    assert not attempts.dry_run and not attempts.month_deletes_dry_run
-    for name in ("compact-pages-publications", "compact-live-telemetry-runs"):
-        short_lived = tasks[name]
-        assert isinstance(short_lived, CompactionPolicy), name
-        assert (
-            short_lived.dry_run,
-            short_lived.compact_after_days,
-            short_lived.daily_keep_days,
-            short_lived.monthly_window,
-            short_lived.month_deletes_dry_run,
-            short_lived.monthly_keep_days,
-            short_lived.yearly_keep_months,
-            short_lived.yearly_prune_enable,
-        ) == (False, 1, 31, MonthsWindow(unit="months", value=3), False, None, None, False), name
+def _assert_yearly_chain(policy: TaskPolicy) -> None:
+    assert isinstance(policy, CompactionPolicy)
+    assert policy.lifecycle_status is TaskLifecycleStatus.ACTIVE
+    assert (
+        policy.dry_run, policy.compact_after_days, policy.daily_keep_days,
+        policy.monthly_keep_days, policy.yearly_keep_months, policy.yearly_prune_enable,
+    ) == (False, 1, 45, 93, 36, True), policy.ledger
+    assert policy.monthly_window.unit == "forever", policy.ledger
 
 
-def test_trial_compactions_keep_only_their_declared_roots_and_the_trial_window() -> None:
-    """Trial packing has its own 90-day floor and does not enable expiry."""
+def test_every_production_parquet_ledger_packs_through_yearly_expiry() -> None:
     tasks = config.load_gardener().tasks
-    expected = {
-        "compact-trial-item-health": (
-            "item-health",
-            [
-                "state/pipeline-tests/production-settings",
-                "state/pipeline-tests/no-visual-plan",
-                "state/pipeline-tests/parallel-summarization",
-            ],
-        ),
-        "compact-trial-host-fingerprint": ("host-fingerprint", ["state/pipeline-tests"]),
+    for member in LedgerName:
+        if ledger.entry(member).grain is Grain.RAW_AND_COMPACT:
+            _assert_yearly_chain(tasks[config.compaction_task(member)])
+
+
+def test_trial_parquet_packs_through_yearly_expiry_only_in_its_declared_roots() -> None:
+    tasks = config.load_gardener().tasks
+    cases = PipelineTestsConfig.from_json(
+        (CONFIG_DIR / "pipeline-tests.json").read_text(encoding="utf-8")
+    ).test_cases
+    shared = f"state/{TRIAL_STATE_PREFIX}"
+    case_roots = [f"{shared}/{case.id}" for case in cases]
+    roots_by_ledger = {
+        LedgerName.HOST_FINGERPRINT: [shared],
+        LedgerName.ITEM_HEALTH: case_roots,
+        LedgerName.SUMMARY_QUALITY_EVALS: case_roots,
+        LedgerName.VISUAL_DESIGN_ATTEMPTS: case_roots,
     }
-    for name, (ledger_name, roots) in expected.items():
-        policy = tasks[name]
-        assert isinstance(policy, CompactionPolicy), name
-        assert policy.ledger.value == ledger_name
+    for member, roots in roots_by_ledger.items():
+        policy = tasks[config.compaction_task(member, trial=True)]
+        assert isinstance(policy, CompactionPolicy)
+        assert policy.ledger is member
         assert policy.state_roots == roots
-        assert (
-            policy.compact_after_days,
-            policy.daily_keep_days,
-            policy.monthly_window,
-            policy.month_deletes_dry_run,
-            policy.dry_run,
-            policy.monthly_keep_days,
-            policy.yearly_keep_months,
-            policy.yearly_prune_enable,
-        ) == (1, 31, MonthsWindow(unit="months", value=3), True, False, None, None, False)
+        _assert_yearly_chain(policy)
         assert policy.prune_refusal
 
 
@@ -243,7 +182,12 @@ def test_a_trial_compaction_must_reach_the_trial_window(tmp_path: Path) -> None:
     config_dir = a_config(tmp_path, CONFIG_DIR / "gardener")
     path = config_dir / "gardener" / "compact-trial-item-health.json"
     declared = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(json.dumps(declared | {"monthly_window": {"unit": "months", "value": 1}}))
+    path.write_text(json.dumps(declared | {
+        "monthly_keep_days": None,
+        "monthly_window": {"unit": "months", "value": 1},
+        "yearly_keep_months": None,
+        "yearly_prune_enable": False,
+    }))
 
     message = refused(config_dir)
 

@@ -22,7 +22,7 @@
         },
         {
           "name": "rejected-articles",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["feed-ingest-plan", "rejected-articles"],
           "suffix": null
@@ -111,7 +111,7 @@
       "ledgers": [
         {
           "name": "feed-health",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["feed-health"],
           "suffix": null
@@ -201,7 +201,7 @@
       "ledgers": [
         {
           "name": "item-health-summary",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["item-health-summary"],
           "suffix": null
@@ -231,7 +231,7 @@
       "ledgers": [
         {
           "name": "feed-retirements",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["feed-retirements"],
           "suffix": null
@@ -246,7 +246,7 @@
       "ledgers": [
         {
           "name": "visual-prunes",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["visual-prunes"],
           "suffix": null
@@ -380,7 +380,7 @@
       "ledgers": [
         {
           "name": "visual-design-attempts",
-          "publish_to_data_explorer": false,
+          "publish_to_data_explorer": true,
           "grain": "raw-and-compact",
           "prefix": ["visual-design-attempts"],
           "suffix": null

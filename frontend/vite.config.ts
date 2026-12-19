@@ -5,6 +5,7 @@ import council from '../config/llm_council.json';
 import { assetBaseUrl, encoderSource } from './asset-base.js';
 import { assistConfig, chartConfig, consoleConfig, engineExtensionRepository, explorerConfig, frameConfig, iconsConfig, ledgerArchiveBaseUrl, ledgerLiveBaseUrl, ledgerLiveMaxTailDays, operationsCorpusConfig, operationsGardenerConfig, readerPaletteCounts, routeConsoles, uiConfig } from './src/lib/server/config';
 import { queryEngineAssetModule } from './scripts/query-engine-assets';
+import { trialLedgerSources } from './scripts/trial-ledger-sources';
 
 const chart = chartConfig();
 
@@ -72,6 +73,7 @@ export default defineConfig({
 		__OPERATIONS_GARDENER__: JSON.stringify(operationsGardenerConfig()),
 		__OPERATIONS_JUDGE_NAMES__: JSON.stringify(council.judge_names),
 		__EXPLORER_CONFIG__: JSON.stringify(explorerConfig()),
+		__TRIAL_LEDGER_SOURCES__: JSON.stringify(trialLedgerSources()),
 		__FRAME_CONFIG__: JSON.stringify(frameConfig()),
 		// The icon line width in screen pixels. Icon.svelte converts it to Lucide's 24-unit grid.
 		__ICON_STROKE_PX__: JSON.stringify(iconsConfig().stroke_px),
