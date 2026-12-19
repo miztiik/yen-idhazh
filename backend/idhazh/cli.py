@@ -15,12 +15,10 @@ writes `selected-articles.json`. Every stage below reads that one file through
 The daily workflow runs `record` inside the worker job so a run that dies
 before it publishes still keeps what it measured.
 
-    idhazh backfill-vectors   re-encode named closed days whose vectors are short
     idhazh derived-paths      print the committed paths a rebuild owns
 
-Neither is a stage. Nothing schedules the first; the second answers one question
-for the commit step that runs seconds later, and its answer comes from
-`idhazh.path_classes`.
+This is not a stage. It answers one question for the commit step that runs
+seconds later, and its answer comes from `idhazh.path_classes`.
 
     idhazh telemetry <subcommand>   read or republish one day's instrument
     idhazh gardener <subcommand>    list, plan or run the tasks that delete and rewrite
@@ -57,7 +55,6 @@ from idhazh import (
     path_classes,
     read_selected_articles,
 )
-from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
 from idhazh.contracts.host_fingerprint import HostHardwareRow
@@ -72,7 +69,6 @@ from idhazh.stages import (
     assemble as assemble_stage,
 )
 from idhazh.stages import (
-    backfill_vectors,
     common,
     record,
     site_weight,
@@ -153,7 +149,6 @@ STAGES: Final[tuple[str, ...]] = (
     "record",
     "fingerprint",
     "assemble",
-    "backfill-vectors",
     "derived-paths",
     "site-weight",
     "published-columns",
@@ -325,9 +320,8 @@ def main(
         default=[],
         metavar="YYYY-MM-DD",
         help=(
-            "A UTC day for `check-publication` or `backfill-vectors` to open, repeatable. "
-            "`check-publication` checks every committed day when this is not given; "
-            "`backfill-vectors` does no work without named days."
+            "A UTC day for `check-publication` to open, repeatable. "
+            "`check-publication` checks every committed day when this is not given."
         ),
     )
     parser.add_argument(
@@ -461,19 +455,6 @@ def _dispatch(
             return 2
 
     date = args.date or _today()
-
-    if args.stage == "backfill-vectors":
-        assist = settings.app.assist
-        return backfill_vectors.stage_backfill_vectors(
-            root=common.PUBLIC_ROOT,
-            index_root=assemble_stage._index_root(),
-            today=min(date, _today()),
-            dates=args.day,
-            encoder=SearchEncoderClient(
-                max_tokens=assist.max_tokens, config_dir=settings.config_dir
-            ),
-            assist=assist,
-        )
 
     if args.stage == "work":
         selected = read_selected_articles.read_selected_input(args.selected_articles)

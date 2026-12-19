@@ -68,8 +68,8 @@ rewrite; current semantic assignment applies to newly processed articles only.
 re-encoding the fixed configured target lists once per work run. A2 is bounded
 inside one month and unbounded across the archive, so a safe historical update
 must name the shards to touch rather than scan the tree. The precedent is
-`stages.backfill_vectors`, which rewrites only the month containing a day it was
-dispatched to backfill.
+[vector backfill](../../reference/github-actions.md#vector-backfill), which
+rewrites only months containing the named repaired days.
 ### What a fitted version owes before it moves a word
 
 - A judged sample of articles held apart from any data used to choose the boundary.

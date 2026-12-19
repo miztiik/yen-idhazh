@@ -59,7 +59,9 @@ A month shard is rebuilt whole from the day payloads that are on disk at the tim
 
 The rebuild costs one pass over the month's committed payloads: **88 to 122 milliseconds for 2,237 items**, and about one second projected at the structural ceiling of 24,000, against the assemble job's 20-minute timeout. That is one tenth of one percent of the budget (Guardrail #2).
 
-The obligation that does need stating: **every writer of a committed day payload owes its month a rebuild.** There are three - the assemble stage, the one-shot `backfill-vectors` command, and `backend/utilities/build_canary_day.py`, which writes twenty fixture days for the browser suite to browse. A fourth would have to.
+**Every writer of a day payload rebuilds its month.** The Digest Publisher,
+[manual vector backfill](../../reference/github-actions.md#vector-backfill)
+and the browser fixture builder all rebuild from the named month's days.
 
 ## An output path is derived at the call site, never held as a constant
 
