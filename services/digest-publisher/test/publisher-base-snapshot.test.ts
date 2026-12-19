@@ -38,6 +38,9 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
       return snapshot;
     };
     const first = await create();
+    expect(await first.hasDirectory("data")).toBe(true);
+    expect(await first.hasDirectory("absent")).toBe(false);
+    await expect(first.hasDirectory("data/mutable")).rejects.toThrow("not a directory");
     const files = await first.materializeNamed(["data/mutable", "data/absent"]);
     expect(files.get("data/mutable")?.bytes.toString()).toBe("old");
     expect(files.get("data/absent")).toBeNull();

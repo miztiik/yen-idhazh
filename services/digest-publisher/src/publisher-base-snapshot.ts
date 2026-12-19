@@ -69,6 +69,8 @@ export class PublisherBaseSnapshot {
 
   get baseCommit(): string { return this.git.commit; }
 
+  hasDirectory(path: string): Promise<boolean> { return this.git.hasDirectory(path); }
+
   static async create(input: {
     repository: string;
     scratchParent: string;

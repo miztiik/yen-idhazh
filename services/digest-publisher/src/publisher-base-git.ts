@@ -112,7 +112,7 @@ export class PublisherBaseGit {
     return new PublisherBaseGit(root, commit, control, limits);
   }
 
-  async entry(path: string): Promise<BaseEntry | null> {
+  private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
     namedPath(path);
     const parts = path.split("/");
     for (let depth = 1; depth <= parts.length; depth++) {
@@ -127,11 +127,24 @@ export class PublisherBaseGit {
         throw new Error(`Non-directory base parent: ${path}`);
       }
       if (depth === parts.length) {
-        if (entry.mode !== "100644" || entry.type !== "blob") throw new Error(`Base entry is not a plain file: ${path}`);
+        if (kind === "file" && (entry.mode !== "100644" || entry.type !== "blob")) {
+          throw new Error(`Base entry is not a plain file: ${path}`);
+        }
+        if (kind === "directory" && (entry.mode !== "040000" || entry.type !== "tree")) {
+          throw new Error(`Base entry is not a directory: ${path}`);
+        }
         return entry;
       }
     }
     return null;
+  }
+
+  entry(path: string): Promise<BaseEntry | null> {
+    return this.lookup(path, "file");
+  }
+
+  async hasDirectory(path: string): Promise<boolean> {
+    return (await this.lookup(path, "directory")) !== null;
   }
 
   async read(entry: BaseEntry): Promise<Buffer> {
