@@ -359,8 +359,9 @@ remote destination; fetch and push still require the same configured origin.
 Private Publisher startup must verify the checkout revision and the current
 selection's run, attempt and revision against the trusted job startup.
 The configured assemble deadline starts once before candidate preparation and
-continues across retries; a retry does not reset it. These are publication
-invariants, not a claim that the listener or full operation is wired.
+continues across retries; a retry does not reset it. The Publisher measures
+completion again for the candidate it rebuilds after a base move. It does not
+re-date accepted run fragments or change the admitted source provenance.
 Both native callers read `config/digest-publisher.json` from their verified
 checkout for the named-file count, per-file byte limit and total read budget.
 Work uses the existing `config/push-retry.json` Work deadline and backoff.

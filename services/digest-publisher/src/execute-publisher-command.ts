@@ -54,7 +54,6 @@ export async function executeAdmittedPublisher(input: {
     readDigestRunRecordSettings({ repository: root, admission: source.admission, control, limits: settings.limits }),
     readDigestStagingRegistrations({ repository: root, revision, control, limits: settings.limits }),
   ]);
-  const completedAt = `${new Date().toISOString().slice(0, 19)}Z`;
   const corpus = createDigestCorpusStager();
   const scratchParent = join(root, "backend", "var");
   let previousSearch: RetryDigestSearch | undefined;
@@ -71,6 +70,7 @@ export async function executeAdmittedPublisher(input: {
       const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
         await readFile(join(configRoot, "data-delivery.json"), "utf8"),
       ));
+      const completedAt = `${new Date().toISOString().slice(0, 19)}Z`;
       const preparedCandidate = await preparePublisherCandidate({
         prepared, snapshot, config, admission: source.admission, writer: source.writer,
         source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
