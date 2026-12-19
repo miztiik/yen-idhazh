@@ -349,6 +349,9 @@ checkout for the named-file count, per-file byte limit and total read budget.
 Work uses the existing `config/push-retry.json` Work deadline and backoff.
 Only a confirmed base move retries, with jitter so competing shards do not
 replay together; an unconfirmed push is not replayed.
+The native named-day gate bounds its input and the actual frontend projector
+under the same candidate deadline. Cancelling publication also cancels that
+projection.
 
 The native digest candidate reads the named digest for each day in its UTC
 calendar month from the same snapshot. It validates each day's identity and

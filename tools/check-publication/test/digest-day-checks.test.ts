@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkDigestDay } from "../src/check-digest-day";
+import { runDigestProjector } from "../src/run-digest-projector";
 
 const root = join(import.meta.dir, "../../..");
 const scratch = join(import.meta.dir, `../.digest-day-check-${process.pid}`);
@@ -33,21 +34,28 @@ function writeDay(day: Day): void {
   }
 }
 
-function check() {
-  return checkDigestDay({ repositoryRoot: root, digestRoot, date });
+function options(signal?: AbortSignal) {
+  return {
+    repositoryRoot: root, digestRoot, date, maxFileBytes: 1024 * 1024,
+    control: { deadline: performance.now() + 30_000, ...(signal === undefined ? {} : { signal }) },
+  };
+}
+
+function check(signal?: AbortSignal) {
+  return checkDigestDay(options(signal));
 }
 
 afterEach(() => rmSync(scratch, { recursive: true, force: true }));
 
-test("the actual projector accepts the legacy and corrected edition", () => {
+test("the actual projector accepts the legacy and corrected edition", async () => {
   const day = fixture();
   day.items[0]!.updated_at = "2026-08-21T18:22:05Z";
   day.items[0]!.updated_by_run = 2;
   writeDay(day);
-  expect(check()).toEqual({ status: "valid", faults: [] });
+  expect(await check()).toEqual({ status: "valid", faults: [] });
 });
 
-test("the actual projector accepts mixed and current labels", () => {
+test("the actual projector accepts mixed and current labels", async () => {
   for (const numberOfCurrent of [1, 3]) {
     const day = fixture();
     for (const item of day.items.slice(0, numberOfCurrent)) {
@@ -59,34 +67,34 @@ test("the actual projector accepts mixed and current labels", () => {
       item.tags = [];
     }
     writeDay(day);
-    expect(check()).toEqual({ status: "valid", faults: [] });
+    expect(await check()).toEqual({ status: "valid", faults: [] });
   }
 });
 
-test("a late story defect is checked in both stored and real served output", () => {
+test("a late story defect is checked in both stored and real served output", async () => {
   const day = fixture();
   day.items[2]!.title = "";
   writeDay(day);
-  const result = check();
+  const result = await check();
   expect(result.status).toBe("invalid");
   expect(result.faults.join("\n")).toContain("digest-day.schema.json");
   expect(result.faults.join("\n")).toContain("digest-view.schema.json");
 });
 
-test("charts must exist, be unique, and have no unclaimed files", () => {
+test("charts must exist, be unique, and have no unclaimed files", async () => {
   const day = fixture();
   day.items[1]!.visual = day.items[0]!.visual;
   writeDay(day);
   rmSync(join(digestRoot, "2026", "08", "21", "ai-01.json"));
   writeFileSync(join(digestRoot, "2026", "08", "21", "ai-99.json"), "{}");
-  const result = check();
+  const result = await check();
   expect(result.status).toBe("invalid");
   expect(result.faults.join("\n")).toContain("not there");
   expect(result.faults.join("\n")).toContain("two stories");
   expect(result.faults.join("\n")).toContain("no story names");
 });
 
-test("planned but unaccounted stories and configured canaries are refused", () => {
+test("planned but unaccounted stories and configured canaries are refused", async () => {
   const empty = fixture();
   empty.items = [];
   empty.runs.forEach((run) => { run.items_added = 0; });
@@ -95,7 +103,7 @@ test("planned but unaccounted stories and configured canaries are refused", () =
   empty.items_failed = 0;
   empty.partial = false;
   writeDay(empty);
-  expect(check().faults.join("\n")).toContain("accounts for none");
+  expect((await check()).faults.join("\n")).toContain("accounts for none");
 
   const leaked = fixture();
   const canaries = JSON.parse(readFileSync(join(root, "config", "model-guardrails-canaries.json"), "utf8")) as { canaries: { id: string }[] };
@@ -105,10 +113,10 @@ test("planned but unaccounted stories and configured canaries are refused", () =
   leaked.items[2]!.tags = [];
   leaked.verticals.find((vertical) => vertical.id === "ai")!.count--;
   writeDay(leaked);
-  expect(check().faults.join("\n")).toContain("quarantined canary");
+  expect((await check()).faults.join("\n")).toContain("quarantined canary");
 });
 
-test("malformed canary configuration fails closed as misconfigured", () => {
+test("malformed canary configuration fails closed as misconfigured", async () => {
   const configDir = join(scratch, "config");
   const scriptDir = join(scratch, "frontend", "scripts");
   mkdirSync(configDir, { recursive: true });
@@ -118,36 +126,56 @@ test("malformed canary configuration fails closed as misconfigured", () => {
     canaries: { category: string }[];
   };
   const configPath = join(configDir, "model-guardrails-canaries.json");
-  const options = { repositoryRoot: scratch, digestRoot, date };
+  const local = { ...options(), repositoryRoot: scratch };
   writeFileSync(configPath, JSON.stringify(config));
-  expect(checkDigestDay(options).status).toBe("invalid"); // Missing day, not bad configuration.
+  expect((await checkDigestDay(local)).status).toBe("invalid"); // Missing day, not bad configuration.
   config.canaries[0]!.category = "invalid";
   writeFileSync(configPath, JSON.stringify(config));
-  const result = checkDigestDay(options);
+  const result = await checkDigestDay(local);
   expect(result.status).toBe("misconfigured");
   expect(result.faults.join("\n")).toContain("category");
 });
 
-test("the console band is validated by its native contract", () => {
+test("the console band is validated by its native contract", async () => {
   writeDay(fixture());
   const consoleDir = join(scratch, "public", "console");
   mkdirSync(consoleDir);
-  expect(check().faults.join("\n")).toContain("console/band.json is missing");
+  expect((await check()).faults.join("\n")).toContain("console/band.json is missing");
   writeFileSync(join(consoleDir, "band.json"), "{}");
-  expect(check().status).toBe("invalid");
+  expect((await check()).status).toBe("invalid");
   const band = JSON.parse(readFileSync(join(root, "tests", "fixtures", "contracts", "console-band", "newest-day.json"), "utf8"));
   writeFileSync(join(consoleDir, "band.json"), JSON.stringify(band));
-  expect(check()).toEqual({ status: "valid", faults: [] });
+  expect(await check()).toEqual({ status: "valid", faults: [] });
   band.worst.id = "data-explorer";
   writeFileSync(join(consoleDir, "band.json"), JSON.stringify(band));
-  expect(check().faults.join("\n")).toContain("worst route is not on the strip");
+  expect((await check()).faults.join("\n")).toContain("worst route is not on the strip");
 });
 
-test("missing days are invalid and invalid dates are configuration errors", () => {
-  expect(check().status).toBe("invalid");
-  expect(checkDigestDay({ repositoryRoot: root, digestRoot, date: "2026-02-30" }).status).toBe("misconfigured");
-  expect(checkDigestDay({ repositoryRoot: scratch, digestRoot, date }).status).toBe("misconfigured");
+test("missing days are invalid and invalid dates are configuration errors", async () => {
+  expect((await check()).status).toBe("invalid");
+  expect((await checkDigestDay({ ...options(), date: "2026-02-30" })).status).toBe("misconfigured");
+  expect((await checkDigestDay({ ...options(), repositoryRoot: scratch })).status).toBe("misconfigured");
   mkdirSync(dirname(dayPath), { recursive: true });
   writeFileSync(dayPath, "{");
-  expect(check().faults.join("\n")).toContain("not JSON");
+  expect((await check()).faults.join("\n")).toContain("not JSON");
+});
+
+test("the named day respects the byte limit and aborts the actual projector", async () => {
+  writeDay(fixture());
+  const bounded = await checkDigestDay({ ...options(), maxFileBytes: 1 });
+  expect(bounded).toMatchObject({ status: "invalid", faults: [expect.stringContaining("byte limit")] });
+
+  const controller = new AbortController();
+  const pending = check(controller.signal);
+  const reason = new Error("Candidate cancelled");
+  controller.abort(reason);
+  await expect(pending).rejects.toBe(reason);
+});
+
+test("the actual projector cannot write past its output byte limit", async () => {
+  const frontendRoot = join(root, "frontend");
+  await expect(runDigestProjector({
+    frontendRoot, projector: join(frontendRoot, "scripts", "stage-publication.mjs"),
+    bytes: Buffer.from(JSON.stringify(fixture())), maxBytes: 1, timeoutMs: 30_000,
+  })).rejects.toMatchObject({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" });
 });
