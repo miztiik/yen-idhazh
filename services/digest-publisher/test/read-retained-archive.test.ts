@@ -64,4 +64,16 @@ describe("retained ZIP reader", () => {
     const result = await readRetainedArchive(bytes, { maxExpandedBytes: text.length, maxMembers: 1 });
     expect(new TextDecoder().decode(result.files.get("item"))).toBe(text);
   });
+
+  test("stops an in-progress archive read when cancelled", async () => {
+    const text = "evidence".repeat(500_000);
+    const bytes = await archive([["item", text]]);
+    const controller = new AbortController();
+    const reason = new Error("cancelled");
+    const reading = readRetainedArchive(
+      bytes, { maxExpandedBytes: text.length, maxMembers: 1 }, undefined, controller.signal,
+    );
+    setTimeout(() => controller.abort(reason), 0);
+    await expect(reading).rejects.toBe(reason);
+  });
 });

@@ -174,7 +174,7 @@ export async function restoreDigestInputs(input: {
     input.signal?.throwIfAborted();
     const result = await readRetainedArchive(archive, {
       maxExpandedBytes: remainingBytes, maxMembers: remainingMembers,
-    }, only);
+    }, only, input.signal);
     remainingBytes -= result.expandedBytes;
     remainingMembers -= result.members;
     return result.files;

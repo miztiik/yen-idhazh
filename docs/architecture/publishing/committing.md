@@ -164,8 +164,8 @@ and revision, verifies each archive digest, and validates every worker member
 against the shared handoff contracts before staging. It keeps the authoritative
 worker matrix and each shard's original bytes for the same admission used by
 current publication. The streaming archive reader rejects unsafe members and
-enforces configured expanded-size limits; its archive dependencies add no
-published-site bytes.
+enforces configured expanded-size limits. Cancellation stops archive reads;
+its archive dependencies add no published-site bytes.
 
 Input windows include the planning readers' configured seen and published
 boundaries, not only the console's shorter window. With unbounded published

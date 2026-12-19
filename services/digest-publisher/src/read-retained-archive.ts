@@ -1,4 +1,5 @@
 /** How can one retained ZIP be read without trusting member paths or expanded sizes? */
+import { addAbortSignal, type Readable } from "node:stream";
 import { buf as crc32 } from "crc-32";
 import * as yauzl from "yauzl";
 
@@ -6,9 +7,11 @@ type ZipLimits = { maxExpandedBytes: number; maxMembers: number };
 
 export async function readRetainedArchive(
   archive: Uint8Array, limits: ZipLimits, only?: ReadonlySet<string>,
+  signal?: AbortSignal,
 ): Promise<{ files: Map<string, Uint8Array>; expandedBytes: number; members: number }> {
   if (!Number.isSafeInteger(limits.maxExpandedBytes) || limits.maxExpandedBytes <= 0
     || !Number.isSafeInteger(limits.maxMembers) || limits.maxMembers <= 0) throw new Error("Invalid ZIP limits");
+  signal?.throwIfAborted();
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) => {
     yauzl.fromBuffer(Buffer.from(archive), { lazyEntries: true, autoClose: false, validateEntrySizes: true },
       (error, file) => error || !file ? reject(new Error("Invalid retained ZIP")) : resolve(file));
@@ -21,6 +24,10 @@ export async function readRetainedArchive(
       zip.on("error", reject);
       zip.on("end", () => resolve(found));
       zip.on("entry", entry => {
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
         const name = entry.fileName;
         const type = (entry.externalFileAttributes >>> 16) & 0o170000;
         expanded += entry.uncompressedSize;
@@ -41,15 +48,18 @@ export async function readRetainedArchive(
     const result = new Map<string, Uint8Array>();
     let read = 0;
     for (const entry of entries) {
+      signal?.throwIfAborted();
       const retain = only === undefined || only.has(entry.fileName);
-      const stream = await new Promise<NodeJS.ReadableStream>((resolve, reject) => {
+      const stream = await new Promise<Readable>((resolve, reject) => {
         zip.openReadStream(entry, (error, value) =>
           error || !value ? reject(new Error("Corrupt retained ZIP")) : resolve(value));
       });
+      if (signal) addAbortSignal(signal, stream);
       const chunks: Buffer[] = [];
       let size = 0;
       let checksum = 0;
       for await (const chunk of stream as AsyncIterable<Buffer>) {
+        signal?.throwIfAborted();
         const bytes = Buffer.from(chunk);
         size += bytes.length;
         read += bytes.length;
@@ -66,6 +76,7 @@ export async function readRetainedArchive(
     }
     return { files: result, expandedBytes: expanded, members: entries.length };
   } catch {
+    signal?.throwIfAborted();
     throw new Error("Invalid, unsafe or oversized retained ZIP");
   } finally {
     zip.close();
