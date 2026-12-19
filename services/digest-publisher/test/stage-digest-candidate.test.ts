@@ -5,6 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "@idhazh/common-contracts";
+import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
 import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
@@ -18,6 +20,7 @@ import { prepareDigestDelivery } from "../src/prepare-digest-delivery";
 import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
 import { stageDigestObservations } from "../src/stage-digest-observations";
 import { stageDigestConsole } from "../src/stage-digest-console";
+import { stagePublishedEvidence } from "../src/stage-published-evidence";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -151,8 +154,17 @@ test("stages the real candidate, preserving base projections and leaving duplica
       writes: [{ kind: "add", path: ledgerPath, sourcePath: ledgerPath }],
       deletions: stagedCandidate.deletions, permissions: stagedCandidate.permissions,
     })).rejects.toThrow("Unauthorized add");
+    const published = await stagePublishedEvidence({
+      snapshot, assembly: candidate.assembly, workers: admission.workers, writer: publisherWriter,
+      registration: {
+        name: "published", family: "published", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["published"],
+      },
+      settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+      signal,
+    });
     const { batch, receipt } = await prepareDigestDelivery({
-      snapshot, candidate: stagedCandidate, observations, console, writer: publisherWriter, signal,
+      snapshot, candidate: stagedCandidate, observations, published, console, writer: publisherWriter, signal,
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";
@@ -164,15 +176,22 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(operations.get(consolePath)).toMatchObject({
       kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
     });
-    for (const observation of observations.writes) {
+    for (const observation of [...observations.writes, ...published.writes]) {
       expect(operations.get(observation.path)?.kind).toBe("add");
       expect(receipt.receipt.writes.some(write => write.path === observation.path)).toBe(true);
     }
+    const publishedPath = published.writes[0]?.path;
+    if (!publishedPath) throw new Error("Expected fresh published evidence");
+    const publishedRows = await readLedgerParquet(
+      join(snapshot.outputRoot, ...publishedPath.split("/")), "published",
+      { schema: PublishedRowSchema, schemaVersion: PUBLISHED_ROW_SCHEMA_VERSION },
+    );
+    expect(publishedRows.rows.map(row => row.row.url_key)).toEqual([article.url_key]);
     expect(JSON.parse(await readFile(consoleFile, "utf8")).verdict.date).toBe(DATE);
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
-    for (const observation of observations.writes) {
+    for (const observation of [...observations.writes, ...published.writes]) {
       expect(inventory.entries.find((entry: { root: string; path: string }) =>
         entry.root === "state" && entry.path === observation.path.slice("state/".length))).toBeDefined();
     }

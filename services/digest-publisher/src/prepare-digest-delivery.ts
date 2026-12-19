@@ -9,28 +9,32 @@ import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-sna
 import type { DigestCandidateStaging } from "./stage-digest-candidate";
 import type { stageDigestConsole } from "./stage-digest-console";
 import type { stageDigestObservations } from "./stage-digest-observations";
+import type { stagePublishedEvidence } from "./stage-published-evidence";
 
 type ConsoleStage = Awaited<ReturnType<typeof stageDigestConsole>>;
 type ObservationStage = Awaited<ReturnType<typeof stageDigestObservations>>;
+type PublishedStage = Awaited<ReturnType<typeof stagePublishedEvidence>>;
 
 export async function prepareDigestDelivery(input: {
   snapshot: PublisherBaseSnapshot;
   candidate: DigestCandidateStaging;
   observations: ObservationStage;
+  published: PublishedStage;
   console: ConsoleStage;
   writer: WriterIdentity;
   signal: AbortSignal;
 }) {
-  const { snapshot, candidate, observations, signal } = input;
+  const { snapshot, candidate, observations, published, signal } = input;
   signal.throwIfAborted();
   if (candidate.baseCommit !== snapshot.baseCommit || observations.consoleInputs.baseCommit !== snapshot.baseCommit
+    || published.baseCommit !== snapshot.baseCommit
     || candidate.inventory === null) {
     throw new Error("Digest delivery stages must share one changed base");
   }
   const inventory = candidate.inventory;
   if (inventory.path !== "frontend/public/publication.json") throw new Error("Digest inventory path is invalid");
   const sizes: Record<string, number> = {};
-  for (const write of observations.writes) {
+  for (const write of [...observations.writes, ...published.writes]) {
     signal.throwIfAborted();
     namedPath(write.path);
     namedPath(write.sourcePath);
@@ -49,15 +53,16 @@ export async function prepareDigestDelivery(input: {
   const writes: PublisherWrite[] = [
     ...candidate.writes.filter(write => write.path !== inventory.path),
     ...observations.writes,
+    ...published.writes,
     ...input.console.writes,
   ];
   if (!inventoryBytes.equals(inventory.baseline.bytes)) {
     writes.push({ kind: "replace", path: inventory.path, sourcePath: inventory.path });
   }
   const permissions = {
-    add: [...candidate.permissions.add, ...observations.permissions.add, ...input.console.permissions.add],
-    replace: [...candidate.permissions.replace, ...observations.permissions.replace, ...input.console.permissions.replace],
-    delete: [...candidate.permissions.delete, ...observations.permissions.delete, ...input.console.permissions.delete],
+    add: [...candidate.permissions.add, ...observations.permissions.add, ...published.permissions.add, ...input.console.permissions.add],
+    replace: [...candidate.permissions.replace, ...observations.permissions.replace, ...published.permissions.replace, ...input.console.permissions.replace],
+    delete: [...candidate.permissions.delete, ...observations.permissions.delete, ...published.permissions.delete, ...input.console.permissions.delete],
   };
   const batch = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
   signal.throwIfAborted();
