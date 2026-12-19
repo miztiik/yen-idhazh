@@ -54,16 +54,16 @@ and verify the file and writer identity under the approved raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 
-The digest publisher admits only the current accounting day's raw Task
-Performance prefix, independently of the receipts, and only the tasks
-declared for its job. The work job can deliver `work` and `serve-summarizer`;
-the other jobs can deliver only their own task. Before delivery it checks
-the exact registered path, stored-row digest, file bytes and complete
-pipeline/task writer identity. A host reference must agree with the exact
-verified opening capture for the same execution. The opening can land by
-itself, even if the job produced no plan or closed task. Serving measurements
-go to Task Performance without rewriting the opening. Ordinary digest
-publication receipts alone do not authorize those task files.
+Digest callers admit only their own accounting day's raw Task Performance
+prefix and their declared operations, independently of the receipts. The
+Publisher delivers [its terminal observations](../../reference/task-performance-api.md#time-a-task)
+as an append-only batch, separate from the content candidate. Before delivery
+it checks the exact registered path, stored-row digest, original file bytes and
+complete pipeline/task writer identity. A host reference must agree with the
+exact verified opening capture for the same execution. The opening can land by
+itself, even if the job produced no closed task. Serving measurements go to
+Task Performance without rewriting the opening. Ordinary digest publication
+receipts alone do not authorize those task files.
 
 The [gardener control append](idhazh-gardener.md#control-runner-evidence) admits
 only named control receipts in the run's UTC day for the declared producer

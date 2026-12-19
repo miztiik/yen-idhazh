@@ -9,7 +9,11 @@ import { SEARCH_GROUP, SearchSettingsSchema } from "../src/declare-search-contra
 import { loadSearchConfig } from "../src/load-search-config";
 import { loadSearchModel } from "../src/load-search-model";
 
-export async function startSearchTestServer(root: string, maxTexts?: number) {
+export async function startSearchTestServer(
+  root: string,
+  maxTexts?: number,
+  routeReply?: (response: Response) => Response,
+) {
   const config = await loadSearchConfig({ root });
   const settings = SearchSettingsSchema.parse({ ...config.settings, max_texts: maxTexts ?? config.settings.max_texts });
   const model = await loadSearchModel(config);
@@ -29,7 +33,8 @@ export async function startSearchTestServer(root: string, maxTexts?: number) {
           tracestate: request.headers.get("tracestate") ?? undefined,
         });
         if (context !== undefined) requestContexts.push(context);
-        return app.fetch(request);
+        const response = app.fetch(request);
+        return routeReply === undefined ? response : Promise.resolve(response).then(routeReply);
       },
     });
     app = createSearchApp({

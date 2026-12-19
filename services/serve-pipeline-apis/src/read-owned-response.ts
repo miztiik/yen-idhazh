@@ -1,4 +1,7 @@
 /** Read bounded JSON from a verified listener, marking the end of transport before decoding. */
+export { readMatchedResponseContext, timeOwnedHttpResponse, warnUnobservedHttpTiming } from "./observe-owned-http-response";
+export type { OwnedHttpTiming } from "./observe-owned-http-response";
+
 export class OwnedResponseBodyError extends Error {
   constructor(readonly code: "empty" | "too_large") {
     super(code === "empty" ? "Owned listener returned no response body" : "Owned listener response exceeds its byte limit");

@@ -1,59 +1,59 @@
 /** Observe owned cluster calls and Top stories diagnostics on one-use request traces. */
-import { createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import { createRootContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-
-type StoryTiming = {
-  operation: OperationMetadata;
-  elapsed_ms: number;
-  outcome: "success" | "error" | "cancelled";
-};
+import { timeOwnedHttpResponse, warnUnobservedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
+import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 
 type ClusterTask = "assemble-story-day" | "record-story-clusters";
 
 export type StoryPerformance = {
   context: OperationMetadata;
-  observe(task: ClusterTask | "select-top-stories", timing: StoryTiming): void;
+  observe(task: ClusterTask | "select-top-stories", timing: OwnedHttpTiming): void;
 };
 
 export function observeStoryOperations(recording: StoryPerformance) {
-  const assemblyTraces = new Map<string, string>();
+  const assemblyTraces = new Map<string, { sent: string; selected: boolean; expected: boolean }>();
   const link = { traceId: recording.context.traceId, spanId: recording.context.spanId };
   return {
     async timeRequest<T>(
       task: ClusterTask,
+      expectsSelection: boolean,
       signal: AbortSignal | undefined,
       execute: (headers: Record<string, string>, receive: (response: Response) => void) => Promise<T>,
     ): Promise<T> {
       // A CloudEvent carries its own span, not the parent. Reserve a fresh trace for this command.
-      const sent = createRootContext({ links: [link] });
-      let received: OperationMetadata | undefined;
-      let outcome: StoryTiming["outcome"] = "error";
-      if (task === "assemble-story-day") assemblyTraces.set(sent.traceId, sent.spanId);
-      const started = performance.now();
+      const timing = timeOwnedHttpResponse({
+        operation: createRootContext({ links: [link] }), task, observe: receipt => recording.observe(task, receipt),
+      });
+      let outcome: OwnedHttpTiming["outcome"] = "error";
+      if (task === "assemble-story-day" && expectsSelection) {
+        assemblyTraces.set(timing.sent.traceId, { sent: timing.sent.spanId, selected: false, expected: false });
+      }
       try {
-        const result = await execute(writeTraceContext(sent), response => {
-          const trace = readTraceContext({ traceparent: response.headers.get("traceparent") ?? undefined });
-          if (trace?.traceId === sent.traceId && trace.spanId !== sent.spanId) received = trace;
-        });
+        const result = await execute(timing.headers, timing.receive);
         outcome = "success";
+        const entry = assemblyTraces.get(timing.sent.traceId);
+        if (entry !== undefined) entry.expected = true;
         return result;
       } finally {
-        if (received !== undefined) {
-          if (signal?.aborted) outcome = "cancelled";
-          try {
-            recording.observe(task, { operation: received, elapsed_ms: performance.now() - started, outcome });
-          } catch {
-            console.error(JSON.stringify({ event: "cluster_story_measurement_unavailable", task }));
-          }
-        }
+        timing.finish(signal?.aborted ? "cancelled" : outcome);
       }
     },
-    recordSelection(timing: StoryTiming) {
+    recordSelection(timing: OwnedHttpTiming) {
       const { traceId, spanId } = timing.operation;
-      const sent = assemblyTraces.get(traceId);
-      if (sent === undefined || sent === spanId) return;
-      assemblyTraces.delete(traceId);
-      recording.observe("select-top-stories", timing);
+      const entry = assemblyTraces.get(traceId);
+      if (entry === undefined || entry.sent === spanId || entry.selected) return;
+      entry.selected = true;
+      try {
+        recording.observe("select-top-stories", timing);
+      } catch {
+        warnUnobservedHttpTiming("select-top-stories", "TIMING_RECEIPT_REJECTED");
+      }
+    },
+    close() {
+      for (const { expected, selected } of assemblyTraces.values()) {
+        if (expected && !selected) warnUnobservedHttpTiming("select-top-stories", "UNUSABLE_RECEIVING_TRACE");
+      }
     },
   };
 }

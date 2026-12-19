@@ -2,8 +2,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createChildContext, writeTraceContext } from "@idhazh/common-contracts";
+import { createChildContext, createRootContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
+import { timeOwnedHttpResponse } from "@idhazh/serve-pipeline-apis/response";
+import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   boundedSearchRequest, SEARCH_ENCODE_PATH, SEARCH_GROUP, SEARCH_LEASE_HEADER,
@@ -14,6 +16,7 @@ import type { SearchBinding } from "./declare-search-contracts";
 import { readSearchResponse, SearchVectorsUnavailable } from "./read-search-response";
 import { readMatchedSearchContext } from "./read-matched-search-context";
 export { SearchVectorsUnavailable } from "./read-search-response";
+export type { OwnedHttpTiming as SearchEncodingTiming } from "@idhazh/serve-pipeline-apis/response";
 
 export async function requestSearchVectors(input: {
   root: string;
@@ -23,6 +26,7 @@ export async function requestSearchVectors(input: {
   operation: OperationMetadata;
   signal: AbortSignal;
   onMatchedResponseContext?: (context: OperationMetadata, durationMs: number) => void;
+  observe?: (timing: OwnedHttpTiming) => void;
 }): Promise<number[][]> {
   // Do not include an invalid binding in an exception: it contains the lease.
   const parsedBinding = SearchBindingSchema.safeParse(input.binding);
@@ -54,7 +58,10 @@ export async function requestSearchVectors(input: {
       texts: input.texts.slice(start, start + binding.limits.max_texts),
       max_tokens: input.maxTokens,
     });
-    const operation = createChildContext(input.operation);
+    const observer = input.observe;
+    const operation = observer === undefined ? createChildContext(input.operation) : createRootContext({
+      links: [{ traceId: input.operation.traceId, spanId: input.operation.spanId }],
+    });
     const timeout = AbortSignal.timeout(binding.limits.request_timeout_ms);
     const url = new URL(SEARCH_ENCODE_PATH, apiOrigin(listener));
     const init = {
@@ -71,41 +78,53 @@ export async function requestSearchVectors(input: {
       proxy: "",
       signal: AbortSignal.any([input.signal, timeout]),
     };
-    let response: Response;
     const started = performance.now();
+    const timing = observer === undefined ? undefined : timeOwnedHttpResponse({
+      operation, task: "encode-search-texts", observe: observer,
+    });
+    let outcome: OwnedHttpTiming["outcome"] = "error";
     try {
-      response = await fetch(url, init);
-    } catch (error) {
-      input.signal.throwIfAborted();
-      throw new SearchVectorsUnavailable("Search encoder did not answer", error);
-    }
-    let bodyEnd: number | undefined;
-    const raw = await readSearchResponse(
-      response, binding.limits.max_response_bytes, input.signal, timeout,
-      () => { bodyEnd = performance.now(); },
-    );
-    if (response.status !== 200) {
-      const refusal = SearchRefusalSchema.safeParse(raw);
-      if (!refusal.success) throw new Error("Search encoder returned an invalid refusal");
-      const message = `Search encoder refused the request: ${refusal.data.code}`;
-      if (response.status >= 500) throw new SearchVectorsUnavailable(message);
-      throw new Error(message);
-    }
-    const answer = SearchTextsResultSchema.safeParse(raw);
-    if (!answer.success || answer.data.results.length !== body.texts.length) {
-      throw new Error("Search encoder returned an invalid result");
-    }
-    if (!isDeepStrictEqual(answer.data.encoder, binding.encoder)) {
-      throw new Error("Search encoder response identity disagrees with its binding");
-    }
-    for (const result of answer.data.results) {
-      if (result.status !== "encoded") {
-        throw new Error(`Search encoder skipped a text: ${result.code}`);
+      let response: Response;
+      try {
+        response = await fetch(url, init);
+      } catch (error) {
+        input.signal.throwIfAborted();
+        throw new SearchVectorsUnavailable("Search encoder did not answer", error);
       }
-      vectors.push(result.vector);
+      let bodyEnd: number | undefined;
+      const raw = await readSearchResponse(
+        response, binding.limits.max_response_bytes, input.signal, timeout,
+        () => { bodyEnd = performance.now(); },
+      );
+      if (bodyEnd !== undefined) timing?.receive(response, bodyEnd);
+      if (response.status !== 200) {
+        const refusal = SearchRefusalSchema.safeParse(raw);
+        if (!refusal.success) throw new Error("Search encoder returned an invalid refusal");
+        const message = `Search encoder refused the request: ${refusal.data.code}`;
+        if (response.status >= 500) throw new SearchVectorsUnavailable(message);
+        throw new Error(message);
+      }
+      const answer = SearchTextsResultSchema.safeParse(raw);
+      if (!answer.success || answer.data.results.length !== body.texts.length) {
+        throw new Error("Search encoder returned an invalid result");
+      }
+      if (!isDeepStrictEqual(answer.data.encoder, binding.encoder)) {
+        throw new Error("Search encoder response identity disagrees with its binding");
+      }
+      for (const result of answer.data.results) {
+        if (result.status !== "encoded") {
+          throw new Error(`Search encoder skipped a text: ${result.code}`);
+        }
+        vectors.push(result.vector);
+      }
+      if (input.onMatchedResponseContext !== undefined && bodyEnd !== undefined) {
+        const received = readMatchedSearchContext(response.headers, operation);
+        if (received !== undefined) input.onMatchedResponseContext(received, bodyEnd - started);
+      }
+      outcome = "success";
+    } finally {
+      timing?.finish(input.signal.aborted ? "cancelled" : outcome);
     }
-    const received = readMatchedSearchContext(response.headers, operation);
-    if (received && bodyEnd !== undefined) input.onMatchedResponseContext?.(received, bodyEnd - started);
   }
   return vectors;
 }

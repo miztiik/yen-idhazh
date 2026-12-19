@@ -1,6 +1,6 @@
 /** How does the cluster service request and validate Top stories lead selection over loopback? */
 import { readFile } from "node:fs/promises";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { createChildContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { selectHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -81,6 +81,7 @@ export async function requestTopStories(input: {
     input.signal,
     AbortSignal.timeout(input.selection.request_timeout_ms),
   ]);
+  const requestOperation = createChildContext(input.operation);
   let raw: unknown;
   try {
     const response = await fetch(new URL(SELECT_TOP_STORIES_PATH, origin), {
@@ -89,7 +90,7 @@ export async function requestTopStories(input: {
         "Content-Type": "application/json",
         Accept: "application/json",
         "Accept-Encoding": "identity",
-        ...writeTraceContext(input.operation),
+        ...writeTraceContext(requestOperation),
       },
       body: JSON.stringify(requestPayload),
       redirect: "error",

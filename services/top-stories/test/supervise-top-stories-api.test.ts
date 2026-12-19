@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRootContext, readCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
+import { createRootContext, readCloudEvent, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { ServerEventDataSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { API_HEALTH_PATH, ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
@@ -20,6 +20,7 @@ import {
 } from "../src/declare-selection-contracts";
 import { runTopStoriesTask } from "../src/run-top-stories-task";
 import { superviseTopStoriesTask } from "../src/supervise-top-stories-task";
+import type { TopStoriesTiming } from "../src/supervise-top-stories-task";
 
 async function reserveFreePort(hostname: string): Promise<number> {
   const reservation = Bun.serve({ hostname, port: 0, fetch: () => new Response() });
@@ -56,9 +57,11 @@ test("supervised Top stories child handles real loopback selection, relays safe 
   const nonce = randomUUID();
   const runContext = createRootContext({ traceState: "assembly=supervised" });
   const requestContext = createRootContext({ traceState: "caller=loopback" });
+  const timings: TopStoriesTiming[] = [];
   try {
     const result = await superviseTopStoriesTask({
       root: fixture.root,
+      observeSelection: timing => timings.push(timing),
       startup: {
         group: "top-stories",
         nonce,
@@ -161,8 +164,9 @@ test("supervised Top stories child handles real loopback selection, relays safe 
           signal,
         });
         expect(response.status).toBe(200);
+        const receiving = readTraceContext({ traceparent: response.headers.get("traceparent") ?? undefined });
         const selection = SelectTopStoriesResponseSchema.parse(await response.json());
-        return { pid: ready.pid, selection };
+        return { pid: ready.pid, selection, receiving };
       },
     });
 
@@ -206,6 +210,12 @@ test("supervised Top stories child handles real loopback selection, relays safe 
     expect(nativeEvents[0]!.source).toBe(TOP_STORIES_EVENT_SOURCE);
     if (nativeEvents[0]!.type !== "top_stories_selection_completed") throw new Error("Expected completion event");
     expect(nativeEvents[0]!.data.selected_count).toBe(3);
+    expect(timings).toHaveLength(1);
+    expect(result.receiving?.traceId).toBe(requestContext.traceId);
+    expect(result.receiving?.spanId).not.toBe(requestContext.spanId);
+    expect(timings[0]).toMatchObject({
+      operation: result.receiving, elapsed_ms: nativeEvents[0]!.data.duration_ms, outcome: "success",
+    });
   } finally {
     await fixture.cleanup();
   }

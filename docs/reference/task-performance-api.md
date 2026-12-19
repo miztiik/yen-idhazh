@@ -43,12 +43,17 @@ not another assembly window. Each row belongs to the executing job and its
 opening UTC day, not the source run being recovered.
 
 Grouping, cluster recording, Top stories selection and search encoding use
-separate service totals. Cluster timings come from the traced replies of
-the owned cluster listener. Top stories and search events must match the
-one-use trace sent to the owned service for that work. Repeated calls
-contribute only observed durations, without UTC endpoints. Do not add service
-totals to workflow intervals or to each other: a parent request includes its
-nested calls.
+separate service totals. Cluster and search timings end at a bounded reply
+from the owned listener, before candidate policy or vector packing. Every
+call, including each search batch, sends its own W3C context. Publisher
+accepts a reply only as timing evidence when its receiving context matches;
+the existing lease and response checks still decide whether to trust the
+result. Top stories timing comes from the owned selector's terminal event
+for the grouping request that called it. Missing or mismatched evidence
+logs a safe diagnostic and contributes no invented duration. Repeated
+calls contribute only observed durations, without UTC endpoints. Do not
+add service totals to workflow intervals or to each other: a parent
+request includes its nested calls.
 
 The Publisher retains the verified opening fingerprint and original task files
 with their receipts. Check-only keeps that evidence private. A publication

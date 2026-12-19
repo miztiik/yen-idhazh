@@ -253,10 +253,11 @@ export async function ownClusterListener(input: {
     request: unknown,
     timeoutMs: number | undefined,
     verify: (raw: Uint8Array) => T,
+    expectsSelection = false,
   ): Promise<T> {
     const timing = input.timing;
     if (timing === undefined) return verify(await read(path, request, timeoutMs));
-    return timing.timeRequest(task, input.signal, async (headers, receive) =>
+    return timing.timeRequest(task, expectsSelection, input.signal, async (headers, receive) =>
       verify(await read(path, request, timeoutMs, headers, receive)));
   }
 
@@ -372,7 +373,7 @@ export async function ownClusterListener(input: {
           throw new ClusterServiceOwnershipError("Prepared story day reply differs from its admitted request");
         }
         return result;
-      });
+      }, request.top_stories !== null && request.top_stories !== undefined);
     },
     async recordStoryClusters(request, timeoutMs) {
       return timeRequest("record-story-clusters", RECORD_STORY_CLUSTERS_PATH, request, timeoutMs, raw => {
@@ -550,7 +551,7 @@ export async function ownStoryServices<T>(input: {
         await rm(topStoriesPrivateDir, { recursive: true, force: true });
       }
     },
-  );
+  ).finally(() => observer?.close());
 
   if (capturedError !== undefined) throw capturedError;
   return { exitCode, value: capturedValue };

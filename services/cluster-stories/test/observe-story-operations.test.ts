@@ -10,7 +10,7 @@ test("selection is filed only on a fresh trace reserved for an assembly request"
     context,
     observe(task, value) { entries.push([task, value.elapsed_ms]); },
   });
-  await observation.timeRequest("assemble-story-day", undefined, async (headers, receive) => {
+  await observation.timeRequest("assemble-story-day", true, undefined, async (headers, receive) => {
     const request = readTraceContext(headers)!;
     const reply = createChildContext(request);
     const selection = createChildContext(reply);
@@ -19,7 +19,7 @@ test("selection is filed only on a fresh trace reserved for an assembly request"
     observation.recordSelection({ operation: selection, outcome: "success", elapsed_ms: 5 });
     receive(new Response(null, { headers: writeTraceContext(reply) }));
   });
-  await observation.timeRequest("record-story-clusters", undefined, async (headers, receive) => {
+  await observation.timeRequest("record-story-clusters", false, undefined, async (headers, receive) => {
     const request = readTraceContext(headers)!;
     observation.recordSelection({ operation: createChildContext(request), outcome: "success", elapsed_ms: 99 });
     receive(new Response(null, { headers: writeTraceContext(createRootContext()) }));

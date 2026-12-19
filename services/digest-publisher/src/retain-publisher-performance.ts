@@ -1,10 +1,9 @@
 /** Retain only verified recorder files and build their independently scoped append batch. */
-import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
-import { regularLedgerPath, writeAtomically } from "@idhazh/ledger-file-writer";
+import { retainVerifiedLedgerFile, writeAtomically } from "@idhazh/ledger-file-writer";
 import type { PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import type { RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
@@ -25,6 +24,7 @@ export async function retainPerformanceReceipt(input: {
   family: Family;
   date: string;
   receipt: PersistedLedgerFile;
+  verify: (retainedRoot: string) => Promise<unknown>;
 }): Promise<RecordedFile> {
   const { sourceRoot, evidenceRoot, receipt, family, date } = input;
   const target_path = `state/${receipt.path}`;
@@ -32,13 +32,10 @@ export async function retainPerformanceReceipt(input: {
     receipt.covers !== date || receipt.row_count !== 1
     || target_path !== `${publisherPerformancePrefix(family, date)}/${receipt.file_id}.parquet`
   ) throw new Error("Publisher measurement is outside its declared raw ledger day");
-  const path = await regularLedgerPath(sourceRoot, receipt.path, "file",
-    () => new Error("Publisher measurement is not a regular file under its recorder root"));
-  const bytes = await readFile(path);
-  const target = join(evidenceRoot, receipt.path);
-  await mkdir(dirname(target), { recursive: true });
-  await writeAtomically(target, bytes);
-  return { source_path: receipt.path, target_path, sha256: createHash("sha256").update(bytes).digest("hex") };
+  const saved = await retainVerifiedLedgerFile({
+    stateRoot: sourceRoot, outputRoot: evidenceRoot, receipt, verify: input.verify,
+  });
+  return { source_path: saved.source_path, target_path, sha256: saved.file_sha256 };
 }
 
 export async function retainTaskPerformance(input: {
@@ -58,11 +55,11 @@ export async function retainTaskPerformance(input: {
       shard: writer.shard, ...measurement,
     })) throw new Error("Task Performance response does not match the submitted observation");
     const receipt = response.files[0];
-    await verifyTaskPerformanceReceipt({
-      outputRoot: input.sourceRoot, registryPath: input.registryPath, writer, row: response.row, receipt,
-    });
     retained = await retainPerformanceReceipt({
       ...input, family: "task-performance", date, receipt,
+      verify: outputRoot => verifyTaskPerformanceReceipt({
+        outputRoot, registryPath: input.registryPath, writer, row: response.row, receipt,
+      }),
     });
   }
   await mkdir(input.evidenceRoot, { recursive: true });

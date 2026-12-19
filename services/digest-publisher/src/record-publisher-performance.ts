@@ -1,7 +1,6 @@
 /** Run one Publisher command independently of recording, retaining verified evidence when work closes. */
 import { join, resolve } from "node:path";
 import { HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
-import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
 import type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
@@ -18,7 +17,8 @@ import {
 import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import { collectPublisherPerformance } from "./collect-publisher-performance";
 import type { PublisherPerformance } from "./collect-publisher-performance";
-import { publisherPerformancePrefix, retainPerformanceReceipt, retainTaskPerformance } from "./retain-publisher-performance";
+import { retainPerformanceReceipt, retainTaskPerformance } from "./retain-publisher-performance";
+import { appendPublisherPerformance } from "./append-publisher-performance";
 
 export type { PublisherPerformance } from "./collect-publisher-performance";
 
@@ -98,6 +98,7 @@ export async function withPublisherPerformance<T>(input: {
             });
             files.push(await retainPerformanceReceipt({
               sourceRoot, evidenceRoot, family: "host-fingerprint", date, receipt,
+              verify: stateRoot => verifyHostFingerprintFile({ stateRoot, configRoot, date, execution, receipt }),
             }));
             hostUnitId = receipt.unit_id;
             await writeAtomically(join(evidenceRoot, "host-fingerprint.json"), Buffer.from(JSON.stringify(fingerprint)));
@@ -146,19 +147,10 @@ export async function withPublisherPerformance<T>(input: {
     warn("machine-listener");
   }
 
-  if (input.allowWrites && !signal.aborted && files.length !== 0) {
-    try {
-      await deliverDataOverHttp({
-        root, directory, sourceRoot: evidenceRoot, run, signal,
-        permittedPaths: [publisherPerformancePrefix("host-fingerprint", date),
-          publisherPerformancePrefix("task-performance", date)],
-        verifiedBatch: { base_commit: input.revision, files },
-        files: files.map(({ source_path, target_path }) => ({ source_path, target_path })),
-        message: `digest: retain publisher task performance ${date}`,
-      });
-    } catch {
-      warn("append-only-delivery");
-    }
+  try {
+    await appendPublisherPerformance({ ...input, evidenceRoot, date, files });
+  } catch {
+    warn("append-only-delivery");
   }
   return runWork();
 }

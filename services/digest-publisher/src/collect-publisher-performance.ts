@@ -1,16 +1,15 @@
 /** Close Publisher phases once and combine trace-linked service calls separately. */
-import type { OperationMetadata, TaskPerformanceRow } from "@idhazh/common-contracts";
+import type { TaskPerformanceRow } from "@idhazh/common-contracts";
+import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 
 type PublisherPhase = "restore-digest-inputs" | "assemble" | "publish-digest-day";
 type NativeTask = "assemble-story-day" | "record-story-clusters" | "select-top-stories" | "encode-search-texts";
 type Timing = Pick<TaskPerformanceRow, "outcome" | "started_at" | "finished_at"> & { elapsed_ms: number };
 
-export type PublisherNativeTiming = Pick<Timing, "elapsed_ms" | "outcome"> & { operation: OperationMetadata };
-
 export type PublisherPerformance = {
   measure<T>(task: PublisherPhase, execute: () => Promise<T>): Promise<T>;
-  observe(task: NativeTask, timing: PublisherNativeTiming): void;
+  observe(task: NativeTask, timing: OwnedHttpTiming): void;
 };
 
 export function collectPublisherPerformance(signal: AbortSignal): PublisherPerformance & {

@@ -11,6 +11,7 @@ import type { SearchBinding } from "@idhazh/text-encoder/search-contracts";
 import {
   requestSearchVectors, SearchVectorsUnavailable,
 } from "@idhazh/text-encoder/search-vectors";
+import type { SearchEncodingTiming } from "@idhazh/text-encoder/search-vectors";
 import { selectSearchableTexts } from "./choose-searchable-text";
 import type { SearchableDigestItem } from "./choose-searchable-text";
 import { packDigestVectors, SEARCH_DIMENSIONS, SEARCH_DTYPE, vectorBytes } from "./pack-digest-vectors";
@@ -32,6 +33,7 @@ export interface DigestSearchInput {
   retained: { embeddings: DigestEmbeddings | null } | null;
   operation: OperationMetadata;
   signal: AbortSignal;
+  observe?: (timing: SearchEncodingTiming) => void;
 }
 
 export interface DigestSearchResult {
@@ -84,6 +86,7 @@ export async function encodeDigestSearchWithBinding(
     const vectors = await requestSearchVectors({
       root: input.root, binding, texts: prepared.selection.selected.map(item => item.text),
       maxTokens: prepared.assist.max_tokens, operation: input.operation, signal: input.signal,
+      ...(input.observe === undefined ? {} : { observe: input.observe }),
     });
     return {
       embeddings: packDigestVectors(prepared.selection.selected.map(item => item.item_id), vectors,
