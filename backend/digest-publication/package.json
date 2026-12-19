@@ -3,6 +3,9 @@
   "version": "2026.12.19",
   "private": true,
   "type": "module",
+  "exports": {
+    "./day-metrics-ledger": "./src/read-day-metrics-ledger.ts"
+  },
   "description": "Assemble and project validated digest publication inputs without adding published-site dependencies.",
   "scripts": {
     "check": "tsc --noEmit",

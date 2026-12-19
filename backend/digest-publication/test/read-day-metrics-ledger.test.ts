@@ -12,7 +12,7 @@ import { serializeRowsBytes } from "../../../packages/ledger-file-writer/src/par
 import { serializeParquet } from "../../../packages/ledger-file-writer/src/parquet/wasm-serializer";
 import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-writer/src/parquet/row-digest";
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
-import { readDayMetricsLedger } from "../src/read-day-metrics-ledger";
+import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
 import { prepareDayMetrics } from "../src/prepare-day-metrics";
 import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
 
