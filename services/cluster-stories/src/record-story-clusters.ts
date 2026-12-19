@@ -72,6 +72,7 @@ export async function resolveConfinedStateDir(
 
 export async function recordStoryClusters(input: {
   root: string;
+  configDir?: string;
   request: RecordStoryClustersRequest;
   identity: RecipeIdentity;
 }): Promise<RecordStoryClustersResultPayload> {
@@ -80,7 +81,7 @@ export async function recordStoryClusters(input: {
     throw new ClusterInputError("record-story-clusters recipe_sha256 differs from pinned recipe");
   }
   const { realRoot, stateDir } = await resolveConfinedStateDir(input.root, request.state_dir);
-  const configDir = join(realRoot, "config");
+  const configDir = input.configDir ?? join(realRoot, "config");
 
   let day: DigestDayObservationInput;
   try {

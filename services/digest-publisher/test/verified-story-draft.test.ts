@@ -24,6 +24,7 @@ import {
 } from "../../cluster-stories/src/load-cluster-settings";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
+import { resolveOwnedConfigDir } from "../../cluster-stories/src/resolve-owned-config-dir";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -125,6 +126,8 @@ test("refuses another fetched base and binds a real admitted draft to its histor
       .rejects.toThrow("same verified snapshot");
     const draft = await prepareVerifiedStoryDraft({ snapshot: first, history, admission, assembly });
     const held = readVerifiedStoryDraft({ snapshot: first, history, draft });
+    expect(await resolveOwnedConfigDir(repo, held.configRoot)).toBe(held.configRoot);
+    await expect(resolveOwnedConfigDir(repo, join(repo, "config"))).rejects.toThrow("inside private runtime storage");
     expect(held.history.baseCommit).toBe(first.baseCommit);
     expect(held.draft.day?.items.map(item => item.item_id)).toEqual([article.item_id]);
     expect(held.draft.fragment?.items.map(item => item.item_id)).toEqual([article.item_id]);
@@ -165,7 +168,10 @@ test("refuses another fetched base and binds a real admitted draft to its histor
       max_lifecycle_entries: clusterSettings.max_lifecycle_entries,
       completed_item_ids: [article.item_id], rollup: null, observed_at_utc: AT, reuse_draft: false,
     });
-    const receipt = await recordStoryClusters({ root: repo, request: clusterRequest, identity: {
+    const changedRegistry = structuredClone(registry);
+    changedRegistry.families.find((family: { name: string }) => family.name === "story-clusters").lifecycle_status = "paused";
+    await put("config/ledgers.json", JSON.stringify(changedRegistry));
+    const receipt = await recordStoryClusters({ root: repo, configDir: held.configRoot, request: clusterRequest, identity: {
       recipe_sha256: held.history.recipeSha256,
       encoder: {
         model_id: "test-model", revision: "a".repeat(40), preset_sha256: "b".repeat(64),

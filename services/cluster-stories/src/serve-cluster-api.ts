@@ -8,6 +8,7 @@ import { LoopbackOriginSchema } from "./declare-cluster-contracts";
 import { emitClusterEvent } from "./emit-cluster-event";
 import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
+import { resolveOwnedConfigDir } from "./resolve-owned-config-dir";
 
 async function serveClusterApi() {
   const operation = createRootContext();
@@ -27,6 +28,7 @@ async function serveClusterApi() {
         settings: { type: "string" },
         "encoder-binding": { type: "string" },
         "top-stories-origin": { type: "string" },
+        "config-dir": { type: "string" },
       },
     });
     if (positionals.length !== 0 || !values.root || !values.settings || !values["encoder-binding"]) {
@@ -47,10 +49,12 @@ async function serveClusterApi() {
     signal.throwIfAborted();
     const identity = { recipe_sha256: identifyClusterRecipe(recipe), encoder: binding.encoder };
     const realRoot = await realpath(values.root);
+    const configDir = values["config-dir"] === undefined
+      ? undefined : await resolveOwnedConfigDir(realRoot, values["config-dir"]);
     const cacheDir = resolve(realRoot, "backend/var/cluster-stories/vector-cache");
     const app = createClusterApp({
       settings, recipe, identity, encoder, lease, context: operation,
-      cacheDir, root: realRoot, topStoriesOrigin,
+      cacheDir, root: realRoot, configDir, topStoriesOrigin,
     });
     const { host, port } = settings.host.listener;
     const server = Bun.serve({

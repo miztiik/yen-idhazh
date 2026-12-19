@@ -145,6 +145,7 @@ export async function ownClusterListener(input: {
   root: string;
   settingsFile: string;
   encoderBindingFile: string;
+  configDir?: string;
   topStoriesOrigin?: string;
   stderr?: "inherit" | "ignore" | number;
   signal?: AbortSignal;
@@ -182,6 +183,7 @@ export async function ownClusterListener(input: {
   if (input.topStoriesOrigin !== undefined) {
     args.push("--top-stories-origin", input.topStoriesOrigin);
   }
+  if (input.configDir !== undefined) args.push("--config-dir", input.configDir);
   const child = Bun.spawn(args, {
     cwd: realRoot,
     env: childEnv,
@@ -371,6 +373,7 @@ export type OwnedStoryServices = {
 export async function ownStoryServices<T>(input: {
   root: string;
   settingsFile?: string;
+  configDir?: string;
   preset?: string;
   runId: string;
   attempt: number;
@@ -454,6 +457,7 @@ export async function ownStoryServices<T>(input: {
               settingsFile,
               encoderBindingFile: join(encoderDir, "encoder-binding.json"),
               topStoriesOrigin,
+              ...(input.configDir === undefined ? {} : { configDir: input.configDir }),
               ...(input.clusterStderr === undefined ? {} : { stderr: input.clusterStderr }),
               signal: topStoriesSignal,
             });
