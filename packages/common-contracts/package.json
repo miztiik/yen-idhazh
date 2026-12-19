@@ -13,6 +13,7 @@
     "./schemas/visual-decision": "./src/schemas/visual-decision.schema.ts",
     "./schemas/visual-data": "./src/schemas/visual-data.schema.ts",
     "./schemas/pipeline-inputs": "./src/schemas/pipeline-inputs.schema.ts",
+    "./validate-digest-worker-members": "./src/validate-digest-worker-members.ts",
     "./schemas/digest-day": "./src/schemas/digest-day.schema.ts",
     "./schemas/digest-run-fragment": "./src/schemas/digest-run-fragment.schema.ts",
     "./schemas/day-metrics": "./src/schemas/day-metrics.schema.ts",
