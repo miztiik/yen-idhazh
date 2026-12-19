@@ -463,6 +463,50 @@ test("a pre-aborted prepared batch performs no Git push", async () => {
   }
 }, 60_000);
 
+test("later movement of an optional path does not hide verified required bytes", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    const bytes = await readFile(join(fixture.repository, "README.md"));
+    await createSource(fixture.sourceRoot, bytes);
+    await writeFile(join(fixture.sourceRoot, "completed", "optional.bin"), bytes);
+    const gitDir = gitHookArgument(fixture.origin);
+    await writeFile(join(fixture.origin, "hooks", "post-receive"), [
+      "#!/bin/sh", "set -eu", "read old new ref",
+      `git --git-dir ${gitDir} cat-file -e "$new:published/optional.json"`,
+      `later=$(git --git-dir ${gitDir} -c user.name=Fixture -c user.email=fixture@example.test commit-tree "$old^{tree}" -p "$new" -m "Move optional data")`,
+      `git --git-dir ${gitDir} update-ref "$ref" "$later" "$new"`,
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const required = "README.md";
+    const optional = "published/optional.json";
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    const old = await git(fixture.repository, ["rev-parse", `HEAD:${required}`]);
+    const landed = await commitPreparedBatch({
+      batch: {
+        base_commit: fixture.base,
+        operations: [
+          { kind: "replace", path: required, source_path: "completed/item.bin", sha256: digest,
+            baseline: { mode: "100644", oid: old } },
+          { kind: "add", path: optional, source_path: "completed/optional.bin", sha256: digest },
+        ],
+      },
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: [required, optional],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Publish required and optional content together",
+      remainingDeadlineSeconds: 300,
+    }, { confirmationPaths: [required] });
+    expect(landed).toMatchObject({ status: "landed", paths: [required] });
+    const bare = ["--git-dir", fixture.origin];
+    expect(await git(fixture.root, [...bare, "ls-tree", "main", "--", optional])).toBe("");
+    expect(await gitBytes(fixture.root, [...bare, "show", `main^:${optional}`])).toEqual(bytes);
+    expect(await gitBytes(fixture.root, [...bare, "show", `main:${required}`])).toEqual(bytes);
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
+
 test("cancelling an active Git fetch stops it before any push", async () => {
   const fixture = await repositoryFixture();
   const bytes = new TextEncoder().encode("cancelled output\n");

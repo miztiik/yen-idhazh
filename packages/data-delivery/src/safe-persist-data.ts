@@ -732,9 +732,15 @@ function preparedResult(
 
 export async function commitPreparedBatch(
   rawInput: CommitPreparedBatchInput,
-  options: { signal?: AbortSignal } = {},
+  options: { signal?: AbortSignal; confirmationPaths?: readonly string[] } = {},
 ): Promise<CommitPreparedBatchResult> {
   const input = CommitPreparedBatchInputSchema.parse(rawInput);
+  const requiredPaths = new Set(options.confirmationPaths ?? input.batch.operations.map(operation => operation.path));
+  const required = input.batch.operations.filter(operation => requiredPaths.has(operation.path));
+  if (options.confirmationPaths !== undefined && (requiredPaths.size !== options.confirmationPaths.length
+    || required.length !== requiredPaths.size || required.length === 0 && input.batch.operations.length > 0)) {
+    throw new SafePersistDataError("Confirmation must name distinct required batch targets", "integrity-refused");
+  }
   let observedTip: string | null = null;
   let pushCount = 0;
   let candidate: string | null = null;
@@ -826,26 +832,27 @@ export async function commitPreparedBatch(
       signal: options.signal,
     });
     observedTip = await fetchMain(repository, timeout(), options.signal);
-    const finalEntries = await readGitTargets(repository, observedTip, affectedFiles, timeout(), true, options.signal);
-    const allOperationsVisible = input.batch.operations
+    const requiredFiles = required.map(operation => ({ sourcePath: "", targetPath: operation.path }));
+    const finalEntries = await readGitTargets(repository, observedTip, requiredFiles, timeout(), true, options.signal);
+    const requiredOperationsVisible = required
       .every(operation => operationMatchesTip(operation, finalEntries, blobs));
     const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout(), options.signal);
-    if (allOperationsVisible && candidateVisible) {
+    if (requiredOperationsVisible && candidateVisible) {
       return preparedResult(
         "landed",
         input.batch.base_commit,
         observedTip,
         pushCount,
-        input.batch.operations.map(operation => operation.path),
+        required.map(operation => operation.path),
       );
     }
     if (candidateVisible || pushed.code === 0) {
       throw new PreparedBatchDeliveryError(
-        "Prepared candidate landed but the full operation set is not visible",
+        "Prepared candidate landed but required operations are not visible",
         "lost",
         observedTip,
         pushCount,
-        input.batch.operations.map(operation => operation.path),
+        required.map(operation => operation.path),
       );
     }
     if (observedTip !== input.batch.base_commit) {
