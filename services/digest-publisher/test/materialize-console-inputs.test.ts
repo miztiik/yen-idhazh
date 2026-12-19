@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { COMPACT_INDEX_VERSION } from "@idhazh/common-contracts";
-import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
+import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
 import { readConsoleBandFeedHistory } from "../../../backend/digest-publication/src/console-band-read-feed-history";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { materializeConsoleInputs } from "../src/materialize-console-inputs";

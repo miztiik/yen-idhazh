@@ -7,6 +7,7 @@
       "dependencies": {
         "@idhazh/common-contracts": "file:../../packages/common-contracts",
         "@idhazh/data-delivery": "file:../../packages/data-delivery",
+        "@idhazh/digest-publication": "file:../../backend/digest-publication",
         "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
         "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
         "crc-32": "^1.2.2",
@@ -27,6 +28,8 @@
 
     "@idhazh/data-delivery": ["@idhazh/data-delivery@file:../../packages/data-delivery", { "dependencies": { "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
+    "@idhazh/digest-publication": ["@idhazh/digest-publication@file:../../backend/digest-publication", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer", "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis", "@idhazh/text-encoder": "file:../../services/text-encoder", "@unicode/unicode-15.0.0": "2.1.1", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
+
     "@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:../../packages/ledger-file-writer", { "dependencies": { "@idhazh/common-contracts": "file:../common-contracts", "apache-arrow": "^21.2.0", "parquet-wasm": "^0.9.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
 
     "@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../serve-pipeline-apis", { "dependencies": { "@idhazh/common-contracts": "file:../../packages/common-contracts", "hono": "^4.10.0", "zod": "^4.1.12" }, "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.3" } }],
@@ -44,6 +47,8 @@
     "@types/yauzl": ["@types/yauzl@2.10.3", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/yauzl/-/yauzl-2.10.3.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-6bKAi08QlQSgPNqVglmHb2EBeZk="],
 
     "@types/yazl": ["@types/yazl@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@types/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "@types/node": "*" } }, "sha1-AWVPPpjjW2equJ7ONJGZPlsA4RQ="],
+
+    "@unicode/unicode-15.0.0": ["@unicode/unicode-15.0.0@2.1.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/@unicode/unicode-15.0.0/-/unicode-15.0.0-2.1.1.tgz", {}, "sha512-5gJeC2npmdXeZDKMfPFI+L7LlhKrj1aXAJmbfZPqhtSvdw0/xQAmShOkk2a5s2JfPP40MrJdQGMKfb2EHSVy7A=="],
 
     "apache-arrow": ["apache-arrow@21.2.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/apache-arrow/-/apache-arrow-21.2.0.tgz", { "dependencies": { "@types/node": "^25.2.0", "flatbuffers": "^25.1.24", "json-with-bigint": "^3.5.3", "tslib": "^2.6.2" }, "bin": { "arrow2csv": "bin/arrow2csv.js" } }, "sha1-OtwW64FiAmh3ggZYNs2mCS/321E="],
 
@@ -74,6 +79,14 @@
     "yazl": ["yazl@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/yazl/-/yazl-3.3.1.tgz", { "dependencies": { "buffer-crc32": "^1.0.0" } }, "sha1-ppq60C2Ac507Gn/8yoQ0QiR3Qyw="],
 
     "zod": ["zod@4.6.7", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/zod/-/zod-4.6.7.tgz", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
+
+    "@idhazh/digest-publication/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
+
+    "@idhazh/digest-publication/@idhazh/ledger-file-writer": ["@idhazh/ledger-file-writer@file:..\\..\\packages\\ledger-file-writer", {}],
+
+    "@idhazh/digest-publication/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:..\\serve-pipeline-apis", {}],
+
+    "@idhazh/digest-publication/@idhazh/text-encoder": ["@idhazh/text-encoder@file:..\\text-encoder", {}],
 
     "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
 

@@ -6,7 +6,7 @@ import type { CompactIndex } from "@idhazh/common-contracts";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { DeliveryPathSchema } from "@idhazh/data-delivery";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
-import { readDayMetricsLedger } from "../../../backend/digest-publication/src/read-day-metrics-ledger";
+import { readDayMetricsLedger } from "@idhazh/digest-publication/day-metrics-ledger";
 import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 
 type Period = CompactIndex["period"];
