@@ -4,6 +4,7 @@ import {
   OPTIONAL_EMPHASIS_VERSION, VISUAL_DATA_VERSION, VISUAL_RENDERER_VERSION,
   VisualDataSchema, type VisualType,
 } from "../src/schemas/visual-data.schema";
+import { serializeVisualData } from "../src/serialize-visual-data";
 
 async function fixture(name: string): Promise<Record<string, unknown>> {
   return Bun.file(new URL(`../../../tests/fixtures/contracts/visual-data/${name}`, import.meta.url)).json();
@@ -49,6 +50,20 @@ test("absent contract defaults and the historical emphasis boundary remain reada
   expect(VisualDataSchema.safeParse({
     ...chart, version: OPTIONAL_EMPHASIS_VERSION, renderer_version: "2026-09-13",
   }).success).toBe(false);
+});
+
+test("serialization omits null optional fields but retains model wording", async () => {
+  const raw = await fixture("bars-from-the-committed-plan.json");
+  const parsed = VisualDataSchema.parse(raw);
+  const serialized = JSON.parse(serializeVisualData(parsed));
+  expect(serialized).not.toHaveProperty("axis_titles");
+  expect(serialized.marks[0]).not.toHaveProperty("label_source");
+  const labelled = structuredClone(parsed);
+  const mark = labelled.marks.find(entry => entry.text !== null)!;
+  mark.label_source = "model";
+  mark.element_id = null;
+  expect(JSON.parse(serializeVisualData(labelled)).marks.find((entry: { label_source?: string }) =>
+    entry.label_source === "model")).toBeDefined();
 });
 
 test("the strict wire shape and nested origin rules reject unknown or unsupported data", async () => {

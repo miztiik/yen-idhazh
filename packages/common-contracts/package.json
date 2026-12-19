@@ -38,6 +38,7 @@
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
     "./records-json": "./src/serialize-records-json.ts",
+    "./serialize-visual-data": "./src/serialize-visual-data.ts",
     "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
     "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
