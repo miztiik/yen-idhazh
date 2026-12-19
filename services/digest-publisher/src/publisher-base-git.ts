@@ -55,6 +55,7 @@ export class PublisherBaseGit {
     readonly commit: string,
     private readonly control: PublisherBaseControl,
     readonly limits: PublisherBaseLimits,
+    private readonly allowLazyFetch: boolean,
   ) {}
 
   private static async git(
@@ -98,7 +99,7 @@ export class PublisherBaseGit {
     if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
     const commit = (await run(["rev-parse", "--verify", "HEAD^{commit}"])).toString().trim();
     if (commit !== expectedCommit) throw new Error("Checked-out commit differs from the trusted revision");
-    return new PublisherBaseGit(root, commit, control, limits);
+    return new PublisherBaseGit(root, commit, control, limits, false);
   }
 
   static async fetch(
@@ -127,7 +128,7 @@ export class PublisherBaseGit {
       await PublisherBaseGit.git(root, ["update-ref", "--no-deref", "-d", ref],
         { deadline: performance.now() + 30_000 }, 1024 * 1024);
     }
-    return new PublisherBaseGit(root, commit, control, limits);
+    return new PublisherBaseGit(root, commit, control, limits, true);
   }
 
   private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
@@ -168,7 +169,7 @@ export class PublisherBaseGit {
   private async listDirectory(path: string): Promise<{ name: string; mode: string; type: string }[]> {
     const directory = await this.lookup(path, "directory");
     if (directory === null) return [];
-    const output = await this.run(["ls-tree", "-z", directory.oid], this.limits.maxTotalBytes, true);
+    const output = await this.run(["ls-tree", "-z", directory.oid], this.limits.maxTotalBytes, this.allowLazyFetch);
     if (output.length === 0) return [];
     const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
     if (!text.endsWith("\0")) throw new Error("Invalid Git directory listing");
@@ -203,11 +204,11 @@ export class PublisherBaseGit {
   }
 
   async read(entry: BaseEntry): Promise<Buffer> {
-    const sizeText = (await this.run(["cat-file", "-s", entry.oid], 1024 * 1024, true)).toString().trim();
+    const sizeText = (await this.run(["cat-file", "-s", entry.oid], 1024 * 1024, this.allowLazyFetch)).toString().trim();
     if (!/^(0|[1-9][0-9]*)$/.test(sizeText)) throw new Error("Invalid Git blob size");
     const size = Number(sizeText);
     if (!Number.isSafeInteger(size) || size > this.limits.maxFileBytes) throw new Error("Base file exceeds limit");
-    const bytes = await this.run(["cat-file", "blob", entry.oid], Math.max(1024, size + 1), true);
+    const bytes = await this.run(["cat-file", "blob", entry.oid], Math.max(1024, size + 1), this.allowLazyFetch);
     if (bytes.length !== size) throw new Error("Git blob size changed");
     const hash = createHash(entry.oid.length === 40 ? "sha1" : "sha256")
       .update(`blob ${size}\0`).update(bytes).digest("hex");
