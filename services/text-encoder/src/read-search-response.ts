@@ -12,9 +12,10 @@ export async function readSearchResponse(
   limit: number,
   signal: AbortSignal,
   timeout: AbortSignal,
+  onBodyEnd?: () => void,
 ): Promise<unknown> {
   try {
-    return await readOwnedResponse(response, limit);
+    return await readOwnedResponse(response, limit, onBodyEnd);
   } catch (error) {
     signal.throwIfAborted();
     if (timeout.aborted && (error === timeout.reason

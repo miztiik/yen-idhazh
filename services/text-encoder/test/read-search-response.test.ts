@@ -35,7 +35,10 @@ test("classifies a body timeout as unavailable, but refuses malformed bodies and
 
     const deadline = AbortSignal.timeout(5_000);
     const malformed = await fetch(`${origin}/malformed`, { signal: AbortSignal.any([caller.signal, deadline]) });
-    await expect(readSearchResponse(malformed, 1024, caller.signal, deadline)).rejects.toThrow("invalid response");
+    let ended = false;
+    await expect(readSearchResponse(malformed, 1024, caller.signal, deadline, () => { ended = true; }))
+      .rejects.toThrow("invalid response");
+    expect(ended).toBe(true);
     const lateMalformed = await fetch(`${origin}/malformed`);
     const expired = AbortSignal.timeout(10);
     await Bun.sleep(20);

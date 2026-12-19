@@ -223,11 +223,12 @@ Requests are bounded and cancellable. An unavailable encoder or skipped text
 raises `SearchVectorsUnavailable`; invalid settings or an identity mismatch
 remain errors, not an optional degradation.
 
-The caller supplies the actual request operation. Each successful search
-response carries the receiver's child trace context. The optional
-`onMatchedResponseContext` callback receives it once per successful batch only
-when the response trace ID matches the request and its span ID differs. Missing,
-invalid or mismatched response context is not counted as an observation.
+The caller supplies its operation context, and the client sends a distinct
+child context for each HTTP batch. The optional `onMatchedResponseContext`
+callback receives the receiver's context once per successful batch only when
+its trace ID matches the request and its span ID differs. The duration ends
+with the bounded body read, before JSON or schema parsing. Missing, invalid
+or mismatched response context is not counted as an observation.
 
 ### Calling it from Python
 

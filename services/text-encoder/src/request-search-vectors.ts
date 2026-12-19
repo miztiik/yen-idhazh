@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { createChildContext, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
@@ -54,30 +54,36 @@ export async function requestSearchVectors(input: {
       texts: input.texts.slice(start, start + binding.limits.max_texts),
       max_tokens: input.maxTokens,
     });
-    let response: Response;
+    const operation = createChildContext(input.operation);
     const timeout = AbortSignal.timeout(binding.limits.request_timeout_ms);
+    const url = new URL(SEARCH_ENCODE_PATH, apiOrigin(listener));
+    const init = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "Accept-Encoding": "identity",
+        [SEARCH_LEASE_HEADER]: binding.lease,
+        ...writeTraceContext(operation),
+      },
+      body: JSON.stringify(body),
+      redirect: "error" as const,
+      proxy: "",
+      signal: AbortSignal.any([input.signal, timeout]),
+    };
+    let response: Response;
     const started = performance.now();
     try {
-      response = await fetch(new URL(SEARCH_ENCODE_PATH, apiOrigin(listener)), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "Accept-Encoding": "identity",
-          [SEARCH_LEASE_HEADER]: binding.lease,
-          ...writeTraceContext(input.operation),
-        },
-        body: JSON.stringify(body),
-        redirect: "error",
-        proxy: "",
-        signal: AbortSignal.any([input.signal, timeout]),
-      });
+      response = await fetch(url, init);
     } catch (error) {
       input.signal.throwIfAborted();
       throw new SearchVectorsUnavailable("Search encoder did not answer", error);
     }
-    const raw = await readSearchResponse(response, binding.limits.max_response_bytes, input.signal, timeout);
-    const durationMs = performance.now() - started;
+    let bodyEnd: number | undefined;
+    const raw = await readSearchResponse(
+      response, binding.limits.max_response_bytes, input.signal, timeout,
+      () => { bodyEnd = performance.now(); },
+    );
     if (response.status !== 200) {
       const refusal = SearchRefusalSchema.safeParse(raw);
       if (!refusal.success) throw new Error("Search encoder returned an invalid refusal");
@@ -98,8 +104,8 @@ export async function requestSearchVectors(input: {
       }
       vectors.push(result.vector);
     }
-    const received = readMatchedSearchContext(response.headers, input.operation);
-    if (received) input.onMatchedResponseContext?.(received, durationMs);
+    const received = readMatchedSearchContext(response.headers, operation);
+    if (received && bodyEnd !== undefined) input.onMatchedResponseContext?.(received, bodyEnd - started);
   }
   return vectors;
 }

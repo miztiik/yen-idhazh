@@ -195,8 +195,8 @@ test("a short text is read with no padding and the same text encodes identically
   expect(vectorAt(await read(encode(app, ["Solar capacity rose."])), 0)).toEqual(vectorAt(first, 0));
 });
 
-test("the owned search route and typed client observe the receiver child context", async () => {
-  const server = await startSearchTestServer(root);
+test("the owned search route and typed client link each batch to a distinct receiving span", async () => {
+  const server = await startSearchTestServer(root, 1);
   const parent = createRootContext({ traceState: "test=value" });
   try {
     const response = await fetch(`http://127.0.0.1:${server.server.port}${SEARCH_ENCODE_PATH}`, {
@@ -219,26 +219,31 @@ test("the owned search route and typed client observe the receiver child context
     const observed: typeof parent[] = [];
     const durations: number[] = [];
     const vectors = await requestSearchVectors({
-      root: server.clientRoot, binding: server.binding, texts: ["Solar capacity rose."], maxTokens: CAP,
+      root: server.clientRoot, binding: server.binding, texts: CORPUS.slice(0, 2), maxTokens: CAP,
       operation: parent, signal: new AbortController().signal,
       onMatchedResponseContext: (context, durationMs) => {
         observed.push(context);
         durations.push(durationMs);
       },
     });
-    expect(vectors).toHaveLength(1);
-    expect(observed).toHaveLength(1);
-    expect(observed[0]?.traceId).toBe(parent.traceId);
-    expect(observed[0]?.spanId).not.toBe(parent.spanId);
-    expect(durations).toHaveLength(1);
-    expect(Number.isFinite(durations[0])).toBe(true);
-    expect(durations[0]).toBeGreaterThanOrEqual(0);
+    expect(vectors).toHaveLength(2);
+    expect(observed).toHaveLength(2);
+    const sent = server.requestContexts.slice(1);
+    expect(new Set(sent.map(context => context.spanId)).size).toBe(2);
+    for (const [index, context] of sent.entries()) {
+      expect(context.traceId).toBe(parent.traceId);
+      expect(context.spanId).not.toBe(parent.spanId);
+      expect(observed[index]?.traceId).toBe(context.traceId);
+      expect(observed[index]?.spanId).not.toBe(context.spanId);
+      expect(Number.isFinite(durations[index])).toBe(true);
+      expect(durations[index]).toBeGreaterThanOrEqual(0);
+    }
     await requestSearchVectors({
       root: server.clientRoot, binding: server.binding, texts: [], maxTokens: CAP,
       operation: parent, signal: new AbortController().signal,
       onMatchedResponseContext: context => observed.push(context),
     });
-    expect(observed).toHaveLength(1);
+    expect(observed).toHaveLength(2);
   } finally {
     await server.server.stop(true);
     await server.close();
