@@ -13,6 +13,7 @@ import { readPublisherDayBase } from "./read-publisher-day-base";
 export async function readPublisherMonthChartBase(input: {
   snapshot: PublisherBaseSnapshot;
   admission: AdmittedDigestInput;
+  configRoot: string;
 }) {
   const date = DateStampSchema.parse(input.admission.workers.selection.date);
   const instant = new Date(`${date}T00:00:00Z`);
@@ -29,7 +30,7 @@ export async function readPublisherMonthChartBase(input: {
     return { day, path: `frontend/public/digest/${day.replaceAll("-", "/")}/digest.json` };
   }).filter(held => held.day !== date);
   const catalog = parseLedgerCatalog(JSON.parse(await readFile(
-    join(input.snapshot.repositoryRoot, "config", "ledgers.json"), "utf8",
+    join(input.configRoot, "ledgers.json"), "utf8",
   )));
   const registration = catalog.require("digest-fragments");
   if (registration.grain !== "tree") throw new Error("Digest fragments registration is invalid");

@@ -9,6 +9,8 @@ import {
   identifyClusterRecipe, loadClusterRecipe, loadClusterSettings, SETTINGS_FILE,
 } from "../../cluster-stories/src/load-cluster-settings";
 import { PublisherBaseSnapshot } from "./publisher-base-snapshot";
+import { readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
+import type { PublisherExecutionConfig } from "./prepare-publisher-execution-config";
 
 const DAY_MS = 86_400_000;
 const PERIODS = ["yearly", "monthly", "daily"] as const;
@@ -40,6 +42,7 @@ function inside(root: string, path: string): boolean {
 
 export async function materializeStoryHistory(input: {
   snapshot: PublisherBaseSnapshot;
+  config: PublisherExecutionConfig;
   date: string;
   now: string;
   preparedCutoff: string | null;
@@ -62,12 +65,13 @@ export async function materializeStoryHistory(input: {
   if (dirname(scratch) !== varRoot || !inside(varRoot, scratch)) {
     throw new Error("Story history requires the publisher's private backend/var snapshot");
   }
-  const configRoot = join(repository, "config");
+  const configSource = readPublisherExecutionConfig(input);
+  const configRoot = configSource.configRoot;
   const [config, settings] = await Promise.all([
     readFile(join(configRoot, "idhazh.json"), "utf8").then(text => Config.parse(JSON.parse(text))),
-    loadClusterSettings(join(repository, ...SETTINGS_FILE.split("/"))),
+    loadClusterSettings(join(configSource.root, ...SETTINGS_FILE.split("/"))),
   ]);
-  const recipe = await loadClusterRecipe(repository, settings);
+  const recipe = await loadClusterRecipe(configSource.root, settings);
   const baseDir = join(scratch, "story-history");
   const baseDirRel = RelPathSchema.parse(relative(repository, baseDir).split(sep).join("/"));
   const requested = prepared === null ? nowMicros : instantMicros(prepared);

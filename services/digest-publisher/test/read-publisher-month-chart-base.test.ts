@@ -32,7 +32,7 @@ test("reads month days and charts from the committed base", async () => {
     source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
     selection: selection([article]), dispatchCount: 1, accountingDate: DATE, completedShards: [],
   });
-  const actual = await readPublisherMonthChartBase({ snapshot, admission });
+  const actual = await readPublisherMonthChartBase({ snapshot, admission, configRoot: resolve(repository, "config") });
   const priorPath = "frontend/public/digest/2026/12/17/digest.json";
   const prior = DigestDaySchema.parse(JSON.parse(execFileSync(
     "git", ["show", `${commit}:${priorPath}`],

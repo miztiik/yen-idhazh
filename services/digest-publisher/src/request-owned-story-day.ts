@@ -13,7 +13,7 @@ import {
   type VerifiedStoryDraft, type VerifiedStoryHistory,
 } from "./prepare-verified-story-draft";
 import { verifyStoryDayReply } from "./verify-story-day-reply";
-import { verifyCommittedStoryRecipe } from "./read-committed-story-recipe";
+import { verifyStoryRecipeSnapshot } from "./read-committed-story-recipe";
 
 const SourceConfig = z.object({
   assemble: z.object({ top_stories_api: z.object({
@@ -36,12 +36,12 @@ export async function projectVerifiedStoryDayRequest(input: {
   draft: VerifiedStoryDraft;
 }) {
   const held = readVerifiedStoryDraft(input);
-  const { root, history, draft } = held;
+  const { configRoot, history, draft } = held;
   if (draft.day === null || draft.fragment === null) throw new Error("Story draft is incomplete");
   const [config, watchlist, taxonomy] = await Promise.all([
-    readFile(join(root, "config", "idhazh.json"), "utf8").then(text => SourceConfig.parse(JSON.parse(text))),
-    readFile(join(root, "config", "watchlist.json"), "utf8").then(text => Watchlist.parse(JSON.parse(text))),
-    readFile(join(root, "config", "taxonomy.json"), "utf8").then(text => Taxonomy.parse(JSON.parse(text))),
+    readFile(join(configRoot, "idhazh.json"), "utf8").then(text => SourceConfig.parse(JSON.parse(text))),
+    readFile(join(configRoot, "watchlist.json"), "utf8").then(text => Watchlist.parse(JSON.parse(text))),
+    readFile(join(configRoot, "taxonomy.json"), "utf8").then(text => Taxonomy.parse(JSON.parse(text))),
   ]);
   const top = config.assemble.top_stories_api;
   const policySource = { ...config.ui, ...config.placement };
@@ -97,9 +97,9 @@ export async function buildOwnedStoryDayRequest(input: {
   draft: VerifiedStoryDraft;
   cluster: OwnedClusterListener;
 }) {
-  const { root, history } = readVerifiedStoryDraft(input);
-  await verifyCommittedStoryRecipe({
-    root, maxBytes: input.cluster.settings.max_response_bytes,
+  const { configWorkspace, history } = readVerifiedStoryDraft(input);
+  await verifyStoryRecipeSnapshot({
+    root: configWorkspace,
     historyRecipeSha256: history.recipeSha256,
     listenerRecipeSha256: input.cluster.expected.recipe_sha256,
     listenerRecipe: input.cluster.recipe,

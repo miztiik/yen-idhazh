@@ -11,9 +11,11 @@ import { readPublishedUrlKeys } from "../../cluster-stories/src/settle-story-clu
 import { materializeStoryHistory } from "./materialize-story-history";
 import { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 import { readPublisherDayBase } from "./read-publisher-day-base";
+import { readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
+import type { PublisherExecutionConfig } from "./prepare-publisher-execution-config";
 
 type StoryHistory = Awaited<ReturnType<typeof materializeStoryHistory>>;
-type HistoryData = { snapshot: PublisherBaseSnapshot; history: StoryHistory; root: string };
+type HistoryData = { snapshot: PublisherBaseSnapshot; history: StoryHistory; root: string; config: PublisherExecutionConfig };
 const histories = new WeakMap<object, HistoryData>();
 const drafts = new WeakMap<object, { history: HistoryData; draft: AssembleDigestDayResult }>();
 
@@ -22,6 +24,7 @@ export type VerifiedStoryDraft = Readonly<{ date: string; runId: string }>;
 
 export async function prepareVerifiedStoryHistory(input: {
   snapshot: PublisherBaseSnapshot;
+  config: PublisherExecutionConfig;
   date: string;
   now: string;
   preparedCutoff: string | null;
@@ -30,7 +33,7 @@ export async function prepareVerifiedStoryHistory(input: {
   const history = await materializeStoryHistory(input);
   const root = input.snapshot.repositoryRoot;
   const handle = Object.freeze({ date: history.date });
-  histories.set(handle, { snapshot: input.snapshot, history, root });
+  histories.set(handle, { snapshot: input.snapshot, history, root, config: input.config });
   return handle;
 }
 
@@ -43,8 +46,10 @@ export function readVerifiedStoryHistory(input: {
     || history.history.baseCommit !== input.snapshot.baseCommit) {
     throw new Error("Story history requires the same verified snapshot");
   }
+  const config = readPublisherExecutionConfig({ snapshot: history.snapshot, config: history.config });
   return {
     snapshot: history.snapshot, root: history.root,
+    configRoot: config.configRoot, configWorkspace: config.root,
     history: structuredClone(history.history),
   };
 }
@@ -63,7 +68,7 @@ export async function prepareVerifiedStoryDraft(input: {
   }
   const date = input.admission.workers.selection.date;
   if (date !== held.history.date) throw new Error("Story history belongs to another edition");
-  const configRoot = join(held.root, "config");
+  const { configRoot } = readPublisherExecutionConfig({ snapshot: held.snapshot, config: held.config });
   const catalog = parseLedgerCatalog(JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8")));
   const registration = catalog.require("digest-fragments");
   if (registration.grain !== "tree") throw new Error("Digest fragments registration is invalid");
@@ -111,8 +116,10 @@ export function readVerifiedStoryDraft(input: {
     || history.history.baseCommit !== input.snapshot.baseCommit) {
     throw new Error("Story draft and history require the same verified snapshot");
   }
+  const config = readPublisherExecutionConfig({ snapshot: history.snapshot, config: history.config });
   return {
     snapshot: history.snapshot, root: history.root,
+    configRoot: config.configRoot, configWorkspace: config.root,
     history: structuredClone(history.history), draft: structuredClone(draft.draft),
   };
 }

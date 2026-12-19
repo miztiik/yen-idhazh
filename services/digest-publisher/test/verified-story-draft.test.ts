@@ -23,6 +23,7 @@ import {
   loadClusterRecipe, loadClusterSettings,
 } from "../../cluster-stories/src/load-cluster-settings";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
+import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -69,8 +70,12 @@ test("refuses another fetched base and binds a real admitted draft to its histor
       limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 5_000_000 },
     });
     snapshots.push(misplaced);
+    const executionConfig = (snapshot: PublisherBaseSnapshot) => preparePublisherExecutionConfig({
+      snapshot, revision: git(repo, "rev-parse", "HEAD"), control: { deadline: performance.now() + 180_000 },
+      limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 5_000_000 },
+    });
     await expect(prepareVerifiedStoryHistory({
-      snapshot: misplaced, date: DATE, now: AT, preparedCutoff: null, publish: true,
+      snapshot: misplaced, config: await executionConfig(misplaced), date: DATE, now: AT, preparedCutoff: null, publish: true,
     })).rejects.toThrow("publisher's private backend/var snapshot");
     const create = async () => {
       const snapshot = await PublisherBaseSnapshot.create({
@@ -82,8 +87,12 @@ test("refuses another fetched base and binds a real admitted draft to its histor
       return snapshot;
     };
     const first = await create();
+    const configSnapshot = await executionConfig(first);
+    const dirtySettings = structuredClone(settings);
+    dirtySettings.ui.leading_stories += 1;
+    await put("config/idhazh.json", JSON.stringify(dirtySettings));
     const history = await prepareVerifiedStoryHistory({
-      snapshot: first, date: DATE, now: AT, preparedCutoff: null, publish: true,
+      snapshot: first, config: configSnapshot, date: DATE, now: AT, preparedCutoff: null, publish: true,
     });
     await put("revision-marker.txt", "a later base");
     git(repo, "add", "revision-marker.txt");
@@ -126,6 +135,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     expect(request.fresh_item_ids).toEqual([article.item_id]);
     expect(request.items.map(item => item.item_id)).toEqual([article.item_id]);
     expect(request.top_stories?.policy.leading_stories).toBe(settings.ui.leading_stories);
+    await put("config/idhazh.json", JSON.stringify(settings));
     const clusterSettings = await loadClusterSettings(join(repo, "config", "cluster-stories", "settings.json"));
     const recipe = await loadClusterRecipe(repo, clusterSettings);
     const recipeCheck = {
