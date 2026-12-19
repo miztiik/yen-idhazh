@@ -218,6 +218,31 @@ test("rejects foreign staged or local bytes before writing any named input", asy
     .toBe("unstaged foreign bytes\n");
 });
 
+test("does not import any files when a named blob is unavailable", async () => {
+  const repository = await createRepository();
+  const publicFile = "frontend/public/visible.json";
+  const stateFile = "state/day-metrics/2026/12/19.json";
+  await writeNamed(repository, "frontend/public/publication.json", inventoryFor(["visible.json"]));
+  await writeNamed(repository, publicFile, "checkout edition\n");
+  await writeNamed(repository, stateFile, "checkout measurement\n");
+  const checkoutHead = commit(repository, "checkout edition");
+  await writeNamed(repository, publicFile, "published edition\n");
+  await writeNamed(repository, stateFile, "published measurement\n");
+  const observedTip = commit(repository, "published edition");
+  const blob = git(repository, "rev-parse", `${observedTip}:${stateFile}`);
+  expect(blob).toMatch(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+  git(repository, "switch", "--quiet", "--detach", checkoutHead);
+  await rm(join(repository, ".git", "objects", blob.slice(0, 2), blob.slice(2)));
+  const indexBefore = await readFile(join(repository, ".git", "index"));
+
+  await expect(materializePublishedInputs({
+    repositoryRoot: repository, observedTip, stateInputs: [stateFile],
+  })).rejects.toThrow("invalid blob batch entry");
+  expect(await readFile(join(repository, ...publicFile.split("/")), "utf8")).toBe("checkout edition\n");
+  expect(await readFile(join(repository, ...stateFile.split("/")), "utf8")).toBe("checkout measurement\n");
+  expect(await readFile(join(repository, ".git", "index"))).toEqual(indexBefore);
+});
+
 test("rejects broad caller-supplied state scopes", async () => {
   const repository = await createRepository();
   await writeNamed(repository, "frontend/public/publication.json", inventoryFor([]));
