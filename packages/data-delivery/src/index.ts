@@ -1,7 +1,11 @@
 export { safe_persist_data, SafePersistDataError } from "./safe-persist-data";
 export {
+  CommitPreparedBatchInputSchema,
+  CommitPreparedBatchResultSchema,
   DeliveryPathSchema,
   DeliveryPermittedPathsSchema,
+  PreparedBatchOperationSchema,
+  PreparedDeliveryBatchSchema,
   permitsDeliveryTarget,
   PushRetrySchema,
   SafePersistDataCommitterSchema,
@@ -9,7 +13,12 @@ export {
   SafePersistDataResultSchema,
   VerifiedDeliveryBatchSchema,
 } from "./safe-persist-data-contract";
+export { commitPreparedBatch, PreparedBatchDeliveryError } from "./safe-persist-data";
 export type {
+  CommitPreparedBatchInput,
+  CommitPreparedBatchResult,
+  PreparedBatchOperation,
+  PreparedDeliveryBatch,
   PushRetry,
   SafePersistDataInput,
   SafePersistDataResult,

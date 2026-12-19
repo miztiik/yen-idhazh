@@ -68,6 +68,97 @@ export const VerifiedDeliveryBatchSchema = z.strictObject({
 export type VerifiedDeliveryBatch = z.infer<typeof VerifiedDeliveryBatchSchema>;
 
 const PositiveSecondsSchema = z.number().finite().positive();
+export const SafePersistDataCommitterSchema = z.strictObject({
+  name: z.string().trim().min(1).refine(value => !/[\r\n]/.test(value), "Committer name must be one line"),
+  email: z.email(),
+});
+
+const PreparedAddSchema = z.strictObject({
+  kind: z.literal("add"),
+  path: DeliveryPathSchema,
+  source_path: DeliveryPathSchema,
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+
+const PreparedReplaceSchema = z.strictObject({
+  kind: z.literal("replace"),
+  path: DeliveryPathSchema,
+  source_path: DeliveryPathSchema,
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  baseline: GitBaselineSchema.nullable(),
+});
+
+const PreparedDeleteSchema = z.strictObject({
+  kind: z.literal("delete"),
+  path: DeliveryPathSchema,
+  baseline: GitBaselineSchema,
+});
+
+export const PreparedBatchOperationSchema = z.discriminatedUnion("kind", [
+  PreparedAddSchema,
+  PreparedReplaceSchema,
+  PreparedDeleteSchema,
+]);
+
+export const PreparedDeliveryBatchSchema = z.strictObject({
+  base_commit: GitObjectIdSchema,
+  operations: z.array(PreparedBatchOperationSchema),
+}).superRefine((batch, context) => {
+  const targets = new Set(batch.operations.map(operation => operation.path));
+  const sources = batch.operations.filter(operation => operation.kind !== "delete")
+    .map(operation => operation.source_path);
+  if (targets.size !== batch.operations.length) {
+    context.addIssue({ code: "custom", path: ["operations"], message: "Operation paths must be unique" });
+  }
+  if (new Set(sources).size !== sources.length) {
+    context.addIssue({ code: "custom", path: ["operations"], message: "Write source paths must be unique" });
+  }
+  for (const [index, operation] of batch.operations.entries()) {
+    const parts = operation.path.split("/");
+    for (let count = 1; count < parts.length; count++) {
+      if (targets.has(parts.slice(0, count).join("/"))) {
+        context.addIssue({
+          code: "custom",
+          path: ["operations", index, "path"],
+          message: "Operation paths must not contain one another",
+        });
+        break;
+      }
+    }
+    if ("baseline" in operation && operation.baseline !== null
+      && operation.baseline.oid.length !== batch.base_commit.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["operations", index, "baseline"],
+        message: "Baseline object ID must use the selected commit's object format",
+      });
+    }
+  }
+});
+
+export const CommitPreparedBatchInputSchema = z.strictObject({
+  sourceRoot: z.string().min(1),
+  repository: z.string().min(1),
+  permittedPaths: DeliveryPermittedPathsSchema,
+  committer: SafePersistDataCommitterSchema,
+  message: z.string().trim().min(1),
+  remainingDeadlineSeconds: PositiveSecondsSchema,
+  batch: PreparedDeliveryBatchSchema,
+}).superRefine((input, context) => {
+  for (const [index, operation] of input.batch.operations.entries()) {
+    if (!permitsDeliveryTarget(operation.path, input.permittedPaths)) {
+      context.addIssue({
+        code: "custom",
+        path: ["batch", "operations", index, "path"],
+        message: "Operation is outside independently declared permissions",
+      });
+    }
+  }
+});
+export type PreparedBatchOperation = z.infer<typeof PreparedBatchOperationSchema>;
+export type PreparedDeliveryBatch = z.infer<typeof PreparedDeliveryBatchSchema>;
+export type CommitPreparedBatchInput = z.infer<typeof CommitPreparedBatchInputSchema>;
+
 export const PushRetrySchema = z.strictObject({
   deadline_seconds: z.record(z.string(), PositiveSecondsSchema)
     .refine(deadlines => Object.hasOwn(deadlines, "default"), "deadline_seconds.default is required"),
@@ -91,11 +182,6 @@ const CommonInput = {
   files: z.array(FileSchema),
   permittedPaths: DeliveryPermittedPathsSchema,
 };
-
-export const SafePersistDataCommitterSchema = z.strictObject({
-  name: z.string().trim().min(1).refine(value => !/[\r\n]/.test(value), "Committer name must be one line"),
-  email: z.email(),
-});
 
 const GitInputSchema = z.strictObject({
   ...CommonInput,
@@ -175,6 +261,22 @@ export const SafePersistDataResultSchema = z.discriminatedUnion("destination", [
   ArtifactResultSchema,
 ]);
 
+export const CommitPreparedBatchResultSchema = z.strictObject({
+  status: z.enum(["landed", "already-on-main", "no-changes"]),
+  base_commit: GitObjectIdSchema,
+  observed_tip: GitObjectIdSchema,
+  push_count: z.number().int().nonnegative(),
+  paths: z.array(DeliveryPathSchema),
+}).superRefine((result, context) => {
+  if (new Set(result.paths).size !== result.paths.length) {
+    context.addIssue({ code: "custom", path: ["paths"], message: "Result paths must be unique" });
+  }
+  if (result.status === "no-changes" && result.push_count !== 0) {
+    context.addIssue({ code: "custom", path: ["push_count"], message: "No-change results cannot push" });
+  }
+});
+
 export type SafePersistDataInput = z.infer<typeof SafePersistDataInputSchema>;
 export type SafePersistDataResult = z.infer<typeof SafePersistDataResultSchema>;
 export type SafePersistDataCommitter = z.infer<typeof SafePersistDataCommitterSchema>;
+export type CommitPreparedBatchResult = z.infer<typeof CommitPreparedBatchResultSchema>;

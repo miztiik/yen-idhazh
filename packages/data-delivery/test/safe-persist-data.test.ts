@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { expect, test } from "bun:test";
 import {
+  commitPreparedBatch,
+  CommitPreparedBatchInputSchema,
+  PreparedBatchDeliveryError,
+  PreparedDeliveryBatchSchema,
   SafePersistDataError,
   SafePersistDataInputSchema,
   SafePersistDataResultSchema,
@@ -150,7 +154,178 @@ test("the input contract refuses unsafe paths, broad permission and repeated tar
     files: 1,
     paths: [],
   }).success).toBe(false);
+  const preparedWrite = {
+    kind: "replace" as const,
+    path: "items/current.json",
+    source_path: "completed/current.json",
+    sha256: "b".repeat(64),
+    baseline: null,
+  };
+  expect(PreparedDeliveryBatchSchema.safeParse({
+    base_commit: "a".repeat(40),
+    operations: [{ ...preparedWrite, baseline: undefined }],
+  }).success).toBe(false);
+  expect(CommitPreparedBatchInputSchema.safeParse({
+    sourceRoot: "C:\\run",
+    repository: "C:\\repo",
+    permittedPaths: ["other"],
+    committer: { name: "Test", email: "test@example.test" },
+    message: "Publish prepared files",
+    remainingDeadlineSeconds: 10,
+    batch: { base_commit: "a".repeat(40), operations: [preparedWrite] },
+  }).success).toBe(false);
 });
+
+test("a prepared batch lands named adds, replacements and deletions on exactly its base", async () => {
+  const fixture = await repositoryFixture();
+  const bare = ["--git-dir", fixture.origin];
+  const added = new TextEncoder().encode("new published file\n");
+  const replacement = new TextEncoder().encode("replacement content\n");
+  const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  try {
+    await mkdir(join(fixture.repository, "state"), { recursive: true });
+    await writeFile(join(fixture.repository, "state", "retired.json"), "remove this file\n");
+    await git(fixture.repository, ["add", "--", "state/retired.json"]);
+    await git(fixture.repository, ["commit", "-m", "Prepare exact-base operations"]);
+    await git(fixture.repository, ["push", "origin", "HEAD:refs/heads/main"]);
+    const base = await git(fixture.repository, ["rev-parse", "HEAD"]);
+    await mkdir(join(fixture.sourceRoot, "completed"), { recursive: true });
+    await writeFile(join(fixture.sourceRoot, "completed", "added.json"), added);
+    await writeFile(join(fixture.sourceRoot, "completed", "replacement.json"), replacement);
+    const batch = {
+      base_commit: base,
+      operations: [
+        {
+          kind: "add" as const,
+          path: "published/new.json",
+          source_path: "completed/added.json",
+          sha256: sha256(added),
+        },
+        {
+          kind: "replace" as const,
+          path: "README.md",
+          source_path: "completed/replacement.json",
+          sha256: sha256(replacement),
+          baseline: {
+            mode: "100644" as const,
+            oid: await git(fixture.repository, ["rev-parse", `${base}:README.md`]),
+          },
+        },
+        {
+          kind: "delete" as const,
+          path: "state/retired.json",
+          baseline: {
+            mode: "100644" as const,
+            oid: await git(fixture.repository, ["rev-parse", `${base}:state/retired.json`]),
+          },
+        },
+      ],
+    };
+    const headBefore = await readFile(join(fixture.repository, ".git", "HEAD"));
+    const indexBefore = await readFile(join(fixture.repository, ".git", "index"));
+    const invalidBaselineBatch = {
+      ...batch,
+      operations: batch.operations.map(operation => operation.kind === "replace"
+        ? { ...operation, baseline: { ...operation.baseline, oid: "0".repeat(base.length) } }
+        : operation),
+    };
+    await expect(commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published", "README.md", "state/retired.json"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Publish an exact-base batch",
+      remainingDeadlineSeconds: 60,
+      batch: invalidBaselineBatch,
+    })).rejects.toMatchObject({
+      code: "integrity-refused",
+      observedTip: base,
+      pushCount: 0,
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    const result = await commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published", "README.md", "state/retired.json"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Publish an exact-base batch",
+      remainingDeadlineSeconds: 60,
+      batch,
+    });
+    expect(result).toMatchObject({
+      status: "landed",
+      base_commit: base,
+      push_count: 1,
+      paths: ["published/new.json", "README.md", "state/retired.json"],
+    });
+    expect(await git(fixture.root, [...bare, "rev-list", "--parents", "-n", "1", "main"]))
+      .toBe(`${result.observed_tip} ${base}`);
+    expect(await git(fixture.root, [...bare, "diff-tree", "-r", "--no-renames", "--name-only", `${base}..main`]))
+      .toBe("README.md\npublished/new.json\nstate/retired.json");
+    expect(await gitBytes(fixture.root, [...bare, "show", "main:published/new.json"])).toEqual(added);
+    expect(await gitBytes(fixture.root, [...bare, "show", "main:README.md"])).toEqual(replacement);
+    expect(await git(fixture.root, [...bare, "ls-tree", "-r", "--name-only", "main"]))
+      .not.toContain("state/retired.json");
+    expect(await readFile(join(fixture.repository, ".git", "HEAD"))).toEqual(headBefore);
+    expect(await readFile(join(fixture.repository, ".git", "index"))).toEqual(indexBefore);
+  } finally {
+    await fixture.close();
+  }
+}, 60_000);
+
+test("a prepared batch refuses a changed parent even when its output paths are unchanged", async () => {
+  const fixture = await repositoryFixture();
+  const bytes = new TextEncoder().encode("prepared output\n");
+  const bare = ["--git-dir", fixture.origin];
+  try {
+    await createSource(fixture.sourceRoot, bytes);
+    const concurrent = join(fixture.root, "concurrent");
+    await git(fixture.root, ["clone", "--quiet", fixture.origin, concurrent]);
+    await writeFile(join(concurrent, "unrelated.txt"), "A different source input advanced main.\n");
+    await git(concurrent, ["add", "--", "unrelated.txt"]);
+    await git(concurrent, ["commit", "-m", "Advance unrelated input"]);
+    await git(concurrent, ["push", "origin", "HEAD:refs/heads/prepared"]);
+    const moved = await git(concurrent, ["rev-parse", "HEAD"]);
+    const marker = join(fixture.root, "prepared-batch-hook-used");
+    await writeFile(join(fixture.repository, ".git", "hooks", "pre-push"), [
+      "#!/bin/sh",
+      "set -eu",
+      `git --git-dir ${gitHookArgument(fixture.origin)} update-ref refs/heads/main ${moved} ${fixture.base}`,
+      `touch ${gitHookArgument(marker)}`,
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const headBefore = await readFile(join(fixture.repository, ".git", "HEAD"));
+    const indexBefore = await readFile(join(fixture.repository, ".git", "index"));
+    await expect(commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Publish an exact-base batch",
+      remainingDeadlineSeconds: 60,
+      batch: {
+        base_commit: fixture.base,
+        operations: [{
+          kind: "add",
+          path: "published/new.json",
+          source_path: "completed/item.bin",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }],
+      },
+    })).rejects.toMatchObject({
+      code: "base_moved",
+      observedTip: moved,
+      pushCount: 1,
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(moved);
+    expect(await git(fixture.root, [...bare, "ls-tree", "-r", "--name-only", "main"]))
+      .not.toContain("published/new.json");
+    expect(await Bun.file(marker).exists()).toBe(true);
+    expect(await readFile(join(fixture.repository, ".git", "HEAD"))).toEqual(headBefore);
+    expect(await readFile(join(fixture.repository, ".git", "index"))).toEqual(indexBefore);
+  } finally {
+    await fixture.close();
+  }
+}, 60_000);
 
 test("artifact delivery copies only named files and refuses replacement", async () => {
   const root = await mkdtemp(join(tmpdir(), "data-artifacts-"));

@@ -3,9 +3,16 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, link, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { DELIVERY_FILE_MODE, SafePersistDataInputSchema, SafePersistDataResultSchema } from "./safe-persist-data-contract";
+import {
+  CommitPreparedBatchInputSchema,
+  CommitPreparedBatchResultSchema,
+  DELIVERY_FILE_MODE,
+  SafePersistDataInputSchema,
+  SafePersistDataResultSchema,
+} from "./safe-persist-data-contract";
 import type {
-  SafePersistDataCommitter, SafePersistDataInput, SafePersistDataResult, VerifiedDeliveryBatch,
+  CommitPreparedBatchInput, CommitPreparedBatchResult, PreparedBatchOperation, SafePersistDataCommitter,
+  SafePersistDataInput, SafePersistDataResult, VerifiedDeliveryBatch,
 } from "./safe-persist-data-contract";
 
 type DeliveryErrorCode = "integrity-refused" | "delivery-failed" | "stale" | "lost" | "push-refused";
@@ -18,6 +25,25 @@ export class SafePersistDataError extends Error {
   ) {
     super(message);
     this.name = "SafePersistDataError";
+  }
+}
+
+export type PreparedBatchDeliveryErrorCode =
+  | "base_moved"
+  | "integrity-refused"
+  | "lost"
+  | "delivery-failed";
+
+export class PreparedBatchDeliveryError extends Error {
+  constructor(
+    message: string,
+    readonly code: PreparedBatchDeliveryErrorCode,
+    readonly observedTip: string | null,
+    readonly pushCount: number,
+    readonly paths: readonly string[] = [],
+  ) {
+    super(message);
+    this.name = "PreparedBatchDeliveryError";
   }
 }
 
@@ -484,6 +510,276 @@ async function createCandidate(
     ], { timeout, identity: committer });
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function remainingTimeout(deadline: number): number {
+  const remaining = Math.ceil(deadline - performance.now());
+  if (remaining <= 0) {
+    throw new SafePersistDataError("Prepared batch deadline exhausted", "delivery-failed");
+  }
+  return remaining;
+}
+
+async function buildPreparedBlobs(
+  repository: string,
+  sourceRoot: string,
+  operations: readonly PreparedBatchOperation[],
+  deadline: number,
+): Promise<Map<string, string>> {
+  const blobs = new Map<string, string>();
+  for (const operation of operations) {
+    if (operation.kind === "delete") continue;
+    const file = { sourcePath: operation.source_path, targetPath: operation.path };
+    let bytes: Uint8Array;
+    try {
+      bytes = await checkedSource(sourceRoot, file);
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+        throw new SafePersistDataError("Prepared batch source is missing", "integrity-refused", [operation.source_path]);
+      }
+      throw error;
+    }
+    if (createHash("sha256").update(bytes).digest("hex") !== operation.sha256) {
+      throw new SafePersistDataError("Prepared batch source hash does not match", "integrity-refused", [operation.source_path]);
+    }
+    const blob = await requiredGit(
+      repository,
+      ["hash-object", "--no-filters", "-w", "--stdin"],
+      { input: bytes, timeout: remainingTimeout(deadline) },
+    );
+    blobs.set(operation.path, blob);
+  }
+  return blobs;
+}
+
+async function createPreparedCandidate(
+  repository: string,
+  base: string,
+  operations: readonly PreparedBatchOperation[],
+  blobs: ReadonlyMap<string, string>,
+  message: string,
+  committer: SafePersistDataCommitter,
+  deadline: number,
+): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), "prepared-data-batch-"));
+  const index = join(directory, "index");
+  const timeout = () => remainingTimeout(deadline);
+  try {
+    await requiredGit(repository, ["-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "read-tree", base], {
+      index,
+      timeout: timeout(),
+    });
+    const updates = operations.map(operation => operation.kind === "delete"
+      ? `0 ${"0".repeat(base.length)}\t${operation.path}\0`
+      : `${DELIVERY_FILE_MODE} ${blobs.get(operation.path)}\t${operation.path}\0`)
+      .join("");
+    if (updates.length > 0) {
+      await requiredGit(repository, ["-c", "core.sparseCheckout=false", "-c", "index.sparse=false",
+        "update-index", "-z", "--index-info"], {
+        index,
+        input: new TextEncoder().encode(updates),
+        timeout: timeout(),
+      });
+    }
+    const tree = await requiredGit(repository, [
+      "-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree",
+    ], { index, timeout: timeout() });
+    const affectedFiles = operations.map(operation => ({ sourcePath: "", targetPath: operation.path }));
+    const [entries, changedPaths] = await Promise.all([
+      readGitTargets(repository, tree, affectedFiles, timeout(), true),
+      requiredGitOutput(repository, ["diff-tree", "-r", "--no-renames", "--name-only", "-z", base, tree], {
+        timeout: timeout(),
+      }),
+    ]);
+    const expectedPaths = new Set(operations.map(operation => operation.path));
+    const actualPaths = new Set(changedPaths.split("\0").filter(Boolean));
+    const exactOperations = operations.every(operation => operation.kind === "delete"
+      ? entries.get(operation.path) === undefined
+      : matchesPlainBlob(entries.get(operation.path), blobs.get(operation.path)));
+    if (!exactOperations || actualPaths.size !== expectedPaths.size
+      || [...expectedPaths].some(path => !actualPaths.has(path))) {
+      throw new SafePersistDataError("Prepared candidate does not match the complete operation set", "delivery-failed");
+    }
+    const candidate = await requiredGit(repository, ["commit-tree", tree, "-p", base, "-m", message], {
+      timeout: timeout(),
+      identity: committer,
+    });
+    const parentLine = await requiredGit(repository, ["rev-list", "--parents", "-n", "1", candidate], {
+      timeout: timeout(),
+    });
+    if (parentLine !== `${candidate} ${base}`) {
+      throw new SafePersistDataError("Prepared candidate must have the selected base as its only parent", "delivery-failed");
+    }
+    return candidate;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function operationMatchesTip(
+  operation: PreparedBatchOperation,
+  entries: ReadonlyMap<string, TreeEntry>,
+  blobs: ReadonlyMap<string, string>,
+): boolean {
+  const entry = entries.get(operation.path);
+  return operation.kind === "delete"
+    ? entry === undefined
+    : matchesPlainBlob(entry, blobs.get(operation.path));
+}
+
+function preparedResult(
+  status: CommitPreparedBatchResult["status"],
+  base: string,
+  observedTip: string,
+  pushCount: number,
+  paths: readonly string[],
+): CommitPreparedBatchResult {
+  return CommitPreparedBatchResultSchema.parse({
+    status,
+    base_commit: base,
+    observed_tip: observedTip,
+    push_count: pushCount,
+    paths,
+  });
+}
+
+export async function commitPreparedBatch(
+  rawInput: CommitPreparedBatchInput,
+): Promise<CommitPreparedBatchResult> {
+  const input = CommitPreparedBatchInputSchema.parse(rawInput);
+  let observedTip: string | null = null;
+  let pushCount = 0;
+  const deadline = performance.now() + input.remainingDeadlineSeconds * 1000;
+  const timeout = () => remainingTimeout(deadline);
+  try {
+    absoluteRoot(input.sourceRoot, "sourceRoot");
+    absoluteRoot(input.repository, "repository");
+    const sourceRoot = await realpath(input.sourceRoot);
+    const repository = await realpath(input.repository);
+    const worktree = await requiredGit(repository, ["rev-parse", "--show-toplevel"], { timeout: timeout() });
+    if (await realpath(worktree) !== repository) {
+      throw new SafePersistDataError("Git destination must name the worktree root", "integrity-refused");
+    }
+
+    await checkVerifiedAuthority(repository, input.batch.base_commit, timeout());
+    observedTip = await fetchMain(repository, timeout());
+    if (observedTip !== input.batch.base_commit) {
+      throw new PreparedBatchDeliveryError(
+        "Main moved from the prepared batch base",
+        "base_moved",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+
+    const affectedFiles = input.batch.operations
+      .map(operation => ({ sourcePath: "", targetPath: operation.path }));
+    const baseEntries = await readGitTargets(repository, input.batch.base_commit, affectedFiles, timeout(), true);
+    for (const operation of input.batch.operations) {
+      checkGitParents(baseEntries, operation.path);
+      const current = baseEntries.get(operation.path);
+      if (operation.kind === "add") {
+        if (current !== undefined) {
+          throw new SafePersistDataError("Prepared add target already exists on its base", "integrity-refused", [operation.path]);
+        }
+      } else {
+        if (!matchesBaseline(current, operation.baseline)) {
+          throw new SafePersistDataError("Prepared operation baseline does not match its base", "integrity-refused", [operation.path]);
+        }
+      }
+    }
+
+    const blobs = await buildPreparedBlobs(repository, sourceRoot, input.batch.operations, deadline);
+    const changedOperations = input.batch.operations.filter(operation => operation.kind === "delete"
+      || !matchesPlainBlob(baseEntries.get(operation.path), blobs.get(operation.path)));
+    if (changedOperations.length === 0) {
+      return preparedResult(
+        input.batch.operations.length === 0 ? "no-changes" : "already-on-main",
+        input.batch.base_commit,
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+
+    await refuseNewIgnoredFiles(repository, changedOperations
+      .filter((operation): operation is Extract<PreparedBatchOperation, { kind: "add" }> =>
+        operation.kind === "add" && baseEntries.get(operation.path) === undefined)
+      .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout());
+    const candidate = await createPreparedCandidate(
+      repository,
+      input.batch.base_commit,
+      changedOperations,
+      blobs,
+      input.message,
+      input.committer,
+      deadline,
+    );
+    const pushed = await runGit(repository, [
+      "push",
+      "--no-thin",
+      `--force-with-lease=${MAIN_REF}:${input.batch.base_commit}`,
+      "--no-follow-tags",
+      "--recurse-submodules=no",
+      "origin",
+      `${candidate}:${MAIN_REF}`,
+    ], {
+      timeout: timeout(),
+      onSpawn: () => { pushCount++; },
+    });
+    observedTip = await fetchMain(repository, timeout());
+    const finalEntries = await readGitTargets(repository, observedTip, affectedFiles, timeout(), true);
+    const allOperationsVisible = input.batch.operations
+      .every(operation => operationMatchesTip(operation, finalEntries, blobs));
+    const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout());
+    if (allOperationsVisible && candidateVisible) {
+      return preparedResult(
+        "landed",
+        input.batch.base_commit,
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+    if (candidateVisible || pushed.code === 0) {
+      throw new PreparedBatchDeliveryError(
+        "Prepared candidate landed but the full operation set is not visible",
+        "lost",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+    if (observedTip !== input.batch.base_commit) {
+      throw new PreparedBatchDeliveryError(
+        "Main moved before the prepared candidate landed",
+        "base_moved",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+    throw new PreparedBatchDeliveryError(
+      "Git refused the prepared candidate",
+      "delivery-failed",
+      observedTip,
+      pushCount,
+      changedOperations.map(operation => operation.path),
+    );
+  } catch (error) {
+    if (error instanceof PreparedBatchDeliveryError) throw error;
+    if (error instanceof SafePersistDataError) {
+      throw new PreparedBatchDeliveryError(
+        error.message,
+        error.code === "integrity-refused" ? "integrity-refused" : "delivery-failed",
+        observedTip,
+        pushCount,
+        error.paths,
+      );
+    }
+    throw error;
   }
 }
 
