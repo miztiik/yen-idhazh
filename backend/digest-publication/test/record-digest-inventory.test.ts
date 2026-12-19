@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
+import { measureDigestPayloadInventory } from "../src/measure-digest-payload-inventory";
 import {
   recordDigestDayInventory,
   recordDigestMonthInventory,
@@ -86,6 +88,20 @@ describe("digest publication inventory", () => {
     const persisted = await readFile(join(publicRoot, "publication.json"), "utf8");
     expect(JSON.parse(persisted)).toEqual(inventory);
     expect(persisted.endsWith("\n")).toBe(true);
+
+    const parsed = DigestDaySchema.parse(day);
+    expect(measureDigestPayloadInventory({
+      base: { inventory: PublicationInventoryDefaults, dayFileSizes: new Map() },
+      day: parsed, dayJson: "{}\n", chartWrites: [{ path: chartPath, bytes: Buffer.from("{}\n") }],
+    })).toEqual({ site_bytes: digestBytes + chartBytes, site_files: 2 });
+
+    const heldRunBytes = await writeNamedFile(publicRoot, runPath, "{ \"runs\": [] }\n");
+    expect(measureDigestPayloadInventory({
+      base: { inventory, dayFileSizes: new Map([
+        [digestPath, digestBytes], [runPath, heldRunBytes], [chartPath, chartBytes],
+      ]) },
+      day: parsed, dayJson: null, chartWrites: [],
+    })).toEqual({ site_bytes: digestBytes + heldRunBytes + chartBytes, site_files: 3 });
   });
 
   test("refreshes only the configured month projections and preserves other inventory entries", async () => {
