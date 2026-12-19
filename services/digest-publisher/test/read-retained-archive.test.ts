@@ -48,4 +48,20 @@ describe("retained ZIP reader", () => {
     bytes[offset] = bytes[offset]! ^ 1;
     await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxMembers: 2 })).rejects.toThrow();
   });
+
+  test("verifies the contents of members not selected for staging", async () => {
+    const bytes = await archive([["selected", "{}"], ["ignored", "evidence"]]);
+    const offset = bytes.indexOf("evidence");
+    expect(offset).toBeGreaterThan(-1);
+    bytes[offset] = bytes[offset]! ^ 1;
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxMembers: 2 },
+      new Set(["selected"]))).rejects.toThrow();
+  });
+
+  test("accepts a member read over multiple stream chunks", async () => {
+    const text = "evidence".repeat(20_000);
+    const bytes = await archive([["item", text]]);
+    const result = await readRetainedArchive(bytes, { maxExpandedBytes: text.length, maxMembers: 1 });
+    expect(new TextDecoder().decode(result.files.get("item"))).toBe(text);
+  });
 });

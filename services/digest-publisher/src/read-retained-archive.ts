@@ -41,27 +41,28 @@ export async function readRetainedArchive(
     const result = new Map<string, Uint8Array>();
     let read = 0;
     for (const entry of entries) {
-      if (only && !only.has(entry.fileName)) continue;
+      const retain = only === undefined || only.has(entry.fileName);
       const stream = await new Promise<NodeJS.ReadableStream>((resolve, reject) => {
         zip.openReadStream(entry, (error, value) =>
           error || !value ? reject(new Error("Corrupt retained ZIP")) : resolve(value));
       });
       const chunks: Buffer[] = [];
       let size = 0;
+      let checksum = 0;
       for await (const chunk of stream as AsyncIterable<Buffer>) {
         const bytes = Buffer.from(chunk);
         size += bytes.length;
         read += bytes.length;
+        checksum = crc32(bytes, checksum);
         if (size > entry.uncompressedSize || read > limits.maxExpandedBytes) {
           throw new Error("Oversized retained ZIP");
         }
-        chunks.push(bytes);
+        if (retain) chunks.push(bytes);
       }
-      const data = Buffer.concat(chunks, size);
-      if (size !== entry.uncompressedSize || (crc32(data) >>> 0) !== entry.crc32) {
+      if (size !== entry.uncompressedSize || (checksum >>> 0) !== entry.crc32) {
         throw new Error("Corrupt retained ZIP member");
       }
-      result.set(entry.fileName, data);
+      if (retain) result.set(entry.fileName, Buffer.concat(chunks, size));
     }
     return { files: result, expandedBytes: expanded, members: entries.length };
   } catch {
