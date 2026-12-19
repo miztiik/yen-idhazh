@@ -88,6 +88,12 @@ compactor identity only in the envelope. The package validates and renders all
 files before its first atomic write. Empty raw input writes nothing; an empty
 compact period still writes a typed Parquet file.
 
+The same package exposes the bounded native day and Parquet readers. Day reads
+prefer yearly, monthly and daily compact indexes before raw files, and verify
+file identities and row digests. The published-row projection schema lives in
+`packages/common-contracts`; its ledger projection lives with the reader.
+This shared ownership does not change the stored row format.
+
 For an ordinary paused or retired ledger, a raw write returns a structured
 `ledger_write_skipped` warning and writes nothing. Raw writes from `migrate`,
 `run-tasks` and `history` still run for maintenance; compact writes remain
@@ -243,6 +249,8 @@ a named read refusal.
 **The envelope refuses a key it does not declare**, and it looks for one before it looks for a missing key. So a file that still carries a retired key is refused by that key's name, and never read as a file that is only missing a key.
 
 **A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each model's before-validator.
+
+The native JSON and Parquet readers preserve this source-run precedence for evaluation and item-health rows, including a retained run filed by a later publisher. The writer-derived file and unit identities, the remaining raw identity cells and the content digest are still checked.
 
 `content_sha256` is taken over the rows as canonical JSON lines whatever the container, so a copy can be proven a copy after a rename.
 

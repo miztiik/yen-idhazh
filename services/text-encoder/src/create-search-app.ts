@@ -1,5 +1,6 @@
 /** Guard the search routes, serve ordered requests one forward at a time and drain admitted work before disposal. */
 import { timingSafeEqual } from "node:crypto";
+import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
@@ -80,7 +81,7 @@ export function createSearchApp(input: {
     if (turn === "ABORTED") return closing ? refuse(operation, "BUSY", 503) : refuse(operation, "INVALID_REQUEST", 422);
     let result: Awaited<ReturnType<typeof encodeSearchTexts>>;
     try {
-      if (failed) return refuse(operation, "ENCODING_FAILED", 503);
+      if (failed) return refuse(operation, "ENCODING_FAILED", 503, writeTraceContext(operation));
       result = await encodeSearchTexts({
         texts: parsed.data.texts, maxTokens: parsed.data.max_tokens, settings, model,
       });
@@ -89,7 +90,7 @@ export function createSearchApp(input: {
       failed = true;
       emitSearchEvent("search-encoder.request",
         { version: SEARCH_VERSION, phase: "failed", code: "ENCODING_FAILED", work: error.work }, operation);
-      return refusal("ENCODING_FAILED", 500);
+      return refusal("ENCODING_FAILED", 500, writeTraceContext(operation));
     } finally {
       turn.release();
     }
@@ -97,11 +98,13 @@ export function createSearchApp(input: {
     if (Buffer.byteLength(encoded) > settings.max_response_bytes) {
       emitSearchEvent("search-encoder.request",
         { version: SEARCH_VERSION, phase: "failed", code: "RESPONSE_TOO_LARGE", work: result.work }, operation);
-      return refusal("RESPONSE_TOO_LARGE", 500);
+      return refusal("RESPONSE_TOO_LARGE", 500, writeTraceContext(operation));
     }
     emitSearchEvent("search-encoder.request",
       { version: SEARCH_VERSION, phase: "completed", work: result.work, queue_ms: turn.queuedMs }, operation);
-    return new Response(encoded, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    return new Response(encoded, {
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...writeTraceContext(operation) },
+    });
   }
 
   const routes = new Map<string, { method: string; handle: Route }>([

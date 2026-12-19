@@ -1,7 +1,7 @@
 /** Distinguish refused native history from unexpected implementation errors. */
 import { z } from "zod";
 import { PlannerLedgerFileError } from "@idhazh/ledger-file-writer";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 
 export function classifyPlannerHistoryGap(error: unknown): string | null {
   if (error instanceof z.ZodError) return "schema_refused";

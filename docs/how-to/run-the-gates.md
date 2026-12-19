@@ -139,7 +139,10 @@ Without it the first test that cleans text stops with the listener's startup err
 The CSS and publication contract bindings also run the real native consumers.
 Install their locked dependencies with `npm ci --ignore-scripts --prefix frontend`
 and `npm ci --ignore-scripts --prefix tools/check-publication`. The native gate
-also checks and tests the publication package when its inputs change.
+also checks and tests the publication package when its inputs change. The
+named-day check additionally imports the guardrails configuration reader. Install
+its locked dependencies with `bun install --frozen-lockfile --cwd services/model-guardrails`.
+This adds no bytes to the published site.
 
 Every backend test that encodes text through the search encoder runs the real TypeScript
 process the same way. A session fixture starts

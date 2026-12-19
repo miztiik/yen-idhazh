@@ -11,7 +11,7 @@ import {
 import type { HostFingerprintRow, HostHardwareRow, StoredTaskPerformanceRow } from "../../../packages/common-contracts/src/index";
 import type { LedgerRegistration, LedgerRowContract } from "../../../packages/ledger-file-writer/src/index";
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
-import { readLedgerParquet } from "../src/read-ledger-history/read-parquet";
+import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { plannerContracts } from "./feed-ingest-plan-verification";
 import { plannerPipeline, plannerTaskWriter } from "./workflow-plan-task";

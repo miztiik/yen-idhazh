@@ -1,19 +1,20 @@
-/** Which private controls start an assembly-only Top stories listener without feed or machine inputs? */
+/** Which private controls start a Top stories listener without feed or machine inputs? */
 import { z } from "zod";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
-export const TOP_STORIES_STARTUP_VERSION = "2026-12-05" as const;
+export const TOP_STORIES_STARTUP_VERSION = "2026-12-19" as const;
 
 export const TopStoriesApiStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,
-  group: z.literal("assembly"),
+  group: z.literal("top-stories"),
   nonce: z.uuid(),
   config_path: PrivatePathSchema.optional(),
 }).meta({
   version: TOP_STORIES_STARTUP_VERSION,
-  readCompatibility: "current_only; private startup configures the assembly Top stories listener",
+  readCompatibility: "current_only; private startup configures the Top stories listener",
   changelog: [
-    { version: TOP_STORIES_STARTUP_VERSION, change: "Declare private startup controls for the assembly Top stories listener." },
+    { version: TOP_STORIES_STARTUP_VERSION, change: "Identify the Top stories listener by its own group." },
+    { version: "2026-12-05", change: "Declare private startup controls for the Top stories listener." },
   ],
 });
 export type TopStoriesApiStartup = z.infer<typeof TopStoriesApiStartupSchema>;

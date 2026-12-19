@@ -2,8 +2,8 @@
 import {
   PUBLISHED_ROW_SCHEMA_VERSION,
   PublishedRowSchema,
-} from "../metrics/publication-evidence";
-import type { PublishedRow } from "../metrics/publication-evidence";
+} from "@idhazh/common-contracts";
+import type { PublishedRow } from "@idhazh/common-contracts";
 import type { LedgerRowProjectionContract } from "./read-parquet";
 
 export const PublishedRowProjectionContract: LedgerRowProjectionContract<PublishedRow> = {

@@ -213,6 +213,22 @@ finish, and the wrapper writes one `TASK_FAILED` event and returns the command's
 exit code. A command is tried once: one that has already run is never run again, and
 one that could not be started fails the run with one `TASK_FAILED` event.
 
+### Calling it from TypeScript
+
+The package exports `superviseSearchEncoder` and `requestSearchVectors` for an
+owned native caller. The supervisor gives the caller its verified binding; the
+client reads the listener from committed config, checks the binding against the
+committed model and limits, and verifies the returned identity and vector count.
+Requests are bounded and cancellable. An unavailable encoder or skipped text
+raises `SearchVectorsUnavailable`; invalid settings or an identity mismatch
+remain errors, not an optional degradation.
+
+The caller supplies the actual request operation. Each successful search
+response carries the receiver's child trace context. The optional
+`onMatchedResponseContext` callback receives it once per successful batch only
+when the response trace ID matches the request and its span ID differs. Missing,
+invalid or mismatched response context is not counted as an observation.
+
 ### Calling it from Python
 
 `backend/idhazh/ask_search_encoder.py` is Python's whole side of the exchange.

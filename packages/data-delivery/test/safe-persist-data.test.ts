@@ -426,6 +426,182 @@ test("a prepared batch refuses a changed parent even when its output paths are u
   }
 }, 60_000);
 
+test("a pre-aborted prepared batch performs no Git push", async () => {
+  const fixture = await repositoryFixture();
+  const bytes = new TextEncoder().encode("cancelled output\n");
+  try {
+    await createSource(fixture.sourceRoot, bytes);
+    const headBefore = await readFile(join(fixture.repository, ".git", "HEAD"));
+    const indexBefore = await readFile(join(fixture.repository, ".git", "index"));
+    await expect(commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Cancel prepared output",
+      remainingDeadlineSeconds: 60,
+      batch: {
+        base_commit: fixture.base,
+        operations: [{
+          kind: "add",
+          path: "published/new.json",
+          source_path: "completed/item.bin",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }],
+      },
+    }, { signal: AbortSignal.abort() })).rejects.toMatchObject({
+      code: "cancelled",
+      observedTip: null,
+      pushCount: 0,
+      candidateCommit: null,
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    expect(await git(fixture.origin, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(fixture.base);
+    expect(await readFile(join(fixture.repository, ".git", "HEAD"))).toEqual(headBefore);
+    expect(await readFile(join(fixture.repository, ".git", "index"))).toEqual(indexBefore);
+  } finally {
+    await fixture.close();
+  }
+}, 60_000);
+
+test("cancelling an active Git fetch stops it before any push", async () => {
+  const fixture = await repositoryFixture();
+  const bytes = new TextEncoder().encode("cancelled output\n");
+  const entered = join(fixture.root, "fetch-entered");
+  const release = join(fixture.root, "fetch-release");
+  const continued = join(fixture.root, "fetch-continued");
+  try {
+    await createSource(fixture.sourceRoot, bytes);
+    const uploadPack = join(fixture.root, "waiting-upload-pack.sh");
+    await writeFile(uploadPack, [
+      "#!/bin/sh",
+      "set -eu",
+      `touch ${gitHookArgument(entered)}`,
+      `while test ! -f ${gitHookArgument(release)}; do sleep 0.1; done`,
+      `touch ${gitHookArgument(continued)}`,
+      'exec git-upload-pack "$@"',
+      "",
+    ].join("\n"), { mode: 0o755 });
+    await git(fixture.repository, ["config", "remote.origin.uploadpack", gitHookArgument(uploadPack)]);
+    const headBefore = await readFile(join(fixture.repository, ".git", "HEAD"));
+    const indexBefore = await readFile(join(fixture.repository, ".git", "index"));
+    const controller = new AbortController();
+    const delivery = commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Cancel an active fetch",
+      remainingDeadlineSeconds: 60,
+      batch: {
+        base_commit: fixture.base,
+        operations: [{
+          kind: "add",
+          path: "published/new.json",
+          source_path: "completed/item.bin",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }],
+      },
+    }, { signal: controller.signal });
+    const deadline = performance.now() + 40_000;
+    while (!await Bun.file(entered).exists() && performance.now() < deadline) await Bun.sleep(50);
+    expect(await Bun.file(entered).exists()).toBe(true);
+    controller.abort();
+    await expect(delivery).rejects.toMatchObject({
+      code: "cancelled",
+      observedTip: null,
+      pushCount: 0,
+      candidateCommit: null,
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    await writeFile(release, "release\n");
+    await Bun.sleep(1_000);
+    expect(await Bun.file(continued).exists()).toBe(false);
+    expect(await git(fixture.origin, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(fixture.base);
+    expect(await readFile(join(fixture.repository, ".git", "HEAD"))).toEqual(headBefore);
+    expect(await readFile(join(fixture.repository, ".git", "index"))).toEqual(indexBefore);
+  } finally {
+    await writeFile(release, "release\n");
+    await fixture.close();
+  }
+}, 90_000);
+
+test.each(["pre-push", "post-receive"] as const)(
+  "cancelling an active Git push during %s reaps it and reports an unconfirmed candidate",
+  async (hook) => {
+  const fixture = await repositoryFixture();
+  const bytes = new TextEncoder().encode("cancelled output\n");
+  const entered = join(fixture.root, "hook-entered");
+  const release = join(fixture.root, "hook-release");
+  const continued = join(fixture.root, "hook-continued");
+  try {
+    await createSource(fixture.sourceRoot, bytes);
+    const hookFile = hook === "pre-push"
+      ? join(fixture.repository, ".git", "hooks", hook)
+      : join(fixture.origin, "hooks", hook);
+    await writeFile(hookFile, [
+      "#!/bin/sh",
+      "set -eu",
+      `touch ${gitHookArgument(entered)}`,
+      `while test ! -f ${gitHookArgument(release)}; do sleep 0.1; done`,
+      `touch ${gitHookArgument(continued)}`,
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const headBefore = await readFile(join(fixture.repository, ".git", "HEAD"));
+    const indexBefore = await readFile(join(fixture.repository, ".git", "index"));
+    const controller = new AbortController();
+    const delivery = commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["published"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Cancel an active push",
+      remainingDeadlineSeconds: 60,
+      batch: {
+        base_commit: fixture.base,
+        operations: [{
+          kind: "add",
+          path: "published/new.json",
+          source_path: "completed/item.bin",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }],
+      },
+    }, { signal: controller.signal });
+    const deadline = performance.now() + 40_000;
+    while (!await Bun.file(entered).exists() && performance.now() < deadline) await Bun.sleep(50);
+    expect(await Bun.file(entered).exists()).toBe(true);
+    controller.abort();
+    let failure: unknown;
+    try {
+      await delivery;
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(PreparedBatchDeliveryError);
+    expect(failure).toMatchObject({
+      code: "unconfirmed",
+      observedTip: null,
+      pushCount: 1,
+      paths: ["published/new.json"],
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    if (!(failure instanceof PreparedBatchDeliveryError) || failure.candidateCommit === null) {
+      throw new Error("An attempted push must report its candidate");
+    }
+    expect(await git(fixture.repository, ["rev-list", "--parents", "-n", "1", failure.candidateCommit]))
+      .toBe(`${failure.candidateCommit} ${fixture.base}`);
+    await writeFile(release, "release\n");
+    await Bun.sleep(1_000);
+    expect(await Bun.file(continued).exists()).toBe(false);
+    expect(await git(fixture.origin, ["--git-dir", fixture.origin, "rev-parse", "main"]))
+      .toBe(hook === "post-receive" ? failure.candidateCommit : fixture.base);
+    expect(await readFile(join(fixture.repository, ".git", "HEAD"))).toEqual(headBefore);
+    expect(await readFile(join(fixture.repository, ".git", "index"))).toEqual(indexBefore);
+  } finally {
+    await writeFile(release, "release\n");
+    await fixture.close();
+  }
+  },
+  90_000,
+);
+
 test("artifact delivery copies only named files and refuses replacement", async () => {
   const root = await mkdtemp(join(tmpdir(), "data-artifacts-"));
   const sourceRoot = join(root, "source");

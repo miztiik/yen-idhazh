@@ -207,13 +207,13 @@ Unknown and trailing-slash paths return 404. Wrong methods retain 405 and
 [GLiNER reference](gliner-api.md) owns strict payloads, model settings,
 safe refusals and diagnostics.
 
-## Current assembly family
+## Current Top stories family
 
 The native TypeScript Top stories service (`services/top-stories`) runs under
-the `assembly` listener group. Each operation's dated path is declared in
+the `top-stories` listener group. Each operation's dated path is declared in
 `services/top-stories/src/declare-api-paths.ts`.
 
-Table G - Assembly operations
+Table G - Top stories operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
 methods return HTTP 405 with `Allow`. Operational bounds live in
 `config/top-stories.json`; listener host and port live exclusively in
 `config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
-owns the `assembly` group's owned-child lifetime and diagnostics.
+owns the `top-stories` group's owned-child lifetime and diagnostics.
 
 ## Current model-guardrails family
 

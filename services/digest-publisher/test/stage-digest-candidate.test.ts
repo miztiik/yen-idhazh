@@ -1,0 +1,246 @@
+/** Does staging preserve native bytes and prepare only independently named changes? */
+import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
+import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
+import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
+import { serializeDigestDay } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
+import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
+import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
+import { publishDigestDay } from "../../../backend/digest-publication/src/publish-digest-day";
+import { recordDigestMonthInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
+import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "../../../backend/digest-publication/test/read-worker-fixtures";
+import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
+import { upsertPublicationStateEntries } from "../src/deliver-work-receipts";
+import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
+import { stageDigestObservations } from "../src/stage-digest-observations";
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+test("stages the real candidate, preserving base projections and leaving duplicates untouched", async () => {
+  const root = await mkdtemp(join(process.cwd(), "stage-digest-test-"));
+  const repo = join(root, "repo");
+  let snapshot: PublisherBaseSnapshot | undefined;
+  try {
+    git(root, "init", "-b", "main", repo);
+    git(repo, "config", "user.name", "Publisher test");
+    git(repo, "config", "user.email", "test@example.com");
+    await mkdir(join(repo, "config"), { recursive: true });
+    await mkdir(join(repo, "frontend", "public", "console"), { recursive: true });
+    const project = fileURLToPath(new URL("../../../", import.meta.url));
+    await writeFile(join(repo, "config", "ledgers.json"), await readFile(join(project, "config", "ledgers.json")));
+    await writeFile(join(repo, "frontend", "public", "publication.json"), JSON.stringify(PublicationInventoryDefaults));
+    await writeFile(join(repo, "frontend", "public", "console", "band.json"), "previous band");
+    git(repo, "add", "config/ledgers.json", "frontend/public/publication.json", "frontend/public/console/band.json");
+    git(repo, "commit", "-m", "base");
+    const revision = git(repo, "rev-parse", "HEAD");
+    const limits = { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 8_000_000 };
+    const control = { deadline: performance.now() + 600_000 };
+    const registryFile = join(repo, "config", "ledgers.json");
+    const modifiedRegistry = JSON.parse(await readFile(registryFile, "utf8"));
+    const fragmentRegistration = modifiedRegistry.families.find((entry: { name: string }) => entry.name === "digest-fragments");
+    fragmentRegistration.ledgers[0].prefix = ["digest-fragments", "untrusted"];
+    await writeFile(registryFile, JSON.stringify(modifiedRegistry));
+    const registrations = await readDigestStagingRegistrations({ repository: repo, revision, control, limits });
+    expect(registrations.fragmentsPrefix).toBe("digest-fragments");
+    await expect(readDigestStagingRegistrations({ repository: repo, revision: "a".repeat(40), control, limits }))
+      .rejects.toThrow("differs from the trusted revision");
+    snapshot = await PublisherBaseSnapshot.fromCheckedOutCommit({
+      repository: repo, expectedCommit: revision, scratchParent: root, control, limits,
+    });
+    const article = selectedArticle(1);
+    const admission = admitDigestInput({
+      source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
+      selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
+      completedShards: [shard(0, workerPayloads(article, { chart: true, evaluation: 0.8 }))],
+    });
+    const observations = await stageDigestObservations({
+      snapshot, configRoot: join(project, "config"), digestRoot: "frontend/public/digest", windowDays: 1,
+      admission: admission.workers,
+      writer: WriterIdentitySchema.parse({
+        run_id: `${DATE}-9`, attempt: 1, job: "assemble", shard: 0,
+        pipeline_name: "digest", task_name: "assemble", producer: "tests.publisher", git_sha: "a".repeat(40),
+      }),
+      settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+      extraction: { max_per_article: 50, min_chart_points: 2 },
+      healthRegistration: {
+        name: "item-health", family: "item-health", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["item-health"],
+      },
+      evaluationRegistration: {
+        name: "summary-quality-evals", family: "summary-quality-evals", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["summary-quality-evals"],
+      },
+      signal: new AbortController().signal,
+    });
+    expect(observations.healthRows.rows[0]?.run_id).toBe(admission.workers.selection.run_id);
+    expect(observations.scoreRows.rows[0]?.hhem).toBe(0.8);
+    const config = JSON.parse(await readFile(join(project, "config", "idhazh.json"), "utf8"));
+    const modelId: string = config.classification_encoding.model_id;
+    const settings = {
+      completedAt: AT, sourceNames: {}, verticalNames: {},
+      legacyPlacement: { head_items: 20, max_desk_in_head: 5, head_no_repeat: 10 },
+      deskBounds: {}, bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 },
+      retentionWindowMonths: -1,
+    };
+    const vector = Buffer.alloc(384, 17).toString("base64");
+    const fragment = assembleDigestDay({
+      ...settings, workers: admission.workers, acceptedFragments: [], publishedUrlKeys: new Set(),
+      embeddings: { model_id: modelId, dimensions: 384, dtype: "int8", vectors: { [article.item_id]: vector } },
+    }).fragment;
+    if (fragment === null) throw new Error("Expected retained fragment");
+    const record = RunRecordSchema.parse({
+      run_id: `${DATE}-17`, n: 1, started_at: AT, completed_at: AT, status: "completed",
+      commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
+      items_failed: 0, site_bytes: 0, site_files: 0, models: [{ role: "summarize", model_ref: {
+        id: "summary-model", repo: "example", file: "model", quantisation: "test",
+      } }],
+    });
+    const {
+      run_id: _id, n: _n, status: _status, items_planned: _planned,
+      items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
+      items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
+      charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
+    } = record;
+    const operation = createRootContext();
+    const signal = new AbortController().signal;
+    const input = {
+      admission,
+      base: { day: null, fragments: [], manifest: null, publishedUrlKeys: new Set<string>(),
+        monthDays: [], chartPaths: new Set<string>(), scoreRows: observations.scoreRows.rows,
+        healthRows: observations.healthRows.rows },
+      assembly: { ...settings, retainedFragment: fragment, leads: [],
+        projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [] } } },
+      search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
+        operation, encoder: { model_id: modelId } },
+      manifestRecord, signal,
+    };
+    const candidate = await publishDigestDay(input);
+    await expect(stageDigestCandidate({
+      snapshot, candidate, registrations: { ...registrations } as typeof registrations, signal,
+    })).rejects.toThrow("not read from trusted startup");
+    const stagedCandidate = await stageDigestCandidate({ snapshot, candidate, registrations, signal });
+    expect(stagedCandidate.baseCommit).toBe(revision);
+    if (stagedCandidate.inventory === null) throw new Error("Expected staged inventory");
+    const consolePath = "frontend/public/console/band.json";
+    const ledgerPath = "state/additional-ledger/2026/12/18.json";
+    const consoleFile = join(snapshot.outputRoot, ...consolePath.split("/"));
+    const ledgerFile = join(snapshot.outputRoot, ...ledgerPath.split("/"));
+    await writeFile(consoleFile, "new band");
+    await mkdir(dirname(ledgerFile), { recursive: true });
+    await writeFile(ledgerFile, "ledger");
+    await expect(snapshot.prepare({
+      writes: [{ kind: "add", path: ledgerPath, sourcePath: ledgerPath }],
+      deletions: stagedCandidate.deletions, permissions: stagedCandidate.permissions,
+    })).rejects.toThrow("Unauthorized add");
+    await recordDigestMonthInventory(join(snapshot.outputRoot, "frontend", "public"), "2026-12");
+    const inventoryFile = join(snapshot.outputRoot, ...stagedCandidate.inventory.path.split("/"));
+    await writeFile(inventoryFile, upsertPublicationStateEntries(
+      await readFile(inventoryFile, "utf8"), { "additional-ledger/2026/12/18.json": 6 },
+    ));
+    const inventoryBytes = await readFile(inventoryFile);
+    const writes = stagedCandidate.writes.filter(write => write.path !== stagedCandidate.inventory!.path);
+    if (!inventoryBytes.equals(stagedCandidate.inventory.baseline.bytes)) {
+      writes.push({ kind: "replace", path: stagedCandidate.inventory.path, sourcePath: stagedCandidate.inventory.path });
+    }
+    const batch = await snapshot.prepare({
+      writes: [...writes, ...observations.writes,
+        { kind: "replace", path: consolePath, sourcePath: consolePath },
+        { kind: "add", path: ledgerPath, sourcePath: ledgerPath },
+      ],
+      deletions: stagedCandidate.deletions,
+      permissions: {
+        add: [...stagedCandidate.permissions.add, ...observations.permissions.add, ledgerPath],
+        replace: [...stagedCandidate.permissions.replace, consolePath],
+        delete: [...stagedCandidate.permissions.delete],
+      },
+    });
+    const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
+    const prefix = "frontend/public/digest/2026/12/18";
+    const chart = `${prefix}/${article.item_id}.json`;
+    expect(operations.get(chart)?.kind).toBe("add");
+    expect(operations.get("state/digest-fragments/2026/12/18/2026-12-18-17.json")?.kind).toBe("add");
+    expect(operations.get(`${prefix}/digest.json`)).toMatchObject({ kind: "replace", baseline: null });
+    expect(operations.get("frontend/public/publication.json")).toMatchObject({ kind: "replace", baseline: { mode: "100644" } });
+    expect(operations.get(consolePath)).toMatchObject({
+      kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
+    });
+    expect(operations.get(ledgerPath)?.kind).toBe("add");
+    expect(await readFile(consoleFile, "utf8")).toBe("new band");
+    expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
+    const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
+    expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
+    const unchanged = await publishDigestDay({ ...input, search: null,
+      base: { ...input.base, day: candidate.assembly.day, fragments: [candidate.assembly.fragment],
+        manifest: candidate.manifest, publishedUrlKeys: new Set([article.url_key]) } });
+    const noChanges = await stageDigestCandidate({ snapshot, candidate: unchanged, registrations, signal });
+    expect(noChanges.writes).toEqual([]);
+
+    const staged = snapshot.outputRoot;
+    const legacy = DigestDaySchema.parse({
+      ...candidate.assembly.day, runs: candidate.assembly.day!.runs.map(run => ({ ...run, run_id: null })),
+    });
+    const priorManifest = {
+      ...candidate.manifest!, runs: candidate.manifest!.runs.map(run => ({ ...run, run_id: `${DATE}-9` })),
+    };
+    const committed = [
+      chart, "frontend/public/assist/index/2026-12.json", "frontend/public/assist/index/2026-12.bin",
+      "frontend/public/publication.json", "state/day-metrics/2026/12/18.json", consolePath, ledgerPath,
+    ];
+    for (const path of committed) {
+      const target = join(repo, ...path.split("/"));
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, await readFile(join(staged, ...path.split("/"))));
+    }
+    await writeFile(join(repo, ...`${prefix}/digest.json`.split("/")), serializeDigestDay(legacy));
+    await writeFile(join(repo, ...`${prefix}/run.json`.split("/")), JSON.stringify(priorManifest));
+    const orphan = `${prefix}/world-99.json`;
+    await writeFile(join(repo, ...orphan.split("/")), "orphan");
+    git(repo, "add", ...committed, `${prefix}/digest.json`, `${prefix}/run.json`, orphan);
+    git(repo, "commit", "-m", "legacy edition");
+    await snapshot.dispose();
+    snapshot = await PublisherBaseSnapshot.fromCheckedOutCommit({
+      repository: repo, expectedCommit: git(repo, "rev-parse", "HEAD"), scratchParent: root,
+      control: { deadline: performance.now() + 60_000 },
+      limits: { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 8_000_000 },
+    });
+    const fresh = { ...selectedArticle(2), editorial_rank: 1 };
+    const nextAdmission = admitDigestInput({
+      source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
+      selection: selection([fresh]), dispatchCount: 1, accountingDate: DATE,
+      completedShards: [shard(0, workerPayloads(fresh))],
+    });
+    const nextFragment = assembleDigestDay({
+      ...settings, workers: nextAdmission.workers, acceptedFragments: [], publishedUrlKeys: new Set(),
+      embeddings: { model_id: modelId, dimensions: 384, dtype: "int8", vectors: { [fresh.item_id]: vector } },
+    }).fragment;
+    if (nextFragment === null) throw new Error("Expected retained fragment");
+    const next = await publishDigestDay({
+      ...input, admission: nextAdmission,
+      base: { ...input.base, day: legacy, manifest: priorManifest, chartPaths: new Set([`digest/2026/12/18/${article.item_id}.json`]) },
+      assembly: { ...settings, retainedFragment: nextFragment },
+    });
+    const legacyStage = await stageDigestCandidate({ snapshot, candidate: next, registrations, signal });
+    const legacyBatch = await snapshot.prepare(legacyStage);
+    expect(legacyBatch.operations.some(entry => entry.path === `${prefix}/digest.json`)).toBe(false);
+    expect(legacyBatch.operations.some(entry => entry.path === chart)).toBe(false);
+    expect(legacyBatch.operations.find(entry => entry.path === `${prefix}/run.json`)).toMatchObject({
+      kind: "replace", baseline: { mode: "100644", oid: git(repo, "rev-parse", `HEAD:${prefix}/run.json`) },
+    });
+    expect(await readFile(join(snapshot.outputRoot, ...`${prefix}/digest.json`.split("/")), "utf8"))
+      .toBe(serializeDigestDay(legacy));
+    expect(await readFile(join(snapshot.outputRoot, ...chart.split("/"))))
+      .toEqual(await readFile(join(repo, ...chart.split("/"))));
+    expect(await readFile(join(snapshot.outputRoot, ...orphan.split("/")), "utf8")).toBe("orphan");
+    expect(legacyBatch.operations.some(entry => entry.path === orphan)).toBe(false);
+  } finally {
+    await snapshot?.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 600_000);

@@ -1,10 +1,11 @@
 {
-  "version": "2026-12-17",
+  "version": "2026-12-19",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
     "delivery": { "hostname": "127.0.0.1", "port": 8789 },
-    "assembly": { "hostname": "127.0.0.1", "port": 8790 },
+    "top-stories": { "hostname": "127.0.0.1", "port": 8790 },
+    "digest-publisher": { "hostname": "127.0.0.1", "port": 8799 },
     "guardrails": { "hostname": "127.0.0.1", "port": 8791 },
     "corpus": { "hostname": "127.0.0.1", "port": 8792 },
     "similarity-judge": { "hostname": "127.0.0.1", "port": 8793 },

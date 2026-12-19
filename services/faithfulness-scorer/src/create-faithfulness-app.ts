@@ -94,11 +94,13 @@ export function createFaithfulnessApp(input: CreateFaithfulnessAppInput): ApiApp
       const pathname = new URL(request.url).pathname;
 
       if (pathname === SCORE_PATH) {
-        function error20261216(code: string, status: number) {
+        function error20261216(code: string, status: number, admitted = false) {
           writeFaithfulnessEvent("faithfulness-scorer.request", operation, {
             outcome: status === 500 ? "failed" : "refused", code,
           });
-          return Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
+          return Response.json({ code }, {
+            status, headers: { "Cache-Control": "no-store", ...(admitted ? writeTraceContext(operation) : {}) },
+          });
         }
         if (request.method !== "POST") {
           return error20261216("FAITHFULNESS_ROUTE_NOT_FOUND", 404);
@@ -118,14 +120,14 @@ export function createFaithfulnessApp(input: CreateFaithfulnessAppInput): ApiApp
               }),
             });
           } catch (failure) {
-            if (failure instanceof CommandBodyError) return error20261216(failure.reason, failure.status);
-            if (failure instanceof SyntaxError) return error20261216("INVALID_REQUEST", 400);
+            if (failure instanceof CommandBodyError) return error20261216(failure.reason, failure.status, true);
+            if (failure instanceof SyntaxError) return error20261216("INVALID_REQUEST", 400, true);
             throw failure;
           }
           const parsed = ScoreRequest.safeParse(body);
-          if (!parsed.success) return error20261216("INVALID_REQUEST", 400);
+          if (!parsed.success) return error20261216("INVALID_REQUEST", 400, true);
           if (request.signal.aborted || session.status !== "ready") {
-            return error20261216("FAITHFULNESS_BUSY", 503);
+            return error20261216("FAITHFULNESS_BUSY", 503, true);
           }
           bindings?.disableIdleTimeout?.();
           let result;
@@ -136,11 +138,11 @@ export function createFaithfulnessApp(input: CreateFaithfulnessAppInput): ApiApp
             });
           } catch {
             session.markFailed();
-            return error20261216("FAITHFULNESS_INFERENCE_FAILED", 500);
+            return error20261216("FAITHFULNESS_INFERENCE_FAILED", 500, true);
           }
           writeFaithfulnessEvent("faithfulness-scorer.request", operation, { outcome: "completed" });
           return Response.json(result, {
-            headers: { "Cache-Control": "no-store" },
+            headers: { "Cache-Control": "no-store", ...writeTraceContext(operation) },
           });
         } finally {
           turn.release();

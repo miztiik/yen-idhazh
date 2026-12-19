@@ -1,7 +1,7 @@
 /** Do the 2026-12-17 evaluation routes enforce window planning, reuse, partial survival, and body-free safety? */
 import { describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { createRootContext } from "@idhazh/common-contracts";
+import { createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import {
   createFaithfulnessApp,
   EVALUATE_FAITHFULNESS_PATH,
@@ -190,11 +190,15 @@ describe("createFaithfulnessApp unified 2026-12-16 and 2026-12-17 routes", () =>
     });
 
     // 1. Existing 2026-12-16 digest window route remains unchanged.
+    const parent = createRootContext();
     const windowRes = await app.fetch(authorizedJsonRequest(SCORE_PATH, {
       source_text: "w3 w4 w5 w6",
       summary_text: "Summary.",
-    }));
+    }, writeTraceContext(parent)));
     expect(windowRes.status).toBe(200);
+    const received = readTraceContext({ traceparent: windowRes.headers.get("traceparent") ?? undefined });
+    expect(received?.traceId).toBe(parent.traceId);
+    expect(received?.spanId).not.toBe(parent.spanId);
     expect(await windowRes.json()).toEqual({ version: "2026-12-16", score: 0.91 });
 
     // 2. Multi-window evaluation with distinct full_source_text and window_details.

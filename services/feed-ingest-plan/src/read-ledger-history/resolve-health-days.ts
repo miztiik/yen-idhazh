@@ -6,7 +6,7 @@ import type { CompactIndex } from "@idhazh/common-contracts";
 import type { LedgerDayInput } from "../config/service-settings";
 import { closedRequestDays } from "./request-summary";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 
 function createHealthDay(prefix: readonly string[], day: string) {
   return {

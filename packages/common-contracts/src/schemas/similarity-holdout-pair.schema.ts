@@ -1,6 +1,7 @@
 /** Which two published articles did a labeller compare, and were they one news event? */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { ASCII_SPELLINGS } from "../ascii-spellings";
 import {
   deriveUrlKey,
   reject,
@@ -30,33 +31,6 @@ export const HOLDOUT_PAIR_CSV_COLUMNS = [
 
 const ONE_LINE_MAX = 200;
 const UNPRINTABLE_FALLBACK = "unprintable";
-
-const ASCII_SPELLINGS: Readonly<Record<string, string>> = {
-  "\u2018": "'",
-  "\u2019": "'",
-  "\u201a": "'",
-  "\u201b": "'",
-  "\u2039": "'",
-  "\u203a": "'",
-  "\u201c": "\"",
-  "\u201d": "\"",
-  "\u201e": "\"",
-  "\u201f": "\"",
-  "\u00ab": "\"",
-  "\u00bb": "\"",
-  "\u2010": "-",
-  "\u2011": "-",
-  "\u2012": "-",
-  "\u2013": "-",
-  "\u2014": "-",
-  "\u2015": "-",
-  "\u2212": "-",
-  "\u2026": "...",
-  "\u2022": "*",
-  "\u00b7": ".",
-  "\u2044": "/",
-  "\ufffd": "?",
-};
 
 export const HoldoutOneLineSchema = z.string().min(1).max(ONE_LINE_MAX).regex(/^[ -~]+$/);
 

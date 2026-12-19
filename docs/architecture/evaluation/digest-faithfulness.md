@@ -32,6 +32,11 @@ observed health and derived JSON Schemas. Request text never enters logs or
 leaves the job. Closing the owning task ends the listener and releases the
 model session.
 
+The successful single-window response carries the scorer's receiver child
+trace context in W3C headers. Callers can match the response trace ID to the
+request and distinguish the receiver span from the request span without
+reading service logs.
+
 The Python digest caller keeps its existing confidence cuts and calls the
 window route unchanged. When scoring cannot start or fails for an item, the
 digest can still publish the item as not scored. No older scorer is loaded as a

@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "description": "Host job-local story membership and draw operations; Zod validates the native wire boundary without loading an inference runtime.",
+  "exports": {
+    "./owned-story-services": "./src/own-story-services.ts",
+    "./story-contracts": "./src/declare-cluster-contracts.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test --timeout 30000 --path-ignore-patterns '**/publication-race.test.ts' test",

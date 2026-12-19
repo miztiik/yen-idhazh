@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { selectHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { z } from "zod";
 import {
   SELECT_TOP_STORIES_PATH, SelectTopStoriesRequestSchema, SelectTopStoriesResponseSchema,
@@ -16,25 +17,16 @@ import type {
 import { resolveClusterConfig } from "./load-cluster-settings";
 import { containsPublishedAlnum } from "./story-unicode";
 
-const HonoAssemblySchema = z.object({
-  listeners: z.object({
-    assembly: z.object({
-      hostname: z.enum(["127.0.0.1", "::1"]),
-      port: z.int().positive().max(65535),
-    }),
-  }),
-});
-
 export function formatLoopbackOrigin(hostname: "127.0.0.1" | "::1", port: number): string {
   return LoopbackOriginSchema.parse(`http://${hostname === "::1" ? "[::1]" : hostname}:${port}`);
 }
 
 export async function readCommittedTopStoriesOrigin(root: string): Promise<string> {
   const file = await resolveClusterConfig(root, "config/hono-server.json");
-  const parsed = HonoAssemblySchema.parse(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readFile(file))),
+  const settings = selectHonoSettings(
+    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readFile(file))), "top-stories",
   );
-  return formatLoopbackOrigin(parsed.listeners.assembly.hostname, parsed.listeners.assembly.port);
+  return formatLoopbackOrigin(settings.hostname, settings.port);
 }
 
 export async function requestTopStories(input: {

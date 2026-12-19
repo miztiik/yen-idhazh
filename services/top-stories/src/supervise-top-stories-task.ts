@@ -1,4 +1,4 @@
-/** Supervise a real assembly Top stories API task with private readiness, native health and safe evidence. */
+/** Supervise a Top stories API task with private readiness, native health and safe evidence. */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeTraceContext } from "@idhazh/common-contracts";

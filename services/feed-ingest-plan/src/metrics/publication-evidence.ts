@@ -1,21 +1,15 @@
 /** Which recorded publication fields can be joined without guessing an article or a run? */
 import { z } from "zod";
 import {
-  DateStampSchema, PositiveCountSchema, RunIdSchema, SchemaVersionSchema,
+  DateStampSchema, DigestItemIdSchema, PositiveCountSchema, RunIdSchema,
   Sha256Schema, SlugSchema, UrlSchema,
 } from "@idhazh/common-contracts";
 import { UtcInstantSchema } from "../utc-instant";
 
 // Read copies of contracts/seen.py, item_health.py and digest_day.py.
 // Projections strip unrelated columns; they are not contracts for writing those payloads.
-export const ItemIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/);
-export const PUBLISHED_ROW_SCHEMA_VERSION = "2026-09-12T18:40" as const;
-export const PublishedRowSchema = z.object({
-  version: SchemaVersionSchema, url_key: Sha256Schema,
-  published_on: DateStampSchema, item_id: ItemIdSchema,
-});
 export const ItemHealthPublicationSchema = z.object({
-  date: DateStampSchema, run_id: RunIdSchema, item_id: ItemIdSchema,
+  date: DateStampSchema, run_id: RunIdSchema, item_id: DigestItemIdSchema,
   url_key: Sha256Schema, source_id: SlugSchema,
   stage: z.enum(["plan", "fetch", "extract", "summarize", "publish"]),
   outcome: z.enum(["ok", "failed"]),
@@ -27,11 +21,11 @@ export const DigestPublicationSchema = z.object({
     items_added: z.int().nonnegative(),
   })).min(1),
   items: z.array(z.object({
-    item_id: ItemIdSchema, source_id: SlugSchema, source_url: UrlSchema,
+    item_id: DigestItemIdSchema, source_id: SlugSchema, source_url: UrlSchema,
     introduced_by_run: PositiveCountSchema,
     title: z.string().min(1).optional(), source_name: z.string().min(1).optional(),
   })),
-  leads: z.array(z.object({ item_id: ItemIdSchema })).default([]),
+  leads: z.array(z.object({ item_id: DigestItemIdSchema })).default([]),
 }).superRefine((day, ctx) => {
   const reject = (message: string) => ctx.addIssue({ code: "custom", message });
   if (new Set(day.items.map(item => item.item_id)).size !== day.items.length) reject("digest item identities must be distinct");
@@ -48,7 +42,6 @@ export const DigestPublicationSchema = z.object({
   if (new Set(day.leads.map(lead => lead.item_id)).size !== day.leads.length) reject("digest lead identities must be distinct");
   if (day.leads.some(lead => !day.items.some(item => item.item_id === lead.item_id))) reject("digest lead names an absent item");
 });
-export type PublishedRow = z.infer<typeof PublishedRowSchema>;
 export type ItemHealthPublication = z.infer<typeof ItemHealthPublicationSchema>;
 export type DigestPublication = z.infer<typeof DigestPublicationSchema>;
 export type EvidenceDay<T> = Readonly<{

@@ -49,7 +49,7 @@ type RunEncoderTaskFn = (
 type SuperviseTopStoriesFn = <T>(input: {
   root: string;
   startup: {
-    group: "assembly";
+    group: "top-stories";
     nonce: string;
     server: Awaited<ReturnType<typeof loadHonoSettings>>;
     directory: string;
@@ -222,7 +222,7 @@ export async function ownClusterListener(input: {
     const response = await fetch(new URL(path, origin), {
       method: body !== undefined ? "POST" : "GET",
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       redirect: "error",
       proxy: "",
       timeout: false,
@@ -378,7 +378,7 @@ export async function ownStoryServices<T>(input: {
   clusterStderr?: "inherit" | "ignore" | number;
   signal?: AbortSignal;
   execute: (services: OwnedStoryServices, signal: AbortSignal) => Promise<T>;
-}): Promise<{ exitCode: number; value?: T }> {
+}): Promise<{ exitCode: number; value: T | undefined }> {
   delete process.env.IDHAZH_TOP_STORIES_API_ORIGIN;
   delete process.env.IDHAZH_TOP_STORIES_API_TIMEOUT_MS;
   delete process.env.IDHAZH_TOP_STORIES_API_MAX_RESPONSE_BYTES;
@@ -405,7 +405,7 @@ export async function ownStoryServices<T>(input: {
     import(topStoriesModuleUrl).then(mod => TopStoriesModuleSchema.parse(mod)),
   ]);
 
-  const baseServer = await loadHonoSettings(realRoot, "assembly");
+  const baseServer = await loadHonoSettings(realRoot, "top-stories");
   const server = input.topStoriesPort === undefined
     ? baseServer
     : { ...baseServer, port: input.topStoriesPort };
@@ -422,19 +422,19 @@ export async function ownStoryServices<T>(input: {
       preset: recipe.encoder_preset_file,
       help: false,
       command: [],
-      signal: input.signal,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
     },
     async (_encoderBinding, encoderDir, encoderSignal) => {
       const varRoot = join(realRoot, "backend", "var");
       await mkdir(varRoot, { recursive: true });
-      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "assembly-task-"));
+      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "top-stories-task-"));
       const topStoriesRelDir = relative(realRoot, topStoriesPrivateDir).replaceAll("\\", "/");
       try {
         return await superviseTopStoriesTask({
           root: realRoot,
           signal: encoderSignal,
           startup: {
-            group: "assembly",
+            group: "top-stories",
             nonce: randomUUID(),
             server,
             directory: topStoriesRelDir,
@@ -454,7 +454,7 @@ export async function ownStoryServices<T>(input: {
               settingsFile,
               encoderBindingFile: join(encoderDir, "encoder-binding.json"),
               topStoriesOrigin,
-              stderr: input.clusterStderr,
+              ...(input.clusterStderr === undefined ? {} : { stderr: input.clusterStderr }),
               signal: topStoriesSignal,
             });
             const servicesDir = await mkdtemp(join(varRoot, "story-services-"));

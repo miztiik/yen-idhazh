@@ -1,0 +1,117 @@
+/** Does Publisher authority come from trusted execution and its checked-out configuration? */
+import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createRootContext } from "@idhazh/common-contracts";
+import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
+import { DATE, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
+import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
+import { preparePublisherStartup } from "../src/prepare-publisher-startup";
+
+function git(cwd: string, ...args: string[]) {
+  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+test("derives writer and delivery budget from the trusted execution, not retained source or edited config", async () => {
+  const root = await mkdtemp(join(process.cwd(), "publisher-authority-"));
+  const repository = join(root, "repo");
+  try {
+    git(root, "init", "--bare", join(root, "origin.git"));
+    git(root, "init", "-b", "main", repository);
+    git(repository, "config", "user.name", "Test");
+    git(repository, "config", "user.email", "test@example.com");
+    git(repository, "remote", "add", "origin", join(root, "origin.git"));
+    await mkdir(join(repository, "config"));
+    const config = (assemble: number) => JSON.stringify({
+      deadline_seconds: { default: 10, assemble },
+      base_step_seconds: 1, ceiling_seconds: 2, ceiling_after: 1,
+    });
+    await writeFile(join(repository, "config", "push-retry.json"), config(4));
+    git(repository, "add", "config/push-retry.json");
+    git(repository, "commit", "-m", "config");
+    const revision = git(repository, "rev-parse", "HEAD");
+    await writeFile(join(repository, "config", "push-retry.json"), config(20));
+    const limits = { maxFiles: 10, maxFileBytes: 4096, maxTotalBytes: 4096 };
+    const startupControl = { deadline: performance.now() + 60_000 };
+    const execution = { executionId: "18", attempt: 2, job: "assemble" as const, revision, writesAllowed: false };
+    const prepare = (held = execution) => preparePublisherAuthority({ repository, execution: held, startupControl, limits });
+    await expect(prepare({ ...execution, revision: "b".repeat(revision.length) })).rejects.toThrow("trusted revision");
+    git(repository, "remote", "set-url", "--push", "origin", join(root, "other.git"));
+    await expect(prepare()).rejects.toThrow("Fetch and push authority must match");
+    git(repository, "config", "--unset-all", "remote.origin.pushurl");
+    const authority = await prepare();
+    const sourceRevision = "a".repeat(40);
+    const retained = admitDigestInput({
+      source: { runId: "17", attempt: 1, revision: sourceRevision },
+      selection: selection([]), dispatchCount: 1, accountingDate: DATE, completedShards: [],
+    });
+    const request = { source: "retained" as const, source_run_id: "17", mode: "check-only" as const };
+    expect(authority.authorize(request, retained)).toMatchObject({
+      run_id: `${DATE}-18`, attempt: 2, job: "assemble",
+      pipeline_name: "digest", task_name: "assemble", shard: 0, git_sha: revision,
+    });
+    expect(() => authority.authorize({ ...request, mode: "publish" }, retained)).toThrow("does not permit writes");
+    expect(() => authority.authorize({ ...request, source_run_id: "19" }, retained)).toThrow("Retained source");
+    const before = performance.now();
+    const controller = new AbortController();
+    const control = authority.startPublication(controller.signal);
+    expect(control.deadline).toBeGreaterThanOrEqual(before + 4000);
+    expect(control.deadline).toBeLessThan(performance.now() + 5000);
+    expect(control.signal).toBe(controller.signal);
+    expect(() => authority.startPublication(controller.signal)).toThrow("deadline already started");
+    controller.abort();
+    expect(() => authority.startPublication(controller.signal)).toThrow();
+
+    const allowed = await prepare({ ...execution, executionId: "17", attempt: 1, writesAllowed: true });
+    const current = admitDigestInput({
+      source: { runId: "17", attempt: 1, revision },
+      selection: { ...selection([]), producer_sha: revision }, dispatchCount: 1,
+      accountingDate: DATE, completedShards: [],
+    });
+    expect(allowed.authorize({ source: "current", mode: "publish" }, current).git_sha).toBe(revision);
+    expect(() => allowed.authorize({ source: "current", mode: "publish" }, retained)).toThrow("Current source");
+    expect(() => allowed.authorize(request, retained)).toThrow("independent execution");
+
+    const selectionPath = join(root, "selected-articles.json");
+    const currentSource = {
+      ...selection([]), run_id: `${DATE}-18`, attempt: 2, producer_sha: revision,
+    };
+    await writeFile(selectionPath, JSON.stringify(currentSource));
+    await mkdir(join(repository, "backend", "var", "private-publisher"), { recursive: true });
+    const startup = {
+      group: "digest-publisher" as const,
+      nonce: randomUUID(),
+      server: await loadHonoSettings(process.cwd(), "digest-publisher"),
+      directory: "backend/var/private-publisher",
+      workspace: "backend/var/private-publisher",
+      revision,
+      job: "assemble" as const,
+      writesAllowed: false,
+      current: { selectionPath, dispatchCount: 1 },
+      run: { run_id: "18", attempt: 2, started_at: new Date().toISOString(), context: createRootContext() },
+    };
+    const prepared = await preparePublisherStartup({
+      root: repository, startup, pid: process.pid, control: startupControl, limits,
+    });
+    expect(prepared.identity).toMatchObject({
+      nonce: startup.nonce, group: "digest-publisher", modules: ["digest-publisher"], pid: process.pid,
+    });
+    expect(prepared.authority.authorize(request, retained).run_id).toBe(`${DATE}-18`);
+    expect(prepared.currentSelection?.run_id).toBe(`${DATE}-18`);
+    await expect(preparePublisherStartup({
+      root: repository, startup: { ...startup, directory: "../outside" }, pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow();
+    await expect(preparePublisherStartup({
+      root: repository, startup: { ...startup, workspace: "config" }, pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow("private directory");
+    await writeFile(selectionPath, JSON.stringify({ ...currentSource, attempt: 1 }));
+    await expect(preparePublisherStartup({
+      root: repository, startup, pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow("Current selection does not match");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 120_000);

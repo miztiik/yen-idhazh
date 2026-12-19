@@ -30,8 +30,10 @@ export class SafePersistDataError extends Error {
 
 export type PreparedBatchDeliveryErrorCode =
   | "base_moved"
+  | "cancelled"
   | "integrity-refused"
   | "lost"
+  | "unconfirmed"
   | "delivery-failed";
 
 export class PreparedBatchDeliveryError extends Error {
@@ -41,6 +43,7 @@ export class PreparedBatchDeliveryError extends Error {
     readonly observedTip: string | null,
     readonly pushCount: number,
     readonly paths: readonly string[] = [],
+    readonly candidateCommit: string | null = null,
   ) {
     super(message);
     this.name = "PreparedBatchDeliveryError";
@@ -71,6 +74,7 @@ type GitOptions = {
   literalPaths?: boolean;
   identity?: SafePersistDataCommitter;
   onSpawn?: () => void;
+  signal?: AbortSignal | undefined;
 };
 
 const MAIN_REF = "refs/heads/main";
@@ -87,6 +91,53 @@ const GIT_ENVIRONMENT_KEYS = [
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_PREFIX",
 ] as const;
+
+class PreparedBatchCancelled extends Error {
+  constructor() {
+    super("Prepared batch cancelled");
+  }
+}
+
+function checkCancellation(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new PreparedBatchCancelled();
+}
+
+async function stopGitProcess(child: ReturnType<typeof Bun.spawn>): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform !== "win32") {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+    }
+    return;
+  }
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    "$all = @(Get-CimInstance Win32_Process)",
+    `$pending = @(${child.pid})`,
+    "$ids = @()",
+    "while ($pending.Count -gt 0) {",
+    "  $ids += $pending",
+    "  $pending = @($all | Where-Object { $_.ParentProcessId -in $pending } | ForEach-Object { $_.ProcessId })",
+    "}",
+    "foreach ($id in $ids) {",
+    "  $process = Get-Process -Id $id -ErrorAction SilentlyContinue",
+    "  if ($null -ne $process) { Stop-Process -Id $id -Force -ErrorAction Stop }",
+    "}",
+    "exit 0",
+  ].join("\n");
+  const killer = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+    timeout: VERIFICATION_MILLISECONDS,
+  });
+  const [output, detail, code] = await Promise.all([
+    new Response(killer.stdout).text(), new Response(killer.stderr).text(), killer.exited,
+  ]);
+  if (code !== 0) throw new Error(`Could not stop the owned Git process (exit ${code}): ${(detail || output).trim()}`);
+}
 
 function isWithin(root: string, target: string): boolean {
   const path = relative(root, target);
@@ -140,6 +191,7 @@ async function runGit(
   args: string[],
   options: GitOptions = {},
 ): Promise<GitResult> {
+  checkCancellation(options.signal);
   const child = Bun.spawn(["git", ...args], {
     cwd: repository,
     env: gitEnvironment(options.index, options.literalPaths ?? true, options.identity),
@@ -147,21 +199,40 @@ async function runGit(
     stderr: "pipe",
     stdin: options.input === undefined ? "ignore" : "pipe",
     ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+    ...(options.signal === undefined || process.platform === "win32" ? {} : { detached: true }),
   });
   options.onSpawn?.();
-  if (options.input !== undefined) {
-    if (child.stdin === null || child.stdin === undefined) {
-      throw new SafePersistDataError("Git input pipe is unavailable", "delivery-failed");
+  let stopping: Promise<void> | undefined;
+  let stopError: unknown;
+  const stop = () => {
+    stopping ??= stopGitProcess(child).catch((error: unknown) => {
+      stopError = error;
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    });
+  };
+  options.signal?.addEventListener("abort", stop, { once: true });
+  if (options.signal?.aborted) stop();
+  try {
+    if (options.input !== undefined) {
+      if (child.stdin === null || child.stdin === undefined) {
+        throw new SafePersistDataError("Git input pipe is unavailable", "delivery-failed");
+      }
+      child.stdin.write(options.input);
+      child.stdin.end();
     }
-    child.stdin.write(options.input);
-    child.stdin.end();
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).arrayBuffer(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (stopping !== undefined) await stopping;
+    if (stopError !== undefined) throw stopError;
+    checkCancellation(options.signal);
+    return { stdout: new Uint8Array(stdout), stderr, code };
+  } finally {
+    options.signal?.removeEventListener("abort", stop);
+    if (stopping !== undefined) await stopping;
   }
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(child.stdout).arrayBuffer(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout: new Uint8Array(stdout), stderr, code };
 }
 
 async function requiredGit(
@@ -190,12 +261,12 @@ async function requiredGitOutput(
   return new TextDecoder().decode(result.stdout);
 }
 
-async function fetchMain(repository: string, timeout: number): Promise<string> {
+async function fetchMain(repository: string, timeout: number, signal?: AbortSignal): Promise<string> {
   const reference = `refs/data-delivery-fetch/${randomUUID()}`;
   try {
     await requiredGit(repository, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-      "origin", `${MAIN_REF}:${reference}`], { timeout });
-    return await requiredGit(repository, ["rev-parse", "--verify", reference], { timeout });
+      "origin", `${MAIN_REF}:${reference}`], { timeout, signal });
+    return await requiredGit(repository, ["rev-parse", "--verify", reference], { timeout, signal });
   } finally {
     await requiredGit(repository, ["update-ref", "--no-deref", "-d", reference], { timeout });
   }
@@ -206,12 +277,13 @@ async function treeEntries(
   tree: string,
   paths: string[],
   timeout: number,
+  signal?: AbortSignal,
 ): Promise<Map<string, TreeEntry>> {
   const requested = [...new Set(paths)];
   if (requested.length === 0) return new Map();
   const input = new TextEncoder().encode(requested.map(path => `${tree}:${path}\n`).join(""));
   const listed = await requiredGitOutput(repository, ["cat-file", "--batch-check=%(objectname) %(objecttype)"], {
-    input, timeout,
+    input, timeout, signal,
   });
   const rows = listed.split(/\r?\n/);
   if (rows.at(-1) === "") rows.pop();
@@ -237,7 +309,7 @@ async function treeEntries(
   if (blobs.length === 0) return entries;
   const blobPaths = blobs.map(({ path }) => path);
   const blobPathSet = new Set(blobPaths);
-  const blobListing = await requiredGitOutput(repository, ["ls-tree", "-z", tree, "--", ...blobPaths], { timeout });
+  const blobListing = await requiredGitOutput(repository, ["ls-tree", "-z", tree, "--", ...blobPaths], { timeout, signal });
   const modes = new Map<string, TreeEntry>();
   for (const row of blobListing.split("\0").filter(Boolean)) {
     const separator = row.indexOf("\t");
@@ -262,7 +334,7 @@ async function treeEntries(
 }
 
 async function verifiedTreeEntries(
-  repository: string, tree: string, paths: readonly string[], timeout: number,
+  repository: string, tree: string, paths: readonly string[], timeout: number, signal?: AbortSignal,
 ): Promise<Map<string, TreeEntry>> {
   const levels = new Map<number, string[]>();
   for (const path of new Set(paths)) {
@@ -274,7 +346,7 @@ async function verifiedTreeEntries(
   const entries = new Map<string, TreeEntry>();
   async function readBatch(batch: string[]) {
     const names = new Set(batch);
-    const listed = await requiredGitOutput(repository, ["ls-tree", "-z", tree, "--", ...batch], { timeout });
+    const listed = await requiredGitOutput(repository, ["ls-tree", "-z", tree, "--", ...batch], { timeout, signal });
     for (const line of listed.split("\0").filter(Boolean)) {
       const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t(.+)$/.exec(line);
       if (match === null || !names.delete(match[4]!)) {
@@ -337,6 +409,7 @@ async function readGitTargets(
   files: readonly FileMapping[],
   timeout: number,
   verified = false,
+  signal?: AbortSignal,
 ): Promise<Map<string, TreeEntry>> {
   const names = files.flatMap(file => {
     const parts = file.targetPath.split("/");
@@ -345,7 +418,7 @@ async function readGitTargets(
       file.targetPath,
     ];
   });
-  return (verified ? verifiedTreeEntries : treeEntries)(repository, tree, names, timeout);
+  return (verified ? verifiedTreeEntries : treeEntries)(repository, tree, names, timeout, signal);
 }
 
 function checkGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): void {
@@ -395,22 +468,24 @@ function planGitWrites(
   return { writes, additions };
 }
 
-async function isGitAncestor(repository: string, ancestor: string, tip: string, timeout: number): Promise<boolean> {
+async function isGitAncestor(repository: string, ancestor: string, tip: string, timeout: number, signal?: AbortSignal): Promise<boolean> {
   if (ancestor === tip) return true;
-  const result = await runGit(repository, ["merge-base", "--is-ancestor", ancestor, tip], { timeout });
+  const result = await runGit(repository, ["merge-base", "--is-ancestor", ancestor, tip], { timeout, signal });
   if (result.code === 0) return true;
   if (result.code === 1) return false;
   throw new SafePersistDataError("Git could not verify delivery history", "delivery-failed");
 }
 
-async function checkVerifiedAuthority(repository: string, base: string, timeout: number): Promise<void> {
-  const [type, fetchUrl, pushUrl] = await Promise.all([
+async function checkVerifiedAuthority(repository: string, base: string, timeout: number, signal?: AbortSignal): Promise<void> {
+  const checks = [
     requiredGit(repository, ["cat-file", "--batch-check=%(objecttype)"], {
-      input: new TextEncoder().encode(`${base}\n`), timeout,
+      input: new TextEncoder().encode(`${base}\n`), timeout, signal,
     }),
-    requiredGitOutput(repository, ["remote", "get-url", "--all", "origin"], { timeout }),
-    requiredGitOutput(repository, ["remote", "get-url", "--push", "--all", "origin"], { timeout }),
-  ]);
+    requiredGitOutput(repository, ["remote", "get-url", "--all", "origin"], { timeout, signal }),
+    requiredGitOutput(repository, ["remote", "get-url", "--push", "--all", "origin"], { timeout, signal }),
+  ] as const;
+  if (signal !== undefined) await Promise.allSettled(checks);
+  const [type, fetchUrl, pushUrl] = await Promise.all(checks);
   if (type !== "commit" || !/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
     throw new SafePersistDataError("Verified delivery requires a commit and one matching fetch and push origin", "integrity-refused");
   }
@@ -438,11 +513,13 @@ async function refuseNewIgnoredFiles(
   repository: string,
   files: readonly FileMapping[],
   timeout: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   if (files.length === 0) return;
   const checked = await runGit(repository, ["check-ignore", "--no-index", "-z", "--stdin"], {
     input: new TextEncoder().encode(files.map(file => `${file.targetPath}\0`).join("")),
     timeout,
+    signal,
     literalPaths: false,
   });
   if (checked.code !== 0 && checked.code !== 1) {
@@ -526,9 +603,11 @@ async function buildPreparedBlobs(
   sourceRoot: string,
   operations: readonly PreparedBatchOperation[],
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<Map<string, string>> {
   const blobs = new Map<string, string>();
   for (const operation of operations) {
+    checkCancellation(signal);
     if (operation.kind === "delete") continue;
     const file = { sourcePath: operation.source_path, targetPath: operation.path };
     let bytes: Uint8Array;
@@ -546,7 +625,7 @@ async function buildPreparedBlobs(
     const blob = await requiredGit(
       repository,
       ["hash-object", "--no-filters", "-w", "--stdin"],
-      { input: bytes, timeout: remainingTimeout(deadline) },
+      { input: bytes, timeout: remainingTimeout(deadline), signal },
     );
     blobs.set(operation.path, blob);
   }
@@ -561,6 +640,7 @@ async function createPreparedCandidate(
   message: string,
   committer: SafePersistDataCommitter,
   deadline: number,
+  signal?: AbortSignal,
 ): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), "prepared-data-batch-"));
   const index = join(directory, "index");
@@ -569,6 +649,7 @@ async function createPreparedCandidate(
     await requiredGit(repository, ["-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "read-tree", base], {
       index,
       timeout: timeout(),
+      signal,
     });
     const updates = operations.map(operation => operation.kind === "delete"
       ? `0 ${"0".repeat(base.length)}\t${operation.path}\0`
@@ -580,18 +661,21 @@ async function createPreparedCandidate(
         index,
         input: new TextEncoder().encode(updates),
         timeout: timeout(),
+        signal,
       });
     }
     const tree = await requiredGit(repository, [
       "-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree", "--missing-ok",
-    ], { index, timeout: timeout() });
+    ], { index, timeout: timeout(), signal });
     const affectedFiles = operations.map(operation => ({ sourcePath: "", targetPath: operation.path }));
-    const [entries, changedPaths] = await Promise.all([
-      readGitTargets(repository, tree, affectedFiles, timeout(), true),
+    const checks = [
+      readGitTargets(repository, tree, affectedFiles, timeout(), true, signal),
       requiredGitOutput(repository, ["diff-tree", "-r", "--no-renames", "--name-only", "-z", base, tree], {
-        timeout: timeout(),
+        timeout: timeout(), signal,
       }),
-    ]);
+    ] as const;
+    if (signal !== undefined) await Promise.allSettled(checks);
+    const [entries, changedPaths] = await Promise.all(checks);
     const expectedPaths = new Set(operations.map(operation => operation.path));
     const actualPaths = new Set(changedPaths.split("\0").filter(Boolean));
     const exactOperations = operations.every(operation => operation.kind === "delete"
@@ -604,9 +688,10 @@ async function createPreparedCandidate(
     const candidate = await requiredGit(repository, ["commit-tree", tree, "-p", base, "-m", message], {
       timeout: timeout(),
       identity: committer,
+      signal,
     });
     const parentLine = await requiredGit(repository, ["rev-list", "--parents", "-n", "1", candidate], {
-      timeout: timeout(),
+      timeout: timeout(), signal,
     });
     if (parentLine !== `${candidate} ${base}`) {
       throw new SafePersistDataError("Prepared candidate must have the selected base as its only parent", "delivery-failed");
@@ -646,24 +731,29 @@ function preparedResult(
 
 export async function commitPreparedBatch(
   rawInput: CommitPreparedBatchInput,
+  options: { signal?: AbortSignal } = {},
 ): Promise<CommitPreparedBatchResult> {
   const input = CommitPreparedBatchInputSchema.parse(rawInput);
   let observedTip: string | null = null;
   let pushCount = 0;
+  let candidate: string | null = null;
   const deadline = performance.now() + input.remainingDeadlineSeconds * 1000;
   const timeout = () => remainingTimeout(deadline);
   try {
+    checkCancellation(options.signal);
     absoluteRoot(input.sourceRoot, "sourceRoot");
     absoluteRoot(input.repository, "repository");
     const sourceRoot = await realpath(input.sourceRoot);
     const repository = await realpath(input.repository);
-    const worktree = await requiredGit(repository, ["rev-parse", "--show-toplevel"], { timeout: timeout() });
+    const worktree = await requiredGit(repository, ["rev-parse", "--show-toplevel"], {
+      timeout: timeout(), signal: options.signal,
+    });
     if (await realpath(worktree) !== repository) {
       throw new SafePersistDataError("Git destination must name the worktree root", "integrity-refused");
     }
 
-    await checkVerifiedAuthority(repository, input.batch.base_commit, timeout());
-    observedTip = await fetchMain(repository, timeout());
+    await checkVerifiedAuthority(repository, input.batch.base_commit, timeout(), options.signal);
+    observedTip = await fetchMain(repository, timeout(), options.signal);
     if (observedTip !== input.batch.base_commit) {
       throw new PreparedBatchDeliveryError(
         "Main moved from the prepared batch base",
@@ -676,7 +766,7 @@ export async function commitPreparedBatch(
 
     const affectedFiles = input.batch.operations
       .map(operation => ({ sourcePath: "", targetPath: operation.path }));
-    const baseEntries = await readGitTargets(repository, input.batch.base_commit, affectedFiles, timeout(), true);
+    const baseEntries = await readGitTargets(repository, input.batch.base_commit, affectedFiles, timeout(), true, options.signal);
     for (const operation of input.batch.operations) {
       checkGitParents(baseEntries, operation.path);
       const current = baseEntries.get(operation.path);
@@ -691,10 +781,11 @@ export async function commitPreparedBatch(
       }
     }
 
-    const blobs = await buildPreparedBlobs(repository, sourceRoot, input.batch.operations, deadline);
+    const blobs = await buildPreparedBlobs(repository, sourceRoot, input.batch.operations, deadline, options.signal);
     const changedOperations = input.batch.operations.filter(operation => operation.kind === "delete"
       || !matchesPlainBlob(baseEntries.get(operation.path), blobs.get(operation.path)));
     if (changedOperations.length === 0) {
+      checkCancellation(options.signal);
       return preparedResult(
         input.batch.operations.length === 0 ? "no-changes" : "already-on-main",
         input.batch.base_commit,
@@ -707,8 +798,8 @@ export async function commitPreparedBatch(
     await refuseNewIgnoredFiles(repository, changedOperations
       .filter((operation): operation is Exclude<PreparedBatchOperation, { kind: "delete" }> =>
         operation.kind !== "delete" && baseEntries.get(operation.path) === undefined)
-      .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout());
-    const candidate = await createPreparedCandidate(
+      .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout(), options.signal);
+    candidate = await createPreparedCandidate(
       repository,
       input.batch.base_commit,
       changedOperations,
@@ -716,7 +807,10 @@ export async function commitPreparedBatch(
       input.message,
       input.committer,
       deadline,
+      options.signal,
     );
+    checkCancellation(options.signal);
+    observedTip = null;
     const pushed = await runGit(repository, [
       "push",
       "--no-thin",
@@ -728,12 +822,13 @@ export async function commitPreparedBatch(
     ], {
       timeout: timeout(),
       onSpawn: () => { pushCount++; },
+      signal: options.signal,
     });
-    observedTip = await fetchMain(repository, timeout());
-    const finalEntries = await readGitTargets(repository, observedTip, affectedFiles, timeout(), true);
+    observedTip = await fetchMain(repository, timeout(), options.signal);
+    const finalEntries = await readGitTargets(repository, observedTip, affectedFiles, timeout(), true, options.signal);
     const allOperationsVisible = input.batch.operations
       .every(operation => operationMatchesTip(operation, finalEntries, blobs));
-    const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout());
+    const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout(), options.signal);
     if (allOperationsVisible && candidateVisible) {
       return preparedResult(
         "landed",
@@ -770,6 +865,36 @@ export async function commitPreparedBatch(
     );
   } catch (error) {
     if (error instanceof PreparedBatchDeliveryError) throw error;
+    if (pushCount > 0 && options.signal?.aborted) {
+      throw new PreparedBatchDeliveryError(
+        error instanceof PreparedBatchCancelled
+          ? "Prepared batch push outcome is unconfirmed"
+          : "Git cancellation or verification failed; push outcome is unconfirmed",
+        "unconfirmed",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+        candidate,
+      );
+    }
+    if (error instanceof PreparedBatchCancelled) {
+      throw new PreparedBatchDeliveryError(
+        "Prepared batch cancelled before push",
+        "cancelled",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
+    if (options.signal?.aborted) {
+      throw new PreparedBatchDeliveryError(
+        "Git cancellation failed before push",
+        "delivery-failed",
+        observedTip,
+        pushCount,
+        input.batch.operations.map(operation => operation.path),
+      );
+    }
     if (error instanceof SafePersistDataError) {
       throw new PreparedBatchDeliveryError(
         error.message,
