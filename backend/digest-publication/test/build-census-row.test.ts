@@ -1,5 +1,6 @@
 /** Does the census keep sealed evidence and classify unfinished work? */
 import { describe, expect, test } from "bun:test";
+import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
 import { buildCensusRow } from "../src/build-census-row";
 import { flattenCensusCalls } from "../src/flatten-census-calls";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
@@ -46,8 +47,31 @@ describe("digest census", () => {
           ...article, status: "fetch_failed", failure_detail: "HTTP 429", text: null,
         }) };
       });
+
     const result = row(admitted(members));
     expect([result.stage, result.outcome, result.code, result.http_status]).toEqual(["fetch", "failed", "http_rate_limited", 429]);
+  });
+
+  test("preserves returned call evidence on a typed summary refusal", () => {
+    const members = workerPayloads(chosen).filter(member => !member.name.endsWith(".health.json"))
+      .map(member => {
+        if (!member.name.endsWith(".summary.json")) return member;
+        const summary = JSON.parse(new TextDecoder().decode(member.bytes));
+        return { ...member, bytes: jsonBytes({
+          ...summary, title: null, summary: null, output_digest: deriveSummaryOutputDigest(null),
+          status: "failed", failure_code: "summary_too_short", failure_detail: "= Too short",
+          input_tokens: 100, cached_tokens: 20, output_tokens: 4, prefill_ms: 100, decode_ms: 200,
+          call_2: {
+            kind: "summarize", input_tokens: 100, cached_tokens: 20, output_tokens: 4,
+            prefill_ms: 100, decode_ms: 200,
+          },
+        }) };
+      });
+    const result = row(admitted(members));
+    expect([result.stage, result.outcome, result.code, result.detail])
+      .toEqual(["summarize", "failed", "summary_too_short", "Too short"]);
+    expect([result.model_calls, result.summary_cache_pct, result.summary_prefill_tokens_per_s])
+      .toEqual([1, 20, 800]);
   });
 
   test("records the actual call slots and rounds rates like the existing producer", () => {
