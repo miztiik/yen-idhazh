@@ -54,6 +54,9 @@ The Publisher retains the verified opening fingerprint and original task files
 with their receipts. Check-only keeps that evidence private. A publication
 may append only those raw files after terminal observations close; recording
 or telemetry delivery failure does not retry or change the content result.
+Terminal recording shares one machine command timeout across its rows. A
+telemetry append is cancelled at the Publisher command deadline; it does not
+receive a second Git retry window.
 
 Council launches its recording listener through the shared command
 supervisor. Its draw and settlement listeners admit the opening UTC day and

@@ -3,12 +3,15 @@ import { join, resolve } from "node:path";
 import { HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
 import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
 import type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
+import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
 import type { MachineTelemetryExecution } from "@idhazh/host-probes/machine-telemetry";
 import { withMachineRecording } from "@idhazh/host-probes/recording-task";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import type { SupervisionSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema,
 } from "@idhazh/task-performance/api";
@@ -18,6 +21,25 @@ import type { PublisherPerformance } from "./collect-publisher-performance";
 import { publisherPerformancePrefix, retainPerformanceReceipt, retainTaskPerformance } from "./retain-publisher-performance";
 
 export type { PublisherPerformance } from "./collect-publisher-performance";
+
+async function readPublisherPerformanceLimits(root: string) {
+  const [machine, probes, delivery] = await Promise.all([
+    loadHonoSettings(root, "machine"),
+    loadProbeConfig(join(root, "config", "host-probes.json")),
+    loadHonoSettings(root, "delivery"),
+  ]);
+  const recordingMs = Math.max(machine.supervision.readiness_timeout_ms, probes.task_profile.lifecycle_timeout_ms);
+  // Forced exit and diagnostic drain each get the supervisor's forced-exit allowance.
+  const cleanupMs = (settings: SupervisionSettings) => settings.shutdown_timeout_ms + 2 * settings.forced_exit_timeout_ms;
+  return {
+    recordingMs,
+    tailMs: Math.max(recordingMs + cleanupMs(machine.supervision), cleanupMs(delivery.supervision)),
+  };
+}
+
+export async function readPublisherPerformanceTailMs(root: string): Promise<number> {
+  return (await readPublisherPerformanceLimits(root)).tailMs;
+}
 
 export async function withPublisherPerformance<T>(input: {
   root: string;
@@ -47,7 +69,10 @@ export async function withPublisherPerformance<T>(input: {
       run_id: `${date}-${run.run_id}`, attempt: run.attempt, pipeline_name: "digest",
       shard: 0, git_sha: input.revision, runner_job: input.job, accounting_days: [date],
     });
-    const settings = await loadTaskPerformanceSettings(join(configRoot, "idhazh.json"));
+    const [settings, { recordingMs }] = await Promise.all([
+      loadTaskPerformanceSettings(join(configRoot, "idhazh.json")),
+      readPublisherPerformanceLimits(root),
+    ]);
     const writer = {
       run_id: scope.run_id, attempt: scope.attempt, pipeline_name: scope.pipeline_name,
       shard: scope.shard, git_sha: scope.git_sha,
@@ -83,7 +108,12 @@ export async function withPublisherPerformance<T>(input: {
 
         // The original result (or exception) is returned after terminal receipts have been retained.
         await Promise.allSettled([runWork()]);
+        const terminalSignal = AbortSignal.any([listener.signal, AbortSignal.timeout(recordingMs)]);
         for (const [task, timing] of performance.measurements()) {
+          if (terminalSignal.aborted) {
+            warn("recording-deadline");
+            break;
+          }
           try {
             const request = RecordTaskPerformanceRequestSchema.parse({
               date,
@@ -95,7 +125,7 @@ export async function withPublisherPerformance<T>(input: {
               headers: { "Content-Type": "application/json", ...writeTraceContext(run.context) },
               body: JSON.stringify(request),
               redirect: "error",
-              signal: AbortSignal.any([listener.signal, AbortSignal.timeout(listener.timeoutMs)]),
+              signal: terminalSignal,
             });
             if (reply.status !== 200 || reply.headers.get("cache-control") !== "no-store") {
               await reply.body?.cancel();

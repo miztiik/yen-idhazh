@@ -120,3 +120,22 @@ test("a recorder that cannot start does not retry work or replace the content er
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a deadline after confirmation does not replace a known content result", async () => {
+  const root = await mkdtemp(join(tmpdir(), "publisher-result-before-deadline-"));
+  const deadline = new AbortController();
+  try {
+    const result = await withPublisherPerformance({
+      root, directory: "backend/var/test-publisher", revision: "a".repeat(40), job: "assemble",
+      run: { run_id: "21", attempt: 1, started_at: "2026-12-19T08:00:00Z", context: createRootContext() },
+      signal: deadline.signal, allowWrites: true,
+    }, async performance => {
+      const confirmed = await performance.measure("publish-digest-day", async () => "landed");
+      deadline.abort(new DOMException("Command deadline reached", "TimeoutError"));
+      return confirmed;
+    });
+    expect(result).toBe("landed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
