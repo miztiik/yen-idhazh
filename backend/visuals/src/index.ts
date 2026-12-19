@@ -5,6 +5,7 @@ export { PLAN_VOCABULARY_VERSION } from "./declare-visual-vocabulary";
 export type { VisualDowngradeEdge } from "./declare-visual-vocabulary";
 export { VisualElementSchema, VisualElementTableSchema } from "./declare-visual-elements";
 export type { VisualElement, VisualElementTable } from "./declare-visual-elements";
+export { readVisualElementValue } from "./read-visual-element";
 export { VisualsConfigSchema } from "./declare-visual-config";
 export type { VisualsConfig } from "./declare-visual-config";
 export { validateVisualPlan } from "./validate-visual-plan";
