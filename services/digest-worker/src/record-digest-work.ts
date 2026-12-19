@@ -6,10 +6,11 @@ import {
   StartTaskProfileSchema, RegisterTaskProcessSchema, OwnedProcessInventorySchema,
 } from "@idhazh/host-probes/profile-commands";
 import { summarizeClosedTaskProfile } from "@idhazh/host-probes";
-import { TaskPerformanceMeasurementSchema } from "@idhazh/common-contracts";
+import { TaskPerformanceMeasurementSchema, taskProcessSlotKey } from "@idhazh/common-contracts";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 import { z } from "zod";
 import { createDigestMachine } from "./record-digest-performance";
+import type { ObserveWorkTextProcesses } from "./read-work-processes";
 
 type Machine = Awaited<ReturnType<typeof createDigestMachine>>;
 type LateProcess = Parameters<typeof RegisterTaskProcessSchema.shape.process.parse>[0];
@@ -27,6 +28,7 @@ export async function beginDigestWork(input: {
   signal: AbortSignal;
   target: { pid: number; start_ticks: string } | null;
   inventory: NonNullable<ReturnType<typeof StartTaskProfileSchema.parse>["inventory"]>;
+  watch?: ObserveWorkTextProcesses;
 }) {
   input.signal.throwIfAborted();
   const inventory = OwnedProcessInventorySchema.parse(input.inventory);
@@ -78,6 +80,10 @@ export async function beginDigestWork(input: {
   let closed = false;
   let pendingRegistrations = 0;
   let registrationFailed = false;
+  if (accepted && opened !== undefined) {
+    try { await input.watch?.open(opened.handle); }
+    catch (error) { issues.push(error); registrationFailed = true; }
+  }
   const registered: { role: string; slot: number }[] = [];
   return {
     profileStatus,
@@ -108,6 +114,11 @@ export async function beginDigestWork(input: {
       const timing = finish();
       const observedOutcome = input.signal.aborted ? "cancelled" : outcome;
       let measured: object = timing;
+      let expectedText: Set<string> | undefined;
+      if (accepted) {
+        try { expectedText = await input.watch?.close(); }
+        catch (error) { issues.push(error); registrationFailed = true; }
+      }
       let profileEvidence: {
         opened: NonNullable<typeof opened>;
         closed: Extract<ReturnType<typeof StopTaskProfileResponseSchema.parse>, { status: "stopped" }>;
@@ -128,9 +139,11 @@ export async function beginDigestWork(input: {
             || result.profile.processes.worker.closing.start_ticks !== input.target?.start_ticks) {
             throw new Error("Closed digest profile does not match the owned execution");
           }
+          const missingText = [...(expectedText ?? [])].some(key => !result.profile.process_measurements?.some(
+            process => taskProcessSlotKey(process) === key));
           measured = {
             ...summarizeClosedTaskProfile(result.profile),
-            ...(registrationFailed ? { process_inventory_coverage: "partial" as const } : {}),
+            ...(registrationFailed || missingText ? { process_inventory_coverage: "partial" as const } : {}),
           };
           profileEvidence = { opened, closed: result };
         } catch (error) {

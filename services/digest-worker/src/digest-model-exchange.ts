@@ -398,11 +398,17 @@ async function sendCompletion(
 export async function createDigestModelExchange(
   root: string,
   transport: ModelTransport = defaultModelTransport,
+  configRoot = join(root, "config"),
 ): Promise<DigestModelExchange> {
-  const configRoot = join(root, "config");
   const rawApp = await readJson(join(configRoot, "idhazh.json"));
   const app = DigestAppSettingsSchema.parse(rawApp);
   validateModelAddress(app.model_server.base_url);
+  if (configRoot !== join(root, "config")) {
+    const committed = DigestAppSettingsSchema.parse(await readJson(join(root, "config", "idhazh.json")));
+    if (app.model_server.base_url !== committed.model_server.base_url) {
+      throw new Error("Trial Digest model address differs from the committed destination");
+    }
+  }
   const taxonomy = activeTaxonomy(await readJson(join(configRoot, "taxonomy.json")));
   const summaryTemplate = await readFile(
     join(configRoot, safePromptPath(app.prompt_files.write_digest_summary)),
@@ -446,6 +452,10 @@ export async function createDigestModelExchange(
   };
 }
 
+export function digestSummaryReplyLimit(exchange: DigestModelExchange): number {
+  return Number(exchange.runtime.sampling.max_tokens ?? DEFAULT_MODEL_RESPONSE_TOKENS);
+}
+
 export function buildDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
   article: z.infer<typeof ArticleSchema>;
@@ -454,7 +464,6 @@ export function buildDigestSummaryRequest(input: {
   const user = untrustedBlock(
     `Title:\n${input.article.title ?? ""}\n\nThe item:\n${input.article.text ?? ""}`,
   );
-  const limit = Number(input.exchange.runtime.sampling.max_tokens ?? DEFAULT_MODEL_RESPONSE_TOKENS);
   return payloadFor(
     input.exchange.runtime,
     [
@@ -463,7 +472,7 @@ export function buildDigestSummaryRequest(input: {
     ],
     "digest_summary",
     schemaJson(schema),
-    limit,
+    digestSummaryReplyLimit(input.exchange),
   );
 }
 

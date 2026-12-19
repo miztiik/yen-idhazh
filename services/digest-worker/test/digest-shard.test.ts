@@ -33,6 +33,10 @@ import { extractDigestVisualElements } from "@idhazh/visuals";
 import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
 import { serializeVisualData, VisualsConfigSchema } from "@idhazh/visuals";
 import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
+import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
+import { readWorkflowDigestShard } from "../scripts/read-workflow-digest-shard";
+import { recordDigestShardLaunch } from "../scripts/record-digest-shard";
+import { digestTracePaths } from "../src/record-digest-trace";
 
 const temporaryRoots: string[] = [];
 
@@ -296,6 +300,28 @@ function recordInput(recording: Awaited<ReturnType<typeof writeRecording>>, disp
   } as const;
 }
 
+test("Work preflight binds the selection to Actions without inferring away empty matrix slots", async () => {
+  const recording = await writeRecording(await temporaryRoot());
+  const root = resolve(import.meta.dir, "../../../");
+  const checkout = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
+  if (!checkout.success) throw new Error("Cannot verify the replay checkout");
+  const revision = checkout.stdout.toString().trim();
+  const selection = await Bun.file(recording.selectedArticlesPath).json();
+  await writeFile(recording.selectedArticlesPath, JSON.stringify({ ...selection, producer_sha: revision }));
+  const run = (controls: object, actions: NodeJS.ProcessEnv) => readWorkflowDigestShard({
+    root, selectedArticlesPath: recording.selectedArticlesPath, controls, actions,
+    signal: new AbortController().signal,
+  });
+  const controls = { date: selection.date, dispatchCount: "3", shard: "2", faithfulness: "false" };
+  const actions = { GITHUB_RUN_ID: selection.run_id.slice(selection.date.length + 1),
+    GITHUB_RUN_ATTEMPT: String(selection.attempt), GITHUB_SHA: revision };
+  expect(await run(controls, actions)).toMatchObject({ hasItems: false, writer: { shard: 2, git_sha: revision } });
+  await expect(run({ ...controls, shard: "3" }, actions)).rejects.toThrow("outside the planned matrix");
+  await expect(run(controls, { ...actions, GITHUB_RUN_ATTEMPT: "2" })).rejects.toThrow("Actions run, attempt");
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selection));
+  await expect(run(controls, actions)).rejects.toThrow("Actions run, attempt, day or revision");
+});
+
 test("native Work prepares and records a selected article using recorded service replies", async () => {
   const root = await temporaryRoot();
   const recording = await writeRecording(root);
@@ -508,6 +534,37 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).exists()).toBe(true);
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.article.json`)).exists()).toBe(true);
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists()).toBe(false);
+  const sealedRoot = join(root, "sealed-record");
+  const recorded = await recordDigestShardLaunch({
+    ...recordInput(recording), configDirectory: configRoot, itemsDirectory, stateRoot: sealedRoot,
+  });
+  expect(recorded.items_recorded).toBe(1);
+  const warnings: string[] = [];
+  const evidenceInput = {
+    date: "2026-12-18", writer, configDirectory: configRoot, performanceDirectory: launch.performanceDirectory,
+    recordFiles: recorded.completed_files, warn: (stage: string) => warnings.push(stage),
+  };
+  const evidence = await readWorkDeliveryEvidence(evidenceInput);
+  expect(evidence.receipts.map(receipt => receipt.scope).sort()).toEqual(["item-health", "run-ner-spacy", "traces", "work"]);
+  const workReceipt = evidence.receipts.find(receipt => receipt.scope === "work");
+  if (!workReceipt) throw new Error("Cancelled Work has no verified delivery receipt");
+  expect(workReceipt.fileSha256).toBe(createHash("sha256").update(originalTaskBytes).digest("hex"));
+  expect(evidence.scopes.find(scope => scope.name === "item-health")?.paths).toEqual(["state/raw/item-health/2026/12/18"]);
+  expect(evidence.scopes.find(scope => scope.name === "work")?.paths).toEqual([workReceipt.targetPath]);
+  expect(warnings).toEqual([]);
+  const trace = join(launch.performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
+  const traceBytes = await readFile(trace);
+  await writeFile(trace, `${traceBytes.toString("utf8")}{`);
+  expect((await readWorkDeliveryEvidence(evidenceInput)).receipts.some(receipt => receipt.scope === "traces")).toBe(false);
+  expect(warnings).toContain("trace_evidence_refused");
+  await writeFile(trace, traceBytes);
+  await expect(readWorkDeliveryEvidence({
+    ...evidenceInput, writer: { ...writer, git_sha: "0".repeat(40) },
+  })).rejects.toThrow("registered Work shard scope");
+  expect((await readWorkDeliveryEvidence({
+    ...evidenceInput, writer: { ...writer, git_sha: "0".repeat(40) }, recordFiles: [],
+  })).receipts).toEqual([]);
+  expect(warnings).toContain("task_evidence_refused");
   const members = ["article", "summary", "visual", "health"];
   const before = await Promise.all(members.map(async suffix => {
     const path = join(itemsDirectory, `${recording.first.item_id}.${suffix}.json`);

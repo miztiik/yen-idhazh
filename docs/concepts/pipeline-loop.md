@@ -123,8 +123,9 @@ The planner's file, `selected-articles.json`, is the one hand-off from the
 planner to the workers and to assembly: one run's selection, best first, with
 each article's sanitized text, feed tier, item id and assigned worker
 ([the digest input](../architecture/sources/feed-harvesting.md#the-private-digest-input)).
-It is a workflow artifact and is never committed. No job compares it with
-another job's record of it; each reader validates the file it is given
+It is a workflow artifact and is never committed. Work validates the run,
+attempt, UTC day, checkout revision and authoritative matrix before loading
+the model, then rechecks the same selection bytes for finalization
 ([why](../reference/github-actions.md#design-rationale)).
 
 **Table A - What each job reads, calls and leaves**
@@ -133,10 +134,10 @@ another job's record of it; each reader validates the file it is given
 | --- | --- | --- | --- | --- |
 | A1 | `plan-feed-ingestion` | `config/sources.json`, the open web, and the planner, `published` and `item-health` ledgers for history | The `planning` listener's `plan-feed-ingestion` operation; the `machine` listener for the host fingerprint and elapsed time | The planner ledgers, committed. The planner's file, and the outputs every later job reads: the day, the artifact id, the worker matrix, the worker timeout (`run.shard_timeout_minutes`), the scorer flag and the llama.cpp build |
 | A2 | `require-selected-articles` | The planner's artifact id | Nothing | Nothing. It runs only when the planner left no file, and fails the run so the cause is the planner's |
-| A3 | `work`, one per worker | The planner's file: the articles assigned to this worker | The text-analysis service and `llama-server` on the runner; the Python `work` and `record` stages; the `machine` listener | Item files under `backend/var/run/<day>/items/`, uploaded as `items-<worker>`; this worker's `item-health`, `summary-quality-evals`, `traces` and visual-attempt rows, committed |
+| A3 | `work`, one per worker | The verified planner selection, the dispatched shard count and, if enabled, visual history frozen at the checkout revision | The existing text-analysis service and `llama-server`; native Work and Record; one `machine` listener for Work and its terminal serving measurement | Flat `items-<worker>` with completed items even after a shard failure. Verified Work ledgers and traces go to exact-base delivery; performance evidence stays outside the items artifact |
 | A4 | `assemble` | The planner's file, every `items-*` artifact and the committed ledgers | The story services it supervises; the `machine` listener; the optional [search encoder](../architecture/text-encoder.md#the-search-encoder) | The day under `frontend/public/digest/`, the `published` ledger, the rest of the `item-health` census, `run-shards`, `day-metrics` and the story ledgers, committed. Pages publication is a separate workflow |
 | A5 | `run-model-canaries` | The fixed-text cases in `config/model-guardrails-canaries.json` | The `guardrails` listener's `run-model-canaries`; `llama-server`; the `machine` and `delivery` listeners | `canary-runs` rows for those cases, committed. It starts no model when every case already has a row for the day |
-| A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; `llama-server`; the Python `work` stage; the `machine` and `delivery` listeners | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
+| A6 | `run-model-guardrails-canaries` | The planted pages in `config/canaries/model-guardrails/` and the recent `canary-runs` rows | The `guardrails` listener's `get-canaries` and `persist-canary-results`; the planner over the picked pages; `llama-server`; the native Work shard without faithfulness scoring | One `canary-runs` row per picked page, committed. The planner's and worker's own files stay on the runner: nothing else is committed or uploaded |
 | A7 | `model-guardrails-judge`, a Council tenant of `llm-council.yml`, nightly | The day's `canary-runs` rows | Its own model, named in `config/judges/model-guardrails-judge.json`; Council collection | `canary-verdicts` rows |
 
 **Table B - Where the measurements live**

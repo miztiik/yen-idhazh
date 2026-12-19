@@ -92,6 +92,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       date: ${{ steps.plan.outputs.date }}
+      dispatch_count: ${{ steps.plan.outputs.dispatch_count }}
       item_ids: ${{ steps.plan.outputs.item_ids }}
       models_file: ${{ steps.models.outputs.candidate_models_file }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
@@ -322,6 +323,8 @@ jobs:
       - name: Install the machine listener
         uses: ./.github/actions/machine-apis
 
+      - uses: ./.github/actions/digest-work-runtime
+
       # The job-local APIs the work command runs inside, prepared while the
       # runner's memory is still free by the one action a production shard uses.
       # Strict, unlike production: an API the dispatch asked for that cannot
@@ -358,23 +361,22 @@ jobs:
           config_root: backend/var/test-cases/${{ matrix.test_case }}/config
           entry_proof: digest
 
-      # Every shard this runner holds, at once, against its one server, through
-      # the production `work` and `record` commands. Each is handed the same
+      # Every shard this runner holds, at once, against its one server and the
+      # native Work and Record handoff. Each is handed the same
       # selected-articles file and takes the articles it assigns to that shard.
       # `LLAMA_CPP_BUILD` is what the run manifest stamps as the build that
       # decoded the bytes.
       #
       # The command runs inside the APIs prepared above, wrapped by the composer
       # production uses and in strict mode, so an API that cannot start stops the
-      # test case before the command runs. The shards are children of
-      # `pipeline_test_case.py` and inherit the API's binding through the
-      # environment. The machine listener stays the command's own wrapper, as in
-      # the planted-canary job. `--faithfulness` lets `work` use the scorer.
+      # test case before the native shards run. The Python trial runner owns
+      # the test-case config and artifact layout, not Work or Record.
       - name: Run the test case
         env:
           TEST_CASE: ${{ matrix.test_case }}
           RUNNER: ${{ matrix.runner }}
           RUN_DATE: ${{ needs.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ needs.plan.outputs.dispatch_count }}
           RUN_EXECUTION: ${{ github.run_id }}
           RUN_COMMIT: ${{ github.sha }}
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
@@ -386,10 +388,9 @@ jobs:
           if [ "$FAITHFULNESS" = true ]; then SCORER=(--faithfulness); fi
           bun run --no-install services/host-probes/src/api/run-work-apis.ts \
             --prepared "$WORK_APIS_PREPARED" --strict -- \
-            bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
             python3 backend/utilities/pipeline_test_case.py run \
             "$TEST_CASE" "$RUN_DATE" --runner "$RUNNER" --execution "$RUN_EXECUTION" \
-            --commit "$RUN_COMMIT" "${SCORER[@]}"
+            --commit "$RUN_COMMIT" --dispatch-count "$DISPATCH_COUNT" "${SCORER[@]}"
 
       # Stop the service whatever the test case did. The next step saves its log
       # beside the model server's.

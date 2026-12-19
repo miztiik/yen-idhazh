@@ -135,7 +135,7 @@ The independent `run-model-guardrails-canaries` job also starts after
 `plan-feed-ingestion`, reads its date and runtime build, and runs on every digest
 run: `model_guardrails_canary_limit` says how many hostile pages a run plants and
 `include_model_guardrails_canaries` switches the job's work off. It picks the pages,
-runs the planner entry over them and the Python `work` command on the planner's
+runs the planner entry over them and the native Work command on the planner's
 file as the only worker, and files one `canary-runs` row per page. When it picks
 nothing it stops, and when the planner refused every page it skips the model
 server. It commits only those rows and its own telemetry, never a planner or
@@ -186,9 +186,14 @@ either failure fails the job.
 The digest's `work` shard asks for the scorer unless the dispatch turned it off.
 The planted-canary job uses the encoder but not the scorer. The
 [pipeline tests](#pipeline-tests) are the third caller
-and the one that runs `strict`. The machine listener stays each caller's own
-choice: the digest's command records through `measure`, the other two run under
-`run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
+and the one that runs `strict`. The scheduled Work command opens one owned
+machine listener for ready-work measurements and the model owner's verified
+close. Record reads the sealed item files after that listener stops. The flat
+`items-*` artifact is uploaded before telemetry delivery, even when Work fails.
+Verified Record, machine and trace bytes may update the inventory on an exact
+base; a cancelled job retains available receipt files without starting a push.
+The canary and trial Work commands never deliver production receipts. Read the
+wiring on a run: the
 step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
 enabled and ready), the work log shows one `search-encoder.lifecycle` start
 event per work shard. When the scorer is enabled and ready, the work log also

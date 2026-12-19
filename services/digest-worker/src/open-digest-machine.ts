@@ -4,12 +4,12 @@ import { createRootContext, HOST_FINGERPRINT_PRODUCER, readDigestSelection } fro
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { captureProcessPin } from "@idhazh/host-probes/process-identity";
-import { OwnedProcessInventorySchema } from "@idhazh/host-probes/profile-commands";
 import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
 import { z } from "zod";
 import { createDigestMachine } from "./record-digest-performance";
+import { readWorkProcesses } from "./read-work-processes";
 import { retainDigestPerformanceFile } from "./retain-digest-performance";
 
 const PinsSchema = z.strictObject({
@@ -69,13 +69,14 @@ export async function openDigestMachine(input: {
   const target = captureProcessPin(process.pid, probes.max_proc_bytes);
   if (target === null) input.warn("worker_process_pin_unavailable");
   if (pins.machine_api === null || pins.command_supervisor === null) input.warn("supervisor_process_pin_unavailable");
-  input.warn("model_and_text_analysis_process_ownership_unavailable");
-  const inventory = OwnedProcessInventorySchema.parse({ incomplete: true, processes: [
-    { role: "digest-worker", slot: 0, pin: target },
-    { role: "machine-api", slot: 0, pin: pins.machine_api },
-    { role: "command-supervisor", slot: 0, pin: pins.command_supervisor },
-    { role: "model-server", slot: 0, pin: null },
-  ] });
+  const { inventory, watch } = await readWorkProcesses({
+    root, origin: expectedOrigin, env: input.env, maxProcBytes: probes.max_proc_bytes, warn: input.warn,
+    required: [
+      { role: "digest-worker", slot: 0, pin: target },
+      { role: "machine-api", slot: 0, pin: pins.machine_api },
+      { role: "command-supervisor", slot: 0, pin: pins.command_supervisor },
+    ],
+  });
   const outputRoot = input.performanceDirectory;
   const completedFiles: Array<Awaited<ReturnType<typeof retainDigestPerformanceFile>> & {
     writer: WriterIdentity; date: string; shard: number;
@@ -109,5 +110,5 @@ export async function openDigestMachine(input: {
     timeoutMs, maxResponseBytes, context: createRootContext(), execution, date: selection.date,
     ...(opening === undefined ? {} : { opening }),
   });
-  return { machine, target, inventory, stateRoot, outputRoot, completedFiles };
+  return { machine, target, inventory, watch, stateRoot, outputRoot, completedFiles };
 }

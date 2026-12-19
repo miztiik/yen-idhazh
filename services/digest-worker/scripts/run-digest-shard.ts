@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { readDigestSelection } from "@idhazh/common-contracts";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { z } from "zod";
 import { openDigestMachine } from "../src/open-digest-machine";
@@ -10,22 +10,14 @@ import { retainDigestPerformanceFile } from "../src/retain-digest-performance";
 import { runDigestShard } from "../src/run-digest-shard";
 import { resolveDigestPerformanceDirectory } from "../src/resolve-digest-performance-directory";
 import { DigestPerformanceCompletedEventSchema, DigestWorkObservationSchema } from "../src/declare-digest-performance-event";
-
-const LaunchSchema = z.strictObject({
-  root: z.string().min(1),
-  selectedArticlesPath: z.string().min(1),
-  itemsDirectory: z.string().min(1),
-  performanceDirectory: z.string().min(1),
-  visualHistoryPath: z.string().min(1).optional(),
-  dispatchCount: z.int().positive(),
-  shard: z.int().nonnegative(),
-  writer: WriterIdentitySchema,
-  faithfulness: z.boolean(),
-  resumeTrustedScope: z.boolean().optional(),
-});
+import { DigestShardLaunchSchema } from "./declare-digest-shard-launch";
 
 export async function runDigestShardCommand(path: string, signal: AbortSignal) {
-  const parsed = LaunchSchema.parse(JSON.parse(await readFile(path, "utf8")) as unknown);
+  return runDigestShardLaunch(JSON.parse(await readFile(path, "utf8")) as unknown, signal);
+}
+
+export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) {
+  const parsed = DigestShardLaunchSchema.parse(value);
   const performanceDirectory = await resolveDigestPerformanceDirectory(parsed.itemsDirectory, parsed.performanceDirectory);
   const launch = { ...parsed, performanceDirectory };
   const selection = readDigestSelection(
@@ -46,7 +38,7 @@ export async function runDigestShardCommand(path: string, signal: AbortSignal) {
     warn("machine_listener_binding_failed");
     return runDigestShard({ ...launch, signal });
   }
-  const { machine, target, inventory, stateRoot, outputRoot, completedFiles } = owned;
+  const { machine, target, inventory, watch, stateRoot, outputRoot, completedFiles } = owned;
   let workObservation: z.infer<typeof DigestWorkObservationSchema> | undefined;
   const reportCompleted = () => console.error(JSON.stringify(DigestPerformanceCompletedEventSchema.parse({
     event: "digest_performance_completed", source_root: "performance",
@@ -121,7 +113,7 @@ export async function runDigestShardCommand(path: string, signal: AbortSignal) {
     reportCompleted();
   };
   try {
-    const result = await runDigestShard({ ...launch, signal, recording: { machine, target, inventory, report } });
+    const result = await runDigestShard({ ...launch, signal, recording: { machine, target, inventory, watch, report } });
     return { ...result, performance_source_root: "performance", performance_completed_files: completedFiles,
       work_observation: workObservation ?? null };
   } catch (error) {
