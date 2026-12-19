@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -33,8 +32,9 @@ from idhazh.publication import (
 )
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
-from utilities import digest_publish, publication_evidence
+from utilities import digest_assemble, digest_publish, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
+from utilities.publication_git import Repository
 from utilities.publication_request import IntegrityError
 from utilities.publish_to_repo import Status
 
@@ -148,7 +148,7 @@ def _complete_digest(
     pytest.param(True, "url", id="earlier-run-repeat"),
     pytest.param(True, "capacity", id="earlier-run-day-full"),
 ])
-def test_selected_candidate_checks_published_addresses_and_day_capacity(
+def test_selected_candidate_checks_published_addresses_without_a_daily_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, same_day: bool, conflict: str | None,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
@@ -185,15 +185,17 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
         shards=1, items=[item],
     )
     settings = config.load(CONFIG_DIR)
-    if conflict == "capacity":
-        run = type(settings.app.run).model_validate(
-            settings.app.run.model_dump() | {"safety_ceiling_per_day": len(plan.items)}
-        )
-        settings = replace(settings, app=settings.app.model_copy(update={"run": run}))
     identity = _complete_digest(repo, plan, settings, commit=base)
     request = digest_publish.request_for(
         repo=repo, identity=identity, date=day, plan=plan, settings=settings,
     )
+    foreign = plan.model_copy(update={
+        "items": [item.model_copy(update={"source_id": "foreign-feed"})],
+    })
+    with pytest.raises(IntegrityError, match="different planned item"):
+        digest_assemble.require_selected_candidate(
+            Repository(repo), base, foreign, request, settings=settings, scratch=tmp_path / "foreign",
+        )
 
     rival = tmp_path / "rival"
     git(tmp_path, "clone", "--quiet", str(origin), str(rival))
@@ -220,6 +222,36 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
                 settings=settings,
             ))
             assert prior.status is Status.LANDED, prior
+        if conflict == "capacity":
+            full_checkout = tmp_path / "full-edition"
+            git(tmp_path, "clone", "--quiet", str(origin), str(full_checkout))
+            digest_path = (
+                full_checkout / "frontend" / "public" / "digest" / day.replace("-", "/")
+                / "digest.json"
+            )
+            digest_name = digest_path.relative_to(full_checkout).as_posix()
+            payload = json.loads(digest_path.read_text(encoding="utf-8"))
+            original = payload["items"][0]
+            for number in range(639):
+                copy = original | {
+                    "item_id": f"{original.get('vertical') or 'bulk'}-{number:03}",
+                    "source_url": f"https://example.test/prior/{number}",
+                }
+                payload["items"].append(copy)
+            payload["runs"][0]["items_added"] = len(payload["items"])
+            payload["items_planned"] = len(payload["items"])
+            for vertical in payload.get("verticals") or []:
+                vertical["count"] = sum(row["vertical"] == vertical["id"] for row in payload["items"])
+                if vertical["desk_count"] is not None:
+                    vertical["desk_count"] = sum(
+                        (row["desk"] or row["vertical"]) == vertical["id"] for row in payload["items"]
+                    )
+            full = DigestDay.model_validate(payload)
+            assert len(full.items) == 640
+            write(digest_path, full.to_json())
+            git(full_checkout, "add", digest_name)
+            git(full_checkout, "commit", "--quiet", "-m", "prepare full candidate edition")
+            git(full_checkout, "push", "--quiet", "origin", "main")
     else:
         row = PublishedRow(
             version=PublishedRow.schema_version(), url_key=url_key, published_on=earlier_day,
@@ -236,7 +268,7 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
     rival_tip = git(origin, "rev-parse", "main").strip()
     git(repo, "fetch", "--quiet", "origin", "main")
     git(repo, "update-ref", "refs/worktree/publication-input-state", rival_tip)
-    if conflict:
+    if conflict == "url":
         with pytest.raises(IntegrityError):
             digest_publish.request_for(
                 repo=repo, identity=identity, date=day, plan=plan, settings=settings,
@@ -245,6 +277,9 @@ console.log(JSON.stringify({ rank: `selected-articles-${DIGEST_SELECTED_ARTICLES
         digest_publish.request_for(
             repo=repo, identity=identity, date=day, plan=plan, settings=settings,
         )
+    if conflict == "capacity":
+        assert len(full.items) + len(plan.items) == 641
+        return
     # Deliver the request built before the rival published: it must check again and rebuild.
     delivery = digest_publish.deliver(repo, request)
     if conflict:

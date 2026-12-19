@@ -219,7 +219,7 @@ workers do not fetch replacements. Use
 [feed rest and retirement](../architecture/sources/feed-availability.md) to tell
 a refused or resting feed from a short selection. The
 [publication checks](../architecture/publishing/committing.md#the-caller-owns-recovery-policy)
-still refuse duplicate work and enforce the day ceiling.
+still refuse duplicate work and validate publication inputs.
 
 ## In CI
 
@@ -249,7 +249,7 @@ The workflow names and triggers are pinned in
 - [../reference/github-actions.md#pipeline-tests](../reference/github-actions.md#pipeline-tests) - exercising production stages in CI.
 - [../concepts/pipeline-loop.md](../concepts/pipeline-loop.md) - what each stage owns.
 - [../concepts/config.md](../concepts/config.md) - the knobs these stages read.
-- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, item ids, and the day ceiling.
+- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, and item ids.
 - [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view folded from it.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the item census used to read failed runs.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what fetch and extract refuse to do.

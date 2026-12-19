@@ -140,11 +140,18 @@ class AppConfig(Contract):
                 "the retired collect and assemble story-clustering settings are "
                 "discarded from configurations dated before 2026-12-13; "
                 "the retired prompt_files.verify_story_event is discarded from "
-                "configurations dated before 2026-12-15"
+                "configurations dated before 2026-12-15; "
+                "the retired run.safety_ceiling_per_day is discarded from "
+                "configurations dated before 2026-12-19"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-19",
+            change="Remove the daily publication count ceiling.",
+            why="Publication checks the built site's bytes rather than limiting eligible items.",
+        ),
         ChangelogEntry(
             version="2026-12-15",
             change="Remove retired prompt_files.verify_story_event.",
@@ -162,11 +169,6 @@ class AppConfig(Contract):
         ),
         ChangelogEntry(
             version="2026-12-08",
-            change="Remove the retired feed-floor setting.",
-            why="The production planner selects articles without a feed-to-section assignment.",
-        ),
-        ChangelogEntry(
-            version="2026-12-06",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -279,6 +281,17 @@ class AppConfig(Contract):
             and isinstance(run := data.get("run"), dict)
         ):
             return {**data, "run": without_retired_keys(run, "shard_size", "max_parallel")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_daily_ceiling(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-19"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "safety_ceiling_per_day")}
         return data
 
     @model_validator(mode="before")
