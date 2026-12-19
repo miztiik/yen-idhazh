@@ -1,11 +1,11 @@
 /** Which appearance settings can the CSS producer safely render? */
 import { z } from 'zod';
-import { FrameCssFieldsSchema, FrameCssSchema } from './frame-css.schema';
+import { FrameCssFieldsSchema, FrameCssSchema } from './frame-css.schema.ts';
 import type { ConsoleStyleConfig } from '../src/lib/console/console-style';
 import type { ReaderPaletteConfig } from './reader-palette';
-import { CONFIDENCE_BANDS } from './reader-palette';
-import { consoleCssInputSchema, cssColor, validateResolvedConsoleCss } from './validate-console-css';
-import { readerCssInputSchema, validateResolvedReaderCss } from './validate-reader-css';
+import { CONFIDENCE_BANDS } from './reader-palette.ts';
+import { consoleCssInputSchema, cssColor, validateResolvedConsoleCss } from './validate-console-css.ts';
+import { readerCssInputSchema, validateResolvedReaderCss } from './validate-reader-css.ts';
 
 const themeSchema = z.object({
 	gradient_enabled: z.boolean(), elevation_enabled: z.boolean(), display_face_enabled: z.boolean(),

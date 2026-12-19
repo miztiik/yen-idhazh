@@ -11,7 +11,7 @@ pytestmark = pytest.mark.contract
 
 CATALOG = (
     Path(__file__).resolve().parents[3]
-    / "frontend" / "src" / "lib" / "data" / "ledger-catalog.ts"
+    / "packages" / "common-contracts" / "src" / "ledger-catalog.ts"
 )
 
 
@@ -25,4 +25,4 @@ def test_frontend_registry_copy_matches_backend_contract() -> None:
     for name, expected in fields.items():
         found = re.search(rf"export const {name} = \[(.*?)\] as const;", source, re.S)
         assert found is not None, f"{name} is not declared"
-        assert set(re.findall(r"'([^']*)'", found[1])) == expected
+        assert {value for _, value in re.findall(r"""(['"])(.*?)\1""", found[1])} == expected

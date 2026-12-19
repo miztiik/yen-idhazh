@@ -1,7 +1,7 @@
 /** Which reader palette values can the CSS producer safely render? */
 import { z } from 'zod';
-import { CONFIDENCE_BANDS, type ReaderPaletteConfig } from './reader-palette';
-import { cssColor } from './validate-console-css';
+import { CONFIDENCE_BANDS, type ReaderPaletteConfig } from './reader-palette.ts';
+import { cssColor } from './validate-console-css.ts';
 
 const tone = z.object({ bg: cssColor, text: cssColor, border: cssColor });
 const pair = z.object({ a: tone, b: tone });

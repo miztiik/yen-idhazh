@@ -83,6 +83,11 @@ test('the runtime selection program selects the native gate', () => {
 	assert.equal(answer.code, true);
 	assert.equal(answer.bun, true);
 });
+test('publication checker changes select the native gate', () => {
+	const answer = ciAnswer(['tools/check-publication/src/check-built-site.ts']);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+});
 test('the text-analysis caller and its manual workflow select the native gate', () => {
 	for (const path of ['tools/text-analysis-caller/src/run-analysis.ts', '.github/workflows/ner-tests.yml']) {
 		const answer = ciAnswer([path]);

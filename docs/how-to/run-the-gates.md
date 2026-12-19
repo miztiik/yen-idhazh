@@ -131,6 +131,11 @@ listener address is never used. This needs Bun and the machine runtime: run the 
 `services/host-fingerprints`, `services/task-performance` and `services/host-probes`).
 Without it the first test that cleans text stops with the listener's startup error.
 
+The CSS and publication contract bindings also run the real native consumers.
+Install their locked dependencies with `npm ci --ignore-scripts --prefix frontend`
+and `npm ci --ignore-scripts --prefix tools/check-publication`. The native gate
+also checks and tests the publication package when its inputs change.
+
 Every backend test that encodes text through the search encoder runs the real TypeScript
 process the same way. A session fixture starts
 `services/text-encoder/test/serve-search-encoder.ts` once per pytest worker, only when a

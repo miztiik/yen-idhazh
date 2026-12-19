@@ -130,6 +130,11 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
+      - name: Install publication and CSS binding dependencies
+        run: |
+          npm ci --ignore-scripts --prefix frontend
+          npm ci --ignore-scripts --prefix tools/check-publication
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -162,6 +167,7 @@ jobs:
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
+            tools/check-publication
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes

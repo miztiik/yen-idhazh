@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
 	CONSOLE_FONT_FACES, CONSOLE_LINECAPS, CONSOLE_STYLE_DEFAULTS,
 	type ConsoleStyleConfig
-} from '../src/lib/console/console-style';
+} from '../src/lib/console/console-style.ts';
 
 export const cssColor = z.string().regex(/^#[0-9a-f]{6}$/);
 const bounded = (min: number, max: number) => z.number().min(min).max(max);
