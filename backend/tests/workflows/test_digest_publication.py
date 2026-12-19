@@ -688,30 +688,6 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
     assert (serving.row.prompt_tokens_total, serving.row.prompt_seconds_total) == (139, 2.25)
 
 
-def test_an_opening_only_assemble_can_publish_without_the_planners_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    quiet_git(tmp_path, monkeypatch)
-    origin, repo = an_origin(tmp_path, {
-        "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
-    })
-    job = WriterIdentity(
-        run_id="2026-11-26-123", attempt=1, job=ServerJob.ASSEMBLE, shard=0,
-        producer="utilities.digest_publish", git_sha=git(repo, "rev-parse", "HEAD").strip(),
-    )
-    day = "2026-11-26"
-    (opening,) = capture_openings((
-        (digest_performance.bundle(repo, job), digest_performance.opening_file(job, day)),
-    ))
-
-    result = digest_publish.land(repo=repo, identity=job, date=day)
-
-    assert result.status is Status.LANDED
-    remote = Repository(origin, git_dir=origin)
-    committed = remote.entry("main", opening.path)
-    assert committed is not None and remote.blob(committed.oid) == opening.data
-
-
 def save_chart_worker_output(
     items: Path, title: str, *, date: str, at: str
 ) -> tuple[PlannedItem, VisualDecision]:

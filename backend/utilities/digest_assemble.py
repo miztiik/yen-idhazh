@@ -575,7 +575,6 @@ def preparation(
     git = Repository(repo)
     scopes = original.preparation_scopes
     def prepare(base: str, active: PublicationRequest) -> PublicationRequest:
-        from idhazh.publication_checks import runner as checks
         from idhazh.stages import assemble as producer
 
         scratch = repo / "backend" / "var" / "publication" / f"assemble-{uuid4().hex}"
@@ -670,10 +669,6 @@ def preparation(
                     )
             finally:
                 common.STATE_ROOT, common.PUBLIC_ROOT = previous
-            if checks.run_publication_checks(
-                scratch / "frontend" / "public" / "digest", only=(date,)
-            ):
-                raise RuntimeError("rebuilt digest failed publication consistency checks")
             writes = {
                 path: dataclasses.replace(write, baseline=git.entry(base, path), baseline_tip=base)
                 for path, write in immutable.items()

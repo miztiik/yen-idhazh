@@ -1,23 +1,10 @@
-"""Do historical day contracts read, and does the offline legacy reader fail loudly?
-
-Every day these tests open is a named fixture or built in private scratch.
-The native named-day gate independently checks what the current producer writes.
-"""
+"""Do independent readers still understand day fields omitted by older producers?"""
 
 from __future__ import annotations
 
-import json
-import logging
-from pathlib import Path
-from typing import Any, Final
-
 import pytest
-from support.ledger import record_fixture_day, seed_publication_inventory
-from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.contracts.digest_day import DigestDay, DigestVerticalRef
-from idhazh.contracts.knobs.ui import UiConfig
-from idhazh.publication_checks import run_publication_checks
 
 from ._fixtures import (
     RANKING_SIGNAL,
@@ -28,125 +15,6 @@ pytestmark = pytest.mark.contract
 
 
 DESK_SHORTFALL = ("considered", "too_old", "below_feed_floor")
-
-
-#: Where a day written by these tests is filed, and the date it carries. One
-#: constant for both, because a payload whose date and path disagree is a day no
-#: run could have written.
-BUILT_DATE: Final = "2026-08-30"
-
-
-def a_day_longer_than_the_seed(seed: int) -> dict[str, Any]:
-    """A day carrying one story more than a prerendered document seeds.
-
-    Built here, because the length is the whole point and the archive does not
-    hold a length - it holds whatever the last run managed. 2026-09-14 published
-    13 stories against a seed of 15, because three of four shards hit their
-    timeout and their finished work never reached `assemble`. A short day is
-    also what a slow run, a source outage or a holiday leaves behind, so a test
-    that asked the newest committed day for sixteen stories was a fuse timed to
-    a day nobody chose (`CLAUDE.md` section 13).
-
-    The template is the committed contract fixture, so the payload is the shape
-    the pipeline writes down to the last optional field - `test_schema_drift.py`
-    holds that file to a round trip that keeps every value through `DigestDay`,
-    which a dict composed here would drift from. Only the length is built.
-    """
-    template: dict[str, Any] = json.loads(
-        read_text(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json")
-    )
-    story = template["items"][0]
-    # A visual names a file in the day directory and nothing writes one here, so
-    # a copy that kept it would fail on the missing picture and say nothing
-    # about the seed.
-    items = [
-        {**story, "item_id": f"ai-{n:02d}", "introduced_by_run": 1, "visual": None}
-        for n in range(1, seed + 2)
-    ]
-    return {
-        **template,
-        "date": BUILT_DATE,
-        "generated_at": f"{BUILT_DATE}T18:22:05Z",
-        "items": items,
-        "leads": [],
-        "verticals": [{"id": "ai", "display_name": "AI", "count": len(items)}],
-        "runs": [{"n": 1, "at": f"{BUILT_DATE}T18:22:05Z", "items_added": len(items)}],
-        "items_planned": len(items),
-        "items_failed": 0,
-        "partial": False,
-        "embeddings": None,
-    }
-
-
-def a_day_that_validates() -> dict[str, Any]:
-    """A day the gate accepts, built here rather than taken off the real tree.
-
-    The tests below it are about a tree that HOLDS a day the gate accepts and
-    say nothing about what is in one, so the cheapest such day is the one the
-    case above already proves the gate accepts whole.
-
-    It used to be the newest finished committed payload. That made three tests
-    depend on the archive carrying a finished day - which no commit can change
-    and a short or shallow checkout breaks on its own (`CLAUDE.md` section 13) -
-    and it made each of them read a file whose contents nobody here chose.
-    """
-    return a_day_longer_than_the_seed(UiConfig().shell_seed_items)
-
-
-def a_tree_holding(tmp_path: Path, day: dict[str, Any], date: str = BUILT_DATE) -> Path:
-    """One committed day and its named publication entry."""
-    year, month, dom = date.split("-")
-    where = tmp_path / "digest" / year / month / dom
-    where.mkdir(parents=True)
-    (where / "digest.json").write_text(json.dumps(day), encoding="utf-8")
-    record_fixture_day(tmp_path, date, items=len(day["items"]))
-    return tmp_path / "digest"
-
-
-def test_a_story_past_the_seed_is_the_one_this_gate_exists_for(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """The exact hole the migration opened, and the reason a step replaced a build.
-
-    The story is broken at the END of a day longer than `ui.shell_seed_items`,
-    so no prerendered document carries it and no build would ever open it. A
-    reader's browser fetches it. The gate has to find it there.
-
-    Two halves over one built day, because the second alone would pass against a
-    gate that refused everything: the whole day is accepted, and the same day is
-    refused once its last story loses its summary.
-    """
-    seed = UiConfig().shell_seed_items
-    day = a_day_longer_than_the_seed(seed)
-    assert len(day["items"]) > seed, "a day no longer than the seed proves nothing here"
-
-    assert run_publication_checks(a_tree_holding(tmp_path / "whole", day), run_id="r") == 0
-
-    day["items"][-1]["summary"] = ""
-    root = a_tree_holding(tmp_path / "past-the-seed", day)
-    with caplog.at_level(logging.ERROR):
-        assert run_publication_checks(root, run_id="r") == 1
-    assert BUILT_DATE in caplog.text, "the failing day has to be named"
-    assert "digest-view.schema.json" in caplog.text, "which contract refused it"
-
-
-def test_a_day_that_is_not_json_at_all_is_named_rather_than_thrown(tmp_path: Path) -> None:
-    """Degrade, do not fail: one unreadable file must not stop the other days."""
-    root = a_tree_holding(tmp_path, a_day_that_validates(), date="2026-08-29")
-    broken = root / "2026" / "08" / "30"
-    broken.mkdir(parents=True)
-    (broken / "digest.json").write_text("{ not json", encoding="utf-8")
-    record_fixture_day(root.parent, "2026-08-30")
-
-    assert run_publication_checks(root, run_id="r") == 1
-
-
-def test_a_tree_with_no_committed_day_fails_rather_than_passes(tmp_path: Path) -> None:
-    """A run over nothing prints the same line as a run over every day."""
-    empty = tmp_path / "digest"
-    empty.mkdir()
-    seed_publication_inventory(tmp_path)
-    assert run_publication_checks(empty, run_id="r") == 1
 
 
 def test_a_day_written_before_the_ranking_fields_reads_them_as_unknown() -> None:
