@@ -26,6 +26,17 @@ import { writePublisherReceipt } from "./write-publisher-receipt";
 
 export { PublisherCommandError } from "./publisher-command-error";
 
+async function reportCleanupFailure(
+  close: () => Promise<void>,
+  code: "PUBLISHER_SNAPSHOT_CLEANUP_FAILED" | "PUBLISHER_SOURCE_CLEANUP_FAILED",
+) {
+  try {
+    await close();
+  } catch {
+    console.error(JSON.stringify({ code }));
+  }
+}
+
 export async function executePublisherCommand(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
   request: PublishDigestRequest;
@@ -89,12 +100,12 @@ export async function executePublisherCommand(input: {
             });
             return { snapshot, committer, preparedCandidate };
           } catch (error) {
-            await snapshot.dispose();
+            await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
             throw error;
           }
         }
         let current = await performance.measure("assemble", candidate);
-        return await performance.measure("publish-digest-day", async () => {
+        const runCandidateLoop = async () => {
           for (;;) {
             const { snapshot, preparedCandidate, committer } = current;
             let retry = false;
@@ -130,7 +141,7 @@ export async function executePublisherCommand(input: {
                 retry = true;
               }
             } finally {
-              await snapshot.dispose();
+              await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
             }
             if (!retry) throw new Error("Publisher retry was not selected");
             failures++;
@@ -139,9 +150,15 @@ export async function executePublisherCommand(input: {
             await sleep(delay, undefined, { signal });
             current = await candidate();
           }
-        });
+        };
+        return request.mode === "check-only"
+          ? await runCandidateLoop()
+          : await performance.measure("publish-digest-day", runCandidateLoop);
       } finally {
-        await source.dispose?.();
+        const dispose = source.dispose;
+        if (dispose !== undefined) {
+          await reportCleanupFailure(dispose, "PUBLISHER_SOURCE_CLEANUP_FAILED");
+        }
       }
     });
   } catch (error) {

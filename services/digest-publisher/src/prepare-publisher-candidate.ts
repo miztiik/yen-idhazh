@@ -38,6 +38,9 @@ import type { WriterIdentity } from "@idhazh/common-contracts";
 type Settings = Awaited<ReturnType<typeof readDigestAssemblySettings>>;
 type RecordSettings = Awaited<ReturnType<typeof readDigestRunRecordSettings>>;
 
+// These legacy fields are zero because writers file rows directly, without a queue.
+const NO_QUEUED_ROWS = 0;
+
 export async function preparePublisherCandidate(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
   snapshot: PublisherBaseSnapshot;
@@ -96,10 +99,17 @@ export async function preparePublisherCandidate(input: {
         await writeFile(target, inventory.bytes, { flag: "wx", signal: control.signal });
         if (consoleExists) await mkdir(join(snapshot.outputRoot, "frontend", "public", "console"), { recursive: true });
         if (input.firstCandidate) {
-          const roots = await materializeCandidateSiteInputs({
-            snapshot, control, limits: input.limits, execution: input.config,
-          });
-          await runCandidateSiteGates({ ...gate, ...roots });
+          if (input.firstCandidate) {
+            const roots = await materializeCandidateSiteInputs({
+              snapshot, control, limits: input.limits, execution: input.config,
+            });
+            await runCandidateSiteGates({ ...gate, ...roots });
+          } else {
+            await checkCandidateDay({
+              ...gate, digestRoot: join(snapshot.outputRoot, "frontend", "public", "digest"),
+              stateRoot: join(snapshot.outputRoot, "state"),
+            });
+          }
         } else {
           await checkCandidateDay({
             ...gate, digestRoot: join(snapshot.outputRoot, "frontend", "public", "digest"),
@@ -196,7 +206,7 @@ export async function preparePublisherCandidate(input: {
     const console = await stageDigestConsole({
       snapshot, candidate: staged, registrations: input.registrations, date, generatedAt: input.completedAt,
       configRoot, ...consoleConfig, sources: [],
-      compaction: { compactionLagDays: 0, rowsUncompacted: 0, coversThrough: date },
+      compaction: { compactionLagDays: NO_QUEUED_ROWS, rowsUncompacted: NO_QUEUED_ROWS, coversThrough: date },
       signal,
     });
     const corpus = input.mode === "publish"

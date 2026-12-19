@@ -4,7 +4,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runCandidateSiteGates } from "../src/run-candidate-site-gates";
+import { readSiteBudgetWarning, runCandidateSiteGates } from "../src/run-candidate-site-gates";
+
+test("retains the configured Pages budget warning without passing arbitrary output", () => {
+  expect(readSiteBudgetWarning(
+    "::warning title=Published site approaching the Pages cap::published site is 800 MB, past the 750.5 MB alarm point, with 200 MB left to the Pages cap",
+  )).toEqual({ code: "PUBLISHER_SITE_BUDGET_WARNING", size_mb: 800, budget_mb: 750.5, headroom_mb: 200 });
+  expect(readSiteBudgetWarning("untrusted article text")).toBeUndefined();
+});
 
 test("refuses a candidate without its named day", async () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
