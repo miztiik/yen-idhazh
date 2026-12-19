@@ -12,6 +12,7 @@ state a page can show is the defect this file guards against.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -34,6 +35,7 @@ from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_data import RENDERER_VERSION, VisualData
 from idhazh.pack_vectors import to_base64
@@ -251,7 +253,7 @@ def test_one_published_item_is_both_an_abstract_and_cut() -> None:
     ]
 
     assert len(both) == 1, "no published item is both an abstract and cut"
-    # Composed by `assemble.reader_note`, whose wording its own test pins.
+    # The shared publication projection composes the note.
     assert both[0].reader_note
 
 
@@ -366,3 +368,11 @@ def test_a_build_leaves_no_file_an_earlier_build_wrote(
         for name in ("machine", "run-days", "day-metrics", "telemetry", "run-timeline")
     )
     assert (root / "publication.json").read_text(encoding="utf-8") == "written before this build\n"
+    dates = [build_canary_day.earlier_days()[0], build_canary_day.DATE]
+    receipts = ledger.load_days(root / "state", LedgerName.STORY_CLUSTERS, dates, model=StoryClustersRow)
+    assert {row.date: row.digest_sha256 for row in receipts} == {
+        date: hashlib.sha256(
+            (root / "digest").joinpath(*date.split("-"), "digest.json").read_bytes()
+        ).hexdigest()
+        for date in dates
+    }

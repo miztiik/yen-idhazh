@@ -7,6 +7,7 @@ import { measureDigestPayloadInventory } from "../src/measure-digest-payload-inv
 import {
   recordDigestDayInventory,
   recordDigestMonthInventory,
+  writeNamedPublicationInventory,
 } from "../src/record-digest-inventory";
 
 type Inventory = Awaited<ReturnType<typeof recordDigestMonthInventory>>;
@@ -38,6 +39,37 @@ afterEach(async () => {
 });
 
 describe("digest publication inventory", () => {
+  test("builds a fixture inventory from named files and refuses a mismatched day", async () => {
+    const publicRoot = await createPublicRoot();
+    const stateRoot = join(dirname(publicRoot), "state");
+    const digestPath = "digest/2026/12/19/digest.json";
+    const statePath = "raw/feed-health/2026/12/19/evidence.parquet";
+    const day = {
+      date: "2026-12-19", generated_at: "2026-12-19T11:00:00Z",
+      partial: false, items_planned: 0, items_failed: 0,
+      runs: [{ n: 1, at: "2026-12-19T11:00:00Z", items_added: 0 }],
+      verticals: [], items: [],
+    };
+    const bytes = await writeNamedFile(publicRoot, digestPath, JSON.stringify(day));
+    const stateBytes = await writeNamedFile(stateRoot, statePath, "named evidence");
+    await writeNamedFile(publicRoot, "digest/unreferenced.json", "{}");
+    const input = { publicRoot, stateRoot, publicFiles: [digestPath], stateFiles: [statePath] };
+    const inventory = await writeNamedPublicationInventory(input);
+    expect(inventory.dates).toEqual([day.date]);
+    expect(inventory.entries).toEqual([
+      { root: "public", path: digestPath, bytes, items: 0 },
+      { root: "state", path: statePath, bytes: stateBytes, items: 0 },
+    ]);
+    expect(inventory.total_bytes).toBe(bytes);
+
+    const wrongPath = "digest/2026/12/18/digest.json";
+    await writeNamedFile(publicRoot, wrongPath, JSON.stringify(day));
+    await expect(writeNamedPublicationInventory({
+      ...input, publicFiles: [wrongPath],
+    })).rejects.toThrow("does not match its UTC day");
+    expect(JSON.parse(await readFile(join(publicRoot, "publication.json"), "utf8"))).toEqual(inventory);
+  });
+
   test("records the validated day, run and chart names without scanning other files", async () => {
     const publicRoot = await createPublicRoot();
     const day = {

@@ -2,31 +2,13 @@
 import { DigestItemSchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import type { AssembleDigestDayInput } from "./digest-day-assembly.types";
 import type { DigestWorkerItem } from "./read-digest-worker-items";
-import { roundToEven } from "./round-to-even";
+import { projectDigestReaderNote } from "./project-digest-reader-note";
 import { expectedDigestChartPath } from "./digest-chart-path";
 
 type DigestItem = ReturnType<typeof DigestItemSchema.parse>;
 
 function wholeSeconds(value: string): string {
   return `${value.slice(0, 19)}Z`;
-}
-
-function readerNote(article: NonNullable<DigestWorkerItem["article"]>): string | null {
-  const notes: string[] = [];
-  if (article.source_form === "abstract") notes.push("This is a summary of the source's abstract.");
-  if (article.truncated) {
-    const total = article.source_word_count;
-    let shareNote = false;
-    if (total !== null && total > 0) {
-      const share = roundToEven(100 * article.word_count / total);
-      if (share >= 1 && share <= 99) {
-        notes.push(`We could only read the first ${share} percent of this page.`);
-        shareNote = true;
-      }
-    }
-    if (!shareNote) notes.push("We could only read the first part of this page.");
-  }
-  return notes.length === 0 ? null : notes.join(" ");
 }
 
 function bandFor(item: DigestWorkerItem, thresholds: AssembleDigestDayInput["bandThresholds"]): {
@@ -92,7 +74,7 @@ export function projectWorkerItemToDigestItem(
     entities: article.entities,
     ...bandFor(worker, input.bandThresholds),
     source_form: article.source_form,
-    reader_note: readerNote(article),
+    reader_note: projectDigestReaderNote(article),
     truncated: article.truncated,
     introduced_by_run: 1,
     visual: visualItem,

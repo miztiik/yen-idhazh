@@ -14,7 +14,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { underTheListener } from './backend-listener.ts';
@@ -1206,12 +1206,7 @@ python([
 	STATE
 ]);
 
-// The payloads the console fetches, written here and not in `build_canary_day.py`
-// because every source they read is written above: the item-health rows, the
-// counters, the span rollup and the telemetry projection all land in this file.
-// A band derived before them names one month where the telemetry holds two, and
-// the console would then never ask for the older shard the widest-window spec
-// fetches.
+// The band is written only after the fixture's independent ledger writers finish.
 python([
 	'backend/utilities/build_canary_day.py',
 	'--console-payloads-only',
@@ -1224,17 +1219,14 @@ python([
 // This inventory describes one generated fixture run, not the archive. The
 // original eight-item producer remains the only writer of its stories.
 const inventoryNames = canaryFiles(CANARY, STATE);
-const publicNames = join(CANARY, 'public-files.txt');
-const stateNames = join(CANARY, 'state-files.txt');
-writeFileSync(publicNames, `${inventoryNames.publicFiles.join('\n')}\n`);
-writeFileSync(stateNames, `${inventoryNames.stateFiles.join('\n')}\n`);
-rmSync(join(CANARY, 'publication.json'), { force: true });
-python([
-	'-m', 'utilities.publication_inventory', '--public-root', CANARY,
-	'--paths', publicNames, '--state-root', STATE, '--state-paths', stateNames
-]);
-rmSync(publicNames);
-rmSync(stateNames);
+execFileSync('bun', [
+	'run', '--no-install', join('backend', 'digest-publication', 'src', 'write-canary-digest-fixture.ts'),
+	'write-inventory', CANARY, STATE
+], {
+	cwd: resolve(process.cwd(), '..'),
+	input: JSON.stringify(inventoryNames),
+	stdio: ['pipe', 'inherit', 'inherit']
+});
 
 // Correctness tests can prepare the same native data without compiling a site.
 if (!options['fixtures-only']) {

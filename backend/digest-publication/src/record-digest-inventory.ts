@@ -9,6 +9,7 @@ import {
   DigestDaySchema,
   type DigestDay,
 } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
+import { NativeRelativePathSchema } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
 import { DateStampSchema } from "../../../packages/common-contracts/src/schemas/primitives";
 import { writeAtomically } from "../../../packages/ledger-file-writer/src/atomic-file";
 
@@ -161,6 +162,47 @@ async function fileSize(publicRoot: string, relativePath: string): Promise<numbe
     }
     throw error;
   }
+}
+
+/** Build a complete inventory for an independent fixture's explicit file lists. */
+export async function writeNamedPublicationInventory(input: {
+  publicRoot: string; stateRoot: string; publicFiles: readonly string[]; stateFiles: readonly string[];
+}): Promise<Inventory> {
+  const { publicRoot, stateRoot } = input;
+  const dates: string[] = [];
+  const groups = [
+    { root: "public", directory: publicRoot, names: input.publicFiles },
+    { root: "state", directory: stateRoot, names: input.stateFiles },
+  ] as const;
+  const entries: InventoryEntry[] = [];
+  for (const { root, directory, names } of groups) {
+    for (const path of [...new Set(names.map(name => NativeRelativePathSchema.parse(name)))]) {
+      if (root === "public" && path === INVENTORY_FILENAME) throw new Error("publication.json cannot inventory itself");
+      const bytes = await fileSize(directory, path);
+      if (bytes === null) throw new Error(`Missing named ${root} file: ${path}`);
+      let items = 0;
+      if (root === "public" && path.startsWith(`${DIGEST_DIRECTORY}/`) && path.endsWith(`/${DIGEST_FILENAME}`)) {
+        const day = DigestDaySchema.parse(JSON.parse(await readFile(join(directory, path), "utf8")));
+        const date = validDate(day.date);
+        if (path !== `${DIGEST_DIRECTORY}/${date.replaceAll("-", "/")}/${DIGEST_FILENAME}`) {
+          throw new Error(`Named digest path does not match its UTC day: ${path}`);
+        }
+        dates.push(date);
+        items = day.items.length;
+      }
+      entries.push({ root, path, bytes, items });
+    }
+  }
+  const publicEntries = entries.filter(entry => entry.root === "public");
+  const inventory = validateInventory({
+    ...PublicationInventoryDefaults,
+    entries: entries.sort(compareEntries),
+    dates: dates.sort(compareText).reverse(),
+    total_bytes: publicEntries.reduce((sum, entry) => sum + entry.bytes, 0),
+    total_items: publicEntries.reduce((sum, entry) => sum + entry.items, 0),
+  });
+  await writeAtomically(join(publicRoot, INVENTORY_FILENAME), serializeInventory(inventory));
+  return inventory;
 }
 
 async function recordNamedFiles(

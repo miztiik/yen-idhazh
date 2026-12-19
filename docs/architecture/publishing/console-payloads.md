@@ -394,13 +394,12 @@ chart draws, and after a download that failed, is
 own indexes; retired public mirrors do not contribute months. The read names
 the configured months and opens no telemetry row file.
 
-**The canary writes these payloads too, and it has to write them late.**
-`build_canary_day.py --console-payloads-only` runs the remaining native-backed producers
-`idhazh publish` runs, called from `frontend/scripts/build-canary.mjs` straight
-after it projects the telemetry. Earlier than that and the item-health rows, the
-counters, the span rollup and the telemetry do not exist yet. Before this the
-canary served no band at all, and every console route in the browser suite drew
-the named absence while the suite reported a page that works.
+**The browser fixture writes its band late.**
+`frontend/scripts/build-canary.mjs` calls `build_canary_day.py --console-payloads-only`
+after it files the fixture ledgers and projects telemetry. The native Digest
+publication code then reads the named evidence, validates the band, and writes
+`console/band.json`. The fixture still files its own ledger rows and never
+invokes the Publisher or Git.
 
 ## Design rationale
 

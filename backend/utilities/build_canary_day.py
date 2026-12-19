@@ -39,21 +39,11 @@ from typing import Final, NamedTuple
 
 from idhazh import config, ledger
 from idhazh.ask_search_encoder import SearchEncoderClient
-from idhazh.assemble import (
-    build_embeddings,
-    day_dir,
-    month_of,
-    reader_note,
-    rebuild_search_index,
-    to_digest_visual,
-)
-from idhazh.atomic_write import write_atomic
-from idhazh.choose_searchable_text import is_readable
+from idhazh.choose_searchable_text import is_readable, text_for
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import (
     Contract,
     ServerJob,
-    derive_text_digest,
     derive_url_key,
     normalize_prose,
 )
@@ -70,7 +60,6 @@ from idhazh.contracts.digest_day import (
     DigestVerticalRef,
     EarlierStory,
 )
-from idhazh.contracts.element import ElementTable
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import (
     FeedHealthRow,
@@ -122,33 +111,18 @@ from idhazh.contracts.task_performance import (
     PROMPT_TOKENS,
     TaskPerformanceRow,
 )
-from idhazh.contracts.visual import VisualPlan, VisualType
-from idhazh.contracts.visual_data import (
-    RENDERER_VERSION,
-    VisualData,
-    VisualEncoding,
-    VisualMark,
-)
-from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
 from idhazh.evals import metrics, score, writer
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks import compaction
 from idhazh.pack_vectors import vector_bytes
-from idhazh.render import asset_relpath, render_planned_visual
-from idhazh.render.write import write_bytes_atomic
 from idhazh.telemetry.host_prompt_totals import DIGEST_PIPELINE, SERVE_SUMMARIZER
-from idhazh.telemetry.publish import (
-    console_band,
-    day_metrics,
-    series,
-    source_health,
-)
-from idhazh.visual_vocabulary import PLAN_VOCABULARY_VERSION
+from idhazh.telemetry.publish import series, source_health
 
 CANARY_DIR = Path("tests/fixtures/canaries")
 DATE = "2026-08-20"
 YESTERDAY = "2026-08-19"
+NATIVE_FIXTURE = config.REPO_ROOT / "backend/digest-publication/src/write-canary-digest-fixture.ts"
 
 #: Who the canary's score rows are written by. One process builds the whole
 #: fixture, so it is one run, one attempt and one shard - and `assemble` is the
@@ -207,30 +181,6 @@ SITE_BYTES_FIRST_DAY = 54_230
 #: at all.
 SITE_BYTES_PER_DAY = 11_000
 
-# Compiler-produced charts exercise the reader's visual path.
-#
-# Bar, line, bubble and stacked bar read the validator's committed plans and element tables,
-# so the browser and backend oracle hold the same source evidence. The other
-# chart is written here because its bars deliberately carry no unit.
-PLANNED_PLAN = Path("tests/fixtures/visual-validator/plans/passes.json")
-PLANNED_TABLE = Path("tests/fixtures/visual-validator/tables/wind.json")
-LINE_PLAN = Path("tests/fixtures/visual-validator/plans/line-trend.json")
-LINE_TABLE = Path("tests/fixtures/visual-validator/tables/line-trend.json")
-BUBBLE_PLAN = Path("tests/fixtures/visual-validator/plans/bubble-relationship.json")
-BUBBLE_TABLE = Path("tests/fixtures/visual-validator/tables/scatter-relationship.json")
-STACKED_PLAN = Path("tests/fixtures/visual-validator/plans/stacked-valid.json")
-STACKED_TABLE = Path("tests/fixtures/visual-validator/tables/stacked-whole.json")
-
-#: A second chart, with no unit on its axis. Three stages of one process, which
-#: a unit would not describe, so the drawing code has to lay out an axis that
-#: names no quantity. Written here rather than compiled because the resolver
-#: reads a unit off every element it measures.
-SECOND_CHART_MARKS: Final = (
-    ("Filed", "320"),
-    ("Reviewed", "210"),
-    ("Approved", "95"),
-)
-
 #: What the model was given on an item extract cut short, and so the length an
 #: item has to pass to count as cut. A real run derives this from the token cap;
 #: a fixture day states it.
@@ -241,7 +191,7 @@ SEEN_WORD_CAP: Final = 2100
 SEEN_TOKEN_CAP: Final = round(SEEN_WORD_CAP * 1.3)
 
 #: The one published item whose feed declares an abstract, and which the cap also
-#: cut. `assemble.reader_note` joins a sentence for each limit, and that pair had
+#: cut. The shared reader-note projection joins a sentence for each limit, and that pair had
 #: a unit test and nothing that rendered it: measured 2026-08-29 over every
 #: committed `frontend/public/digest/**/digest.json`, no published item carries
 #: an abstract note at all. So the two sentences a reader would meet were the two
@@ -437,7 +387,7 @@ def verdict_for(measured: _Measured, evaluation: EvaluationConfig) -> score.Verd
 def article_for(index: int, canary: dict[str, object], measured: _Measured) -> Article:
     """The article behind one published item, as far as its reader note reads it.
 
-    It exists so `assemble.reader_note` composes the note. A canary builder that
+    It exists so the shared reader-note projection composes the note. A canary builder that
     spelled the sentence itself could drift from the sentence a reader gets while
     the browser suite stayed green, which is the defect this fixture is for.
 
@@ -499,12 +449,11 @@ APPEARED: Final[tuple[tuple[str | None, TimeSource | None], ...]] = (
 def to_item(
     index: int,
     canary: dict[str, object],
-    measured: _Measured,
-    run_n: int,
+    source: Article,
+    note: str | None,
     verdict: score.Verdict,
 ) -> DigestItem:
     raw_text = str(canary["raw_text"])
-    source = article_for(index, canary, measured)
     appeared_at, time_source = APPEARED[index]
     article_kind, sentiment, stances = classification_for(index)
     return DigestItem(
@@ -524,10 +473,10 @@ def to_item(
         band=verdict.band,
         band_reason=verdict.reason,
         source_form=source.source_form,
-        reader_note=reader_note(source),
+        reader_note=note,
         truncated=source.truncated,
         lenses=lenses_for(index),
-        introduced_by_run=run_n,
+        introduced_by_run=1,
     )
 
 
@@ -634,165 +583,37 @@ def lenses_for(index: int) -> list[str]:
     return []
 
 
-def visual_for(
-    index: int, item_id: str, target: Path, *, visuals: VisualsConfig
-) -> VisualDecision | None:
-    """Publish charts, retaining one failed chart decision.
-
-    Several published charts let the browser suite prove that every
-    promised picture is served - a single figure cannot show that the page draws
-    each story its own. The third is planned and never written, which is what
-    keeps a visual that is not a published chart on the day: the console counts
-    rendered charts rather than visuals, and a fixture where the two numbers
-    agree cannot tell the two readings apart.
-
-    Bar, line, scatter and stacked bar go through the compiler. Their marks and
-    alt text come from committed plans and element tables.
-    """
-    # The payload holds `digest/<Y>/<M>/<D>/...`, so the root here is the parent
-    # of the digest directory - exactly as the real pipeline does it.
-    public_root = target.parent
-    relpath = asset_relpath(DATE, item_id)
-
-    def planned(path: Path) -> VisualPlan:
-        return VisualPlan.model_validate(
-            VisualPlan.read(path).model_dump(mode="json")
-            | {"plan_version": PLAN_VOCABULARY_VERSION}
-        )
-
-    def decided(kind: VisualKind, spec: str | None, alt: str | None) -> VisualDecision:
-        return VisualDecision(
-            version=VisualDecision.schema_version(),
-            item_id=item_id,
-            url_key="0" * 64,
-            kind=kind,
-            spec=spec,
-            alt_text=alt,
-            model_id="canary",
-            decided_at=f"{DATE}T06:00:00Z",
-        )
-
-    if index == 0:
-        return render_planned_visual(
-            decided(VisualKind.NONE, None, None),
-            planned(PLANNED_PLAN),
-            ElementTable.read(PLANNED_TABLE),
-            public_root=public_root,
-            relpath=relpath,
-            visuals=visuals,
-        )
-    if index == 6:
-        table = ElementTable.read(LINE_TABLE).model_copy(update={"item_id": item_id})
-        return render_planned_visual(
-            decided(VisualKind.NONE, None, None),
-            planned(LINE_PLAN),
-            table,
-            public_root=public_root,
-            relpath=relpath,
-            visuals=visuals,
-        )
-    if index == 7:
-        table = ElementTable.read(BUBBLE_TABLE).model_copy(update={"item_id": item_id})
-        return render_planned_visual(
-            decided(VisualKind.NONE, None, None),
-            planned(BUBBLE_PLAN),
-            table,
-            public_root=public_root,
-            relpath=relpath,
-            visuals=visuals,
-        )
-    if index == 4:
-        table = ElementTable.read(STACKED_TABLE).model_copy(update={"item_id": item_id})
-        return render_planned_visual(
-            decided(VisualKind.NONE, None, None),
-            planned(STACKED_PLAN),
-            table,
-            public_root=public_root,
-            relpath=relpath,
-            visuals=visuals,
-        )
-    if index == 3:
-        data = _unitless_bars(item_id)
-        written = decided(
-            VisualKind.CHART,
-            data.to_json(),
-            "Bar chart. Filed 320; Reviewed 210; Approved 95.",
-        )
-        write_bytes_atomic(public_root / relpath, data.to_json().encode("utf-8"))
-        return written.model_copy(
-            update={"visual_state": VisualState.RENDERED, "data_path": relpath}
-        )
-    if index == 2:
-        # Planned, and its file never landed. `render_failed` is a state the
-        # reading page and the console both have to handle, and with nothing
-        # drawn at build time a write that did not happen is the only way left
-        # for a committed visual not to be a published chart.
-        return decided(
-            VisualKind.CHART,
-            _unitless_bars(item_id).to_json(),
-            "Bar chart. Coal 41 percent; Gas 22 percent; Wind 19 percent.",
-        ).model_copy(
-            update={
-                "visual_state": VisualState.RENDER_FAILED,
-                "failure_detail": "the data file could not be written: OSError",
-            }
-        )
-    return None
-
-
-def _unitless_bars(item_id: str) -> VisualData:
-    """Three bars whose axis names no quantity, as a published visual-data document.
-
-    The element ids are shaped like the extractor's own - sentence, then offset -
-    because a mark's provenance is a real id or it is not provenance.
-    """
-    marks = [
-        VisualMark(
-            mark_id=f"m{index}",
-            source_text=None,
-            text=name,
-            value=None,
-            unit=None,
-            element_id=f"canary-1-{index}",
-            derived=None,
-        )
-        for index, (name, _) in enumerate(SECOND_CHART_MARKS)
-    ]
-    marks += [
-        VisualMark(
-            mark_id=f"m{len(SECOND_CHART_MARKS) + index}",
-            source_text=None,
-            text=None,
-            value=figure,
-            unit=None,
-            element_id=f"canary-2-{index}",
-            derived=None,
-        )
-        for index, (_, figure) in enumerate(SECOND_CHART_MARKS)
-    ]
-    return VisualData(
-        version=VisualData.schema_version(),
-        item_id=item_id,
-        type=VisualType.BAR,
-        renderer_version=RENDERER_VERSION,
-        declared_whole_element_id=None,
-        declared_whole=None,
-        title=None,
-        caption=None,
-        emphasized_mark_id=f"m{len(SECOND_CHART_MARKS)}",
-        marks=marks,
-        encoding=VisualEncoding(
-            category=[mark.mark_id for mark in marks[: len(SECOND_CHART_MARKS)]],
-            quantity=[mark.mark_id for mark in marks[len(SECOND_CHART_MARKS) :]],
-            quantity_x=[],
-            time=[],
-            series=[],
-            size=[],
-            bins=[],
-            entity=[],
-            event_label=[],
-        ),
+def _run_native_fixture(operation: str, payload: object, *roots: Path) -> str:
+    bun = shutil.which("bun")
+    if bun is None:
+        raise RuntimeError("Bun is required for canary Digest JSON")
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(NATIVE_FIXTURE), operation,
+         *(str(root.resolve()) for root in roots)],
+        cwd=config.REPO_ROOT,
+        input=json.dumps(payload),
+        encoding="utf-8",
+        stdout=subprocess.PIPE,
+        check=True,
+        timeout=60,
     )
+    return completed.stdout
+
+
+def _write_fixture_days(
+    target: Path,
+    *,
+    days: Sequence[DigestDay] = (),
+    manifests: Sequence[RunManifest] = (),
+    visuals: VisualsConfig | None = None,
+) -> None:
+    draft: dict[str, object] = {
+        "days": [day.model_dump(mode="json") for day in days],
+        "manifests": [manifest.model_dump_json() for manifest in manifests],
+    }
+    if visuals is not None:
+        draft["visuals"] = visuals.model_dump(mode="json")
+    _run_native_fixture("write-days", draft, target)
 
 
 def published_items(
@@ -804,9 +625,20 @@ def published_items(
     a fixture the suite asserts about cannot be a different fixture from the one
     the browser gets.
     """
+    examples = canaries(directory)
+    articles = [
+        article_for(index, canary, measured)
+        for index, (canary, measured) in enumerate(zip(examples, SCORED, strict=True))
+    ]
+    facts = {"source_form", "truncated", "source_word_count", "word_count"}
+    notes: list[str | None] = json.loads(_run_native_fixture(
+        "reader-notes", [article.model_dump(mode="json", include=facts) for article in articles],
+    ))
     return [
-        to_item(index, canary, measured, 1, verdict_for(measured, evaluation))
-        for index, (canary, measured) in enumerate(zip(canaries(directory), SCORED, strict=True))
+        to_item(index, canary, article, note, verdict_for(measured, evaluation))
+        for index, (canary, article, note, measured) in enumerate(
+            zip(examples, articles, notes, SCORED, strict=True)
+        )
     ]
 
 
@@ -919,23 +751,21 @@ def build(
     grouping_state: Path | None = None,
 ) -> DigestDay:
     items = published_items(evaluation)
-    items = [
-        item.model_copy(
-            update={
-                "visual": to_digest_visual(
-                    visual_for(index, item.item_id, target, visuals=visuals)
-                )
-            }
-        )
-        for index, item in enumerate(items)
-    ]
     # Project reader fold and attribution fields through the committed cluster recipe.
     # Eight items on one desk: nothing here is the same story, so every item reads 0 -
     # which is the sentence the reader sees most.
     recipe = _load_cluster_recipe(config.DEFAULT_CONFIG_DIR)
     policy = recipe.get("policy")
-    embeddings = build_embeddings(items, encoder, assist)
-    if embeddings is None or not embeddings.vectors:
+    searchable = [(item.item_id, text_for(item)) for item in items]
+    readable = [
+        (item_id, text) for item_id, text in searchable
+        if is_readable(text, assist.min_readable_letter_share)
+    ]
+    embeddings = DigestEmbeddings.model_validate_json(_run_native_fixture("pack-vectors", {
+        "ids": [item_id for item_id, _ in readable],
+        "vectors": encoder.encode([text for _, text in readable]),
+    }))
+    if not embeddings.vectors:
         raise RuntimeError("the canary day needs search vectors and the encoder gave none")
     title_vectors: dict[str, list[float]] | None = None
     if isinstance(policy, Mapping) and bool(policy.get("use_title_vectors")):
@@ -997,14 +827,15 @@ def build(
         embeddings=embeddings,
         leads=[DigestLead(item_id=items[0].item_id, reason="Published in today's digest.")],
     )
-    digest_json = day.to_json()
-    write_atomic(day_dir(target, DATE) / "digest.json", digest_json)
+    _write_fixture_days(target, days=[day], visuals=visuals)
+    digest_bytes = target.joinpath(*DATE.split("-"), "digest.json").read_bytes()
+    day = DigestDay.from_json(digest_bytes.decode("utf-8"))
     if grouping_state is not None:
-        file_story_clusters_fixture(grouping_state, day)
+        file_story_clusters_fixture(grouping_state, day, digest_bytes=digest_bytes)
     return day
 
 
-def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
+def file_story_clusters_fixture(state: Path, day: DigestDay, *, digest_bytes: bytes) -> None:
     run_id = day.runs[-1].run_id
     if run_id is None:
         raise ValueError("The cluster fixture must identify its delivery")
@@ -1025,7 +856,7 @@ def file_story_clusters_fixture(state: Path, day: DigestDay) -> None:
         date=day.date,
         observation_revision=1,
         digest_revision=day.runs[-1].n,
-        digest_sha256=derive_text_digest(day.to_json()),
+        digest_sha256=hashlib.sha256(digest_bytes).hexdigest(),
         assembly_git_sha=identity.git_sha,
         accepted_base=FIXTURE_SHA,
         source_delivery=run_id,
@@ -1234,7 +1065,7 @@ def manifest(target: Path, published: int) -> RunManifest:
             _record(DATE, 3, RunStatus.FAILED, planned=5, succeeded=0, failed=5, skipped=0),
         ],
     )
-    write_atomic(day_dir(target, DATE) / "run.json", day.to_json())
+    _write_fixture_days(target, manifests=[day])
     return day
 
 
@@ -1247,8 +1078,8 @@ def earlier_days() -> list[str]:
     ]
 
 
-def quiet_day(target: Path, date: str) -> DigestDay:
-    """A day that ran, published nothing, and still wrote both files.
+def _quiet_day_payloads(date: str) -> tuple[DigestDay, RunManifest]:
+    """A day that ran and published nothing still has a digest and a run.
 
     It carries no items on purpose. One hostile day is the fixture; copying its
     markup nineteen times would only make the browser suite slower without
@@ -1269,13 +1100,17 @@ def quiet_day(target: Path, date: str) -> DigestDay:
         verticals=[],
         items=[],
     )
-    write_atomic(day_dir(target, date) / "digest.json", day.to_json())
     runs = RunManifest(
         version=RunManifest.schema_version(),
         date=date,
         runs=[_record(date, 1, RunStatus.COMPLETED, planned=0, succeeded=0, failed=0, skipped=0)],
     )
-    write_atomic(day_dir(target, date) / "run.json", runs.to_json())
+    return day, runs
+
+
+def quiet_day(target: Path, date: str) -> DigestDay:
+    day, runs = _quiet_day_payloads(date)
+    _write_fixture_days(target, days=[day], manifests=[runs])
     return day
 
 
@@ -1564,40 +1399,33 @@ def write_source_health(target: Path) -> int:
 
 
 def console_payloads(*, state_root: Path, digest_root: Path) -> int:
-    """Write every payload the console fetches, through the pipeline's producers.
+    """Write the fixture's console band from its already filed evidence.
 
-    The remaining projections use the same producers as `idhazh publish`, so the canary's
-    console reads a tree built by the code that builds the real one rather than
-    by a fixture writer that can drift from it. The band is last because it
-    reads native manifests and state day-metrics, and its months list needs the
-    telemetry projection already on disk.
-
-    **It is a separate step from building the day, and it has to be.** The
-    item-health rows, the host records, the span rollup and the telemetry
-    projection are written by `frontend/scripts/build-canary.mjs`, which runs
-    after this file's `main`. A band derived before them names one month where
-    the telemetry holds two, and the console would then never ask for the older
-    shard the widest-window spec fetches.
-
-    Every month is kept rather than pruned to `observability.public_*_keep_months`:
-    the canary is a fixed twenty-odd days by construction, so it can never grow,
-    and pruning it would drop the quiet days the run strip needs a time axis for.
-
-    Returns how many files changed, which is every one of them on a fresh tree.
+    The native publication owner makes the same projection for real days.
+    The site fixture invokes this separately, after it has filed the item-health,
+    serving and feed evidence. It returns one only when the band bytes change.
     """
     settings = config.load()
-    today = calendar_date.fromisoformat(DATE)
-    band = console_band.publish(
-        state_root=state_root,
-        digest_root=digest_root,
-        generated_at=f"{DATE}T06:20:00Z",
-        today=today,
-        console=settings.appearance.console,
-        run=settings.app.run,
-        collect=settings.app.collect,
-        sources=source_health_view().sources,
-    )
-    return 1 if band is not None else 0
+    collect = settings.app.collect
+    raw_feed = state_root / "raw" / LedgerName.FEED_HEALTH.value
+    return int(_run_native_fixture("write-console-band", {
+        "today": DATE,
+        "generatedAt": f"{DATE}T06:20:00Z",
+        "feedRawDays": [
+            date for date in (YESTERDAY, DATE) if raw_feed.joinpath(*date.split("-")).is_dir()
+        ],
+        "windowDays": max(settings.appearance.console.window_presets),
+        "successFloorPct": settings.app.run.success_floor_pct,
+        "quarantineAfter": collect.availability_strikes_before_rest,
+        "reliabilityFloor": collect.reliability_floor,
+        "minimumDecisions": collect.source_yield_alarm_min_decisions,
+        "sources": [
+            row.model_dump(mode="json", include={
+                "retired", "reliability_reads", "reliability", "publications", "source_failures",
+            })
+            for row in source_health_view().sources
+        ],
+    }, digest_root, state_root))
 
 
 def _scorer_version(evaluation: EvaluationConfig) -> str:
@@ -2383,10 +2211,16 @@ def main() -> int:
     clear_output(args.out, args.state)
 
     quiet = earlier_days()
-    first = quiet_day(args.out, quiet[0])
-    for date in quiet[1:]:
-        quiet_day(args.out, date)
-    file_story_clusters_fixture(args.state, first)
+    quiet_payloads = [_quiet_day_payloads(date) for date in quiet]
+    _write_fixture_days(
+        args.out, days=[day for day, _ in quiet_payloads],
+        manifests=[runs for _, runs in quiet_payloads],
+    )
+    first_quiet = quiet_payloads[0][0]
+    file_story_clusters_fixture(
+        args.state, first_quiet,
+        digest_bytes=args.out.joinpath(*first_quiet.date.split("-"), "digest.json").read_bytes(),
+    )
     day = build(
         args.out, app.evaluation, app.visuals, assist=app.assist, encoder=encoder,
         grouping_state=args.state,
@@ -2396,8 +2230,7 @@ def main() -> int:
     census = write_source_health(args.out.parent)
     scored = file_scores(args.state, day.items, app.evaluation)
     # The day record the console now reads its per-day counts back from, written
-    # by the same producer the pipeline's publication step calls - one writer, so
-    # the fixture record is built exactly as a real one is (Fowler). The attack
+    # by the same native producer the publication step calls. The populated
     # day's score rows are on disk from `file_scores(...)` above; this date's
     # item-health is owned by `build-canary.mjs` and is not written yet, so the
     # record carries no throughput and no stage timing - neither of which the
@@ -2405,27 +2238,22 @@ def main() -> int:
     # settled from the day payload and those score rows, and on this fixture every
     # scored item was published exactly once, so they equal the ledger counts and
     # the console draws the same numbers the record and the rows both hold.
-    metrics_path = day_metrics.publish(
-        state_root=args.state,
-        date=DATE,
-        day=day,
-        manifest=runs,
-    )
     # Every writer of a committed day payload owes its month a rebuild
     # (docs/architecture/publishing/layout.md). The archive browses this tree in
     # the browser suite, so without the rebuild it would show days and no
     # stories - and the suite would pass on a page a reader cannot use.
     index_root = search_index_root(args.out)
-    months = sorted({month_of(date) for date in [*quiet, DATE]})
-    indexed = [
-        rebuild_search_index(digest_root=args.out, index_root=index_root, month=month)
-        for month in months
-    ]
-    digest = hashlib.sha256(day.to_json().encode("utf-8")).hexdigest()[:12]
+    indexed: dict[str, int] = json.loads(_run_native_fixture(
+        "write-records", {"date": DATE, "dates": [*quiet, DATE]}, args.out, args.state,
+    ))
+    metrics_path = ledger.path(args.state, LedgerName.DAY_METRICS, DATE)
+    named_day = args.out.joinpath(*DATE.split("-"))
+    digest_file = named_day / "digest.json"
+    digest = hashlib.sha256(digest_file.read_bytes()).hexdigest()[:12]
     drawn = sum(1 for item in day.items if item.visual is not None)
     print(f"canary day {DATE}: {len(day.items)} items, {drawn} visuals, payload {digest}")
-    print(f"wrote {(day_dir(args.out, DATE) / 'digest.json').as_posix()}")
-    print(f"wrote {(day_dir(args.out, DATE) / 'run.json').as_posix()}: {len(runs.runs)} runs")
+    print(f"wrote {digest_file.as_posix()}")
+    print(f"wrote {(named_day / 'run.json').as_posix()}: {len(runs.runs)} runs")
     print(f"wrote {len(quiet)} quiet days, {quiet[0]} to {quiet[-1]}")
     print(
         f"filed {checks} feed results into {LedgerName.FEED_HEALTH.value} "
@@ -2441,8 +2269,7 @@ def main() -> int:
     )
     print(f"wrote {metrics_path.as_posix()}: 1 day-metrics record")
     print(
-        f"wrote {index_root.as_posix()}: {len(indexed)} month(s), "
-        f"{sum(len(index.entries) for index in indexed)} entries"
+        f"wrote {index_root.as_posix()}: {indexed['months']} month(s), {indexed['entries']} entries"
     )
     return 0
 

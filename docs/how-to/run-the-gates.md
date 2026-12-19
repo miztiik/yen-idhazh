@@ -1377,10 +1377,13 @@ npm run build:canary
 npm run test:browser
 ```
 
-The canary day needs the machine listener for chart text and the
+Install the locked `backend/digest-publication` package before generating a
+canary day. Its native code compiles the named charts and validates and writes
+the Digest JSON. `build:canary` starts the existing listeners when it has no
+prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
-for item and title vectors. `build:canary` starts both when it has no prepared
-day. Metadata commands over a prepared fixture do not run the encoder.
+provides item and title vectors. Metadata commands over a prepared fixture do
+not run the encoder.
 
 **Read the ratio rather than the seconds**, because a developer box shares its
 cores with whatever else is running. The readings are in
