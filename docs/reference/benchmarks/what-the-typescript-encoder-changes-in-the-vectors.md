@@ -7,13 +7,14 @@ how far does the vector move, and does a reader's search, a label or the coheren
 This is the record of that measurement: its inputs, its conditions, the instrument that
 reproduces it and its readings.
 
-**The first reading, on 18Dec, says the two encoders read the same token ids and write different
-vectors.** The service differs from Python on 390 to 392 of 397 vectors, by up to 3 int8 steps and
-on 30.2% of bytes; the committed bytes differ from a fresh Python re-encode on 3.3% to 5.6%. A
-reader's search, the mixed corpora and the label decisions hold their bars, the labels with no
-margin (a 13th flip would fail); the vector row and the coherence row fail theirs. At the engine's
-basic graph level the service and Python agree on every vector. The reading was taken twice on
-19Dec, on two runners that GitHub gave different CPUs, and every verdict is the same on both.
+**The first reading, over 18Dec's vectors, says the two encoders read the same token ids and write
+different vectors.** The service differs from Python on 390 to 392 of 397 vectors, by up to 3 int8
+steps and on 30.2% of bytes; the committed bytes differ from a fresh Python re-encode on 3.3% to
+5.6%. A reader's search, the mixed corpora and the label decisions hold their bars, the labels
+with no margin (a 13th flip would fail); the vector row and the coherence row fail theirs. At the
+engine's basic graph level the service and Python agree on every vector. The reading was taken
+twice on 19Dec, on two runners that GitHub gave different CPUs (the Intel runner and the AMD
+runner below), and every verdict is the same on both.
 
 The decision the reading feeds belongs to the user and is not taken here: whether published
 vectors change writer, whether history is re-encoded and whether a writer field is added. The
@@ -21,7 +22,7 @@ statistics are a recommendation, never a go.
 
 ## Conditions
 
-| | First reading (Intel runner) | Second reading (AMD runner) |
+| | Intel runner (first run) | AMD runner (second run) |
 | --- | --- | --- |
 | Taken | 19Dec, about 00:30 UTC | 19Dec, about 01:02 UTC |
 | Named day | 18Dec: 6 runs (the first a 3-item dispatch), 397 items | The same day, the same bytes |
