@@ -1,0 +1,69 @@
+import { expect, test } from "bun:test";
+import { createRootContext } from "@idhazh/common-contracts";
+import {
+  describeDigestPublisherRoutes, DIGEST_PUBLISH_VERSION, PublishDigestReceiptSchema,
+  PublishDigestRequestSchema, PublishDigestResultSchema,
+} from "../src/declare-publisher-contracts";
+import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
+
+test("the command accepts only current publication or a named retained attempt", () => {
+  expect(PublishDigestRequestSchema.safeParse({ source: "current", mode: "publish" }).success).toBe(true);
+  expect(PublishDigestRequestSchema.safeParse({ source: "retained", source_run_id: "21", mode: "check-only" }).success).toBe(true);
+  for (const command of [
+    { source: "current", mode: "check-only" },
+    { source: "current", mode: "publish", path: "other" },
+    { source: "retained", source_run_id: "021", mode: "publish" },
+    { source: "retained", source_run_id: "1", mode: "restore-only" },
+  ]) expect(PublishDigestRequestSchema.safeParse(command).success).toBe(false);
+});
+
+test("a result distinguishes private checks from observed publication and reconciles counts", () => {
+  const result = {
+    version: DIGEST_PUBLISH_VERSION, status: "landed", date: "2026-12-19", source_run_id: "21",
+    source_attempt: 2, source_revision: "a".repeat(40), items_planned: 3, items_published: 1,
+    items_failed: 1, observed_tip: "b".repeat(40), receipt_sha256: "c".repeat(64),
+  };
+  expect(PublishDigestResultSchema.safeParse(result).success).toBe(true);
+  expect(PublishDigestResultSchema.safeParse({ ...result, status: "checked-only", observed_tip: null }).success).toBe(true);
+  expect(PublishDigestResultSchema.safeParse({ ...result, observed_tip: null }).success).toBe(false);
+  expect(PublishDigestResultSchema.safeParse({ ...result, items_failed: 3 }).success).toBe(false);
+  expect(PublishDigestResultSchema.safeParse({ ...result, source_revision: "a".repeat(41) }).success).toBe(false);
+});
+
+test("receipt paths are sorted, unique and cannot name both a write and a deletion", () => {
+  const receipt = {
+    version: DIGEST_PUBLISH_VERSION,
+    writer: { run_id: "2026-12-19-21", attempt: 1, job: "assemble", shard: 0, producer: "digest", git_sha: "a".repeat(40) },
+    base_commit: "a".repeat(40),
+    writes: [{ path: "state/a", sha256: "b".repeat(64), kind: "add" }],
+    deletions: [{ path: "state/b", baseline: { mode: "100644", oid: "c".repeat(40) } }],
+  };
+  expect(PublishDigestReceiptSchema.safeParse(receipt).success).toBe(true);
+  expect(PublishDigestReceiptSchema.safeParse({ ...receipt, writes: [receipt.writes[0], receipt.writes[0]] }).success).toBe(false);
+  expect(PublishDigestReceiptSchema.safeParse({ ...receipt, deletions: [{ ...receipt.deletions[0], path: "state/a" }] }).success).toBe(false);
+  expect(PublishDigestReceiptSchema.safeParse({ ...receipt, deletions: [{ path: "state/b", baseline: { mode: "100755", oid: "c".repeat(40) } }] }).success).toBe(false);
+});
+
+test("the generated route schema names the publication, health and schema operations", () => {
+  const document = describeDigestPublisherRoutes();
+  expect(Object.keys(document.paths)).toHaveLength(3);
+  expect(document.components.schemas.PublishDigestRequest).toBeDefined();
+});
+
+test("publication events carry counts and trace context but no input or delivery capability", () => {
+  const context = createRootContext();
+  const result = {
+    version: DIGEST_PUBLISH_VERSION, status: "landed" as const, date: "2026-12-19", source_run_id: "21",
+    source_attempt: 2, source_revision: "a".repeat(40), items_planned: 3, items_published: 1,
+    items_failed: 1, observed_tip: "b".repeat(40), receipt_sha256: "c".repeat(64),
+  };
+  const completed = createPublisherCompletedEvent({ context, result, duration_ms: 10 });
+  expect(readPublisherEvent(completed)).toEqual(completed);
+  expect(JSON.stringify(completed)).not.toContain(result.receipt_sha256);
+  expect(JSON.stringify(completed)).not.toContain(result.source_revision);
+  const failed = createPublisherFailedEvent({ context, code: "CHECK", duration_ms: 5 });
+  expect(readPublisherEvent(failed)).toEqual(failed);
+  expect(() => readPublisherEvent({
+    ...completed, traceparent: completed.traceparent?.replace(/^(00-)[a-f0-9]{32}/, `$1${"1".repeat(32)}`),
+  })).toThrow();
+});

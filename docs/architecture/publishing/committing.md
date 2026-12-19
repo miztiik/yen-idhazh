@@ -159,6 +159,14 @@ The utility never presents the source worker as the writer of new bytes.
 The [manual recovery entry](../../reference/github-actions.md#assembly-recovery)
 defines artifact validation and the checks that must precede its delivery.
 
+The native recovery intake binds the saved selection to the source run, attempt
+and revision, verifies each archive digest, and validates every worker member
+against the shared handoff contracts before staging. It keeps the authoritative
+worker matrix and each shard's original bytes for the same admission used by
+current publication. The streaming archive reader rejects unsafe members and
+enforces configured expanded-size limits; its archive dependencies add no
+published-site bytes.
+
 Input windows include the planning readers' configured seen and published
 boundaries, not only the console's shorter window. With unbounded published
 history, raw days start at the existing configured `first_ledger_year`; all

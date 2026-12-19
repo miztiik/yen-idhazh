@@ -1,0 +1,9 @@
+{
+  "extends": "../../packages/common-contracts/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "zod": ["./node_modules/zod"]
+    }
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}
