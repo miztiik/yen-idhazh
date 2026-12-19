@@ -34,6 +34,11 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     git(repo, "commit", "-m", "base");
     git(repo, "push", "origin", "main");
     const originalHead = git(repo, "rev-parse", "HEAD");
+    const originalBranch = git(repo, "symbolic-ref", "HEAD");
+    const originalIndex = await readFile(join(repo, ".git", "index"));
+    const fetchHead = join(repo, ".git", "FETCH_HEAD");
+    await writeFile(fetchHead, "unchanged fetch head\n");
+    const tracking = git(repo, "rev-parse", "refs/remotes/origin/main");
     const create = async () => {
       const snapshot = await PublisherBaseSnapshot.create({
         repository: repo, scratchParent: root,
@@ -89,6 +94,11 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     await expect(first.prepare({ ...request, permissions: { ...permissions, add: ["data/ne"] } })).rejects.toThrow("Unauthorized add");
     expect(git(repo, "rev-parse", "HEAD")).toBe(originalHead);
     expect(git(root, "--git-dir", remote, "rev-parse", "main")).toBe(originalHead);
+    expect(git(repo, "symbolic-ref", "HEAD")).toBe(originalBranch);
+    expect(await readFile(join(repo, ".git", "index"))).toEqual(originalIndex);
+    expect(await readFile(fetchHead, "utf8")).toBe("unchanged fetch head\n");
+    expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(tracking);
+    expect(git(repo, "for-each-ref", "--format=%(refname)", "refs/digest-publisher-fetch")).toBe("");
 
     await writeFile(join(repo, "data", "mutable"), "concurrent");
     await writeFile(join(repo, "data", "fragments", "two.json"), "{}");
