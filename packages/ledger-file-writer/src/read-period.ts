@@ -7,8 +7,8 @@ import {
   CompactIndexSchema, DateStampSchema, LedgerNameSchema, RawDayIndexSchema,
 } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
-import { regularPlannerPath } from "@idhazh/ledger-file-writer";
-import type { LedgerRowContract, StoredLedgerRow } from "@idhazh/ledger-file-writer";
+import { regularPlannerPath } from "./read-planner-day-files";
+import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
 import { readLedgerParquet } from "./read-parquet";
 import type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
 import { LedgerHistoryReadError } from "./ledger-history-error";

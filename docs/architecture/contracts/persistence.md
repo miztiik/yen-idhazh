@@ -88,6 +88,12 @@ compactor identity only in the envelope. The package validates and renders all
 files before its first atomic write. Empty raw input writes nothing; an empty
 compact period still writes a typed Parquet file.
 
+The same package exposes the bounded native day and Parquet readers. Day reads
+prefer yearly, monthly and daily compact indexes before raw files, and verify
+file identities and row digests. The published-row projection schema lives in
+`packages/common-contracts`; its ledger projection lives with the reader.
+This shared ownership does not change the stored row format.
+
 For an ordinary paused or retired ledger, a raw write returns a structured
 `ledger_write_skipped` warning and writes nothing. Raw writes from `migrate`,
 `run-tasks` and `history` still run for maintenance; compact writes remain

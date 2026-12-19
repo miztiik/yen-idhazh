@@ -9,10 +9,13 @@ import {
   validateEnvelopeContainer,
 } from "@idhazh/common-contracts";
 import type { FileEnvelope, RowIdentity } from "@idhazh/common-contracts";
-import {
-  appendIdentityColumns, createFileId, createUnitId, describeObjectSchema, digestRows, parquetFieldMismatch,
-} from "@idhazh/ledger-file-writer";
-import type { LedgerRowContract, LogicalField, LogicalType, StoredLedgerRow } from "@idhazh/ledger-file-writer";
+import { appendIdentityColumns, describeObjectSchema } from "./row-schema";
+import { createFileId } from "./uuid/file-id";
+import { createUnitId } from "./uuid/unit-id";
+import { digestRows } from "./parquet/row-digest";
+import { parquetFieldMismatch } from "./parquet/read-verified-table";
+import type { LogicalField, LogicalType } from "./parquet/row-digest";
+import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
 import type { z } from "zod";
 import { LedgerHistoryReadError } from "./ledger-history-error";
 

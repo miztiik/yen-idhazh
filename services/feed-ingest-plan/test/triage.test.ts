@@ -13,7 +13,7 @@ import {
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { loadPlanningConfig } from "../src/config/resolve-policy";
 import { loadPlanInputs } from "../src/load-plan-inputs";
-import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "../src/metrics/publication-evidence";
+import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "@idhazh/common-contracts";
 import { readExclusionEvidence } from "../src/read-ledger-history/read-exclusion-evidence";
 import { harvestFeeds, HarvestObservationSchema } from "@idhazh/feed-ingest-plan/harvest-feeds";
 import { screenArticleCandidates } from "../src/screen-article-candidates/triage-gates";

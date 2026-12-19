@@ -13,7 +13,7 @@ import { harvestFeeds } from "../src/harvest-feeds/harvest-pool";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { readExclusionEvidence } from "../src/read-ledger-history/read-exclusion-evidence";
 import { ItemHealthFailureProjectionContract, ItemHealthFailureProjectionSchema } from "../src/read-ledger-history/item-health-failure";
-import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "../src/metrics/publication-evidence";
+import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "@idhazh/common-contracts";
 import { loadPlanInputs } from "../src/load-plan-inputs";
 import { collectRecordedFeeds } from "./collection-recordings";
 import { executeFeedHealthState } from "../src/api/feed-health-state-operation";
