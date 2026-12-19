@@ -29,13 +29,31 @@ and send only the summarized resource readings, not samples, PIDs or handles.
 
 The Digest job and API task are both named `plan-feed-ingestion`. The workflow
 times the planner's HTTP request, profiles the verified planner child, and
-files the result under pipeline `digest`. Python writes the Digest `work` and
-`assemble` tasks. The standalone planner uses the same API task
+files the result under pipeline `digest`. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint. The Digest
 `run-model-guardrails-canaries` job files one task of its own name under pipeline
 `digest`; it times only the step that records its results, not the planner or the
 worker that ran before it.
+
+The Digest Publisher times retained intake as `restore-digest-inputs`, the
+first candidate as `assemble`, and delivery as `publish-digest-day`. These
+windows do not overlap; rebuilding against a new Git base is delivery work,
+not another assembly window. Each row belongs to the executing job and its
+opening UTC day, not the source run being recovered.
+
+Grouping, cluster recording, Top stories selection and search encoding use
+separate service totals. Cluster timings come from the traced replies of
+the owned cluster listener. Top stories and search events must match the
+one-use trace sent to the owned service for that work. Repeated calls
+contribute only observed durations, without UTC endpoints. Do not add service
+totals to workflow intervals or to each other: a parent request includes its
+nested calls.
+
+The Publisher retains the verified opening fingerprint and original task files
+with their receipts. Check-only keeps that evidence private. A publication
+may append only those raw files after terminal observations close; recording
+or telemetry delivery failure does not retry or change the content result.
 
 Council launches its recording listener through the shared command
 supervisor. Its draw and settlement listeners admit the opening UTC day and

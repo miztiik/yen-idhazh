@@ -1,6 +1,7 @@
 /** How is a validated run projected against one materialized publication base? */
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
+import type { SearchEncodingTiming } from "@idhazh/text-encoder/supervise-search-encoder";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
 import { deriveUrlKey } from "../../../packages/common-contracts/src/schemas/primitives";
@@ -40,6 +41,7 @@ export interface PublishDigestDayInput {
     run: ServerRun;
     operation: OperationMetadata;
     encoder: ConfiguredSearchEncoder;
+    observe?: (timing: SearchEncodingTiming) => void;
   } | null;
   manifest: {
     runner: string;
@@ -144,7 +146,7 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
       skippedItemIds: preparedSearch.selection.skippedItemIds,
     };
   } else {
-    search = await superviseDigestSearch({ ...searchInput, run: input.search.run });
+    search = await superviseDigestSearch({ ...searchInput, run: input.search.run, observe: input.search.observe });
   }
   const finalAssembly = assemble(search.embeddings);
   const day = DigestDaySchema.parse(finalAssembly.day);

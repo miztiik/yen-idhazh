@@ -11,9 +11,12 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/data-delivery": "file:../../packages/data-delivery",
+    "@idhazh/data-delivery-api": "file:../data-delivery",
     "@idhazh/digest-publication": "file:../../backend/digest-publication",
+    "@idhazh/host-probes": "file:../host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "@idhazh/task-performance": "file:../task-performance",
     "crc-32": "^1.2.2",
     "jsonc-parser": "^3.3.1",
     "yauzl": "^3.2.0",

@@ -1,7 +1,8 @@
 /** Supervise a Top stories API task with private readiness, native health and safe evidence. */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import type { ApiReady } from "@idhazh/serve-pipeline-apis/startup";
@@ -18,11 +19,18 @@ import { captureTopStoriesFailure, TopStoriesApiError } from "./capture-top-stor
 import { TopStoriesServerEvidenceSchema } from "./create-top-stories-server-evidence";
 import { readTopStoriesDiagnostic } from "./read-top-stories-diagnostic";
 
+export type TopStoriesTiming = {
+  operation: OperationMetadata;
+  elapsed_ms: number;
+  outcome: "success" | "error";
+};
+
 export async function superviseTopStoriesTask<T>(input: {
   root: string;
   startup: TopStoriesApiStartup;
   serverEntry?: string;
   signal?: AbortSignal;
+  observeSelection?: (timing: TopStoriesTiming) => void;
   request: (origin: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
 }): Promise<T> {
   const startup = TopStoriesApiStartupSchema.parse(input.startup);
@@ -41,7 +49,16 @@ export async function superviseTopStoriesTask<T>(input: {
     supervision: startup.server.supervision,
     maxControlBytes: config.max_request_bytes,
     evidenceSchema: TopStoriesServerEvidenceSchema,
-    decodeDiagnostic: readTopStoriesDiagnostic,
+    decodeDiagnostic: raw => readTopStoriesDiagnostic(raw, event => {
+      if (event.type === "top_stories_selection_failed" && event.data.status < 500) return;
+      const operation = readTraceContext({ traceparent: event.traceparent, tracestate: event.tracestate });
+      if (operation === undefined) return;
+      input.observeSelection?.({
+        operation,
+        elapsed_ms: event.data.duration_ms,
+        outcome: event.type === "top_stories_selection_completed" ? "success" : "error",
+      });
+    }),
     ready: async (message, pid, signal) => {
       const failed = TopStoriesApiStartupFailureSchema.safeParse(message);
       if (failed.success) {

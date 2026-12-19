@@ -1,0 +1,134 @@
+/** Run one Publisher command independently of recording, retaining verified evidence when work closes. */
+import { join, resolve } from "node:path";
+import { HOST_FINGERPRINT_PRODUCER, writeTraceContext } from "@idhazh/common-contracts";
+import { deliverDataOverHttp } from "@idhazh/data-delivery-api/client";
+import type { VerifiedDeliveryBatch } from "@idhazh/data-delivery";
+import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
+import type { MachineTelemetryExecution } from "@idhazh/host-probes/machine-telemetry";
+import { withMachineRecording } from "@idhazh/host-probes/recording-task";
+import { writeAtomically } from "@idhazh/ledger-file-writer";
+import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
+import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
+import {
+  RECORD_TASK_PERFORMANCE_PATH, RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema,
+} from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings, TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config";
+import { collectPublisherPerformance } from "./collect-publisher-performance";
+import type { PublisherPerformance } from "./collect-publisher-performance";
+import { publisherPerformancePrefix, retainPerformanceReceipt, retainTaskPerformance } from "./retain-publisher-performance";
+
+export type { PublisherPerformance } from "./collect-publisher-performance";
+
+export async function withPublisherPerformance<T>(input: {
+  root: string;
+  directory: string;
+  run: ServerRun;
+  revision: string;
+  job: string;
+  signal: AbortSignal;
+  allowWrites: boolean;
+}, execute: (performance: PublisherPerformance) => Promise<T>): Promise<T> {
+  const { root, directory, run, signal } = input;
+  const performance = collectPublisherPerformance(signal);
+  let work: Promise<T> | undefined;
+  const runWork = () => work ??= Promise.resolve().then(() => execute(performance));
+  const warn = (step: string) => console.error(JSON.stringify({
+    event: "publisher_task_performance_unavailable", run_id: run.run_id, step,
+  }));
+  if (signal.aborted) return runWork();
+
+  const date = run.started_at.slice(0, 10);
+  const configRoot = join(root, "config");
+  const registryPath = join(configRoot, "ledgers.json");
+  const evidenceRoot = resolve(root, directory, "task-performance");
+  const files: VerifiedDeliveryBatch["files"] = [];
+  try {
+    const scope = TaskPerformanceExecutionSchema.parse({
+      run_id: `${date}-${run.run_id}`, attempt: run.attempt, pipeline_name: "digest",
+      shard: 0, git_sha: input.revision, runner_job: input.job, accounting_days: [date],
+    });
+    const settings = await loadTaskPerformanceSettings(join(configRoot, "idhazh.json"));
+    const writer = {
+      run_id: scope.run_id, attempt: scope.attempt, pipeline_name: scope.pipeline_name,
+      shard: scope.shard, git_sha: scope.git_sha,
+    };
+    await withMachineRecording({
+      root,
+      env: { GITHUB_RUN_ID: run.run_id },
+      scope: { execution: scope, memoryEnabled: settings.observability.memory_profiling_enabled },
+      async request(listener) {
+        const sourceRoot = resolve(root, listener.stateRoot);
+        let hostUnitId: string | null = null;
+        const execution: MachineTelemetryExecution = { ...writer, task_name: "assemble", job: input.job };
+        try {
+          const fingerprint = await captureMachineFingerprint({
+            configRoot, origin: listener.origin, date, writer: { ...execution, producer: HOST_FINGERPRINT_PRODUCER },
+            pid: process.pid, signal: AbortSignal.any([listener.signal, signal]),
+          });
+          if (fingerprint?.status === "written") {
+            const completed = fingerprint.files[0];
+            if (completed === undefined) throw new Error("Opening fingerprint did not name its completed file");
+            const receipt = await verifyHostFingerprintFile({
+              stateRoot: sourceRoot, configRoot, date, execution, receipt: completed,
+            });
+            files.push(await retainPerformanceReceipt({
+              sourceRoot, evidenceRoot, family: "host-fingerprint", date, receipt,
+            }));
+            hostUnitId = receipt.unit_id;
+            await writeAtomically(join(evidenceRoot, "host-fingerprint.json"), Buffer.from(JSON.stringify(fingerprint)));
+          }
+        } catch {
+          warn("opening-fingerprint");
+        }
+
+        // The original result (or exception) is returned after terminal receipts have been retained.
+        await Promise.allSettled([runWork()]);
+        for (const [task, timing] of performance.measurements()) {
+          try {
+            const request = RecordTaskPerformanceRequestSchema.parse({
+              date,
+              writer: { ...writer, task_name: task },
+              measurement: { ...timing, task_kind: "workflow-task", host_unit_id: hostUnitId },
+            });
+            const reply = await fetch(new URL(RECORD_TASK_PERFORMANCE_PATH, listener.origin), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...writeTraceContext(run.context) },
+              body: JSON.stringify(request),
+              redirect: "error",
+              signal: AbortSignal.any([listener.signal, AbortSignal.timeout(listener.timeoutMs)]),
+            });
+            if (reply.status !== 200 || reply.headers.get("cache-control") !== "no-store") {
+              await reply.body?.cancel();
+              throw new Error("Machine recorder refused the Publisher observation");
+            }
+            const response = RecordTaskPerformanceResponseSchema.parse(
+              await readOwnedResponse(reply, listener.maxResponseBytes),
+            );
+            const file = await retainTaskPerformance({ sourceRoot, evidenceRoot, registryPath, request, response });
+            if (file !== null) files.push(file);
+          } catch {
+            warn(task);
+          }
+        }
+      },
+    });
+  } catch {
+    warn("machine-listener");
+  }
+
+  if (input.allowWrites && !signal.aborted && files.length !== 0) {
+    try {
+      await deliverDataOverHttp({
+        root, directory, sourceRoot: evidenceRoot, run, signal,
+        permittedPaths: [publisherPerformancePrefix("host-fingerprint", date),
+          publisherPerformancePrefix("task-performance", date)],
+        verifiedBatch: { base_commit: input.revision, files },
+        files: files.map(({ source_path, target_path }) => ({ source_path, target_path })),
+        message: `digest: retain publisher task performance ${date}`,
+      });
+    } catch {
+      warn("append-only-delivery");
+    }
+  }
+  return runWork();
+}

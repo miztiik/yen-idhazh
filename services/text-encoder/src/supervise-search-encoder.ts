@@ -2,7 +2,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { writeTraceContext } from "@idhazh/common-contracts";
+import { readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
+import type { OperationMetadata } from "@idhazh/common-contracts";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
@@ -39,13 +40,29 @@ function committedIdentity(config: SearchConfig): Omit<SearchIdentity, "runtime_
   };
 }
 
-function decodeSearchDiagnostic(raw: unknown): ApiDiagnostic<never, SearchEvent["data"]> {
+export type SearchEncodingTiming = {
+  operation: OperationMetadata;
+  elapsed_ms: number;
+  outcome: "success" | "error";
+};
+
+function decodeSearchDiagnostic(
+  raw: unknown,
+  observe?: (timing: SearchEncodingTiming) => void,
+): ApiDiagnostic<never, SearchEvent["data"]> {
   const event = SearchEventSchema.safeParse(raw);
-  return event.success ? { kind: "native_event", createEvent: () => event.data } : { kind: "invalid" };
+  if (!event.success) return { kind: "invalid" };
+  const { type, data, traceparent, tracestate } = event.data;
+  const operation = readTraceContext({ traceparent, tracestate });
+  if (operation !== undefined && type === "search-encoder.request" && "work" in data) {
+    observe?.({ operation, elapsed_ms: data.work.elapsed_ms, outcome: data.phase === "completed" ? "success" : "error" });
+  }
+  return { kind: "native_event", createEvent: () => event.data };
 }
 
 export async function superviseSearchEncoder<T>(input: {
   root: string; server: HonoServerSettings; run: ServerRun; signal?: AbortSignal;
+  observeEncoding?: (timing: SearchEncodingTiming) => void;
   request: (binding: SearchBinding, signal: AbortSignal) => Promise<T>;
 }): Promise<T> {
   const { root, server, run } = input;
@@ -62,7 +79,8 @@ export async function superviseSearchEncoder<T>(input: {
     root, startup, kind: "TYPESCRIPT_API", failure,
     serverEntry: fileURLToPath(new URL("./serve-search-encoder-api.ts", import.meta.url)),
     supervision: server.supervision, maxControlBytes: config.settings.max_response_bytes,
-    evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic: decodeSearchDiagnostic,
+    evidenceSchema: createServerEvidenceSchema(z.never()),
+    decodeDiagnostic: raw => decodeSearchDiagnostic(raw, input.observeEncoding),
     ...(input.signal === undefined ? {} : { signal: input.signal }),
     // The caller is a child of the wrapper: it must have left before the process that serves it is stopped.
     awaitRequestSettlement: true,
