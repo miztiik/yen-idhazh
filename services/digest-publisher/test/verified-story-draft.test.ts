@@ -23,7 +23,7 @@ import {
   loadClusterRecipe, loadClusterSettings,
 } from "../../cluster-stories/src/load-cluster-settings";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
-import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
+import { preparePublisherExecutionConfig, requirePublisherProcessConfig } from "../src/prepare-publisher-execution-config";
 import { resolveOwnedConfigDir } from "../../cluster-stories/src/resolve-owned-config-dir";
 import { requireOwnedStoryConfig } from "../src/require-owned-story-config";
 import { readDigestConsoleSettings } from "../src/read-digest-console-settings";
@@ -54,7 +54,8 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     for (const path of [
       "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
       "gardener/compact-story-clusters.json", "taxonomy.json", "watchlist.json", "appearance.json",
-      "digest-publisher-console.json",
+      "digest-publisher-console.json", "hono-server.json", "top-stories.json",
+      "text-encoder/search-settings.json", "data-delivery.json",
     ]) await put(`config/${path}`, await config(path));
     const registry = JSON.parse(await config("ledgers.json"));
     registry.families.find((family: { name: string }) => family.name === "story-clusters").onboarded = DATE;
@@ -92,6 +93,12 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     };
     const first = await create();
     const configSnapshot = await executionConfig(first);
+    const processConfig = { snapshot: first, config: configSnapshot, control: { deadline: performance.now() + 180_000 } };
+    await requirePublisherProcessConfig(processConfig);
+    const searchConfig = await config("text-encoder/search-settings.json");
+    await put("config/text-encoder/search-settings.json", "{}");
+    await expect(requirePublisherProcessConfig(processConfig)).rejects.toThrow("config/text-encoder/search-settings.json");
+    await put("config/text-encoder/search-settings.json", searchConfig);
     const executionAppearance = await config("appearance.json");
     await put("config/appearance.json", "{}");
     const console = await readDigestConsoleSettings({ snapshot: first, config: configSnapshot });
@@ -135,6 +142,7 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     const draft = await prepareVerifiedStoryDraft({ snapshot: first, history, admission, assembly });
     const held = readVerifiedStoryDraft({ snapshot: first, history, draft });
     expect(await readFile(join(held.configRoot, "appearance.json"), "utf8")).toBe(executionAppearance);
+    expect(await readFile(join(held.configRoot, "data-delivery.json"), "utf8")).toBe(await config("data-delivery.json"));
     expect(await resolveOwnedConfigDir(repo, held.configRoot)).toBe(held.configRoot);
     await requireOwnedStoryConfig(held.configRoot, held.configRoot);
     await expect(requireOwnedStoryConfig(null, held.configRoot)).rejects.toThrow("execution configuration");
