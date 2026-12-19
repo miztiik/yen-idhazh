@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-19
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -120,7 +120,8 @@ runs up to two requests on the same model slot:
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
     as reader fields and asks for the main finding in the prose even if it is
-    in the title. `classify/digest-editorial.txt` keeps labels separate and
+    in the title. `classify/digest-editorial.txt` puts editorial labels only in
+    `classification`, explicitly excludes a label section from `summary`, and
     inserts `$stance_questions` from the active axes in `config/taxonomy.json`.
     The default does not repeat label definitions: the schema supplies the
     allowed choices. Alternate templates can still request `$article_kinds`,
