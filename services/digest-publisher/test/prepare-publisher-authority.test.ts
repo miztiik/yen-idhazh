@@ -12,6 +12,7 @@ import {
   DATE, selectedArticle, selection, shard, workerPayloads,
 } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { admitCurrentPublisherSource } from "../src/admit-current-publisher-source";
+import { admitPublisherSource } from "../src/admit-publisher-source";
 import { admitRetainedPublisherSource } from "../src/admit-retained-publisher-source";
 import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
@@ -139,6 +140,20 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     expect(admitted.admission.source).toEqual({ runId: "18", attempt: 2, revision });
     expect(admitted.admission.workers.items[0]?.summary?.status).toBe("ok");
     expect(admitted.writer).toMatchObject({ run_id: `${DATE}-18`, attempt: 2, git_sha: revision });
+    const admittedThroughCommand = await admitPublisherSource({
+      prepared: writable, request: { source: "current", mode: "publish" },
+      limits: {
+        work: { maxMembers: 10, maxFileBytes: 4096, maxTotalBytes: 4096 },
+        retained: {
+          maxMembers: 10, maxFileBytes: 4096, maxExpandedBytes: 4096, maxResponseBytes: 4096,
+          maxArchiveBytes: 4096, maxTotalArchiveBytes: 8192, maxInventoryEntries: 10,
+        },
+      },
+      control: { ...startupControl, signal: new AbortController().signal },
+    });
+    expect(admittedThroughCommand.admission.source).toEqual(admitted.admission.source);
+    expect(admittedThroughCommand.writer).toEqual(admitted.writer);
+    expect(admittedThroughCommand.dispose).toBeUndefined();
     await expect(preparePublisherStartup({
       root: repository, startup: { ...startup, current: { ...startup.current, artifactRoot: "config" } },
       pid: process.pid, control: startupControl, limits,
