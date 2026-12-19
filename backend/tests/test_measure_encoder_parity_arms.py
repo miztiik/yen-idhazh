@@ -155,7 +155,7 @@ def test_the_python_arm_scores_and_decides_what_production_does(
         context,
         python_encoder(REPO_ROOT, settings.app.assist, encoding.max_tokens),
         articles,
-        max_items=settings.app.run.safety_ceiling_per_run,
+        max_items=len(articles),
         timeout_seconds=120,
     )
 

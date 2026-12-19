@@ -49,7 +49,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from idhazh.config import REPO_ROOT, load
+from idhazh.config import REPO_ROOT
 from idhazh.contracts.digest_day import DigestDay
 
 # Where the pipeline commits a published day, and the workflow that says how
@@ -368,10 +368,8 @@ def main() -> int:
         parser.error(f"{counts['n_days']} committed days carry no vectors at all")
 
     slots, crons = scheduled_runs_per_day(root)
-    ceiling_per_run = load(root / "config").app.run.safety_ceiling_per_run
     observed_rate = float(counts["items_per_day_mean"])
-    ceiling_rate = float(slots * ceiling_per_run)
-    rates = {"observed": observed_rate, "ceiling": ceiling_rate}
+    rates = {"observed": observed_rate}
 
     vectors = vector_shapes(days)
     browse = browse_shapes(days)
@@ -456,8 +454,6 @@ def main() -> int:
         "schedule": {
             "cron": crons,
             "runs_per_day": slots,
-            "safety_ceiling_per_run": ceiling_per_run,
-            "structural_items_per_day": ceiling_rate,
         },
         "sizes": sizes,
         "gzip_linearity": {
@@ -489,8 +485,7 @@ def main() -> int:
         f"median {counts['items_per_day_median']}, max {counts['items_per_day_max']}"
     )
     print(
-        f"schedule: {slots} runs a day x safety ceiling {ceiling_per_run} = "
-        f"{ceiling_rate:.0f} items a day at the structural ceiling"
+        f"schedule: {slots} runs a day; projections use the named days' observed item rate"
     )
 
     header = (

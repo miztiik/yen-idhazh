@@ -246,13 +246,6 @@ def main(
         help="The planner's selected-articles.json, which work, record and assemble read.",
     )
     parser.add_argument(
-        "--count-items", action="store_true",
-        help=(
-            "Print how many articles the planner assigned to this shard and stop. The "
-            "workflow reads it to skip model startup for an empty shard."
-        ),
-    )
-    parser.add_argument(
         "--server-pid",
         type=_positive_int,
         default=None,
@@ -373,8 +366,6 @@ def main(
         parser.error(f"{args.stage} reads the planner's file: pass --selected-articles")
     if args.selected_articles is not None and not reads_the_planners_file:
         parser.error("--selected-articles belongs to work, record or assemble")
-    if args.count_items and args.stage != "work":
-        parser.error("--count-items belongs to work")
     if args.shard < 0:
         parser.error("--shard cannot be negative")
 
@@ -442,7 +433,6 @@ def _dispatch(
         return site_weight.stage_site_weight(
             args.site_tree,
             settings.app.retention,
-            items_per_day=settings.app.run.safety_ceiling_per_run,
         )
 
     if args.stage == "published-columns":
@@ -484,11 +474,6 @@ def _dispatch(
     if args.stage == "work":
         selected = read_selected_articles.read_selected_input(args.selected_articles)
         prepared = work.read_prepared_selection(selected, settings=settings, shard=args.shard)
-        if args.count_items:
-            # stdout carries the answer and stderr carries the logs, so a caller
-            # reads one number without parsing a log line.
-            print(len(prepared))
-            return 0
         work.stage_work(
             selected.plan,
             settings=settings,

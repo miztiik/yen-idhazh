@@ -18,20 +18,8 @@ from idhazh.stages.common import LOG
 
 def _report_site_growth(
     size: site_weight.SiteSize,
-    config: RetentionConfig,
-    *,
-    items_per_day: int,
 ) -> None:
-    """The rate, the runway, and which directory is holding the bytes.
-
-    Reporting only, and deliberately: `npm run bundle-gate` already fails a build
-    on a crossed per-route ceiling and `cap_breach` above fails one past the
-    configured cap, so a third gate here would be a third thing to keep green for
-    no coverage it does not already have.
-
-    The runway is the point of the whole step. A megabyte figure and a headroom
-    figure are both levels, and no level yields a date - only a rate does.
-    """
+    """Report the measured directory split and bytes per published item."""
     named = site_weight.heaviest_directories(size, limit=6)
     if named:
         LOG.info(
@@ -39,38 +27,24 @@ def _report_site_growth(
             ", ".join(f"{name} {count / site_weight.BYTES_PER_MB:.1f} MB" for name, count in named),
         )
 
-    if size.published_items <= 0 or items_per_day <= 0:
+    if size.published_items <= 0:
         LOG.info(
-            "site-weight runway: unknown - %s published items in the measured tree at a "
-            "%s item day ceiling. The size above is a level, and a level has no date in it",
+            "site-weight bytes per published item: unknown - "
+            "%s published items in the measured tree",
             size.published_items,
-            items_per_day,
         )
         return
 
     LOG.info(
-        "site-weight rate: %.0f B per published item over %s items, so %.2f MB a "
-        "published day at the %s item ceiling",
+        "site-weight: %.0f B per published item over %s items",
         size.bytes_per_published_item,
         size.published_items,
-        site_weight.daily_growth_bytes(size, items_per_day) / site_weight.BYTES_PER_MB,
-        items_per_day,
-    )
-    LOG.info(
-        "site-weight runway: %.0f published days to the %s MB alarm point, %.0f to the "
-        "%s MB Pages cap",
-        site_weight.days_to_alarm(size, config, items_per_day),
-        config.site_budget_mb,
-        site_weight.days_to_cap(size, items_per_day, cap_mb=config.pages_hard_cap_mb),
-        config.pages_hard_cap_mb,
     )
 
 
 def stage_site_weight(
     tree: Path,
     config: RetentionConfig,
-    *,
-    items_per_day: int = 0,
 ) -> int:
     """Measure the built bundle against the alarm point and the Pages cap.
 
@@ -95,9 +69,8 @@ def stage_site_weight(
     Three outcomes: an empty tree fails, because a measurement of nothing reads
     exactly like a site inside budget; over the cap fails, because those bytes
     cannot be published; over the alarm point reports and passes, because they
-    still can. Both outcomes that pass also print the rate and the runway, and
-    not only the one over the alarm point - the day the alarm fires is not the
-    day anybody wanted to first learn the date.
+    still can. Both passing outcomes report the directory split and average
+    bytes per published item, without treating a batch size as a daily rate.
     """
     cap_mb = config.pages_hard_cap_mb
     record_build_inventory(tree)
@@ -123,7 +96,7 @@ def stage_site_weight(
         site_weight.headroom_mb(size, cap_mb=cap_mb),
         cap_mb,
     )
-    _report_site_growth(size, config, items_per_day=items_per_day)
+    _report_site_growth(size)
 
     alarm = site_weight.budget_alarm(size, config)
     if alarm is not None:

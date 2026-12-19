@@ -261,7 +261,7 @@ def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> No
         {"item_id": ambiguous.item_id, "kind": "semantic",
          "sections": low_sections | {primary: floor, runner_up: floor}, "tags": tag_scores},
     ]
-    batch = {"max_items": settings.app.run.safety_ceiling_per_run,
+    batch = {"max_items": len(rows),
              "sections": {"ids": sections, "floor": floor, "margin": margin},
              "tags": {"ids": tags, "floor": tag_floor}, "items": rows}
     encoded = _label_json(batch)
@@ -300,7 +300,7 @@ def test_prepared_phrase_fallback_preserves_tags_without_assigning_a_section() -
     records = prepare_current_articles(
         {item.item_id: item.url_key}, prepared={item.item_id: draft},
         context=replace(context, session=None, tokenizer=None),
-        max_items=settings.app.run.safety_ceiling_per_run,
+        max_items=1,
         deadline=time.monotonic() + settings.app.run.shard_timeout_minutes * 60,
     )
     assert records[item.item_id].section_id is None

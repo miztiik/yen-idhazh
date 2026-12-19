@@ -175,6 +175,20 @@ export type DigestSelectedArticlesArtifact = z.infer<typeof DigestSelectedArticl
 export type PreviousDigestSelectedArticlesArtifact = z.infer<typeof PreviousDigestSelectedArticlesArtifactSchema>;
 export type { DigestExtraction };
 
+export function readDigestSelection(raw: unknown, dispatchCount: number): DigestSelectedArticlesArtifact {
+  const count = PositiveCountSchema.parse(dispatchCount);
+  return DigestSelectedArticlesArtifactSchema.superRefine((value, ctx) => {
+    for (const [index, article] of value.articles.entries()) {
+      if (article.worker_assignment === null || article.worker_assignment >= count) {
+        reject(ctx, "selected article requires an assignment within the planner matrix", ["articles", index, "worker_assignment"]);
+      }
+      if (article.article_text.trim() === "") {
+        reject(ctx, "selected article requires usable text", ["articles", index, "article_text"]);
+      }
+    }
+  }).parse(raw);
+}
+
 export type SelectedArticleMetadata = z.infer<typeof SelectedArticleMetadataSchema>;
 export type SelectedArtifactArticle = z.infer<typeof SelectedArtifactArticleSchema>;
 export type SelectedArticleRow = z.infer<typeof SelectedArticleRowSchema>;

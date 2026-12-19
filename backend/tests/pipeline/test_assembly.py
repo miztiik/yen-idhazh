@@ -80,23 +80,23 @@ def test_the_planners_file_reaches_native_work_and_retained_assembly(
     selected_bytes = member.read_bytes()
     selected = json.loads(selected_bytes)
     date = selected["date"]
-    controls = [
-        "--date", date, "--execution", "700", "--commit", selected["producer_sha"],
-        "--selected-articles", str(member),
-    ]
     run_plan = read_selected_input(member).plan
     assert [item.url_key for item in run_plan.items] == [
         row["url_key"] for row in selected["articles"]
     ]
     assert run_plan.shards is not None
-    count = ["work", *controls, "--count-items"]
-    assert cli.main(count) == 0
-    assert capsys.readouterr().out.strip() == str(len(run_plan.items))
+    count = [
+        "bun", "run", "--no-install", "services/feed-ingest-plan/scripts/count-digest-shard.ts",
+        "--selected-articles", str(member), "--date", date,
+        "--dispatch-count", str(run_plan.shards), "--shard", "0",
+    ]
+    counted = subprocess.run(count, cwd=REPO_ROOT, check=True, capture_output=True, timeout=30)
+    assert counted.stdout.decode().strip() == str(len(run_plan.items))
     # A retry on another attempt works on the same file: no attempt is bound to it.
     with monkeypatch.context() as retry:
         retry.setenv("GITHUB_RUN_ATTEMPT", str(selected["attempt"] + 1))
-        assert cli.main(count) == 0
-    assert capsys.readouterr().out.strip() == str(len(run_plan.items))
+        counted = subprocess.run(count, cwd=REPO_ROOT, check=True, capture_output=True, timeout=30)
+    assert counted.stdout.decode().strip() == str(len(run_plan.items))
     prepared = read_prepared_selection(read_selected_input(member), settings=settings, shard=0)
     retained: tuple[Article, ...] = ()
     if empty:
