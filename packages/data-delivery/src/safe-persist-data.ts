@@ -583,7 +583,7 @@ async function createPreparedCandidate(
       });
     }
     const tree = await requiredGit(repository, [
-      "-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree",
+      "-c", "core.sparseCheckout=false", "-c", "index.sparse=false", "write-tree", "--missing-ok",
     ], { index, timeout: timeout() });
     const affectedFiles = operations.map(operation => ({ sourcePath: "", targetPath: operation.path }));
     const [entries, changedPaths] = await Promise.all([
@@ -705,8 +705,8 @@ export async function commitPreparedBatch(
     }
 
     await refuseNewIgnoredFiles(repository, changedOperations
-      .filter((operation): operation is Extract<PreparedBatchOperation, { kind: "add" }> =>
-        operation.kind === "add" && baseEntries.get(operation.path) === undefined)
+      .filter((operation): operation is Exclude<PreparedBatchOperation, { kind: "delete" }> =>
+        operation.kind !== "delete" && baseEntries.get(operation.path) === undefined)
       .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout());
     const candidate = await createPreparedCandidate(
       repository,

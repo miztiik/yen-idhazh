@@ -302,6 +302,9 @@ authority. Add targets must be absent on the base, replacements must match
 their declared plain-file baseline (or require absence with `null`), and
 deletions must match a declared plain-file baseline. Write sources are checked
 again against their SHA-256 values before a private candidate is built.
+Absent-path writes, including replacements with a `null` baseline, are checked
+against Git ignore rules. Candidate creation tolerates missing untouched blobs
+in a blobless checkout and verifies every named operation.
 
 The fetched `main` must still equal `base_commit` before preparation. The
 candidate must have that exact commit as its only parent, and a lease compares
@@ -310,9 +313,9 @@ therefore returns `base_moved`, even when it touches none of the operation
 paths; this API never reparents or retries the batch. After a push, it rereads
 every operation on the observed tip before returning success. A potentially
 accepted push whose full operation set is not visible returns `lost`. Results
-and typed failures include the observed tip when available and actual push count; the caller
-owns any rebuild, retry budget and next prepared base. No HTTP route or
-`safe_persist_data` contract changes.
+and typed failures include the observed tip when available and actual push
+count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
+route or `safe_persist_data` contract changes.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health

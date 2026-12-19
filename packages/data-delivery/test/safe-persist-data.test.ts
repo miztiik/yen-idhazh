@@ -272,6 +272,105 @@ test("a prepared batch lands named adds, replacements and deletions on exactly i
   }
 }, 60_000);
 
+test("a prepared batch rejects ignored add and absent-replacement targets", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    await writeFile(join(fixture.repository, ".gitignore"), "ignored-*.json\n");
+    await git(fixture.repository, ["add", "--", ".gitignore"]);
+    await git(fixture.repository, ["commit", "-m", "Ignore generated targets"]);
+    await git(fixture.repository, ["push", "origin", "HEAD:refs/heads/main"]);
+    const base = await git(fixture.repository, ["rev-parse", "HEAD"]);
+    await mkdir(join(fixture.sourceRoot, "completed"), { recursive: true });
+    await writeFile(join(fixture.sourceRoot, "completed", "replacement.json"), "replacement\n");
+    await writeFile(join(fixture.sourceRoot, "completed", "addition.json"), "addition\n");
+    const replacement = new TextEncoder().encode("replacement\n");
+    const addition = new TextEncoder().encode("addition\n");
+    await expect(commitPreparedBatch({
+      sourceRoot: fixture.sourceRoot,
+      repository: fixture.repository,
+      permittedPaths: ["ignored-replacement.json", "ignored-addition.json"],
+      committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+      message: "Refuse ignored prepared outputs",
+      remainingDeadlineSeconds: 60,
+      batch: {
+        base_commit: base,
+        operations: [
+          {
+            kind: "replace",
+            path: "ignored-replacement.json",
+            source_path: "completed/replacement.json",
+            sha256: createHash("sha256").update(replacement).digest("hex"),
+            baseline: null,
+          },
+          {
+            kind: "add",
+            path: "ignored-addition.json",
+            source_path: "completed/addition.json",
+            sha256: createHash("sha256").update(addition).digest("hex"),
+          },
+        ],
+      },
+    })).rejects.toMatchObject({
+      code: "integrity-refused",
+      observedTip: base,
+      pushCount: 0,
+      paths: ["ignored-replacement.json"],
+    } satisfies Partial<PreparedBatchDeliveryError>);
+    expect(await git(fixture.origin, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(base);
+  } finally {
+    await fixture.close();
+  }
+}, 60_000);
+
+test("a prepared batch writes its candidate tree from a blobless checkout", async () => {
+  const fixture = await repositoryFixture();
+  const repository = join(fixture.root, "blobless-checkout");
+  const bytes = new TextEncoder().encode("prepared output\n");
+  try {
+    await git(fixture.origin, ["--git-dir", fixture.origin, "config", "uploadpack.allowFilter", "true"]);
+    await git(fixture.root, [
+      "-c", "protocol.file.allow=always",
+      "clone", "--filter=blob:none", "--no-checkout", "--no-local", fixture.origin, repository,
+    ]);
+    const base = await git(repository, ["rev-parse", "refs/remotes/origin/main"]);
+    const unchangedBlob = await git(repository, ["rev-parse", `${base}:README.md`]);
+    await expect(git(repository, ["cat-file", "-e", unchangedBlob], { GIT_NO_LAZY_FETCH: "1" })).rejects.toThrow();
+    await createSource(fixture.sourceRoot, bytes);
+    const previousNoLazyFetch = process.env.GIT_NO_LAZY_FETCH;
+    process.env.GIT_NO_LAZY_FETCH = "1";
+    let result: Awaited<ReturnType<typeof commitPreparedBatch>>;
+    try {
+      result = await commitPreparedBatch({
+        sourceRoot: fixture.sourceRoot,
+        repository,
+        permittedPaths: ["published"],
+        committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+        message: "Publish from a blobless checkout",
+        remainingDeadlineSeconds: 60,
+        batch: {
+          base_commit: base,
+          operations: [{
+            kind: "add",
+            path: "published/new.json",
+            source_path: "completed/item.bin",
+            sha256: createHash("sha256").update(bytes).digest("hex"),
+          }],
+        },
+      });
+    } finally {
+      if (previousNoLazyFetch === undefined) delete process.env.GIT_NO_LAZY_FETCH;
+      else process.env.GIT_NO_LAZY_FETCH = previousNoLazyFetch;
+    }
+    expect(result.status).toBe("landed");
+    expect(await gitBytes(fixture.origin, [
+      "--git-dir", fixture.origin, "show", "main:published/new.json",
+    ])).toEqual(bytes);
+    await expect(git(repository, ["cat-file", "-e", unchangedBlob], { GIT_NO_LAZY_FETCH: "1" })).rejects.toThrow();
+  } finally {
+    await fixture.close();
+  }
+}, 60_000);
+
 test("a prepared batch refuses a changed parent even when its output paths are unchanged", async () => {
   const fixture = await repositoryFixture();
   const bytes = new TextEncoder().encode("prepared output\n");
