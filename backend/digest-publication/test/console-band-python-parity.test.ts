@@ -6,7 +6,9 @@ import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas
 import { FeedHealthRowSchema } from "../../../packages/common-contracts/src/schemas/feed-health.schema";
 import { PipelineInputsSchema } from "../../../packages/common-contracts/src/schemas/pipeline-inputs.schema";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
+import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
 import { composeConsoleBand, type ConsoleBandInputs } from "../src/console-band-compose";
+import { serializeConsoleBand } from "../src/serialize-console-band";
 
 const python = String.raw`
 import json
@@ -61,7 +63,7 @@ def compose(data):
         checker_changes=checker_moved(data["checkerVersions"], data["first"]),
         feed_history_complete=data["feedHistoryComplete"],
     )
-    return result.model_dump(mode="json")
+    return {"data": result.model_dump(mode="json"), "json": result.to_json()}
 
 print(json.dumps([compose(data) for data in json.load(sys.stdin)]))
 `;
@@ -126,5 +128,8 @@ test("complete band matches Python for a failed run and absent evidence", () => 
   if (result.error) throw result.error;
   expect(result.stderr).toBe("");
   expect(result.status).toBe(0);
-  expect(samples.map(composeConsoleBand)).toEqual(JSON.parse(result.stdout));
+  const expected = JSON.parse(result.stdout) as Array<{ data: unknown; json: string }>;
+  expect(samples.map(composeConsoleBand)).toEqual(expected.map(row => ConsoleBandSchema.parse(row.data)));
+  expect(samples.map(sample => serializeConsoleBand(composeConsoleBand(sample))))
+    .toEqual(expected.map(row => row.json));
 }, 30000);
