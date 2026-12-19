@@ -279,5 +279,5 @@ class TestAnUnboundEncoder:
         assert day.embeddings is None
         assert_dropped_once_and_said_why(
             "search-vectors", caplog, capsys.readouterr().err,
-            error="SearchEncoderError", distributions=(),
+            error="SearchEncoderError",
         )
