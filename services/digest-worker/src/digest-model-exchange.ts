@@ -15,6 +15,7 @@ import type {
 } from "@idhazh/model-guardrails/model-runtime";
 import { VisualsConfigSchema } from "@idhazh/visuals";
 import type { VisualType, VisualsConfig } from "@idhazh/visuals";
+import type { Article } from "@idhazh/common-contracts/schemas/article";
 import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
@@ -123,6 +124,12 @@ export type DigestModelExchange = {
   summarySystem: string;
   planVisualTemplate: string;
   transport: ModelTransport;
+  onModelCall?: (input: {
+    article: Article;
+    call: "summary" | "label";
+    payload: Record<string, unknown>;
+    reply?: DigestModelReply;
+  }) => Promise<void>;
 };
 
 type ActiveTaxonomy = {
@@ -353,8 +360,24 @@ async function sendCompletion(
   exchange: DigestModelExchange,
   payload: Record<string, unknown>,
   signal: AbortSignal,
+  article: Article,
+  call: "summary" | "label",
 ): Promise<DigestModelReply> {
   signal.throwIfAborted();
+  let reply: DigestModelReply | undefined;
+  try {
+    reply = await sendCompletionRequest(exchange, payload, signal);
+    return reply;
+  } finally {
+    await exchange.onModelCall?.({ article, call, payload, reply });
+  }
+}
+
+async function sendCompletionRequest(
+  exchange: DigestModelExchange,
+  payload: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<DigestModelReply> {
   let raw: Record<string, unknown>;
   try {
     raw = await exchange.transport(
@@ -486,6 +509,8 @@ export async function requestDigestSummary(input: {
     input.exchange,
     buildDigestSummaryRequest(input),
     input.signal,
+    input.article,
+    "summary",
   );
   if (reply.finish_reason !== "stop") {
     const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
@@ -571,7 +596,7 @@ export async function requestDigestVisual(input: {
   signal: AbortSignal;
 }): Promise<{ reply: DigestModelReply; proposal: unknown; forms: VisualType[] }> {
   const request = buildDigestVisualRequest(input);
-  const reply = await sendCompletion(input.exchange, request.payload, input.signal);
+  const reply = await sendCompletion(input.exchange, request.payload, input.signal, input.article, "label");
   if (reply.finish_reason !== "stop") {
     const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
     throw new DigestModelExchangeError(

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   deriveDigestItemId,
@@ -23,7 +23,7 @@ import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import { recordDigestShard } from "../src/record-digest-shard";
-import { createDigestModelExchange } from "../src/digest-model-exchange";
+import { createDigestModelExchange, requestDigestSummary } from "../src/digest-model-exchange";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
 import { runDigestShard } from "../src/run-digest-shard";
 import { createDigestMachine } from "../src/record-digest-performance";
@@ -39,8 +39,23 @@ import { readWorkflowDigestShard } from "../scripts/read-workflow-digest-shard";
 import { recordDigestShardLaunch } from "../scripts/record-digest-shard";
 import { readRetainedWorkVisualAttempts, retainWorkVisualAttempt } from "../scripts/retain-work-visual-attempts";
 import { digestTracePaths } from "../src/record-digest-trace";
+import { verifyDigestRecordFiles } from "../src/prepare-digest-record-delivery";
+import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
+import { prepareDigestVisualAttemptRecorder } from "../src/prepare-digest-visual-attempt-recorder";
+import { createDigestCaptureWriter } from "../src/write-digest-private-capture";
+import { resolveDigestPrivateDirectories } from "../src/resolve-digest-private-directories";
 
 const temporaryRoots: string[] = [];
+const captureMarkers = {
+  systemOpening: "<|im_start|>system\n",
+  userOpening: "<|im_start|>user\n",
+  closing: "<|im_sep|>",
+  replyOpening: "<|im_start|>assistant",
+  thinkingOpening: "<|im_start|>assistant",
+  systemPlacement: "own_turn",
+  systemJoiner: "",
+  thinkingClose: null,
+} as const;
 
 async function temporaryRoot(): Promise<string> {
   const root = join(import.meta.dir, "..", `.digest-worker-${randomUUID()}`);
@@ -139,6 +154,9 @@ function summaryOf(selected: ReturnType<typeof selectedArticle>) {
 }
 
 function healthOf(selected: ReturnType<typeof selectedArticle>) {
+  const visual = visualOf(selected);
+  const visualId = createHash("sha256")
+    .update(["visual-id-v1", visual.item_id, visual.url_key, visual.decided_at].join("\0")).digest("hex");
   return ItemHealthRowSchema.parse({
     date: "2026-12-18",
     run_id: "2026-12-18-1",
@@ -154,6 +172,7 @@ function healthOf(selected: ReturnType<typeof selectedArticle>) {
     source_words_before_cap: selected.word_count,
     machine_shard: 0,
     machine_job: "work",
+    visual_id: visualId,
   });
 }
 
@@ -266,7 +285,7 @@ async function writeRecording(root: string) {
     publish_to_data_explorer: true,
   });
   await writeFile(join(configDirectory, "ledgers.json"), JSON.stringify({
-    families: ["item-health", "summary-quality-evals"].map(name => ({
+    families: ["item-health", "summary-quality-evals", "visual-design-attempts"].map(name => ({
       name,
       lifecycle_status: "active",
       description: `${name} records`,
@@ -333,10 +352,16 @@ test("native Work prepares and records a selected article using recorded service
   const repo = resolve(import.meta.dir, "../../../");
   const initial = await createDigestModelExchange(repo);
   const itemsDirectory = join(root, "native-items");
+  const captureDirectory = join(root, "captures");
+  let summaryMessages: { role: string; content: string }[] = [];
+  const completedVisuals: DigestRecordCompletedFile[] = [];
   let analysisTrace = "";
   const result = await runDigestShard({
     root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
     performanceDirectory: join(root, "performance"),
+    captureDirectory,
+    visualAttemptStateRoot: recording.stateRoot,
+    onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
     readModelProps: async () => ({ chat_template: "recorded model template" }),
@@ -358,6 +383,7 @@ test("native Work prepares and records a selected article using recorded service
           ).join("") + "<|im_start|>assistant",
         };
       }
+      summaryMessages = payload.messages as { role: string; content: string }[];
       return {
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
           title: "Wind output rises",
@@ -382,6 +408,16 @@ test("native Work prepares and records a selected article using recorded service
   expect(traceText).not.toContain(recording.first.article_text);
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
   expect(inputs.turn_markers_sha256).toMatch(/^[a-f0-9]{64}$/u);
+  const capture = await Bun.file(join(captureDirectory, `${recording.first.item_id}.summary.json`)).json();
+  const expectedPrompt = summaryMessages.map(message =>
+    `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
+  ).join("") + "<|im_start|>assistant";
+  expect(capture.prompt).toBe(expectedPrompt);
+  expect(capture.prompt_sha256).toBe(createHash("sha256").update(expectedPrompt).digest("hex"));
+  expect(capture.reply).toContain("Wind output rises");
+  expect(capture.cost).toMatchObject({ kind: "summarize", input_tokens: 90, output_tokens: 42 });
+  expect(completedVisuals).toHaveLength(1);
+  expect(completedVisuals[0]!.visual_id).toMatch(/^[a-f0-9]{64}$/u);
   const persisted = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
   expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
 });
@@ -704,11 +740,14 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(failureReceipt.row).toMatchObject({ outcome: "error", completed_count: 1 });
 }, 30_000);
 
-test("Work records wind chart and decline alongside capped and full scoring", async () => {
-  for (const outcome of ["chart", "none"] as const) {
+test("Work records wind decisions before scoring, including cancellation", async () => {
+  for (const outcome of ["chart", "none", "cancel"] as const) {
     const root = await temporaryRoot();
     const recording = await writeRecording(root);
     const itemsDirectory = join(root, "new-items");
+    const evidenceDirectory = join(root, "evidence");
+    const captureDirectory = join(root, "captures");
+    await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
     const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
     const fullText = `${text} The report also described grid expansion.`;
@@ -734,7 +773,7 @@ test("Work records wind chart and decline alongside capped and full scoring", as
     const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
     const quantities = candidates.filter(row => row.element.kind === "quantity").map(row => row.evidence_id);
     const dates = candidates.filter(row => row.element.kind === "date").map(row => row.evidence_id);
-    const proposal = outcome === "none" ? { visual: null } : {
+    const proposal = outcome !== "chart" ? { visual: null } : {
       visual: {
         type: "line", title: "Wind output by year", axis_titles: { x: "Year", y: "Megawatts" },
         rows: dates.map((date, index) => ({
@@ -743,10 +782,15 @@ test("Work records wind chart and decline alongside capped and full scoring", as
       },
     };
     let calls = 0;
+    let visualMessages: { role: string; content: string }[] = [];
     const exchange = {
       ...initial, visuals,
-      transport: async () => {
+      onModelCall: createDigestCaptureWriter({
+        directory: captureDirectory, markers: captureMarkers, keepPrompt: true, keepReply: true,
+      }),
+      transport: async (_url: string, payload: Record<string, unknown>) => {
         calls += 1;
+        if (calls === 2) visualMessages = payload.messages as { role: string; content: string }[];
         const reply = calls === 1 ? {
           title: "Wind output rises",
           summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
@@ -763,10 +807,17 @@ test("Work records wind chart and decline alongside capped and full scoring", as
       },
     };
     const scores: string[] = [];
+    const completed: DigestRecordCompletedFile[] = [];
+    const recordVisual = await prepareDigestVisualAttemptRecorder({
+      configDirectory: recording.configDirectory, stateRoot: recording.stateRoot,
+      selection, writer: recordInput(recording).writer, exchange,
+      onCompleted: file => { completed.push(file); },
+    });
+    const controller = new AbortController();
     await writeDigestPipelineInputs(itemsDirectory, pipelineInputs());
     await writeDigestPreparedArticle(itemsDirectory, article);
-    await processDigestShardWork({
-      selection, writer: recordInput(recording).writer, itemsDirectory, exchange,
+    const processing = processDigestShardWork({
+      selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
       work: [{
         selected, article, sourceText: fullText, index: 0,
         startedAt: "2026-12-18T12:00:00Z", started: performance.now(),
@@ -776,17 +827,56 @@ test("Work records wind chart and decline alongside capped and full scoring", as
         },
       }],
       scoring: {
-        scorer: { async score(source) { scores.push(source); return source === text ? 0.9 : 0.8; } },
+        scorer: { async score(source) {
+          scores.push(source);
+          if (outcome === "cancel") {
+            controller.abort();
+            controller.signal.throwIfAborted();
+          }
+          return source === text ? 0.9 : 0.8;
+        } },
         scorerVersion: "recorded-scorer",
         evaluation: { chunk_words: 100, chunk_overlap_words: 10 },
         bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 },
       },
-      deadline: performance.now() + 60_000, signal: new AbortController().signal,
+      deadline: performance.now() + 60_000, signal: controller.signal,
     });
+    if (outcome === "cancel") await expect(processing).rejects.toThrow();
+    else await processing;
+    expect(completed).toHaveLength(1);
+    const catalog = parseLedgerCatalog(await Bun.file(join(recording.configDirectory, "ledgers.json")).json());
+    const verified = await verifyDigestRecordFiles({
+      stateRoot: recording.stateRoot, catalog, writer: recordInput(recording).writer,
+      date: selection.date, shard: 0, receipts: [completed[0]!.receipt],
+    });
+    expect(verified.completedFiles[0]!.writer.producer).toMatch(/^idhazh\.telemetry\.visual_attempts:[a-f0-9]{64}$/u);
+    expect(verified.completedFiles[0]!.visual_id).toBe(
+      verified.completedFiles[0]!.writer.producer.split(":")[1],
+    );
+    if (outcome === "cancel") {
+      expect(await Bun.file(join(itemsDirectory, `${article.item_id}.health.json`)).exists()).toBe(false);
+      expect(await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).exists()).toBe(false);
+      expect((await recordDigestShard({ ...recordInput(recording), itemsDirectory })).status).toBe("empty");
+      continue;
+    }
     expect(scores).toEqual([text, fullText]);
+    const visualCapture = await Bun.file(join(captureDirectory, `${article.item_id}.label.json`)).json();
+    expect(visualCapture.prompt).toBe(visualMessages.map(message =>
+      `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
+    ).join("") + "<|im_start|>assistant");
+    expect(visualCapture.cost.kind).toBe("visual_plan");
     const evalRow = await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).json();
     expect(evalRow).toMatchObject({ hhem: 0.9, hhem_full: 0.8 });
     expect(evalRow).not.toHaveProperty("coherence");
+    const evidenceName = createHash("sha256")
+      .update([evalRow.url_key, evalRow.output_digest, evalRow.scorer_version].join("|")).digest("hex");
+    const evidence = await Bun.file(join(evidenceDirectory, `${evidenceName}.json`)).json();
+    expect(evidence).toMatchObject({
+      version: "2026-09-13T22:00", url_key: evalRow.url_key, output_digest: evalRow.output_digest,
+      scorer_version: evalRow.scorer_version, premise: text, source_digest: evalRow.source_digest,
+      summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
+    });
+
     const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
     expect(decision.kind).toBe(outcome);
     if (outcome === "chart") {
@@ -798,6 +888,78 @@ test("Work records wind chart and decline alongside capped and full scoring", as
     const result = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
     expect(result).toMatchObject({ status: "written", items_recorded: 1, eval_rows_recorded: 1 });
   }
+});
+
+test("private capture flags preserve failed calls without inventing replies", async () => {
+  const root = await temporaryRoot();
+  const article = articleOf(selectedArticle(1));
+  const base = await createDigestModelExchange(resolve(import.meta.dir, "../../../"));
+  for (const [keepPrompt, keepReply] of [[true, false], [false, true], [false, false]] as const) {
+    const directory = join(root, `${keepPrompt}-${keepReply}`);
+    await mkdir(directory);
+    const exchange = {
+      ...base,
+      transport: async () => { throw new TypeError("recorded connection failure"); },
+      onModelCall: createDigestCaptureWriter({ directory, markers: captureMarkers, keepPrompt, keepReply }),
+    };
+    await expect(requestDigestSummary({ exchange, article, signal: new AbortController().signal }))
+      .rejects.toThrow("Digest model did not answer");
+    const path = join(directory, `${article.item_id}.summary.json`);
+    if (!keepPrompt) {
+      expect(await Bun.file(path).exists()).toBe(false);
+    } else {
+      const capture = await Bun.file(path).json();
+      expect(capture.prompt).toContain(article.text);
+      expect(capture.reply).toBeNull();
+      expect(capture.reply_chars).toBe(0);
+      expect(capture.cost).toBeNull();
+      expect(capture.finish_reason).toBe("");
+    }
+  }
+  for (const [keepPrompt, keepReply] of [[true, false], [false, true], [false, false]] as const) {
+    const directory = join(root, `reply-${keepPrompt}-${keepReply}`);
+    await mkdir(directory);
+    const text = "Incomplete \u{1f4a8}";
+    const exchange = {
+      ...base,
+      transport: async () => ({
+        choices: [{ finish_reason: "length", message: { content: text } }],
+        usage: { prompt_tokens: 10, completion_tokens: 2 },
+      }),
+      onModelCall: createDigestCaptureWriter({ directory, markers: captureMarkers, keepPrompt, keepReply }),
+    };
+    await expect(requestDigestSummary({ exchange, article, signal: new AbortController().signal }))
+      .rejects.toThrow("did not stop cleanly");
+    const path = join(directory, `${article.item_id}.summary.json`);
+    if (!keepPrompt && !keepReply) {
+      expect(await Bun.file(path).exists()).toBe(false);
+    } else {
+      const capture = await Bun.file(path).json();
+      expect(capture.prompt === null).toBe(!keepPrompt);
+      expect(capture.reply).toBe(keepReply ? text : null);
+      expect(capture.reply_chars).toBe(Array.from(text).length);
+      expect(capture.reply_sha256).toBe(createHash("sha256").update(text).digest("hex"));
+      expect(capture.finish_reason).toBe("length");
+    }
+  }
+});
+
+test("private output directories cannot overlap uploaded item or performance paths", async () => {
+  const root = await temporaryRoot();
+  const itemsDirectory = join(root, "items");
+  const performanceDirectory = join(root, "performance");
+  await expect(resolveDigestPrivateDirectories({
+    itemsDirectory, performanceDirectory, captureDirectory: join(itemsDirectory, "captures"),
+  })).rejects.toThrow("must not overlap");
+  await expect(resolveDigestPrivateDirectories({
+    itemsDirectory, performanceDirectory, captureDirectory: join(root, "private"),
+    evidenceDirectory: join(root, "private", "evidence"),
+  })).rejects.toThrow("must not overlap");
+  const alias = join(root, "items-alias");
+  await symlink(itemsDirectory, alias, "junction");
+  await expect(resolveDigestPrivateDirectories({
+    itemsDirectory, performanceDirectory, evidenceDirectory: join(alias, "evidence"),
+  })).rejects.toThrow("must not overlap");
 });
 
 test("Record files sealed rows and leaves an interrupted unsealed item untouched", async () => {

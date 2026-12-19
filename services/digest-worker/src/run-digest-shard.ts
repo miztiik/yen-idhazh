@@ -17,6 +17,8 @@ import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
 import { createDigestModelExchange } from "./digest-model-exchange";
 import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
 import { prepareDigestShardWork } from "./prepare-digest-shard-work";
+import { prepareDigestVisualAttemptRecorder } from "./prepare-digest-visual-attempt-recorder";
+import type { DigestRecordCompletedFile } from "./prepare-digest-record-delivery";
 import { processDigestShardWork } from "./process-digest-shard-work";
 import { readDigestVisualHistory } from "./read-digest-visual-history";
 import { beginDigestWork } from "./record-digest-work";
@@ -24,12 +26,14 @@ import { readDigestTaskReceipt } from "./read-digest-task-receipt";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { recordDigestOperationTotals } from "./record-digest-operation-totals";
 import { createDigestTrace } from "./record-digest-trace";
-import { resolveDigestPerformanceDirectory } from "./resolve-digest-performance-directory";
+import { resolveDigestPrivateDirectories } from "./resolve-digest-private-directories";
 import { resumeDigestShard } from "./resume-digest-shard";
+import { createDigestCaptureWriter } from "./write-digest-private-capture";
 import { writeDigestPipelineInputs } from "./write-digest-item-members";
 
 const WorkSettingsSchema = z.object({
   observability: z.object({ tracing_enabled: z.boolean() }),
+  logging: z.object({ capture_prompts: z.boolean(), capture_replies: z.boolean() }),
   extract: z.object({
     truncation_cap_tokens: z.int().positive(),
     min_source_words: z.int().nonnegative(),
@@ -51,6 +55,10 @@ export async function runDigestShard(input: {
   selectedArticlesPath: string;
   itemsDirectory: string;
   performanceDirectory: string;
+  captureDirectory?: string;
+  evidenceDirectory?: string;
+  visualAttemptStateRoot?: string;
+  onVisualAttempt?: (file: DigestRecordCompletedFile) => void | Promise<void>;
   visualHistoryPath?: string;
   dispatchCount: number;
   shard: number;
@@ -74,7 +82,11 @@ export async function runDigestShard(input: {
       error?: unknown }) => void | Promise<void>;
   };
 }): Promise<{ planned: number; completed: number; abandoned: number }> {
-  const performanceDirectory = await resolveDigestPerformanceDirectory(input.itemsDirectory, input.performanceDirectory);
+  if ((input.visualAttemptStateRoot === undefined) !== (input.onVisualAttempt === undefined)) {
+    throw new Error("Digest visual attempt storage and completion reporting must be supplied together");
+  }
+  const { performanceDirectory, captureDirectory, evidenceDirectory, visualAttemptStateRoot } =
+    await resolveDigestPrivateDirectories(input);
   const started = performance.now();
   const selection = readDigestSelection(
     JSON.parse(await readFile(input.selectedArticlesPath, "utf8")) as unknown,
@@ -121,6 +133,15 @@ export async function runDigestShard(input: {
   const inputs = await buildDigestPipelineInputs({
     root: input.root, configDirectory, exchange, articles, signal: input.signal, readProps: input.readModelProps,
     reportPromptBudget: input.reportPromptBudget,
+    onTurnMarkers: markers => {
+      if (captureDirectory !== undefined) {
+        exchange.onModelCall = createDigestCaptureWriter({
+          directory: captureDirectory, markers,
+          keepPrompt: settings.logging.capture_prompts,
+          keepReply: settings.logging.capture_replies,
+        });
+      }
+    },
   });
   const resumed = await resumeDigestShard({
     itemsDirectory: input.itemsDirectory, selection, writer, prepared, inputs,
@@ -186,6 +207,12 @@ export async function runDigestShard(input: {
     }),
     ...scoringConfig,
   };
+  const recordVisual = visualAttemptStateRoot === undefined || input.onVisualAttempt === undefined
+    ? undefined
+    : await prepareDigestVisualAttemptRecorder({
+      configDirectory, stateRoot: visualAttemptStateRoot,
+      selection, writer, exchange, onCompleted: input.onVisualAttempt,
+    });
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
@@ -214,7 +241,7 @@ export async function runDigestShard(input: {
     });
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
-      exchange, scoring, publishedMarks, deadline, signal: input.signal,
+      exchange, scoring, publishedMarks, deadline, signal: input.signal, evidenceDirectory, recordVisual,
       onFinalized: () => { finalized += 1; },
     });
   } catch (cause) {

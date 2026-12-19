@@ -8,11 +8,13 @@ import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { EvalRowSchema, EVAL_ROW_VERSION } from "@idhazh/common-contracts/schemas/eval-row";
 import { ItemHealthRowSchema, ITEM_HEALTH_ROW_VERSION } from "@idhazh/common-contracts/schemas/item-health-row";
+import { VisualAttemptRowSchema, VISUAL_ATTEMPT_ROW_VERSION } from "@idhazh/common-contracts/schemas/visual-attempt-row";
 import { PersistedLedgerFileSchema, verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
+import { digestVisualAttemptProducer } from "./record-digest-visual-attempt";
 
-const DIGEST_RECORD_DELIVERY_LEDGERS = ["item-health", "summary-quality-evals"] as const;
+const DIGEST_RECORD_DELIVERY_LEDGERS = ["item-health", "summary-quality-evals", "visual-design-attempts"] as const;
 const RECORD_PRODUCER = "stages.record";
 const GitObjectIdSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 const DateSchema = z.iso.date();
@@ -50,6 +52,7 @@ export type DigestRecordCompletedFile = {
   date: string;
   shard: number;
   row_count: number;
+  visual_id?: string;
 };
 
 export type DigestRecordDeliveryPlan = {
@@ -124,6 +127,22 @@ async function verifyLedgerFile(input: {
   registration: LedgerRegistration;
   date: string;
 }) {
+  if (input.name === "visual-design-attempts") {
+    const checked = await verifyPrivateRawFile(
+      input.bytes, input.fileId, input.registration, input.date,
+      { schema: VisualAttemptRowSchema, schemaVersion: VISUAL_ATTEMPT_ROW_VERSION },
+    );
+    const row = checked.rows[0]?.row;
+    if (checked.rows.length !== 1 || row?.visual_id == null
+      || row.date !== input.date || row.run_id !== checked.envelope.identity.run_id) {
+      throw new Error("Digest visual attempt file must contain one identified decision");
+    }
+    return {
+      receipt: checked.receipt, writer: checked.envelope.identity,
+      rowCount: checked.rows.length, producer: digestVisualAttemptProducer(row.visual_id),
+      visualId: row.visual_id,
+    };
+  }
   if (input.name === "item-health") {
     const checked = await verifyPrivateRawFile(
       input.bytes,
@@ -136,6 +155,7 @@ async function verifyLedgerFile(input: {
       receipt: checked.receipt,
       writer: checked.envelope.identity,
       rowCount: checked.rows.length,
+      producer: RECORD_PRODUCER,
     };
   }
   const checked = await verifyPrivateRawFile(
@@ -149,6 +169,7 @@ async function verifyLedgerFile(input: {
     receipt: checked.receipt,
     writer: checked.envelope.identity,
     rowCount: checked.rows.length,
+    producer: RECORD_PRODUCER,
   };
 }
 
@@ -207,9 +228,10 @@ export async function verifyDigestRecordFiles(input: {
       registration,
       date,
     });
+    const expectedWriter = WriterIdentitySchema.parse({ ...writer, producer: checked.producer });
     if (
       !isDeepStrictEqual(checked.receipt, receipt)
-      || !isDeepStrictEqual(checked.writer, writer)
+      || !isDeepStrictEqual(checked.writer, expectedWriter)
       || checked.rowCount !== receipt.row_count
     ) {
       throw new Error("Digest Record receipt does not match its verified file, writer or row count");
@@ -225,10 +247,11 @@ export async function verifyDigestRecordFiles(input: {
       ...file,
       receipt,
       file_sha256: fileSha256,
-      writer,
+      writer: expectedWriter,
       date,
       shard,
       row_count: checked.rowCount,
+      ...("visualId" in checked ? { visual_id: checked.visualId } : {}),
     });
     permittedPaths.add(`state/raw/${registration.prefix.join("/")}`);
   }

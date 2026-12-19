@@ -1,12 +1,12 @@
 /** Can one named committed day and its actual served projection be published? */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { spawnSync } from "node:child_process";
 import type { z } from "zod";
 import { ModelGuardrailsCanariesConfigSchema } from "@idhazh/model-guardrails/canaries";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestViewSchema } from "../../../packages/common-contracts/src/schemas/digest-view.schema";
 import { ConsoleBandSchema } from "../../../packages/common-contracts/src/schemas/console-band.schema";
+import { runDigestProjector } from "./run-digest-projector";
 
 const ITEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/;
 
@@ -18,6 +18,8 @@ export interface DigestDayCheckOptions {
   repositoryRoot: string;
   digestRoot: string;
   date: string;
+  maxFileBytes: number;
+  control: { deadline: number; signal?: AbortSignal };
 }
 
 function isFile(path: string): boolean {
@@ -61,6 +63,27 @@ function readCanaries(repositoryRoot: string): Set<string> {
   return new Set(config.canaries.map((entry) => entry.id));
 }
 
+function readNamedPayload(path: string, limit: number): Buffer {
+  const file = openSync(path, "r");
+  try {
+    const info = fstatSync(file);
+    if (!info.isFile() || !Number.isSafeInteger(info.size) || info.size > limit) {
+      throw new Error("Named payload is not a regular file within the configured byte limit");
+    }
+    const bytes = Buffer.alloc(info.size + 1);
+    let length = 0;
+    while (length < bytes.length) {
+      const count = readSync(file, bytes, length, bytes.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length !== info.size) throw new Error("Named payload size changed while reading");
+    return bytes.subarray(0, length);
+  } finally {
+    closeSync(file);
+  }
+}
+
 function checkPictures(publicRoot: string, parts: string[], items: Record<string, unknown>[]): string[] {
   const dayDirectory = join(publicRoot, "digest", ...parts);
   const declarations = items.flatMap((item) => {
@@ -91,7 +114,13 @@ function checkPictures(publicRoot: string, parts: string[], items: Record<string
   return faults;
 }
 
-export function checkDigestDay(options: DigestDayCheckOptions): DigestDayCheckResult {
+export async function checkDigestDay(options: DigestDayCheckOptions): Promise<DigestDayCheckResult> {
+  const { deadline, signal } = options.control;
+  signal?.throwIfAborted();
+  if (!Number.isSafeInteger(options.maxFileBytes) || options.maxFileBytes <= 0 || !Number.isFinite(deadline)) {
+    return { status: "misconfigured", faults: ["Named-day validation needs a file limit and candidate deadline"] };
+  }
+  if (deadline <= performance.now()) return { status: "misconfigured", faults: ["Publication deadline exhausted"] };
   const parts = dayParts(options.date);
   if (!parts) return { status: "misconfigured", faults: ["A valid named UTC day is required"] };
   const repositoryRoot = resolve(options.repositoryRoot);
@@ -112,7 +141,7 @@ export function checkDigestDay(options: DigestDayCheckOptions): DigestDayCheckRe
 
   let bytes: Buffer;
   try {
-    bytes = readFileSync(path);
+    bytes = readNamedPayload(path, options.maxFileBytes);
   } catch (error) {
     return { status: "invalid", faults: [`${options.date} cannot be read: ${String(error)}`] };
   }
@@ -127,17 +156,28 @@ export function checkDigestDay(options: DigestDayCheckOptions): DigestDayCheckRe
   const day = DigestDaySchema.safeParse(raw);
   if (!day.success) faults.push(`${options.date} fails digest-day.schema.json: ${issues(day.error)}`);
 
-  const projected = spawnSync("bun", ["run", "--no-install", projector, "--project-day"], {
-    cwd: join(repositoryRoot, "frontend"), input: bytes, maxBuffer: Infinity,
-  });
-  if (projected.error) {
-    return { status: "misconfigured", faults: [`Cannot run staging projector: ${projected.error.message}`] };
+  signal?.throwIfAborted();
+  const timeoutMs = Math.ceil(deadline - performance.now());
+  if (timeoutMs <= 0) return { status: "misconfigured", faults: ["Publication deadline exhausted"] };
+  let projected: Awaited<ReturnType<typeof runDigestProjector>>;
+  try {
+    projected = await runDigestProjector({
+      projector, frontendRoot: join(repositoryRoot, "frontend"), bytes,
+      maxBytes: options.maxFileBytes, timeoutMs,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof Error && "code" in error && error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+      return { status: "invalid", faults: [...faults, `${options.date} staging projection exceeds its byte limit`] };
+    }
+    return { status: "misconfigured", faults: [deadline <= performance.now()
+      ? "Staging projector exceeded the publication deadline" : "Cannot run staging projector"] };
   }
-  if (projected.signal) {
-    return { status: "misconfigured", faults: [`Staging projector terminated by ${projected.signal}`] };
-  }
-  if (projected.status !== 0) {
-    faults.push(`${options.date} cannot be projected for serving: staging exited ${projected.status}`);
+  signal?.throwIfAborted();
+  if (deadline <= performance.now()) return { status: "misconfigured", faults: ["Publication deadline exhausted"] };
+  if (projected.exitCode !== 0) {
+    faults.push(`${options.date} cannot be projected for serving: staging exited ${projected.exitCode}`);
   } else {
     try {
       const view = DigestViewSchema.safeParse(JSON.parse(projected.stdout.toString("utf8")));
@@ -171,7 +211,7 @@ export function checkDigestDay(options: DigestDayCheckOptions): DigestDayCheckRe
     if (isFile(bandPath)) {
       let rawBand: unknown;
       try {
-        rawBand = JSON.parse(readFileSync(bandPath, "utf8"));
+        rawBand = JSON.parse(readNamedPayload(bandPath, options.maxFileBytes).toString("utf8"));
       } catch (error) {
         faults.push(`console/band.json: ${String(error)}`);
       }
@@ -185,5 +225,7 @@ export function checkDigestDay(options: DigestDayCheckOptions): DigestDayCheckRe
   } catch (error) {
     return { status: "misconfigured", faults: [`Cannot run console band check: ${String(error)}`] };
   }
+  signal?.throwIfAborted();
+  if (deadline <= performance.now()) return { status: "misconfigured", faults: ["Publication deadline exhausted"] };
   return faults.length ? { status: "invalid", faults } : { status: "valid", faults: [] };
 }

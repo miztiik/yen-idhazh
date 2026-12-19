@@ -11,6 +11,7 @@
     "./schemas/eval-row": "./src/schemas/eval-row.schema.ts",
     "./schemas/item-health-row": "./src/schemas/item-health-row.schema.ts",
     "./schemas/visual-decision": "./src/schemas/visual-decision.schema.ts",
+    "./schemas/visual-attempt-row": "./src/schemas/visual-attempt-row.schema.ts",
     "./schemas/visual-data": "./src/schemas/visual-data.schema.ts",
     "./schemas/pipeline-inputs": "./src/schemas/pipeline-inputs.schema.ts",
     "./validate-digest-worker-members": "./src/validate-digest-worker-members.ts",

@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createRootContext } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
@@ -93,7 +94,7 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     const startup = {
       group: "digest-publisher" as const,
       nonce: randomUUID(),
-      server: await loadHonoSettings(process.cwd(), "digest-publisher"),
+      server: await loadHonoSettings(fileURLToPath(new URL("../../../", import.meta.url)), "digest-publisher"),
       directory: "backend/var/private-publisher",
       workspace: "backend/var/private-publisher",
       revision,

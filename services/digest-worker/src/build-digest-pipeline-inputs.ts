@@ -20,6 +20,7 @@ import {
   deriveDigestTurnMarkers,
   digestTurnMarkersSha256,
 } from "./derive-digest-turn-markers";
+import type { DigestTurnMarkers } from "./derive-digest-turn-markers";
 import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
 import { reportDigestWorkBudget } from "./report-digest-work-budget";
 
@@ -379,6 +380,7 @@ export async function buildDigestPipelineInputs(input: {
   environment?: Record<string, string | undefined>;
   readProps?: PropsReader;
   reportPromptBudget?: boolean;
+  onTurnMarkers?: (markers: DigestTurnMarkers) => void;
 }): Promise<PipelineInputs> {
   if (input.articles.length === 0) throw new Error("Digest pipeline inputs require a planned shard article");
   const configRoot = input.configDirectory ?? join(input.root, "config");
@@ -427,6 +429,7 @@ export async function buildDigestPipelineInputs(input: {
     transport: input.exchange.transport,
     signal: input.signal,
   });
+  input.onTurnMarkers?.(markers);
   const definitions = buildDigestStaticRequestDefinitions(input.exchange);
   if (definitions.promptVariants.length === 0 || definitions.promptVariants.length !== definitions.schemas.length) {
     throw new Error("Digest exchange returned incomplete article-free request definitions");

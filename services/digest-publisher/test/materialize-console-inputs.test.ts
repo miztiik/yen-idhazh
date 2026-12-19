@@ -117,6 +117,13 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(feed.warnings).toContainEqual({ kind: "index-missing", path: "compact/feed-health/index/yearly.json" });
     expect(feed.warnings.some(warning => warning.kind === "compact")).toBe(true);
 
+    const newDay = await create();
+    const pending = await materializeConsoleInputs({
+      snapshot: newDay, digestRoot: "digest", configRoot, today: "2026-04-02",
+      windowDays: 1, candidateDayPending: true,
+    });
+    expect(pending.anchor).toBe("2026-04-02");
+
     await put("state/raw/feed-health/2026/03/31/observation.json", "{}");
     git(repo, "add", "state/raw/feed-health");
     git(repo, "commit", "-m", "legacy feed");
