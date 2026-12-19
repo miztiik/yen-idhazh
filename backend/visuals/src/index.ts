@@ -1,6 +1,8 @@
 /** Which native chart inputs, validation and compilation can a worker use? */
 export { VisualPlanSchema, VISUAL_ROLES } from "./declare-visual-plan";
-export type { VisualPlan, VisualRole, VisualType } from "./declare-visual-plan";
+export type { VisualPlan, VisualPurpose, VisualRole, VisualType } from "./declare-visual-plan";
+export { PLAN_VOCABULARY_VERSION } from "./declare-visual-vocabulary";
+export type { VisualDowngradeEdge } from "./declare-visual-vocabulary";
 export { VisualElementSchema, VisualElementTableSchema } from "./declare-visual-elements";
 export type { VisualElement, VisualElementTable } from "./declare-visual-elements";
 export { VisualsConfigSchema } from "./declare-visual-config";
@@ -11,4 +13,6 @@ export { canCompileVisual } from "./compile-visual-capabilities";
 export { VisualCompileError } from "./compile-visual-labels";
 export { compileVisualChart } from "./compile-visual-chart";
 export type { CompiledVisualChart } from "./compile-visual-chart";
+export { downgradeVisualPlan, visualDepthFloor } from "./downgrade-visual-plan";
+export type { VisualDowngrade, VisualDowngradeEvidence } from "./downgrade-visual-plan";
 export { serializeVisualData } from "@idhazh/common-contracts/serialize-visual-data";
