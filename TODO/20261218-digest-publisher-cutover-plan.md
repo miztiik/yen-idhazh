@@ -86,7 +86,7 @@ Table F - Delivery
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | F1 | 1 | Use one planner batch limit and scale worker fan-out | 3, 7 | B | PENDING | - | - | - |
-| F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | PENDING | - | - | - |
+| F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | IN-FLIGHT | - | - | - |
 | F3 | 3 | Run the publication gates without Python in the build | - | A | IN-FLIGHT | - | - | - |
 | F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | PENDING | - | - | - |
 | F5 | 5 | Complete native operational utilities and missing task records | 4 | C | PENDING | - | - | - |
