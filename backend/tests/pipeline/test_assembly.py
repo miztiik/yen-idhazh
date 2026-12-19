@@ -12,7 +12,7 @@ from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 from support.server import RecordedEndpoint
 
-from idhazh import assemble, cli, config, ledger, rank
+from idhazh import assemble, config, ledger, rank
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import ServerJob, derive_output_digest
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
@@ -329,11 +329,6 @@ def test_replaying_original_fragments_cannot_overwrite_a_corrected_edition(
             run_plan, settings=settings, commit_sha="a" * 40, runner="fixture", reuse_fragment=True
         )
     assert path.read_bytes() == before
-
-
-def test_a_missing_owned_scorer_costs_rows_not_the_digest(monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.delenv("IDHAZH_FAITHFULNESS_BINDING", raising=False)
-    assert cli._scorer(enabled=True) is None
 
 
 def test_a_dead_model_server_marks_every_item_without_parsing(

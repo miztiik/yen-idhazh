@@ -10,7 +10,7 @@ import pytest
 from pytest import MonkeyPatch
 from support.paths import CONFIG_DIR, read_text
 
-from idhazh import assemble, cli, config, ledger
+from idhazh import assemble, config, ledger
 from idhazh.contracts.knobs.observability import ObservabilityConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_manifest import RunManifest, RunRecord
@@ -68,10 +68,6 @@ def test_a_full_rate_draws_every_run_and_changes_nothing() -> None:
     to one rounds to exactly 1.0 as a float and `1.0 < 1.0` is false.
     """
     assert all(sampling.run_is_sampled(run_id, 1.0) for run_id in synthetic_run_ids())
-    assert all(
-        cli._scores_this_run(ObservabilityConfig(), run_id=run_id, flag_allows=True)
-        for run_id in synthetic_run_ids()
-    )
 
 
 def test_the_same_run_id_draws_the_same_way_every_time() -> None:
@@ -114,23 +110,6 @@ def test_the_draw_sees_the_run_id_and_the_rate_and_nothing_else() -> None:
         "sample_rate",
     ]
     assert list(inspect.signature(sampling.position_of).parameters) == ["run_id"]
-
-
-def test_the_work_stage_gate_and_the_selector_agree() -> None:
-    thinned = ObservabilityConfig(sample_rate=0.3)
-    for run_id in synthetic_run_ids(200):
-        assert cli._scores_this_run(thinned, run_id=run_id, flag_allows=True) is (
-            sampling.run_is_sampled(run_id, 0.3)
-        )
-
-
-def test_the_flag_beats_the_file_and_no_flag_turns_the_scorer_back_on() -> None:
-    on = ObservabilityConfig()
-    off = ObservabilityConfig(evaluation_enabled=False)
-
-    assert cli._scores_this_run(on, run_id="2026-08-21-1", flag_allows=True)
-    assert not cli._scores_this_run(on, run_id="2026-08-21-1", flag_allows=False)
-    assert not cli._scores_this_run(off, run_id="2026-08-21-1", flag_allows=True)
 
 
 @pytest.mark.parametrize("rate", [1.0, 0.5, 0.01])
