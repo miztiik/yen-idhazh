@@ -30,7 +30,7 @@ export async function stageDigestObservations(input: {
   const consoleInputs = await materializeConsoleInputs({
     snapshot, configRoot: input.configRoot, digestRoot: input.digestRoot,
     today: admission.selection.date, windowDays: input.windowDays,
-    candidateManifest: input.candidateManifest,
+    candidateManifest: input.candidateManifest, candidateDayPending: true,
   });
   signal.throwIfAborted();
   const stateRoot = join(snapshot.outputRoot, "state");
