@@ -467,6 +467,31 @@ class CompactTree:
             case _:
                 assert_never(period)
 
+        previous = self.entries(period).get(covers)
+        if period is Period.MONTHLY:
+            lower_period, lower = Period.DAILY, self.daily
+        elif period is Period.YEARLY:
+            lower_period, lower = Period.MONTHLY, self.monthly
+        else:
+            lower_period, lower = Period.DAILY, {}
+        children = [entry for key, entry in lower.items() if key.startswith(f"{covers}-")]
+        indexed = [(lower_period, entry) for entry in children]
+        if previous is not None:
+            indexed.append((period, previous))
+        if any(
+            entry.names_file and not self.listing.holds(
+                ledger.compact_path(
+                    self.state_dir, self.ledger, grain, entry.covers, fmt=Format.PARQUET
+                )
+            )
+            for grain, entry in indexed
+        ):
+            return self.refuse(
+                step, covers,
+                fault=GardenerFault.PACKED_FILE_UNREADABLE,
+                ledger_fault=LedgerFault.FILE_MISSING,
+            )
+
         fits, stop = self.fit_to_budget([covers], lambda _covers: fetch)
         if not fits:
             return stop
@@ -497,50 +522,36 @@ class CompactTree:
                 failure=refusal,
             )
         self.looked.update(result.input_paths)
-        if result.status != "written":
+        if result.status == "unchanged" or (result.status == "empty" and previous is not None):
             return None
-        if (
-            result.target_path is None
-            or result.data is None
-            or result.file_sha256 is None
-            or result.row_count < 1
-        ):
-            raise RuntimeError("planner maintenance returned an incomplete write result")
-        self.write(result.target_path, result.data)
-        for path in result.delete_paths:
-            self.delete(path)
-        previous = self.entries(period).get(covers)
-        lower = (
-            [
-                entry
-                for day, entry in self.daily.items()
-                if day.startswith(f"{covers}-")
-            ]
-            if period is Period.MONTHLY
-            else [
-                entry
-                for month, entry in self.monthly.items()
-                if month.startswith(f"{covers}-")
-            ]
-            if period is Period.YEARLY
-            else []
-        )
+        if result.status == "written":
+            if (
+                result.target_path is None
+                or result.data is None
+                or result.file_sha256 is None
+                or result.row_count < 1
+            ):
+                raise RuntimeError("planner maintenance returned an incomplete write result")
+            self.write(result.target_path, result.data)
+            for path in result.delete_paths:
+                self.delete(path)
         lost_days = set(() if previous is None else previous.lost_days)
         if previous is None:
-            for entry in lower:
+            for entry in children:
                 lost_days.update(entry.lost_days)
                 if entry.state is EntryState.LOST:
                     lost_days.add(entry.covers)
         entry = CompactEntry(
             covers=covers,
             rows=result.row_count,
-            bytes=len(result.data),
+            bytes=0 if result.data is None else len(result.data),
             file_sha256=result.file_sha256,
+            state=EntryState.EMPTY if result.status == "empty" else EntryState.PACKED,
             lost_days=sorted(lost_days),
             set_aside=(
                 previous.set_aside
                 if previous is not None
-                else sum(item.set_aside for item in lower)
+                else sum(item.set_aside for item in children)
             ),
         )
         self.entries(period)[covers] = entry

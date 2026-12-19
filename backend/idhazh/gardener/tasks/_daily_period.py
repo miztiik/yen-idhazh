@@ -344,7 +344,13 @@ def compact(
     )
     tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new])
     if ledger.paths.is_planner_ledger(tree.ledger):
-        return _compact_planner(tree, policy, new, first_kept=first_kept)
+        planned = _compact_planner(tree, policy, new, first_kept=first_kept)
+        if (
+            not planned and choice.stopped_because is StopReason.CEILING
+            and choice.resume_from is not None
+        ):
+            return (Stop(StopReason.CEILING, choice.resume_from),)
+        return planned
     model, key = ledger.door_contract(tree.ledger), ledger.door_key(tree.ledger)
     stops: list[Stop] = []
     closed: list[str] = []
@@ -461,10 +467,7 @@ def _compact_planner(
         else:
             again.append(day)
 
-    raw_days = set(tree.raw_days)
     for day in [*again, *days]:
-        if day not in raw_days:
-            continue
         month, year = day[:7], day[:4]
         if year in tree.yearly:
             period, covers = Period.YEARLY, year
