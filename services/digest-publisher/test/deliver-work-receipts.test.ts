@@ -124,7 +124,10 @@ test("two workers race to add state entries while inventory updates preserve unr
       limits: { maxFiles: 20, maxFileBytes: 64 * 1024, maxTotalBytes: 256 * 1024 },
       committer: { name: "Publisher race test", email: "publisher-race@example.test" },
       message: "publish completed Work files",
-      maxBaseMoves: 1,
+      retry: {
+        deadline_seconds: { default: 10, work: 90 },
+        base_step_seconds: 0.01, ceiling_seconds: 0.02, ceiling_after: 1,
+      },
       date: "2026-12-19",
     };
     const adapterA = { ...common, sourceRoot: join(workerA, "state"), ...workerInputA };

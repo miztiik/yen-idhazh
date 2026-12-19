@@ -344,6 +344,11 @@ selection's run, attempt and revision against the trusted job startup.
 The configured assemble deadline starts once before candidate preparation and
 continues across retries; a retry does not reset it. These are publication
 invariants, not a claim that the listener or full operation is wired.
+Both native callers read `config/digest-publisher.json` from their verified
+checkout for the named-file count, per-file byte limit and total read budget.
+Work uses the existing `config/push-retry.json` Work deadline and backoff.
+Only a confirmed base move retries, with jitter so competing shards do not
+replay together; an unconfirmed push is not replayed.
 
 The native digest candidate reads the named digest for each day in its UTC
 calendar month from the same snapshot. It validates each day's identity and

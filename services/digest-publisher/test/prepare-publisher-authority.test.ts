@@ -10,6 +10,7 @@ import { admitDigestInput } from "../../../backend/digest-publication/src/admit-
 import { DATE, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
+import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -26,16 +27,24 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     git(repository, "remote", "add", "origin", join(root, "origin.git"));
     await mkdir(join(repository, "config"));
     const config = (assemble: number) => JSON.stringify({
-      deadline_seconds: { default: 10, assemble },
+      deadline_seconds: { default: 10, assemble, work: 9 },
       base_step_seconds: 1, ceiling_seconds: 2, ceiling_after: 1,
     });
+    const baseConfig = (maxFiles: number) => JSON.stringify({
+      version: "2026-12-19", base: { max_files: maxFiles, max_file_bytes: 4096, max_total_bytes: 8192 },
+    });
     await writeFile(join(repository, "config", "push-retry.json"), config(4));
-    git(repository, "add", "config/push-retry.json");
+    await writeFile(join(repository, "config", "digest-publisher.json"), baseConfig(10));
+    git(repository, "add", "config/push-retry.json", "config/digest-publisher.json");
     git(repository, "commit", "-m", "config");
     const revision = git(repository, "rev-parse", "HEAD");
     await writeFile(join(repository, "config", "push-retry.json"), config(20));
+    await writeFile(join(repository, "config", "digest-publisher.json"), baseConfig(20));
     const limits = { maxFiles: 10, maxFileBytes: 4096, maxTotalBytes: 4096 };
     const startupControl = { deadline: performance.now() + 60_000 };
+    const settings = await loadDigestPublisherSettings({ repository, revision, control: startupControl });
+    expect(settings.limits).toEqual({ ...limits, maxTotalBytes: 8192 });
+    expect(settings.retry.deadline_seconds).toEqual({ default: 10, assemble: 4, work: 9 });
     const execution = { executionId: "18", attempt: 2, job: "assemble" as const, revision, writesAllowed: false };
     const prepare = (held = execution) => preparePublisherAuthority({ repository, execution: held, startupControl, limits });
     await expect(prepare({ ...execution, revision: "b".repeat(revision.length) })).rejects.toThrow("trusted revision");

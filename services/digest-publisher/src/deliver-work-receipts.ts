@@ -2,8 +2,12 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
-import { PreparedBatchDeliveryError, commitPreparedBatch, permitsDeliveryTarget } from "@idhazh/data-delivery";
+import {
+  calculatePushBackoffMs, PreparedBatchDeliveryError, PushRetrySchema, commitPreparedBatch, permitsDeliveryTarget,
+} from "@idhazh/data-delivery";
+import type { PushRetry } from "@idhazh/data-delivery";
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { PublicationEntryInputSchema } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
 import { serializeInventory, validateInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
@@ -199,15 +203,21 @@ export async function deliverWorkReceipts(input: {
   limits: PublisherBaseLimits;
   committer: { name: string; email: string };
   message: string;
-  maxBaseMoves: number;
+  retry: PushRetry;
   job: z.infer<typeof WriterIdentitySchema>;
   date: string;
   scopes: readonly WorkWriteScope[];
   receipts: readonly WorkDeliveryReceipt[];
 }) {
-  if (!Number.isSafeInteger(input.maxBaseMoves) || input.maxBaseMoves < 0) {
-    throw new Error("Invalid Work base-move retry limit");
+  const retry = PushRetrySchema.parse(input.retry);
+  const budgetSeconds = retry.deadline_seconds.work ?? retry.deadline_seconds.default;
+  if (budgetSeconds === undefined || !Number.isFinite(budgetSeconds * 1000)) {
+    throw new Error("Work delivery deadline is invalid");
   }
+  const control = {
+    ...input.control, deadline: Math.min(input.control.deadline, performance.now() + budgetSeconds * 1000),
+  };
+  checkControl(control);
   if (!isAbsolute(input.sourceRoot)) throw new Error("Work source root must be absolute");
   const job = WriterIdentitySchema.parse(input.job);
   const scopes = validateScopes(input.scopes, job);
@@ -224,21 +234,22 @@ export async function deliverWorkReceipts(input: {
   const writePaths = files.map(file => file.targetPath);
   checkNamedCount([...writePaths, INVENTORY_PATH], input.limits);
   const filesByTarget = await verifySources({
-    sourceRoot: input.sourceRoot, files, control: input.control, limits: input.limits,
+    sourceRoot: input.sourceRoot, files, control, limits: input.limits,
   });
   const addPaths = [...new Set(scopes.flatMap(scope => scope.paths))];
   const permissions: PublisherPermissions = { add: addPaths, replace: [INVENTORY_PATH], delete: [] };
   const stateByteCounts = Object.fromEntries(
     [...filesByTarget].map(([path, bytes]) => [path.slice("state/".length), bytes.length]),
   );
-  const maxAttempts = input.maxBaseMoves + 1;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  let baseMoves = 0;
+  for (;;) {
     const snapshot = await PublisherBaseSnapshot.create({
       repository: input.repository,
       scratchParent: input.scratchParent,
-      control: input.control,
+      control,
       limits: input.limits,
     });
+    let baseMoved: PreparedBatchDeliveryError;
     try {
       const inventoryFile = (await snapshot.readNamed([INVENTORY_PATH])).get(INVENTORY_PATH);
       if (inventoryFile === undefined || inventoryFile === null) {
@@ -261,27 +272,27 @@ export async function deliverWorkReceipts(input: {
         deletions: [],
         permissions,
       });
-      try {
-        const result = await commitPreparedBatch({
-          repository: input.repository,
-          sourceRoot: snapshot.outputRoot,
-          permittedPaths: [...addPaths, INVENTORY_PATH],
-          batch,
-          committer: input.committer,
-          message: input.message,
-          remainingDeadlineSeconds: checkControl(input.control) / 1000,
-        }, input.control.signal === undefined ? {} : { signal: input.control.signal });
-        return { ...result, baseMoves: attempt };
-      } catch (error) {
-        if (!(error instanceof PreparedBatchDeliveryError)
-          || error.code !== "base_moved"
-          || attempt + 1 === maxAttempts) {
-          throw error;
-        }
-      }
+      const result = await commitPreparedBatch({
+        repository: input.repository,
+        sourceRoot: snapshot.outputRoot,
+        permittedPaths: [...addPaths, INVENTORY_PATH],
+        batch,
+        committer: input.committer,
+        message: input.message,
+        remainingDeadlineSeconds: checkControl(control) / 1000,
+      }, control.signal === undefined ? {} : { signal: control.signal });
+      return { ...result, baseMoves };
+    } catch (error) {
+      if (!(error instanceof PreparedBatchDeliveryError) || error.code !== "base_moved") throw error;
+      baseMoved = error;
     } finally {
       await snapshot.dispose();
     }
+    baseMoves++;
+    // Work shards losing the same race should not all retry at the same instant.
+    const backoff = Math.ceil(calculatePushBackoffMs(retry, baseMoves) * (0.5 + Math.random()));
+    control.signal?.throwIfAborted();
+    if (backoff >= control.deadline - performance.now()) throw baseMoved;
+    await sleep(backoff, undefined, control.signal === undefined ? undefined : { signal: control.signal });
   }
-  throw new Error("Work publication exhausted its base-move retry limit");
 }

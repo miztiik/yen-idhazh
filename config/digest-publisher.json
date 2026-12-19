@@ -1,0 +1,8 @@
+{
+  "version": "2026-12-19",
+  "base": {
+    "max_files": 8192,
+    "max_file_bytes": 134217728,
+    "max_total_bytes": 536870912
+  }
+}

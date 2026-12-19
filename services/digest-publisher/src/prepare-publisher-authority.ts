@@ -1,12 +1,12 @@
 /** How does trusted startup bind publication authority to a verified checkout? */
 import { z } from "zod";
 import { CommitShaSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
-import { PushRetrySchema } from "@idhazh/data-delivery";
 import type { AdmittedDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import { PublishDigestRequestSchema } from "./declare-publisher-contracts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
+import { readPublisherPushRetry } from "./read-digest-publisher-settings";
 
 const ExecutionSchema = z.strictObject({
   executionId: z.string().regex(/^[1-9][0-9]*$/),
@@ -27,10 +27,7 @@ export async function preparePublisherAuthority(input: {
     input.repository, execution.revision, input.startupControl, input.limits,
   );
   await checkout.validateOrigin();
-  const entry = await checkout.entry("config/push-retry.json");
-  if (entry === null) throw new Error("Checked-out revision has no push retry configuration");
-  const bytes = await checkout.read(entry);
-  const retry = PushRetrySchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+  const retry = await readPublisherPushRetry(checkout);
   const budgetSeconds = retry.deadline_seconds.assemble ?? retry.deadline_seconds.default;
   if (budgetSeconds === undefined || !Number.isFinite(budgetSeconds * 1000)) {
     throw new Error("Assemble delivery deadline is invalid");
