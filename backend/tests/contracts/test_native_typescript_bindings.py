@@ -333,7 +333,7 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
 def test_accepted_story_cluster_days_matches_typescript_retention() -> None:
     from datetime import date
 
-    from utilities.digest_assemble import accepted_days
+    from idhazh.gardener.period_inputs import accepted_story_cluster_days
 
     bun = shutil.which("bun")
     assert bun, "Install Bun to run the native TypeScript contract binding gate"
@@ -358,7 +358,9 @@ console.log(JSON.stringify(out));
     )
     ts_days: dict[str, list[str]] = json.loads(completed.stdout)
     for stamp, expected in ts_days.items():
-        actual = list(accepted_days(date.fromisoformat(stamp), config_dir=REPO_ROOT / "config"))
+        actual = list(
+            accepted_story_cluster_days(date.fromisoformat(stamp), config_dir=REPO_ROOT / "config")
+        )
         assert actual == expected
 
 

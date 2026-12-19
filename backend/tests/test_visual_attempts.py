@@ -23,12 +23,12 @@ from idhazh.contracts.visual import EncodingRole, PlanDecision, VisualPlan, Visu
 from idhazh.contracts.visual_decision import NoneReason, VisualDecision, VisualState
 from idhazh.contracts.visual_telemetry import ValidatorCheck, VisualAttemptRow
 from idhazh.elements import ExtractionHealth
+from idhazh.ledger import staging
 from idhazh.llm.server import Completion, response_limit, window
 from idhazh.stages import common
 from idhazh.stages.summarize_one_item import _decide_the_visual, _drawn
 from idhazh.telemetry import visual_attempts
 from idhazh.visual_validator import validate_plan
-from utilities.digest_publish import permissions
 
 pytestmark = [pytest.mark.visual, pytest.mark.contract]
 
@@ -240,8 +240,8 @@ def test_completed_attempt_is_collected_even_when_later_work_fails(
             raise RuntimeError("later item failed")
     assert writes
     assert ledger.load_days(tmp_path, LEDGER, [DATE], model=VisualAttemptRow) == [expected]
-    assert "state/raw/visual-design-attempts" in permissions("work", date=DATE)
-    assert "state/raw/visual-design-attempts" not in permissions("assemble", date=DATE)
+    assert staging.staged_path(LEDGER) == "state/raw/visual-design-attempts"
+    assert staging.REGISTRY[LEDGER].job_labels == frozenset({"work"})
 
 
 def test_old_attempts_remain_readable_without_invented_outcome_evidence() -> None:

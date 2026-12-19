@@ -26,9 +26,9 @@ from idhazh.contracts.story_cluster_identity import (
     LifecycleChange,
 )
 from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_VERSION, StoryClustersRow
+from idhazh.gardener.period_inputs import accepted_story_cluster_days
 from idhazh.ledger import live_snapshot
 from idhazh.ledger.persist import read_envelope
-from utilities.digest_assemble import accepted_days
 
 from ._task import run_task
 
@@ -179,7 +179,8 @@ def _record(
 
 def _read_latest(state: Path, through: date) -> StoryClustersRow | None:
     rows = ledger.load_days(
-        state, _LEDGER, accepted_days(through, config_dir=CONFIG_DIR), model=StoryClustersRow
+        state, _LEDGER, accepted_story_cluster_days(through, config_dir=CONFIG_DIR),
+        model=StoryClustersRow,
     )
     return rows[-1] if rows else None
 
@@ -322,8 +323,8 @@ def test_reusing_identical_bytes_and_refusing_conflicting_revisions(tmp_path: Pa
 
 
 def test_accepted_window_stops_at_onboarding_and_the_retention_boundary() -> None:
-    assert accepted_days(date(2026, 12, 6), config_dir=CONFIG_DIR) == ()
-    last_2026 = accepted_days(date(2029, 12, 31), config_dir=CONFIG_DIR)
-    first_2027 = accepted_days(date(2030, 1, 1), config_dir=CONFIG_DIR)
+    assert accepted_story_cluster_days(date(2026, 12, 6), config_dir=CONFIG_DIR) == ()
+    last_2026 = accepted_story_cluster_days(date(2029, 12, 31), config_dir=CONFIG_DIR)
+    first_2027 = accepted_story_cluster_days(date(2030, 1, 1), config_dir=CONFIG_DIR)
     assert (last_2026[0], last_2026[-1]) == ("2026-12-07", "2029-12-31")
     assert (first_2027[0], first_2027[-1]) == ("2027-01-01", "2030-01-01")

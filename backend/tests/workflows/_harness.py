@@ -194,7 +194,7 @@ def _run_commit_script(
 
     from idhazh.contracts.base import ServerJob
     from idhazh.contracts.file_envelope import WriterIdentity
-    from utilities.digest_publish import INVENTORY, inventory_preparation
+    from utilities.publication_conflict import PUBLICATION_INVENTORY_PATH, prepare_inventory_replay
     from utilities.publication_evidence import confirmed
     from utilities.publication_git import Repository
     from utilities.publication_request import PublicationRequest
@@ -219,11 +219,16 @@ def _run_commit_script(
         source,
         tuple(authority),
         (),
-        confirmed(git, hashes, source=source, permissions=tuple(authority), mutable=(INVENTORY,)),
-        preparation_scopes=(INVENTORY,) if INVENTORY in hashes else (),
+        confirmed(
+            git, hashes, source=source, permissions=tuple(authority),
+            mutable=(PUBLICATION_INVENTORY_PATH,),
+        ),
+        preparation_scopes=(
+            (PUBLICATION_INVENTORY_PATH,) if PUBLICATION_INVENTORY_PATH in hashes else ()
+        ),
     )
-    if INVENTORY in hashes:
-        request = dataclasses.replace(request, prepare=inventory_preparation(runner, request))
+    if PUBLICATION_INVENTORY_PATH in hashes:
+        request = dataclasses.replace(request, prepare=prepare_inventory_replay(runner, request))
     result = publish(
         request,
         repo=runner,
