@@ -8,9 +8,10 @@ import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base
 import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 
 const paths = [
-  "config/idhazh.json", "config/ledgers.json", "config/sources.json",
+  "config/idhazh.json", "config/ledgers.json", "config/sources.json", "config/appearance.json",
   "config/taxonomy.json", "config/watchlist.json", SETTINGS_FILE,
   "config/model-guardrails-canaries.json",
+  "config/digest-publisher-console.json",
   "config/gardener/compact-story-clusters.json", "config/gardener/config/idhazh_gardener.json",
 ] as const;
 const held = new WeakMap<object, { snapshot: PublisherBaseSnapshot; revision: string; root: string }>();

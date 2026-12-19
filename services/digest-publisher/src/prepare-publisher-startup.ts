@@ -41,6 +41,8 @@ export async function preparePublisherStartup(input: {
     || inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
     throw new Error("Publisher workspace must be a private directory");
   }
+  const retainedRepository = startup.actions === undefined
+    ? undefined : await authority.retainedRepository(startup.actions, input.control);
   let currentSelection;
   let currentArtifactRoot: string | undefined;
   if (startup.current !== undefined) {
@@ -89,5 +91,8 @@ export async function preparePublisherStartup(input: {
       await file.close();
     }
   }
-  return { startup, authority, currentSelection, currentArtifactRoot, identity: readPublisherApiIdentity(startup, input.pid) };
+  return {
+    startup, authority, workspace: actual, retainedRepository, currentSelection, currentArtifactRoot,
+    identity: readPublisherApiIdentity(startup, input.pid),
+  };
 }

@@ -168,6 +168,9 @@ enforces member and expanded-size limits. `config/digest-publisher-intake.json`
 sets the shared Work member limits and separate compressed archive budgets;
 the Publisher reads them from its verified execution revision. Cancellation
 stops archive reads; its archive dependencies add no published-site bytes.
+The native console band reads its completeness and decline-rate controls from
+`config/digest-publisher-console.json`, alongside the existing appearance and
+run settings from the execution revision.
 
 Input windows include the planning readers' configured seen and published
 boundaries, not only the console's shorter window. With unbounded published

@@ -11,6 +11,7 @@ import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-healt
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import { readRetainedArchive } from "./read-retained-archive";
+import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 
 type JsonObject = Record<string, unknown>;
 export type RetainedSource = {
@@ -305,4 +306,18 @@ export async function restoreDigestInputs(input: {
     failedShards: input.inventory.failedShards, directory: destination,
     members: [...files.keys()].sort(), completedShards,
   };
+}
+
+export function admitRestoredDigestInputs(restored: Awaited<ReturnType<typeof restoreDigestInputs>>) {
+  return admitDigestInput({
+    source: {
+      runId: String(restored.source.id),
+      attempt: restored.source.attempt,
+      revision: restored.source.revision,
+    },
+    selection: restored.selection,
+    dispatchCount: restored.shardCount,
+    accountingDate: restored.selection.date,
+    completedShards: restored.completedShards,
+  });
 }

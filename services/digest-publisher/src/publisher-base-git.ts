@@ -109,15 +109,20 @@ export class PublisherBaseGit {
     return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch, input);
   }
 
-  private static async checkOrigin(run: (args: string[]) => Promise<Buffer>): Promise<void> {
+  private static async checkOrigin(run: (args: string[]) => Promise<Buffer>): Promise<string> {
     const fetchUrl = (await run(["remote", "get-url", "--all", "origin"])).toString();
     const pushUrl = (await run(["remote", "get-url", "--push", "--all", "origin"])).toString();
     if (!/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
       throw new Error("Fetch and push authority must match");
     }
+    return fetchUrl.replace(/\r?\n$/, "");
   }
 
-  validateOrigin(): Promise<void> {
+  async validateOrigin(): Promise<void> {
+    await this.readVerifiedOrigin();
+  }
+
+  readVerifiedOrigin(): Promise<string> {
     return PublisherBaseGit.checkOrigin(args => this.run(args));
   }
 

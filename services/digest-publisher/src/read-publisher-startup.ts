@@ -13,6 +13,10 @@ export const PublisherStartupSchema = z.strictObject({
   revision: CommitShaSchema,
   job: z.literal("assemble"),
   writesAllowed: z.boolean(),
+  actions: z.strictObject({
+    serverUrl: z.string().min(1),
+    repository: z.string().min(1),
+  }).optional(),
   current: z.strictObject({
     selectionPath: z.string().min(1),
     artifactRoot: z.string().min(1),

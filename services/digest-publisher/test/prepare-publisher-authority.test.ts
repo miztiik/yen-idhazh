@@ -12,9 +12,11 @@ import {
   DATE, selectedArticle, selection, shard, workerPayloads,
 } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { admitCurrentPublisherSource } from "../src/admit-current-publisher-source";
+import { admitRetainedPublisherSource } from "../src/admit-retained-publisher-source";
 import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
+import { verifyActionsRepository } from "../src/verify-actions-repository";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -151,6 +153,40 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     await expect(preparePublisherStartup({
       root: repository, startup, pid: process.pid, control: startupControl, limits,
     })).rejects.toThrow("Current selection does not match");
+
+    git(repository, "remote", "set-url", "origin", "https://github.example/project/digest.git");
+    const remoteAuthority = await prepare();
+    const identity = { serverUrl: "https://github.example", repository: "project/digest" };
+    expect(await remoteAuthority.retainedRepository(identity, startupControl)).toEqual({
+      hostname: "github.example", repository: "project/digest",
+    });
+    await expect(remoteAuthority.retainedRepository({ ...identity, repository: "other/digest" }, startupControl))
+      .rejects.toThrow("does not match");
+    const { current: _current, ...retainedStartup } = startup;
+    const retainedPrepared = await preparePublisherStartup({
+      root: repository, startup: { ...retainedStartup, actions: identity },
+      pid: process.pid, control: startupControl, limits,
+    });
+    expect(retainedPrepared.retainedRepository).toEqual({ hostname: "github.example", repository: "project/digest" });
+    await expect(admitRetainedPublisherSource({
+      prepared: retainedPrepared, request: { source: "retained", source_run_id: "17", mode: "publish" },
+      limits: {
+        maxMembers: 10, maxFileBytes: 4096, maxExpandedBytes: 4096, maxResponseBytes: 4096,
+        maxArchiveBytes: 4096, maxTotalArchiveBytes: 8192, maxInventoryEntries: 10,
+      },
+      control: { ...startupControl, signal: new AbortController().signal },
+    })).rejects.toThrow("does not permit writes");
+    git(repository, "remote", "set-url", "origin", "https://github.example/other/digest.git");
+    await expect(remoteAuthority.retainedRepository(identity, startupControl)).rejects.toThrow("changed after Publisher startup");
+    expect(verifyActionsRepository({
+      origin: "git@github.example:project/digest.git", ...identity,
+    })).toEqual({ hostname: "github.example", repository: "project/digest" });
+    expect(() => verifyActionsRepository({
+      origin: "https://other.example/project/digest.git", ...identity,
+    })).toThrow();
+    expect(() => verifyActionsRepository({
+      origin: "https://secret@github.example/project/digest.git", ...identity,
+    })).toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });
   }
