@@ -12,7 +12,7 @@ from uuid import uuid4
 
 from idhazh import ledger
 from idhazh.contracts.article_corpus import ArticleCorpusSeal
-from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.contracts.corpus_handoff import CORPUS_HANDOFF_PATH, CorpusHandoff
 from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.corpus_location import MANIFEST_NAME, SETTINGS_FILE, require_corpus_root
@@ -26,21 +26,14 @@ from utilities.publication_request import (
     Write,
     safe_file,
 )
-from utilities.read_article_corpus import CorpusReadLimits, part_path, read_snapshot
+from utilities.read_article_corpus import (
+    CorpusReadLimits,
+    part_path,
+    read_corpus_evidence,
+    read_snapshot,
+)
 
-HANDOFF = "backend/var/corpus-handoff.json"
 LOG = logging.getLogger(__name__)
-
-
-def bounded(root: Path, path: str, limit: int) -> bytes:
-    target = safe_file(root, path, exists=True)
-    if target.stat().st_size > limit:
-        raise IntegrityError("corpus evidence exceeds its configured bound")
-    with target.open("rb") as stream:
-        data = stream.read(limit + 1)
-    if len(data) > limit:
-        raise IntegrityError("corpus evidence grew beyond its configured bound")
-    return data
 
 
 def preparation(
@@ -53,18 +46,20 @@ def preparation(
     git = Repository(repo)
 
     def prepare(base: str) -> OptionalPublication | None:
-        if not (repo / HANDOFF).is_file():
+        if not (repo / CORPUS_HANDOFF_PATH).is_file():
             return None
         settings = json.loads((repo / "config" / SETTINGS_FILE).read_bytes())
         limits = CorpusReadLimits.model_validate(settings)
         dataset_root = require_corpus_root(settings)
         manifest_path = f"{dataset_root}/{MANIFEST_NAME}"
         handoff = CorpusHandoff.model_validate_json(
-            bounded(repo, HANDOFF, limits.max_snapshot_bytes)
+            read_corpus_evidence(repo, CORPUS_HANDOFF_PATH, limits.max_snapshot_bytes)
         )
         if handoff.identity != mandatory.identity or handoff.digest_date != date:
             raise IntegrityError("corpus handoff belongs to another digest")
-        seal_data = bounded(repo, f"{handoff.scratch_root}/seal.json", limits.max_snapshot_bytes)
+        seal_data = read_corpus_evidence(
+            repo, f"{handoff.scratch_root}/seal.json", limits.max_snapshot_bytes
+        )
         if hashlib.sha256(seal_data).hexdigest() != handoff.seal_sha256:
             raise IntegrityError("native corpus seal differs from completed evidence")
         seal = ArticleCorpusSeal.model_validate_json(seal_data)
@@ -204,7 +199,7 @@ def preparation(
                 for name in reading_fields:
                     values[name] = None
             else:
-                proposed_bytes = bounded(
+                proposed_bytes = read_corpus_evidence(
                     repo,
                     f"{handoff.scratch_root}/corpus/{MANIFEST_NAME}",
                     limits.max_snapshot_bytes,
@@ -216,7 +211,7 @@ def preparation(
                 def proposed_read(path: str, limit: int) -> bytes:
                     digest = Path(path).stem
                     if digest in write_keys:
-                        return bounded(
+                        return read_corpus_evidence(
                             repo,
                             f"{handoff.scratch_root}/corpus/{path}",
                             limit,

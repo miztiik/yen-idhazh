@@ -25,7 +25,7 @@ from idhazh.contracts.article_corpus import (
     ArticleCorpusSnapshot,
 )
 from idhazh.contracts.base import ServerJob, derive_output_digest, derive_url_key
-from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.contracts.corpus_handoff import CORPUS_HANDOFF_PATH, CorpusHandoff
 from idhazh.contracts.digest_day import DigestDay, DigestRunRef
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.file_envelope import Period, WriterIdentity
@@ -62,7 +62,6 @@ from utilities import (
 )
 from utilities.digest_recovery_download import Artifact
 from utilities.download_digest_items import WorkJob, current_artifact, stage_articles
-from utilities.prepare_corpus_publication import HANDOFF
 from utilities.prepare_corpus_publication import preparation as corpus_preparation
 from utilities.publication_git import Repository
 from utilities.publication_identity import git_identity_env, load_publication_identity
@@ -116,14 +115,14 @@ def native_corpus_request(repo: Path, *, run: int, input_kind: str = "article") 
         version="2026-12-06", identity=identity, digest_date=day, trigger="manual",
         source_tip=source, input_root=input_root, input_hashes=hashes, scratch_root=scratch,
     )
-    write(repo / HANDOFF, handoff.to_json())
+    write(repo / CORPUS_HANDOFF_PATH, handoff.to_json())
     assert run_digest_corpus.invoke(repo, handoff) == (1 if input_kind == "invalid-input" else 0)
     seal = repo / scratch / "seal.json"
     if input_kind == "bad-seal":
         seal.write_text("{}", encoding="utf-8")
-        completed = CorpusHandoff.model_validate_json((repo / HANDOFF).read_bytes())
+        completed = CorpusHandoff.model_validate_json((repo / CORPUS_HANDOFF_PATH).read_bytes())
         write(
-            repo / HANDOFF,
+            repo / CORPUS_HANDOFF_PATH,
             completed.model_copy(update={"seal_sha256": hashlib.sha256(seal.read_bytes()).hexdigest()})
             .to_json(),
         )
@@ -305,9 +304,9 @@ def test_optional_handoff_refusal_preserves_mandatory_worker_output_and_delivery
     worker = repo / f"backend/var/run/{day}/items/saved.article.json"
     write(worker, '{"text":"Mandatory downloaded Article remains unchanged."}')
     before = worker.read_bytes()
-    handoff = CorpusHandoff.model_validate_json((repo / HANDOFF).read_bytes())
-    (repo / HANDOFF).unlink()
-    (repo / HANDOFF).mkdir()
+    handoff = CorpusHandoff.model_validate_json((repo / CORPUS_HANDOFF_PATH).read_bytes())
+    (repo / CORPUS_HANDOFF_PATH).unlink()
+    (repo / CORPUS_HANDOFF_PATH).mkdir()
 
     with pytest.raises(IntegrityError):
         stage_articles(
