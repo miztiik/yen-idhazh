@@ -75,7 +75,7 @@ async function runPrivateShard(
   const sharedItems = join(root, "backend", "var", "run", date, "items");
   const itemsDirectory = trial === undefined ? sharedItems : join(scratch, "items");
   const performanceDirectory = join(scratch, WORK_RECEIPT_ROOTS.performance);
-  const stateRoot = join(scratch, WORK_RECEIPT_ROOTS.record);
+  const stateRoot = join(scratch, WORK_RECEIPT_ROOTS.state);
   await mkdir(dirname(scratch), { recursive: true });
   await mkdir(scratch, { mode: 0o700 });
   const visuals = await readWorkVisualSettings(configDirectory);
@@ -94,13 +94,20 @@ async function runPrivateShard(
   try {
     result = await runDigestShardLaunch({
       ...common, root, configDirectory, performanceDirectory, visualHistoryPath, faithfulness,
+      ...(trial === undefined ? {} : { visualAttemptStateRoot: stateRoot }),
     }, signal);
   } finally {
     if (trial !== undefined) {
+      let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
       try {
         const record = await recordDigestShardLaunch({ ...common, stateRoot, configDirectory });
+        recordFiles = record.completed_files;
+      } catch {
+        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
+      }
+      try {
         const { receipts } = await readWorkDeliveryEvidence({
-          configDirectory, date, writer, performanceDirectory, recordFiles: record.completed_files,
+          configDirectory, date, writer, performanceDirectory, recordFiles, stateRoot,
           warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),
         });
         for (const receipt of receipts) {
@@ -114,7 +121,7 @@ async function runPrivateShard(
           await link(source, target);
         }
       } catch {
-        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "record_refused" }));
+        console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage: "delivery_refused" }));
       }
     }
   }

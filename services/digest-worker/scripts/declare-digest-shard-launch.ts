@@ -17,6 +17,7 @@ export const DigestShardLaunchSchema = z.strictObject({
   configDirectory: path.optional(),
   captureDirectory: path.optional(),
   evidenceDirectory: path.optional(),
+  visualAttemptStateRoot: path.optional(),
   performanceDirectory: path,
   visualHistoryPath: path.optional(),
   faithfulness: z.boolean(),

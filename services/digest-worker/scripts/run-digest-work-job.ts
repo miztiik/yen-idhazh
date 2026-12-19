@@ -31,7 +31,7 @@ function workLayout(root: string) {
   return {
     root, scratch, configDirectory: join(root, "config"),
     performanceDirectory: join(scratch, WORK_RECEIPT_ROOTS.performance),
-    stateRoot: join(scratch, WORK_RECEIPT_ROOTS.record),
+    stateRoot: join(scratch, WORK_RECEIPT_ROOTS.state),
   };
 }
 
@@ -58,6 +58,7 @@ async function bindWork(layout: Layout, signal: AbortSignal, prepare = false) {
     ...common, root: layout.root, performanceDirectory: layout.performanceDirectory, faithfulness,
     captureDirectory: join(layout.root, "backend", "var", "run", date, "captures"),
     evidenceDirectory: join(layout.root, "backend", "var", "evidence", date),
+    visualAttemptStateRoot: layout.stateRoot,
     reportPromptBudget: true,
     ...(visuals.downgrade_enabled ? { visualHistoryPath: `${JOB_PATH}/${WORK_VISUAL_HISTORY_FILE}` } : {}),
   };
@@ -150,6 +151,7 @@ async function runOwned(layout: Layout, signal: AbortSignal) {
 async function record(layout: Layout, signal: AbortSignal) {
   const { trusted, settings, record } = await bindWork(layout, signal);
   let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
+  let recordError: { cause: unknown } | undefined;
   try {
     const recorded = await recordDigestShardLaunch(record);
     recordFiles = recorded.completed_files;
@@ -158,13 +160,16 @@ async function record(layout: Layout, signal: AbortSignal) {
       eval_rows_recorded: recorded.eval_rows_recorded }));
   } catch (error) {
     warnWork("sealed_record_refused");
-    throw error;
+    recordError = { cause: error };
   }
   const { scopes, receipts } = await readWorkDeliveryEvidence({
     ...layout, date: trusted.date, writer: trusted.writer, recordFiles, warn: warnWork,
   });
   const writesAllowed = z.enum(["true", "false"]).parse(process.env.WORK_DELIVERY_ALLOWED) === "true";
-  if (receipts.length === 0 || !writesAllowed) return;
+  if (receipts.length === 0 || !writesAllowed) {
+    if (recordError) throw recordError.cause;
+    return;
+  }
   const control = { deadline: performance.now() + settings.run.shard_timeout_minutes * MINUTE_MS, signal };
   const { limits, retry } = await loadDigestPublisherSettings({ repository: layout.root, revision: trusted.writer.git_sha, control });
   const result = await deliverWorkReceipts({
@@ -173,6 +178,7 @@ async function record(layout: Layout, signal: AbortSignal) {
     message: `work: ${trusted.date} shard ${trusted.shard}`, job: trusted.writer, date: trusted.date, scopes, receipts,
   });
   console.log(JSON.stringify({ event: "digest_work_delivery_completed", result }));
+  if (recordError) throw recordError.cause;
 }
 
 if (import.meta.main) {

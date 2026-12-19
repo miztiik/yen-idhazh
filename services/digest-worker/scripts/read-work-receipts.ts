@@ -17,8 +17,9 @@ import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh
 import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/deliver-work-receipts";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
 import { digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
+import { readRetainedWorkVisualAttempts } from "./retain-work-visual-attempts";
 
-export const WORK_RECEIPT_ROOTS = { record: "state", performance: "performance" } as const;
+export const WORK_RECEIPT_ROOTS = { state: "state", performance: "performance" } as const;
 const VISUAL_ATTEMPT_LEDGER = "visual-design-attempts";
 const RECORD_LEDGER_NAMES = ["item-health", "summary-quality-evals", VISUAL_ATTEMPT_LEDGER] as const;
 const TASK_NAMES = ["work", "serve-summarizer", "encode-search-texts", "score-faithfulness-window", "run-ner-spacy"] as const;
@@ -84,7 +85,7 @@ export async function readWorkHostReceipt(
 
 /** Record files have already been verified by the Record command that returned them. */
 export async function readWorkDeliveryEvidence(input: ScopeInput & {
-  performanceDirectory: string;
+  performanceDirectory: string; stateRoot: string;
   recordFiles: readonly DigestRecordCompletedFile[];
   warn: (stage: string) => void;
 }): Promise<Evidence> {
@@ -96,9 +97,11 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
     name, day: dayPath(registration(catalog, name), input.date),
   }));
   const seenRecord = new Set<string>();
-  for (const file of input.recordFiles) {
+  function addRecordFile(file: DigestRecordCompletedFile, output: Evidence, isVisual: boolean) {
     const scope = recordScopes.find(({ day }) => file.source_path.startsWith(`${day}/`));
-    if (scope === undefined) throw new Error("Record output falls outside its registered Work shard scope");
+    if (scope === undefined || (scope.name === VISUAL_ATTEMPT_LEDGER) !== isVisual) {
+      throw new Error("Record output falls outside its registered Work shard scope");
+    }
     const path = `${scope.day}/${file.receipt.file_id}.parquet`;
     if (file.date !== input.date || file.shard !== input.writer.shard || file.target_path !== `state/${path}`
       || file.source_path !== path || (scope.name !== VISUAL_ATTEMPT_LEDGER && file.visual_id !== undefined)) {
@@ -115,9 +118,16 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
       throw new Error("Record output has a foreign or duplicate Work writer");
     }
     seenRecord.add(name);
-    addReceipt(evidence, { name, paths: [target], writer },
-      "record", file.source_path, file.file_sha256, input);
+    addReceipt(output, { name, paths: [target], writer }, "state", file.source_path, file.file_sha256, input);
   }
+  for (const file of input.recordFiles) addRecordFile(file, evidence, false);
+
+  try {
+    const visual: Evidence = { receipts: [], scopes: [] };
+    for (const file of await readRetainedWorkVisualAttempts({ ...input, catalog })) addRecordFile(file, visual, true);
+    evidence.receipts.push(...visual.receipts);
+    evidence.scopes.push(...visual.scopes);
+  } catch { input.warn("visual_attempt_evidence_refused"); }
 
   let hostUnitId: string | undefined;
   try {

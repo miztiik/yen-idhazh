@@ -190,8 +190,10 @@ and the one that runs `strict`. The scheduled Work command opens one owned
 machine listener for ready-work measurements and the model owner's verified
 close. Record reads the sealed item files after that listener stops. The flat
 `items-*` artifact is uploaded before telemetry delivery, even when Work fails.
-Verified Record, machine and trace bytes may update the inventory on an exact
-base; a cancelled job retains available receipt files without starting a push.
+Work records visual attempts when the decision is made, even if later scoring
+never settles the item. Verified Record, visual-attempt, machine and trace bytes
+may update the inventory on an exact base; a cancelled job retains available
+receipt files without starting a push.
 The canary and trial Work commands never deliver production receipts. Read the
 wiring on a run: the
 step `Prepare work APIs` names `search-encoder` (and `faithfulness` when

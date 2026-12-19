@@ -11,6 +11,7 @@ import { runDigestShard } from "../src/run-digest-shard";
 import { resolveDigestPerformanceDirectory } from "../src/resolve-digest-performance-directory";
 import { DigestPerformanceCompletedEventSchema, DigestWorkObservationSchema } from "../src/declare-digest-performance-event";
 import { DigestShardLaunchSchema } from "./declare-digest-shard-launch";
+import { retainWorkVisualAttempt } from "./retain-work-visual-attempts";
 
 export async function runDigestShardCommand(path: string, signal: AbortSignal) {
   return runDigestShardLaunch(JSON.parse(await readFile(path, "utf8")) as unknown, signal);
@@ -19,11 +20,20 @@ export async function runDigestShardCommand(path: string, signal: AbortSignal) {
 export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) {
   const parsed = DigestShardLaunchSchema.parse(value);
   const performanceDirectory = await resolveDigestPerformanceDirectory(parsed.itemsDirectory, parsed.performanceDirectory);
-  const launch = { ...parsed, performanceDirectory };
+  const warn = (stage: string) => console.error(JSON.stringify({ event: "digest_performance_unavailable", stage }));
+  const retainVisual = parsed.visualAttemptStateRoot === undefined ? undefined : retainWorkVisualAttempt(performanceDirectory);
+  const launch = {
+    ...parsed, performanceDirectory,
+    ...(retainVisual === undefined ? {} : {
+      onVisualAttempt: async (file: Parameters<typeof retainVisual>[0]) => {
+        try { await retainVisual(file); }
+        catch { warn("visual_attempt_retention_failed"); }
+      },
+    }),
+  };
   const selection = readDigestSelection(
     JSON.parse(await readFile(launch.selectedArticlesPath, "utf8")) as unknown, launch.dispatchCount,
   );
-  const warn = (stage: string) => console.error(JSON.stringify({ event: "digest_performance_unavailable", stage }));
   if (!selection.articles.some(article => article.worker_assignment === launch.shard)) {
     return runDigestShard({ ...launch, signal });
   }

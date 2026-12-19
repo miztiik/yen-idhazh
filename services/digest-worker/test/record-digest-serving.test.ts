@@ -80,7 +80,7 @@ test("records and retains the owned serving capture without another observation"
     expect(file.file_sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
     expect(file.writer).toMatchObject({ task_name: "serve-summarizer", run_id: writer.run_id, shard: 0 });
     const admitted = await readWorkDeliveryEvidence({
-      writer, date, configDirectory: configRoot, performanceDirectory, recordFiles: [],
+      writer, date, configDirectory: configRoot, performanceDirectory, recordFiles: [], stateRoot,
       warn: stage => { throw new Error(stage); },
     });
     expect(admitted.receipts).toMatchObject([{

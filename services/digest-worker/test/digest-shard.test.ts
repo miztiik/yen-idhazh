@@ -33,9 +33,11 @@ import { extractDigestVisualElements } from "@idhazh/visuals";
 import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
 import { serializeVisualData, VisualsConfigSchema } from "@idhazh/visuals";
 import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
+import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
 import { readWorkflowDigestShard } from "../scripts/read-workflow-digest-shard";
 import { recordDigestShardLaunch } from "../scripts/record-digest-shard";
+import { readRetainedWorkVisualAttempts, retainWorkVisualAttempt } from "../scripts/retain-work-visual-attempts";
 import { digestTracePaths } from "../src/record-digest-trace";
 
 const temporaryRoots: string[] = [];
@@ -455,10 +457,18 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     },
   };
   const controller = new AbortController();
+  const sealedRoot = join(root, "sealed-record");
+  const retainVisual = retainWorkVisualAttempt(join(root, "performance"));
+  let cancelAfterVisual = true;
   let calls = 0;
   const launch = {
     root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
     performanceDirectory: join(root, "performance"),
+    visualAttemptStateRoot: sealedRoot,
+    onVisualAttempt: async (file: Parameters<typeof retainVisual>[0]) => {
+      await retainVisual(file);
+      if (cancelAfterVisual && calls === 2) controller.abort();
+    },
     dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
     faithfulness: false, searchBinding: null,
     readModelProps: async () => ({ chat_template: "recorded model template" }),
@@ -481,10 +491,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
         ).join("") + "<|im_start|>assistant" };
       }
       calls += 1;
-      if (calls === 2) {
-        controller.abort();
-        throw new DOMException("Cancelled", "AbortError");
-      }
+      if (!cancelAfterVisual && calls === 2) throw new Error("Recorded model exchange failed");
       return {
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
           title: "Wind output rises",
@@ -534,7 +541,6 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).exists()).toBe(true);
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.article.json`)).exists()).toBe(true);
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists()).toBe(false);
-  const sealedRoot = join(root, "sealed-record");
   const recorded = await recordDigestShardLaunch({
     ...recordInput(recording), configDirectory: configRoot, itemsDirectory, stateRoot: sealedRoot,
   });
@@ -542,19 +548,26 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const warnings: string[] = [];
   const evidenceInput = {
     date: "2026-12-18", writer, configDirectory: configRoot, performanceDirectory: launch.performanceDirectory,
-    recordFiles: recorded.completed_files, warn: (stage: string) => warnings.push(stage),
+    stateRoot: sealedRoot, recordFiles: recorded.completed_files, warn: (stage: string) => warnings.push(stage),
   };
   const evidence = await readWorkDeliveryEvidence(evidenceInput);
-  const visualFile = recorded.completed_files.find(file => file.visual_id !== undefined);
-  if (!visualFile?.visual_id) throw new Error("The sealed decision has no verified visual attempt");
-  const visualScope = `visual-design-attempts:${visualFile.visual_id}`;
-  expect(evidence.receipts.map(receipt => receipt.scope).sort()).toEqual([
-    "item-health", "run-ner-spacy", "traces", visualScope, "work",
-  ]);
-  expect(evidence.scopes.find(scope => scope.name === visualScope)).toMatchObject({
-    paths: [visualFile.target_path],
-    writer: { pipeline_name: null, task_name: null, producer: `idhazh.telemetry.visual_attempts:${visualFile.visual_id}` },
+  const visualFiles = await readRetainedWorkVisualAttempts({
+    ...evidenceInput, catalog: parseLedgerCatalog(await Bun.file(join(configRoot, "ledgers.json")).json()),
   });
+  expect(visualFiles).toHaveLength(2); // The second valid decision did not wait for its health seal.
+  const visualScopes = visualFiles.map(file => `visual-design-attempts:${file.visual_id}`);
+  expect(evidence.receipts.map(receipt => receipt.scope).sort()).toEqual([
+    "item-health", "run-ner-spacy", "traces", ...visualScopes.sort(), "work",
+  ]);
+  for (const file of visualFiles) {
+    expect(evidence.scopes.find(scope => scope.name === `visual-design-attempts:${file.visual_id}`)).toMatchObject({
+      paths: [file.target_path],
+      writer: { pipeline_name: null, task_name: null, producer: `idhazh.telemetry.visual_attempts:${file.visual_id}` },
+    });
+  }
+  expect((await readWorkDeliveryEvidence({ ...evidenceInput, recordFiles: [] })).receipts
+    .filter(receipt => receipt.scope.startsWith("visual-design-attempts:")).map(receipt => receipt.scope).sort())
+    .toEqual(visualScopes);
   const workReceipt = evidence.receipts.find(receipt => receipt.scope === "work");
   if (!workReceipt) throw new Error("Cancelled Work has no verified delivery receipt");
   expect(workReceipt.fileSha256).toBe(createHash("sha256").update(originalTaskBytes).digest("hex"));
@@ -567,9 +580,15 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect((await readWorkDeliveryEvidence(evidenceInput)).receipts.some(receipt => receipt.scope === "traces")).toBe(false);
   expect(warnings).toContain("trace_evidence_refused");
   await writeFile(trace, traceBytes);
-  await expect(readWorkDeliveryEvidence({
-    ...evidenceInput, recordFiles: [{ ...visualFile, visual_id: "0".repeat(64) }],
-  })).rejects.toThrow("foreign or duplicate Work writer");
+  const visualReceiptPath = join(launch.performanceDirectory, "visual-attempt-receipts.json");
+  const visualReceiptBytes = await readFile(visualReceiptPath);
+  const foreignVisualReceipt = JSON.parse(visualReceiptBytes.toString("utf8"));
+  foreignVisualReceipt.files[0].visual_id = "0".repeat(64);
+  await writeFile(visualReceiptPath, JSON.stringify(foreignVisualReceipt));
+  expect((await readWorkDeliveryEvidence(evidenceInput)).receipts.some(receipt => receipt.scope.startsWith("visual-design-attempts:")))
+    .toBe(false);
+  expect(warnings).toContain("visual_attempt_evidence_refused");
+  await writeFile(visualReceiptPath, visualReceiptBytes);
   await expect(readWorkDeliveryEvidence({
     ...evidenceInput, writer: { ...writer, git_sha: "0".repeat(40) },
   })).rejects.toThrow("foreign or duplicate Work writer");
@@ -672,8 +691,10 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   });
   const failureReports: typeof reports = [];
   calls = 0;
+  cancelAfterVisual = false;
   await expect(runDigestShard({
     ...launch, itemsDirectory: join(root, "failure-items"), performanceDirectory: join(root, "failure-performance"),
+    visualAttemptStateRoot: undefined, onVisualAttempt: undefined,
     signal: new AbortController().signal,
     recording: { ...workRecording, machine: failureMachine, report: report => { failureReports.push(report); } },
   })).rejects.toThrow();
