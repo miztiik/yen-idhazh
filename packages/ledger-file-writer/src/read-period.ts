@@ -9,9 +9,9 @@ import {
 import type { CompactIndex } from "@idhazh/common-contracts";
 import { regularPlannerPath } from "./read-planner-day-files";
 import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
-import { readLedgerParquet } from "./read-parquet";
+import { readLedgerFile } from "./read-ledger-file";
 import type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerFileDecodeError, LedgerHistoryReadError } from "./ledger-history-error";
 
 type Period = CompactIndex["period"];
 type RawDayDirectory = Readonly<{ root: string; path: string }>;
@@ -55,10 +55,10 @@ async function readIndexFile(path: string): Promise<unknown | undefined> {
   }
 }
 async function readFile<T extends object>(input: NamedDayInput<T>, path: string): Promise<ReadLedgerFile<T>> {
-  if (input.fileCache === undefined) return readLedgerParquet(path, input.ledger, input.contract);
+  if (input.fileCache === undefined) return readLedgerFile(path, input.ledger, input.contract);
   let pending = input.fileCache.get(path);
   if (pending === undefined) {
-    pending = readLedgerParquet(path, input.ledger, input.contract);
+    pending = readLedgerFile(path, input.ledger, input.contract);
     input.fileCache.set(path, pending);
   }
   return pending;
@@ -68,8 +68,11 @@ async function readRawDirectory(input: RawDayDirectory): Promise<string[]> {
   const directory = await regularPlannerPath(input.root, input.path, "directory");
   const files: string[] = [];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    if (!entry.name.endsWith(".parquet")) continue;
-    if (!entry.isFile()) throw new LedgerHistoryReadError("Raw ledger day contains a nonregular Parquet member");
+    if (!entry.name.endsWith(".parquet") && !entry.name.endsWith(".json")) continue;
+    if (!entry.isFile()) {
+      const format = entry.name.endsWith(".parquet") ? "Parquet" : "JSON";
+      throw new LedgerHistoryReadError(`Raw ledger day contains a nonregular ${format} member`);
+    }
     files.push(join(directory, entry.name));
   }
   return files.sort();
@@ -116,7 +119,15 @@ export async function readLedgerDay<T extends object>(input: NamedDayInput<T>): 
     const path = join(dirname(dirname(indexPath)), period,
       ...pieces.slice(0, -1), `${pieces[pieces.length - 1]}.parquet`);
     // Year files live in their own year folder, unlike daily and monthly files.
-    const filePath = period === "yearly" ? join(dirname(dirname(indexPath)), period, entry.covers, `${entry.covers}.parquet`) : path;
+    const parquetPath = period === "yearly" ? join(dirname(dirname(indexPath)), period, entry.covers, `${entry.covers}.parquet`) : path;
+    const jsonPath = `${parquetPath.slice(0, -".parquet".length)}.json`;
+    let filePath = parquetPath;
+    try {
+      await stat(parquetPath);
+    } catch (error) {
+      if (!missing(error)) throw error;
+      filePath = jsonPath;
+    }
     if (entry.state !== "packed") {
       try {
         await stat(filePath);
@@ -182,7 +193,7 @@ export async function readLedgerDay<T extends object>(input: NamedDayInput<T>): 
       notices.push(`file-missing:${basename(path)}`);
       return result("missing", "raw");
     }
-    if (file.envelope.tier !== "raw" || file.envelope.covers !== day) throw new LedgerHistoryReadError("Raw file belongs to another day or tier");
+    if (file.envelope.tier !== "raw" || file.envelope.covers !== day) throw new LedgerFileDecodeError("Raw file belongs to another day or tier");
     if (sizes !== null && sizes[index] !== file.bytes) throw new LedgerHistoryReadError("Raw index byte size differs from its file");
     if (files.some(held => held.envelope.file_id === file.envelope.file_id)) throw new LedgerHistoryReadError("Raw input repeats a file identifier");
     files.push(file);

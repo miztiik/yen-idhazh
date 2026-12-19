@@ -67,7 +67,7 @@ export {
   rawDayDirectory, compactPeriodFile, regularPlannerPath, readPlannerDayFiles, readPlannerCompactFile,
 } from "./read-planner-day-files";
 export type { PlannerRawDayFiles } from "./read-planner-day-files";
-export { LedgerHistoryReadError } from "./ledger-history-error";
+export { LedgerFileDecodeError, LedgerHistoryReadError } from "./ledger-history-error";
 export { readLedgerDay } from "./read-period";
 export type { LedgerDay, NamedDayInput } from "./read-period";
 export { readLedgerParquet } from "./read-parquet";

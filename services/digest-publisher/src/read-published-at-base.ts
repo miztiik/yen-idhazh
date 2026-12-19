@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { CompactIndexSchema, DateStampSchema, compactPeriods } from "@idhazh/common-contracts";
 import type { CompactIndex, PublishedRow } from "@idhazh/common-contracts";
 import {
-  PublishedRowProjectionContract, readLedgerDay,
+  LedgerFileDecodeError, PublishedRowProjectionContract, readLedgerDay,
 } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, ReadLedgerFile } from "@idhazh/ledger-file-writer";
 import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
@@ -29,6 +29,7 @@ export async function readPublishedAtBase(input: {
 }): Promise<{
   urlKeys: Set<string>;
   coverage: { day: string; status: string; notices: readonly string[] }[];
+  warnings: { day: string; path: string; reason: "unreadable-ledger-file" }[];
 }> {
   if (input.registration.name !== "published") throw new Error("Published history requires its registered ledger");
   const days = input.days.map(day => {
@@ -57,6 +58,7 @@ export async function readPublishedAtBase(input: {
 
   const paths = new Set<string>(Object.values(indexPaths));
   const rawByDay = new Map<string, string[] | undefined>();
+  const compactByDay = new Map<string, string[]>();
   for (const day of days) {
     const yearly = indexes.get("yearly");
     if (yearly?.expired_through !== null && yearly?.expired_through !== undefined
@@ -68,12 +70,22 @@ export async function readPublishedAtBase(input: {
     })[0];
     if (match !== undefined) {
       if (match.entry.state !== "packed" || !match.entry.lost_days.includes(day)) {
-        paths.add(compactPath(compact, match.period, match.entry.covers));
+        const parquet = compactPath(compact, match.period, match.entry.covers);
+        compactByDay.set(day, [parquet, `${parquet.slice(0, -".parquet".length)}.json`]);
+        paths.add(parquet);
+        paths.add(`${parquet.slice(0, -".parquet".length)}.json`);
       }
       continue;
     }
     const raw = `state/raw/${ledger}/${day.replaceAll("-", "/")}`;
-    const files = await input.base.listDayFiles(raw, ".parquet");
+    const entries = await input.base.listDayEntries(raw);
+    const files = entries.filter(entry => entry.path.endsWith(".parquet") || entry.path.endsWith(".json"))
+      .map(entry => {
+        if (entry.mode !== "100644" || entry.type !== "blob") {
+          throw new Error("Published history contains a nonregular ledger member");
+        }
+        return entry.path;
+      });
     if (files.length === 0 && !await input.base.hasDirectory(raw)) {
       rawByDay.set(day, undefined);
       continue;
@@ -81,7 +93,7 @@ export async function readPublishedAtBase(input: {
     rawByDay.set(day, files);
     for (const file of files) paths.add(file);
   }
-  await input.base.materializeNamed([...paths]);
+  const materialized = await input.base.materializeNamed([...paths]);
 
   const indexesOnDisk = Object.fromEntries(periods.map(period =>
     [period, join(input.base.inputRoot, ...indexPaths[period].split("/"))])) as Record<Period, string>;
@@ -89,18 +101,37 @@ export async function readPublishedAtBase(input: {
   const indexCache = new Map<string, Promise<unknown | undefined>>();
   const urlKeys = new Set<string>();
   const coverage: { day: string; status: string; notices: readonly string[] }[] = [];
+  const warnings: { day: string; path: string; reason: "unreadable-ledger-file" }[] = [];
   for (const day of days) {
     const raw = rawByDay.get(day);
-    const held = await readLedgerDay({
-      ledger: "published", day, contract: PublishedRowProjectionContract,
-      indexes: indexesOnDisk, fileCache, indexCache,
-      ...(raw === undefined ? {} : { rawFiles: raw.map(path => join(input.base.inputRoot, ...path.split("/"))) }),
-    });
-    for (const { row } of held.rows) {
-      if (row.published_on !== day) throw new Error("Published row date differs from its named UTC day");
-      urlKeys.add(row.url_key);
+    const sources = raw === undefined || raw.length === 0 ? [raw] : raw.map(path => [path]);
+    let status = "missing";
+    const notices = new Set<string>();
+    let failed = false;
+    for (const source of sources) {
+      try {
+        const held = await readLedgerDay({
+          ledger: "published", day, contract: PublishedRowProjectionContract,
+          indexes: indexesOnDisk, fileCache, indexCache,
+          ...(source === undefined ? {} : { rawFiles: source.map(path => join(input.base.inputRoot, ...path.split("/"))) }),
+        });
+        if (held.status === "rows" || status === "missing") status = held.status;
+        for (const notice of held.notices) notices.add(notice);
+        if (held.rows.some(({ row }) => row.published_on !== day)) {
+          throw new LedgerFileDecodeError("Published row belongs to another day");
+        }
+        for (const { row } of held.rows) urlKeys.add(row.url_key);
+      } catch (error) {
+        if (!(error instanceof LedgerFileDecodeError)) throw error;
+        const path = source?.[0] ?? compactByDay.get(day)?.find(candidate => materialized.get(candidate) != null);
+        if (path === undefined) throw error;
+        const warning = { day, path, reason: "unreadable-ledger-file" as const };
+        console.error(JSON.stringify({ event: "published-history-file-skipped", ...warning }));
+        warnings.push(warning);
+        failed = true;
+      }
     }
-    coverage.push({ day, status: held.status, notices: held.notices });
+    coverage.push({ day, status: failed ? "partial" : status, notices: [...notices] });
   }
-  return { urlKeys, coverage };
+  return { urlKeys, coverage, warnings };
 }
