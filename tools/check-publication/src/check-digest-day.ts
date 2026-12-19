@@ -57,10 +57,14 @@ function issues(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ");
 }
 
+function parseUtf8Json(bytes: Uint8Array): unknown {
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+}
+
 function readCanaries(configRoot: string): Set<string> {
   const path = join(configRoot, "model-guardrails-canaries.json");
   if (!isFile(path)) return new Set();
-  const config = ModelGuardrailsCanariesConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+  const config = ModelGuardrailsCanariesConfigSchema.parse(parseUtf8Json(readFileSync(path)));
   return new Set(config.canaries.map((entry) => entry.id));
 }
 
@@ -148,9 +152,9 @@ export async function checkDigestDay(options: DigestDayCheckOptions): Promise<Di
   }
   let raw: unknown;
   try {
-    raw = JSON.parse(bytes.toString("utf8"));
+    raw = parseUtf8Json(bytes);
   } catch {
-    return { status: "invalid", faults: [`${options.date} is not JSON`] };
+    return { status: "invalid", faults: [`${options.date} is not JSON encoded as UTF-8`] };
   }
   const object = asObject(raw);
   if (!object) return { status: "invalid", faults: [`${options.date} is not a day object`] };
@@ -181,7 +185,7 @@ export async function checkDigestDay(options: DigestDayCheckOptions): Promise<Di
     faults.push(`${options.date} cannot be projected for serving: staging exited ${projected.exitCode}`);
   } else {
     try {
-      const view = DigestViewSchema.safeParse(JSON.parse(projected.stdout.toString("utf8")));
+      const view = DigestViewSchema.safeParse(parseUtf8Json(projected.stdout));
       if (!view.success) faults.push(`${options.date} fails digest-view.schema.json: ${issues(view.error)}`);
       else if (asObject(view.data)?.sections == null) faults.push(`${options.date} served day has no sections`);
     } catch {
@@ -212,7 +216,7 @@ export async function checkDigestDay(options: DigestDayCheckOptions): Promise<Di
     if (isFile(bandPath)) {
       let rawBand: unknown;
       try {
-        rawBand = JSON.parse(readNamedPayload(bandPath, options.maxFileBytes).toString("utf8"));
+        rawBand = parseUtf8Json(readNamedPayload(bandPath, options.maxFileBytes));
       } catch (error) {
         faults.push(`console/band.json: ${String(error)}`);
       }

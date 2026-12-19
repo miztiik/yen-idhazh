@@ -215,12 +215,9 @@ See [committing.md](committing.md) for the independent output declarations.
 
 ### What checks them
 
-`idhazh check-publication` reads every payload back through the shape that wrote it,
-for the months the run touched - and for every month on disk when it is asked
-for the whole tree, which is the sweep `ci.yml` takes on a change that can move
-a contract. Data hygiene belongs there and not in pytest (`CLAUDE.md`
-section 13): it is the producer's own gate on what it just wrote, running where
-the payload is.
+The [native named-day gate](what-stops-a-broken-day-being-published.md) rereads
+the candidate's `console/band.json` through `ConsoleBand` before publication.
+It does not scan the console's month shards or the published archive.
 
 ### Recorded settings and checker movement
 

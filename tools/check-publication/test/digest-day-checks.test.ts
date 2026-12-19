@@ -81,6 +81,22 @@ test("a late story defect is checked in both stored and real served output", asy
   expect(result.faults.join("\n")).toContain("digest-view.schema.json");
 });
 
+test("malformed UTF-8 in an otherwise valid story is refused before projection", async () => {
+  const day = fixture();
+  const marker = "A title with one bad byte";
+  day.items[2]!.title = marker;
+  writeDay(day);
+  const bytes = readFileSync(dayPath);
+  const offset = bytes.indexOf(marker);
+  expect(offset).toBeGreaterThan(0);
+  bytes[offset] = 0xff;
+  writeFileSync(dayPath, bytes);
+  expect(await check()).toMatchObject({
+    status: "invalid",
+    faults: [expect.stringContaining("UTF-8")],
+  });
+});
+
 test("charts must exist, be unique, and have no unclaimed files", async () => {
   const day = fixture();
   day.items[1]!.visual = day.items[0]!.visual;
