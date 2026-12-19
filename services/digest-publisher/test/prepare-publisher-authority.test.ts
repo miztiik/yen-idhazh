@@ -2,7 +2,7 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
@@ -10,6 +10,7 @@ import { admitDigestInput } from "../../../backend/digest-publication/src/admit-
 import { DATE, selection } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
+import { admitCurrentPublisherSource } from "../src/admit-current-publisher-source";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -90,7 +91,7 @@ test("derives writer and delivery budget from the trusted execution, not retaine
       revision,
       job: "assemble" as const,
       writesAllowed: false,
-      current: { selectionPath, dispatchCount: 1 },
+      current: { selectionPath, artifactRoot: "backend/var/private-publisher", dispatchCount: 1 },
       run: { run_id: "18", attempt: 2, started_at: new Date().toISOString(), context: createRootContext() },
     };
     const prepared = await preparePublisherStartup({
@@ -101,6 +102,22 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     });
     expect(prepared.authority.authorize(request, retained).run_id).toBe(`${DATE}-18`);
     expect(prepared.currentSelection?.run_id).toBe(`${DATE}-18`);
+    expect(prepared.currentArtifactRoot).toBe(await realpath(join(repository, "backend", "var", "private-publisher")));
+    await expect(admitCurrentPublisherSource({
+      prepared, limits, signal: new AbortController().signal,
+    })).rejects.toThrow("does not permit writes");
+    const writable = await preparePublisherStartup({
+      root: repository, startup: { ...startup, writesAllowed: true }, pid: process.pid, control: startupControl, limits,
+    });
+    const admitted = await admitCurrentPublisherSource({
+      prepared: writable, limits, signal: new AbortController().signal,
+    });
+    expect(admitted.admission.source).toEqual({ runId: "18", attempt: 2, revision });
+    expect(admitted.writer).toMatchObject({ run_id: `${DATE}-18`, attempt: 2, git_sha: revision });
+    await expect(preparePublisherStartup({
+      root: repository, startup: { ...startup, current: { ...startup.current, artifactRoot: "config" } },
+      pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow("inside the private Publisher workspace");
     await expect(preparePublisherStartup({
       root: repository, startup: { ...startup, directory: "../outside" }, pid: process.pid, control: startupControl, limits,
     })).rejects.toThrow();
