@@ -9,6 +9,7 @@ import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepar
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { loadMachineRegistry, readCouncilTask } from "../src/retain-council-machine-evidence";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
+import { reserveLoopbackPorts } from "./reserve-loopback-ports";
 
 export async function configureMachineOracle(root: string, fingerprintEnabled = true) {
   const path = join(root, "config", "idhazh.json");
@@ -19,11 +20,13 @@ export async function configureMachineOracle(root: string, fingerprintEnabled = 
   await writeFile(path, JSON.stringify(settings));
   const serverPath = join(root, "config", "hono-server.json");
   const server = await Bun.file(serverPath).json();
-  const bound = Bun.serve({ hostname: server.listeners.machine.hostname, port: 0, fetch: () => new Response() });
+  const named = Object.entries<{ port: number }>(server.listeners)
+    .flatMap(([group, listener]) => group === "machine" ? [] : [listener.port]);
+  const reserved = await reserveLoopbackPorts(1, { hostname: server.listeners.machine.hostname, avoid: new Set(named) });
   try {
-    server.listeners.machine.port = bound.port;
+    server.listeners.machine.port = reserved.ports[0];
     await writeFile(serverPath, JSON.stringify(server));
-  } finally { await bound.stop(true); }
+  } finally { await reserved.release(); }
 }
 
 export async function withMachineOracle<Result>(input: {
