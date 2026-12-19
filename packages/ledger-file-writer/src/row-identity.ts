@@ -10,7 +10,7 @@ export function rawRowMatchesWriter(
   row: RowIdentity, writer: WriterIdentity, unitId: string, contractOwnsRunId: boolean,
 ): boolean {
   const sourceRun = contractOwnsRunId
-    && (row.ledger === "summary-quality-evals" || row.ledger === "item-health");
+    && (row.ledger === "summary-quality-evals" || row.ledger === "item-health" || row.ledger === "run-shards");
   return row.unit_id === unitId
     && (sourceRun || row.run_id === writer.run_id)
     && row.attempt === writer.attempt && row.job === writer.job

@@ -107,9 +107,9 @@ One selected-text artifact supplies summarizer input but is not a fifth
 committed ledger. The global Python health family and its public JSON remain
 unchanged.
 
-The run-shards ledger publishes `RunRecord.shards` exactly. Assemble files the
-counts after its final manifest write. An absent count stays null; observed
-hosts, shard indexes and current configuration never fill it. Historical
+The run-shards ledger publishes `RunRecord.shards` exactly. Digest Publisher
+files changed counts in the same batch as the staged manifest. An absent count
+stays null; observed hosts, shard indexes and current configuration never fill it. Historical
 backfill reads one named daily manifest at a time over explicit inclusive UTC
 bounds. The last numeric record for a run survives a later unknown. The
 `compact-run-shards` task and normal site copy publish packed and unpacked days;

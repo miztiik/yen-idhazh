@@ -122,8 +122,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.RUN_SHARDS: LedgerStaging(
-        writer="idhazh.telemetry.run_shards.record, after assemble writes run.json",
-        symbol="idhazh.telemetry.run_shards.record",
+        writer="Digest Publisher files manifest counts; Python backfill remains independent.",
+        symbol="idhazh.telemetry.run_shards.backfill",
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.STORY_GROUPING: LedgerStaging(

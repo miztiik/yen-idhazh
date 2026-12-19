@@ -20,6 +20,7 @@ import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/sta
 import { readDigestRunInventory } from "../src/read-digest-run-inventory";
 import { stageDigestObservations } from "../src/stage-digest-observations";
 import { stageDigestConsole } from "../src/stage-digest-console";
+import { stageDigestRunShards } from "../src/stage-digest-run-shards";
 import { stagePublishedEvidence } from "../src/stage-published-evidence";
 import { stageTopStoriesObservations } from "../src/stage-top-stories-observations";
 import { TopStoriesPolicySchema } from "../../cluster-stories/src/declare-top-stories-client-contracts";
@@ -118,6 +119,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
       signal,
     };
     const candidate = await publishDigestDay(input);
+    if (candidate.manifest === null) throw new Error("Expected candidate manifest");
     expect(candidate.manifest?.runs[0]).toMatchObject({
       site_bytes: Buffer.byteLength(candidate.assembly.dayJson!) + candidate.assembly.chartWrites[0]!.bytes.length,
       site_files: 2,
@@ -180,8 +182,17 @@ test("stages the real candidate, preserving base projections and leaving duplica
         lifecycle_status: "active", prefix: ["top-stories", "selection-runs"] },
       control, maxFileBytes: limits.maxFileBytes,
     });
+    const runShards = await stageDigestRunShards({
+      snapshot, manifest: candidate.manifest, writer: publisherWriter, signal,
+      registration: {
+        name: "run-shards", family: "run-shards", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["run-shards"],
+      },
+      settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+    });
+    expect(runShards.writes).toHaveLength(1);
     const { batch, receipt } = await prepareDigestDelivery({
-      snapshot, candidate: stagedCandidate, observations, published,
+      snapshot, candidate: stagedCandidate, observations, runShards, published,
       story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
       topStories,
       console, writer: publisherWriter, signal,
@@ -196,7 +207,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(operations.get(consolePath)).toMatchObject({
       kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
     });
-    for (const observation of [...observations.writes, ...published.writes, ...topStories.writes]) {
+    for (const observation of [...observations.writes, ...runShards.writes, ...published.writes, ...topStories.writes]) {
       expect(operations.get(observation.path)?.kind).toBe("add");
       expect(receipt.receipt.writes.some(write => write.path === observation.path)).toBe(true);
     }
@@ -211,7 +222,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
-    for (const observation of [...observations.writes, ...published.writes, ...topStories.writes]) {
+    for (const observation of [...observations.writes, ...runShards.writes, ...published.writes, ...topStories.writes]) {
       expect(inventory.entries.find((entry: { root: string; path: string }) =>
         entry.root === "state" && entry.path === observation.path.slice("state/".length))).toBeDefined();
     }

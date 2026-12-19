@@ -9,12 +9,14 @@ import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-sna
 import type { DigestCandidateStaging } from "./stage-digest-candidate";
 import type { stageDigestConsole } from "./stage-digest-console";
 import type { stageDigestObservations } from "./stage-digest-observations";
+import type { stageDigestRunShards } from "./stage-digest-run-shards";
 import type { stagePublishedEvidence } from "./stage-published-evidence";
 import type { stageStoryClustersEvidence } from "./stage-story-clusters-evidence";
 import type { stageTopStoriesObservations } from "./stage-top-stories-observations";
 
 type ConsoleStage = Awaited<ReturnType<typeof stageDigestConsole>>;
 type ObservationStage = Awaited<ReturnType<typeof stageDigestObservations>>;
+type RunShardsStage = Awaited<ReturnType<typeof stageDigestRunShards>>;
 type PublishedStage = Awaited<ReturnType<typeof stagePublishedEvidence>>;
 type StoryStage = Awaited<ReturnType<typeof stageStoryClustersEvidence>>;
 type TopStoriesStage = Awaited<ReturnType<typeof stageTopStoriesObservations>>;
@@ -23,6 +25,7 @@ export async function prepareDigestDelivery(input: {
   snapshot: PublisherBaseSnapshot;
   candidate: DigestCandidateStaging;
   observations: ObservationStage;
+  runShards: RunShardsStage;
   published: PublishedStage;
   story: StoryStage;
   topStories: TopStoriesStage;
@@ -30,18 +33,21 @@ export async function prepareDigestDelivery(input: {
   writer: WriterIdentity;
   signal: AbortSignal;
 }) {
-  const { snapshot, candidate, observations, published, story, topStories, signal } = input;
+  const { snapshot, candidate, observations, runShards, published, story, topStories, signal } = input;
   signal.throwIfAborted();
   if (candidate.baseCommit !== snapshot.baseCommit || observations.consoleInputs.baseCommit !== snapshot.baseCommit
     || published.baseCommit !== snapshot.baseCommit || story.baseCommit !== snapshot.baseCommit
     || topStories.baseCommit !== snapshot.baseCommit
+    || runShards.baseCommit !== snapshot.baseCommit
     || candidate.inventory === null) {
     throw new Error("Digest delivery stages must share one changed base");
   }
   const inventory = candidate.inventory;
   if (inventory.path !== "frontend/public/publication.json") throw new Error("Digest inventory path is invalid");
   const sizes: Record<string, number> = {};
-  for (const write of [...observations.writes, ...published.writes, ...story.writes, ...topStories.writes]) {
+  const ledgerStages = [observations, runShards, published, story, topStories];
+  const ledgerWrites = ledgerStages.flatMap(stage => stage.writes);
+  for (const write of ledgerWrites) {
     signal.throwIfAborted();
     namedPath(write.path);
     namedPath(write.sourcePath);
@@ -59,19 +65,16 @@ export async function prepareDigestDelivery(input: {
   await writeFile(path, inventoryBytes, { signal });
   const writes: PublisherWrite[] = [
     ...candidate.writes.filter(write => write.path !== inventory.path),
-    ...observations.writes,
-    ...published.writes,
-    ...story.writes,
-    ...topStories.writes,
+    ...ledgerWrites,
     ...input.console.writes,
   ];
   if (!inventoryBytes.equals(inventory.baseline.bytes)) {
     writes.push({ kind: "replace", path: inventory.path, sourcePath: inventory.path });
   }
   const permissions = {
-    add: [...candidate.permissions.add, ...observations.permissions.add, ...published.permissions.add, ...story.permissions.add, ...topStories.permissions.add, ...input.console.permissions.add],
-    replace: [...candidate.permissions.replace, ...observations.permissions.replace, ...published.permissions.replace, ...story.permissions.replace, ...topStories.permissions.replace, ...input.console.permissions.replace],
-    delete: [...candidate.permissions.delete, ...observations.permissions.delete, ...published.permissions.delete, ...story.permissions.delete, ...topStories.permissions.delete, ...input.console.permissions.delete],
+    add: [...candidate.permissions.add, ...ledgerStages.flatMap(stage => stage.permissions.add), ...input.console.permissions.add],
+    replace: [...candidate.permissions.replace, ...ledgerStages.flatMap(stage => stage.permissions.replace), ...input.console.permissions.replace],
+    delete: [...candidate.permissions.delete, ...ledgerStages.flatMap(stage => stage.permissions.delete), ...input.console.permissions.delete],
   };
   const batch = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
   signal.throwIfAborted();

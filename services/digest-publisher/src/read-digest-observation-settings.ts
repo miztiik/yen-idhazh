@@ -47,6 +47,7 @@ export async function readDigestObservationSettings(input: {
     healthRegistration: registration("item-health"),
     evaluationRegistration: registration("summary-quality-evals"),
     publishedRegistration: registration("published"),
+    runShardsRegistration: registration("run-shards"),
     selectedRegistration: registration("selected-top-stories"),
     runRegistration: registration("selection-runs"),
   };
