@@ -7,11 +7,13 @@ import { join } from "node:path";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import { EVAL_ROW_VERSION, EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { ITEM_HEALTH_ROW_VERSION, ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
-import { persistLedger, readLedgerParquet } from "@idhazh/ledger-file-writer";
+import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { buildEnvelopeMetadata } from "../../../packages/ledger-file-writer/src/parquet/envelope-footer";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
+import { readDayMetricsLedger } from "../src/read-day-metrics-ledger";
 import { writeDigestEvaluations } from "../src/write-digest-evaluations";
+import { writeDigestCensus } from "../src/write-digest-census";
 import { DATE, RUN_ID, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
 
 test("files admitted measurements and preserves the ledger's paused response", async () => {
@@ -82,17 +84,14 @@ test("files admitted measurements and preserves the ledger's paused response", a
       await writeJson({ ...jsonRow, attempt: writer.attempt + 1 });
       await expect(jsonRead()).rejects.toThrow("Ledger file cannot be decoded or validated");
 
-      const health = admission.items[0]!.health;
-      if (health === null) throw new Error("expected recorded worker health");
-      const census = await persistLedger({
-        ledger: "item-health", rowContract: { schema: ItemHealthRowSchema, schemaVersion: ITEM_HEALTH_ROW_VERSION },
-        outputRoot, writerContext: writer,
-        registryEntry: {
+      const census = await writeDigestCensus({
+        admission, outputRoot, writer,
+        registration: {
           name: "item-health", family: "item-health", grain: "raw-and-compact",
           lifecycle_status: "active", prefix: ["item-health"],
         },
-        ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
-        period: { tier: "raw", covers: DATE }, rows: [health],
+        settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+        extraction: { max_per_article: 50, min_chart_points: 2 },
       });
       if (census.status !== "written") throw new Error("expected a written census");
       const readCensus = await readLedgerParquet(
@@ -101,6 +100,21 @@ test("files admitted measurements and preserves the ledger's paused response", a
       );
       expect(readCensus.envelope.identity).toEqual(writer);
       expect(readCensus.rows[0]!.row.run_id).toBe(RUN_ID);
+      expect(readCensus.rows.map(entry => entry.row.item_id)).toEqual([
+        scored.item_id, unscored.item_id, missing.item_id,
+      ]);
+      expect(readCensus.rows[0]!.row.machine_job).toBe("work");
+      expect(readCensus.rows[0]!.row.span_integrity).toBe(true);
+      expect(readCensus.rows[2]!.row.code).toBe("not_attempted");
+      const settled = await readDayMetricsLedger({
+        stateRoot: outputRoot, configRoot: join(import.meta.dir, "..", "..", "..", "config"),
+        date: DATE, ledger: "item-health",
+      });
+      expect(settled.complete).toBe(true);
+      expect(settled.rows.map(row => [row.item_id, row.run_id, row.code])).toEqual([
+        [scored.item_id, RUN_ID, null], [unscored.item_id, RUN_ID, null],
+        [missing.item_id, RUN_ID, "not_attempted"],
+      ]);
     } finally {
       await rm(outputRoot, { recursive: true, force: true });
     }
