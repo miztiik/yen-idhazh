@@ -179,7 +179,6 @@
     {"added_on": "2026-12-04","id": "the-markup","publisher_id": "the-markup","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Markup","url": "https://themarkup.org/feeds/rss.xml","weight": 0.95},
     {"added_on": "2026-12-03","id": "the-quantum-insider","publisher_id": "the-quantum-insider","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Quantum Insider","url": "https://thequantuminsider.com/feed/","weight": 0.85},
     {"added_on": "2026-12-03","id": "the-quint","publisher_id": "the-quint","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Quint","url": "https://www.thequint.com/stories.rss","weight": 0.85},
-    {"added_on": "2026-12-03","id": "thehindu-all","publisher_id": "hindu","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Hindu","url": "https://www.thehindu.com/news/feeder/default.rss","weight": 1.0},
     {"added_on": "2026-12-03","id": "thehindu-biz","publisher_id": "hindu","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Hindu - Business","url": "https://www.thehindu.com/business/feeder/default.rss","weight": 1.0},
     {"added_on": "2026-12-03","id": "thehindu-business","publisher_id": "hindu","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Hindu BusinessLine","url": "https://www.thehindubusinessline.com/feeder/default.rss","weight": 0.95},
     {"added_on": "2026-12-03","id": "thehindu-intl","publisher_id": "hindu","retired_on": null,"retirement_reason": null,"status": "active","tier": 2,"title": "The Hindu - International","url": "https://www.thehindu.com/news/international/feeder/default.rss","weight": 1.0},
@@ -447,6 +446,7 @@
     {"display_name": "ZDNET","id": "zdnet"}
   ],
   "retired": [
+    {"added_on": "2026-12-03","id": "thehindu-all","publisher_id": "hindu","retired_on": "2026-12-19","retirement_reason": "paywall","status": "retired","tier": 2,"title": "The Hindu","url": "https://www.thehindu.com/news/feeder/default.rss","weight": 1.0},
     {"added_on": "2026-10-26","id": "adamgrant-substack","publisher_id": "adam-grant","retired_on": "2026-12-03","retirement_reason": "http_403","status": "retired","tier": 2,"title": "Granted","url": "https://adamgrant.substack.com/feed","weight": 0.9},
     {"added_on": "2026-10-26","id": "aleximas-substack","publisher_id": "alex-imas","retired_on": "2026-12-03","retirement_reason": "http_403","status": "retired","tier": 3,"title": "Ghosts of Electricity","url": "https://aleximas.substack.com/feed","weight": 0.75},
     {"added_on": "2026-10-26","id": "alwaysbecurious-substack","publisher_id": "always-be-curious","retired_on": "2026-12-03","retirement_reason": "http_403","status": "retired","tier": 3,"title": "Always Be Curious","url": "https://alwaysbecurious.substack.com/feed","weight": 0.75},
