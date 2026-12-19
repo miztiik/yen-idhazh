@@ -1,11 +1,15 @@
 import { afterEach, expect, test } from "bun:test";
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import {
   deriveDigestItemId,
   deriveUrlKey,
   DIGEST_SELECTED_ARTICLES_VERSION,
+  PlannerRunResponseSchema,
   createChildContext,
   createRootContext,
   readTraceContext,
@@ -16,6 +20,7 @@ import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idh
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { defaultModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
@@ -25,6 +30,7 @@ import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-de
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
 import { readCurrentDigestShards } from "../../digest-publisher/src/read-current-digest-shards";
+import { countDigestShard } from "../../feed-ingest-plan/scripts/count-digest-shard";
 import { recordDigestShard } from "../src/record-digest-shard";
 import { createDigestModelExchange, requestDigestSummary } from "../src/digest-model-exchange";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
@@ -50,6 +56,9 @@ import { createDigestCaptureWriter } from "../src/write-digest-private-capture";
 import { resolveDigestPrivateDirectories } from "../src/resolve-digest-private-directories";
 
 const temporaryRoots: string[] = [];
+const exec = promisify(execFile);
+const PLANNER_HTTP_TEST_TIMEOUT_MS = 120_000;
+const PLANNER_AND_WORK_TEST_TIMEOUT_MS = PLANNER_HTTP_TEST_TIMEOUT_MS + 30_000;
 const captureMarkers = {
   systemOpening: "<|im_start|>system\n",
   userOpening: "<|im_start|>user\n",
@@ -325,12 +334,41 @@ function recordInput(recording: Awaited<ReturnType<typeof writeRecording>>, disp
   } as const;
 }
 
+function checkoutRevision(root: string) {
+  const checkout = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
+  if (!checkout.success) throw new Error("Cannot verify the replay checkout");
+  return checkout.stdout.toString().trim();
+}
+
+async function admitPlannerHttpArtifact(repo: string, root: string, empty: boolean) {
+  const revision = checkoutRevision(repo);
+  const selectedArticlesPath = join(root, "selected-articles.json");
+  const { stdout } = await exec(process.execPath, [
+    "run", "--no-install", "--no-env-file",
+    join(repo, "services", "feed-ingest-plan", "test", "produce-digest-selection.ts"),
+    "--selection", selectedArticlesPath, "--revision", revision, ...(empty ? ["--empty"] : []),
+  ], { cwd: repo, timeout: PLANNER_HTTP_TEST_TIMEOUT_MS, windowsHide: true });
+  const { date, dispatch_count: dispatchCount, run_id: runId, attempt } = PlannerRunResponseSchema.parse(JSON.parse(stdout));
+  expect(await countDigestShard(selectedArticlesPath, { date, dispatchCount, shard: 0 })).toBe(empty ? 0 : 1);
+  const admitted = await readWorkflowDigestShard({
+    root: repo, selectedArticlesPath, signal: new AbortController().signal,
+    controls: { date, dispatchCount: String(dispatchCount), shard: "0", faithfulness: "false" },
+    actions: { GITHUB_RUN_ID: runId.slice(date.length + 1), GITHUB_RUN_ATTEMPT: String(attempt), GITHUB_SHA: revision },
+  });
+  expect(admitted.hasItems).toBe(!empty);
+  return admitted;
+}
+
+function recordedTemplate(payload: Record<string, unknown>) {
+  const messages = payload.messages as { role: string; content: string }[];
+  return { prompt: messages.map(message => `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
+  ).join("") + "<|im_start|>assistant" };
+}
+
 test("Work preflight binds the selection to Actions without inferring away empty matrix slots", async () => {
   const recording = await writeRecording(await temporaryRoot());
   const root = resolve(import.meta.dir, "../../../");
-  const checkout = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
-  if (!checkout.success) throw new Error("Cannot verify the replay checkout");
-  const revision = checkout.stdout.toString().trim();
+  const revision = checkoutRevision(root);
   const selection = await Bun.file(recording.selectedArticlesPath).json();
   await writeFile(recording.selectedArticlesPath, JSON.stringify({ ...selection, producer_sha: revision }));
   const run = (controls: object, actions: NodeJS.ProcessEnv) => readWorkflowDigestShard({
@@ -349,25 +387,25 @@ test("Work preflight binds the selection to Actions without inferring away empty
 
 test("native Work prepares and records a selected article using recorded service replies", async () => {
   const root = await temporaryRoot();
-  const recording = await writeRecording(root);
-  const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
-  rawSelection.articles = [rawSelection.articles[0]];
-  await writeFile(recording.selectedArticlesPath, JSON.stringify(rawSelection));
   const repo = resolve(import.meta.dir, "../../../");
+  const { selection, selectedArticlesPath, writer, dispatchCount, shard } = await admitPlannerHttpArtifact(repo, root, false);
+  expect(selection.articles).toHaveLength(1);
+  const selected = selection.articles[0]!;
   const initial = await createDigestModelExchange(repo);
+  const stateRoot = join(root, "state");
   const itemsDirectory = join(root, "native-items");
+  const performanceDirectory = join(root, "performance");
   const captureDirectory = join(root, "captures");
   let summaryMessages: { role: string; content: string }[] = [];
   let summaryBudget: unknown;
   const completedVisuals: DigestRecordCompletedFile[] = [];
   let analysisTrace = "";
   const result = await runDigestShard({
-    root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
-    performanceDirectory: join(root, "performance"),
+    root: repo, selectedArticlesPath, itemsDirectory, performanceDirectory,
     captureDirectory,
-    visualAttemptStateRoot: recording.stateRoot,
+    visualAttemptStateRoot: stateRoot,
     onVisualAttempt: file => { completedVisuals.push(file); },
-    dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
+    dispatchCount, shard, writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
     readModelProps: async () => ({ chat_template: "recorded model template" }),
     textAnalysisTransport: async (_url, init) => {
@@ -380,20 +418,13 @@ test("native Work prepares and records a selected article using recorded service
       });
     },
     modelTransport: async (url, payload) => {
-      if (url.endsWith("/apply-template")) {
-        const messages = payload.messages as { role: string; content: string }[];
-        return {
-          prompt: messages.map(message =>
-            `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
-          ).join("") + "<|im_start|>assistant",
-        };
-      }
+      if (url.endsWith("/apply-template")) return recordedTemplate(payload);
       summaryMessages = payload.messages as { role: string; content: string }[];
       summaryBudget = payload.max_tokens;
       return {
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
-          title: "Wind output rises",
-          summary: "Wind output increased over two years, with the largest reported figure reached in the latest year.",
+          title: "Researchers measure building energy use",
+          summary: "Researchers reported that electricity use fell, while noting that weather and occupancy could change the result.",
           classification: {
             article_kind: initial.taxonomy.article_kinds[0]!.id,
             sentiment: initial.taxonomy.sentiments[0]!.id,
@@ -407,25 +438,34 @@ test("native Work prepares and records a selected article using recorded service
     },
   });
   expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
-  const tracePath = join(root, "performance", "traces", "2026", "12", "18",
-    `${recordInput(recording).writer.run_id}-1-work-00.jsonl`);
+  const tracePath = join(performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceText = await readFile(tracePath, "utf8");
   const span = JSON.parse(traceText.trim());
   expect(span.name).toBe("analyze");
-  expect(span.attributes.item_id).toBe(recording.first.item_id);
+  expect(span.attributes.item_id).toBe(selected.item_id);
   expect(analysisTrace.startsWith(`00-${span.trace_id}-${span.span_id}-`)).toBe(true);
-  expect(traceText).not.toContain(recording.first.article_text);
+  expect(traceText).not.toContain(selected.article_text);
+  const retainedArticle = await Bun.file(join(itemsDirectory, `${selected.item_id}.article.json`)).json();
+  expect(retainedArticle).toMatchObject({
+    item_id: selected.item_id, url_key: selected.url_key, canonical_url: selected.canonical_url,
+    text: selected.article_text, source_word_count: selected.article_text.split(/\s+/u).length,
+    extractor_version: selected.extractor_version, sanitizer_version: selected.sanitizer_version,
+    section_id: null, tags: ["chips"],
+  });
+  expect(retainedArticle).not.toHaveProperty("vertical");
+  const retainedSummary = SummarySchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.summary.json`)).json());
+  expect(retainedSummary).toMatchObject({ item_id: selected.item_id, url_key: selected.url_key, status: "ok" });
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
   expect(inputs.turn_markers_sha256).toMatch(/^[a-f0-9]{64}$/u);
-  const capture = await Bun.file(join(captureDirectory, `${recording.first.item_id}.summary.json`)).json();
+  const capture = await Bun.file(join(captureDirectory, `${selected.item_id}.summary.json`)).json();
   const expectedPrompt = summaryMessages.map(message =>
     `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
   ).join("") + "<|im_start|>assistant";
   expect(capture.prompt).toBe(expectedPrompt);
   expect(capture.prompt_sha256).toBe(createHash("sha256").update(expectedPrompt).digest("hex"));
-  expect(capture.reply).toContain("Wind output rises");
+  expect(capture.reply).toContain("Researchers measure building energy use");
   expect(capture.cost).toMatchObject({ kind: "summarize", input_tokens: 90, output_tokens: 42 });
-  const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).json());
+  const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.health.json`)).json());
   expect(health).toMatchObject({
     summary_budget_tokens: summaryBudget, run_visual_decision: false, slot_id: 0, kv_tokens_at_start: 64,
     prefix_shared_with_previous: true, summary_cache_pct: 20, summary_prefill_tokens_per_s: 72_000,
@@ -438,9 +478,86 @@ test("native Work prepares and records a selected article using recorded service
   expect(health.stage_gap_ms).toBe(health.item_total_ms! - health.analyze_ms! - health.summarize_ms!);
   expect(completedVisuals).toHaveLength(1);
   expect(completedVisuals[0]!.visual_id).toMatch(/^[a-f0-9]{64}$/u);
-  const persisted = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
+  const persisted = await recordDigestShard({
+    selectedArticlesPath, itemsDirectory, stateRoot, configDirectory: join(repo, "config"), dispatchCount, shard, writer,
+  });
   expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
-});
+}, PLANNER_AND_WORK_TEST_TIMEOUT_MS);
+
+test("native Work skips a real empty planner HTTP artifact without opening services", async () => {
+  const repo = resolve(import.meta.dir, "../../../");
+  const root = await temporaryRoot();
+  const admitted = await admitPlannerHttpArtifact(repo, root, true);
+  const itemsDirectory = join(root, "items");
+  const unexpectedService = async () => { throw new Error("Empty Work must not open a service"); };
+  expect(await runDigestShard({
+    ...admitted, itemsDirectory, performanceDirectory: join(root, "performance"),
+    signal: new AbortController().signal, searchBinding: null,
+    modelTransport: unexpectedService, readModelProps: unexpectedService, textAnalysisTransport: unexpectedService,
+  })).toEqual({ planned: 0, completed: 0, abandoned: 0 });
+  expect(await Bun.file(join(itemsDirectory, "inputs.json")).exists()).toBe(false);
+}, PLANNER_AND_WORK_TEST_TIMEOUT_MS);
+
+test.each(["model_unreachable", "model_timed_out"] as const)(
+  "native Work seals each item after a silent completion: %s", async failure => {
+    const root = await temporaryRoot();
+    const recording = await writeRecording(root);
+    const itemsDirectory = join(root, "native-items");
+    const asked: string[] = [];
+    const requestTimeoutMs = 1000;
+    const model = createServer((request, response) => {
+      request.resume();
+      request.on("end", () => {
+        asked.push(`${request.method} ${request.url}`);
+        if (failure === "model_unreachable") response.destroy();
+        else {
+          const deadline = setTimeout(() => response.destroy(), requestTimeoutMs * 5);
+          response.once("close", () => clearTimeout(deadline));
+        }
+      });
+    });
+    await new Promise<void>((ready, reject) => {
+      model.once("error", reject);
+      model.listen(0, "127.0.0.1", ready);
+    });
+    try {
+      const address = model.address();
+      if (!address || typeof address === "string") throw new Error("The model replay has no loopback port");
+      const result = await runDigestShard({
+        ...recordInput(recording), root: resolve(import.meta.dir, "../../../"),
+        configDirectory: undefined, itemsDirectory, performanceDirectory: join(root, "performance"),
+        faithfulness: false, signal: new AbortController().signal, searchBinding: null,
+        readModelProps: async () => ({ chat_template: "recorded model template" }),
+        textAnalysisTransport: async () => Response.json({
+          features: [
+            { feature: "entities", status: "complete", data: { mentions: [] } },
+            { feature: "sentences", status: "complete", data: { sentences: [] } },
+          ],
+        }),
+        modelTransport: async (url, payload, _timeout, signal) => {
+          const path = new URL(url).pathname;
+          if (path === "/apply-template") return recordedTemplate(payload);
+          return defaultModelTransport(`http://127.0.0.1:${address.port}${path}`, payload, requestTimeoutMs, signal);
+        },
+      });
+      expect(result).toEqual({ planned: 2, completed: 2, abandoned: 0 });
+      expect(asked).toEqual(Array(2).fill("POST /v1/chat/completions"));
+      for (const selected of [recording.first, recording.interrupted]) {
+        const summary = SummarySchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.summary.json`)).json());
+        expect(summary).toMatchObject({ item_id: selected.item_id, status: "failed", failure_code: failure, call_2: null });
+        expect(summary.failure_detail).toBe(failure === "model_unreachable"
+          ? "Digest model did not answer" : "Digest model request timed out");
+        const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.health.json`)).json());
+        expect(health).toMatchObject({ item_id: selected.item_id, outcome: "failed", code: failure, model_calls: null });
+      }
+    } finally {
+      await new Promise<void>((done, reject) => {
+        model.close(error => error ? reject(error) : done());
+        model.closeAllConnections();
+      });
+    }
+  },
+);
 
 test("model work takes the shortest sources first and keeps selection order for ties", async () => {
   const root = await temporaryRoot();

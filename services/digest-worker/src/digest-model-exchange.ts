@@ -433,7 +433,9 @@ async function sendCompletionRequest(
         error,
       );
     }
-    if (error instanceof TypeError) {
+    const connectionError = error instanceof Error && "code" in error
+      && (error.code === "ECONNRESET" || error.code === "ECONNREFUSED" || error.code === "ConnectionRefused");
+    if (error instanceof TypeError || connectionError) {
       throw new DigestModelExchangeError(
         "model_unreachable",
         "Digest model did not answer",
