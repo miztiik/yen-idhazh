@@ -144,10 +144,17 @@ jobs:
 
       - name: TypeScript checks and tests
         if: needs.scope.outputs.bun == 'true'
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
         run: |
+          bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           other_services=(
+            backend/visuals
+            backend/digest-publication
             services/content-similarity-judge
             services/data-delivery
+            services/digest-publisher
+            services/digest-worker
             services/model-guardrails
             services/summary-generator
             services/top-stories

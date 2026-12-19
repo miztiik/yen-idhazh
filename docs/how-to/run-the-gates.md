@@ -28,6 +28,9 @@ path or an unreadable base selects broader coverage, never an empty pass.
 Documentation-only changes stop there unless a test reads the document.
 For code changes, `gates` runs the full Python suite, lint and type checks.
 It adds the native Bun suites only when their packages or shared inputs change.
+Changes to native Digest Work, Publisher, visual compilation or digest
+projection select the same Bun gate. It runs each package's checks and
+recorded-input tests without dispatching a content workflow.
 `site` type-checks and builds the real site once, checks the Pages size limit
 and published Parquet columns, and runs one browser smoke against that build.
 It runs frontend logic and tooling tests only when selected.

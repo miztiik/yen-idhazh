@@ -88,6 +88,18 @@ test('publication checker changes select the native gate', () => {
 	assert.equal(answer.code, true);
 	assert.equal(answer.bun, true);
 });
+test('each native digest producer or consumer independently selects the native gate', () => {
+	for (const path of [
+		'backend/visuals/src/index.ts',
+		'backend/digest-publication/src/assemble-digest-day.ts',
+		'services/digest-publisher/src/prepare-publisher-authority.ts',
+		'services/digest-worker/src/run-digest-shard.ts'
+	]) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+	}
+});
 test('the text-analysis caller and its manual workflow select the native gate', () => {
 	for (const path of ['tools/text-analysis-caller/src/run-analysis.ts', '.github/workflows/ner-tests.yml']) {
 		const answer = ciAnswer([path]);
