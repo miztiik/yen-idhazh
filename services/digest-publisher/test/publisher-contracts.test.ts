@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRootContext } from "@idhazh/common-contracts";
 import { PreparedBatchDeliveryError } from "@idhazh/data-delivery";
 import {
@@ -8,6 +11,7 @@ import {
 import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
 import { createPublisherReceipt } from "../src/create-publisher-receipt";
 import { readDeliveryRefusal } from "../src/read-delivery-refusal";
+import { writePublisherReceipt } from "../src/write-publisher-receipt";
 
 test("the command accepts only current publication or a named retained attempt", () => {
   expect(PublishDigestRequestSchema.safeParse({ source: "current", mode: "publish" }).success).toBe(true);
@@ -87,6 +91,23 @@ test("receipt identifies the prepared writes and deletions without exposing sour
   expect(result.sha256).toBe(createPublisherReceipt({
     writer, batch: { ...batch, operations: [...batch.operations].reverse() },
   }).sha256);
+});
+
+test("the retained receipt changes only after the next receipt is complete", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "publisher-receipt-"));
+  const writer = { run_id: "2026-12-19-21", attempt: 1, job: "assemble", shard: 0, producer: "digest", git_sha: "a".repeat(40) };
+  const first = createPublisherReceipt({ writer, batch: { base_commit: "a".repeat(40), operations: [] } });
+  const second = createPublisherReceipt({ writer, batch: { base_commit: "b".repeat(40), operations: [] } });
+  try {
+    await writePublisherReceipt({ directory, receipt: first, signal: new AbortController().signal });
+    const aborted = AbortSignal.abort(new Error("cancelled"));
+    await expect(writePublisherReceipt({ directory, receipt: second, signal: aborted })).rejects.toThrow();
+    expect(await readFile(join(directory, "publisher-receipt.json"))).toEqual(first.bytes);
+    await writePublisherReceipt({ directory, receipt: second, signal: new AbortController().signal });
+    expect(await readFile(join(directory, "publisher-receipt.json"))).toEqual(second.bytes);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("the generated route schema names the publication, health and schema operations", () => {

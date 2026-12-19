@@ -4,6 +4,7 @@ import { chmod, lstat, link, mkdir, mkdtemp, readFile, realpath, rm, unlink, wri
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { calculatePushBackoffMs } from "./calculate-push-backoff";
+import { stopOwnedProcess } from "./stop-owned-process";
 import {
   CommitPreparedBatchInputSchema,
   CommitPreparedBatchResultSchema,
@@ -103,43 +104,6 @@ function checkCancellation(signal?: AbortSignal): void {
   if (signal?.aborted) throw new PreparedBatchCancelled();
 }
 
-async function stopGitProcess(child: ReturnType<typeof Bun.spawn>): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform !== "win32") {
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
-    }
-    return;
-  }
-  const command = [
-    "$ErrorActionPreference = 'Stop'",
-    "$all = @(Get-CimInstance Win32_Process)",
-    `$pending = @(${child.pid})`,
-    "$ids = @()",
-    "while ($pending.Count -gt 0) {",
-    "  $ids += $pending",
-    "  $pending = @($all | Where-Object { $_.ParentProcessId -in $pending } | ForEach-Object { $_.ProcessId })",
-    "}",
-    "foreach ($id in $ids) {",
-    "  $process = Get-Process -Id $id -ErrorAction SilentlyContinue",
-    "  if ($null -ne $process) { Stop-Process -Id $id -Force -ErrorAction Stop }",
-    "}",
-    "exit 0",
-  ].join("\n");
-  const killer = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: VERIFICATION_MILLISECONDS,
-  });
-  const [output, detail, code] = await Promise.all([
-    new Response(killer.stdout).text(), new Response(killer.stderr).text(), killer.exited,
-  ]);
-  if (code !== 0) throw new Error(`Could not stop the owned Git process (exit ${code}): ${(detail || output).trim()}`);
-}
-
 function isWithin(root: string, target: string): boolean {
   const path = relative(root, target);
   return path === "" || (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path));
@@ -206,7 +170,7 @@ async function runGit(
   let stopping: Promise<void> | undefined;
   let stopError: unknown;
   const stop = () => {
-    stopping ??= stopGitProcess(child).catch((error: unknown) => {
+    stopping ??= stopOwnedProcess(child, VERIFICATION_MILLISECONDS).catch((error: unknown) => {
       stopError = error;
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     });

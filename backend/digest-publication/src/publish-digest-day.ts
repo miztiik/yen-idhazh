@@ -14,9 +14,9 @@ import { buildDigestRunManifest } from "./build-digest-run-manifest";
 import { buildDigestRunRecord, type DigestRunRecordSettings } from "./build-digest-run-record";
 import { buildMonthSearchIndex } from "./build-month-search-index";
 import type { SearchDay } from "./build-month-search-index";
-import { prepareDigestSearch } from "./encode-digest-search-vectors";
+import { runRetryDigestSearch } from "./run-retry-digest-search";
+import type { RetryDigestSearch } from "./run-retry-digest-search";
 import { measureDigestPayloadInventory, type DigestPayloadInventoryBase } from "./measure-digest-payload-inventory";
-import { superviseDigestSearch } from "./supervise-digest-search";
 import type { MetricsRow } from "./aggregate-day-metrics";
 import type { ConfiguredSearchEncoder } from "./pack-digest-vectors";
 
@@ -42,6 +42,7 @@ export interface PublishDigestDayInput {
     operation: OperationMetadata;
     encoder: ConfiguredSearchEncoder;
     observe?: (timing: SearchEncodingTiming) => void;
+    previous?: RetryDigestSearch;
   } | null;
   manifest: {
     runner: string;
@@ -97,7 +98,7 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
   }
   const draft = assemble();
   if (!draft.changed) {
-    return { assembly: draft, search: null, manifest: null, manifestJson: null, metrics: null, index: null };
+    return { assembly: draft, search: null, searchCompleted: null, manifest: null, manifestJson: null, metrics: null, index: null };
   }
   if (draft.day === null || draft.fragment === null) {
     throw new Error("Changed assembly must contain a day and fragment");
@@ -135,20 +136,10 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     signal: input.signal,
     ...(input.search.observe === undefined ? {} : { observe: input.search.observe }),
   };
-  const preparedSearch = await prepareDigestSearch(searchInput);
-  if (preparedSearch.modelId !== input.search.encoder.model_id) {
-    throw new Error("Search index encoder differs from the committed model configuration");
-  }
-  let search;
-  if (preparedSearch.status !== null) {
-    search = {
-      embeddings: preparedSearch.embeddings,
-      status: preparedSearch.status,
-      skippedItemIds: preparedSearch.selection.skippedItemIds,
-    };
-  } else {
-    search = await superviseDigestSearch({ ...searchInput, run: input.search.run });
-  }
+  const { search, completed: searchCompleted } = await runRetryDigestSearch({
+    ...searchInput, run: input.search.run, modelId: input.search.encoder.model_id,
+    ...(input.search.previous === undefined ? {} : { previous: input.search.previous }),
+  });
   const finalAssembly = assemble(search.embeddings);
   const day = DigestDaySchema.parse(finalAssembly.day);
   const referencedCharts = new Set(day.items.flatMap(item =>
@@ -191,5 +182,5 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     embeddings: day.embeddings,
   };
   const index = buildMonthSearchIndex(month, [...base.monthDays, searchDay], input.search.encoder);
-  return { assembly, search, manifest, manifestJson, metrics, index };
+  return { assembly, search, searchCompleted, manifest, manifestJson, metrics, index };
 }
