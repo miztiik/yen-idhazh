@@ -130,6 +130,11 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
+      - name: Install publication and CSS binding dependencies
+        run: |
+          npm ci --ignore-scripts --prefix frontend
+          npm ci --ignore-scripts --prefix tools/check-publication
+
       - name: Python checks and tests
         run: |
           pip install -e ".[dev]"
@@ -162,6 +167,7 @@ jobs:
             packages/common-contracts
             packages/data-delivery
             packages/ledger-file-writer
+            tools/check-publication
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
@@ -333,6 +339,7 @@ jobs:
       - name: Install
         run: |
           npm ci
+          npm ci --prefix ../tools/check-publication
           pip install -e "..[dev]"
           bun install --frozen-lockfile --cwd ../services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd ../services/cluster-stories
@@ -353,8 +360,7 @@ jobs:
       - name: Build and verify the site
         run: |
           npm run build
-          python -m idhazh site-weight --site-tree build
-          python -m idhazh published-columns --site-tree build
+          bun run --cwd ../tools/check-publication src/check-built-site.ts --site-tree frontend/build
 
       - name: Smoke-test the built reader
         env:
