@@ -72,6 +72,10 @@ Mint one and the console can call an article chartable while the planner refuses
 to draw it, and the rate then measures two knobs drifting apart rather than
 measuring the planner.
 
+The native extractor and extraction-health classifier live together in
+`backend/visuals`, so Work and publication can share the same span and
+classification rules.
+
 **Where the three cells go.** `elements.extraction_health(article,...)` is the
 one caller in the run: it is called from `telemetry.classify_item`, which builds
 the item-health census row, and it writes `span_integrity`, `elements_found` and

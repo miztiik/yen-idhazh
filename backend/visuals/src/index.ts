@@ -6,6 +6,14 @@ export type { VisualDowngradeEdge } from "./declare-visual-vocabulary";
 export { VisualElementSchema, VisualElementTableSchema } from "./declare-visual-elements";
 export type { VisualElement, VisualElementTable } from "./declare-visual-elements";
 export { readVisualElementValue } from "./read-visual-element";
+export { extractDigestVisualElements, SpanDriftError } from "./extract-digest-visual-elements";
+export type {
+  DigestElementLabelKinds, DigestElementMention, DigestVisualElementInput,
+} from "./extract-digest-visual-elements";
+export { measureDigestVisualExtractionHealth } from "./measure-digest-visual-extraction-health";
+export type {
+  DigestVisualElementClass, DigestVisualExtractionHealth, DigestVisualExtractionSettings,
+} from "./measure-digest-visual-extraction-health";
 export { VisualsConfigSchema } from "./declare-visual-config";
 export type { VisualsConfig } from "./declare-visual-config";
 export { validateVisualPlan } from "./validate-visual-plan";
