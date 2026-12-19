@@ -99,17 +99,10 @@ export async function preparePublisherCandidate(input: {
         await writeFile(target, inventory.bytes, { flag: "wx", signal: control.signal });
         if (consoleExists) await mkdir(join(snapshot.outputRoot, "frontend", "public", "console"), { recursive: true });
         if (input.firstCandidate) {
-          if (input.firstCandidate) {
-            const roots = await materializeCandidateSiteInputs({
-              snapshot, control, limits: input.limits, execution: input.config,
-            });
-            await runCandidateSiteGates({ ...gate, ...roots });
-          } else {
-            await checkCandidateDay({
-              ...gate, digestRoot: join(snapshot.outputRoot, "frontend", "public", "digest"),
-              stateRoot: join(snapshot.outputRoot, "state"),
-            });
-          }
+          const roots = await materializeCandidateSiteInputs({
+            snapshot, control, limits: input.limits, execution: input.config,
+          });
+          await runCandidateSiteGates({ ...gate, ...roots });
         } else {
           await checkCandidateDay({
             ...gate, digestRoot: join(snapshot.outputRoot, "frontend", "public", "digest"),
@@ -215,10 +208,17 @@ export async function preparePublisherCandidate(input: {
       snapshot, candidate: staged, observations, runShards, published, story, topStories,
       console, corpus, writer, signal,
     });
-    const roots = await materializeCandidateSiteInputs({
-      snapshot, control, limits: input.limits, execution: input.config,
-    });
-    await runCandidateSiteGates({ ...gate, ...roots });
+    if (input.firstCandidate) {
+      const roots = await materializeCandidateSiteInputs({
+        snapshot, control, limits: input.limits, execution: input.config,
+      });
+      await runCandidateSiteGates({ ...gate, ...roots });
+    } else {
+      await checkCandidateDay({
+        ...gate, digestRoot: join(snapshot.outputRoot, "frontend", "public", "digest"),
+        stateRoot: join(snapshot.outputRoot, "state"),
+      });
+    }
     return { kind: "changed" as const, assembly: candidate.assembly, search: candidate.searchCompleted, ...delivery };
   }
 
