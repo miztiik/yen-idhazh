@@ -92,11 +92,11 @@ function renderJson(value: unknown, indent = "", key?: string): string {
   return encoded;
 }
 
-function serializeInventory(inventory: Inventory): Uint8Array {
+export function serializeInventory(inventory: Inventory): Uint8Array {
   return Buffer.from(`${renderJson(inventory)}\n`, "utf8");
 }
 
-function validateInventory(value: unknown): Inventory {
+export function validateInventory(value: unknown): Inventory {
   const parsed = PublicationInventorySchema.parse(value);
   if (parsed.version !== PublicationInventoryDefaults.version) {
     throw new Error("publication.json needs a named-file migration");

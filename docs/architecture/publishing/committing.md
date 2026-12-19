@@ -339,6 +339,21 @@ The fetch inherits trusted process-scoped Git configuration, including
 credential helpers, as delivery does. Requests do not supply credentials or a
 remote destination; fetch and push still require the same configured origin.
 
+Private Publisher startup must verify the checkout revision and the current
+selection's run, attempt and revision against the trusted job startup.
+The configured assemble deadline starts once before candidate preparation and
+continues across retries; a retry does not reset it. These are publication
+invariants, not a claim that the listener or full operation is wired.
+
+The native digest candidate reads the named digest for each day in its UTC
+calendar month from the same snapshot. It validates each day's identity and
+excludes the day being rebuilt from the search-index inputs. Chart reads are
+limited to paths derived from item identities in the existing edition,
+accepted fragments and admitted rendered chart decisions; existing chart
+bytes are returned for staging. These named reads do not discover orphan
+charts. The candidate checker must independently inspect the bounded day
+directory for them.
+
 The caller may pass `{ signal }` as a separate trusted process-control
 argument. Cancellation stops and reaps active Git work and prevents a new
 push. Before any push, it returns the typed `cancelled` error. Once a push was
@@ -352,6 +367,32 @@ explicitly named state inputs from the observed commit. It refuses foreign
 local changes, preserves only completed writes proven by the invocation's
 receipt, and removes stale state within the named scopes. Its private
 worktree ref records the state baseline for a later materialization.
+
+The shared digest-publisher Work adapter accepts one verified file receipt per
+output. Each adapter receipt carries `sourcePath` relative to the launched
+`stateRoot`, repository-relative `targetPath`, `fileSha256` over the completed
+file bytes, the `WriterIdentity`, `date`, `shard`, and the independent `scope`
+name that permits that target. The caller supplies the trusted job identity,
+date, named Work scopes, state root, and configured base-move retry limit.
+Each scope names its authorized complete writer identity and paths; the receipt
+must match both. Each scope writer must share the trusted run, attempt, revision
+and shard; other writer fields may differ across scopes. The
+adapter accepts independently verified Record, host, task, trace and other
+completed-file receipts; their verification remains the caller's responsibility.
+The adapter does not treat a ledger's logical `content_sha256` as the file hash
+and does not require `row_count` for publication.
+
+The adapter reads the fetched base's named `publication.json`, validates it
+with the native inventory validator, and uses the native serializer to upsert
+only completed state-file byte counts. It delivers that inventory with the
+original immutable Work bytes. On
+`base_moved`, it fetches again and rebuilds only the inventory from that fresh
+tip. Work is never rerun, an existing immutable target refuses the batch, and
+an unconfirmed post-push outcome is never replayed. Cancellation propagates
+through delivery; an interrupted push retains its typed unconfirmed outcome.
+Each state scope remains independently authorized; the inventory path receives
+only its explicit replacement permission. Public dates, counts, and totals are
+copied unchanged.
 
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
