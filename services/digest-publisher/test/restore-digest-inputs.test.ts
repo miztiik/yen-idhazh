@@ -168,7 +168,7 @@ describe("retained attempt admission", () => {
     const destination = join(import.meta.dir, `retained-staging-${process.pid}`);
     const options = {
       inventory: admitted, archives: new Map([["selection", bytes]]), destination,
-      maxExpandedBytes: 4096, maxMembers: 4,
+      maxExpandedBytes: 4096, maxFileBytes: 4096, maxMembers: 4,
     };
     const result = await restoreDigestInputs(options);
     try {
@@ -198,7 +198,7 @@ describe("retained attempt admission", () => {
       const admitted = admitRetainedInventory("21", run, inventory(jobs), inventory([selected]));
       await expect(restoreDigestInputs({
         inventory: admitted, archives: new Map([["selection", selectedBytes]]), destination,
-        maxExpandedBytes: 4096, maxMembers: 4,
+        maxExpandedBytes: 4096, maxFileBytes: 4096, maxMembers: 4,
       })).rejects.toThrow("Selected articles identify another source attempt");
       await expect(access(destination)).rejects.toThrow();
     }
@@ -209,7 +209,7 @@ describe("retained attempt admission", () => {
     const selected = { ...artifact(1, "planner-article-text-21-2"),
       digest: `sha256:${createHash("sha256").update(selectedBytes).digest("hex")}` };
     const destination = join(import.meta.dir, `retained-refusal-${process.pid}`);
-    const common = { destination, maxExpandedBytes: 8192, maxMembers: 4 };
+    const common = { destination, maxExpandedBytes: 8192, maxFileBytes: 8192, maxMembers: 4 };
     const missing = admitRetainedInventory("21", run, inventory(jobs), inventory([selected]));
     await expect(restoreDigestInputs({
       ...common, inventory: missing, archives: new Map([["selection", selectedBytes]]),
@@ -236,7 +236,7 @@ describe("retained attempt admission", () => {
     const destination = join(import.meta.dir, `retained-full-${process.pid}`);
     const result = await restoreDigestInputs({
       inventory: admitted, archives: new Map([["selection", selection], ["items-0", worker]]),
-      destination, maxExpandedBytes: 65536, maxMembers: 8,
+      destination, maxExpandedBytes: 65536, maxFileBytes: 65536, maxMembers: 8,
     });
     try {
       expect(result.members).toEqual([...source.keys()].sort());
@@ -280,7 +280,7 @@ describe("retained attempt admission", () => {
       ]));
       await expect(restoreDigestInputs({
         inventory: admitted, archives: new Map([["selection", selection], ["items-0", worker]]),
-        destination, maxExpandedBytes: 65536, maxMembers: 8,
+        destination, maxExpandedBytes: 65536, maxFileBytes: 65536, maxMembers: 8,
       })).rejects.toThrow("Invalid worker payload");
       await expect(access(destination)).rejects.toThrow();
     }
@@ -309,7 +309,7 @@ describe("retained attempt admission", () => {
       ]));
       await expect(restoreDigestInputs({
         inventory: admitted, archives: new Map([["selection", selection], ["items-0", worker]]),
-        destination, maxExpandedBytes: 65536, maxMembers: 8,
+        destination, maxExpandedBytes: 65536, maxFileBytes: 65536, maxMembers: 8,
       })).rejects.toThrow(message);
       await expect(access(destination)).rejects.toThrow();
     }
@@ -332,7 +332,7 @@ describe("retained attempt admission", () => {
       ]));
       await expect(restoreDigestInputs({
         inventory: admitted, archives: new Map([["selection", selection], ["items-0", first], ["items-1", second]]),
-        destination, maxExpandedBytes: 65536, maxMembers: 16,
+        destination, maxExpandedBytes: 65536, maxFileBytes: 65536, maxMembers: 16,
       })).rejects.toThrow(message);
       await expect(access(destination)).rejects.toThrow();
     }
