@@ -1,5 +1,15 @@
 /** Which actual input schemas do contract-binding and planner tests exercise? */
 import { z } from "zod";
+import { AppConfigJsonSchema } from "../src/schemas/app-config.schema";
+import { AppearanceConfigJsonSchema } from "../src/schemas/appearance-config.schema";
+import {
+  ConsoleBandJsonSchema, DigestDayJsonSchema, DigestViewJsonSchema,
+} from "../src/schemas/digest-day.schema";
+import { DigestRunManifestJsonSchema } from "../src/schemas/digest-run-manifest.schema";
+import { DigestSearchIndexJsonSchema } from "../src/schemas/digest-search-index.schema";
+import { ModelGuardrailsCanariesJsonSchema } from "../src/schemas/model-guardrails-canaries.schema";
+import { PublicationInventoryJsonSchema } from "../src/schemas/publication-inventory.schema";
+import { PublishedLedgerColumns } from "../src/schemas/published-ledger-columns.schema";
 import {
   DiscoveredArticleRowSchema,
   ENVELOPE_VERSIONS, FILE_ENVELOPE_VERSION, FileEnvelopeSchema, FOOTER_METADATA_KEYS,
@@ -88,6 +98,17 @@ export const workerOutputInputSchemas = {
   WorkerSummary: z.toJSONSchema(WorkerSummaryReadSchema, { io: "input" }),
   WorkerHealth: z.toJSONSchema(WorkerHealthReadSchema, { io: "input" }),
 };
+export const publicationContractSchemas = {
+  AppConfig: AppConfigJsonSchema,
+  AppearanceConfig: AppearanceConfigJsonSchema,
+  ConsoleBand: ConsoleBandJsonSchema,
+  DigestDay: DigestDayJsonSchema,
+  DigestView: DigestViewJsonSchema,
+  RunManifest: DigestRunManifestJsonSchema,
+  SearchIndex: DigestSearchIndexJsonSchema,
+  ModelGuardrailsCanaries: ModelGuardrailsCanariesJsonSchema,
+  PublicationInventory: PublicationInventoryJsonSchema,
+};
 const taskPerformanceCases = import.meta.main && process.argv.includes("--task-performance-cases")
   ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => ReadTaskPerformanceRowSchema.safeParse(value).success)
   : [];
@@ -101,6 +122,8 @@ if (import.meta.main) process.stdout.write(`${JSON.stringify({
   __publication_inputs: publicationInputSchemas,
   __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
   __worker_output_inputs: workerOutputInputSchemas,
+  __publication_contract_schemas: publicationContractSchemas,
+  __published_ledger_columns: PublishedLedgerColumns,
   __worker_output_suffixes: { summary: WORKER_SUMMARY_SUFFIX, health: WORKER_HEALTH_SUFFIX },
   __task_performance_cases: taskPerformanceCases,
 })}\n`);

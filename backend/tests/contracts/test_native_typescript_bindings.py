@@ -403,6 +403,248 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
     assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
 
 
+def test_native_publication_schema_copies_match_the_pydantic_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.app_config import AppConfig
+    from idhazh.contracts.appearance_config import AppearanceConfig
+    from idhazh.contracts.console_band import ConsoleBand
+    from idhazh.contracts.digest_day import DigestDay
+    from idhazh.contracts.digest_view import DigestView
+    from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
+    from idhazh.contracts.publication_inventory import PublicationInventory
+    from idhazh.contracts.run_manifest import RunManifest
+    from idhazh.contracts.search_index import SearchIndex
+
+    native = {
+        "AppConfig": AppConfig.json_schema(),
+        "AppearanceConfig": AppearanceConfig.json_schema(),
+        "ConsoleBand": ConsoleBand.json_schema(),
+        "DigestDay": DigestDay.json_schema(),
+        "DigestView": DigestView.json_schema(),
+        "RunManifest": RunManifest.json_schema(),
+        "SearchIndex": SearchIndex.json_schema(),
+        "ModelGuardrailsCanaries": ModelGuardrailsCanariesConfig.model_json_schema(),
+        "PublicationInventory": PublicationInventory.json_schema(),
+    }
+    assert typescript_schemas["__publication_contract_schemas"] == native
+
+
+def test_native_summary_input_settings_match_the_python_contracts() -> None:
+    from idhazh.contracts.app_config import AppConfig
+    from idhazh.contracts.sources import Sources
+    from idhazh.extract import words_at_token_cap
+
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native summary-input contract binding"
+
+    source_config = json.loads((REPO_ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+    sources = Sources.model_validate(source_config)
+    app_config = json.loads((REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8"))
+    app = AppConfig.model_validate(app_config)
+
+    minimal_source = {
+        "feeds": [{
+            "id": "live-feed", "title": "Live feed",
+            "url": "https://example.test/live", "tier": 1,
+        }],
+        "salience": [],
+    }
+    source_cases = [
+        minimal_source,
+        minimal_source | {
+            "retired": [{
+                "id": "retired-feed", "title": "Retired feed",
+                "url": "https://example.test/retired", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {
+            "retired": [{
+                "id": "live-feed", "title": "Duplicate feed",
+                "url": "https://example.test/duplicate", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "id": "Not a slug"}]},
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "title": ""}]},
+    ]
+    source_expected = []
+    for payload in source_cases:
+        try:
+            validated = Sources.model_validate(payload)
+        except ValidationError:
+            source_expected.append({"accepted": False, "feedNames": None})
+        else:
+            source_expected.append({
+                "accepted": True,
+                "feedNames": {feed.id: feed.title for feed in validated.known_feeds()},
+            })
+
+    app_without_extract = {key: value for key, value in app_config.items() if key != "extract"}
+    app_with_invalid_cap = app_config | {
+        "extract": app_config["extract"] | {"truncation_cap_tokens": 255},
+    }
+    app_cases = [app_config, app_without_extract, app_with_invalid_cap]
+    app_expected = []
+    for payload in app_cases:
+        try:
+            validated = AppConfig.model_validate(payload)
+        except ValidationError:
+            app_expected.append({"accepted": False, "capTokens": None})
+        else:
+            app_expected.append({
+                "accepted": True,
+                "capTokens": validated.extract.truncation_cap_tokens,
+            })
+
+    cap_tokens = [0, 1, 100, app.extract.truncation_cap_tokens - 1,
+                  app.extract.truncation_cap_tokens, app.extract.truncation_cap_tokens + 1, 100_000]
+    completed = subprocess.run(
+        [bun, "run", "test/summary-input-binding.ts"],
+        cwd=REPO_ROOT / "packages" / "common-contracts",
+        input=json.dumps({
+            "appConfigs": app_cases,
+            "capTokens": cap_tokens,
+            "sourceCases": source_cases,
+            "sourceConfig": source_config,
+        }),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+    )
+    native = json.loads(completed.stdout)
+    assert list(native["feedNames"].items()) == [
+        (feed.id, feed.title) for feed in sources.known_feeds()
+    ]
+    assert native["sourceResults"] == source_expected
+    assert native["appResults"] == app_expected
+    assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
+
+
+def test_published_ledger_column_copy_matches_python_writers(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.file_envelope import RowIdentity
+    from idhazh.contracts.host_fingerprint import (
+        HOST_FINGERPRINT_VERSION,
+        HOST_HARDWARE_VERSION,
+        LEGACY_CPU_FIELDS,
+        RETIRED_HOST_CLOCK,
+    )
+    from idhazh.contracts.ledger_name import LedgerName
+    from idhazh.contracts.ledgers import LedgersConfig
+    from idhazh.contracts.task_performance import TASK_PERFORMANCE_VERSION
+    from idhazh.ledger import arrow_schema, host_storage, keys
+    from idhazh.ledger.persist import _task_layout_columns, file_columns
+    from idhazh.ledger.arrow_schema import ColumnType, LogicalField, LogicalType
+
+    def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
+        if isinstance(value, ColumnType):
+            return {
+                "kind": "scalar",
+                "nullable": nullable,
+                "columnType": column_type,
+                "scalar": value.value,
+            }
+        shape: dict[str, Any] = {
+            "kind": value.kind,
+            "nullable": nullable,
+            "columnType": column_type,
+        }
+        if value.kind == "scalar":
+            shape["scalar"] = value.scalar
+        elif value.kind == "list":
+            assert value.item_type is not None
+            shape["itemNullable"] = value.item_nullable
+            shape["itemType"] = type_shape(value.item_type, value.item_type.nullable, False)
+        else:
+            shape["fields"] = [field_shape(field) for field in value.fields]
+        return shape
+
+    def field_shape(field: LogicalField) -> dict[str, Any]:
+        return {
+            "name": field.name,
+            "nullable": field.nullable,
+            "type": type_shape(field.type, field.type.nullable, False),
+        }
+
+    def columns_shape(columns: tuple[Any, ...]) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": column.name,
+                "nullable": column.nullable,
+                "type": type_shape(
+                    column.type,
+                    column.nullable if isinstance(column.type, ColumnType) else column.type.nullable,
+                    isinstance(column.type, ColumnType),
+                ),
+            }
+            for column in columns
+        ]
+
+    copied = typescript_schemas["__published_ledger_columns"]
+    registry = LedgersConfig.model_validate_json(
+        (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
+    )
+    assert copied["publishedLedgers"] == [
+        ledger.value for ledger in registry.data_explorer_ledgers
+    ]
+
+    published = set(copied["publishedLedgers"])
+    planner_ledgers = {
+        "discovered-articles", "selected-articles", "feed-health-state", "plan-runs",
+    }
+    contract_ledgers = published - planner_ledgers
+    assert set(copied["contracts"]) == contract_ledgers
+    expected_contracts = {}
+    for name in sorted(contract_ledgers):
+        model = keys.door_contract(LedgerName(name))
+        expected_contracts[name] = {
+            "schemaVersion": model.schema_version(),
+            "identityColumns": [
+                {"name": column.name, "version": RowIdentity.__column_versions__.get(column.name, "")}
+                for column in arrow_schema.columns_of(RowIdentity)
+                if column.name not in model.model_fields
+            ],
+            "fields": columns_shape(file_columns(model)),
+        }
+    assert copied["contracts"] == expected_contracts
+
+    host = copied["host"]
+    assert host["hardwareVersion"] == HOST_HARDWARE_VERSION
+    assert host["fingerprintVersion"] == HOST_FINGERPRINT_VERSION
+    assert host["modelFields"] == sorted(host_storage._MODEL_CELLS)
+    assert host["legacyCpuFields"] == sorted(LEGACY_CPU_FIELDS)
+    assert host["retiredClockField"] == RETIRED_HOST_CLOCK
+    expected_host_layouts = {}
+    for historical in (False, True):
+        for legacy_cpu in (False, True):
+            for retired_clock in (False, True):
+                key = f"{int(historical)}:{int(legacy_cpu)}:{int(retired_clock)}"
+                expected_host_layouts[key] = columns_shape(host_storage.columns_for(
+                    host_storage.HostLayout(historical, legacy_cpu, retired_clock)
+                ))
+    assert host["layouts"] == expected_host_layouts
+
+    task = copied["taskPerformance"]
+    envelope_versions = list(dict.fromkeys(
+        layout["envelopeVersion"] for layout in task["layouts"]
+    ))
+    expected_layouts = set()
+    for envelope_version in envelope_versions:
+        for columns in _task_layout_columns(TASK_PERFORMANCE_VERSION, envelope_version):
+            expected_layouts.add(json.dumps({
+                "envelopeVersion": envelope_version,
+                "fields": columns_shape(columns),
+            }, sort_keys=True))
+    actual_layouts = {
+        json.dumps(layout, sort_keys=True) for layout in task["layouts"]
+    }
+    assert actual_layouts == expected_layouts
+
+
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:
     from idhazh.contracts.article_corpus import CorpusObservation
     from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun

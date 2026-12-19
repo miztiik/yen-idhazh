@@ -1,6 +1,5 @@
 /** Emit configured frame and chart tokens before the first paint. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONSOLE_PAINT_SLOTS, l3CapacityToken } from '../src/lib/console/paint-slots.ts';
@@ -305,17 +304,9 @@ ${await consoleColors(style, 'light', theme, raw.chart?.palette ?? 'categorical'
 async function build() {
 	const path = join(REPO, 'config', 'appearance.json');
 	const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-	const localPython = [join(REPO, '.venv', 'Scripts', 'python.exe'), join(REPO, '.venv', 'bin', 'python')].find((path) => existsSync(path));
-	const python = process.env.IDHAZH_PYTHON ?? localPython ?? 'python';
-	const validated = spawnSync(python, ['-c',
-		'from idhazh.contracts.appearance_config import AppearanceConfig; import sys; print(AppearanceConfig.model_validate_json(sys.stdin.read()).model_dump_json())'
-	], {
-		cwd: REPO, encoding: 'utf8', input: JSON.stringify(raw),
-		env: { ...process.env, PYTHONPATH: join(REPO, 'backend') }
-	});
-	if (validated.error) throw validated.error;
-	if (validated.status !== 0) throw new Error(`config/appearance.json failed native validation:\n${validated.stderr}`);
-	const css = await renderFrameCss(JSON.parse(validated.stdout));
+	const { validateAppearanceConfig } = await import('@idhazh/check-publication/appearance');
+	const validated = validateAppearanceConfig(raw);
+	const css = await renderFrameCss(validated);
 	const previous = existsSync(OUT) ? readFileSync(OUT, 'utf8') : null;
 	if (previous !== css) writeFileSync(OUT, css, { encoding: 'utf8' });
 	console.log(previous === css ? 'frame css: unchanged' : 'frame css: wrote src/styles/frame.generated.css');

@@ -333,6 +333,7 @@ jobs:
       - name: Install
         run: |
           npm ci
+          npm ci --prefix ../tools/check-publication
           pip install -e "..[dev]"
           bun install --frozen-lockfile --cwd ../services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd ../services/cluster-stories
@@ -353,8 +354,7 @@ jobs:
       - name: Build and verify the site
         run: |
           npm run build
-          python -m idhazh site-weight --site-tree build
-          python -m idhazh published-columns --site-tree build
+          bun run --cwd ../tools/check-publication src/check-built-site.ts --site-tree frontend/build
 
       - name: Smoke-test the built reader
         env:

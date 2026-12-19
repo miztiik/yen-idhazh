@@ -1,0 +1,25 @@
+{
+  "name": "@idhazh/check-publication",
+  "version": "2026.12.19",
+  "private": true,
+  "type": "module",
+  "description": "Native publication gates. Ajv validates the Pydantic-owned JSON Schemas at build time; its install cost is CI-only and adds no published bytes.",
+  "exports": {
+    "./appearance": "./src/validate-appearance.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "apache-arrow": "^21.2.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

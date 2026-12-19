@@ -1209,8 +1209,7 @@ before tests. The source and version rules are in
 npm run check
 npm run build
 npm run bundle-gate
-python -m idhazh site-weight --site-tree build
-python -m idhazh published-columns --site-tree build
+bun run --cwd ../tools/check-publication src/check-built-site.ts --site-tree frontend/build
 ```
 
 `check` is `svelte-check`. `build` is the strongest of the three: it compiles
@@ -1220,52 +1219,40 @@ among the six.** They render in the browser, so a failure to render there
 reaches a reader rather than the build. **The build does not answer for every
 story.** A reading document carries `ui.shell_seed_items` stories and
 the browser fetches the rest, so the build never opens the stories past the
-seed. `python -m idhazh check-publication` opens all of them, against the committed
-shape the build reads and the served shape a browser fetches, and it runs in
-the digest and backfill workflows for the days they publish. A run that finds
-no day at all fails rather than passes. What it checks, and how a rule is added to it, is
+seed. The named-day gate opens all stories, against the committed shape the
+build reads and the served shape a browser fetches. Backfill uses its native
+implementation; the digest workflow still uses the existing Python command.
+What it checks, and how a rule is added to it, is
 [what-stops-a-broken-day-being-published.md](../architecture/publishing/what-stops-a-broken-day-being-published.md).
 
 **It takes `--day` and the flag repeats.** When changing a persisted contract
 or migrating payloads, validate the affected historical cases by name:
 
 ```powershell
-python -m idhazh check-publication --day 2026-08-30 --day 2026-08-31
+bun run --cwd ../tools/check-publication src/check-digest-day.ts --day 2026-08-30 --day 2026-08-31
 ```
 
-Naming no day checks every committed day. Routine CI does not do that.
-**A named day that is not there exits non-zero** rather than reporting a clean
-run over nothing - a workflow typo must not read as a pass.
+The native gate requires at least one named day; a missing day exits non-zero
+rather than reporting a clean run over nothing. The existing Python command
+still checks every committed day when called without `--day`; routine CI does
+not do that.
 
-`site-weight` is the fourth, and it is the only one that measures the whole
-site rather than one page. It sums `frontend/build/` - the directory the Pages
-deploy uploads - and holds it against two lines: over `retention.site_budget_mb`
-in `config/idhazh.json` it prints a warning and passes, and past
-`retention.pages_hard_cap_mb` in the same file it fails. That second one ships at
-the platform's own 1 GiB and the schema refuses any value above it, so an edit
-can only ever make this step fail sooner. **Point it at anything else and the
-suite fails**, because the tree is read back off `pages.yml`'s own upload step.
-It measures nothing until the site is built, so run it after `npm run build`, and
-a run that reports zero files fails rather than passes.
+The native built-site gate is the only check that measures the whole site. It
+counts every file under `frontend/build/` - the directory the Pages deploy
+uploads - and holds the actual completed tree against two configured limits:
+over `retention.site_budget_mb` in `config/idhazh.json` it prints a warning and
+passes, and past `retention.pages_hard_cap_mb` it fails. It runs after
+`npm run build`; an empty tree fails rather than passes.
 
-It prints three more lines and none of them fails anything. `by directory` is the
-top-level children of `build/` largest first, so a directory that grew can be
-named instead of guessed at from one moving total. `rate` is bytes per published
-item, which is the unit that holds still - a rate per day moves by a factor of
-six across days that published 731 items and 117. `runway` divides the headroom
-by that rate at `run.safety_ceiling_per_run` items a day and prints the answer in
-published days, to the alarm point and to the cap. **The size on the line above
-is a level, and no level has a date in it.** A tree carrying no day payloads
-prints `runway: unknown` rather than a comfortable number.
+It reports the measured bytes, file count, item total, top-level directory
+totals, alarm point, Pages cap and remaining headroom. It does not forecast
+growth from a per-run item count.
 
-`published-columns` runs on the same built tree, immediately after `site-weight`.
-It reads only the parquet footers under the staged `state/` copy and checks that
-each published ledger file carries the columns its row contract declares. An
-older file that lacks a newer column is reported as history and still passes; a
-current-stamped file with different columns, a shared column with a different
-type, a newer file, or a published ledger without a door contract fails the
-build. A run that reads no parquet file for any published ledger with a door
-contract also fails, because the tree was probably not the built site.
+The same native gate reads the staged `state/` Parquet files and checks their
+footer, format and fields against the declared contracts. Older files may omit
+newer nullable fields; current files must match exactly. Planner files use the
+existing planner validator. A mismatch or a built site with no registered
+Parquet ledger fails.
 
 `bundle-gate` checks first-load library isolation, generated-document payload
 isolation, and page and payload weight. No encoder or query engine may land on

@@ -53,6 +53,15 @@ jobs:
 
       - uses: ./.github/actions/publication-runtime
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install native publication checks
+        run: npm ci --prefix tools/check-publication
+
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -81,13 +90,7 @@ jobs:
           python backend/utilities/record_publish.py run backfill backfill-vectors "${args[@]}"
           git diff --stat -- frontend/public/digest/
           python3 backend/utilities/backfill_report.py "${args[@]}"
-          python -m idhazh check-publication "${args[@]}"
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          bun run --cwd tools/check-publication src/check-digest-day.ts "${args[@]}"
 
       - name: Install the site
         working-directory: frontend
@@ -103,22 +106,16 @@ jobs:
       # that find one run BEFORE the commit and stop them. The weight ratchet
       # runs after. See ../../docs/architecture/publishing/layout.md.
       #
-      # `check-publication` above opens the named days' stories. A reading document
-      # carries a seed since 2026-09-01, so the build below never reads the
-      # stories past it and cannot fail on one.
+      # The named-day gate opens every story before the commit. The build below
+      # carries only its configured seed and cannot replace that check.
       - name: Build the site
         working-directory: frontend
         run: npm run build
 
       # The tree the deploy uploads, measured against the 1 GB Pages cap. It only
       # exists after the build above, which is why this is its own step.
-      - name: Measure the built site against the Pages cap
-        working-directory: frontend
-        run: python -m idhazh site-weight --site-tree build
-
-      - name: Check published ledger columns
-        working-directory: frontend
-        run: python -m idhazh published-columns --site-tree build
+      - name: Measure and verify the built site
+        run: bun run --cwd tools/check-publication src/check-built-site.ts --site-tree frontend/build
 
       - name: Commit the repaired days
         id: commit_backfill
