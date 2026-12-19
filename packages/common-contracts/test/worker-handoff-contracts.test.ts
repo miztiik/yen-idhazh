@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { ARTICLE_VERSION, ArticleSchema } from "../src/schemas/article.schema";
-import { SUMMARY_VERSION, SummarySchema } from "../src/schemas/summary.schema";
+import { SUMMARY_VERSION, SummarySchema, normalizeSummaryProse } from "../src/schemas/summary.schema";
 
 function fixture(path: string): Record<string, unknown> {
   return JSON.parse(readFileSync(new URL(`../../../tests/fixtures/contracts/${path}`, import.meta.url), "utf8"));
@@ -103,4 +103,5 @@ test("Summary applies the existing read-side prose normalization before digest v
     output_digest: "33e595bb06f51f3ff3ba50aaf7bad1397f41217b8ed3a1d38eafe62f62d336df",
   });
   expect(parsed.summary).toBe(normalized);
+  expect(normalizeSummaryProse("First line\r\n \r\nSecond\tparagraph.")).toBe(normalized);
 });

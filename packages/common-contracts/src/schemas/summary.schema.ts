@@ -13,7 +13,7 @@ const PYTHON_WHITESPACE = "[\\t-\\r\\x1c-\\x20\\u0085\\u00a0\\u1680\\u2000-\\u20
 const PYTHON_WHITESPACE_EXCEPT_NEWLINE = "[\\t\\x0b-\\x0d\\x1c-\\x20\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
 const PROSE_CONTROL_CHARACTERS = /[\x00-\x09\x0b-\x1f\x7f]/g;
 
-function normalizeProse(raw: string): string {
+export function normalizeSummaryProse(raw: string): string {
   const text = raw.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(PROSE_CONTROL_CHARACTERS, " ");
   const blankLines = new RegExp(`\\n${PYTHON_WHITESPACE_EXCEPT_NEWLINE}*\\n${PYTHON_WHITESPACE}*`, "gu");
   const whitespace = new RegExp(`${PYTHON_WHITESPACE}+`, "gu");
@@ -71,7 +71,7 @@ const SummaryPayloadSchema = z.preprocess(value => {
   item_id: DigestItemIdSchema,
   url_key: Sha256Schema,
   title: z.string().min(1).max(500).nullable().default(null),
-  summary: z.string().nullable().default(null).transform(value => value === null ? null : normalizeProse(value)),
+  summary: z.string().nullable().default(null).transform(value => value === null ? null : normalizeSummaryProse(value)),
   article_kind: SlugSchema.nullable().default(null),
   sentiment: SlugSchema.nullable().default(null),
   stances: z.record(SlugSchema, SlugSchema).nullable().default(null),
