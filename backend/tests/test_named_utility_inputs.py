@@ -13,7 +13,6 @@ from utilities import (
     build_reference_dataset,
     index_sizing,
     pipeline_test_ledgers,
-    token_budget,
 )
 from utilities.named_inputs import day_files, named_files
 from utilities.slow_mark_audit import average_seconds_by_module, report_modules
@@ -38,7 +37,6 @@ def test_day_addresses_do_not_discover_neighbours(tmp_path: Path) -> None:
     unrelated = a_digest(root, "2026-09-02")
     unrelated.write_bytes(b"\xff")
     assert index_sizing.digest_paths(tmp_path, ["2026-09-01"]) == [wanted]
-    assert token_budget.digest_paths(tmp_path, ["2026-09-01"]) == [wanted]
     assert len(build_reference_dataset.archive_candidates(root, ["2026-09-01"])) == 1
 
 

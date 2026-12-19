@@ -7,15 +7,9 @@ name = "idhazh"
 version = "0.1.0"
 description = "Build-time producer for yen-idhazh: a static-first, self-evaluating article digest."
 readme = "README.md"
-# The floor is what CI installs. The ceiling is what the dependencies publish:
-# the compiled ones ship one wheel per CPython minor, and `onnxruntime` is
-# pinned exactly, so its matrix is the wall. Version 1.29.0 publishes cp311
-# through cp314 and no source distribution at all, so 3.15 cannot install at any
-# price (read from the package index, 2026-08-26). Without a ceiling pip does
-# not refuse an interpreter it cannot resolve - it falls back to a source build
-# and stops answering. `a0` because pip matches this specifier with prereleases
-# enabled, so a plain `<3.15` would still admit a 3.15 beta.
-requires-python = ">=3.12,<3.15.0a0"
+# The floor is what CI installs. There is no ceiling: an install on a newer
+# interpreter that cannot resolve a compiled dependency fails and names it.
+requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
     # The single source of truth for every persisted shape (Guardrail #3). Also
@@ -44,20 +38,6 @@ dependencies = [
     # refuses anyway. Zero install cost: it is already in the tree. Beneficiary:
     # the reference dataset's split unit, plan 23 row #P2.
     "courlan>=1.3",
-    # The sentence encoder for build-time embeddings, run through the SAME ONNX
-    # file the browser loads - one artifact, two runtimes, no drift. Chosen over
-    # torch plus transformers, which is roughly 800 MB of wheels for weights
-    # that would then have to agree with a second copy. Measured 2026-08-22
-    # (Windows 11, 8 vCPU): 16 ms to embed three summaries. Beneficiary: Row #19.
-    #
-    # Pinned exactly, not floored. A committed vector is a claim that the same
-    # text re-encodes to the same bytes, and a kernel rewrite in a patch release
-    # can break that claim without breaking anything an API test would notice.
-    # A range here means two runners may disagree about the same day.
-    "onnxruntime==1.29.0",
-    # The compiled 1.x API matches the published browser's tokenizer on the
-    # BERT punctuation boundaries that differed on 0.23.
-    "tokenizers>=1,<2",
     # The parquet engine behind the ledger door. Beneficiary: every ledger read
     # or written through the door, all of it through the one module that imports
     # the engine, `backend/idhazh/ledger/parquet.py`.
@@ -182,12 +162,12 @@ strict = true
 warn_unreachable = true
 enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code"]
 
-# Measurement-only dependencies, absent from a default install and shipping no
-# type stubs of their own.
+# Dependencies that a default install does not carry, or that ship no type stubs of
+# their own.
 [[tool.mypy.overrides]]
 module = [
     "feedparser.*",
-    "onnxruntime.*",
+    "huggingface_hub.*",
     "sentence_transformers.*",
     "sklearn.*",
     "scipy.*",

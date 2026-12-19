@@ -1,6 +1,6 @@
 # all-MiniLM-L6-v2 (quantised ONNX)
 
-**Last Updated**: 2026-09-09
+**Last Updated**: 2026-12-19
 
 The sentence encoder this project commits and serves from its own origin.
 
@@ -55,8 +55,8 @@ Guardrail #1 forbids a runtime fetch to any origin but our own. A browser that
 loaded weights from a third-party hub would break that, so the weights are
 committed and served beside the pages that use them.
 
-The same file is loaded by the runner. `backend/idhazh/embed.py` runs it under
-`onnxruntime` to embed the day's items; the browser runs it under
+The same file is loaded by the runner. The search encoder (`services/text-encoder`)
+runs it under `onnxruntime-node` to embed the day's items; the browser runs it under
 `transformers.js` to embed a reader's query. **One artifact, two runtimes.** Two
 copies of the same weights agree right up until one of them is updated, and the
 failure is silent - queries and items land in subtly different spaces and search

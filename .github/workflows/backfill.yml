@@ -43,10 +43,9 @@ concurrency:
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    # Measured 2026-08-26 (Windows 11, 8 vCPU, onnxruntime 1.29.0): 0.16 s an
-    # item, one sequence per forward pass. The whole committed corpus is under
-    # five minutes of that. The bound is here for the site build, not the
-    # encoder.
+    # A named repair re-encodes a few days through the search encoder, at tens of
+    # milliseconds a text (the parity benchmark page holds the measured figures).
+    # The bound is here for the site build, not the encoder.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6

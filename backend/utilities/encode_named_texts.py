@@ -1,14 +1,13 @@
 """Which texts does a measurement encode, under which keys, and what does an arm make of each?
 
 A key names an input and never carries a text: `<date>/<item id>` for a published item, a url key
-for a dev article, `<group id>/<target id>` for a comparison target. Texts are looked up by key and
-encoded once per arm however many statistics read them.
+for a dev article, `query/<id>` for a labelled query. Texts are looked up by key and encoded once
+per arm however many statistics read them.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -26,15 +25,7 @@ DAY: Final = "day"
 RETRIEVAL_DAYS: Final = "retrieval_days"
 QUERIES: Final = "queries"
 DEV_ARTICLES: Final = "dev_articles"
-TARGETS: Final = "targets"
-SUMMARY_SENTENCES: Final = "summary_sentences"
 BOUNDARY: Final = "boundary"
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\s\n]+")
-
-
-def sentences(summary: str) -> list[str]:
-    """Split benchmark text at sentence punctuation and discard blank fragments."""
-    return [line for line in (part.strip() for part in _SENTENCE_SPLIT.split(summary)) if line]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +50,7 @@ class NamedTexts:
         )
 
 
-def name_texts(inputs: ParityInputs, target_texts: Mapping[str, str]) -> NamedTexts:
+def name_texts(inputs: ParityInputs) -> NamedTexts:
     """Name every text the statistics encode or tokenize, from the inputs they were given."""
     return NamedTexts(
         {
@@ -69,12 +60,6 @@ def name_texts(inputs: ParityInputs, target_texts: Mapping[str, str]) -> NamedTe
             },
             QUERIES: {f"query/{query.id}": query.query for query in inputs.queries},
             DEV_ARTICLES: {article.url_key: article.text for article in inputs.dev_articles},
-            TARGETS: dict(target_texts),
-            SUMMARY_SENTENCES: {
-                f"{inputs.day.key(item)}/{position}": sentence
-                for item in inputs.day.items
-                for position, sentence in enumerate(sentences(item.summary))
-            },
             BOUNDARY: {
                 f"boundary/{position}": text for position, text in enumerate(BOUNDARY_TEXTS)
             },
