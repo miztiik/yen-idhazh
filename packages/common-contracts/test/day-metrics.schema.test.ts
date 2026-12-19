@@ -30,7 +30,7 @@ function currentDay() {
     summaries_scored: 1,
     extraction_suspect: 0,
     sources_present: 1,
-    instruments: [{ column: "coherence", stat: distribution(1) }],
+    instruments: [{ column: "hhem", stat: distribution(1) }],
     sources: [{ source_id: "news-source", published: 1, truncated: 0 }],
     stage_timing: [{ stage: "visual", timed: 0 }],
   };
@@ -93,6 +93,7 @@ test("day metrics reads named retired keys and renamed eval instruments only", (
       { column: "source_seen_word_count", stat: distribution(5) },
       { column: "summary_word_count", stat: distribution(6) },
       { column: "coverage", stat: distribution(7) },
+      { column: "coherence", stat: distribution(0.8) },
     ],
     sources: [{ source_id: "news-source", published: 1, truncated: 0, doubted: 3 }],
   };
@@ -118,7 +119,7 @@ test("day metrics enforces timing, distribution, extraction and day-level invari
   }).success).toBe(false);
   expect(DayMetricsSchema.safeParse({
     ...day,
-    instruments: [{ column: "coherence", stat: { ...distribution(1), p50: 2 } }],
+    instruments: [{ column: "hhem", stat: { ...distribution(1), p50: 2 } }],
   }).success).toBe(false);
   expect(DayMetricsSchema.safeParse({
     ...day,

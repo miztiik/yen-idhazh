@@ -6,13 +6,13 @@ import {
   reject,
 } from "./primitives";
 
-export const EVAL_ROW_VERSION = "2026-12-08";
+export const EVAL_ROW_VERSION = "2026-12-19";
 
 const changelog = [
+  { version: "2026-12-19", change: "Retire the coherence score from current eval rows.", why: "Adjacent-sentence cosine did not support a quality decision." },
   { version: "2026-12-08", change: "Allow an unknown source vertical for selected digest work.", why: "Source identity does not assign a content section; historical values still read." },
   { version: "2026-11-15", change: "Retire heuristic cells; new bands use faithfulness alone.", why: "Discard old cells without changing recorded bands or scorer identities." },
   { version: "2026-09-29", change: "attempt is summary_attempt; the three word counts take item-health's names.", why: "attempt meant two tries in one ledger, and one count had two names." },
-  { version: "2026-09-24", change: "coverage and new_fact_rate go; coherence and semantic_coverage arrive.", why: "Two columns did not signal what they named, and two that do replace them." },
   { version: "2026-08-21", change: "Earlier changes are in this file's git history.", why: "A changelog says what moved lately; git is the archive." },
 ];
 
@@ -23,7 +23,7 @@ export const EvalBandReasonSchema = z.enum([
 
 export const DroppedCells = [
   "coverage", "new_fact_rate", "unsupported_numbers", "hedge_dropped", "extractiveness",
-  "verbatim_run", "self_repetition", "semantic_coverage", "evidential_density",
+  "verbatim_run", "self_repetition", "coherence", "semantic_coverage", "evidential_density",
   "speculative_density", "determinism_violation",
 ] as const;
 export const RenamedCells = {
@@ -104,7 +104,6 @@ export const EvalRowSchema = z.preprocess(
     scored_at: TimestampSchema,
     score_ms: CountSchema.default(0),
     source_digest: Sha256Schema.nullable().default(null),
-    coherence: FiniteSchema.min(-1).max(1).nullable().default(null),
   }).superRefine((row, ctx) => {
     const expected = roundPython(row.hhem - row.hhem_full, 6);
     if (Math.abs(row.hhem_delta - expected) > 1e-9) {

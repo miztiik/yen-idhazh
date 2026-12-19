@@ -206,6 +206,27 @@ test("settles real raw files by attempt, measurement key and machine evidence", 
   });
 });
 
+test("reads historical coherence without reviving it in Parquet or JSON records", async () => {
+  for (const json of [false, true]) {
+    await withState(async state => {
+      const fixtureRow = await fixture("eval-row/high.json");
+      const row = { ...fixtureRow, date: day, run_id: `${day}-1`, coherence: 0.8 };
+      await file(state, "summary-quality-evals", [row], writer(1), 1, undefined, json);
+      const result = await readDayMetricsLedger({
+        stateRoot: state, configRoot: join(root, "config"), date: day, ledger: "summary-quality-evals",
+      });
+      expect(result.complete).toBe(true);
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0]).not.toHaveProperty("coherence");
+      expect(result.rows[0]).toMatchObject({
+        hhem: fixtureRow.hhem, hhem_full: fixtureRow.hhem_full,
+        hhem_delta: fixtureRow.hhem_delta, scorer_version: fixtureRow.scorer_version,
+        output_digest: fixtureRow.output_digest,
+      });
+    });
+  }
+});
+
 test("chooses the coarsest indexed period, ignores late raw and reports missing or lost evidence", async () => {
   await withState(async state => {
     const row: Row = { ...await fixture("eval-row/high.json"), date: day, run_id: `${day}-1` };

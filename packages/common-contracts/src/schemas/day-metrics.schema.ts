@@ -7,13 +7,13 @@ import { serializeRecordsJson } from "../serialize-records-json";
 import { pythonFloat } from "../spell-python-float";
 import { DroppedCells, RenamedCells } from "./eval-row.schema";
 
-export const DAY_METRICS_VERSION = "2026-11-15";
+export const DAY_METRICS_VERSION = "2026-12-19";
 
 const changelog = [
+  { version: "2026-12-19", change: "Retire the daily coherence instrument.", why: "Its source eval score no longer supports a quality decision." },
   { version: "2026-11-15", change: "Remove retired instruments and confidence, source-doubt and difference counts.", why: "Historical records drop only named retired data on read." },
   { version: "2026-10-29", change: "New day records omit the historical label_similarity diagnostic.", why: "Classification compares labels during the consuming run." },
   { version: "2026-09-29", change: "An instrument names the three renamed eval word counts by their new names.", why: "The eval row renamed them, and a day recorded before reads under the new name." },
-  { version: "2026-09-14T01:30", change: "ItemStage gained visual, so stage_timing may name it.", why: "The enum is inlined here, so a name the event envelope gained moves this file." },
   { version: "2026-09-07", change: "Earlier changes are in this file's git history.", why: "A changelog says what moved lately; git is the archive." },
 ];
 
