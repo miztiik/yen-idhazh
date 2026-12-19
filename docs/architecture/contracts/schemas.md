@@ -36,8 +36,8 @@ generic compact-index and non-planner ledger contracts retain their Pydantic
 owners.
 
 The digest worker handoffs for article, summary, evaluation, item health,
-visual decision and pipeline inputs also belong to Zod in
-`packages/common-contracts/src/schemas/`.
+visual decision and pipeline inputs, and the published day, served view and
+console band, also belong to Zod in `packages/common-contracts/src/schemas/`.
 The worker and publisher validate the same handoff contracts, including
 retained artifacts. Existing evaluation and item-health ledger layouts retain
 their separate owners; their fields are bound to the corresponding handoffs.
