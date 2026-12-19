@@ -1,11 +1,11 @@
-"""Do the service, Python and the reader's tokenizer read the same token ids for the same texts?
+"""Do the service and the reader's tokenizer read the same token ids for the same texts?
 
-Three readers of one committed `tokenizer.json`: the service's loader (T), Python's `tokenizers`
-(P) and the browser's library run under Node and under Bun (R). Each text's ids are compared per
-named input, and a difference is sorted into the one the arms are known to have - the reader's
-library cuts a long text at the cap without the closing separator, which the service restores and
-Python keeps - and every other difference. A count over a text that has no ids from some reader is
-not a count: the coverage says which texts were read by all of them.
+Two readers of one committed `tokenizer.json`: the service's loader (T) and the browser's library
+run under Node and under Bun (R). Each text's ids are compared per named input, and a difference
+is sorted into the one the readers are known to have - the reader's library cuts a long text at
+the cap without the closing separator, which the service restores - and every other difference.
+A count over a text that has no ids from some reader is not a count: the coverage says which texts
+were read by all of them.
 """
 
 from __future__ import annotations
@@ -73,12 +73,11 @@ def compare_ids(
 
 @dataclass(frozen=True, slots=True)
 class InputIds:
-    """Every pair of readers over one named input, over exactly the texts all of them read."""
+    """The service against each reader runtime over one named input, over exactly the texts
+    all of them read."""
 
     coverage: Coverage
-    service_against_python: IdComparison
     service_against_reader: Mapping[str, IdComparison]
-    python_against_reader: Mapping[str, IdComparison]
     reader_runtimes_against_each_other: IdComparison
 
 
@@ -89,7 +88,7 @@ def compare_input(
     cap: int,
     separator_id: int,
 ) -> InputIds:
-    """`ids` holds `service`, `python`, `reader_node` and `reader_bun`, each by key."""
+    """`ids` holds `service`, `reader_node` and `reader_bun`, each by key."""
     read = [key for key in keys if all(key in by_key for by_key in ids.values())]
     coverage = cover(keys, read)
     shared = coverage.covered
@@ -99,12 +98,8 @@ def compare_input(
 
     return InputIds(
         coverage=coverage,
-        service_against_python=pair("service", "python"),
         service_against_reader={
             name: pair("service", name) for name in ("reader_node", "reader_bun")
-        },
-        python_against_reader={
-            name: pair("python", name) for name in ("reader_node", "reader_bun")
         },
         reader_runtimes_against_each_other=pair("reader_node", "reader_bun"),
     )

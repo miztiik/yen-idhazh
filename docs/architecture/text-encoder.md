@@ -113,7 +113,7 @@ state or authorize a release.
 
 The search encoder is a second process in this package. It serves 384-wide
 vectors from the int8 MiniLM the browser also loads, so a Python caller can write
-and measure search vectors with the arithmetic they were written with. It is
+and measure search vectors from the weights a reader's tab queries them with. It is
 optional: the text encoder above stays required, and a failure here stops
 neither it nor a shard. It writes no vector; the caller publishes.
 
@@ -124,7 +124,8 @@ request's `max_tokens`. At start the process hashes every file the digest map
 names; a missing or changed file stops the start. It records the weights digest
 and the runtime versions (Bun, Transformers.js, ONNX Runtime) in its identity and
 never refuses a start over a version: how far those versions move a vector is
-measured, not pinned.
+measured, not pinned. [The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+takes that measurement, and is re-run when `services/text-encoder/bun.lock` changes.
 
 Table B - What a vector depends on
 
@@ -132,7 +133,7 @@ Table B - What a vector depends on
 | --- | --- | --- |
 | B1 | One sequence per forward pass, never padded or batched | The graph is dynamically quantised and reads its activation scale from the tensor it is given, so a neighbour or a pad token would move the vector. |
 | B2 | One intra-op thread, one inter-op thread, sequential execution, the CPU provider named, the graph level from settings (`all`) | Float addition is not associative, so the thread count picks the answer. `all` is the arithmetic the committed vectors were written with. |
-| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that Python's tokenizer keeps. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
+| B3 | A text past the request's cap is cut at the cap and still ends in `[SEP]` | The library's truncation drops the closing separator that every committed vector's tokens end with. The loader restores it, and refuses a tokenizer whose own length limit is below the model's. |
 | B4 | The library's mean pooling over the attention mask, then L2 normalisation | The pooling and normalisation the committed config names; any other value stops the start. |
 
 Requests wait in a first-in first-out queue. One runs, up to
@@ -261,9 +262,9 @@ takes one request body on stdin, runs the loader the route calls over its texts 
 prints the ids it reads together with the identity it loaded. A caller that compares those ids
 with another tokenizer's compares that identity with the running process's first, so ids from
 another model, graph level or library cannot pass for the process's.
-[The parity measurement](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
-asks it, and holds the service's vectors, ids, retrieval, label decisions and coherence against
-Python's encoder and the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
+[The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+asks it, and holds the service's ids against the reader's tokenizer and its vectors and
+retrieval against the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
 instrument.
 
 ## Design rationale
@@ -292,7 +293,8 @@ search is optional and 23 MB, and one application with one failure latch would
 let an optional failure stop clustering. It runs on Transformers.js, as the
 package already does and as the browser's reader does, so the tokenizer is the
 reader's library and not a second implementation; the loader owns the one place
-that library differs from Python's, the closing separator under truncation.
+that library differs from the tokenizer that wrote the first committed vectors, the closing
+separator under truncation.
 About half of the published items reach the 256-token cap, so leaving it would
 read a different token
 sequence for each of them. A full queue refuses and a short wait queues: a

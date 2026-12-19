@@ -12,9 +12,6 @@ import pytest
 #: Text the failure carries in its message, so a test can tell whether a record repeated it.
 PLANTED: Final = "planted-by-the-test-and-never-to-be-written-down"
 
-#: What the in-process encoder's call uses, which a dropped step names with its versions.
-ENCODER_USES: Final = ("onnxruntime", "tokenizers", "numpy")
-
 
 def raise_a_real_attribute_error() -> NoReturn:
     """A library release that lacks a function this code calls: `json` has no such attribute."""
@@ -28,7 +25,7 @@ def assert_dropped_once_and_said_why(
     stderr: str,
     *,
     error: str = "AttributeError",
-    distributions: tuple[str, ...] = ENCODER_USES,
+    distributions: tuple[str, ...] = (),
 ) -> None:
     """One warning and one annotation name the step, the type, the place and the versions."""
     said = [record.getMessage() for record in caplog.records if step in record.getMessage()]

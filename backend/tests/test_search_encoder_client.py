@@ -111,6 +111,11 @@ def test_ranking_survives_quantisation(encoder: SearchEncoderClient) -> None:
     after = sorted(range(len(CORPUS)), key=lambda index: -cosine(query, restored[index]))
 
     assert exact == after
+    # The exact path a browser walks. A dtype or endianness mistake scores near zero, not near one;
+    # the bar sits just below the 0.9990 measured on real summaries.
+    assert all(
+        cosine(vector, back) > 0.998 for vector, back in zip(vectors, restored, strict=True)
+    )
 
 
 def test_a_refusal_names_its_code_and_nothing_that_was_sent(

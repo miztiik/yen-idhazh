@@ -35,7 +35,7 @@ export function searchSessionOptions(
   };
 }
 
-// The library's truncation slices to the cap and drops the closing [SEP] that Python's tokenizer keeps.
+// The library's truncation slices to the cap and drops the closing [SEP] that every committed vector's tokens end with.
 function restoreSeparator(ids: BigInt64Array, separator: bigint, maxTokens: number) {
   const last = ids.length - 1;
   if (ids[last] === separator) return;

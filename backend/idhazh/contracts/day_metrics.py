@@ -59,8 +59,7 @@ EvalColumn = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)
 
 # `<embedder id>/<encoder directory>`, the one string that says which weights
 # produced a vector. Spelled out here rather than imported, because a contract
-# may not import the rest of `idhazh` (CLAUDE.md section 4); a test pins this
-# pattern against `idhazh.embed.ENCODER_REF` so the two cannot drift.
+# may not import the rest of `idhazh` (CLAUDE.md section 4).
 EncoderRef = Annotated[
     str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*/\d{4}-\d{2}-\d{2}$")
 ]

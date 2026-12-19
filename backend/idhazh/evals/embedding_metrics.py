@@ -23,8 +23,8 @@ _PAIR = 2
 class Encoder(Protocol):
     """Whatever turns sentences into unit vectors, in input order.
 
-    A protocol rather than `idhazh.embed.Embedder` so this module states what it
-    needs rather than what production happens to hand it, and so a test can
+    A protocol rather than the search encoder's client so this module states what
+    it needs rather than what production happens to hand it, and so a test can
     drive it with vectors it wrote down.
     """
 
@@ -44,7 +44,7 @@ def mean_adjacent_cosine(vectors: list[list[float]]) -> float | None:
     """The mean dot product of each neighbouring pair, or None below two vectors.
 
     A dot product rather than a full cosine because the caller hands over unit
-    vectors - `Embedder.encode` L2-normalises every one it returns - so dividing
+    vectors - the search encoder L2-normalises every one it returns - so dividing
     by two lengths of 1.0 is arithmetic that can only lose bits.
 
     Split out from `coherence` so the arithmetic can be checked against numbers
@@ -69,7 +69,7 @@ def coherence(summary: str, *, encoder: Encoder) -> float | None:
     Raw rather than rescaled to 0-to-1, so the number stays the cosine a reader
     can recompute from two vectors.
 
-    **One sequence per forward pass, which is `Embedder.encode`'s contract and
+    **One sequence per forward pass, which is the search encoder's contract and
     not an accident of this call.** The encoder is dynamically quantised, so a
     batch sets the activation range every sentence in it is measured against -
     batching these to save time would make a summary's score depend on how many

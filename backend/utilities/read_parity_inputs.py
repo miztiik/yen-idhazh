@@ -19,11 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from idhazh import ledger
 from idhazh.choose_searchable_text import is_readable, text_for
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.evals.retrieval import DIGEST_RELDIR, LabelledQuery, load_queries
 from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, vector_bytes
 from utilities.named_inputs import day_files
@@ -35,7 +32,6 @@ BOUNDARY_TEXTS: Final = ("a\u061db", "a\u0c84b")
 
 REFERENCE_DATASET_RELDIR: Final = "corpus/reference-dataset-1"
 DEV_SPLIT_RELPATH: Final = f"{REFERENCE_DATASET_RELDIR}/splits/dev.txt"
-STATE_RELDIR: Final = "state"
 
 _URL_KEY: Final = re.compile(r"[0-9a-f]{64}")
 
@@ -43,8 +39,6 @@ _URL_KEY: Final = re.compile(r"[0-9a-f]{64}")
 @dataclass(frozen=True, slots=True)
 class PublishedItem:
     item_id: str
-    title: str
-    summary: str
     #: What a reader searches and what a published vector is made from.
     text: str
     earns_a_vector: bool
@@ -76,7 +70,7 @@ class PublishedDay:
 @dataclass(frozen=True, slots=True)
 class DevArticle:
     url_key: str
-    #: The text production compares with the targets: the headline, then the body.
+    #: The headline, then the body: the text a label decision is made from.
     text: str
 
 
@@ -90,8 +84,6 @@ def read_published_day(root: Path, date: str, *, min_readable_letter_share: floa
         items.append(
             PublishedItem(
                 item_id=item.item_id,
-                title=item.title,
-                summary=item.summary,
                 text=text,
                 earns_a_vector=is_readable(text, min_readable_letter_share),
             )
@@ -108,13 +100,6 @@ def read_published_day(root: Path, date: str, *, min_readable_letter_share: floa
             if stored is not None:
                 committed[item_id] = stored
     return PublishedDay(date=date, items=tuple(items), committed=committed)
-
-
-def read_day_eval_rows(root: Path, date: str) -> list[EvalRow]:
-    """The day's committed score rows, read back through the ledger door."""
-    return ledger.load_days(
-        root / STATE_RELDIR, LedgerName.SUMMARY_QUALITY_EVALS, [date], model=EvalRow
-    )
 
 
 def read_labelled_queries(root: Path) -> tuple[tuple[LabelledQuery, ...], tuple[str, ...]]:
@@ -162,7 +147,6 @@ def read_dev_articles(root: Path) -> tuple[DevArticle, ...]:
 @dataclass(frozen=True, slots=True)
 class ParityInputs:
     day: PublishedDay
-    eval_rows: tuple[EvalRow, ...]
     queries: tuple[LabelledQuery, ...]
     retrieval_days: tuple[PublishedDay, ...]
     dev_articles: tuple[DevArticle, ...]
@@ -171,13 +155,12 @@ class ParityInputs:
 def read_parity_inputs(
     root: Path, inputs_root: Path, date: str, *, min_readable_letter_share: float
 ) -> ParityInputs:
-    """Every named input of one measurement. Published days and score rows come from `root`; the
-    labelled queries and the reference dataset from `inputs_root`, which is the same tree in a real
-    run and a small one in a test."""
+    """Every named input of one measurement. Published days come from `root`; the labelled
+    queries and the reference dataset from `inputs_root`, which is the same tree in a real run
+    and a small one in a test."""
     queries, retrieval_dates = read_labelled_queries(inputs_root)
     return ParityInputs(
         day=read_published_day(root, date, min_readable_letter_share=min_readable_letter_share),
-        eval_rows=tuple(read_day_eval_rows(root, date)),
         queries=queries,
         retrieval_days=tuple(
             read_published_day(root, named, min_readable_letter_share=min_readable_letter_share)

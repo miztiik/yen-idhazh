@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -992,7 +992,7 @@ write, so it differs between any two builds of one commit.
 
 ## Set up the backend environment
 
-Python 3.12, 3.13 or 3.14. CI installs 3.12.
+Python 3.12 or newer. CI installs 3.12.
 
 ```powershell
 python -m venv .venv
@@ -1003,11 +1003,11 @@ python -m venv .venv
 
 **Read that second line before you install.** `python -m venv` takes whatever
 `python` resolves to, which is often not the one you meant. `pyproject.toml`
-declares `requires-python = ">=3.12,<3.15.0a0"`, so pip refuses an interpreter
-outside the range instead of hanging on it -
+declares `requires-python = ">=3.12"`, so pip refuses an older interpreter. It
+sets no ceiling: an install on a newer interpreter that cannot resolve a
+compiled dependency fails and names that package.
 [../reference/agent-notes/shell-and-tools.md](../reference/agent-notes/shell-and-tools.md#the-python-environment)
-records the symptom, and the escape when the machine has
-nothing else.
+says how to choose the interpreter.
 
 **`uv pip install` does not work here.** It fails with a `HandshakeFailure`
 against `files.pythonhosted.org`. `ensurepip` then `pip`
@@ -1122,8 +1122,8 @@ name - so a new test module has to be classified before it can merge.
 
 **Thirty-three modules carry no mark on purpose.** A developer working in one of
 those areas already has something shorter to run than the whole suite: that
-module. And `-m "not slow"` still pays for the two longest tests outside the
-slow set, one in `test_extract.py` at 37 s and one in `test_embed.py` at 16 s.
+module. And `-m "not slow"` still pays for the longest test outside the
+slow set, one in `test_extract.py` at 37 s.
 
 **Do not size a gate from one run on your own machine.** On a box several agents
 share, the same suite spans a factor of three depending on who else is working,

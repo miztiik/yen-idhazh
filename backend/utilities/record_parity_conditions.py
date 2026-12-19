@@ -2,7 +2,7 @@
 
 A number about arithmetic is a claim about the machine as much as about the code (Guardrail #10),
 and the committed vectors record neither: which CPU kernels ran is not in them. So every reading
-carries the CPU's model and flags, the image the runner reports, the versions of both runtimes and
+carries the CPU's model and flags, the image the runner reports, the versions of the runtimes and
 the encoder identity the service reported through its binding - never the binding itself, which
 holds a lease.
 """
@@ -56,7 +56,6 @@ def _version_of(command: str) -> str | None:
 
 def read_conditions(
     *,
-    python_versions: Mapping[str, str],
     service_identity: Mapping[str, Any],
     reader_runtimes: Mapping[str, str],
 ) -> dict[str, Any]:
@@ -73,7 +72,6 @@ def read_conditions(
         "platform": platform.platform(),
         "runner": {name: os.environ[name] for name in RUNNER_VARIABLES if name in os.environ},
         "python": platform.python_version(),
-        "python_libraries": dict(python_versions),
         "node": _version_of("node"),
         "bun": _version_of("bun"),
         "service_encoder": dict(service_identity),

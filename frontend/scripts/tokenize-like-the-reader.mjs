@@ -8,7 +8,7 @@
  * writes a text anywhere.
  *
  * `backend/utilities/measure_encoder_parity.py` runs it under Node and under Bun and compares both with
- * the Python and the TypeScript encoder. Texts arrive as one JSON array on stdin and never as arguments,
+ * the TypeScript encoder's own ids. Texts arrive as one JSON array on stdin and never as arguments,
  * because a text is a stranger's words.
  *
  *   node frontend/scripts/tokenize-like-the-reader.mjs --max-tokens 256 < texts.json

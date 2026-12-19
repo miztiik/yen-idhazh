@@ -310,8 +310,8 @@ export interface ExplorerConfig {
  * `assistConfig()` returns is inlined into the prerendered `/archive/`
  * document, so a knob no component opens would ride to every reader who ever
  * loads that page. `max_tokens` and `min_readable_letter_share` belong to the
- * encoder, read by `backend/idhazh/embed.py`, and the `model_` keys to the
- * build.
+ * encoder, read by the digest when it asks the search encoder for vectors, and
+ * the `model_` keys to the build.
  *
  * The browser needs its own token cap and holds one in `$lib/assist/loader.ts`,
  * hardcoded. That is a second copy of one number and it is a real defect, but

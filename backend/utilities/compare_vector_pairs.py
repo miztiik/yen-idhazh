@@ -2,13 +2,11 @@
 
 Bytes are what a day commits and what a reader decodes, so every pair is compared as the signed
 int8 values the bytes hold: 255 and 1 are two quanta apart, not 254. A cosine is taken on those
-values, which equals the cosine of the decoded unit vectors because the scale cancels. Where float
-vectors exist for both sides, the float cosine and the largest component gap are reported beside,
-because bytes alone cannot tell a rounding edge from real drift.
+values, which equals the cosine of the decoded unit vectors because the scale cancels.
 
-Three pairs are read over one list of keys - T against P, P against C and T against C - so the
-noise floor (P against C) and the code difference (T against P) cannot be taken over different
-texts. `compare_arms` takes the keys once and reads only those.
+The service's vectors are read against the committed bytes over one list of keys, taken once by
+`compare_with_committed`, so the byte reading and the neighbour reading cannot cover different
+texts.
 """
 
 from __future__ import annotations
@@ -62,9 +60,6 @@ class PairReading:
     cosine_p05: float
     median_cosine: float
     worst_rows: tuple[WorstRow, ...]
-    #: Present when float vectors were given for both sides.
-    worst_float_cosine: float | None = None
-    largest_component_gap: float | None = None
 
     @property
     def byte_identical_share(self) -> float:
@@ -79,9 +74,6 @@ def compare_bytes(
     keys: Sequence[str],
     left: Mapping[str, bytes],
     right: Mapping[str, bytes],
-    *,
-    left_floats: Mapping[str, Sequence[float]] | None = None,
-    right_floats: Mapping[str, Sequence[float]] | None = None,
 ) -> PairReading:
     a, b = _matrix(keys, left), _matrix(keys, right)
     delta = np.abs(a - b)
@@ -92,13 +84,6 @@ def compare_bytes(
         for step in range(HISTOGRAM_BINS)
     )
     order = np.argsort(cosines, kind="stable")[:LISTED_ROWS]
-    worst_float: float | None = None
-    largest_gap: float | None = None
-    if left_floats is not None and right_floats is not None and keys:
-        fa = np.array([left_floats[key] for key in keys], dtype=np.float64)
-        fb = np.array([right_floats[key] for key in keys], dtype=np.float64)
-        worst_float = float((fa * fb).sum(axis=1).min())
-        largest_gap = float(np.abs(fa - fb).max())
     return PairReading(
         keys=tuple(keys),
         byte_identical_vectors=int((per_vector_worst == 0).sum()),
@@ -113,8 +98,6 @@ def compare_bytes(
         worst_rows=tuple(
             WorstRow(keys[i], int(per_vector_worst[i]), float(cosines[i])) for i in order
         ),
-        worst_float_cosine=worst_float,
-        largest_component_gap=largest_gap,
     )
 
 
@@ -164,39 +147,26 @@ def compare_neighbours(
 
 
 @dataclass(frozen=True, slots=True)
-class ArmComparison:
-    """The three pairs over one list of keys, so the floor and the code difference share texts."""
+class CommittedComparison:
+    """The service's vectors against the committed bytes, over one list of keys."""
 
     coverage: Coverage
     keys: tuple[str, ...]
-    service_against_python: PairReading
-    python_against_committed: PairReading
     service_against_committed: PairReading
-    neighbours_service_against_python: NeighbourReading | None
-    neighbours_python_against_committed: NeighbourReading | None
+    neighbours_service_against_committed: NeighbourReading | None
 
 
-def compare_arms(
+def compare_with_committed(
     named: Sequence[str],
     committed: Mapping[str, bytes],
-    python_bytes: Mapping[str, bytes],
     service_bytes: Mapping[str, bytes],
-    *,
-    python_floats: Mapping[str, Sequence[float]],
-    service_floats: Mapping[str, Sequence[float]],
-) -> ArmComparison:
-    """Read the named keys that have bytes from all three; say which named keys had not."""
-    missing_from: dict[str, list[str]] = {
-        "no committed vector": [],
-        "no Python vector": [],
-        "no service vector": [],
-    }
+) -> CommittedComparison:
+    """Read the named keys that have bytes from both; say which named keys had not."""
+    missing_from: dict[str, list[str]] = {"no committed vector": [], "no service vector": []}
     read: list[str] = []
     for key in named:
         if key not in committed:
             missing_from["no committed vector"].append(key)
-        elif key not in python_bytes:
-            missing_from["no Python vector"].append(key)
         elif key not in service_bytes:
             missing_from["no service vector"].append(key)
         else:
@@ -204,22 +174,11 @@ def compare_arms(
     coverage = cover(named, read, missing_from)
     keys = coverage.covered
     can_rank = len(keys) > NEIGHBOURS + 1
-    return ArmComparison(
+    return CommittedComparison(
         coverage=coverage,
         keys=keys,
-        service_against_python=compare_bytes(
-            keys,
-            service_bytes,
-            python_bytes,
-            left_floats=service_floats,
-            right_floats=python_floats,
-        ),
-        python_against_committed=compare_bytes(keys, python_bytes, committed),
         service_against_committed=compare_bytes(keys, service_bytes, committed),
-        neighbours_service_against_python=(
-            compare_neighbours(keys, service_bytes, python_bytes) if can_rank else None
-        ),
-        neighbours_python_against_committed=(
-            compare_neighbours(keys, python_bytes, committed) if can_rank else None
+        neighbours_service_against_committed=(
+            compare_neighbours(keys, service_bytes, committed) if can_rank else None
         ),
     )
