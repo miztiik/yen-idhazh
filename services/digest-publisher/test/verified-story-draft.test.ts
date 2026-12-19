@@ -14,6 +14,11 @@ import {
 } from "../src/prepare-verified-story-draft";
 import { verifyCommittedStoryRecipe } from "../src/read-committed-story-recipe";
 import { projectVerifiedStoryDayRequest } from "../src/request-owned-story-day";
+import { stageStoryClustersReceipt } from "../src/stage-story-clusters-evidence";
+import { serializeDigestDay } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
+import { RecordStoryClustersRequest } from "../../cluster-stories/src/declare-cluster-contracts";
+import { ASSEMBLE_STORY_DAY_VERSION } from "../../cluster-stories/src/declare-cluster-paths";
+import { recordStoryClusters } from "../../cluster-stories/src/record-story-clusters";
 import {
   loadClusterRecipe, loadClusterSettings,
 } from "../../cluster-stories/src/load-cluster-settings";
@@ -130,6 +135,53 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     await verifyCommittedStoryRecipe(recipeCheck);
     await expect(verifyCommittedStoryRecipe({ ...recipeCheck, listenerRecipeSha256: "f".repeat(64) }))
       .rejects.toThrow("owned cluster listener differ");
+    const digestJson = serializeDigestDay(held.draft.day!);
+    const clusterRequest = RecordStoryClustersRequest.parse({
+      version: ASSEMBLE_STORY_DAY_VERSION,
+      state_dir: `${held.history.baseDir}/state`,
+      digest_json: digestJson,
+      candidate: {
+        version: "2026-12-06", accepted_base: first.baseCommit,
+        source_delivery: admission.workers.selection.run_id, cutoff: AT,
+        admitted_fresh_keys: [], groups: [],
+        active: { version: "2026-12-06", cutoff: AT, clusters: [] }, lifecycle: [],
+      },
+      previous: null, recipe_sha256: held.history.recipeSha256,
+      identity: {
+        run_id: admission.workers.selection.run_id, attempt: 1, job: "assemble", shard: 0,
+        producer: "services.digest_publisher", git_sha: "a".repeat(40),
+        pipeline_name: null, task_name: null,
+      },
+      max_lifecycle_entries: clusterSettings.max_lifecycle_entries,
+      completed_item_ids: [article.item_id], rollup: null, observed_at_utc: AT, reuse_draft: false,
+    });
+    const receipt = await recordStoryClusters({ root: repo, request: clusterRequest, identity: {
+      recipe_sha256: held.history.recipeSha256,
+      encoder: {
+        model_id: "test-model", revision: "a".repeat(40), preset_sha256: "b".repeat(64),
+        runtime: "transformers-js-onnx-fp32", dimensions: 768, max_tokens: 2048,
+      },
+    } });
+    expect(receipt.status).toBe("written");
+    if (receipt.status !== "written") throw new Error("Expected a written story receipt");
+    const evidence = {
+      snapshot: first, history, digestJson, response: receipt,
+      control: { deadline: performance.now() + 180_000 }, maxFileBytes: 2_000_000,
+    };
+    await expect(stageStoryClustersReceipt({
+      ...evidence, response: { ...receipt, sha256: "f".repeat(64) },
+    })).rejects.toThrow("differ from the service response");
+    await expect(stageStoryClustersReceipt({ ...evidence, maxFileBytes: 1 }))
+      .rejects.toThrow("exceeds the file limit");
+    await expect(stageStoryClustersReceipt({ ...evidence, snapshot: second }))
+      .rejects.toThrow("same verified snapshot");
+    const staged = await stageStoryClustersReceipt(evidence);
+    const expectedPath = `state/${receipt.state_rel_path}`;
+    expect(staged.writes).toEqual([{ kind: "add", path: expectedPath, sourcePath: expectedPath }]);
+    expect(await readFile(join(first.outputRoot, ...expectedPath.split("/"))))
+      .toEqual(await readFile(join(repo, ...clusterRequest.state_dir.split("/"), ...receipt.state_rel_path.split("/"))));
+    const batch = await first.prepare({ writes: staged.writes, deletions: [], permissions: staged.permissions });
+    expect(batch.operations).toMatchObject([{ kind: "add", path: expectedPath, sha256: receipt.sha256 }]);
     await put("config/cluster-stories/settings.json", `${await config("cluster-stories/settings.json")}\n`);
     await expect(verifyCommittedStoryRecipe(recipeCheck)).rejects.toThrow("not committed");
   } finally {

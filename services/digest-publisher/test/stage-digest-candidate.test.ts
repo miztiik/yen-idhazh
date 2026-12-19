@@ -164,7 +164,9 @@ test("stages the real candidate, preserving base projections and leaving duplica
       signal,
     });
     const { batch, receipt } = await prepareDigestDelivery({
-      snapshot, candidate: stagedCandidate, observations, published, console, writer: publisherWriter, signal,
+      snapshot, candidate: stagedCandidate, observations, published,
+      story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
+      console, writer: publisherWriter, signal,
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
     const prefix = "frontend/public/digest/2026/12/18";
