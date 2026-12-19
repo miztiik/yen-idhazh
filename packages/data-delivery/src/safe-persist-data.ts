@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, link, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { calculatePushBackoffMs } from "./calculate-push-backoff";
 import {
   CommitPreparedBatchInputSchema,
   CommitPreparedBatchResultSchema,
@@ -992,10 +993,7 @@ async function deliverToGit(
     }
     const remaining = deadline - performance.now();
     if (remaining <= 0) break;
-    const backoff = Math.ceil(Math.min(
-      input.retry.base_step_seconds * 2 ** Math.min(progress.pushes - 1, input.retry.ceiling_after),
-      input.retry.ceiling_seconds,
-    ) * 1000);
+    const backoff = Math.ceil(calculatePushBackoffMs(input.retry, progress.pushes));
     if (backoff >= remaining) break;
     await new Promise(resolveDelay => setTimeout(resolveDelay, backoff));
   }

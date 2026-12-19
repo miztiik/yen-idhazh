@@ -1,4 +1,5 @@
 export { safe_persist_data, SafePersistDataError } from "./safe-persist-data";
+export { calculatePushBackoffMs } from "./calculate-push-backoff";
 export {
   CommitPreparedBatchInputSchema,
   CommitPreparedBatchResultSchema,
