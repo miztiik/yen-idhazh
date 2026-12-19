@@ -347,6 +347,12 @@ commit, observed tip if available, and push count: the remote may already
 have accepted it. The caller must not automatically replay an unconfirmed
 batch; it must first verify that candidate and every intended effect.
 
+After confirmed delivery, the native materializer reads the inventory and
+explicitly named state inputs from the observed commit. It refuses foreign
+local changes, preserves only completed writes proven by the invocation's
+receipt, and removes stale state within the named scopes. Its private
+worktree ref records the state baseline for a later materialization.
+
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes
