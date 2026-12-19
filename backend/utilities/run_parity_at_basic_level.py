@@ -19,6 +19,7 @@ from utilities.decide_dev_labels import decide_for_arm, load_tag_context
 from utilities.describe_parity_run import ParityRun
 from utilities.encode_named_texts import (
     DAY,
+    FIRST_PASS_GROUP,
     RETRIEVAL_DAYS,
     bytes_by_key,
     encode_all,
@@ -29,7 +30,7 @@ from utilities.encode_with_service_arm import service_encoder
 from utilities.judge_parity_readings import Verdict, judge_recall, judge_tag_decisions
 from utilities.measure_recall_by_arm import measure_recall
 from utilities.read_parity_inputs import BOUNDARY_TEXTS
-from utilities.time_encoder_calls import describe_timings, warmed
+from utilities.time_encoder_calls import describe_timings, time_passes, warmed
 
 BASIC = "basic"
 
@@ -104,6 +105,22 @@ def measure_at_basic_level(run: ParityRun) -> dict[str, Any]:
             timeout_seconds=run.subprocess_timeout_seconds,
         ),
     )
+    timings = describe_timings(
+        python_at_production_level=python_search,
+        python_at_basic=python_basic,
+        service_at_basic=service_basic,
+        python_tags=python_tags,
+        service_tags_at_basic=service_tags,
+    )
+    day_text_list = list(day_texts.values())
+    day_text_timing = {
+        name: time_passes(encoder, day_text_list, run.timing_passes, FIRST_PASS_GROUP)
+        for name, encoder in (
+            ("python_at_production_level", python_search),
+            ("python_at_basic", python_basic),
+            ("service_at_basic", service_basic),
+        )
+    }
     return {
         "phase": "basic graph level",
         "verdicts": [
@@ -116,11 +133,6 @@ def measure_at_basic_level(run: ParityRun) -> dict[str, Any]:
         "service_at_basic_against_python_and_committed": against_production,
         "recall": recall,
         "tag_decisions": tags,
-        "timings": describe_timings(
-            python_at_production_level=python_search,
-            python_at_basic=python_basic,
-            service_at_basic=service_basic,
-            python_tags=python_tags,
-            service_tags_at_basic=service_tags,
-        ),
+        "timings": timings,
+        "day_text_timing": day_text_timing,
     }

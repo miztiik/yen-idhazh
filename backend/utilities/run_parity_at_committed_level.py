@@ -28,6 +28,7 @@ from utilities.encode_named_texts import (
     BOUNDARY,
     DAY,
     DEV_ARTICLES,
+    FIRST_PASS_GROUP,
     RETRIEVAL_DAYS,
     NamedTexts,
     bytes_by_key,
@@ -47,7 +48,7 @@ from utilities.judge_parity_readings import (
 from utilities.measure_recall_by_arm import RecallReading, measure_recall
 from utilities.read_named_token_ids import SOURCES, read_named_token_ids
 from utilities.read_parity_inputs import BOUNDARY_TEXTS
-from utilities.time_encoder_calls import TimedEncoder, describe_timings, warmed
+from utilities.time_encoder_calls import TimedEncoder, describe_timings, time_passes, warmed
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,6 +244,11 @@ def measure_at_committed_level(run: ParityRun) -> dict[str, Any]:
         python_tags=arms.python_tags,
         service_tags=arms.service_tags,
     )
+    day_texts = list(named.groups[DAY].values())
+    measured["day_text_timing"] = {
+        "python": time_passes(arms.python_search, day_texts, run.timing_passes, FIRST_PASS_GROUP),
+        "service": time_passes(arms.service_search, day_texts, run.timing_passes, FIRST_PASS_GROUP),
+    }
     if "p5" in wanted:
         measured["dropped_tokens"] = _read_dropped(run, named)
     if python_vectors:

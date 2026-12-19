@@ -33,6 +33,8 @@ class ParityRun:
     reported_caps: tuple[int, ...]
     #: Bound on one child process (a tokenizer script, the label command).
     subprocess_timeout_seconds: float
+    #: How many times each arm encodes the named day's texts for the speed comparison.
+    timing_passes: int
 
     @property
     def assist(self) -> AssistConfig:
