@@ -1,0 +1,32 @@
+name: Digest Publisher runtime
+description: Prepare the native Publisher, owned story and machine listeners, and real site gates.
+
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/publication-runtime
+
+    - uses: ./.github/actions/machine-apis
+      with:
+        publication_runtime_ready: 'true'
+
+    - uses: ./.github/actions/prepare-story-services
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: |
+          frontend/package-lock.json
+          tools/check-publication/package-lock.json
+
+    - name: Install the native Publisher and the real site gates
+      shell: bash
+      run: |
+        set -euo pipefail
+        for package in backend/digest-publication services/data-delivery \
+                       services/digest-publisher services/model-guardrails; do
+          bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+        done
+        npm ci --ignore-scripts --prefix tools/check-publication
+        npm ci --prefix frontend

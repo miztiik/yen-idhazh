@@ -1,12 +1,14 @@
 /** Which checked-out settings bound native Digest base reads and delivery retries? */
 import { z } from "zod";
 import { PushRetrySchema } from "@idhazh/data-delivery";
+import { selectHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl } from "./publisher-base-git";
 
 const SETTINGS_PATH = "config/digest-publisher.json";
 const RETRY_PATH = "config/push-retry.json";
-const CONTROL_PATHS = [SETTINGS_PATH, RETRY_PATH] as const;
+const LISTENER_PATH = "config/hono-server.json";
+const CONTROL_PATHS = [SETTINGS_PATH, RETRY_PATH, LISTENER_PATH] as const;
 // Bootstrap reads only these declarations, before their own budgets are known.
 const CONTROL_FILE_BYTES = 1024 * 1024;
 const SETTINGS_VERSION = "2026-12-19";
@@ -20,11 +22,18 @@ const DigestPublisherSettingsSchema = z.strictObject({
   }).refine(base => base.max_file_bytes <= base.max_total_bytes, {
     path: ["max_file_bytes"], message: "Must not exceed the total byte limit",
   }),
+  http: z.strictObject({
+    max_request_bytes: z.int().positive(),
+    max_response_bytes: z.int().positive(),
+    body_timeout_ms: z.int().positive(),
+  }),
 }).meta({
   version: SETTINGS_VERSION,
   readCompatibility: "Read the current declaration from the trusted execution revision.",
-  changelog: [{ version: SETTINGS_VERSION, change: "Bound named Digest base reads." }],
+  changelog: [{ version: SETTINGS_VERSION, change: "Bound named Digest base reads and private Publisher HTTP." }],
 });
+
+export type PublisherHttpSettings = z.infer<typeof DigestPublisherSettingsSchema>["http"];
 
 async function readControl(checkout: PublisherBaseGit, path: typeof CONTROL_PATHS[number]): Promise<unknown> {
   const entry = await checkout.entry(path);
@@ -41,6 +50,7 @@ export async function loadDigestPublisherSettings(input: {
   repository: string;
   revision: string;
   control: PublisherBaseControl;
+  listener?: boolean;
 }) {
   const checkout = await PublisherBaseGit.fromCheckedOutCommit(
     input.repository, input.revision, input.control, {
@@ -49,9 +59,10 @@ export async function loadDigestPublisherSettings(input: {
       maxTotalBytes: CONTROL_PATHS.length * CONTROL_FILE_BYTES,
     },
   );
-  const [settings, retry] = await Promise.all([
+  const [settings, retry, server] = await Promise.all([
     readControl(checkout, SETTINGS_PATH).then(value => DigestPublisherSettingsSchema.parse(value)),
     readPublisherPushRetry(checkout),
+    input.listener ? readControl(checkout, LISTENER_PATH).then(value => selectHonoSettings(value, "digest-publisher")) : undefined,
   ]);
   return {
     limits: {
@@ -60,5 +71,7 @@ export async function loadDigestPublisherSettings(input: {
       maxTotalBytes: settings.base.max_total_bytes,
     },
     retry,
+    http: settings.http,
+    server,
   };
 }

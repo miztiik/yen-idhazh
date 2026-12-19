@@ -1,13 +1,14 @@
 /** How does an owned listener turn private startup controls into Publisher authority? */
 import { constants } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 import { readDigestSelection } from "@idhazh/common-contracts";
 import { preparePublisherAuthority } from "./prepare-publisher-authority";
 import { checkControl } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
 import { PublisherStartupSchema, readPublisherApiIdentity } from "./read-publisher-startup";
 import type { PublisherStartup } from "./read-publisher-startup";
+import { isWithinPublisherDirectory, resolvePublisherEvidence, resolvePublisherWorkspace } from "./resolve-publisher-workspace";
 
 export async function preparePublisherStartup(input: {
   root: string;
@@ -30,33 +31,31 @@ export async function preparePublisherStartup(input: {
     limits: input.limits,
   });
   checkControl(input.control);
-  const workspace = resolve(authority.repository, ...startup.workspace.split("/"));
-  const workspaceInfo = await lstat(workspace);
-  const varInfo = await lstat(resolve(authority.repository, "backend", "var"));
-  const privateRoot = await realpath(resolve(authority.repository, "backend", "var"));
-  const actual = await realpath(workspace);
-  const inside = relative(privateRoot, actual);
-  if (!varInfo.isDirectory() || varInfo.isSymbolicLink()
-    || !workspaceInfo.isDirectory() || workspaceInfo.isSymbolicLink()
-    || inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
-    throw new Error("Publisher workspace must be a private directory");
-  }
+  const { workspace, directory } = await resolvePublisherEvidence(authority.repository, startup);
   const retainedRepository = startup.actions === undefined
     ? undefined : await authority.retainedRepository(startup.actions, input.control);
   let currentSelection;
   let currentArtifactRoot: string | undefined;
+  let currentArchiveRoot: string | undefined;
   if (startup.current !== undefined) {
     checkControl(input.control);
     const artifactRoot = isAbsolute(startup.current.artifactRoot)
       ? startup.current.artifactRoot : resolve(input.root, startup.current.artifactRoot);
     const artifactInfo = await lstat(artifactRoot);
     const actualArtifactRoot = await realpath(artifactRoot);
-    const artifactWithin = relative(actual, actualArtifactRoot);
     if (!artifactInfo.isDirectory() || artifactInfo.isSymbolicLink()
-      || artifactWithin === ".." || artifactWithin.startsWith(`..${sep}`) || isAbsolute(artifactWithin)) {
+      || !isWithinPublisherDirectory(workspace, actualArtifactRoot)) {
       throw new Error("Current artifacts must be inside the private Publisher workspace");
     }
     currentArtifactRoot = actualArtifactRoot;
+    if (startup.current.archiveRoot !== undefined) {
+      currentArchiveRoot = await resolvePublisherWorkspace(authority.repository, startup.current.archiveRoot);
+      if (!isWithinPublisherDirectory(workspace, currentArchiveRoot) || currentArchiveRoot === workspace
+        || isWithinPublisherDirectory(currentArchiveRoot, currentArtifactRoot)
+        || isWithinPublisherDirectory(currentArtifactRoot, currentArchiveRoot)) {
+        throw new Error("Current ZIPs must be separate from the staged worker artifacts");
+      }
+    }
     const path = isAbsolute(startup.current.selectionPath)
       ? startup.current.selectionPath : resolve(input.root, startup.current.selectionPath);
     const before = await lstat(path);
@@ -92,7 +91,7 @@ export async function preparePublisherStartup(input: {
     }
   }
   return {
-    startup, authority, workspace: actual, retainedRepository, currentSelection, currentArtifactRoot,
+    startup, authority, workspace, directory, retainedRepository, currentSelection, currentArtifactRoot, currentArchiveRoot,
     identity: readPublisherApiIdentity(startup, input.pid),
   };
 }

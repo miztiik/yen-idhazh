@@ -324,6 +324,25 @@ def test_a_day_of_four_decisions_lands_one_in_each_place(tmp_path: Path) -> None
     assert [row.item_id for row in queue.rows] == ["ai-01", "ai-02", "ai-03", "ai-04"]
 
 
+def test_review_reads_named_worker_shards_without_merging(tmp_path: Path) -> None:
+    digest_root, run_root = an_ordinary_day(tmp_path)
+    worker_root = tmp_path / "worker-artifacts"
+    for shard in (0, 2, 4):
+        (worker_root / f"items-{shard}").mkdir(parents=True)
+    for item, shard in (("ai-01", 0), ("ai-02", 2), ("ai-04", 4)):
+        name = f"{item}{PAYLOAD_SUFFIX}"
+        (run_root / DATE / "items" / name).rename(worker_root / f"items-{shard}" / name)
+    queue = review_queue.build(
+        date=DATE,
+        digest_root=digest_root,
+        run_root=run_root,
+        out_root=tmp_path / "review",
+        budget_bytes=5_000_000,
+        worker_artifacts=(worker_root, 4),
+    )
+    assert [row.item_id for row in queue.rows] == ["ai-01", "ai-02"]
+
+
 def test_a_decision_for_a_story_the_day_did_not_publish_is_not_reviewed(tmp_path: Path) -> None:
     """The question is about the visuals a reader met."""
     digest_root, run_root = an_ordinary_day(tmp_path, unpublished="ai-04")

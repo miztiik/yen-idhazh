@@ -372,7 +372,7 @@ The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
 for its base membership, draw, health and schema operations and `2026-12-10`
 for story-day preparation. Bun owns the routes and schemas under
 `services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
-under `run-digest-story-task.ts`, which owns `text-encoder`, `top-stories` and
+under the Publisher's `ownStoryServices` scope, which owns `text-encoder`, `top-stories` and
 `cluster-stories`. Council calls the separate draw route from Bun.
 
 Table M - Cluster-stories operations
@@ -477,6 +477,28 @@ and classification digest maps that differ. The
 [search encoder page](../architecture/text-encoder.md#the-search-encoder) owns
 the queue, the arithmetic rules and the events, and the
 [listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
+
+## Current Digest Publisher family
+
+The job-local Publisher verifies its child over the private startup pipe and
+loopback. Each native route requires its private lease and rejects browser
+origins. The request cannot choose paths, a repository, a revision or write
+permissions. No command is replayed after a lost response: the owner reads
+the same child invocation's terminal result, or reports that it is unavailable.
+
+Table Q - Digest Publisher operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Q1 | POST | `/api/2026-12-19/publish-digest-day` | Admit one current publish or retained check-only/publish command. |
+| Q2 | GET | `/api/2026-12-19/get-digest-publisher-health` | Verify the owned PID and that it has not accepted a command. |
+| Q3 | GET | `/api/2026-12-19/get-digest-publisher-schema` | Read OpenAPI derived from the native Zod contracts, without a UI. |
+
+The result distinguishes a landed or already-present day, no changes, and a
+private check. A refusal distinguishes invalid input, a failed check,
+cancellation, failed delivery and an unconfirmed push. Only an unconfirmed
+push names the candidate commit; it does not claim to have published.
+See [workflows](github-actions.md#assembly-recovery) for the supported caller.
 
 ## Upstream native-protocol exception
 

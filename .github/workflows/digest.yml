@@ -623,6 +623,7 @@ jobs:
           if-no-files-found: ignore
 
   assemble:
+    name: Assemble and publish digest
     needs: [plan-feed-ingestion, work]
     permissions:
       contents: write
@@ -632,146 +633,80 @@ jobs:
     if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      PUBLISHER_WORKSPACE: backend/var/publication/assemble
+      DISPATCH_COUNT: ${{ needs.plan-feed-ingestion.outputs.dispatch_count }}
+      ACCOUNTING_DAY: ${{ needs.plan-feed-ingestion.outputs.date }}
     steps:
       - uses: actions/checkout@v6
 
-      - uses: ./.github/actions/publication-runtime
+      - uses: ./.github/actions/digest-publisher-runtime
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: python -m pip install -e .
+      - name: Prepare private input directories
+        run: mkdir -p "$PUBLISHER_WORKSPACE"/{selection,worker-archives,worker-artifacts}
 
       - name: Read the planner's selected articles
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
-          path: ${{ runner.temp }}/digest-selection
+          path: ${{ env.PUBLISHER_WORKSPACE }}/selection
+          digest-mismatch: error
 
-      # The listener serves the source-text cleaner as well as the measurements, and the
-      # assembly cleans chart text, so a job that cannot start it stops before it works.
-      - name: Prepare machine APIs
-        uses: ./.github/actions/machine-apis
-        with:
-          date: ${{ needs.plan-feed-ingestion.outputs.date }}
-          pipeline: digest
-          publication_runtime_ready: 'true'
-
-      # Before the embeddings and the site build, which want the runner the
-      # bandwidth reading wants.
-      - name: What machine this job drew
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python backend/utilities/digest_publish.py measure \
-            python backend/utilities/digest_publish.py run fingerprint \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --shard 0 \
-            --job assemble
-
-      - uses: actions/download-artifact@v8
+      # Keep the ZIP names, even when the download action unwraps a single match.
+      # The Publisher stages only the planner's named shards, never merged members.
+      - name: Download the worker archives separately
+        uses: actions/download-artifact@v8
         with:
           pattern: items-*
+          skip-decompress: true
           merge-multiple: true
-          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/items/
+          path: ${{ env.PUBLISHER_WORKSPACE }}/worker-archives
+          digest-mismatch: error
+
+      - uses: actions/setup-python@v7
+        id: operator_python
+        continue-on-error: true
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install optional corpus and review tools
+        id: operator_tools
+        if: steps.operator_python.outcome == 'success'
+        continue-on-error: true
+        run: python -m pip install -e .
 
       - name: Acquire the optional corpus input attempt
+        id: corpus_input
+        if: steps.operator_tools.outcome == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
         run: >-
           python backend/utilities/download_digest_items.py
-          --date "${{ needs.plan-feed-ingestion.outputs.date }}" --execution "${{ github.run_id }}"
-          --commit "${{ github.sha }}" --trigger "$CORPUS_TRIGGER"
+          --date "$ACCOUNTING_DAY" --execution "$GITHUB_RUN_ID"
+          --commit "$GITHUB_SHA" --trigger "$CORPUS_TRIGGER"
 
       - name: Install the optional corpus API
+        id: corpus_api
+        if: steps.corpus_input.outcome == 'success'
         continue-on-error: true
         run: bun install --frozen-lockfile --cwd services/harvest-corpus
 
       - name: Prepare the optional corpus update
+        if: steps.corpus_api.outcome == 'success'
         continue-on-error: true
         run: python backend/utilities/run_digest_corpus.py
 
-      - uses: ./.github/actions/prepare-story-services
-        id: story_services
-
-      - name: Assemble and publish
-        env:
-          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
-        run: |
-          set -euo pipefail
-          python backend/utilities/digest_publish.py measure \
-            bun run --no-install services/text-encoder/src/run-search-encoder-task.ts --allow-unencoded -- \
-            bun run --no-install services/cluster-stories/src/run-digest-story-task.ts \
-            --preset "$STORY_PRESET" \
-            --run-id "${{ github.run_id }}" \
-            --attempt "${{ github.run_attempt }}" \
-            assemble \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
-            --runner ubuntu-latest
-
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install the site
-        working-directory: frontend
-        run: npm ci
-
-      # Validate this run's day before committing; older days are unchanged.
-      # The site build does not read every story fetched later by the browser.
-      - name: The day this run wrote still matches its contracts
-        run: python -m idhazh check-publication --day "${{ needs.plan-feed-ingestion.outputs.date }}"
-
-      - name: Build the site
-        working-directory: frontend
-        run: npm run build
-
-      # Measure the built deployment tree, not the smaller committed payloads.
-      # Stop before committing if the built site exceeds the Pages size cap.
-      - name: Measure the built site against the Pages cap
-        working-directory: frontend
-        run: python -m idhazh site-weight --site-tree build
-
-      - name: Check published ledger columns
-        working-directory: frontend
-        run: python -m idhazh published-columns --site-tree build
-
-      # Preserve completed raw/artifacts; rebuild derived outputs on fresh main.
-      # A corpus seal is checked on every parent; stale optional work is not replayed.
-      - name: Commit the day
-        id: commit_day
-        env:
-          COMMIT_MESSAGE: "digest: ${{ needs.plan-feed-ingestion.outputs.date }}"
-          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
+      # The owned command checks its candidate, delivers or retries, then imports
+      # named files from the observed published tip without moving HEAD or the index.
+      - name: Publish and import the confirmed digest
         run: >-
-          bun run --no-install services/cluster-stories/src/run-digest-story-task.ts
-          --preset "$STORY_PRESET"
-          --run-id "${{ github.run_id }}"
-          --attempt "${{ github.run_attempt }}"
-          publish
-          --date "${{ needs.plan-feed-ingestion.outputs.date }}"
-          --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
-          --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json"
-
-      # Materialize only published named inputs; HEAD/index remain code-pinned.
-      - name: Read the actual published inputs
-        env:
-          PUBLISHED_TIP: ${{ steps.commit_day.outputs.candidate }}
-        run: python backend/utilities/digest_publish.py published-inputs --tip "$PUBLISHED_TIP"
+          bun run --no-install services/digest-publisher/src/run-digest-publisher.ts
+          --source current --mode publish --permit-push --runner ubuntu-latest
+          --workspace "$PUBLISHER_WORKSPACE" --dispatch-count "$DISPATCH_COUNT"
 
       - name: Rebuild the site against the tree that was pushed
         working-directory: frontend
@@ -783,15 +718,31 @@ jobs:
         working-directory: frontend
         run: npm run bundle-gate
 
+      - name: Retain Publisher evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: publisher-evidence
+          path: |
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/hono-server-digest-publisher.*
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/hono-server_digest-publisher_*.log
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-command-result.json
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-receipt.json
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
+          retention-days: 7
+          if-no-files-found: ignore
+
       # Review downloaded items and charts without gating publication.
       # Keep failed-day results; a step timeout bounds optional work.
       - name: Build the day's review tree
-        if: always()
+        if: ${{ always() && steps.operator_tools.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 5
         run: |
           python backend/utilities/review_queue.py \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
+            --date "$ACCOUNTING_DAY" \
+            --worker-artifacts "$PUBLISHER_WORKSPACE/worker-artifacts" \
+            --dispatch-count "$DISPATCH_COUNT" \
             --budget-mb 5
 
           # Retain partial review results even when review generation fails.

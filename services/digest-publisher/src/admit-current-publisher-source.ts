@@ -3,17 +3,26 @@ import { admitDigestInput } from "../../../backend/digest-publication/src/admit-
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
 import type { readDigestIntakeSettings } from "./read-digest-intake-settings";
 import { readCurrentDigestShards } from "./read-current-digest-shards";
+import { stageCurrentWorkerArchives } from "./stage-current-worker-archives";
 
 export async function admitCurrentPublisherSource(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
   limits: Awaited<ReturnType<typeof readDigestIntakeSettings>>["work"];
+  archiveLimits?: Awaited<ReturnType<typeof readDigestIntakeSettings>>;
   signal: AbortSignal;
 }) {
-  const { startup, currentSelection, currentArtifactRoot, authority } = input.prepared;
+  const { startup, currentSelection, currentArtifactRoot, currentArchiveRoot, authority } = input.prepared;
   if (startup.current === undefined || currentSelection === undefined || currentArtifactRoot === undefined) {
     throw new Error("Publisher startup has no current source");
   }
   if (!startup.writesAllowed) throw new Error("Publisher startup does not permit writes");
+  if (currentArchiveRoot !== undefined) {
+    if (input.archiveLimits === undefined) throw new Error("Current ZIP input requires archive bounds");
+    await stageCurrentWorkerArchives({
+      archiveRoot: currentArchiveRoot, artifactRoot: currentArtifactRoot, selection: currentSelection,
+      dispatchCount: startup.current.dispatchCount, limits: input.archiveLimits, signal: input.signal,
+    });
+  }
   const completedShards = await readCurrentDigestShards({
     artifactRoot: currentArtifactRoot,
     selection: currentSelection,

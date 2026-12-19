@@ -8,6 +8,9 @@ export const DIGEST_PUBLISH_VERSION = "2026-12-19" as const;
 export const DIGEST_PUBLISH_PATH = `/api/${DIGEST_PUBLISH_ROUTE_VERSION}/publish-digest-day`;
 export const DIGEST_PUBLISH_HEALTH_PATH = `/api/${DIGEST_PUBLISH_ROUTE_VERSION}/get-digest-publisher-health`;
 export const DIGEST_PUBLISH_SCHEMA_PATH = `/api/${DIGEST_PUBLISH_ROUTE_VERSION}/get-digest-publisher-schema`;
+export const PUBLISHER_LEASE_HEADER = "x-idhazh-digest-publisher-lease";
+// A lease is a 256-bit secret carried only by the owner and the listener.
+export const PUBLISHER_LEASE_BYTES = 32;
 
 const version = z.literal(DIGEST_PUBLISH_VERSION);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
@@ -63,6 +66,25 @@ export const PublishDigestRefusalSchema = z.strictObject({
 }).meta(meta);
 export type PublishDigestRefusal = z.infer<typeof PublishDigestRefusalSchema>;
 
+export function publisherRefusalStatus(code: PublishDigestRefusal["code"]) {
+  switch (code) {
+    case "INPUT": case "CHECK": return 422;
+    case "CANCELLED": return 503;
+    case "DELIVERY": return 502;
+    case "UNCONFIRMED": return 500;
+  }
+}
+
+export const PublishDigestReplySchema = z.union([PublishDigestResultSchema, PublishDigestRefusalSchema]);
+export type PublishDigestReply = z.infer<typeof PublishDigestReplySchema>;
+
+export const PublisherHealthSchema = z.strictObject({
+  version,
+  status: z.literal("ready"),
+  pid: z.int().positive(),
+  command_accepted: z.boolean(),
+}).meta(meta);
+
 const baseline = z.strictObject({ mode: z.literal("100644"), oid: commit });
 const receiptWrite = z.strictObject({
   path: DeliveryPathSchema, sha256: digest, kind: z.enum(["add", "replace"]),
@@ -93,25 +115,33 @@ export type PublishDigestReceipt = z.infer<typeof PublishDigestReceiptSchema>;
 export function describeDigestPublisherRoutes() {
   const reference = (name: string) => ({ $ref: `#/components/schemas/${name}` });
   const content = (name: string) => ({ "application/json": { schema: reference(name) } });
+  const refusal = { description: "Publication refused", content: content("PublishDigestRefusal") };
   return {
     openapi: "3.1.0",
     info: { title: "Digest publisher", version: DIGEST_PUBLISH_ROUTE_VERSION },
+    security: [{ PublisherLease: [] }],
     paths: {
       [DIGEST_PUBLISH_PATH]: { post: {
         requestBody: { required: true, content: content("PublishDigestRequest") },
         responses: {
           200: { description: "Published or checked", content: content("PublishDigestResult") },
-          422: { description: "Publication refused", content: content("PublishDigestRefusal") },
+          403: refusal, 409: refusal, 413: refusal, 422: refusal, 500: refusal, 502: refusal, 503: refusal,
         },
       } },
-      [DIGEST_PUBLISH_HEALTH_PATH]: { get: { responses: { 200: { description: "Publisher health" } } } },
+      [DIGEST_PUBLISH_HEALTH_PATH]: { get: { responses: {
+        200: { description: "Publisher health", content: content("PublisherHealth") }, 403: refusal,
+      } } },
       [DIGEST_PUBLISH_SCHEMA_PATH]: { get: { responses: { 200: { description: "OpenAPI document" } } } },
     },
-    components: { schemas: {
-      PublishDigestRequest: z.toJSONSchema(PublishDigestRequestSchema),
-      PublishDigestResult: z.toJSONSchema(PublishDigestResultSchema),
-      PublishDigestRefusal: z.toJSONSchema(PublishDigestRefusalSchema),
-      PublishDigestReceipt: z.toJSONSchema(PublishDigestReceiptSchema),
-    } },
+    components: {
+      securitySchemes: { PublisherLease: { type: "apiKey", in: "header", name: PUBLISHER_LEASE_HEADER } },
+      schemas: {
+        PublishDigestRequest: z.toJSONSchema(PublishDigestRequestSchema),
+        PublishDigestResult: z.toJSONSchema(PublishDigestResultSchema),
+        PublishDigestRefusal: z.toJSONSchema(PublishDigestRefusalSchema),
+        PublishDigestReceipt: z.toJSONSchema(PublishDigestReceiptSchema),
+        PublisherHealth: z.toJSONSchema(PublisherHealthSchema),
+      },
+    },
   };
 }

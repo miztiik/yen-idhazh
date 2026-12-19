@@ -17,8 +17,8 @@ startup; requests cannot choose a destination, model, executable or file.
 The cluster package installs no inference stack. Prepare the encoder's
 verified artifacts and use its native task owner to start a cluster command.
 
-The TypeScript task owner (`services/cluster-stories/src/run-digest-story-task.ts`
-and `own-story-services.ts`) supervises the owned `text-encoder`, `top-stories`,
+The Publisher uses `services/cluster-stories/src/own-story-services.ts` to
+supervise the owned `text-encoder`, `top-stories`,
 and `cluster-stories` listeners and supplies a private `0o600` binding file
 under `backend/var/`. The cluster listener verifies the preset bytes, the
 encoder's leased health and its declared batch bound before serving work. The

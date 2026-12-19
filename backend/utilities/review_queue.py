@@ -64,6 +64,7 @@ import shutil
 import sys
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
+from datetime import date as calendar_date
 from decimal import Decimal
 from pathlib import Path
 from typing import Final
@@ -71,7 +72,6 @@ from typing import Final
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
-from idhazh.assemble import PUBLIC_ROOT, day_dir  # noqa: E402
 from idhazh.atomic_write import write_atomic  # noqa: E402
 from idhazh.contracts.digest_day import DigestDay, DigestItem  # noqa: E402
 from idhazh.contracts.review_queue import (  # noqa: E402
@@ -89,6 +89,7 @@ from idhazh.contracts.visual_decision import (  # noqa: E402
 )
 
 LOG: Final = logging.getLogger("idhazh")
+PUBLIC_ROOT: Final = Path("frontend/public/digest")
 
 #: Where a local run writes, and the directory the workflow uploads. One path,
 #: so the artifact door and the local door cannot hand a reviewer two shapes.
@@ -300,23 +301,29 @@ def build(
     run_root: Path,
     out_root: Path,
     budget_bytes: int,
+    worker_artifacts: tuple[Path, int] | None = None,
 ) -> ReviewQueue:
     """Write one day's review tree and return the queue it holds."""
     _refuse_a_published_tree(out_root)
 
-    published_day = day_dir(digest_root, date)
+    published_day = digest_root.joinpath(*calendar_date.fromisoformat(date).isoformat().split("-"))
     payload = published_day / "digest.json"
     if not payload.is_file():
         raise SystemExit(f"no published day at {payload.as_posix()} - build the day first")
     day = DigestDay.read(payload)
     by_id: dict[str, DigestItem] = {item.item_id: item for item in day.items}
 
-    items_dir = run_root / date / "items"
-    if not items_dir.is_dir():
+    candidates: tuple[Path, ...] = (run_root / date / "items",)
+    if worker_artifacts is not None:
+        root, dispatch_count = worker_artifacts
+        if dispatch_count < 1:
+            raise ValueError("review requires a positive planner dispatch count")
+        candidates = tuple(root / f"items-{shard}" for shard in range(dispatch_count))
+    items_dirs = tuple(path for path in candidates if path.is_dir() and not path.is_symlink())
+    if not items_dirs:
         raise SystemExit(
-            f"no run payloads under {items_dir.as_posix()} - the decisions live here and "
-            "nowhere else, so download the run's items artifact or point --run-root at a "
-            "day you produced yourself"
+            "no run payloads in the named worker directories; supply the run's worker "
+            "artifacts or point --run-root at the day you produced"
         )
 
     # `data_path` is relative to the published root, and the digest tree is one
@@ -325,7 +332,7 @@ def build(
     found: dict[ReviewPopulation, list[tuple[VisualDecision, DigestItem]]] = {
         population: [] for population in ReviewPopulation
     }
-    for decision in _decisions(items_dir):
+    for decision in (decision for path in items_dirs for decision in _decisions(path)):
         item = by_id.get(decision.item_id)
         if item is None:
             # A decision for a story the day did not publish. The question is
@@ -402,6 +409,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--date", required=True, help="the published day to review, YYYY-MM-DD")
     parser.add_argument("--digest-root", type=Path, default=PUBLIC_ROOT)
     parser.add_argument("--run-root", type=Path, default=DEFAULT_RUN_ROOT)
+    parser.add_argument("--worker-artifacts", type=Path, help="private items-N root")
+    parser.add_argument("--dispatch-count", type=int, help="number of planned worker slots")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument(
         "--budget-mb",
@@ -410,6 +419,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="what the tree may weigh before every population is capped in proportion",
     )
     args = parser.parse_args(argv)
+    if (args.worker_artifacts is None) != (args.dispatch_count is None):
+        parser.error("--worker-artifacts and --dispatch-count must be supplied together")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     queue = build(
@@ -418,6 +429,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_root=args.run_root,
         out_root=args.out,
         budget_bytes=args.budget_mb * 1_000_000,
+        worker_artifacts=(
+            (args.worker_artifacts, args.dispatch_count)
+            if args.worker_artifacts is not None
+            else None
+        ),
     )
     for entry in queue.census:
         LOG.info(

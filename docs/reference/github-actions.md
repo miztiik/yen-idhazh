@@ -210,18 +210,28 @@ before assembly, re-encoding or site work. This startup check reads no ledger
 files; the later published-column check still validates the built site's actual
 files.
 
-The measured `Assemble and publish` step starts the
-[search encoder](../architecture/text-encoder.md#running-a-command-under-it)
-around the story supervisor, using the existing story-services install.
-Assembly can still publish when the encoder is unavailable; a binding that
-names different weights fails the run.
+The `assemble` job is displayed as **Assemble and publish digest**. It reads
+the planner's file by artifact ID and keeps the worker ZIPs separate, even
+when only one was uploaded. The Publisher verifies and opens only members
+assigned to each `items-N` directory, using the planner's `dispatch_count`,
+including empty trailing workers. A missing shard does not erase its
+successful siblings.
+
+The native command owns the [Publisher listener](api-routing.md#current-digest-publisher-family)
+and supervises its story services and optional search encoder. It runs the
+real named-day and built-site checks before delivery. On confirmed publish,
+the caller imports the exact observed tip without moving the checkout's HEAD
+or index; the job then runs the ordinary build and bundle gate. Corpus
+preparation and the review artifact remain optional.
 
 ## Assembly recovery
 
 `digest-recovery.yml` runs current default-branch code against a completed
 Content refresh run's latest attempt. Supply its `source_run` ID.
-`check_only` defaults to true: assembly and all precommit checks run, but no day
-is committed. Set it to false only when the recovered day should be published.
+`check_only` defaults to true: the normal precommit checks run in private
+scratch, but no candidate commit, push, published-input import, or telemetry
+delivery takes place. Set it to false only when the recovered day should be
+published.
 
 The utility reads the source attempt's `planner-article-text-<run-id>-<attempt>`
 artifact, of which only `selected-articles.json` is used, and builds the plan
@@ -229,34 +239,21 @@ from it in memory. It validates the platform artifact checksums, source
 run/attempt/code identity and each worker payload against the articles the
 planner assigned to that worker. It refuses missing successful-worker artifacts,
 expired or corrupt inputs, mixed attempts, unplanned files and foreign local
-bytes. Each refusal
-the utility itself decides carries a machine-readable reason, the
-`RefusalReason` enum in
-[`digest_recovery_refusal.py`](../../backend/utilities/digest_recovery_refusal.py),
-whose value is the sentence the operator reads. Failed workers may have missing
+bytes. It gets the authoritative shard count from the same attempt's
+authenticated, contiguous `work (N)` inventory. An input refusal is distinct
+from failed checks, cancellation and delivery. Failed workers may have missing
 outputs; completed sibling outputs remain, and the normal census records
 unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
 artifacts keep 7 days, so that is the window.
 
-To reproduce assembly locally, use the workflow's command from a clean
-checkout with the publication runtime, site dependencies and pinned encoder
-assets prepared. The encoder imports Host Probes even when it does not record.
-Install the shared machine runtime without a pipeline or accounting date so
-recovery leaves machine recording off. The machine listener wraps the
-optional search encoder, which wraps
-`services/cluster-stories/src/run-digest-story-task.ts recover`, which
-supervises the owned [native encoder](../architecture/text-encoder.md), Top
-Stories and cluster-stories listeners. The direct utility can restore without
-starting those services:
+The workflow prepares the same native runtime as scheduled publication. Its
+`run-digest-publisher.ts` command receives `--source retained`,
+`--source-run-id` and `--mode check-only` or `--mode publish`; only the
+publishing job supplies the private startup `--permit-push` flag. The command
+gets the checkout and Actions identity from the owning job, not the retained
+payload. There is no restore-only command.
 
-```powershell
-python backend/utilities/digest_recover.py <source-run-id> --restore-only
-```
-
-Omit `--check-only` from the owned assembly command to deliver through the
-normal publisher. `--restore-only` validates and restores the retained inputs
-without assembly or publication.
 The recovery execution must differ from the source execution. The planner's
 file, worker payloads and content record retain the source run and code
 revision. New raw file envelopes and publication receipts name the recovery
@@ -275,7 +272,10 @@ Day contracts, site build, Pages size and published-column checks precede the
 commit; the publisher takes the checked day as an argument, so recovery cannot
 publish a day that has not been checked. Fresh-main regeneration, immutable
 collisions, published-input import, the final site rebuild and bundle gate use
-the normal publication path.
+the normal publication path. Both modes keep the terminal result, candidate
+receipt and any completed timing evidence in the private `recovery-evidence`
+artifact for the same seven-day window as worker inputs. A lost reply with no
+terminal result does not authorize a second submission.
 Recovery does not start Pages publication; committed changes reach the site on
 the publication schedule or through a manual dispatch.
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CommitShaSchema } from "@idhazh/common-contracts";
 import { DeliveryPathSchema } from "@idhazh/data-delivery";
 import { ApiHostStartupSchema, ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
+import { PUBLISHER_LEASE_BYTES } from "./declare-publisher-contracts";
 
 export const PublisherStartupSchema = z.strictObject({
   ...ApiHostStartupSchema.shape,
@@ -12,6 +13,7 @@ export const PublisherStartupSchema = z.strictObject({
   workspace: DeliveryPathSchema,
   revision: CommitShaSchema,
   job: z.literal("assemble"),
+  runner: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
   writesAllowed: z.boolean(),
   actions: z.strictObject({
     serverUrl: z.string().min(1),
@@ -20,12 +22,16 @@ export const PublisherStartupSchema = z.strictObject({
   current: z.strictObject({
     selectionPath: z.string().min(1),
     artifactRoot: z.string().min(1),
+    archiveRoot: DeliveryPathSchema.optional(),
     dispatchCount: z.int().positive(),
   }).optional(),
 }).refine(value => /^[1-9][0-9]*$/.test(value.run.run_id), {
   path: ["run", "run_id"], message: "Publisher execution must identify a trusted run",
 });
 export type PublisherStartup = z.infer<typeof PublisherStartupSchema>;
+export const PublisherListenerStartupSchema = PublisherStartupSchema.safeExtend({
+  lease: z.hex().length(PUBLISHER_LEASE_BYTES * 2),
+});
 
 export function readPublisherApiIdentity(startup: PublisherStartup, pid: number) {
   return ApiReadySchema.parse({

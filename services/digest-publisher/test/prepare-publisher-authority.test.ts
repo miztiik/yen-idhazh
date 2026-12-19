@@ -39,6 +39,7 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     });
     const baseConfig = (maxFiles: number) => JSON.stringify({
       version: "2026-12-19", base: { max_files: maxFiles, max_file_bytes: 4096, max_total_bytes: 8192 },
+      http: { max_request_bytes: 4096, max_response_bytes: 32_768, body_timeout_ms: 5000 },
     });
     await writeFile(join(repository, "config", "push-retry.json"), config(4));
     await writeFile(join(repository, "config", "digest-publisher.json"), baseConfig(10));
@@ -113,6 +114,7 @@ test("derives writer and delivery budget from the trusted execution, not retaine
       workspace: "backend/var/private-publisher",
       revision,
       job: "assemble" as const,
+      runner: "local",
       writesAllowed: false,
       current: { selectionPath, artifactRoot: "backend/var/private-publisher", dispatchCount: 1 },
       run: { run_id: "18", attempt: 2, started_at: new Date().toISOString(), context: createRootContext() },

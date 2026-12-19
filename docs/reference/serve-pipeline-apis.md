@@ -37,7 +37,7 @@ Table A - Listener settings
 | A14 | `listeners.text-encoder` | Keeps port `8796` and its existing model startup and cleanup deadlines in the listener override; other groups retain the shared defaults. |
 | A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
 | A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. Its [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) waits the readiness wait for a ready process, the shutdown wait for it to drain, and gives its command the forced-exit wait to leave after a stop signal. |
-| A17 | `listeners.digest-publisher.port` | `8799`; reserved for the job-local digest publisher, using the shared supervision waits. Configuration alone does not start it. |
+| A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -61,6 +61,7 @@ delivery startup; `services/data-delivery/src/serve-delivery-api.ts` receives
 standardized delivery startup; the probe package's
 `src/api/serve-machine-apis.ts` receives machine startup; the Top stories
 package's `src/serve-top-stories-api.ts` receives Top stories startup;
+`services/digest-publisher/src/serve-digest-publisher.ts` receives Publisher startup;
 `services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
 startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
 startup. Each native entry validates its complete private packet and builds
@@ -94,7 +95,7 @@ Table B - Route groups
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
 | B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
-| B11 | `digest-publisher` | Configured private identity for the job-local publisher; this configuration does not activate a workflow or start a listener. |
+| B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

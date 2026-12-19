@@ -24,7 +24,7 @@ export async function admitPublisherSource(input: {
   const timer = setTimeout(() => deadline.abort(new Error("Publisher base deadline exhausted")), checkControl(input.control));
   try {
     const admitted = await admitCurrentPublisherSource({
-      prepared: input.prepared, limits: input.limits.work,
+      prepared: input.prepared, limits: input.limits.work, archiveLimits: input.limits,
       signal: AbortSignal.any([input.control.signal, deadline.signal]),
     });
     checkControl(input.control);
