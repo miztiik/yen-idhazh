@@ -31,6 +31,7 @@ export type DigestStagingRegistrations = Readonly<{
   repository: string;
   revision: string;
   fragmentsPrefix: string;
+  fragmentsActive: boolean;
   metricsPrefix: string;
   metricsActive: boolean;
 }>;
@@ -60,11 +61,12 @@ export async function readDigestStagingRegistrations(input: {
   const registry = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await git.read(entry))) as unknown;
   const catalog = parseLedgerCatalog(registry);
   const fragments = catalog.require("digest-fragments");
+  const fragmentFamily = catalog.families.find(entry => entry.ledgers.includes(fragments));
   const metrics = catalog.require("day-metrics");
   const family = catalog.families.find(entry => entry.name === "day-metrics");
   const suffix = registrySuffix.parse(registry).families.find(entry => entry.name === "day-metrics")
     ?.ledgers.find(entry => entry.name === "day-metrics")?.suffix;
-  if (fragments.grain !== "tree" || metrics.grain !== "day" || suffix !== ".json" || !family) {
+  if (fragments.grain !== "tree" || !fragmentFamily || metrics.grain !== "day" || suffix !== ".json" || !family) {
     throw new Error("Digest projection ledger registration is invalid");
   }
   const result: DigestStagingRegistrations = Object.freeze({
@@ -72,6 +74,7 @@ export async function readDigestStagingRegistrations(input: {
     repository: git.repository,
     revision: git.commit,
     fragmentsPrefix: fragments.prefix,
+    fragmentsActive: fragmentFamily.lifecycle_status === "active",
     metricsPrefix: metrics.prefix,
     metricsActive: family.lifecycle_status === "active",
   });
@@ -105,6 +108,7 @@ export async function stageDigestCandidate(input: {
       inventory: null,
     };
   }
+  if (!registrations.fragmentsActive) throw new Error("Cannot publish a changed digest while its fragment ledger is inactive");
   const day = DigestDaySchema.parse(assembly.day);
   const fragment = DigestRunFragmentSchema.parse(assembly.fragment);
   const manifest = RunManifestSchema.parse(candidate.manifest);

@@ -96,6 +96,8 @@ receipt. A rebuild reads the winning active slice and published addresses
 before applying its saved fragments. It can replace its unpublished draft
 but not an accepted raw file; the winning day sequence carries terminal
 lifecycle entries forward. An unchanged result files nothing new.
+If the fragment ledger is paused or retired, the Publisher refuses a changed
+edition rather than publishing a day it cannot replay.
 
 The selected Top stories and selection run observations follow the same
 candidate rule. A run with zero selected leads writes no `selected-top-stories`

@@ -296,6 +296,21 @@ test("stages the real candidate, preserving base projections and leaving duplica
       .toEqual(await readFile(join(repo, ...chart.split("/"))));
     expect(await readFile(join(snapshot.outputRoot, ...orphan.split("/")), "utf8")).toBe("orphan");
     expect(legacyBatch.operations.some(entry => entry.path === orphan)).toBe(false);
+
+    await snapshot.dispose();
+    const pausedRegistry = JSON.parse(await readFile(join(project, "config", "ledgers.json"), "utf8"));
+    pausedRegistry.families.find((entry: { name: string }) =>
+      entry.name === "digest-fragments").lifecycle_status = "paused";
+    await writeFile(registryFile, JSON.stringify(pausedRegistry));
+    git(repo, "add", "config/ledgers.json");
+    git(repo, "commit", "-m", "Pause digest fragments");
+    const pausedRevision = git(repo, "rev-parse", "HEAD");
+    const paused = await readDigestStagingRegistrations({ repository: repo, revision: pausedRevision, control, limits });
+    snapshot = await PublisherBaseSnapshot.fromCheckedOutCommit({
+      repository: repo, expectedCommit: pausedRevision, scratchParent: root, control, limits,
+    });
+    await expect(stageDigestCandidate({ snapshot, candidate: next, registrations: paused, signal }))
+      .rejects.toThrow("fragment ledger is inactive");
   } finally {
     await snapshot?.dispose();
     await rm(root, { recursive: true, force: true });
