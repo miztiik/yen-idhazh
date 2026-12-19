@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRootContext } from "@idhazh/common-contracts";
+import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
 import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
@@ -17,6 +17,7 @@ import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "../
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { upsertPublicationStateEntries } from "../src/deliver-work-receipts";
 import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
+import { stageDigestObservations } from "../src/stage-digest-observations";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -40,7 +41,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     git(repo, "commit", "-m", "base");
     const revision = git(repo, "rev-parse", "HEAD");
     const limits = { maxFiles: 50, maxFileBytes: 2_000_000, maxTotalBytes: 8_000_000 };
-    const control = { deadline: performance.now() + 120_000 };
+    const control = { deadline: performance.now() + 600_000 };
     const registryFile = join(repo, "config", "ledgers.json");
     const modifiedRegistry = JSON.parse(await readFile(registryFile, "utf8"));
     const fragmentRegistration = modifiedRegistry.families.find((entry: { name: string }) => entry.name === "digest-fragments");
@@ -57,8 +58,29 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const admission = admitDigestInput({
       source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
       selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
-      completedShards: [shard(0, workerPayloads(article, { chart: true }))],
+      completedShards: [shard(0, workerPayloads(article, { chart: true, evaluation: 0.8 }))],
     });
+    const observations = await stageDigestObservations({
+      snapshot, configRoot: join(project, "config"), digestRoot: "frontend/public/digest", windowDays: 1,
+      admission: admission.workers,
+      writer: WriterIdentitySchema.parse({
+        run_id: `${DATE}-9`, attempt: 1, job: "assemble", shard: 0,
+        pipeline_name: "digest", task_name: "assemble", producer: "tests.publisher", git_sha: "a".repeat(40),
+      }),
+      settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+      extraction: { max_per_article: 50, min_chart_points: 2 },
+      healthRegistration: {
+        name: "item-health", family: "item-health", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["item-health"],
+      },
+      evaluationRegistration: {
+        name: "summary-quality-evals", family: "summary-quality-evals", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["summary-quality-evals"],
+      },
+      signal: new AbortController().signal,
+    });
+    expect(observations.healthRows.rows[0]?.run_id).toBe(admission.workers.selection.run_id);
+    expect(observations.scoreRows.rows[0]?.hhem).toBe(0.8);
     const config = JSON.parse(await readFile(join(project, "config", "idhazh.json"), "utf8"));
     const modelId: string = config.classification_encoding.model_id;
     const settings = {
@@ -91,7 +113,8 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const input = {
       admission,
       base: { day: null, fragments: [], manifest: null, publishedUrlKeys: new Set<string>(),
-        monthDays: [], chartPaths: new Set<string>(), scoreRows: [], healthRows: [] },
+        monthDays: [], chartPaths: new Set<string>(), scoreRows: observations.scoreRows.rows,
+        healthRows: observations.healthRows.rows },
       assembly: { ...settings, retainedFragment: fragment, leads: [],
         projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [] } } },
       search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
@@ -127,13 +150,13 @@ test("stages the real candidate, preserving base projections and leaving duplica
       writes.push({ kind: "replace", path: stagedCandidate.inventory.path, sourcePath: stagedCandidate.inventory.path });
     }
     const batch = await snapshot.prepare({
-      writes: [...writes,
+      writes: [...writes, ...observations.writes,
         { kind: "replace", path: consolePath, sourcePath: consolePath },
         { kind: "add", path: ledgerPath, sourcePath: ledgerPath },
       ],
       deletions: stagedCandidate.deletions,
       permissions: {
-        add: [...stagedCandidate.permissions.add, ledgerPath],
+        add: [...stagedCandidate.permissions.add, ...observations.permissions.add, ledgerPath],
         replace: [...stagedCandidate.permissions.replace, consolePath],
         delete: [...stagedCandidate.permissions.delete],
       },
@@ -220,4 +243,4 @@ test("stages the real candidate, preserving base projections and leaving duplica
     await snapshot?.dispose();
     await rm(root, { recursive: true, force: true });
   }
-}, 120_000);
+}, 600_000);
