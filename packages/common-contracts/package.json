@@ -14,6 +14,7 @@
     "./schemas/visual-data": "./src/schemas/visual-data.schema.ts",
     "./schemas/pipeline-inputs": "./src/schemas/pipeline-inputs.schema.ts",
     "./schemas/digest-day": "./src/schemas/digest-day.schema.ts",
+    "./schemas/day-metrics": "./src/schemas/day-metrics.schema.ts",
     "./schemas/digest-view": "./src/schemas/digest-view.schema.ts",
     "./schemas/search-index": "./src/schemas/digest-search-index.schema.ts",
     "./schemas/run-manifest": "./src/schemas/digest-run-manifest.schema.ts",

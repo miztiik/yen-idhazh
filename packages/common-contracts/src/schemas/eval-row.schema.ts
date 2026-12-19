@@ -21,12 +21,12 @@ export const EvalBandReasonSchema = z.enum([
   "unsupported_number", "not_scored", "lead_missing", "hedge_dropped", "faithfulness",
 ]);
 
-const DroppedCells = [
+export const DroppedCells = [
   "coverage", "new_fact_rate", "unsupported_numbers", "hedge_dropped", "extractiveness",
   "verbatim_run", "self_repetition", "semantic_coverage", "evidential_density",
   "speculative_density", "determinism_violation",
 ] as const;
-const RenamedCells = {
+export const RenamedCells = {
   attempt: "summary_attempt",
   source_word_count: "source_words_before_cap",
   source_seen_word_count: "source_words",
