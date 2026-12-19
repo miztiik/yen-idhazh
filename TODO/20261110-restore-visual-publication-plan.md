@@ -136,7 +136,7 @@ Table G - Rejected refusal shortcuts
   - `backend/tests/pipeline/test_published_charts.py`
   - `backend/tests/pipeline/test_work_records.py`
   - `backend/utilities/build_canary_day.py`
-  - `frontend/src/lib/visual/viewport.ts`
+  - `frontend/src/lib/visual/fit-chart.ts`
   - `frontend/tests/reading-page.spec.ts`
   - `frontend/tests/visual-legibility.spec.ts`
   - `docs/reference/github-actions.md`
