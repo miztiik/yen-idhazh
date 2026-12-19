@@ -104,7 +104,7 @@ export function assembleDigestDay(input: AssembleDigestDayInput): AssembleDigest
       date,
       runId,
       itemsPlanned: workers.selection.articles.length,
-      itemsPublished: prepared.items.length,
+      itemsPublished: 0,
       itemsSucceeded: admitted.length - prepared.failedItemIds.length,
       itemsFailed: prepared.failedItemIds.length,
       itemsSkipped: skipped,

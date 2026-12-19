@@ -98,7 +98,7 @@ export function createDigestRunFragment(
 ): DigestRunFragment {
   let embeddings = input.embeddings === undefined
     ? prepared.retained?.embeddings ?? null
-    : DigestEmbeddingsSchema.parse(input.embeddings);
+    : input.embeddings === null ? null : DigestEmbeddingsSchema.parse(input.embeddings);
   embeddings = filterEmbeddings(embeddings, new Set(prepared.items.map(item => item.item_id)));
   const fragment = DigestRunFragmentSchema.parse({
     version: DIGEST_RUN_FRAGMENT_VERSION,

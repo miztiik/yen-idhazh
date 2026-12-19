@@ -298,6 +298,7 @@ describe("native day assembly", () => {
 
     expect(result.day).toEqual(previous);
     expect(result.dayJson).toBeNull();
+    expect(result.itemsPublished).toBe(0);
     expect(result.fragment?.run_id).toBe(RUN_ID);
     expect(() => assembleDigestDay({
       ...assemblyInput(workers([current])),
