@@ -26,7 +26,7 @@ export type LedgerDay<T extends object> = Readonly<{
 export type NamedDayInput<T extends object> = Readonly<{
   ledger: ReturnType<typeof LedgerNameSchema.parse>;
   day: string;
-  contract: LedgerRowContract<T> | LedgerRowProjectionContract<T>;
+  contract: LedgerRowContract<T> | LedgerRowProjectionContract<T> | LedgerRowContract<T>[];
   indexes?: Readonly<Partial<Record<Period, string>>>;
   rawFiles?: readonly string[];
   rawIndex?: string;

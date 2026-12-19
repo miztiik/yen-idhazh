@@ -21,6 +21,9 @@ import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/sta
 import { stageDigestObservations } from "../src/stage-digest-observations";
 import { stageDigestConsole } from "../src/stage-digest-console";
 import { stagePublishedEvidence } from "../src/stage-published-evidence";
+import { stageTopStoriesObservations } from "../src/stage-top-stories-observations";
+import { TopStoriesPolicySchema } from "../../cluster-stories/src/declare-top-stories-client-contracts";
+import { selectTopStories } from "../../top-stories/src/select-top-stories";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -163,9 +166,31 @@ test("stages the real candidate, preserving base projections and leaving duplica
       settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
       signal,
     });
+    const policy = TopStoriesPolicySchema.parse({});
+    const candidateDay = candidate.assembly.day;
+    if (candidateDay === null || !candidateDay.items[0]) throw new Error("Expected candidate item");
+    const candidateItem = candidateDay.items[0];
+    const selected = selectTopStories({
+      date: DATE, now: AT, policy, story_clusters: [], desk_names: {}, watchlist: [],
+      items: [{ item_id: candidateItem.item_id, section_id: candidateItem.section_id ?? candidateItem.vertical ?? null,
+        title: candidateItem.title, summary_has_readable_text: true,
+        source_id: candidateItem.source_id, source_name: candidateItem.source_name,
+        published_at: AT, time_source: "feed", band: "high", truncated: true,
+        rank_score: null, carried_by: null, same_story_as: null }],
+    });
+    const topStories = await stageTopStoriesObservations({
+      snapshot, digestJson: serializeDigestDay(candidateDay), selection: selected, policy,
+      writer: publisherWriter, settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+      selectedRegistration: { name: "selected-top-stories", family: "top-stories", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["top-stories", "selected-top-stories"] },
+      runRegistration: { name: "selection-runs", family: "top-stories", grain: "raw-and-compact",
+        lifecycle_status: "active", prefix: ["top-stories", "selection-runs"] },
+      control, maxFileBytes: limits.maxFileBytes,
+    });
     const { batch, receipt } = await prepareDigestDelivery({
       snapshot, candidate: stagedCandidate, observations, published,
       story: { baseCommit: snapshot.baseCommit, writes: [], permissions: { add: [], replace: [], delete: [] } },
+      topStories,
       console, writer: publisherWriter, signal,
     });
     const operations = new Map(batch.operations.map(entry => [entry.path, entry]));
@@ -178,7 +203,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(operations.get(consolePath)).toMatchObject({
       kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
     });
-    for (const observation of [...observations.writes, ...published.writes]) {
+    for (const observation of [...observations.writes, ...published.writes, ...topStories.writes]) {
       expect(operations.get(observation.path)?.kind).toBe("add");
       expect(receipt.receipt.writes.some(write => write.path === observation.path)).toBe(true);
     }
@@ -193,7 +218,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
-    for (const observation of [...observations.writes, ...published.writes]) {
+    for (const observation of [...observations.writes, ...published.writes, ...topStories.writes]) {
       expect(inventory.entries.find((entry: { root: string; path: string }) =>
         entry.root === "state" && entry.path === observation.path.slice("state/".length))).toBeDefined();
     }

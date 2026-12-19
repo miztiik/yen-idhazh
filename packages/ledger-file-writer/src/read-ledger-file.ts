@@ -9,14 +9,14 @@ import { LedgerFileDecodeError, LedgerHistoryReadError } from "./ledger-history-
 import { readLedgerParquet } from "./read-parquet";
 import type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
 import { readVerifiedLedgerJson } from "./read-verified-ledger-json";
-import { describeObjectSchema } from "./row-schema";
+import { appendIdentityColumns, describeObjectSchema } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
 import { rawRowMatchesWriter } from "./row-identity";
 
 export async function readLedgerFile<T extends object>(
   path: string, ledger: RowIdentity["ledger"],
-  contract: LedgerRowContract<T> | LedgerRowProjectionContract<T>,
+  contract: LedgerRowContract<T> | LedgerRowProjectionContract<T> | LedgerRowContract<T>[],
 ): Promise<ReadLedgerFile<T>> {
   try {
     return await readFileContainer(path, ledger, contract);
@@ -31,10 +31,10 @@ export async function readLedgerFile<T extends object>(
 
 async function readFileContainer<T extends object>(
   path: string, ledger: RowIdentity["ledger"],
-  contract: LedgerRowContract<T> | LedgerRowProjectionContract<T>,
+  expected: LedgerRowContract<T> | LedgerRowProjectionContract<T> | LedgerRowContract<T>[],
 ): Promise<ReadLedgerFile<T>> {
   const bytes = await readFile(path);
-  if (bytes[0] !== 0x7b) return readLedgerParquet(path, ledger, contract);
+  if (bytes[0] !== 0x7b) return readLedgerParquet(path, ledger, expected);
   let decoded: ReturnType<typeof readVerifiedLedgerJson>;
   try {
     decoded = readVerifiedLedgerJson(bytes);
@@ -42,6 +42,19 @@ async function readFileContainer<T extends object>(
     throw new LedgerHistoryReadError("Ledger JSON cannot be verified", { cause: error });
   }
   const { envelope } = decoded;
+  const contracts = Array.isArray(expected) ? expected : [expected];
+  const matching = contracts.filter(candidate => {
+    if (Array.isArray(expected) && candidate.schemaVersion !== envelope.row_schema_version) return false;
+    if (!Array.isArray(expected)) return true;
+    const fields = appendIdentityColumns(describeObjectSchema(candidate.schema).fields, envelope.version);
+    const names = new Set(fields.map(field => field.name));
+    return decoded.rows.every(row => Object.keys(row).length === names.size
+      && Object.keys(row).every(name => names.has(name)));
+  });
+  if (matching.length !== 1 || matching[0] === undefined) {
+    throw new LedgerHistoryReadError("Ledger JSON fields do not match one requested row layout");
+  }
+  const contract = matching[0];
   const projection = "projectedFields" in contract ? contract : undefined;
   const version = SchemaVersionSchema.parse(envelope.row_schema_version);
   if (envelope.ledger !== ledger || (projection === undefined
