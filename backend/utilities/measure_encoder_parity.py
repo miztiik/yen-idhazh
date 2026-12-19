@@ -19,7 +19,7 @@ time - and T against P is the code difference, both over the same texts.
 basic level; the measurement branch makes that edit and it is never merged.
 
 **What it settles.** Whether, on this machine, T reads Python's token ids, makes Python's vectors
-and publishes the corpus, labels and coherence Python does, each against its recorded baseline.
+and publishes the corpus and labels Python does, each against its recorded baseline.
 **What it does not settle.** Other CPU classes, the reader's WebAssembly kernels, or a later engine
 release. Its recall is a lower bound for the reason `evals/retrieval.py` states.
 
@@ -44,7 +44,6 @@ from utilities.encode_with_python_arm import python_versions
 from utilities.encode_with_service_arm import read_service_identity
 from utilities.judge_parity_readings import (
     DEFAULT_ANSWERS_LOST_ALLOWED,
-    DEFAULT_COHERENCE_MINIMUM_ITEMS,
     DEFAULT_DIFFERING_VECTORS_SHARE_ALLOWED,
     DEFAULT_FLIPPED_DECISIONS_SHARE_ALLOWED,
     DEFAULT_ID_MISSES_ALLOWED,
@@ -119,9 +118,6 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
         type=float,
         default=DEFAULT_FLIPPED_DECISIONS_SHARE_ALLOWED,
     )
-    thresholds.add_argument(
-        "--coherence-minimum-items", type=int, default=DEFAULT_COHERENCE_MINIMUM_ITEMS
-    )
     return parser.parse_args(argv)
 
 
@@ -142,7 +138,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         differing_vectors_share_allowed=args.differing_vectors_share_allowed,
         answers_lost_allowed=args.answers_lost_allowed,
         flipped_decisions_share_allowed=args.flipped_decisions_share_allowed,
-        coherence_minimum_items=args.coherence_minimum_items,
     )
     run = ParityRun(
         root=root,
@@ -180,7 +175,6 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "day_items": len(run.inputs.day.items),
                 "day_items_earning_a_vector": len(run.inputs.day.earning),
                 "day_committed_vectors": len(run.inputs.day.committed),
-                "day_eval_rows": len(run.inputs.eval_rows),
                 "retrieval_days": [day.date for day in run.inputs.retrieval_days],
                 "retrieval_items": sum(len(day.items) for day in run.inputs.retrieval_days),
                 "labelled_queries": len(run.inputs.queries),

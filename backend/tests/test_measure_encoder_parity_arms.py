@@ -233,7 +233,6 @@ def test_a_run_over_tiny_named_inputs_accounts_for_every_one_and_writes_no_text(
             "--root", str(REPO_ROOT), "--inputs-root", str(inputs_root), "--day", SMALL_DAY,
             "--out", str(out),
             "--statistic", "p2", "--statistic", "p3", "--statistic", "p4", "--statistic", "p5",
-            "--statistic", "p7",
         ]
     )  # fmt: skip
 
@@ -248,7 +247,7 @@ def test_a_run_over_tiny_named_inputs_accounts_for_every_one_and_writes_no_text(
     assert reading["tag_decisions"]["decisions"] == 4 * len(keys)
     assert reading["recall"]["coverage"]["named"] == reading["recall"]["coverage"]["covered"]
     assert all(r["identical"] == r["texts_checked"] for r in reading["reproduces_itself"])
-    assert {"P2", "P3", "P4", "P7", "Oracle"} == {v["statistic"] for v in reading["verdicts"]}
+    assert {"P2", "P3", "P4", "Oracle"} == {v["statistic"] for v in reading["verdicts"]}
     # Counts, ids and numbers only: no headline, summary or article word reaches the reading.
     for item in day.items:
         assert item.title not in written

@@ -3,9 +3,10 @@
 **Last Updated**: 2026-12-19
 
 When the TypeScript search encoder writes a published search vector in place of Python's encoder,
-how far does the vector move, and does a reader's search, a label or the coherence column notice?
-This is the record of that measurement: its inputs, its conditions, the instrument that
-reproduces it and its readings.
+how far does the vector move, and does a reader's search or a label notice? This record gives that
+measurement's inputs, conditions, and readings. It also preserves P7, the historical coherence
+comparison removed in commit `604a8066777b413ac2087a174a2a904dc89bdc00`; P7 is no longer runnable,
+and its measured results below are unchanged.
 
 **The first reading, over 18Dec's vectors, says the two encoders read the same token ids and write
 different vectors.** The service differs from Python on 390 to 392 of 397 vectors, by up to 3 int8
@@ -95,7 +96,7 @@ with the value below as its default.
 | P4 | Label decisions (section, lenses, events, entities) over the dev split, each arm encoding its own targets, with production's decision code | Decisions from P | At most 1% of (article, group) decisions flip | Decides for tags |
 | P5 | Byte-identical share, median cosine, top-10 neighbour lists, and from one untruncated pass the share of texts cut at each cap from 128 to 512 and the tokens each cut drops | P against C | None | Diagnostic |
 | P6 | T at the engine's basic graph level against P at basic, and P3 and P4 for the basic-level corpus, with the time the day's texts take at each level | The same arms at the committed level | None; it prices re-encoding at the basic level | Diagnostic |
-| P7 | Coherence of the day's published summaries, per item: the committed eval value (C), a Python re-encode (P) and the service (T) | P against C | The largest per-item T-against-P gap no wider than the largest per-item P-against-C gap | Decides for coherence |
+| P7 | Historical coherence comparison of the day's published summaries, per item: the committed eval value (C), a Python re-encode (P) and the service (T) | P against C | The largest per-item T-against-P gap no wider than the largest per-item P-against-C gap | Historical; no longer runnable |
 
 A decision in P4 is one (article, group) outcome, so one article gives four, and 1% of 312
 articles is at most 12 flips of 1,248; the per-target cells that differ are listed beside, each
@@ -114,7 +115,7 @@ gave it. A reading holds counts, ids and numbers, never an article's text.
 | P4 | 12 of 1,248 label decisions flip (0.96%): sections 7 / 6, events 3 / 3, entities 2 / 3, lenses 0 / 0. 356 / 350 decisions (28.5% / 28.0%) sit within 0.022 / 0.021 of a threshold | Decisions made from Python's vectors. Bar: 1%, which is 12 | Holds with no margin: a 13th flip fails |
 | P5 | Top-10 neighbour lists equal to Python's: 27 / 15 of 397 (6.8% / 3.8%), with 9.5 of the 10 neighbours kept on average (mean overlap 0.947 / 0.946); median cosine to Python 0.9960 / 0.9960. The cap table below holds the cut shares | Python against the committed bytes: 232 / 160 lists equal (58.4% / 40.3%), mean overlap 0.988 / 0.979 | Diagnostic |
 | P6 | At the basic graph level the service equals Python at basic on 397 of 397 vectors, although its runtime is newer (1.30.0 against 1.29.0). Against Python at today's committed level the service at basic is as far as at the committed level: 30.4% / 30.1% of bytes, worst 3 / 2 steps. Of 297 answers it finds 195 / 196 (Python-made 194 / 195). 16 of 1,248 label decisions flip (1.28%; sections 8 / 9, events 5 / 4, entities 3 / 3). Speed on the AMD runner over the 397 day texts: service 47.1 ms a text at the committed level and 52.3 at basic (10.9% slower); Python 47.7 and 46.8 (2.0% faster) | The same arms at the committed level: the service differs from Python on 392 / 390 of 397 vectors, 12 label decisions flip | Diagnostic: recall holds, label flips are over the 1% bar by 4 |
-| P7 | Coherence of 396 of 397 published summaries (one scored row holds no coherence and is set aside): the service against Python, largest per-item gap 0.0147 / 0.0174, median 0.0016 / 0.0017, 95th percentile 0.0061 / 0.0060 | Python against the committed value: largest 0.0040 / 0.0085, median 0.0000 / 0.0000, 95th percentile 0.0002 / 0.0010 | **Failed**: the largest gap is 3.7 / 2.0 times the floor's |
+| P7 | Historical reading: coherence of 396 of 397 published summaries (one scored row holds no coherence and is set aside): the service against Python, largest per-item gap 0.0147 / 0.0174, median 0.0016 / 0.0017, 95th percentile 0.0061 / 0.0060 | Python against the committed value: largest 0.0040 / 0.0085, median 0.0000 / 0.0000, 95th percentile 0.0002 / 0.0010 | **Historical failure**: the largest gap is 3.7 / 2.0 times the floor's |
 
 The instrument reproduced itself on both runners: each arm encoded 407 of 407 texts again,
 reversed and in other groups, and read the same vectors.
@@ -223,7 +224,7 @@ same way, and the instrument sorts that difference from any other. The browser e
 query, which seldom reaches the cap, so the difference reaches a reader only on the rare query that
 does.
 
-**A coherence value is compared only with the words it scored.** An eval row carries the digest of
+**Historical P7 compared each coherence value only with the words it scored.** An eval row carried the digest of
 the words it was computed on, so a published summary is joined to the row whose digest equals its
 own, the latest where several do. A row scored on other words is set aside and counted: a changed
 text is not encoder noise, and a stale row would widen the floor and let the code difference pass.

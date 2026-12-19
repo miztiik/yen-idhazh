@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from idhazh import embed
 from idhazh.contracts.knobs.assist import AssistConfig
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 
 if TYPE_CHECKING:
     from tokenizers import CompiledTokenizer

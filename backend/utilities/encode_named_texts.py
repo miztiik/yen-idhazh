@@ -8,13 +8,13 @@ encoded once per arm however many statistics read them.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from idhazh.evals import embedding_metrics
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.pack_vectors import quantise
 from utilities.read_parity_inputs import BOUNDARY_TEXTS, ParityInputs
 
@@ -29,6 +29,12 @@ DEV_ARTICLES: Final = "dev_articles"
 TARGETS: Final = "targets"
 SUMMARY_SENTENCES: Final = "summary_sentences"
 BOUNDARY: Final = "boundary"
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])[\s\n]+")
+
+
+def sentences(summary: str) -> list[str]:
+    """Split benchmark text at sentence punctuation and discard blank fragments."""
+    return [line for line in (part.strip() for part in _SENTENCE_SPLIT.split(summary)) if line]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +73,7 @@ def name_texts(inputs: ParityInputs, target_texts: Mapping[str, str]) -> NamedTe
             SUMMARY_SENTENCES: {
                 f"{inputs.day.key(item)}/{position}": sentence
                 for item in inputs.day.items
-                for position, sentence in enumerate(embedding_metrics.sentences(item.summary))
+                for position, sentence in enumerate(sentences(item.summary))
             },
             BOUNDARY: {
                 f"boundary/{position}": text for position, text in enumerate(BOUNDARY_TEXTS)

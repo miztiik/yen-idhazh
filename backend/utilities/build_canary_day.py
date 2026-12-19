@@ -263,10 +263,6 @@ RELABELLED_AT: Final = 7
 #: The places `EvalRow` rounds `hhem_delta` to before it re-checks it on read.
 _DELTA_PLACES: Final = 6
 
-#: A recorded coherence reading: this fixture day has no encoder to recompute it.
-_COHERENCE: Final = 0.41
-
-
 class _Measured(NamedTuple):
     """What one item measured. Everything a rule can derive is derived from it.
 
@@ -1642,7 +1638,6 @@ def _eval_row(item: DigestItem, measured: _Measured, evaluation: EvaluationConfi
         # `metrics.compression` computes - done on the counts because a fixture
         # day has counts and no article behind them.
         compression=round(measured.summary_words / measured.source_words, _DELTA_PLACES),
-        coherence=_COHERENCE,
         extraction_suspect=False,
         band=item.band,
         source_words_before_cap=measured.source_words if measured.full_length_known else None,

@@ -72,7 +72,7 @@ def _day_metrics_sample() -> DayMetrics:
                     count=5, total=4.3, p25=0.78, p50=0.88, p75=0.94, minimum=0.55, maximum=0.99
                 ),
             ),
-            DayInstrument(column="coherence", stat=DayDistribution(count=0, total=0.0)),
+            DayInstrument(column="compression", stat=DayDistribution(count=0, total=0.0)),
         ],
         sources=[
             DaySource(source_id="source-a", published=4, truncated=1),
@@ -112,7 +112,7 @@ def test_day_metrics_keeps_an_empty_aggregate_apart_from_a_zero_one() -> None:
     reloaded = DayMetrics.from_json(_day_metrics_sample().to_json())
     plan = next(stage for stage in reloaded.stage_timing if stage.stage == ItemStage.PLAN)
     assert plan.timed == 0 and plan.sum_ms is None and plan.p50_ms is None
-    empty = next(item for item in reloaded.instruments if item.column == "coherence")
+    empty = next(item for item in reloaded.instruments if item.column == "compression")
     assert empty.stat.count == 0 and empty.stat.total == 0.0 and empty.stat.p50 is None
 
 
@@ -125,6 +125,18 @@ def test_historical_day_aggregates_are_dropped_without_whitelisting_instruments(
         [
             {"column": "verbatim_run", "stat": {"invalid_retired_stat": True}},
             {"column": "semantic_coverage", "stat": stat},
+            {
+                "column": "coherence",
+                "stat": {
+                    "count": 1,
+                    "total": 0.41,
+                    "p25": 0.41,
+                    "p50": 0.41,
+                    "p75": 0.41,
+                    "minimum": 0.41,
+                    "maximum": 0.41,
+                },
+            },
             {"column": "future_reading", "stat": stat},
             {"column": "source_word_count", "stat": stat},
         ]
@@ -135,7 +147,7 @@ def test_historical_day_aggregates_are_dropped_without_whitelisting_instruments(
     assert {"bands", "reasons", "determinism_violations"}.isdisjoint(current)
     assert "doubted" not in current["sources"][0]
     assert [entry.column for entry in read_back.instruments] == [
-        "hhem", "coherence", "future_reading", "source_words_before_cap"
+        "hhem", "compression", "future_reading", "source_words_before_cap"
     ]
     assert read_back.throughput == _day_metrics_sample().throughput
     assert payload["sources"][0]["doubted"] == 99, "migration must not mutate its input"

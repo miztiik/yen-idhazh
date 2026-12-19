@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -761,6 +761,11 @@ Every row ledger files through the ledger door, where each file records the shap
 ### Narrowing a row ledger declares the field it dropped
 
 A door file keeps the shape it was written under, and nothing re-files it. So a field deleted from a row contract is still a column in every file written before the change, and `extra="forbid"` would refuse every one of those rows. **A narrowing therefore declares the field it dropped**, in a frozen set on the row itself named `DROPPED_CELLS`, and the row's before-validator drops those keys from every payload it reads. `ItemHealthRow` and `EvalRow` each declare one. A field renamed rather than dropped is read under its new name through a map beside it (`RENAMED_CELLS` on `EvalRow`) in the same before-validator, and only when the new name is absent.
+
+`EvalRow.DROPPED_CELLS` names the retired `coherence` cell for both sealed JSON
+and ledger reads. `DayMetrics` drops the matching historical instrument through
+the same named-cell set. New rows and days omit both; archived files are not
+rewritten.
 
 A row keeps the `version` it was written with. The base contract accepts an older stamp on purpose, so a later read-side migration has something to branch on; restamping every row would erase the only marker of which rows predate the change.
 

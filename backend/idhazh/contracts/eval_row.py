@@ -63,6 +63,7 @@ DROPPED_CELLS: Final[frozenset[str]] = frozenset(
         "extractiveness",
         "verbatim_run",
         "self_repetition",
+        "coherence",
         "semantic_coverage",
         "evidential_density",
         "speculative_density",
@@ -135,6 +136,11 @@ class EvalRow(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-19",
+            change="Retire the coherence score from current eval rows.",
+            why="Adjacent-sentence cosine did not support a quality decision.",
+        ),
+        ChangelogEntry(
             version="2026-12-08",
             change="Allow an unknown source vertical for selected digest work.",
             why="Source identity does not assign a content section; historical values still read.",
@@ -148,11 +154,6 @@ class EvalRow(Contract):
             version="2026-09-29",
             change="attempt is summary_attempt; the three word counts take item-health's names.",
             why="attempt meant two tries in one ledger, and one count had two names.",
-        ),
-        ChangelogEntry(
-            version="2026-09-24",
-            change="coverage and new_fact_rate go; coherence and semantic_coverage arrive.",
-            why="Two columns did not signal what they named, and two that do replace them.",
         ),
         ChangelogEntry(
             version="2026-08-21",
@@ -324,25 +325,6 @@ class EvalRow(Contract):
             "than a scorer error. Null on a row scored before 2026-08-27."
         ),
     )
-    coherence: Score | None = Field(
-        default=None,
-        ge=-1.0,
-        le=1.0,
-        description=(
-            "How connected the summary reads: the mean cosine similarity between each "
-            "pair of neighbouring sentences in the summary, encoded by the same sentence "
-            "encoder the reader's search uses. Reads the summary alone - the article is "
-            "not involved - so it sees the one defect every other column here is blind "
-            "to: sentences that are each faithful and do not follow one another. Raw on "
-            "the encoder's own -1 to 1 scale rather than rescaled, so the number stays "
-            "the cosine a reader can recompute. Recorded only, and a poor instrument to "
-            "gate on even later: a summary that says the same sentence twice reads as "
-            "perfectly coherent. Null when the summary holds fewer than two sentences, "
-            "because there is no neighbouring pair to compare, and null on a row scored "
-            "before metrics-4."
-        ),
-    )
-
     @model_validator(mode="before")
     @classmethod
     def _without_the_columns_this_row_stopped_naming(cls, data: Any) -> Any:

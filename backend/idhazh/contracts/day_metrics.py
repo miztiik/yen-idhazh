@@ -77,7 +77,6 @@ INSTRUMENT_COLUMNS: frozenset[str] = frozenset(
         "hhem_full",
         "hhem_delta",
         "compression",
-        "coherence",
         "source_words_before_cap",
         "source_words",
         "summary_words",
@@ -332,6 +331,11 @@ class DayMetrics(Contract):
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-19",
+            change="Retire the daily coherence instrument.",
+            why="Its source eval score no longer supports a quality decision.",
+        ),
         ChangelogEntry(
             version="2026-11-15",
             change="Remove retired instruments and confidence, source-doubt and difference counts.",

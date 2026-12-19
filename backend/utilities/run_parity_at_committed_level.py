@@ -6,7 +6,7 @@ read from those vectors, the readers' token ids and the production decision code
 encodes again - reversed and regrouped - so a reading from an encoder that lets a text's vector
 depend on its neighbours is caught before anyone reads it.
 
-`run.statistics` says which of P1, P2, P3, P4, P5 and P7 are read; a run that names fewer reads
+`run.statistics` says which of P1, P2, P3, P4 and P5 are read; a run that names fewer reads
 fewer texts. Timings are taken before the second pass, from the calls the statistics used.
 """
 
@@ -17,7 +17,6 @@ from typing import Any
 
 from idhazh.classification import ClassificationContext
 from utilities.check_arm_reproduces_itself import Reproduction, check_reproduction
-from utilities.compare_summary_coherence import compare_coherence
 from utilities.compare_tag_decisions import DecisionReading, compare_decisions
 from utilities.compare_token_ids import InputIds, compare_input, read_separator_id
 from utilities.compare_vector_pairs import ArmComparison, compare_arms
@@ -39,7 +38,6 @@ from utilities.encode_with_python_arm import python_encoder, python_untruncated_
 from utilities.encode_with_service_arm import service_encoder
 from utilities.judge_parity_readings import (
     Verdict,
-    judge_coherence,
     judge_day_vectors,
     judge_recall,
     judge_tag_decisions,
@@ -231,12 +229,6 @@ def measure_at_committed_level(run: ParityRun) -> dict[str, Any]:
         tags = _read_tag_decisions(run, arms, context)
         measured["tag_decisions"] = tags
         verdicts.append(judge_tag_decisions(tags, run.thresholds))
-    if "p7" in wanted:
-        coherence = compare_coherence(
-            run.inputs.day, run.inputs.eval_rows, arms.python_search, arms.service_search
-        )
-        measured["coherence"] = coherence
-        verdicts.append(judge_coherence(coherence, run.thresholds))
     measured["timings"] = describe_timings(
         python_search=arms.python_search,
         service_search=arms.service_search,

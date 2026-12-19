@@ -289,6 +289,7 @@ def test_historical_eval_door_cells_drop_without_hiding_retained_damage(tmp_path
         "extractiveness": 0.95,
         "verbatim_run": 1.0,
         "self_repetition": 0.8,
+        "coherence": 0.41,
         "semantic_coverage": 0.1,
         "evidential_density": 0.01,
         "speculative_density": 0.02,

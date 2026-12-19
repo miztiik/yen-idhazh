@@ -19,12 +19,9 @@ from pathlib import Path
 
 import pytest
 from pipeline._builders import (
-    FULL_TEXT,
-    article,
     article_for,
     isolate_ledgers,
     plan,
-    summary,
     summary_for,
 )
 from pytest import MonkeyPatch
@@ -36,12 +33,8 @@ from idhazh import assemble, config
 from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE, SearchEncoderClient
 from idhazh.choose_searchable_text import text_for
 from idhazh.contracts.digest_day import DigestEmbeddings
-from idhazh.contracts.eval_row import EvalRow
-from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
-from idhazh.evals.score import new_coherence_step, to_eval_row
 from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, quantise, to_base64
-from idhazh.run_optional_step import OptionalStep
 from idhazh.stages import common
 from idhazh.stages.assemble import stage_assemble
 from idhazh.stages.common import _load_day
@@ -286,47 +279,5 @@ class TestAnUnboundEncoder:
         assert day.embeddings is None
         assert_dropped_once_and_said_why(
             "search-vectors", caplog, capsys.readouterr().err,
-            error="SearchEncoderError", distributions=(),
-        )
-
-    def test_a_missing_coherence_binding_costs_that_column_alone(
-        self, monkeypatch: MonkeyPatch,
-        caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        def composed(
-            encoder: SearchEncoderClient | None = None, step: OptionalStep | None = None,
-        ) -> EvalRow:
-            return to_eval_row(
-                item=plan().items[0],
-                article=article(),
-                summary=summary(),
-                full_text=FULL_TEXT,
-                premise=FULL_TEXT,
-                hhem=0.91,
-                hhem_full=0.89,
-                config=EvaluationConfig(),
-                date="2026-08-21",
-                run_id="2026-08-21-1",
-                scorer_version="v",
-                scored_at="2026-08-21T06:18:02Z",
-                encoder=encoder,
-                coherence_step=step,
-            )
-
-        monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
-        settings = config.load(CONFIG_DIR)
-        encoder = SearchEncoderClient(
-            max_tokens=settings.app.assist.max_tokens, config_dir=settings.config_dir
-        )
-        step = new_coherence_step()
-
-        with caplog.at_level(logging.WARNING, logger="idhazh"):
-            first = composed(encoder, step)
-            second = composed(encoder, step)
-
-        assert first.coherence is None
-        assert first == second == composed(), "every other column is exactly what it was"
-        assert_dropped_once_and_said_why(
-            "coherence", caplog, capsys.readouterr().err,
             error="SearchEncoderError", distributions=(),
         )

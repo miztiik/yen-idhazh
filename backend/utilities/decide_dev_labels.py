@@ -19,7 +19,7 @@ from idhazh.classification import ClassificationContext
 from idhazh.classification import _semantic_fields as decide_events_and_entities
 from idhazh.config import Settings
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.stages.work import _bind_label_reply as bind_label_reply
 from idhazh.stages.work import _label_json as label_json
 from idhazh.stages.work import _run_label_command as run_label_command

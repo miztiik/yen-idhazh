@@ -8,20 +8,15 @@ subject. Each test names the edit that would make it fail.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
+from support.paths import REPO_ROOT, read_text
 
 from idhazh import config
 from idhazh.classification import ClassificationContext
-from idhazh.contracts.base import derive_output_digest
-from idhazh.contracts.eval_row import EvalRow
 from idhazh.evals.retrieval import LabelledQuery
 from utilities.account_for_coverage import Coverage, cover, describe_shortfall
-from utilities.compare_summary_coherence import compare_coherence
 from utilities.compare_tag_decisions import compare_decisions
 from utilities.compare_token_ids import compare_ids, compare_input
 from utilities.compare_vector_pairs import (
@@ -37,6 +32,7 @@ from utilities.decide_dev_labels import (
     Decision,
     load_tag_context,
 )
+from utilities.encode_named_texts import SUMMARY_SENTENCES, name_texts, sentences
 from utilities.judge_parity_readings import (
     Thresholds,
     Verdict,
@@ -46,6 +42,8 @@ from utilities.judge_parity_readings import (
 from utilities.measure_recall_by_arm import measure_recall
 from utilities.read_parity_inputs import (
     BOUNDARY_TEXTS,
+    DevArticle,
+    ParityInputs,
     PublishedDay,
     PublishedItem,
     read_dev_articles,
@@ -264,71 +262,6 @@ def test_a_decision_is_one_article_and_group_outcome_not_one_target(
     assert [cell.target for cell in reading.flipped_cells] == [first_section]
 
 
-# -- coherence ------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class RecordedEncoder:
-    """Vectors written down for exact texts; any other text is a mistake in the test."""
-
-    vectors: Mapping[str, list[float]]
-
-    def encode(self, texts: list[str]) -> list[list[float]]:
-        return [self.vectors[text] for text in texts]
-
-
-def an_eval_row(item: PublishedItem, *, coherence: float | None, scored_at: str) -> EvalRow:
-    row = EvalRow.from_json(read_text(CONTRACT_FIXTURES_DIR / "eval-row" / "high.json"))
-    return row.model_copy(
-        update={
-            "item_id": item.item_id,
-            "coherence": coherence,
-            "scored_at": scored_at,
-            "output_digest": derive_output_digest(item.summary, title=item.title),
-        }
-    )
-
-
-def two_sentences(name: str) -> PublishedItem:
-    return PublishedItem(name, f"Title {name}", f"First {name}. Second {name}.", "", True)
-
-
-def test_coherence_joins_a_row_to_the_words_it_scored_and_sets_the_rest_aside() -> None:
-    items = [two_sentences(name) for name in ("alpha", "bravo", "charlie", "delta", "echo")]
-    day = PublishedDay("2026-12-01", tuple(items), {})
-    scored_on_other_words = PublishedItem("charlie", "Other title", "Other words. Again.", "", True)
-    rows = [
-        an_eval_row(items[0], coherence=0.55, scored_at="2026-12-01T01:00:00Z"),
-        an_eval_row(scored_on_other_words, coherence=0.9, scored_at="2026-12-01T01:00:00Z"),
-        an_eval_row(items[3], coherence=None, scored_at="2026-12-01T01:00:00Z"),
-        an_eval_row(items[4], coherence=0.4, scored_at="2026-12-01T01:00:00Z"),
-        an_eval_row(items[4], coherence=0.6, scored_at="2026-12-01T02:00:00Z"),
-    ]
-    python_vectors: dict[str, list[float]] = {}
-    service_vectors: dict[str, list[float]] = {}
-    for name in ("alpha", "bravo", "echo"):
-        python_vectors |= {f"First {name}.": [1.0, 0.0], f"Second {name}.": [0.6, 0.8]}
-        service_vectors |= {f"First {name}.": [1.0, 0.0], f"Second {name}.": [0.8, 0.6]}
-
-    reading = compare_coherence(
-        day, rows, RecordedEncoder(python_vectors), RecordedEncoder(service_vectors)
-    )
-
-    assert reading.coverage.accounts_for_every_input()
-    assert reading.coverage.covered == ("2026-12-01/alpha", "2026-12-01/echo")
-    assert reading.coverage.set_aside["no eval row"] == ("2026-12-01/bravo",)
-    assert reading.coverage.set_aside["no eval row scored on the published words"] == (
-        "2026-12-01/charlie",
-    )
-    assert reading.coverage.set_aside["scored row holds no coherence"] == ("2026-12-01/delta",)
-    # Echo has two rows on its words; the latest says 0.6 and the two differ by 0.2.
-    assert reading.items_with_several_rows == 1
-    assert reading.largest_spread_between_rows == pytest.approx(0.2)
-    # Python reads 0.6 and the service 0.8; the committed values are 0.55 and 0.6.
-    assert reading.code_service_against_python.largest == pytest.approx(0.2)
-    assert reading.floor_python_against_committed.largest == pytest.approx(0.05)
-
-
 # -- verdicts -------------------------------------------------------------------------------
 
 
@@ -372,11 +305,11 @@ def test_thresholds_refuse_an_impossible_value_and_failed_rows_print_first() -> 
         Thresholds(answers_lost_allowed=-1)
     held = Verdict("P1", "decides", True, "", "reads the same ids")
     failed = Verdict("P2", "decides", False, "", "differs by three quanta")
-    undecided = Verdict("P7", "decides for coherence", None, "", "thin")
+    undecided = Verdict("P3", "decides", None, "", "not enough evidence")
 
     lines = render_verdicts([held, undecided, failed]).splitlines()
 
-    assert [line.split()[0] for line in lines] == ["P2", "P7", "P1"]
+    assert [line.split()[0] for line in lines] == ["P2", "P3", "P1"]
     assert "FAILED" in lines[0] and "UNDECIDED" in lines[1] and "holds" in lines[2]
 
 
@@ -386,11 +319,36 @@ def test_a_verdict_over_fewer_inputs_than_named_says_how_many_and_why() -> None:
 
     assert describe_shortfall([whole]) == ""
     assert describe_shortfall([short, whole]) == "read 3 of 4 named, 1 set aside: no vector"
-    line = render_verdicts([Verdict("P7", "decides", False, describe_shortfall([short]), "gap")])
+    line = render_verdicts([Verdict("P4", "decides", False, describe_shortfall([short]), "gap")])
     assert "(incomplete: read 2 of 3 named, 1 set aside: no vector)" in line
 
 
 # -- named inputs ---------------------------------------------------------------------------
+
+
+def test_summary_sentence_inputs_keep_punctuation_and_blank_handling() -> None:
+    summary = "One thing happened.  Then another did!\n\nAnd a third?"
+    item = PublishedItem("item-a", "Title", summary, summary, True)
+    inputs = ParityInputs(
+        day=PublishedDay("2026-12-01", (item,), {}),
+        queries=(),
+        retrieval_days=(),
+        dev_articles=(DevArticle("a" * 64, "Article text"),),
+    )
+
+    named = name_texts(inputs, {})
+
+    assert sentences(summary) == [
+        "One thing happened.",
+        "Then another did!",
+        "And a third?",
+    ]
+    assert sentences("   ") == []
+    assert named.groups[SUMMARY_SENTENCES] == {
+        "2026-12-01/item-a/0": "One thing happened.",
+        "2026-12-01/item-a/1": "Then another did!",
+        "2026-12-01/item-a/2": "And a third?",
+    }
 
 
 def test_a_named_day_that_is_not_published_raises_instead_of_shrinking_the_denominator(
