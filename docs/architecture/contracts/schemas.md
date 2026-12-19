@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -13,7 +13,7 @@ backend/idhazh/contracts/*.py <- Pydantic source for native Python payloads.
  |
  +--> Contract.json_schema() <- computed on demand; nothing writes it to disk.
 
-packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest content-label shapes.
+packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest handoff and publication shapes.
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
 
@@ -34,6 +34,14 @@ demand. Python neither reads planner ledgers nor declares their types. The
 gardener delegates planner file validation and compaction to TypeScript;
 generic compact-index and non-planner ledger contracts retain their Pydantic
 owners.
+
+The digest worker handoffs for article, summary, evaluation, item health,
+visual decision and pipeline inputs also belong to Zod in
+`packages/common-contracts/src/schemas/`.
+The worker and publisher validate the same handoff contracts, including
+retained artifacts. Existing evaluation and item-health ledger layouts retain
+their separate owners; their fields are bound to the corresponding handoffs.
+This changes neither the saved wire shapes nor historical read rules.
 
 For Content refresh, Python reads the planner's selected-articles file through
 a small hand-written copy of its declared shape
