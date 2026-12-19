@@ -1,6 +1,6 @@
 # Agent Notes - Gates and Builds
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-19
 
 Checks before trusting a test or build result. Commands belong in [run-the-gates.md](../../how-to/run-the-gates.md).
 
@@ -22,7 +22,7 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   an older commit with no `.gitignore` has a different cause, described there.
 - A fresh worktree has no `.venv` and no `frontend/node_modules`, and setting both up is the slowest step: on 2026-10-07, on the shared Windows machine, `npm ci` took 513 s and `pip install -e ".[dev]"` took 1,583 s after one package-feed timeout and a retry (plan 62's row L19), and 114 s and 991 s in another worktree the same day. Start both before the first check needs them, and wait rather than calling either hung.
 - **`test:changed` stops with "The selected Python executable does not exist" in a worktree with no `.venv`, though `python` runs.** With no `.venv` the launcher falls back to the bare word `python`, hands it on as `IDHAZH_PYTHON`, and its second pass after the test-slot wait checks that word as a file path. The tell: the selection prints twice before the error. Name the full path first (seen 2026-10-08): `$env:IDHAZH_PYTHON = (Get-Command python).Source`.
-- **`bun install --frozen-lockfile` fails with `EPERM: failed copying files from cache` for a `file:` dependency that points at a sibling package (seen 2026-10-26, Bun 1.3.13, Windows).** The registry packages install; the sibling does not, and the Bun-backed backend tests then stop with `Cannot find module '@idhazh/common-contracts'`. Link each sibling by hand: `New-Item -ItemType Junction -Path <consumer>\node_modules\@idhazh\<name> -Target packages\<name>`, and repeat for each package that imports another one (`packages/ledger-file-writer` needs `common-contracts` too). Its imports also resolve from that sibling's `node_modules`; junction the sibling's declared runtime dependencies there from the installed service modules. The compaction test needs `apache-arrow`, `parquet-wasm` and `zod` for `packages/ledger-file-writer`, plus `zod` for `packages/common-contracts` and `services/host-probes` (seen 2026-10-27). The `node_modules` folders are Git-ignored.
+- **`bun install --frozen-lockfile` fails with `EPERM: failed copying files from cache` for a `file:` dependency that points at a sibling package (seen 2026-10-26, Bun 1.3.13, Windows).** The registry packages install; the sibling does not, and the Bun-backed backend tests then stop with `Cannot find module '@idhazh/common-contracts'`. The first remedy is `--force --linker=isolated` ([shell-and-tools.md](shell-and-tools.md#bun-local-file-dependencies), 2026-12-18); when that still leaves a copy, link each sibling by hand: `New-Item -ItemType Junction -Path <consumer>\node_modules\@idhazh\<name> -Target packages\<name>`, and repeat for each package that imports another one (`packages/ledger-file-writer` needs `common-contracts` too). Its imports also resolve from that sibling's `node_modules`; junction the sibling's declared runtime dependencies there from the installed service modules. The compaction test needs `apache-arrow`, `parquet-wasm` and `zod` for `packages/ledger-file-writer`, plus `zod` for `packages/common-contracts` and `services/host-probes` (seen 2026-10-27). The `node_modules` folders are Git-ignored.
 - **An unexpected TypeScript error can reflect conflicting installed declarations.**
   For `TS2367` in unchanged code, inspect that compiler's `--traceResolution`
   and `--listFiles` output for `@types/node` conflicts; another package's
@@ -72,6 +72,17 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
   `-q` off:
   ```powershell
   .\.venv\Scripts\python.exe -m pytest -m contract
+  ```
+- **`pytest backend/tests/test_search_encoder_client.py` errors with `the environment variable is longer than 32767 characters` on one case, which reads as a broken environment; it is the case's own name (seen 2026-12-19, Windows, Python 3.14.11, pytest 9.0.2).**
+  `test_one_skipped_text_fails_the_whole_request` takes a 65,537-character string
+  as a parameter, so its node ID is 65,644 characters. pytest copies the ID into
+  `PYTEST_CURRENT_TEST`, and Windows caps an environment variable at 32,767. It is
+  the only ID past 32,000 among the 6,091 collected, and Linux has no such cap, so
+  CI never sees it. The tell is `ERROR at setup` and `ERROR at teardown` ending at
+  `os.environ[var_name] = value` in `_pytest/runner.py`. The ID cannot be typed on a
+  command line either, so `--deselect` cannot name it; select around it by keyword:
+  ```powershell
+  .\.venv\Scripts\python.exe -m pytest backend/tests/test_search_encoder_client.py -k "not test_one_skipped_text_fails_the_whole_request"
   ```
 
 ## Running the gates

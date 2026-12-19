@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-19
 
 How the whole system fits together, in one page. Every box here has a deeper
 document behind it; this page exists so you can find the right one.
@@ -165,6 +165,7 @@ news day. That now fails the build loudly.
 
 - [`../concepts/vision.md`](../concepts/vision.md) - what this is and is not.
 - [`../concepts/pipeline-loop.md`](../concepts/pipeline-loop.md) - the stages in detail.
+- [`what-still-runs-in-python.md`](what-still-runs-in-python.md) - which parts of the pipeline still run in Python, and what would move them.
 - [`../concepts/evaluation.md`](../concepts/evaluation.md) - how a summary is scored.
 - [`../reference/github-actions.md`](../reference/github-actions.md) - workflow names and trigger classes.
 - [`sources/discovery.md`](sources/discovery.md) - where stories come from.
