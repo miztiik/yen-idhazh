@@ -20,6 +20,7 @@ from idhazh.llm.server import (
     caches_the_prompt,
     derive_turn_markers,
     props,
+    render_prompt,
     request_payload,
     request_timeout_seconds,
     resolve_endpoint,
@@ -105,30 +106,24 @@ def report_digest_budgets(settings: config.Settings) -> None:
         nominal_article_tokens=app.extract.truncation_cap_tokens,
     )
     if forms := chart_capabilities(app.visuals):
-        visual_user = calls.visual_user_turn(
+        addendum = calls.visual_user_turn(
             forms, (), prompt_files=app.prompt_files, config_dir=settings.config_dir,
         )
         messages = summary.body["messages"]
+        system, user = messages[0]["content"], messages[1]["content"] + addendum
         request = request_payload(
             model_id=model.id,
-            system=messages[0]["content"],
-            history=[messages[1], {"role": "assistant", "content": "{}"}],
-            user=visual_user,
+            system=system,
+            user=user,
             output_schema=calls.visual_plan_schema(forms=forms),
             sampling=model.sampling,
             markers=markers,
             cache_prompt=caches_the_prompt(model.server),
         )
-        visual_prompt = (
-            markers.conversation(system=messages[0]["content"], user=messages[1]["content"])
-            + markers.turn("assistant", "{}")
-            + markers.turn("user", visual_user)
-            + markers.opening()
-        )
         report_call_budget(
             "visual_plan",
             request,
-            prompt=visual_prompt,
+            prompt=render_prompt(system=system, user=user, markers=markers),
             model=model,
             endpoint=endpoint,
             context_window=context_window,

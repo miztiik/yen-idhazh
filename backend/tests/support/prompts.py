@@ -135,7 +135,6 @@ def summary_payload(
     table = element_table(article, config=settings.app.elements)
     return build_visual_plan_request(
         summary.body["messages"],
-        "{}",
         data,
         model_id=entry.id,
         server=entry.server,

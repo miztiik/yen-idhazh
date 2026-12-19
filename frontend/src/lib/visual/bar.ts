@@ -1,7 +1,7 @@
 /** Turn validated story-chart data into geometry and exact readings. */
 
 import { scaleLinear } from 'd3-scale';
-import { frame, type ChartLabels, type Frame } from '../charts/frame';
+import { DEFAULT_CHART_LABELS, frame, labelWidth, type ChartLabels, type Frame } from '../charts/frame';
 import { dateSeries, type PlacedPoint } from '../charts/d3/dateSeries';
 import { LEGACY_MODEL_RULE } from '../charts/d3/model-rule';
 import { PALETTE, type ChartPaletteToken } from '../charts/theme';
@@ -42,6 +42,7 @@ export interface SlopeDrawing extends DrawingBase {
 	rightLabel: string;
 	leftX: number;
 	rightX: number;
+	inlineValues: boolean;
 	slopes: Slope[];
 }
 
@@ -110,7 +111,8 @@ export function drawSlopes(
 	data: VisualData,
 	room: number,
 	formatNumber: NumberFormatter,
-	geometry: StoryChartGeometryConfig
+	geometry: StoryChartGeometryConfig,
+	labels: ChartLabels = DEFAULT_CHART_LABELS
 ): SlopeDrawing {
 	const held = new Map(data.marks.map((mark) => [mark.mark_id, mark]));
 	const mark = (id: string): VisualMark => {
@@ -161,6 +163,15 @@ export function drawSlopes(
 			}
 		};
 	});
+	const gap = geometry.value_gap_px;
+	const inlineValues = (['left', 'right'] as const).every((side) => {
+		const gutter = side === 'left' ? leftX : width - rightX;
+		const ends = slopes.map((slope) => slope[side]).sort((a, b) => a.y - b.y);
+		return ends.every(({ y, displayed }, index) =>
+			labelWidth(displayed, labels) + gap <= gutter &&
+			(index === 0 || y - ends[index - 1].y >= labels.leading + gap)
+		);
+	});
 	return {
 		type: 'slope',
 		title: data.title,
@@ -172,6 +183,7 @@ export function drawSlopes(
 		rightLabel: times[1]?.text ?? '',
 		leftX,
 		rightX,
+		inlineValues,
 		slopes
 	};
 }
@@ -342,8 +354,8 @@ export function drawPie(
 	data: VisualData,
 	room: number,
 	formatNumber: NumberFormatter,
-	availableHeight: number,
-	geometry: StoryChartGeometryConfig
+	geometry: StoryChartGeometryConfig,
+	text: ChartLabels = DEFAULT_CHART_LABELS
 ): PieDrawing {
 	const held = new Map(data.marks.map((mark) => [mark.mark_id, mark]));
 	const labels = data.encoding.category.map((id) => held.get(id)!);
@@ -362,11 +374,8 @@ export function drawPie(
 		};
 	});
 	const width = Math.max(0, Math.floor(room));
-	const height = Math.max(
-		geometry.line_min_height_px,
-		Math.floor(Math.min(width, availableHeight))
-	);
-	const pieGeometry = pieOfOne(parts, Math.min(width, height));
+	const height = Math.min(width, Math.ceil(parts.length * (text.leading + geometry.value_gap_px)));
+	const pieGeometry = pieOfOne(parts, height);
 	if (pieGeometry === null) throw new Error('a validated pie has no measurable parts');
 	return {
 		type: 'pie',
@@ -390,16 +399,15 @@ export function drawVisual(
 	numberFormat: NumberFormatConfig,
 	tickDensity: number,
 	geometry: StoryChartGeometryConfig,
-	availableHeight: number = geometry.line_min_height_px,
-	comparisonLabels?: ChartLabels
+	labels?: ChartLabels
 ): Drawing {
 	switch (data.type) {
 		case 'bar':
-			return drawBars(data, room, formatNumber, geometry, { numberFormat, tickDensity, labels: comparisonLabels });
+			return drawBars(data, room, formatNumber, geometry, { numberFormat, tickDensity, labels });
 		case 'dot':
-			return drawDots(data, room, formatNumber, geometry, { numberFormat, tickDensity, labels: comparisonLabels });
+			return drawDots(data, room, formatNumber, geometry, { numberFormat, tickDensity, labels });
 		case 'slope':
-			return drawSlopes(data, room, formatNumber, geometry);
+			return drawSlopes(data, room, formatNumber, geometry, labels);
 		case 'line':
 			return drawLines(data, room, formatNumber, numberFormat, tickDensity, geometry);
 		case 'scatter':
@@ -409,7 +417,7 @@ export function drawVisual(
 		case 'stacked_bar':
 			return drawStackedBars(data, room, formatNumber);
 		case 'pie':
-			return drawPie(data, room, formatNumber, availableHeight, geometry);
+			return drawPie(data, room, formatNumber, geometry, labels);
 		case 'histogram':
 			return drawHistogram(data, room, formatNumber, numberFormat, geometry);
 		default:

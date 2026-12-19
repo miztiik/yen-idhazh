@@ -99,7 +99,7 @@ def analysis_warning(items: Path, item_id: str, caplog: LogCaptureFixture) -> di
     return payload
 
 
-def test_the_model_reads_the_item_once_and_is_shown_no_address_and_nothing_of_the_first_call(
+def test_the_worker_captures_the_visual_request_without_the_summary_reply(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     with RecordedAnalysis(the_countries) as service:
@@ -111,7 +111,9 @@ def test_the_model_reads_the_item_once_and_is_shown_no_address_and_nothing_of_th
     row = health(items, item_id)
 
     assert server.served == 2
-    assert server.sent[1]["messages"][:2] == server.sent[0]["messages"]
+    visual_capture = json.loads(read_text(items.parent / "captures" / f"{item_id}.label.json"))
+    assert visual_capture["prompt"] == render_chat_request(server.sent[1])
+    assert [message["role"] for message in server.sent[1]["messages"]] == ["system", "user"]
     assert re.search(r"\[s\d+\]", turn1_prompt) is None
     assert all(words not in turn1_prompt for words in THE_FIRST_CALLS_WORDS)
     assert row.model_calls == 2
