@@ -91,7 +91,7 @@ Table F - Delivery
 | F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | PENDING | - | - | - |
 | F5 | 5 | Complete native operational utilities and missing task records | 4 | C | PENDING | - | - | - |
 | F6 | 6 | Cut Work and Record over to native shard commands | 5 | D | PENDING | - | - | - |
-| F7 | 7 | Remove the daily publication veto | - | A | IN-FLIGHT | miniature-chainsaw | - | session |
+| F7 | 7 | Remove the daily publication veto | - | A | DONE | miniature-chainsaw | - | session |
 | F8 | 8 | Run Plan, Work and publication independently | 6 | E | PENDING | - | - | - |
 
 ## 2. Use one planner batch limit and scale worker fan-out
