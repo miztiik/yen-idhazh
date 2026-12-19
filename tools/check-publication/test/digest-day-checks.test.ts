@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { checkDigestDay } from "../src/check-digest-day";
 import { runDigestProjector } from "../src/run-digest-projector";
 
@@ -47,11 +48,14 @@ function check(signal?: AbortSignal) {
 
 afterEach(() => rmSync(scratch, { recursive: true, force: true }));
 
-test("the actual projector accepts the legacy and corrected edition", async () => {
+test("the actual projector accepts the named corrected edition without opening its neighbor", async () => {
   const day = fixture();
   day.items[0]!.updated_at = "2026-08-21T18:22:05Z";
   day.items[0]!.updated_by_run = 2;
   writeDay(day);
+  const neighbor = join(digestRoot, "2026", "08", "22");
+  mkdirSync(neighbor);
+  writeFileSync(join(neighbor, "digest.json"), "{");
   expect(await check()).toEqual({ status: "valid", faults: [] });
 });
 
@@ -71,9 +75,29 @@ test("the actual projector accepts mixed and current labels", async () => {
   }
 });
 
-test("a late story defect is checked in both stored and real served output", async () => {
+test("a story past the configured seed is checked in both stored and served output", async () => {
+  const { digest: { shell_seed_items: seed } } = JSON.parse(readFileSync(
+    join(root, "config", "appearance.json"), "utf8",
+  )) as { digest: { shell_seed_items: number } };
   const day = fixture();
-  day.items[2]!.title = "";
+  const first = day.items[0]!;
+  day.items = Array.from({ length: seed + 1 }, (_, index) => ({
+    ...first, item_id: `ai-${String(index + 1).padStart(2, "0")}`,
+    source_url: `https://example.test/story/${index + 1}`, visual: null,
+  }));
+  day.leads = [];
+  day.verticals = day.verticals.map(vertical => ({
+    ...vertical, count: vertical.id === "ai" ? day.items.length : 0,
+    considered: null, too_old: null, below_feed_floor: null,
+  }));
+  day.runs = [{ ...day.runs[0]!, items_added: day.items.length }];
+  day.items_planned = day.items.length;
+  day.items_failed = 0;
+  day.partial = false;
+  day.embeddings = null;
+  expect(DigestDaySchema.safeParse(day).success).toBe(true);
+
+  day.items[seed]!.title = "";
   writeDay(day);
   const result = await check();
   expect(result.status).toBe("invalid");
@@ -130,6 +154,22 @@ test("planned but unaccounted stories and configured canaries are refused", asyn
   leaked.verticals.find((vertical) => vertical.id === "ai")!.count--;
   writeDay(leaked);
   expect((await check()).faults.join("\n")).toContain("quarantined canary");
+});
+
+test.each([
+  ["quiet", 0, 0, false],
+  ["fully failed", 3, 3, true],
+] as const)("an empty %s day still accounts for its plan", async (_kind, planned, failed, partial) => {
+  const day = fixture();
+  day.items = [];
+  day.runs.forEach(run => { run.items_added = 0; });
+  day.verticals.forEach(vertical => { vertical.count = 0; });
+  day.leads = [];
+  day.items_planned = planned;
+  day.items_failed = failed;
+  day.partial = partial;
+  writeDay(day);
+  expect(await check()).toEqual({ status: "valid", faults: [] });
 });
 
 test("malformed canary configuration fails closed as misconfigured", async () => {

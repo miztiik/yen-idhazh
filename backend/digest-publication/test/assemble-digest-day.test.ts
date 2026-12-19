@@ -270,6 +270,35 @@ describe("native day assembly", () => {
     expect(JSON.parse(result.dayJson!).items).toHaveLength(2);
   });
 
+  test("reuses sealed confidence, but refuses changed retained prose", () => {
+    const scored = selectedArticle(1);
+    const unscored = selectedArticle(2);
+    const input = assemblyInput(workers([scored, unscored], {
+      evaluations: new Map([[scored.item_id, 0.9]]),
+    }));
+    const first = assembleDigestDay({
+      ...input, bandThresholds: { band_high_min: 0.95, band_medium_min: 0.5 },
+    });
+    const fragment = first.fragment;
+    if (fragment === null) throw new Error("Expected a sealed fragment");
+    const confidence = (items: typeof fragment.items) =>
+      new Map(items.map(item => [item.item_id, [item.band, item.band_reason]]));
+    expect(confidence(fragment.items)).toEqual(new Map([
+      [scored.item_id, ["medium", "faithfulness"]],
+      [unscored.item_id, ["medium", "not_scored"]],
+    ]));
+    const replay = assembleDigestDay({ ...input, retainedFragment: fragment });
+    expect(confidence(replay.fragment!.items)).toEqual(confidence(fragment.items));
+    expect(() => assembleDigestDay({
+      ...input,
+      retainedFragment: {
+        ...fragment,
+        items: fragment.items.map(item => item.item_id === scored.item_id
+          ? { ...item, summary: "This was not the saved worker summary." } : item),
+      },
+    })).toThrow("does not match the saved completed worker output");
+  });
+
   test("skips a URL already in the exact base edition without changing its day or fragments", () => {
     const duplicate = selectedArticle(1);
     const saved = publishedItem(duplicate.canonical_url);

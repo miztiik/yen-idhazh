@@ -1,4 +1,4 @@
-/** Do packed vectors and month offsets retain the existing Python wire format? */
+/** Do packed vectors and month offsets retain the published wire format? */
 import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -10,28 +10,20 @@ import type { DigestEmbeddings } from "../src/pack-digest-vectors";
 
 const encoder = { model_id: "configured-search-model" };
 
-function python(script: string, input: unknown): string {
-  const backend = fileURLToPath(new URL("../../", import.meta.url));
-  const result = spawnSync("python", ["-X", "utf8", "-c", script, backend], { input: JSON.stringify(input), encoding: "utf8" });
-  if (result.status !== 0) throw new Error(result.stderr || "Python failed");
-  return result.stdout;
-}
-
 function block(vectors: Record<string, string>, overrides: Partial<DigestEmbeddings> = {}): DigestEmbeddings {
   return { model_id: encoder.model_id, dimensions: SEARCH_DIMENSIONS, dtype: SEARCH_DTYPE, vectors, ...overrides };
 }
 
 describe("digest vector packing", () => {
-  test("matches Python round-to-even, clamping, and signed byte encoding", () => {
+  test("retains round-to-even, clamping, and signed wire bytes", () => {
     const cases = [-2, -1, -3.5 / 127, -2.5 / 127, -1.5 / 127, -0.5 / 127,
       0, 0.5 / 127, 1.5 / 127, 2.5 / 127, 3.5 / 127, 1, 2];
     const vector = Array.from({ length: SEARCH_DIMENSIONS }, (_, i) => cases[i % cases.length]!);
-    const expected = python(
-      "import json,sys; sys.path.insert(0,sys.argv[1]); from idhazh.pack_vectors import to_base64; print(to_base64(json.load(sys.stdin)))",
-      vector,
-    ).trim();
+    const bytes = [129, 129, 252, 254, 254, 0, 0, 0, 2, 2, 4, 127, 127];
+    const expected = Buffer.from(Array.from({ length: SEARCH_DIMENSIONS }, (_, i) =>
+      bytes[i % bytes.length]!)).toString("base64");
     expect(packVector(vector)).toBe(expected);
-    expect([...quantiseVector(vector).slice(0, cases.length)]).toEqual([129, 129, 252, 254, 254, 0, 0, 0, 2, 2, 4, 127, 127]);
+    expect([...quantiseVector(vector).slice(0, cases.length)]).toEqual(bytes);
     expect(() => packVector([0])).toThrow();
     expect(() => packVector(Array(SEARCH_DIMENSIONS).fill(NaN))).toThrow();
     expect(() => packDigestVectors(["a"], [], encoder)).toThrow();
@@ -75,23 +67,19 @@ describe("month search index", () => {
     expect(index.entries[0]!.vertical).toBe("ai");
     expect(index.entries[1]).not.toHaveProperty("vertical");
     const serialized = serializeMonthSearchIndex(index);
-    const expected = JSON.parse(python(`
-import base64, json, sys
-from types import SimpleNamespace
-sys.path.insert(0, sys.argv[1])
-from idhazh.assemble import build_search_index
-source = json.load(sys.stdin)
-days = [SimpleNamespace(date=day["date"],
-    items=[SimpleNamespace(**({"vertical": None} | item)) for item in day["items"]],
-    embeddings=SimpleNamespace(**day["embeddings"]) if day.get("embeddings") else None)
-    for day in source]
-index, vectors = build_search_index("2026-08", days)
-print(json.dumps({"index": index.to_json(), "vectors": base64.b64encode(vectors).decode()}))
-`, days));
-    expect(serialized).toBe(expected.index);
-    expect(Buffer.from(vectors).toString("base64")).toBe(expected.vectors);
+    const expected = [
+      '{"dimensions":384,"dtype":"int8","entries":[',
+      String.raw`{"date":"2026-08-21","item_id":"ai-01","title":"Caf\u00e9 \ud83c\udf1f","vector":0,"vertical":"ai"},`,
+      '{"date":"2026-08-21","item_id":"ai-02","title":"Missing","vector":null},',
+      '{"date":"2026-08-21","item_id":"ai-03","title":"Malformed","vector":null},',
+      '{"date":"2026-08-21","item_id":"ai-04","title":"Short","vector":null},',
+      '{"date":"2026-08-22","item_id":"ai-05","title":"Old","vector":null},',
+      '{"date":"2026-08-23","item_id":"ai-06","title":"Later","vector":384}',
+      '],"model_id":"configured-search-model","month":"2026-08","scale":0.007874015748031496,"version":"2026-12-08"}\n',
+    ].join("");
+    expect(serialized).toBe(expected);
     expect(buildMonthSearchIndex("2026-08", days, encoder)).toEqual({ index, vectors });
-  }, 30000);
+  });
 
   test("chooses the newest nonempty block, falls back on empty months and refuses duplicate addresses", () => {
     const older = block({ "ai-01": "AQI=" }, { model_id: "older", dimensions: 2 });
