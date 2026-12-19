@@ -4,7 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONSOLE_PAINT_SLOTS, l3CapacityToken } from '../src/lib/console/paint-slots.ts';
 import { resolveConsoleStyle } from '../src/lib/console/console-style.ts';
-import { COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
+import { COMPARISON_COLORS, DEFAULT_COMPARISON_COLORS } from '../src/lib/visual/comparison-colors.ts';
+import { frameCssInputSchema, validateResolvedFrameCss } from './validate-frame-css.ts';
 import {
 	readerPaletteCounts,
 	readerPaletteDeclarations,
@@ -32,7 +33,7 @@ const SCOPE = ":root:has([data-surface='operator'])";
 const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const FACES = { inter: `'InterVariable', ${SANS}`, 'system-sans': SANS, 'system-mono': MONO, 'system-serif': "Georgia, 'Times New Roman', serif" };
-const DEFAULTS = {
+export const DEFAULTS = {
 	reading_max_px: 1280, console_max_px: null, measure_ch: 68,
 	gutter_min_px: 16, gutter_max_px: 32, zone_mark_rem: 1.75, zone_rail_rem: 14, zone_aside_rem: 18,
 	duration_fast_ms: 120, duration_base_ms: 200, display_face_enabled: true, elevation_enabled: true, gradient_enabled: true,
@@ -215,14 +216,23 @@ async function consoleColors(style, mode, theme, choice) {
 
 /**
  * Callers supply repository-authored, native-validated appearance values.
- * @param {{frame?: Partial<FrameConfig>, theme?: Partial<ThemeConfig>, motion?: Partial<MotionConfig>, chart?: Partial<ChartConfig>, console_style?: ConsoleStyleInput, story_comparison_colors?: StoryComparisonColors, reader_palette?: ReaderPaletteInput}} raw
+ * @param {{frame?: Partial<FrameConfig>, theme?: Partial<ThemeConfig>, motion?: Partial<MotionConfig>, chart?: Partial<ChartConfig>, console_style?: ConsoleStyleInput, story_comparison_colors?: {light?: Partial<StoryComparisonColors['light']>, dark?: Partial<StoryComparisonColors['dark']>}, reader_palette?: ReaderPaletteInput}} raw
  */
 export async function renderFrameCss(raw = {}) {
+	frameCssInputSchema.parse(raw);
 	const frame = { ...DEFAULTS, ...raw.frame };
-	const motion = { enabled: true, ...raw.motion };
+	const motion = { enabled: true, duration_fast_ms: DEFAULTS.duration_fast_ms, duration_base_ms: DEFAULTS.duration_base_ms, ...raw.motion };
 	const theme = { ...DEFAULTS, ...raw.theme };
 	const style = resolveConsoleStyle(raw.console_style);
 	const readerPalette = resolveReaderPalette(raw.reader_palette);
+	validateResolvedFrameCss(frame, theme, motion, style, readerPalette);
+	const comparison = raw.story_comparison_colors && {
+		light: { ...DEFAULT_COMPARISON_COLORS.light, ...raw.story_comparison_colors.light },
+		dark: { ...DEFAULT_COMPARISON_COLORS.dark, ...raw.story_comparison_colors.dark }
+	};
+	if (comparison && Object.values(comparison).some((colors) => colors.above_zero === colors.below_zero)) {
+		throw new Error('story comparison above_zero and below_zero must differ');
+	}
 	const fast = motion.enabled ? (motion.duration_fast_ms ?? DEFAULTS.duration_fast_ms) : 0;
 	const base = motion.enabled ? (motion.duration_base_ms ?? DEFAULTS.duration_base_ms) : 0;
 	/** @param {ConsoleFontFace} name */
@@ -282,11 +292,11 @@ ${declarations({
 
 :root,
 [data-theme='dark'] {
-${declarations({ 'movement-good': theme.movement_good_dark, 'movement-bad': theme.movement_bad_dark, ...readerPaletteDeclarations(readerPalette, 'dark') })}${comparisonDeclarations(raw.story_comparison_colors?.dark)}
+${declarations({ 'movement-good': theme.movement_good_dark, 'movement-bad': theme.movement_bad_dark, ...readerPaletteDeclarations(readerPalette, 'dark') })}${comparisonDeclarations(comparison?.dark)}
 }
 
 [data-theme='light'] {
-${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': theme.movement_bad_light, ...readerPaletteDeclarations(readerPalette, 'light') })}${comparisonDeclarations(raw.story_comparison_colors?.light)}
+${declarations({ 'movement-good': theme.movement_good_light, 'movement-bad': theme.movement_bad_light, ...readerPaletteDeclarations(readerPalette, 'light') })}${comparisonDeclarations(comparison?.light)}
 }
 
 /* The selector includes the outer canvas and header, never a reading route. */
@@ -302,17 +312,12 @@ ${await consoleColors(style, 'light', theme, raw.chart?.palette ?? 'categorical'
 }
 
 async function build() {
-	const config = await import('../src/lib/server/config.ts');
-	const raw = {
-		frame: config.frameConfig(),
-		theme: config.themeConfig(),
-		motion: config.motionConfig(),
-		chart: config.chartConfig(),
-		console_style: config.consoleStyleConfig(),
-		story_comparison_colors: config.storyComparisonColorsConfig(),
-		reader_palette: config.readerPaletteConfig()
-	};
-	const css = await renderFrameCss(raw);
+	const path = join(REPO, 'config', 'appearance.json');
+	const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+	frameCssInputSchema.parse(raw);
+	const css = await renderFrameCss({
+		...raw, story_comparison_colors: raw.story_comparison_colors ?? {}
+	});
 	const previous = existsSync(OUT) ? readFileSync(OUT, 'utf8') : null;
 	if (previous !== css) writeFileSync(OUT, css, { encoding: 'utf8' });
 	console.log(previous === css ? 'frame css: unchanged' : 'frame css: wrote src/styles/frame.generated.css');
