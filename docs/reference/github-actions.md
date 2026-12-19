@@ -446,7 +446,9 @@ is already committed at its path: the checkout holds the day's earlier
 dispatches, so a later dispatch's artifact carries their files too, and the
 commit job leaves those out. A dispatch whose artifact holds only such files
 commits nothing and succeeds.
-Never write reader-facing payloads.
+The dispatch never writes production ledgers or digest/site payloads. Gardener
+packs its Parquet independently, and Explorer can query that compact data as
+separate trial tables.
 
 Each runner of a test case starts the same text-analysis service through the
 shared action, before its model server and with the same optional behaviour, and

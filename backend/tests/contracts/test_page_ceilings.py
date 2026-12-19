@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from datetime import date, timedelta
+from hashlib import sha256
 from typing import Final
 
 import pytest
@@ -20,6 +21,7 @@ from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgersConfig
 from idhazh.ledger import door_folders
+from idhazh.ledger.paths import is_planner_ledger
 
 pytestmark = pytest.mark.contract
 
@@ -51,7 +53,7 @@ def an_index(
 
     The row counts and sizes differ from entry to entry, four and six digits wide,
     because repeated values gzip to almost nothing and would make a ceiling look
-    safer than it is.
+    safer than it is. Planner entries also carry independent file digests.
     """
     first = date(2026, 1, 1)
     covers = [
@@ -60,6 +62,7 @@ def an_index(
         else f"{first.year + step // 12}-{step % 12 + 1:02d}"
         for step in range(entries)
     ]
+    planner = is_planner_ledger(ledger)
     return (
         CompactIndex.from_period_entries(
             ledger=ledger,
@@ -70,6 +73,7 @@ def an_index(
                     covers=cover,
                     rows=1_000 + step * 7_919 % 9_000,
                     bytes=100_000 + step * 104_729 % 900_000,
+                    file_sha256=sha256(cover.encode("ascii")).hexdigest() if planner else None,
                 )
                 for step, cover in enumerate(covers)
             ],

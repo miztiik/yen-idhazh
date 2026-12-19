@@ -18,14 +18,15 @@ It sits at the bottom of the contract graph rather than inside `backend/idhazh/l
 
 ## Visual-design attempts
 
-`visual-design-attempts` is an active raw-and-compact family with explorer
-consent false. `VisualAttemptRow` is its contract. Its business key is
+`visual-design-attempts` is an active raw-and-compact family with Explorer
+consent. `VisualAttemptRow` is its contract. Its business key is
 `(date, run_id, item_id, visual_id)`. Historical rows without the typed
 outcome, floor evidence, identity or `model_reason` still read with nulls,
 in either raw or compact Parquet. New writes copy the decision's identity and
 optional [model explanation](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings).
 The explanation does not replace a refusal code and is not exported to item
-health, logs, the digest, chart data or the console.
+health, logs, the digest or chart data. Explorer can query it as untrusted
+ledger data, not as instructions or a validator finding.
 
 The worker calls `telemetry.visual_attempts.record` immediately after
 `two_calls_one_item` returns a decision. A writer identity uses the real run,
@@ -43,7 +44,7 @@ not rebuild or write a second attempt record.
 `compact-visual-design-attempts` owns both that raw root and
 `state/compact/visual-design-attempts`. Standard packing preserves all rows,
 including their identities. The [retention reference](../../concepts/config/retention-ages.md)
-defines its finite monthly window. There is no aggregate family or permanent
+defines its yearly expiry. There is no aggregate family or permanent
 summary.
 
 ## Families and ledgers
@@ -66,6 +67,9 @@ and selecting the ledger in the Data explorer; false permits neither. Only
 `raw-and-compact` entries can opt in. Consent does not promise that files exist,
 and a paused or retired family can retain consent for its recorded history.
 This is a publication choice, not secrecy: the repository is public.
+Every registered production Parquet ledger opts in. Pipeline-test tables follow
+the consent of their underlying ledger but remain separate
+([Explorer sources](../publishing/how-the-query-door-answers-a-written-question.md#source-and-session)).
 
 `frontend/src/lib/data/ledger-catalog.ts` validates the grouped JSON and derives
 an immutable flat lookup. Entries keep their checked, relative POSIX prefix;
@@ -364,7 +368,7 @@ jobs; nothing reads those rows yet, and the cleanup deletes nothing today.
 - **Retention and gardener.**
   - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compaction_task` in `backend/idhazh/config.py` builds that name, and `test_a_compaction_and_a_door_ledger_come_together` refuses a door ledger without one.
   - That task's name in `task_names` of `config/gardener/config/idhazh_gardener.json`. The gardener loads only the declarations named there.
-  - The maintainer-approved retention in that declaration: live packing (`dry_run` false, `compact_after_days` 1), `daily_keep_days` 45, `monthly_keep_days` 93, a `monthly_window` of `forever`, and yearly expiry after 36 calendar months (`yearly_keep_months` 36, `yearly_prune_enable` true). `test_every_ledger_uses_the_approved_live_retention_chain` holds every compaction to it.
+  - The standard [Parquet retention policy](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship): live daily, monthly and yearly packing with yearly expiry. The Gardener contract checks that every production Parquet ledger reaches it.
   - Its entry in `backend/tests/contracts/test_gardener_config.py` - the ledger in `RETENTION_LEDGERS`, or its task in `MOVED_LEDGER_TASKS` - which `test_every_ledger_uses_the_approved_live_retention_chain` reads, so a compaction missing from both is refused. A switch ships in dry run, and the commit that turns one live names the maintainer's decision in its message; no test holds that list (maintainer ruling, 2026-10-11).
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.

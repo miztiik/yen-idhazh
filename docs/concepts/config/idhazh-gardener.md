@@ -30,9 +30,6 @@ naming both values.
 
 A task is named by its file: `config/gardener/traces.json` declares the task
 `traces`. `task_names` in `config/gardener/config/idhazh_gardener.json` names the files to read.
-Thirty-three tasks ship today: five `retention`, two `collection`, twenty-five
-`compaction` - twenty-three for production ledgers and two for trial roots -
-and one `corpus-squash` history task.
 There is no `name` key inside a declaration. Both plan writers open the same
 named list, so adding an unrelated file cannot change a wake's plan.
 
@@ -74,7 +71,7 @@ Why each tree gets the age it has is
 | `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` `state/raw/item-health`, `state/compact/item-health` and `state/raw/item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
 | `compact-item-health-summary` | `state/raw/item-health-summary`, `state/compact/item-health-summary` | 36 calendar months after year-end | the summary follows the same reviewed yearly policy as the other ledgers |
 | `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
-| `trials` | everything under `state` that no other task owns and no ledger claims | 90 days | nothing reads a trial's rows, and 90 days is the artifact retention used everywhere else |
+| `trials` | the configured `state/raw/traces/pipeline-tests/<case>` folders only | 90 days, report only | these JSONL spans are not Parquet ledgers; the trial compactions own the Parquet separately |
 | `digest-fragments` | `state/digest-fragments` | 390 days | 30 days times `retention.image_months`, the window the archive page states; past it a run's block of a day is a second copy nothing reads |
 | `visual-prune` | `frontend/public/digest` | 390 days, at most 200 files a pass | the same stated window. It deletes rendered charts only, and files a report of every pass into `visual-prunes` |
 
@@ -85,7 +82,7 @@ daily runs. It does not change item-health compaction or the history squash.
 
 ## The compaction declarations that ship
 
-All twenty-one production ledger declarations pack live. They keep day files until 45 whole days
+All registered production and pipeline-test Parquet ledgers pack live. They keep day files until 45 whole days
 after their month ends, then month files until 93 whole days after their year
 ends. Indexed year files expire 36 calendar months after that UTC year ends.
 For example, 2026 expires on 2030-01-01 at 00:00 UTC. Each declaration has
@@ -102,34 +99,14 @@ folder and then that name for a ledger filed inside its family's folder, such as
 `compact-<folder>` with `/` written `-`.
 The raw-day packing wait remains one whole day for every ledger.
 
-Table A. All twenty-one production declarations use the same packing and expiry settings.
+The `compact-trial-*` declarations own separate trial roots: `item-health`,
+`summary-quality-evals` and `visual-design-attempts` per configured case,
+and shared `host-fingerprint` under `pipeline-tests`. Add or update a trial
+declaration when a test case begins writing a Parquet ledger. These roots use
+the same packing and expiry settings as production. The production declaration
+still governs production retention and manual prune refusals.
 
-| ID | Declaration | Daily to monthly / monthly to yearly / yearly expiry |
-| --- | --- | --- |
-| A1 | `compact-council-run-records` | 45 days / 93 days / 36 calendar months |
-| A2 | `compact-counterfactual-scores` | 45 days / 93 days / 36 calendar months |
-| A3 | `compact-feed-health` | 45 days / 93 days / 36 calendar months |
-| A4 | `compact-feed-retirements` | 45 days / 93 days / 36 calendar months |
-| A5 | `compact-gardener` | 45 days / 93 days / 36 calendar months |
-| A6 | `compact-host-fingerprint` | 45 days / 93 days / 36 calendar months |
-| A7 | `compact-item-health` | 45 days / 93 days / 36 calendar months |
-| A8 | `compact-item-health-summary` | 45 days / 93 days / 36 calendar months |
-| A9 | `compact-published` | 45 days / 93 days / 36 calendar months |
-| A10 | `compact-seen` | 45 days / 93 days / 36 calendar months |
-| A11 | `compact-summary-quality-evals` | 45 days / 93 days / 36 calendar months |
-| A12 | `compact-visual-prunes` | 45 days / 93 days / 36 calendar months |
-| A13 | `compact-content-similarity-judge-holdout-pairs` | 45 days / 93 days / 36 calendar months |
-| A14 | `compact-run-shards` | 45 days / 93 days / 36 calendar months |
-| A15 | `compact-feed-ingest-plan-discovered-articles` | 45 days / 93 days / 36 calendar months |
-| A16 | `compact-feed-ingest-plan-feed-health-state` | 45 days / 93 days / 36 calendar months |
-| A17 | `compact-feed-ingest-plan-plan-runs` | 45 days / 93 days / 36 calendar months |
-| A18 | `compact-feed-ingest-plan-selected-articles` | 45 days / 93 days / 36 calendar months |
-| A19 | `compact-feed-ingest-plan-rejected-articles` | 45 days / 93 days / 36 calendar months |
-| A20 | `compact-content-similarity-judge-pair-verdicts` | 45 days / 93 days / 36 calendar months |
-| A21 | `compact-content-similarity-judge-threshold-history` | 45 days / 93 days / 36 calendar months |
-
-The two `compact-trial-*` declarations use the separate trial policy under
-their named trial roots. Only shards that run one of the five planner declarations
+Only shards that run one of the five planner declarations
 install Bun 1.3.13 and the existing common-contracts and ledger-writer packages.
 That adds two locked package installs to those shards and lets TypeScript own
 planner row validation and compaction without a Python schema or codec copy.
@@ -179,13 +156,6 @@ has just written into the coarser one. The monthly window deletes rows. So
 whether the window's deletions are among the changes: a ledger can pack live
 while its window only reports, and a person turns the window live after reading
 what it would take. With `dry_run` `true` a pass changes nothing either way.
-
-The trial compactions are `compact-trial-item-health` and
-`compact-trial-host-fingerprint`. They pack live only under the roots they name.
-Each keeps 31 daily days and a three-month window, reports monthly deletion
-without deleting, and leaves yearly expiry disabled. This reaches the
-gardener's 90-day `trials` window. The production `compact-<folder>` remains the
-only declaration used for production retention and prune refusals.
 
 ## The collection declarations that ship
 

@@ -114,7 +114,7 @@ test('nested current planner Parquet is staged whole and flat host paths stay un
 	expect(paths.filter((file) => file.startsWith('state/raw/'))).toEqual([]);
 });
 
-test('all four planner ledgers are explicitly published at the browser registry prefixes', () => {
+test('all planner ledgers are explicitly published at the browser registry prefixes', () => {
 	const names = publishedLedgers();
 	const folders = ledgerFolders(names);
 	for (const ledger of FEED_LEDGERS) {

@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -626,6 +627,45 @@ def test_host_compatibility_vocabularies_match_python_contracts(
     assert host["modelFields"] == sorted(HOST_MODEL_FIELDS)
     assert host["retiredClock"] == RETIRED_HOST_CLOCK
     assert bindings["serverJobs"] == [job.value for job in ServerJob]
+
+
+def test_native_site_gate_checks_python_parquet_without_planner_files(tmp_path: Path) -> None:
+    from idhazh import ledger
+    from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.feed_retirement import FeedRetirementRow, RetirementCause
+    from idhazh.contracts.file_envelope import Period, WriterIdentity
+    from idhazh.contracts.ledger_name import LedgerName
+
+    day, run_id = "2026-11-19", "2026-11-19-2"
+    row = FeedRetirementRow(
+        version=FeedRetirementRow.schema_version(), feed_id="example-feed",
+        endpoint_key="a" * 64, retired_on=day, decided_by_run=run_id,
+        cause=RetirementCause.HTTP_410, evidence_run_ids=("2026-11-19-1",),
+    )
+    writer = WriterIdentity(
+        run_id=run_id, attempt=1, job=ServerJob.RUN_TASKS,
+        shard=0, producer="validation", git_sha="a" * 40,
+    )
+    name = LedgerName.FEED_RETIREMENTS
+    site = tmp_path / "build"
+    raw = ledger.persist(
+        tmp_path / "input" / "state", [row], ledger=name, covers=day, identity=writer,
+    )
+    packed = ledger.render_period(
+        site / "state", ledger.load_stored(raw, model=FeedRetirementRow),
+        model=FeedRetirementRow, ledger=name, period=Period.DAILY,
+        covers=day, identity=writer, built_from=1,
+    )
+    packed.path.parent.mkdir(parents=True)
+    packed.path.write_bytes(packed.data)
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native publication gate"
+    result = subprocess.run(
+        [bun, "run", "src/check-built-site.ts", "--site-tree", str(site)],
+        cwd=REPO_ROOT / "tools" / "check-publication",
+        text=True, capture_output=True, check=True,
+    )
+    assert "published-columns checked 1 registered Parquet file" in result.stdout
 
 
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:

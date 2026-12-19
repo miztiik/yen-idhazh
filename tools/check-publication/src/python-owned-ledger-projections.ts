@@ -1,10 +1,10 @@
 /** Compact Python-owned Parquet column projections, bound by backend contract tests. */
-export type PublishedType = { kind: "scalar" | "list" | "struct"; nullable: boolean; columnType: boolean; scalar?: "string" | "int64" | "float64" | "bool"; itemNullable?: boolean; itemType?: PublishedType; fields?: readonly PublishedField[] };
+export type PublishedType = { kind: "scalar" | "list" | "struct"; nullable: boolean; columnType: boolean; scalar?: "string" | "int64" | "float64" | "bool" | "list<string>"; itemNullable?: boolean; itemType?: PublishedType; fields?: readonly PublishedField[] };
 export type PublishedField = { name: string; nullable: boolean; type: PublishedType };
 export type PublishedContract = { schemaVersion: string; fields: readonly PublishedField[] };
 type CompactField = string | PublishedField;
 type CompactContract = { schemaVersion: string; fields: readonly CompactField[] };
-const SCALARS = { s: "string", i: "int64", f: "float64", b: "bool" } as const;
+const SCALARS = { s: "string", i: "int64", f: "float64", b: "bool", "s[]": "list<string>" } as const;
 const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
   "run-shards": {
     schemaVersion: "2026-10-11",
@@ -35,6 +35,141 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "ledger:s",
       "covers:s",
       "run_id:s",
+      "attempt:i",
+      "job:s?",
+      "pipeline_name:s?",
+      "task_name:s?",
+      "shard:i",
+      "unit_id:s"
+    ]
+  },
+  "feed-health": {
+    schemaVersion: "2026-10-24T20:04",
+    fields: [
+      "version:s",
+      "run_id:s",
+      "date:s",
+      "feed_id:s",
+      "checked_at:s",
+      "outcome:s",
+      "status:i?",
+      "items:i",
+      "detail:s?",
+      "endpoint_key:s?",
+      "robots_outcome:s?",
+      "robots_checked_at:s?",
+      "robots_status:i?",
+      "target_attempted:b?",
+      "publisher_id:s?",
+      "ledger:s",
+      "covers:s",
+      "attempt:i",
+      "job:s?",
+      "pipeline_name:s?",
+      "task_name:s?",
+      "shard:i",
+      "unit_id:s"
+    ]
+  },
+  "feed-retirements": {
+    schemaVersion: "2026-09-17",
+    fields: [
+      "version:s",
+      "feed_id:s",
+      "endpoint_key:s",
+      "retired_on:s",
+      "decided_by_run:s",
+      "cause:s",
+      "evidence_run_ids:s[]",
+      "evidence_dates:s[]",
+      "ledger:s",
+      "covers:s",
+      "run_id:s",
+      "attempt:i",
+      "job:s?",
+      "pipeline_name:s?",
+      "task_name:s?",
+      "shard:i",
+      "unit_id:s"
+    ]
+  },
+  "item-health-summary": {
+    schemaVersion: "2026-09-27",
+    fields: [
+      "version:s",
+      "date:s",
+      "stage:s",
+      "items:i",
+      "failed:i",
+      "timed:i",
+      "p50_ms:i?",
+      "p90_ms:i?",
+      "max_ms:i?",
+      "sum_ms:i?",
+      "ledger:s",
+      "covers:s",
+      "run_id:s",
+      "attempt:i",
+      "job:s?",
+      "pipeline_name:s?",
+      "task_name:s?",
+      "shard:i",
+      "unit_id:s"
+    ]
+  },
+  "visual-prunes": {
+    schemaVersion: "2026-10-03T16:19",
+    fields: [
+      "version:s",
+      "date:s",
+      "run_id:s",
+      "policy_months:i",
+      "max_deletes_per_run:i",
+      "dry_run:b",
+      "cutoff_date:s?",
+      "window_start:s?",
+      "window_end:s?",
+      "candidates_found:i",
+      "deleted:i",
+      "skipped_by_fuse:i",
+      "fuse_tripped:b",
+      "bytes_reclaimed:i",
+      "oldest_kept:s?",
+      "payload_bytes_before:i",
+      "payload_bytes_after:i",
+      "ledger:s",
+      "covers:s",
+      "attempt:i",
+      "job:s?",
+      "pipeline_name:s?",
+      "task_name:s?",
+      "shard:i",
+      "unit_id:s"
+    ]
+  },
+  "visual-design-attempts": {
+    schemaVersion: "2026-11-25",
+    fields: [
+      "version:s",
+      "date:s",
+      "run_id:s",
+      "item_id:s",
+      "decision:s",
+      "none_reason:s?",
+      "model_reason:s?",
+      "rejection_reason:s?",
+      "potential_primary:s?",
+      "family:s?",
+      "elements_found:i?",
+      "downgrade_depth:i?",
+      "marks:i?",
+      "state:s",
+      "visual_id:s?",
+      "planned_type:s?",
+      "rendered_type:s?",
+      "gate_floor_applied:b?",
+      "ledger:s",
+      "covers:s",
       "attempt:i",
       "job:s?",
       "pipeline_name:s?",
