@@ -35,6 +35,7 @@
     "./words-at-token-cap": "./src/words-at-token-cap.ts",
     "./python-float": "./src/spell-python-float.ts",
     "./source-text": "./src/source-text/index.ts",
+    "./records-json": "./src/serialize-records-json.ts",
     "./faithfulness/evaluation": "./src/schemas/faithfulness-evaluation.schema.ts",
     "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./story-draw/contract": "./src/story-draw/declare-story-draw.ts",
