@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from importlib.metadata import version
 from typing import Final, NoReturn
 
 import pytest
@@ -25,16 +24,13 @@ def assert_dropped_once_and_said_why(
     stderr: str,
     *,
     error: str = "AttributeError",
-    distributions: tuple[str, ...] = (),
 ) -> None:
-    """One warning and one annotation name the step, the type, the place and the versions."""
+    """One warning and one annotation name the step, the type and the place."""
     said = [record.getMessage() for record in caplog.records if step in record.getMessage()]
     assert len(said) == 1
     assert said[0].startswith(f"{step} dropped")
     assert error in said[0]
     assert re.search(r"\bidhazh\.[a-z_.]+:\d+", said[0])
-    for distribution in distributions:
-        assert f"{distribution}={version(distribution)}" in said[0]
     prefix = f"::warning title={step} dropped::"
     annotations = [line for line in stderr.splitlines() if line.startswith(prefix)]
     assert annotations == [f"{prefix}{said[0]}"]

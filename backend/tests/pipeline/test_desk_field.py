@@ -324,7 +324,7 @@ def test_a_shard_without_a_binding_keeps_phrase_tags_and_says_why_once(
         assert "trade" in record.tags
     assert_dropped_once_and_said_why(
         "article-tags", caplog, capsys.readouterr().err,
-        error="SearchEncoderError", distributions=(),
+        error="SearchEncoderError",
     )
 
 
@@ -351,7 +351,7 @@ def test_a_text_the_real_encoder_skips_drops_the_comparison_for_the_next_article
     assert [evidence["kind"] for evidence, _ in gathered] == ["phrases", "phrases"]
     assert_dropped_once_and_said_why(
         "article-tags", caplog, capsys.readouterr().err,
-        error="SearchEncoderError", distributions=(),
+        error="SearchEncoderError",
     )
 
 
