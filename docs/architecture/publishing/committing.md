@@ -339,6 +339,14 @@ The fetch inherits trusted process-scoped Git configuration, including
 credential helpers, as delivery does. Requests do not supply credentials or a
 remote destination; fetch and push still require the same configured origin.
 
+The caller may pass `{ signal }` as a separate trusted process-control
+argument. Cancellation stops and reaps active Git work and prevents a new
+push. Before any push, it returns the typed `cancelled` error. Once a push was
+attempted, cancellation instead returns `unconfirmed` with the candidate
+commit, observed tip if available, and push count: the remote may already
+have accepted it. The caller must not automatically replay an unconfirmed
+batch; it must first verify that candidate and every intended effect.
+
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes
