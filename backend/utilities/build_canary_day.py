@@ -595,7 +595,6 @@ def _run_native_fixture(operation: str, payload: object, *roots: Path) -> str:
         encoding="utf-8",
         stdout=subprocess.PIPE,
         check=True,
-        timeout=60,
     )
     return completed.stdout
 
