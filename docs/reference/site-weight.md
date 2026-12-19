@@ -126,6 +126,9 @@ directly; a lighter build alone proves none of them. Layout belongs in the
 
 ## Growth estimates
 
+- The size command reports measured bytes, headroom and average bytes per item.
+  It no longer multiplies a batch cap into a supposed daily rate or prints days
+  to the alarm or cap.
 - Use one code revision and real content sets when measuring marginal growth.
   Cloning a day can make compression unrealistically effective.
 - Separate fixed assets from content-dependent bytes. Dividing the entire site

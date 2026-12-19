@@ -584,7 +584,7 @@ def stage_work(
         {item.item_id: item.url_key for item in mine},
         prepared=prepared,
         context=context,
-        max_items=run.safety_ceiling_per_run,
+        max_items=len(mine),
         deadline=deadline,
         observe_label=None if work_window is None else work_window.label_command,
     )

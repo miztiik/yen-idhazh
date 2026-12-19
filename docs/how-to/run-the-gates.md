@@ -196,6 +196,12 @@ The UniEval job also runs the production saved-score caller with one
 project-authored pair. That check downloads the declared models and uses
 both owned APIs. The Python suite still runs offline.
 
+For planner allocation or digest preflight changes, run the focused native
+`partition.test.ts`, `feed-ingest-plan-outputs.test.ts`,
+`feed-ingest-plan-workflow.test.ts` and `build-digest-selected-artifact.test.ts`
+from `services/feed-ingest-plan`. These exercise allocation, verified selection,
+empty-worker skipping and refusals without starting an inference model.
+
 **A push to `main` keeps the run it started.** A pull request cancels its own
 older run, because a newer commit supersedes it. A push does not, and the two
 rules are linked: `scope` answers from each push's own changed paths, so a

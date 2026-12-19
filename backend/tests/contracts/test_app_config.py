@@ -998,10 +998,38 @@ def test_daily_publication_ceiling_is_discarded_only_from_older_configs() -> Non
     payload["version"] = "2026-12-15"
     migrated = AppConfig.model_validate(payload).model_dump(mode="json")
     assert "safety_ceiling_per_day" not in migrated["run"]
-    assert migrated["run"]["safety_ceiling_per_run"] == payload["run"]["safety_ceiling_per_run"]
+    assert migrated["run"] == {
+        key: value for key, value in payload["run"].items() if key != "safety_ceiling_per_day"
+    }
     payload["version"] = AppConfig.schema_version()
     with pytest.raises(ValidationError, match="safety_ceiling_per_day"):
         AppConfig.model_validate(payload)
+
+
+def test_retired_batch_ceiling_reads_same_day_and_older_formats_without_affecting_sizing() -> None:
+    for version in ("2026-12-15", "2026-12-19"):
+        run: dict[str, int] = {"safety_ceiling_per_run": 80, "shard_timeout_minutes": 123}
+        payload = {
+            "version": version, "models_file": "models/test.json",
+            "run": run,
+        }
+        migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+        assert "safety_ceiling_per_run" not in migrated["run"]
+        assert migrated["run"]["shard_timeout_minutes"] == 123
+        assert run["safety_ceiling_per_run"] == 80
+        if version < "2026-12-19":
+            run["safety_ceiling_per_day"] = 640
+            assert "safety_ceiling_per_day" not in AppConfig.model_validate(payload).run.model_dump()
+    for patch in (
+        {"run": {"safety_ceiling_per_run": 80}},
+        {"version": "2026-12-19", "run": {"safety_ceiling_per_run": 80, "safety_ceiling_per_day": 640}},
+        {"version": "2026-12-19", "run": {"safety_ceiling_per_run": 80, "unknown": 1}},
+    ):
+        with pytest.raises(ValidationError, match="extra_forbidden"):
+            AppConfig.model_validate({"models_file": "models/test.json", **patch})
+    current = AppConfig.model_validate({"models_file": "models/test.json"})
+    assert "safety_ceiling_per_run" not in type(current.run).model_fields
+    assert AppConfig.model_validate(current.model_dump()).run == current.run
 
 
 def test_the_item_health_census_is_not_switchable() -> None:

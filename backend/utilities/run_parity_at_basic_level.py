@@ -86,7 +86,7 @@ def measure_at_basic_level(run: ParityRun) -> dict[str, Any]:
         limit=assist.result_limit,
         floor=assist.similarity_floor,
     )
-    max_items = run.settings.app.run.safety_ceiling_per_run
+    max_items = len(inputs.dev_articles)
     tags = compare_decisions(
         context,
         [article.url_key for article in inputs.dev_articles],

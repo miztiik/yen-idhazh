@@ -277,9 +277,8 @@ on the runner that wrote it without failing anything.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
-carries that for each item it works, so a run at the 80-item
-`run.safety_ceiling_per_run` carries about 249 KB across all its shards - 0.05
-percent of the 500 MB artifact ceiling. None of it is committed and
+carries that for each item it works; its total follows the actual selected
+batch, not a retired fixed run ceiling. None of it is committed and
 none of it is published: `backend/var/` is run scratch, and this ledger under
 `state/` is still the durable copy.
 
@@ -812,8 +811,6 @@ moved twice, so it was a stale reading rather than history and has been replaced
 | Ledger on disk | 5,639,488 bytes | `stat` |
 | Mean row | **439.3 bytes** | size / rows |
 | Widest day, `2026/08/25.csv` | 1,000 rows, 396,015 bytes | `stat` |
-| Rows on a full day | **800** | 5 runs x the 160-item `safety_ceiling_per_run` |
-| A full day at the current width | **~351 KB** | 800 x 439.3 |
 | Published projection `frontend/public/telemetry/2026-09.csv` | 1,373,976 bytes, 49 of the 123 columns | `stat` |
 | Mean published row | 180.5 bytes raw, **41.3 bytes gzipped** (4.4x) | gzip at maximum level |
 

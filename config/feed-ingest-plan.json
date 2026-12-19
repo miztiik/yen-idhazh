@@ -165,7 +165,7 @@
     "default_strategy": "bin-pack",
     "shard_size": 5,
     "min_shards": 1,
-    "max_shards": 8
+    "max_shards": 16
   },
   "seal": {
     "compression": "snappy"

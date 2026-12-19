@@ -93,11 +93,6 @@ export type ReaderUiConfig = UiConfig & { chart_tick_density: number };
 /** What the console needs to say whether a run went well. */
 export interface RunConfig {
 	success_floor_pct: number;
-	/** The most articles one run may publish. The console divides the site's
-	 * headroom by this rather than by an average of the days on disk: a quiet
-	 * day is not evidence the next one will be quiet, and a runway has to be the
-	 * worst case to be worth printing (Guardrail #10). */
-	safety_ceiling_per_run: number;
 }
 
 /** What the console needs to say how much room the site has left. */
@@ -511,8 +506,7 @@ const DEFAULTS: UiConfig = {
 };
 
 const RUN_DEFAULTS: RunConfig = {
-	success_floor_pct: 70,
-	safety_ceiling_per_run: 80
+	success_floor_pct: 70
 };
 const VISUALS_DEFAULTS: VisualsConfig = {
 	min_chart_points: 3,

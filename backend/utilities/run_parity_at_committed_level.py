@@ -112,7 +112,6 @@ def _read_recall(
 def _read_tag_decisions(
     run: ParityRun, arms: _Arms, context: ClassificationContext
 ) -> DecisionReading:
-    ceiling = run.settings.app.run.safety_ceiling_per_run
     articles = run.inputs.dev_articles
     return compare_decisions(
         context,
@@ -121,14 +120,14 @@ def _read_tag_decisions(
             context,
             arms.python_tags,
             articles,
-            max_items=ceiling,
+            max_items=len(articles),
             timeout_seconds=run.subprocess_timeout_seconds,
         ),
         decide_for_arm(
             context,
             arms.service_tags,
             articles,
-            max_items=ceiling,
+            max_items=len(articles),
             timeout_seconds=run.subprocess_timeout_seconds,
         ),
     )

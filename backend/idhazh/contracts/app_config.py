@@ -142,15 +142,17 @@ class AppConfig(Contract):
                 "the retired prompt_files.verify_story_event is discarded from "
                 "configurations dated before 2026-12-15; "
                 "the retired run.safety_ceiling_per_day is discarded from "
-                "configurations dated before 2026-12-19"
+                "configurations dated before 2026-12-19; "
+                "the retired run.safety_ceiling_per_run is discarded from explicitly "
+                "dated configurations through 2026-12-19, including the earlier same-day format"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-19",
-            change="Remove the daily publication count ceiling.",
-            why="Publication checks the built site's bytes rather than limiting eligible items.",
+            change="Remove daily and per-run count ceilings; planning owns the batch size.",
+            why="Publication checks actual bytes and workers take their validated assignments.",
         ),
         ChangelogEntry(
             version="2026-12-15",
@@ -292,6 +294,17 @@ class AppConfig(Contract):
             and isinstance(run := data.get("run"), dict)
         ):
             return {**data, "run": without_retired_keys(run, "safety_ceiling_per_day")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_batch_ceiling(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version <= "2026-12-19"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "safety_ceiling_per_run")}
         return data
 
     @model_validator(mode="before")

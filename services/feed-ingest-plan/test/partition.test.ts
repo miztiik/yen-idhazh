@@ -48,10 +48,11 @@ test("request-only validation refuses invalid counts before content or harvest i
   expect(() => resolvePartitionRequest({ ...config, min_shards: 10 })).toThrow();
 });
 
-test("the worker count follows the selected articles, one per configured size within the bounds", () => {
-  const config = { default_strategy: "bin-pack" as const, shard_size: 5, min_shards: 1, max_shards: 8 };
+test("the worker count follows the selected articles and the committed cap", async () => {
+  const { partition: config } = await Bun.file(new URL("../../../config/feed-ingest-plan.json", import.meta.url)).json();
   expect([0, 1, 5, 6, 10, 11, 40, 41, 80, 100].map(selected => deriveDispatchCount(config, selected)))
-    .toEqual([1, 1, 1, 2, 2, 3, 8, 8, 8, 8]);
+    .toEqual([1, 1, 1, 2, 2, 3, 8, 9, 16, 16]);
+  expect(deriveDispatchCount({ ...config, max_shards: 12 }, 100)).toBe(12);
   expect(deriveDispatchCount({ ...config, min_shards: 2 }, 3)).toBe(2);
   expect(deriveDispatchCount({ ...config, shard_size: 3 }, 7)).toBe(3);
 });

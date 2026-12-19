@@ -165,7 +165,7 @@ def test_each_arm_scores_and_decides_with_production_evidence(
         context,
         encoder,
         articles,
-        max_items=settings.app.run.safety_ceiling_per_run,
+        max_items=len(articles),
         timeout_seconds=120,
     )
 
