@@ -29,6 +29,8 @@ loopback, reject browser origins and foreign hosts, disable redirects and cache
 nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
 relationships, never text, vectors, input identities or leases. Downstream
 encoder and Top stories requests inherit the cluster operation's trace.
+Native callers can import the same owner and its request contracts from the
+cluster package; they do not need a separate story-service client.
 
 Council calls `/api/2026-12-06/draw-story-pairs` from its native encoder task.
 Digest assembly, conflict rebuilds and Recovery call
