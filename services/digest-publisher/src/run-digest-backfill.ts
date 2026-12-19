@@ -17,6 +17,8 @@ import { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { resolvePublishedSiteStateInputs } from "./resolve-published-site-state-inputs";
 import { draftBackfillWrites, readBackfillDays, stageBackfillBuildInputs, stageBackfillWrites } from "./stage-digest-backfill";
 
+const CANARY_CONFIG = "config/model-guardrails-canaries.json";
+
 async function buildSite(repository: string, signal: AbortSignal, publicRoot?: string) {
   const env = { ...process.env };
   delete env.STATE_ROOT;
@@ -54,64 +56,71 @@ async function runDigestBackfill(signal: AbortSignal) {
     repository, expectedCommit: revision, scratchParent, control: control(), limits: settings.limits,
   });
 
-  const initial = await checkout();
-  const days = await readBackfillDays(initial, dates).finally(() => initial.dispose());
-  const run = ServerRunSchema.parse({
-    run_id: process.env.GITHUB_RUN_ID ?? "local", attempt: Number(process.env.GITHUB_RUN_ATTEMPT ?? "1"),
-    started_at: started, context: createRootContext(),
-  });
-  const { repairs, modelId } = await superviseSearchEncoder({
-    root: repository, server, run, signal,
-    async request(binding, ownedSignal) {
-      const repairs: typeof days = [];
-      for (const day of days) {
-        const repaired = await repairDigestSearchDay({
-          root: repository, day, today, binding, operation: run.context, signal: ownedSignal,
+  const execution = await checkout();
+  try {
+    const declarations = await execution.materializeNamed([CANARY_CONFIG]);
+    if (!declarations.get(CANARY_CONFIG)) throw new Error("Verified backfill revision has no canary configuration");
+    const configRoot = join(execution.inputRoot, "config");
+    const days = await readBackfillDays(execution, dates);
+    const run = ServerRunSchema.parse({
+      run_id: process.env.GITHUB_RUN_ID ?? "local", attempt: Number(process.env.GITHUB_RUN_ATTEMPT ?? "1"),
+      started_at: started, context: createRootContext(),
+    });
+    const { repairs, modelId } = await superviseSearchEncoder({
+      root: repository, server, run, signal,
+      async request(binding, ownedSignal) {
+        const repairs: typeof days = [];
+        for (const day of days) {
+          const repaired = await repairDigestSearchDay({
+            root: repository, day, today, binding, operation: run.context, signal: ownedSignal,
+          });
+          if (repaired !== null) repairs.push(repaired);
+          console.log(JSON.stringify({
+            event: "vector-backfill.day", date: day.date,
+            status: repaired !== null ? "repaired" : day.date === today ? "open" : "complete",
+            items: day.items.length, vectors_before: Object.keys(day.embeddings?.vectors ?? {}).length,
+            vectors_after: Object.keys((repaired ?? day).embeddings?.vectors ?? {}).length,
+          }));
+        }
+        return { repairs, modelId: binding.encoder.model_id };
+      },
+    });
+
+    const candidateSnapshot = await checkout();
+    const draft = await (async () => {
+      try {
+        const draft = await draftBackfillWrites(candidateSnapshot, repairs, modelId);
+        const candidate = await stageBackfillWrites({ snapshot: candidateSnapshot, dates, draft, signal });
+        await checkBackfillDays({
+          repository, configRoot, publicRoot: candidate.publicRoot, dates, maxFileBytes: settings.limits.maxFileBytes,
+          control: control(),
         });
-        if (repaired !== null) repairs.push(repaired);
-        console.log(JSON.stringify({
-          event: "vector-backfill.day", date: day.date,
-          status: repaired !== null ? "repaired" : day.date === today ? "open" : "complete",
-          items: day.items.length, vectors_before: Object.keys(day.embeddings?.vectors ?? {}).length,
-          vectors_after: Object.keys((repaired ?? day).embeddings?.vectors ?? {}).length,
-        }));
+        await stageBackfillBuildInputs(candidateSnapshot, candidate, signal);
+        await buildSite(repository, signal, candidate.publicRoot);
+        await checkBuiltSite(repository);
+        return draft;
+      } finally {
+        await candidateSnapshot.dispose();
       }
-      return { repairs, modelId: binding.encoder.model_id };
-    },
-  });
+    })();
+    if (!values.commit) return;
 
-  const candidateSnapshot = await checkout();
-  const draft = await (async () => {
-    try {
-      const draft = await draftBackfillWrites(candidateSnapshot, repairs, modelId);
-      const candidate = await stageBackfillWrites({ snapshot: candidateSnapshot, dates, draft, signal });
-      await checkBackfillDays({
-        repository, publicRoot: candidate.publicRoot, dates, maxFileBytes: settings.limits.maxFileBytes,
-        control: control(),
-      });
-      await stageBackfillBuildInputs(candidateSnapshot, candidate, signal);
-      await buildSite(repository, signal, candidate.publicRoot);
-      await checkBuiltSite(repository);
-      return draft;
-    } finally {
-      await candidateSnapshot.dispose();
-    }
-  })();
-  if (!values.commit) return;
-
-  const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
-    await readFile(join(repository, "config", "data-delivery.json"), "utf8"),
-  ));
-  const result = await deliverDigestBackfill({
-    repository, scratchParent, dates, draft, committer, retry: settings.retry, limits: settings.limits,
-    budgetMs, signal,
-  });
-  console.log(JSON.stringify({ event: "vector-backfill.delivery", ...result }));
-  const stateInputs = await resolvePublishedSiteStateInputs({
-    repository, observedTip: result.observed_tip, scratchParent, control: control(), limits: settings.limits,
-  });
-  await materializePublishedInputs({ repositoryRoot: repository, observedTip: result.observed_tip, stateInputs });
-  await buildSite(repository, signal);
+    const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
+      await readFile(join(repository, "config", "data-delivery.json"), "utf8"),
+    ));
+    const result = await deliverDigestBackfill({
+      repository, configRoot, scratchParent, dates, draft, committer, retry: settings.retry, limits: settings.limits,
+      budgetMs, signal,
+    });
+    console.log(JSON.stringify({ event: "vector-backfill.delivery", ...result }));
+    const stateInputs = await resolvePublishedSiteStateInputs({
+      repository, observedTip: result.observed_tip, scratchParent, control: control(), limits: settings.limits,
+    });
+    await materializePublishedInputs({ repositoryRoot: repository, observedTip: result.observed_tip, stateInputs });
+    await buildSite(repository, signal);
+  } finally {
+    await execution.dispose();
+  }
 }
 
 if (import.meta.main) {

@@ -12,6 +12,7 @@ import { stageBackfillWrites } from "./stage-digest-backfill";
 
 export async function checkBackfillDays(input: {
   repository: string;
+  configRoot: string;
   publicRoot: string;
   dates: readonly string[];
   maxFileBytes: number;
@@ -19,7 +20,7 @@ export async function checkBackfillDays(input: {
 }) {
   for (const date of input.dates) {
     const result = await checkDigestDay({
-      repositoryRoot: input.repository, digestRoot: join(input.publicRoot, "digest"),
+      repositoryRoot: input.repository, configRoot: input.configRoot, digestRoot: join(input.publicRoot, "digest"),
       date, maxFileBytes: input.maxFileBytes, control: input.control,
     });
     if (result.status !== "valid") {
@@ -30,6 +31,7 @@ export async function checkBackfillDays(input: {
 
 export async function deliverDigestBackfill(input: {
   repository: string;
+  configRoot: string;
   scratchParent: string;
   limits: PublisherBaseLimits;
   retry: PushRetry;
@@ -47,7 +49,7 @@ export async function deliverDigestBackfill(input: {
     try {
       const candidate = await stageBackfillWrites({ snapshot, dates, draft, signal });
       await checkBackfillDays({
-        repository, publicRoot: candidate.publicRoot, dates, maxFileBytes: limits.maxFileBytes,
+        repository, configRoot: input.configRoot, publicRoot: candidate.publicRoot, dates, maxFileBytes: limits.maxFileBytes,
         control,
       });
       const batch = await snapshot.prepare({ writes: candidate.writes, deletions: [], permissions: candidate.permissions });

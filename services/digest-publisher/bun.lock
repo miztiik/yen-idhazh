@@ -11,6 +11,7 @@
         "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
         "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
         "crc-32": "^1.2.2",
+        "jsonc-parser": "^3.3.1",
         "yauzl": "^3.2.0",
         "zod": "^4.1.12",
       },
@@ -63,6 +64,8 @@
     "hono": ["hono@4.13.26", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/hono/-/hono-4.13.26.tgz", {}, "sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ=="],
 
     "json-with-bigint": ["json-with-bigint@3.5.13", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/json-with-bigint/-/json-with-bigint-3.5.13.tgz", {}, "sha512-kNq8c0VHwiWTX8JjrEWtav+XbzVp4Du/Oiv5gYoz43fU9f42FNi8JXpNnqC+FHfu54VSxsfrJ+1ObKcQ2r5DGQ=="],
+
+    "jsonc-parser": ["jsonc-parser@3.3.1", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/jsonc-parser/-/jsonc-parser-3.3.1.tgz", {}, "sha1-8qUktPf9EePXkeVZl3rWC5i3mLQ="],
 
     "parquet-wasm": ["parquet-wasm@0.9.0", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/parquet-wasm/-/parquet-wasm-0.9.0.tgz", {}, "sha512-3txonYEwEymakuL1WBsljZDvlke103pHzsp/xZzyRuyYeE9pGVLqYMe4L8/a2H+n+d7XEnmcIFBUJ5BYbyEhtg=="],
 

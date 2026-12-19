@@ -181,9 +181,12 @@ Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
 Vector backfill prepares exact replacements for repaired days and their month
-indexes in private scratch. On a newer base it preserves those bytes, refuses
-a competing change to a target, and refreshes the inventory over the winning
-base. The pipeline-test
+indexes in private scratch. The private `jsonc-parser` dependency changes only
+the digest version and embeddings, keeping historical story bytes intact
+without adding anything to the site bundle. Both candidate checks read the
+canary list from the exact execution revision. On a newer base it preserves the prepared
+bytes, refuses a competing change to a target, and refreshes the inventory
+over the winning base. The pipeline-test
 publisher checks downloaded artifacts, executed raw identities and declared
 case roots before invoking the same publisher. A file whose bytes are already
 the committed plain blob at its path is left out before the identity check: a

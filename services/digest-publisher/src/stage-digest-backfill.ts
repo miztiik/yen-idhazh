@@ -10,9 +10,9 @@ import {
 import {
   recordDigestDayInventory, recordDigestMonthInventory, validateInventory,
 } from "../../../backend/digest-publication/src/record-digest-inventory";
-import { serializeDigestDay } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
 import { namedPath } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherNamedFile, PublisherWrite } from "./publisher-base-snapshot";
+import { writeBackfillEmbeddings } from "./write-backfill-embeddings";
 
 const PUBLIC_ROOT = "frontend/public";
 const INVENTORY_PATH = `${PUBLIC_ROOT}/publication.json`;
@@ -54,7 +54,6 @@ export async function draftBackfillWrites(
   const repairs = new Map(days.map(day => [day.date, day]));
   const months = [...new Set(days.map(day => day.date.slice(0, 7)))].sort();
   const files = new Map<string, Buffer>();
-  for (const day of days) files.set(digestPath(day.date), Buffer.from(serializeDigestDay(day)));
   for (const month of months) {
     const dates = monthDays(month);
     const base = await snapshot.readNamed(dates.filter(date => !repairs.has(date)).map(digestPath));
@@ -71,7 +70,13 @@ export async function draftBackfillWrites(
     files.set(`${PUBLIC_ROOT}/assist/index/${month}.json`, Buffer.from(serializeMonthSearchIndex(index)));
     files.set(`${PUBLIC_ROOT}/assist/index/${month}.bin`, Buffer.from(vectors));
   }
-  const baseline = await snapshot.readNamed([...files.keys()]);
+  const baseline = await snapshot.readNamed([...days.map(day => digestPath(day.date)), ...files.keys()]);
+  for (const day of days) {
+    const path = digestPath(day.date);
+    const original = baseline.get(path);
+    if (!original) throw new Error(`Backfill digest is missing for ${day.date}`);
+    files.set(path, writeBackfillEmbeddings(original.bytes, day));
+  }
   return { days, months, files, baseline };
 }
 
