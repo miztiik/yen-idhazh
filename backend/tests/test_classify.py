@@ -611,16 +611,17 @@ class TestTheChartInstructionsAreOptional:
         article_ok: Article, tmp_path: Path, text: str, names: tuple[str, ...], room: int,
         *, settings: config.Settings | None = None,
     ) -> tuple[Any, RecordedEndpoint]:
-        """One real item read through a window that holds the article alone plus `room` tokens."""
+        """Read one item with `room` tokens beyond a non-thinking summary request."""
         article = article_ok.model_copy(
             update={"text": text, "token_count": approx_tokens(len(text.split()))}
         )
         settings = settings or config.load(CONFIG_DIR)
         entry = settings.models.summarizer
         alone = dag.call_tokens(article.token_count, sampling=entry.sampling)
-        narrowed = entry.model_copy(
-            update={"server": {**entry.server, "--ctx-size": alone + room}}
-        )
+        narrowed = entry.model_copy(update={
+            "server": {**entry.server, "--ctx-size": alone + room},
+            "thinking_close": None,
+        })
         settings = dataclasses.replace(
             settings, models=settings.models.model_copy(update={"summarizer": narrowed})
         )
