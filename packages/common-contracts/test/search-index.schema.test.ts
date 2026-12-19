@@ -1,7 +1,7 @@
 /** Which month-index inconsistencies would put a story or vector in the wrong place? */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { SearchIndexSchema } from "../src/schemas/search-index.schema";
+import { SearchIndexSchema } from "../src/schemas/digest-search-index.schema";
 
 const item = { date: "2026-08-21", item_id: "ai-01", title: "Headline", vertical: "ai", vector: 0 };
 const index = {
