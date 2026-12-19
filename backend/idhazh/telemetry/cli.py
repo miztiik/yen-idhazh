@@ -40,9 +40,10 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import config
-from idhazh.assemble import day_dir, utc_now
 from idhazh.command_logging import configure_command_logging
+from idhazh.day_partition import day_dir
 from idhazh.telemetry import inventory, item, prune, republish
+from idhazh.utc_clock import utc_now
 
 #: The word that reaches this router. `idhazh/cli.py` holds it in one place -
 #: the verb it lists and the verb it hands over on are the same string.

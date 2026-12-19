@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, Literal
 
@@ -54,7 +53,9 @@ from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
+from idhazh.day_partition import day_dir as day_dir
 from idhazh.declare_encoder_protocol import Encoder
+from idhazh.month_partition import month_of as month_of
 from idhazh.pack_vectors import (
     DIMENSIONS,
     DTYPE,
@@ -66,6 +67,7 @@ from idhazh.pack_vectors import (
 from idhazh.placement import DeskBounds, desk_bounds, place, secondary_desk_of
 from idhazh.rank import desk_of, desks_below_floor
 from idhazh.run_optional_step import OptionalStep
+from idhazh.utc_clock import utc_now as utc_now
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -76,16 +78,6 @@ _ABSTRACT_NOTE: Final = "This is a summary of the source's abstract."
 _SHARE_NOTE: Final = "We could only read the first {share} percent of this page."
 #: The same fact with the scale dropped, for a page whose length before the cut is unknown.
 _TRUNCATED_NOTE: Final = "We could only read the first part of this page."
-
-
-def day_dir(root: Path, date: str) -> Path:
-    """`<YYYY>/<MM>/<DD>` - readable, sortable, and free of any digest."""
-    year, month, day = date.split("-")
-    return root / year / month / day
-
-
-def utc_now() -> str:
-    return datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def to_digest_item(
@@ -309,11 +301,6 @@ def merge_embeddings(
     ):
         return current
     return current.model_copy(update={"vectors": {**previous.vectors, **current.vectors}})
-
-
-def month_of(date: str) -> str:
-    """`<YYYY-MM>` - the shard a published date belongs to."""
-    return date[:7]
 
 
 def days_in_month(digest_root: Path, month: str) -> list[DigestDay]:

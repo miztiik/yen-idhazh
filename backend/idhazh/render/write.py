@@ -21,7 +21,7 @@ from typing import Final
 
 from pydantic import ValidationError
 
-from idhazh import assemble, completed_writes, telemetry
+from idhazh import completed_writes, telemetry
 from idhazh.contracts.base import ITEM_ID_PATTERN
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.element import ElementTable
@@ -36,6 +36,7 @@ from idhazh.contracts.visual_decision import (
 )
 from idhazh.render.chart import CompileError, compile_chart
 from idhazh.sanitize import sanitize
+from idhazh.utc_clock import utc_now
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -269,7 +270,7 @@ def log_render_failed(planned: VisualDecision, *, error: OSError, run_id: str | 
     LOG.warning(
         "%s",
         telemetry.event(
-            ts=assemble.utc_now(),
+            ts=utc_now(),
             src=ItemStage.VISUAL,
             run=run_id,
             name=telemetry.EventName.ITEM_VISUAL_FAILED,

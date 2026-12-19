@@ -17,7 +17,6 @@ from pydantic import ValidationError
 from pydantic_core import PydanticCustomError
 
 from idhazh import (
-    assemble,
     atomic_write,
     capture,
     config,
@@ -68,6 +67,7 @@ from idhazh.stages.common import (
     silent_tracer,
 )
 from idhazh.telemetry.record import Flags, ItemRecorder
+from idhazh.utc_clock import utc_now
 from idhazh.visual_validator import Rejection, validate_plan
 
 #: The column prefixes the two turns write under. `ItemHealthRow` names its two
@@ -345,7 +345,7 @@ def _silent_recorder() -> ItemRecorder:
             capture_prompts=False,
             capture_replies=False,
         ),
-        now=assemble.utc_now,
+        now=utc_now,
         log=LOG,
     )
 
@@ -476,7 +476,7 @@ def summarize_one_item(
     model_id = model.id
     timeout = request_timeout_seconds(model)
     markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
-    generated_at = assemble.utc_now()
+    generated_at = utc_now()
     stamp = {
         "model_id": model_id,
         "decided_at": generated_at,

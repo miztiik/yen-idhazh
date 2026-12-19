@@ -20,7 +20,6 @@ from urllib.error import HTTPError
 from pydantic import ValidationError
 
 from idhazh import (
-    assemble,
     config,
     elements,
     ledger,
@@ -33,6 +32,7 @@ from idhazh.contracts.run_manifest import RunManifest
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
+from idhazh.day_partition import day_dir
 from idhazh.evals import evidence
 from idhazh.llm.server import (
     Completion,
@@ -41,6 +41,7 @@ from idhazh.llm.server import (
     post,
 )
 from idhazh.telemetry.record import recorded_row
+from idhazh.utc_clock import utc_now
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -105,7 +106,7 @@ def silent_tracer() -> telemetry.Tracer:
     Built fresh rather than shared, because a tracer holds the open stack and a
     shared one would let two callers pop each other's spans.
     """
-    return telemetry.Tracer(sink=telemetry.NullSink(), now=assemble.utc_now)
+    return telemetry.Tracer(sink=telemetry.NullSink(), now=utc_now)
 
 
 def _log_no_reply(
@@ -114,7 +115,7 @@ def _log_no_reply(
     LOG.warning(
         "%s",
         telemetry.event(
-            ts=assemble.utc_now(),
+            ts=utc_now(),
             src=ItemStage.SUMMARIZE,
             run=run_id,
             name=telemetry.EventName.ITEM_SUMMARIZE_FAILED,
@@ -325,7 +326,7 @@ def published_days_on_dates(root: Path, dates: Iterable[str]) -> list[Path]:
     return [
         path
         for value in canonical_dates(dates)
-        if (path := assemble.day_dir(root, value) / "digest.json").is_file()
+        if (path := day_dir(root, value) / "digest.json").is_file()
     ]
 
 
@@ -334,12 +335,12 @@ def published_days(root: Path) -> list[Path]:
     from idhazh.publication import read_inventory
 
     inventory = read_inventory(root.parent)
-    return [assemble.day_dir(root, value) / "digest.json" for value in reversed(inventory.dates)]
+    return [day_dir(root, value) / "digest.json" for value in reversed(inventory.dates)]
 
 
 def _next_run_n(date: str) -> int:
     """Number a local fingerprint when the caller names no run or execution."""
-    target = assemble.day_dir(PUBLIC_ROOT, date)
+    target = day_dir(PUBLIC_ROOT, date)
     manifest = _load_manifest(target / "run.json", day=_load_day(target / "digest.json"))
     return manifest.runs[-1].n + 1 if manifest else 1
 
