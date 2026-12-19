@@ -108,10 +108,12 @@ carry sequential slot positions `1..leads_selected`.
 The [native corpus operation](../../reference/harvest-corpus-api.md) prepares
 once from authenticated current-attempt Articles. Its output stays separate
 from mandatory digest evidence and Pages inputs. Before the first candidate
-and each ordinary push retry, the digest publisher verifies the original seal,
-execution identity, pinned manifest, named plain-file entries, exact LF part
-bytes, row arithmetic, preparation month and absence of an existing receipt for
-that attempt. It never reruns harvesting or reopens worker inputs.
+and each ordinary push retry, the native digest publisher rereads the same
+completed handoff and seal, checks the full writer identity and compares the
+pinned manifest and named plain-file entries with the exact candidate parent.
+It verifies LF part bytes, row arithmetic, preparation month and absence of a
+receipt for that attempt in both the observation day's raw files and its
+indexed compact periods. It never reruns harvesting or reopens worker inputs.
 
 An unchanged parent permits the same prepared update to travel with the digest.
 A changed corpus or expired preparation month drops the update and may file a
@@ -123,6 +125,9 @@ active checkout files. A receipt cannot authorize corpus paths, and a corpus
 update cannot land without its receipt. All optional verification Git operations
 use an earlier cutoff that reserves the configured corpus `operation_timeout_ms`
 for mandatory publication; reaching that cutoff drops the optional group.
+The native writer uses the configured Parquet format and can check historical
+JSON receipts. Selecting JSON for new writes drops the optional group rather
+than silently changing its format.
 Post-push verification checks mandatory digest operations only. A later corpus-
 only advance cannot turn a delivered digest into a lost publication. Success
 does not assert an unverified current corpus outcome.

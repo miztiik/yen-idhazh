@@ -11,6 +11,7 @@ export async function readPublisherGitBlobs(
   entries: readonly BaseEntry[],
   limits: PublisherBaseLimits,
   run: (args: string[], input: Buffer, maxBytes: number) => Promise<Buffer>,
+  expectedBytes?: ReadonlyMap<string, number>,
 ): Promise<Map<string, Buffer>> {
   if (entries.length > limits.maxFiles) throw new Error("Named publisher paths exceed limits");
   if (entries.some(entry => entry.mode !== "100644" || entry.type !== "blob" || !OBJECT_ID.test(entry.oid))) {
@@ -31,6 +32,9 @@ export async function readPublisherGitBlobs(
     if (header?.[1] !== oid) throw new Error("Git did not identify a requested blob");
     const size = Number(header[2]);
     if (!Number.isSafeInteger(size) || size > limits.maxFileBytes) throw new Error("Base file exceeds limit");
+    if (expectedBytes !== undefined && size !== expectedBytes.get(oid)) {
+      throw new Error("Base file differs from its declared size");
+    }
     sizes.set(oid, size);
   }
   let total = 0;

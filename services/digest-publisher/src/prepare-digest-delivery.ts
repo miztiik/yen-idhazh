@@ -2,11 +2,13 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import { PreparedDeliveryBatchSchema } from "@idhazh/data-delivery";
 import { createPublisherReceipt } from "./create-publisher-receipt";
 import { upsertPublicationStateEntries } from "./deliver-work-receipts";
 import { namedPath } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
 import type { DigestCandidateStaging } from "./stage-digest-candidate";
+import type { CorpusStage } from "./stage-digest-corpus";
 import type { stageDigestConsole } from "./stage-digest-console";
 import type { stageDigestObservations } from "./stage-digest-observations";
 import type { stageDigestRunShards } from "./stage-digest-run-shards";
@@ -30,6 +32,7 @@ export async function prepareDigestDelivery(input: {
   story: StoryStage;
   topStories: TopStoriesStage;
   console: ConsoleStage;
+  corpus?: CorpusStage | null;
   writer: WriterIdentity;
   signal: AbortSignal;
 }) {
@@ -76,7 +79,22 @@ export async function prepareDigestDelivery(input: {
     replace: [...candidate.permissions.replace, ...ledgerStages.flatMap(stage => stage.permissions.replace), ...input.console.permissions.replace],
     delete: [...candidate.permissions.delete, ...ledgerStages.flatMap(stage => stage.permissions.delete), ...input.console.permissions.delete],
   };
-  const batch = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
+  const required = await snapshot.prepare({ writes, deletions: candidate.deletions, permissions });
+  const confirmationPaths = required.operations.map(operation => operation.path);
+  const corpus = confirmationPaths.length === 0 ? null : input.corpus;
+  if (corpus && corpus.batch.base_commit !== required.base_commit) {
+    throw new Error("Optional corpus and digest delivery must share one base");
+  }
+  const batch = corpus ? PreparedDeliveryBatchSchema.parse({
+    base_commit: required.base_commit, operations: [...required.operations, ...corpus.batch.operations],
+  }) : required;
   signal.throwIfAborted();
-  return { batch, receipt: createPublisherReceipt({ writer: input.writer, batch }), permissions };
+  return {
+    batch, receipt: createPublisherReceipt({ writer: input.writer, batch }), confirmationPaths,
+    permissions: corpus ? {
+      add: [...permissions.add, ...corpus.permissions.add],
+      replace: [...permissions.replace, ...corpus.permissions.replace],
+      delete: [...permissions.delete, ...corpus.permissions.delete],
+    } : permissions,
+  };
 }

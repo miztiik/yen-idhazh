@@ -60,7 +60,7 @@ async function sourceBytes(root: string, path: string, control: PublisherBaseCon
 
 export class PublisherBaseSnapshot {
   private constructor(
-    private readonly git: PublisherBaseGit,
+    readonly git: PublisherBaseGit,
     private readonly control: PublisherBaseControl,
     readonly scratchRoot: string,
     readonly inputRoot: string,
@@ -69,6 +69,12 @@ export class PublisherBaseSnapshot {
 
   get baseCommit(): string { return this.git.commit; }
   get repositoryRoot(): string { return this.git.repository; }
+
+  withinBudget(control: PublisherBaseControl): PublisherBaseSnapshot {
+    return new PublisherBaseSnapshot(
+      this.git.withinBudget(control), control, this.scratchRoot, this.inputRoot, this.outputRoot,
+    );
+  }
 
   hasDirectory(path: string): Promise<boolean> { return this.git.hasDirectory(path); }
 
@@ -183,12 +189,18 @@ export class PublisherBaseSnapshot {
       replace: DeliveryPermittedPathsSchema.parse(input.permissions.replace),
       delete: DeliveryPermittedPathsSchema.parse(input.permissions.delete),
     };
-    const operations: PreparedBatchOperation[] = [];
-    let total = 0;
     for (const write of input.writes) {
       if (write.kind !== "add" && write.kind !== "replace") throw new Error("Invalid write kind");
       if (!permitsDeliveryTarget(write.path, permissions[write.kind])) throw new Error(`Unauthorized ${write.kind}: ${write.path}`);
-      const entry = await this.git.entry(write.path);
+    }
+    for (const path of input.deletions) {
+      if (!permitsDeliveryTarget(path, permissions.delete)) throw new Error(`Unauthorized delete: ${path}`);
+    }
+    const entries = await this.git.entries(targets);
+    const operations: PreparedBatchOperation[] = [];
+    let total = 0;
+    for (const write of input.writes) {
+      const entry = entries.get(write.path) ?? null;
       if (write.kind === "add" && entry !== null) throw new Error(`Immutable target already exists: ${write.path}`);
       const bytes = await sourceBytes(this.outputRoot, write.sourcePath, this.control, this.git.limits.maxFileBytes);
       total += bytes.length;
@@ -199,8 +211,7 @@ export class PublisherBaseSnapshot {
         : { kind: "replace", ...common, baseline: entry === null ? null : { mode: "100644", oid: entry.oid } });
     }
     for (const path of input.deletions) {
-      if (!permitsDeliveryTarget(path, permissions.delete)) throw new Error(`Unauthorized delete: ${path}`);
-      const entry = await this.git.entry(path);
+      const entry = entries.get(path) ?? null;
       if (entry === null) throw new Error(`Delete target is absent: ${path}`);
       operations.push({ kind: "delete", path, baseline: { mode: "100644", oid: entry.oid } });
     }

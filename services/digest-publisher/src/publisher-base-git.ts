@@ -212,6 +212,21 @@ export class PublisherBaseGit {
     return new PublisherBaseGit(main.repository, observedTip, control, limits, true);
   }
 
+  withinBudget(control: PublisherBaseControl): PublisherBaseGit {
+    const signals = [this.control.signal, control.signal].filter((signal): signal is AbortSignal => signal !== undefined);
+    return new PublisherBaseGit(this.repository, this.commit, {
+      deadline: Math.min(this.control.deadline, control.deadline),
+      signal: AbortSignal.any(signals),
+    }, this.limits, this.allowLazyFetch);
+  }
+
+  async atPinnedCommit(expected: string): Promise<PublisherBaseGit> {
+    if (!objectId.test(expected)) throw new Error("A full pinned commit is required");
+    const commit = (await this.run(["rev-parse", "--verify", `${expected}^{commit}`])).toString().trim();
+    if (commit !== expected) throw new Error("Pinned revision is not a commit");
+    return new PublisherBaseGit(this.repository, commit, this.control, this.limits, this.allowLazyFetch);
+  }
+
   private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
     namedPath(path);
     const parts = path.split("/");
@@ -349,12 +364,17 @@ export class PublisherBaseGit {
     return names;
   }
 
-  async read(entry: BaseEntry): Promise<Buffer> {
-    return (await this.readMany([entry])).get(entry.oid)!;
+  async read(entry: BaseEntry, maxBytes = this.limits.maxFileBytes): Promise<Buffer> {
+    return (await this.readMany([entry], maxBytes)).get(entry.oid)!;
   }
 
-  readMany(entries: readonly BaseEntry[]): Promise<Map<string, Buffer>> {
-    return readPublisherGitBlobs(entries, this.limits, (args, input, maxBytes) =>
-      this.run(args, maxBytes, this.allowLazyFetch, input));
+  readMany(
+    entries: readonly BaseEntry[], maxFileBytes = this.limits.maxFileBytes,
+    expectedBytes?: ReadonlyMap<string, number>,
+  ): Promise<Map<string, Buffer>> {
+    return readPublisherGitBlobs(entries, {
+      ...this.limits, maxFileBytes: Math.min(maxFileBytes, this.limits.maxFileBytes),
+    }, (args, input, maxBytes) =>
+      this.run(args, maxBytes, this.allowLazyFetch, input), expectedBytes);
   }
 }

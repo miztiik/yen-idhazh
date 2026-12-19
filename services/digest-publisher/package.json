@@ -13,6 +13,7 @@
     "@idhazh/data-delivery": "file:../../packages/data-delivery",
     "@idhazh/data-delivery-api": "file:../data-delivery",
     "@idhazh/digest-publication": "file:../../backend/digest-publication",
+    "@idhazh/harvest-corpus": "file:../harvest-corpus",
     "@idhazh/host-probes": "file:../host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
