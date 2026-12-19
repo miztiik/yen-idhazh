@@ -53,6 +53,7 @@ from utilities.read_parity_inputs import (
 )
 from utilities.read_reader_token_ids import read_reader_token_ids
 from utilities.record_parity_conditions import parse_cpuinfo
+from utilities.time_encoder_calls import time_passes
 from utilities.write_parity_reading import jsonable, render_verdicts
 
 
@@ -457,6 +458,27 @@ def test_the_cpu_a_reading_names_is_the_first_processors_model_and_sorted_flags(
         "flags": ["avx2", "avx512f", "sse4_2"],
     }
     assert parse_cpuinfo("") == {"model_name": "", "flags": []}
+
+
+def test_a_timing_pass_encodes_the_same_texts_in_the_same_groups_every_time() -> None:
+    calls: list[list[str]] = []
+
+    class Recorder:
+        def encode(self, texts: list[str]) -> list[list[float]]:
+            calls.append(list(texts))
+            return [[0.0] for _ in texts]
+
+    timing = time_passes(Recorder(), ["a", "b", "c", "d", "e"], passes=3, group=2)
+
+    assert calls == [["a", "b"], ["c", "d"], ["e"]] * 3
+    assert timing.texts == 5 and len(timing.passes_seconds) == 3
+    assert timing.milliseconds_per_text_median == pytest.approx(
+        sorted(timing.passes_seconds)[1] * 1000 / 5
+    )
+    with pytest.raises(ValueError, match="no texts"):
+        time_passes(Recorder(), [], passes=3, group=2)
+    with pytest.raises(ValueError, match="at least 1"):
+        time_passes(Recorder(), ["a"], passes=0, group=2)
 
 
 # -- the reader script's protocol -----------------------------------------------------------

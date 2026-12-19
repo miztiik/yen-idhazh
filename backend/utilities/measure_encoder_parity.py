@@ -63,6 +63,8 @@ LOG: Final = logging.getLogger("idhazh.parity")
 DEFAULT_REPORTED_CAPS: Final = (128, 160, 192, 224, 256, 320, 384, 448, 512)
 #: An estimate: tokenizing about seven thousand texts takes seconds, so ten minutes means a fault.
 DEFAULT_SUBPROCESS_TIMEOUT_SECONDS: Final = 600.0
+#: Three passes show a pass's spread and give a median; the day's texts take seconds a pass.
+DEFAULT_TIMING_PASSES: Final = 3
 
 
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -94,6 +96,12 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--subprocess-timeout-seconds", type=float, default=DEFAULT_SUBPROCESS_TIMEOUT_SECONDS
+    )
+    parser.add_argument(
+        "--timing-passes",
+        type=int,
+        default=DEFAULT_TIMING_PASSES,
+        help="Encodes of the named day's texts the speed comparison takes a median over.",
     )
     thresholds = parser.add_argument_group("thresholds (Table P estimates the user may overrule)")
     thresholds.add_argument("--id-misses-allowed", type=int, default=DEFAULT_ID_MISSES_ALLOWED)
@@ -149,6 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         statistics=frozenset(args.statistics or STATISTICS),
         reported_caps=tuple(args.caps or DEFAULT_REPORTED_CAPS),
         subprocess_timeout_seconds=args.subprocess_timeout_seconds,
+        timing_passes=args.timing_passes,
     )
     measured = (
         measure_at_basic_level(run)
