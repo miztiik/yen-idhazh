@@ -133,7 +133,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const ledgerPath = "state/additional-ledger/2026/12/18.json";
     const consoleFile = join(snapshot.outputRoot, ...consolePath.split("/"));
     const ledgerFile = join(snapshot.outputRoot, ...ledgerPath.split("/"));
-    const console = await stageDigestConsole({
+    const consoleInput = {
       snapshot, candidate: stagedCandidate, registrations, date: DATE, generatedAt: AT,
       configRoot: join(project, "config"),
       settings: { windowDays: 1, successFloorPct: 70, quarantineAfter: 2, reliabilityFloor: 0.5,
@@ -141,7 +141,9 @@ test("stages the real candidate, preserving base projections and leaving duplica
       requiredFeedDays: 1, sources: [],
       compaction: { compactionLagDays: 0, rowsUncompacted: 0, coversThrough: null },
       signal,
-    });
+    };
+    await expect(stageDigestConsole({ ...consoleInput, date: "2026-02-30" })).rejects.toThrow("real UTC day");
+    const console = await stageDigestConsole(consoleInput);
     expect(console.band.verdict.date).toBe(DATE);
     await mkdir(dirname(ledgerFile), { recursive: true });
     await writeFile(ledgerFile, "ledger");

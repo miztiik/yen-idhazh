@@ -1,6 +1,7 @@
 /** How is a console band rebuilt from the same base as its staged day? */
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { DateStampSchema } from "@idhazh/common-contracts";
 import { prepareConsoleBand } from "../../../backend/digest-publication/src/prepare-console-band";
 import { recordDigestMonthInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
@@ -27,7 +28,12 @@ export async function stageDigestConsole(input: {
     || candidate.inventory === null) {
     throw new Error("Console staging requires a changed candidate from the same base");
   }
-  const partition = input.date.replaceAll("-", "/");
+  const date = DateStampSchema.parse(input.date);
+  const clock = new Date(`${date}T00:00:00Z`);
+  if (!Number.isFinite(clock.valueOf()) || clock.toISOString().slice(0, 10) !== date) {
+    throw new Error("Console staging requires a real UTC day");
+  }
+  const partition = date.replaceAll("-", "/");
   const manifestPath = `frontend/public/digest/${partition}/run.json`;
   const metricsPath = `state/${registrations.metricsPrefix}/${partition}.json`;
   const bandPath = "frontend/public/console/band.json";
@@ -45,7 +51,7 @@ export async function stageDigestConsole(input: {
     digestRoot: join(snapshot.inputRoot, "frontend", "public", "digest"),
     stateRoot: join(snapshot.inputRoot, "state"),
     configRoot: input.configRoot,
-    today: input.date,
+    today: date,
     generatedAt: input.generatedAt,
     settings: input.settings,
     requiredFeedDays: input.requiredFeedDays,
@@ -56,7 +62,7 @@ export async function stageDigestConsole(input: {
   const output = join(snapshot.outputRoot, ...bandPath.split("/"));
   await mkdir(dirname(output), { recursive: true });
   await writeFile(output, prepared.json, { signal });
-  await recordDigestMonthInventory(join(snapshot.outputRoot, "frontend", "public"), input.date.slice(0, 7));
+  await recordDigestMonthInventory(join(snapshot.outputRoot, "frontend", "public"), date.slice(0, 7));
   const base = (await snapshot.readNamed([bandPath])).get(bandPath);
   const bytes = await readFile(output);
   const writes: PublisherWrite[] = base == null || !bytes.equals(base.bytes)
