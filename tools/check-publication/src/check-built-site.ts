@@ -31,6 +31,20 @@ import { z } from "zod";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BYTES_PER_MEGABYTE = 1024 * 1024;
+const DEFAULT_SITE_BUDGET_MB = 800;
+const PAGES_HARD_CAP_MB = 1024;
+const DEFAULT_SITE_LIMITS = {
+  site_budget_mb: DEFAULT_SITE_BUDGET_MB,
+  pages_hard_cap_mb: PAGES_HARD_CAP_MB,
+};
+export const SiteLimitsSchema = z.object({
+  site_budget_mb: z.int().min(1).default(DEFAULT_SITE_BUDGET_MB),
+  pages_hard_cap_mb: z.int().min(1).max(PAGES_HARD_CAP_MB).default(PAGES_HARD_CAP_MB),
+});
+const SiteConfigSchema = z.object({
+  retention: SiteLimitsSchema.default(DEFAULT_SITE_LIMITS),
+});
+type SiteLimits = z.infer<typeof SiteLimitsSchema>;
 type JsonRecord = Record<string, unknown>;
 type InventoryEntry = {
   root: "public";
@@ -274,19 +288,16 @@ function validateInventory(value: unknown, label: string): Inventory {
   return parsed.data as Inventory;
 }
 
-function readPageConfig(repositoryRoot: string): JsonRecord {
+function readPageConfig(repositoryRoot: string): SiteLimits {
   const path = join(repositoryRoot, "config", "idhazh.json");
-  return parseObject(parseJsonFile(path), "App config");
-}
-
-function getSiteLimits(config: JsonRecord): { budgetMb: number; capMb: number } {
-  const retention = parseObject(config.retention, "App config retention");
-  const budgetMb = retention.site_budget_mb;
-  const capMb = retention.pages_hard_cap_mb;
-  if (typeof budgetMb !== "number" || typeof capMb !== "number" || budgetMb <= 0 || capMb <= 0) {
-    throw fail("App config retention must define positive site_budget_mb and pages_hard_cap_mb values");
+  const parsed = SiteConfigSchema.safeParse(parseJsonFile(path));
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) =>
+      `${issue.path.join(".") || "/"} ${issue.message}`,
+    ).join("; ");
+    throw fail(`App config retention failed schema validation: ${issues}`);
   }
-  return { budgetMb, capMb };
+  return parsed.data.retention;
 }
 
 function checkParquetFields(
@@ -729,9 +740,9 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
 function reportSiteWeight(
   files: readonly FileInfo[],
   inventory: Inventory,
-  config: JsonRecord,
+  config: SiteLimits,
 ): void {
-  const { budgetMb, capMb } = getSiteLimits(config);
+  const { site_budget_mb: budgetMb, pages_hard_cap_mb: capMb } = config;
   const sizeMb = inventory.total_bytes / BYTES_PER_MEGABYTE;
   const headroomMb = capMb - sizeMb;
   const byDirectory = new Map<string, number>();

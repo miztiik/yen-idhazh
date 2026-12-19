@@ -2,8 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkBuiltSite } from "../src/check-built-site";
-import { checkDigestDays, parseDigestDayArguments } from "../src/check-digest-day";
+import { checkBuiltSite, SiteLimitsSchema } from "../src/check-built-site";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { hostCompatibilityBindings, isSupportedHostStamp } from "../src/check-built-site";
 
@@ -81,14 +80,25 @@ test("host row stamps reject future dates and retain current compatibility vocab
   expect(isSupportedHostStamp("2099-01-01")).toBe(false);
 });
 
-test("the native day gate requires named, real UTC days", async () => {
-  expect(parseDigestDayArguments(["--day", "2026-02-28", "--day", "2026-02-30"])).toEqual([
-    "2026-02-28",
-    "2026-02-30",
-  ]);
-  expect(parseDigestDayArguments([])).toEqual([]);
-  await expect(checkDigestDays(REPOSITORY_ROOT, [])).resolves.toContain("name at least one UTC day with --day");
-  await expect(checkDigestDays(REPOSITORY_ROOT, ["2026-02-30"])).resolves.toContain(
-    "2026-02-30 is not a UTC date in YYYY-MM-DD form",
-  );
+test("site limits apply their defaults and refuse values outside the Pages boundary", () => {
+  expect(SiteLimitsSchema.parse({})).toEqual({ site_budget_mb: 800, pages_hard_cap_mb: 1024 });
+  for (const retention of [
+    { site_budget_mb: 0 }, { site_budget_mb: 1.5 },
+    { pages_hard_cap_mb: 0 }, { pages_hard_cap_mb: 1025 },
+  ]) {
+    expect(SiteLimitsSchema.safeParse(retention).success).toBe(false);
+  }
+});
+
+test("the built-site gate refuses an over-limit configured Pages cap", async () => {
+  const root = mkdtempSync(join(tmpdir(), "publication-invalid-cap-"));
+  temporaryRoots.push(root);
+  const siteTree = join(root, "build");
+  mkdirSync(siteTree);
+  writeFileSync(join(siteTree, "index.html"), "a");
+  mkdirSync(join(root, "config"));
+  writeFileSync(join(root, "config", "idhazh.json"), JSON.stringify({
+    retention: { pages_hard_cap_mb: 1025 },
+  }));
+  await expect(checkBuiltSite(root, siteTree)).rejects.toThrow("retention.pages_hard_cap_mb");
 });

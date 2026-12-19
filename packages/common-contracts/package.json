@@ -6,11 +6,6 @@
   "description": "Native payload contracts, event and operation metadata, observation-order rules and the one source-text cleaner. Browser callers import only the framework-free observation-order module.",
   "exports": {
     ".": "./src/index.ts",
-    "./schemas/app-config": "./src/schemas/app-config.schema.ts",
-    "./schemas/digest-day": "./src/schemas/digest-day.schema.ts",
-    "./schemas/digest-run-manifest": "./src/schemas/digest-run-manifest.schema.ts",
-    "./schemas/digest-search-index": "./src/schemas/digest-search-index.schema.ts",
-    "./schemas/model-guardrails-canaries": "./src/schemas/model-guardrails-canaries.schema.ts",
     "./schemas/publication-inventory": "./src/schemas/publication-inventory.schema.ts",
     "./schemas/summary-input-settings": "./src/schemas/summary-input-settings.schema.ts",
     "./schemas/envelope": "./src/schemas/envelope.schema.ts",

@@ -1,12 +1,5 @@
 /** Which actual input schemas do contract-binding and planner tests exercise? */
 import { z } from "zod";
-import { AppConfigJsonSchema } from "../src/schemas/app-config.schema";
-import {
-  ConsoleBandJsonSchema, DigestDayJsonSchema, DigestViewJsonSchema,
-} from "../src/schemas/digest-day.schema";
-import { DigestRunManifestJsonSchema } from "../src/schemas/digest-run-manifest.schema";
-import { DigestSearchIndexJsonSchema } from "../src/schemas/digest-search-index.schema";
-import { ModelGuardrailsCanariesJsonSchema } from "../src/schemas/model-guardrails-canaries.schema";
 import { PublicationInventorySchema } from "../src/schemas/publication-inventory.schema";
 import {
   DiscoveredArticleRowSchema,
@@ -96,15 +89,6 @@ export const workerOutputInputSchemas = {
   WorkerSummary: z.toJSONSchema(WorkerSummaryReadSchema, { io: "input" }),
   WorkerHealth: z.toJSONSchema(WorkerHealthReadSchema, { io: "input" }),
 };
-export const publicationContractSchemas = {
-  AppConfig: AppConfigJsonSchema,
-  ConsoleBand: ConsoleBandJsonSchema,
-  DigestDay: DigestDayJsonSchema,
-  DigestView: DigestViewJsonSchema,
-  RunManifest: DigestRunManifestJsonSchema,
-  SearchIndex: DigestSearchIndexJsonSchema,
-  ModelGuardrailsCanaries: ModelGuardrailsCanariesJsonSchema,
-};
 export const publicationGateContractSchemas = {
   PublicationInventory: z.toJSONSchema(PublicationInventorySchema, { io: "input" }),
 };
@@ -121,7 +105,6 @@ if (import.meta.main) process.stdout.write(`${JSON.stringify({
   __publication_inputs: publicationInputSchemas,
   __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
   __worker_output_inputs: workerOutputInputSchemas,
-  __publication_contract_schemas: publicationContractSchemas,
   __publication_gate_contract_schemas: publicationGateContractSchemas,
   __worker_output_suffixes: { summary: WORKER_SUMMARY_SUFFIX, health: WORKER_HEALTH_SUFFIX },
   __task_performance_cases: taskPerformanceCases,

@@ -1,6 +1,5 @@
 /** Which projected extraction settings and feed names does the summary panel accept? */
 import { describe, expect, test } from "bun:test";
-import { AppConfigJsonSchema } from "../src/schemas/app-config.schema";
 import {
   ExtractCapProjectionSchema,
   parseSourceFeedNames,
@@ -9,10 +8,9 @@ import {
 import { wordsAtTokenCap } from "../src/words-at-token-cap";
 
 describe("summary input settings projections", () => {
-  test("uses the contract default and rejects a cap below its configured minimum", () => {
-    expect(ExtractCapProjectionSchema.parse({}).extract.truncation_cap_tokens).toBe(
-      AppConfigJsonSchema.$defs.ExtractConfig.properties.truncation_cap_tokens.default,
-    );
+  test("accepts a configured cap and rejects one below its minimum", () => {
+    expect(ExtractCapProjectionSchema.parse({ extract: { truncation_cap_tokens: 300 } })
+      .extract.truncation_cap_tokens).toBe(300);
     expect(ExtractCapProjectionSchema.safeParse({
       extract: { truncation_cap_tokens: 255 },
     }).success).toBe(false);

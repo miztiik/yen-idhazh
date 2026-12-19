@@ -1,9 +1,6 @@
 /** Which extraction cap and feed labels the summary-input panel reads. */
 import { z } from "zod";
-import { AppConfigJsonSchema } from "./app-config.schema";
-
-const DEFAULT_TRUNCATION_CAP_TOKENS =
-  AppConfigJsonSchema.$defs.ExtractConfig.properties.truncation_cap_tokens.default;
+const DEFAULT_TRUNCATION_CAP_TOKENS = 2500;
 const SOURCE_FEED_ID_PATTERN = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
 
 export const ExtractCapProjectionSchema = z.object({

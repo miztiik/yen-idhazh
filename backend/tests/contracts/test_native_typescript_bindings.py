@@ -412,27 +412,20 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
     assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
 
 
-def test_native_publication_schema_copies_match_the_pydantic_contracts(
+def test_native_site_limit_projection_matches_pydantic_fields(
     typescript_schemas: dict[str, Any],
 ) -> None:
-    from idhazh.contracts.app_config import AppConfig
-    from idhazh.contracts.console_band import ConsoleBand
-    from idhazh.contracts.digest_day import DigestDay
-    from idhazh.contracts.digest_view import DigestView
-    from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
-    from idhazh.contracts.run_manifest import RunManifest
-    from idhazh.contracts.search_index import SearchIndex
+    from idhazh.contracts.knobs.retention import RetentionConfig
 
-    native = {
-        "AppConfig": AppConfig.json_schema(),
-        "ConsoleBand": ConsoleBand.json_schema(),
-        "DigestDay": DigestDay.json_schema(),
-        "DigestView": DigestView.json_schema(),
-        "RunManifest": RunManifest.json_schema(),
-        "SearchIndex": SearchIndex.json_schema(),
-        "ModelGuardrailsCanaries": ModelGuardrailsCanariesConfig.model_json_schema(),
-    }
-    assert typescript_schemas["__publication_contract_schemas"] == native
+    projected = typescript_schemas["__publication_gate_bindings"]["siteLimitsSchema"]
+    native = RetentionConfig.model_json_schema()
+    assert set(projected["properties"]) == {"site_budget_mb", "pages_hard_cap_mb"}
+    for field, child in projected["properties"].items():
+        expected = native["properties"][field]
+        for key in ("type", "minimum", "default"):
+            assert child.get(key) == expected.get(key), f"{field}.{key} differs"
+        # JavaScript cannot represent integers beyond this bound exactly.
+        assert child["maximum"] == expected.get("maximum", (1 << 53) - 1), field
 
 
 def test_native_publication_inventory_projection_matches_pydantic_fields(
@@ -549,8 +542,8 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
     from idhazh.contracts.ledger_name import LedgerName
     from idhazh.contracts.ledgers import LedgersConfig
     from idhazh.ledger import keys
-    from idhazh.ledger.persist import file_columns
     from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.persist import file_columns
 
     def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
         if isinstance(value, ColumnType):
@@ -611,6 +604,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
 def test_host_compatibility_vocabularies_match_python_contracts(
     typescript_schemas: dict[str, Any],
 ) -> None:
+    from idhazh.contracts.base import ServerJob
     from idhazh.contracts.host_fingerprint import (
         HOST_FINGERPRINT_READ_VERSIONS,
         HOST_FINGERPRINT_VERSION,
@@ -620,7 +614,6 @@ def test_host_compatibility_vocabularies_match_python_contracts(
         LEGACY_HOST_VERSIONS,
         RETIRED_HOST_CLOCK,
     )
-    from idhazh.contracts.base import ServerJob
 
     bindings = typescript_schemas["__publication_gate_bindings"]
     host = bindings["hostCompatibility"]

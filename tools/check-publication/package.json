@@ -3,7 +3,7 @@
   "version": "2026.12.19",
   "private": true,
   "type": "module",
-  "description": "Zod validates native publication contracts; Ajv validates named-day schemas. Both run at build time and add no published bytes.",
+  "description": "Validates completed-site limits and published ledger contracts without adding published bytes.",
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test"
@@ -12,8 +12,6 @@
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "apache-arrow": "^21.2.0",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1",
     "zod": "^4.1.12"
   },
   "devDependencies": {
