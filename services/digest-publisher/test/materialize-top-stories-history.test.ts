@@ -130,6 +130,23 @@ test("reads compact and raw records together and rejects incomplete indexes", as
       drafts: { run: draftPath },
     });
     expect(reused.writes).toEqual([{ kind: "add", path: draftPath, sourcePath: draftPath }]);
+    const rivalBase = await make();
+    const rival = await persistLedger({
+      ...common, outputRoot: join(rivalBase.outputRoot, "state"),
+      writerContext: { ...draftWriter, git_sha: "b".repeat(40) }, period: { tier: "raw", covers: date },
+    });
+    if (rival.status !== "written") throw new Error("Expected a rival draft");
+    const rivalPath = `state/${rival.files[0]!.path}`;
+    const own = await stageTopStoriesObservations({
+      snapshot: rivalBase, digestJson: serializeDigestDay(day), selection, policy, writer: draftWriter,
+      settings: common.ledgerSettings, runRegistration: common.registryEntry,
+      selectedRegistration: { ...common.registryEntry, name: "selected-top-stories",
+        prefix: ["top-stories", "selected-top-stories"] },
+      control: { deadline: performance.now() + 180_000 }, maxFileBytes: 1_000_000,
+      drafts: { run: rivalPath },
+    });
+    expect(own.writes).toHaveLength(1);
+    expect(own.writes[0]?.path).not.toBe(rivalPath);
     git(repo, "rm", "state/compact/top-stories/selection-runs/index/yearly.json");
     git(repo, "commit", "-m", "Remove index");
     git(repo, "push", "origin", "main");
