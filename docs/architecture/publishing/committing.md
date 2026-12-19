@@ -325,6 +325,20 @@ and typed failures include the observed tip when available and actual push
 count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
 route or `safe_persist_data` contract changes.
 
+The digest publisher fetches `origin/main` into an isolated base snapshot, not
+the job checkout. It reads only explicit named files, verifies each plain blob,
+and materializes them under a private scratch root. Named writes and deletions
+are prepared with separate add, replacement and deletion permissions; existing
+files supply their exact base mode and object ID, while an immutable add must
+be absent. Preparation and check-only do not push. Delivery remains the sole
+push authority. On `base_moved`, the caller fetches a fresh snapshot and rebuilds
+the derived outputs; `lost` or an otherwise uncertain delivery must be resolved
+before a retry. The caller supplies file and byte limits, a deadline and
+cancellation, and disposes the scratch root when finished.
+The fetch inherits trusted process-scoped Git configuration, including
+credential helpers, as delivery does. Requests do not supply credentials or a
+remote destination; fetch and push still require the same configured origin.
+
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes

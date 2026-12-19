@@ -1,0 +1,149 @@
+/** How does the publisher read exact files from a freshly fetched main? */
+import { createHash, randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
+import { isAbsolute } from "node:path";
+import { promisify } from "node:util";
+import { DeliveryPathSchema } from "@idhazh/data-delivery";
+
+const exec = promisify(execFile);
+const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const environmentKeys = [
+  "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_INDEX_VERSION",
+  "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_PREFIX",
+];
+
+export type PublisherBaseLimits = {
+  maxFiles: number;
+  maxFileBytes: number;
+  maxTotalBytes: number;
+};
+export type PublisherBaseControl = {
+  deadline: number;
+  signal?: AbortSignal;
+};
+export type BaseEntry = { mode: string; type: string; oid: string };
+
+export function checkControl(control: PublisherBaseControl): number {
+  control.signal?.throwIfAborted();
+  const remaining = Math.ceil(control.deadline - performance.now());
+  if (!Number.isFinite(remaining) || remaining <= 0) throw new Error("Publisher base deadline exhausted");
+  return remaining;
+}
+
+export function checkLimits(limits: PublisherBaseLimits): void {
+  for (const value of Object.values(limits)) {
+    if (!Number.isSafeInteger(value) || value <= 0) throw new Error("Invalid publisher base limit");
+  }
+}
+
+export function namedPath(path: string): string {
+  return DeliveryPathSchema.parse(path);
+}
+
+export function checkNamedCount(paths: readonly string[], limits: PublisherBaseLimits): void {
+  if (paths.length > limits.maxFiles || new Set(paths).size !== paths.length) {
+    throw new Error("Named publisher paths exceed limits or contain duplicates");
+  }
+  for (const path of paths) namedPath(path);
+}
+
+export class PublisherBaseGit {
+  private constructor(
+    readonly repository: string,
+    readonly commit: string,
+    private readonly control: PublisherBaseControl,
+    readonly limits: PublisherBaseLimits,
+  ) {}
+
+  private static async git(
+    repository: string, args: string[], control: PublisherBaseControl, maxBuffer: number, lazyFetch = false,
+  ): Promise<Buffer> {
+    const env: NodeJS.ProcessEnv = {
+      ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_NO_REPLACE_OBJECTS: "1",
+      GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0",
+    };
+    for (const key of environmentKeys) delete env[key];
+    if (lazyFetch) delete env.GIT_NO_LAZY_FETCH;
+    let result: Awaited<ReturnType<typeof exec>>;
+    try {
+      result = await exec("git", args, {
+        cwd: repository, env, encoding: "buffer", timeout: checkControl(control),
+        signal: control.signal, maxBuffer, windowsHide: true,
+      });
+    } catch {
+      checkControl(control);
+      throw new Error(`Git ${args[0] ?? "operation"} failed`);
+    }
+    checkControl(control);
+    return Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
+  }
+
+  private run(args: string[], maxBuffer = 1024 * 1024, lazyFetch = false): Promise<Buffer> {
+    return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch);
+  }
+
+  static async fetch(
+    repository: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
+  ): Promise<PublisherBaseGit> {
+    checkControl(control);
+    checkLimits(limits);
+    if (!isAbsolute(repository)) throw new Error("Repository must be absolute");
+    const root = await realpath(repository);
+    const run = (args: string[]) => PublisherBaseGit.git(root, args, control, 1024 * 1024);
+    const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
+    if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
+    const fetchUrl = (await run(["remote", "get-url", "--all", "origin"])).toString();
+    const pushUrl = (await run(["remote", "get-url", "--push", "--all", "origin"])).toString();
+    if (!/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
+      throw new Error("Fetch and push authority must match");
+    }
+    const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
+    let commit: string;
+    try {
+      await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/main:${ref}`]);
+      commit = (await run(["rev-parse", "--verify", `${ref}^{commit}`])).toString().trim();
+      if (!objectId.test(commit)) throw new Error("Invalid fetched commit");
+    } finally {
+      // Ref cleanup is independent of cancellation so a cancelled fetch leaves no private ref.
+      await PublisherBaseGit.git(root, ["update-ref", "--no-deref", "-d", ref],
+        { deadline: performance.now() + 30_000 }, 1024 * 1024);
+    }
+    return new PublisherBaseGit(root, commit, control, limits);
+  }
+
+  async entry(path: string): Promise<BaseEntry | null> {
+    namedPath(path);
+    const parts = path.split("/");
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const name = parts.slice(0, depth).join("/");
+      const output = (await this.run(["ls-tree", "-z", this.commit, "--", name],
+        Math.max(4096, Buffer.byteLength(name) + 256))).toString("utf8");
+      if (!output) return null;
+      const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([^\0]+)\0$/.exec(output);
+      if (!match || match[4] !== name) throw new Error("Unexpected named Git entry");
+      const entry = { mode: match[1]!, type: match[2]!, oid: match[3]! };
+      if (depth < parts.length && (entry.mode !== "040000" || entry.type !== "tree")) {
+        throw new Error(`Non-directory base parent: ${path}`);
+      }
+      if (depth === parts.length) {
+        if (entry.mode !== "100644" || entry.type !== "blob") throw new Error(`Base entry is not a plain file: ${path}`);
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  async read(entry: BaseEntry): Promise<Buffer> {
+    const sizeText = (await this.run(["cat-file", "-s", entry.oid], 1024 * 1024, true)).toString().trim();
+    if (!/^(0|[1-9][0-9]*)$/.test(sizeText)) throw new Error("Invalid Git blob size");
+    const size = Number(sizeText);
+    if (!Number.isSafeInteger(size) || size > this.limits.maxFileBytes) throw new Error("Base file exceeds limit");
+    const bytes = await this.run(["cat-file", "blob", entry.oid], Math.max(1024, size + 1), true);
+    if (bytes.length !== size) throw new Error("Git blob size changed");
+    const hash = createHash(entry.oid.length === 40 ? "sha1" : "sha256")
+      .update(`blob ${size}\0`).update(bytes).digest("hex");
+    if (hash !== entry.oid) throw new Error("Git blob identity mismatch");
+    return bytes;
+  }
+}
