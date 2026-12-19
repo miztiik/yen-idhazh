@@ -61,9 +61,9 @@ export async function publishVerifiedDigestDay(input: {
   const held = readVerifiedStoryHistory(input);
   const date = candidate.admission.workers.selection.date;
   if (held.history.date !== date) throw new Error("Story history belongs to another edition");
-  const configRoot = join(held.root, "config");
+  const configRoot = held.configRoot;
   const [monthChart, publishedKeys] = await Promise.all([
-    readPublisherMonthChartBase({ snapshot: input.snapshot, admission: candidate.admission }),
+    readPublisherMonthChartBase({ snapshot: input.snapshot, admission: candidate.admission, configRoot }),
     readPublishedUrlKeys(
       join(held.root, ...held.history.baseDir.split("/"), "state"), date,
       held.history.publishedWindowDays, configRoot,

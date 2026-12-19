@@ -9,6 +9,7 @@ import { persistLedger } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { materializeStoryHistory } from "../src/materialize-story-history";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
+import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -89,11 +90,16 @@ test("reads only configured history from the fetched commit, including raw evide
       snapshots.push(snapshot);
       return snapshot;
     };
+    const executionConfig = (snapshot: PublisherBaseSnapshot) => preparePublisherExecutionConfig({
+      snapshot, revision: commit, control: { deadline: performance.now() + 180_000 },
+      limits: { maxFiles: 50, maxFileBytes: 1_000_000, maxTotalBytes: 5_000_000 },
+    });
     const base = await create();
     await base.materializeNamed([earlierPath]);
     await put(earlierPath, "uncommitted corruption");
     const held = await materializeStoryHistory({
-      snapshot: base, date, now: `${date}T12:00:00Z`, preparedCutoff: null, publish: true,
+      snapshot: base, config: await executionConfig(base),
+      date, now: `${date}T12:00:00Z`, preparedCutoff: null, publish: true,
     });
     expect(held.baseCommit).toBe(commit);
     expect(held.selectedPaths).toContain(earlierPath);
@@ -116,8 +122,12 @@ test("reads only configured history from the fetched commit, including raw evide
     git(repo, "commit", "-m", "unindexed compact evidence");
     git(repo, "push", "origin", "main");
     const later = await create();
+    const laterConfig = await preparePublisherExecutionConfig({
+      snapshot: later, revision: git(repo, "rev-parse", "HEAD"), control: { deadline: performance.now() + 180_000 },
+      limits: { maxFiles: 50, maxFileBytes: 1_000_000, maxTotalBytes: 5_000_000 },
+    });
     const laterHeld = await materializeStoryHistory({
-      snapshot: later, date, now: `${date}T12:00:00Z`, preparedCutoff: null, publish: true,
+      snapshot: later, config: laterConfig, date, now: `${date}T12:00:00Z`, preparedCutoff: null, publish: true,
     });
     expect(laterHeld.baseCommit).not.toBe(commit);
     expect(laterHeld.selectedPaths).toContain(unindexed);
@@ -126,8 +136,12 @@ test("reads only configured history from the fetched commit, including raw evide
     )).rejects.toThrow("compact file has no index entry");
 
     const historical = await create();
+    const historicalConfig = await preparePublisherExecutionConfig({
+      snapshot: historical, revision: git(repo, "rev-parse", "HEAD"), control: { deadline: performance.now() + 180_000 },
+      limits: { maxFiles: 50, maxFileBytes: 1_000_000, maxTotalBytes: 5_000_000 },
+    });
     const old = await materializeStoryHistory({
-      snapshot: historical, date, now: "2026-12-11T12:00:00Z", preparedCutoff: null, publish: true,
+      snapshot: historical, config: historicalConfig, date, now: "2026-12-11T12:00:00Z", preparedCutoff: null, publish: true,
     });
     expect(old.selectedPaths).toContain(earlierPath);
     expect(old.selectedPaths.some(path => path.startsWith("state/compact/story-clusters/"))).toBe(false);

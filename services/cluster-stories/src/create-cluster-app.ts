@@ -39,9 +39,9 @@ const methods = new Map([
 
 export function createClusterApp(input: {
   settings: Settings; recipe: Recipe; identity: RecipeIdentity; encoder: ClusterEncoder; lease: string;
-  context?: OperationMetadata; cacheDir?: string; root?: string; topStoriesOrigin?: string;
+  context?: OperationMetadata; cacheDir?: string; root?: string; configDir?: string; topStoriesOrigin?: string;
 }) {
-  const { settings, recipe, encoder, identity, cacheDir, root, topStoriesOrigin } = input;
+  const { settings, recipe, encoder, identity, cacheDir, root, configDir, topStoriesOrigin } = input;
   const lease = Buffer.from(input.lease, "ascii");
   const context = input.context ?? createRootContext();
   if (!/^[\x00-\x7f]+$/.test(input.lease) || lease.length !== settings.lease_bytes * 2) {
@@ -94,6 +94,7 @@ export function createClusterApp(input: {
       try {
         const result = await recordStoryClusters({
           root: root ?? process.cwd(),
+          configDir,
           request: parsed.data,
           identity,
         });
@@ -122,6 +123,7 @@ export function createClusterApp(input: {
       try {
         const prepared = await assembleStoryDay({
           root: root ?? process.cwd(),
+          configDir,
           request: parsed.data,
           settings,
           recipe,

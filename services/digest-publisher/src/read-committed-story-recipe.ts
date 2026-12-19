@@ -41,6 +41,23 @@ export async function verifyCommittedStoryRecipe(input: {
     assertCommitted(input.root, SETTINGS_FILE, input.maxBytes),
     assertCommitted(input.root, settings.recipe_file, input.maxBytes),
   ]);
+  verifyRecipe(recipe, input);
+}
+
+export async function verifyStoryRecipeSnapshot(input: {
+  root: string;
+  historyRecipeSha256: string;
+  listenerRecipeSha256: string;
+  listenerRecipe: Recipe;
+}): Promise<void> {
+  const settings = await loadClusterSettings(join(input.root, ...SETTINGS_FILE.split("/")));
+  const recipe = await loadClusterRecipe(input.root, settings);
+  verifyRecipe(recipe, input);
+}
+
+function verifyRecipe(recipe: Recipe, input: {
+  historyRecipeSha256: string; listenerRecipeSha256: string; listenerRecipe: Recipe;
+}) {
   const recipeSha = identifyClusterRecipe(recipe);
   if (recipeSha !== input.historyRecipeSha256 || recipeSha !== input.listenerRecipeSha256
     || !isDeepStrictEqual(recipe, input.listenerRecipe)) {
