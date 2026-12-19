@@ -24,6 +24,17 @@ test("named retained eval rows parse without regrading or retired cells", async 
   }
 });
 
+test("retired coherence is discarded without changing saved scoring identity", async () => {
+  const raw = await fixture("high.json");
+  const parsed = EvalRowSchema.parse({ ...raw, coherence: 0.8 });
+  expect(parsed).not.toHaveProperty("coherence");
+  expect(parsed).toMatchObject({
+    hhem: raw.hhem, hhem_full: raw.hhem_full, hhem_delta: raw.hhem_delta,
+    scorer_version: raw.scorer_version, output_digest: raw.output_digest,
+  });
+  expect(EvalRowSchema.parse({ ...parsed, version: EVAL_ROW_VERSION })).not.toHaveProperty("coherence");
+});
+
 test("eval row keeps the documented old names and current names win", async () => {
   const raw = await fixture("high.json");
   const {
