@@ -62,10 +62,13 @@ export async function preparePublisherAuthority(input: {
     });
   }
 
-  function startDelivery(signal: AbortSignal): PublisherBaseControl {
+  let publicationStarted = false;
+  function startPublication(signal: AbortSignal): PublisherBaseControl {
     signal.throwIfAborted();
+    if (publicationStarted) throw new Error("Publisher deadline already started");
+    publicationStarted = true;
     return { deadline: performance.now() + budgetMilliseconds, signal };
   }
 
-  return { repository: checkout.repository, revision: checkout.commit, authorize, startDelivery };
+  return { repository: checkout.repository, revision: checkout.commit, authorize, startPublication };
 }

@@ -9,9 +9,14 @@ export const PublisherStartupSchema = z.strictObject({
   group: z.literal("digest-publisher"),
   nonce: z.uuid(),
   directory: DeliveryPathSchema,
+  workspace: DeliveryPathSchema,
   revision: CommitShaSchema,
   job: z.literal("assemble"),
   writesAllowed: z.boolean(),
+  current: z.strictObject({
+    selectionPath: z.string().min(1),
+    dispatchCount: z.int().positive(),
+  }).optional(),
 }).refine(value => /^[1-9][0-9]*$/.test(value.run.run_id), {
   path: ["run", "run_id"], message: "Publisher execution must identify a trusted run",
 });

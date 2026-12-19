@@ -52,12 +52,13 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     expect(() => authority.authorize({ ...request, source_run_id: "19" }, retained)).toThrow("Retained source");
     const before = performance.now();
     const controller = new AbortController();
-    const control = authority.startDelivery(controller.signal);
+    const control = authority.startPublication(controller.signal);
     expect(control.deadline).toBeGreaterThanOrEqual(before + 4000);
     expect(control.deadline).toBeLessThan(performance.now() + 5000);
     expect(control.signal).toBe(controller.signal);
+    expect(() => authority.startPublication(controller.signal)).toThrow("deadline already started");
     controller.abort();
-    expect(() => authority.startDelivery(controller.signal)).toThrow();
+    expect(() => authority.startPublication(controller.signal)).toThrow();
 
     const allowed = await prepare({ ...execution, executionId: "17", attempt: 1, writesAllowed: true });
     const current = admitDigestInput({
@@ -69,14 +70,22 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     expect(() => allowed.authorize({ source: "current", mode: "publish" }, retained)).toThrow("Current source");
     expect(() => allowed.authorize(request, retained)).toThrow("independent execution");
 
+    const selectionPath = join(root, "selected-articles.json");
+    const currentSource = {
+      ...selection([]), run_id: `${DATE}-18`, attempt: 2, producer_sha: revision,
+    };
+    await writeFile(selectionPath, JSON.stringify(currentSource));
+    await mkdir(join(repository, "backend", "var", "private-publisher"), { recursive: true });
     const startup = {
       group: "digest-publisher" as const,
       nonce: randomUUID(),
       server: await loadHonoSettings(process.cwd(), "digest-publisher"),
       directory: "backend/var/private-publisher",
+      workspace: "backend/var/private-publisher",
       revision,
       job: "assemble" as const,
       writesAllowed: false,
+      current: { selectionPath, dispatchCount: 1 },
       run: { run_id: "18", attempt: 2, started_at: new Date().toISOString(), context: createRootContext() },
     };
     const prepared = await preparePublisherStartup({
@@ -86,9 +95,17 @@ test("derives writer and delivery budget from the trusted execution, not retaine
       nonce: startup.nonce, group: "digest-publisher", modules: ["digest-publisher"], pid: process.pid,
     });
     expect(prepared.authority.authorize(request, retained).run_id).toBe(`${DATE}-18`);
+    expect(prepared.currentSelection?.run_id).toBe(`${DATE}-18`);
     await expect(preparePublisherStartup({
       root: repository, startup: { ...startup, directory: "../outside" }, pid: process.pid, control: startupControl, limits,
     })).rejects.toThrow();
+    await expect(preparePublisherStartup({
+      root: repository, startup: { ...startup, workspace: "config" }, pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow("private directory");
+    await writeFile(selectionPath, JSON.stringify({ ...currentSource, attempt: 1 }));
+    await expect(preparePublisherStartup({
+      root: repository, startup, pid: process.pid, control: startupControl, limits,
+    })).rejects.toThrow("Current selection does not match");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
