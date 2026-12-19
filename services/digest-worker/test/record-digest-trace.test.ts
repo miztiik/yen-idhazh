@@ -16,8 +16,12 @@ test("records closed W3C spans at the existing trace path and verifies their byt
     task_name: "work", shard: 3, git_sha: "a".repeat(40), producer: "stages.work",
   };
   const parent = createRootContext();
+  const itemId = "digest-01";
+  const assignedItemIds = new Set([itemId]);
   const errors: unknown[] = [];
-  const trace = createDigestTrace({ writer, directory, parent, enabled: true, reportError: error => errors.push(error) });
+  const trace = createDigestTrace({
+    writer, directory, parent, enabled: true, assignedItemIds, reportError: error => errors.push(error),
+  });
   try {
     expect(await trace.receipt()).toBeUndefined();
     let spanId = "";
@@ -26,13 +30,13 @@ test("records closed W3C spans at the existing trace path and verifies their byt
       expect(operation.parentSpanId).toBe(parent.spanId);
       spanId = operation.spanId;
       return { outcome: "ok" as const };
-    }, new AbortController().signal)).toEqual({ outcome: "ok" });
+    }, new AbortController().signal, "analyze", itemId)).toEqual({ outcome: "ok" });
     await expect(trace.run(async () => { throw new Error("failed"); }, new AbortController().signal, "score"))
       .rejects.toThrow("failed");
     const observations = measureDigestOperations(parent);
     let scoreSpan = "";
     expect(await observeDigestFaithfulness({
-      operation: parent, observations, trace, signal: new AbortController().signal,
+      operation: parent, observations, trace, signal: new AbortController().signal, itemId,
       execute: async (operation, received, onHttpDuration) => {
         scoreSpan = operation.spanId;
         received(Response.json({}, { headers: writeTraceContext(createChildContext(operation)) }));
@@ -41,7 +45,7 @@ test("records closed W3C spans at the existing trace path and verifies their byt
       },
     })).toBe(0.7);
     expect(observations.closeAvailable().totals[0]?.measurement.outcome).toBe("success");
-    const receipt = await verifyDigestTraceFile({ writer, directory });
+    const receipt = await verifyDigestTraceFile({ writer, directory, assignedItemIds });
     expect(receipt?.source_path).toBe("traces/2026/12/18/2026-12-18-123-2-work-03.jsonl");
     expect(receipt?.target_path).toBe("state/traces/2026/12/18/2026-12-18-123-2-work-03.jsonl");
     const path = join(directory, ...receipt!.source_path.split("/"));
@@ -56,12 +60,16 @@ test("records closed W3C spans at the existing trace path and verifies their byt
     expect(rows[0].duration_ms).toBeGreaterThanOrEqual(0);
     expect(rows[0]).toMatchObject({
       trace_id: parent.traceId, span_id: spanId, parent_id: parent.spanId, name: "analyze", kind: "span",
-      attributes: { run_id: writer.run_id, shard: writer.shard, outcome: "ok" },
+      attributes: { run_id: writer.run_id, shard: writer.shard, outcome: "ok", item_id: itemId },
     });
 
     expect(rows[1].attributes.outcome).toBe("error");
     expect(rows[1].name).toBe("score");
-    expect(rows[2]).toMatchObject({ name: "score", span_id: scoreSpan, parent_id: parent.spanId });
+    expect(rows[2]).toMatchObject({
+      name: "score", span_id: scoreSpan, parent_id: parent.spanId, attributes: { item_id: itemId },
+    });
+    await expect(verifyDigestTraceFile({ writer, directory, assignedItemIds: new Set(["digest-02"]) }))
+      .rejects.toThrow("conflicting span evidence");
     expect(errors).toEqual([]);
     await writeFile(path, `${JSON.stringify({ ...rows[0], span_id: "0".repeat(16) })}\n`);
     await expect(trace.receipt()).rejects.toThrow();

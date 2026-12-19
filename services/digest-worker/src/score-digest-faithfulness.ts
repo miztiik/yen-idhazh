@@ -40,7 +40,7 @@ const DigestEvaluationSettingsSchema = z.looseObject({
 export type DigestEvaluationSettings = z.infer<typeof DigestEvaluationSettingsSchema>["evaluation"];
 
 export interface DigestFaithfulnessScorer {
-  score(sourceText: string, summaryText: string, signal: AbortSignal): Promise<number>;
+  score(sourceText: string, summaryText: string, signal: AbortSignal, itemId?: string): Promise<number>;
 }
 
 export class DigestFaithfulnessUnavailable extends Error {
@@ -177,7 +177,7 @@ export async function createDigestFaithfulnessScorer(
   const listener = await loadHonoSettings(root, GROUP);
   const origin = apiOrigin(listener);
   return {
-    async score(sourceText, summaryText, signal) {
+    async score(sourceText, summaryText, signal, itemId) {
       signal.throwIfAborted();
       const execute = async (
         requestOperation: OperationMetadata | undefined, received?: (response: Response) => void,
@@ -191,12 +191,12 @@ export async function createDigestFaithfulnessScorer(
         if (trace !== undefined) {
           const result = await trace.run(async requestOperation => ({
             value: await execute(requestOperation), outcome: "ok",
-          }), signal, "score");
+          }), signal, "score", itemId);
           return result.value;
         }
         return execute(operation);
       }
-      return observeDigestFaithfulness({ operation, observations, signal, execute, trace });
+      return observeDigestFaithfulness({ operation, observations, signal, execute, trace, itemId });
     },
   };
 }
@@ -235,6 +235,7 @@ async function scoreOverDigestWindows(
   summaryText: string,
   settings: DigestEvaluationSettings,
   signal: AbortSignal,
+  itemId?: string,
 ): Promise<number> {
   const windows = planDigestFaithfulnessWindows(
     sourceText,
@@ -245,7 +246,7 @@ async function scoreOverDigestWindows(
   let maximum = 0;
   for (const window of windows) {
     signal.throwIfAborted();
-    maximum = Math.max(maximum, await scorer.score(window, summaryText, signal));
+    maximum = Math.max(maximum, await scorer.score(window, summaryText, signal, itemId));
   }
   return maximum;
 }
@@ -257,6 +258,7 @@ export async function scoreDigestFaithfulness(input: {
   summaryText: string;
   settings: DigestEvaluationSettings;
   signal: AbortSignal;
+  itemId?: string;
 }): Promise<readonly [number, number]> {
   const seen = await scoreOverDigestWindows(
     input.scorer,
@@ -264,6 +266,7 @@ export async function scoreDigestFaithfulness(input: {
     input.summaryText,
     input.settings,
     input.signal,
+    input.itemId,
   );
   if (input.seenText === input.fullText) return [seen, seen];
   const full = await scoreOverDigestWindows(
@@ -272,6 +275,7 @@ export async function scoreDigestFaithfulness(input: {
     input.summaryText,
     input.settings,
     input.signal,
+    input.itemId,
   );
   return [seen, full];
 }

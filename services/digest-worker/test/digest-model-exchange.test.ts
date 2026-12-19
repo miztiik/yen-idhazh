@@ -18,6 +18,8 @@ import type { DigestModelReply } from "../src/digest-model-exchange";
 import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
 import { buildDigestVisualDecision } from "../src/build-digest-visual-decision";
 import { addDigestVisualCall, buildDigestSummary } from "../src/build-digest-summary";
+import { measureDigestModelCalls } from "../src/measure-digest-model-calls";
+import { createDigestWorkEvents } from "../src/record-digest-work-events";
 import { serializeVisualData, VisualsConfigSchema } from "@idhazh/visuals";
 import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
 
@@ -133,6 +135,76 @@ test("summary reply is parsed through the configured model boundary", async () =
     title: "Wind output rises",
     classification: { article_kind: "report", sentiment: "positive" },
   });
+});
+
+test("Work counts received completions, including refused content, without counting missing replies or counters", async () => {
+  const measured = measureDigestModelCalls();
+  const signal = new AbortController().signal;
+  const article = articleOf("Measured wind output rose in both years.");
+  const reply = modelReply({ title: "Wind rises", summary: "Text will not be admitted." });
+  const exchange = await createDigestModelExchange(root, async () => {
+    throw new DOMException("No result", "TimeoutError");
+  });
+  exchange.observeModelCall = measured.observe;
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "model_timed_out" });
+  exchange.transport = async () => ({ ...reply, model: "foreign-model" });
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toThrow("identity differs");
+  expect(measured.totals()).toEqual({});
+
+  exchange.transport = async () => ({
+    ...reply, choices: [{ finish_reason: "length", message: { content: "Incomplete JSON" } }],
+  });
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "output_truncated" });
+  expect(measured.totals()).toEqual({ model_calls: 1, tokens_in: 90, tokens_out: 42, model_seconds: 0.05 });
+  exchange.transport = async () => ({
+    ...reply, usage: { prompt_tokens: 11 }, timings: { prompt_ms: 0, predicted_ms: 2 },
+  });
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "bad_shape" });
+  expect(measured.totals()).toEqual({ model_calls: 2, tokens_in: 101, tokens_out: null, model_seconds: 0.052 });
+  exchange.transport = async () => ({ choices: reply.choices, usage: { prompt_tokens: 0, completion_tokens: 0 } });
+  await expect(requestDigestSummary({ exchange, article, signal })).rejects.toMatchObject({ code: "bad_shape" });
+  expect(measured.totals()).toEqual({ model_calls: 3, tokens_in: 101, tokens_out: null, model_seconds: null });
+});
+
+test("a waiting record names the in-flight call and stops when it settles on cancellation", async () => {
+  const article = articleOf("This source text must not reach the Work log.");
+  const { promise: waiting, resolve: sawWait } = Promise.withResolvers<void>();
+  const lines: string[] = [];
+  const events = createDigestWorkEvents({
+    runId: "2026-12-18-1", shard: 0, item_lines: false, stage_lines: true, waiting_heartbeat_seconds: 1,
+    write: line => {
+      lines.push(line);
+      if (JSON.parse(line).name === "model.waiting") sawWait();
+    },
+  });
+  const cancellation = new AbortController();
+  const signal = cancellation.signal;
+  const costs = measureDigestModelCalls();
+  const exchange = await createDigestModelExchange(root, async () => {
+    await Promise.race([waiting, new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    })]);
+    cancellation.abort();
+    return modelReply({ title: "Unsettled", summary: "This reply also stays private." });
+  });
+  const address = { item_id: article.item_id, item_index: 0 };
+  exchange.observeModelCall = costs.observe;
+  exchange.startModelCall = call => events.startCall(address, call, signal);
+  exchange.reportModelCall = (observation, capture) => events.callDone(address, observation, capture);
+  const guard = setTimeout(() => cancellation.abort(new Error("Work heartbeat did not fire")), 20_000);
+  try {
+    await expect(requestDigestSummary({ exchange, article, signal })).rejects.toThrow();
+    await Bun.sleep(1100);
+  } finally {
+    clearTimeout(guard);
+  }
+  const records = lines.map(line => JSON.parse(line));
+  expect(records.map(record => record.name)).toEqual(["model.waiting", "stage.done"]);
+  expect(records[0]).toMatchObject({ v: "1", src: "summarize", call: "summary", ...address });
+  expect(records[1]).toMatchObject({ call: "summary", summary_input_tokens: 90, ...address });
+  expect(lines.join("")).not.toContain(article.text!);
+  expect(lines.join("")).not.toContain("This reply also stays private.");
+  expect(costs.totals()).toMatchObject({ model_calls: 1, model_seconds: 0.05 });
 });
 
 test("moving the configured loopback model address moves the Worker request", async () => {

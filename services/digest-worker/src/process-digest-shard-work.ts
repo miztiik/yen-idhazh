@@ -12,8 +12,11 @@ import type { DigestItemHealthMeasurements } from "./build-digest-item-health-ro
 import { addDigestVisualCall, buildDigestSummary } from "./build-digest-summary";
 import { buildDigestVisualDecision } from "./build-digest-visual-decision";
 import type { DigestModelExchange } from "./digest-model-exchange";
+import type { DigestItemCalls, DigestModelCallObservation } from "./measure-digest-model-calls";
 import type { PreparedDigestWork } from "./prepare-digest-shard-work";
 import type { OpenDigestItemWindow } from "./observe-digest-item-window";
+import { digestItemMeasurements } from "./record-digest-item-timing";
+import type { createDigestWorkEvents } from "./record-digest-work-events";
 import type { DigestEvaluationSettings, DigestFaithfulnessScorer } from "./score-digest-faithfulness";
 import { writeDigestItemMembers, writeDigestItemProgress } from "./write-digest-item-members";
 import { writeDigestPrivateEvidence } from "./write-digest-private-evidence";
@@ -55,6 +58,8 @@ export async function processDigestShardWork(input: {
   evidenceDirectory?: string;
   openItemWindow?: OpenDigestItemWindow;
   cpuModel?: string | null;
+  runtimeFacts?: DigestItemHealthMeasurements;
+  events?: ReturnType<typeof createDigestWorkEvents>;
   recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
   exchange: DigestModelExchange;
   scoring?: Scoring;
@@ -62,6 +67,7 @@ export async function processDigestShardWork(input: {
   deadline: number;
   signal: AbortSignal;
   onFinalized?: () => void;
+  onModelCall?: (observation: DigestModelCallObservation) => void;
 }): Promise<{ completed: number; abandoned: number }> {
   if (!Number.isFinite(input.deadline)) throw new Error("Digest shard requires a monotonic deadline");
   const ordered = [...input.work].sort((a, b) =>
@@ -74,35 +80,53 @@ export async function processDigestShardWork(input: {
   for (const work of ordered) {
     input.signal.throwIfAborted();
     const started = performance.now();
-    const queueWait = Math.max(0, Math.trunc(started - work.started - work.analysis.elapsed_ms));
+    const parked = started - work.ready;
+    const address = { item_id: work.article.item_id, item_index: work.index };
     const outOfTime = input.deadline - started < slowest;
     let summary: Summary;
     let visual: Awaited<ReturnType<typeof buildDigestVisualDecision>>["decision"] | undefined;
     let evalRow: Awaited<ReturnType<typeof buildDigestEvalRow>>;
     let measured: DigestItemHealthMeasurements | undefined;
+    let summarizeMs: number | null = null;
+    let faithfulnessMs: number | null = null;
+    const calls: DigestItemCalls = {};
     if (outOfTime) {
       summary = abandonedSummary(work, input.exchange, input.selection.attempt);
       abandoned += 1;
     } else {
+      const exchange: DigestModelExchange = {
+        ...input.exchange,
+        observeModelCall: observation => {
+          calls[observation.call] = observation;
+          input.onModelCall?.(observation);
+        },
+        startModelCall: call => input.events?.startCall(address, call, input.signal),
+        reportModelCall: (observation, capture) => input.events?.callDone(address, observation, capture),
+      };
       const window = await input.openItemWindow?.(input.signal);
       let completedModelWork = false;
       const modelStarted = performance.now();
       try {
         const result = await buildDigestSummary({
-          article: work.article, exchange: input.exchange, attempt: input.selection.attempt,
+          article: work.article, exchange, attempt: input.selection.attempt,
           generatedAt: utcNow(), signal: input.signal,
         });
+        let modelElapsed = performance.now() - modelStarted;
         summary = result.summary;
         await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary });
         if (summary.status === "ok") {
           if (result.reply === undefined) throw new Error("A successful digest summary has no model reply");
+          const visualStarted = performance.now();
           const decision = await buildDigestVisualDecision({
-            article: work.article, exchange: input.exchange, summaryReply: result.reply,
+            article: work.article, exchange, summaryReply: result.reply,
             analysis: work.analysis, date: input.selection.date, decidedAt: utcNow(),
             signal: input.signal, publishedMarks: input.publishedMarks,
           });
+          modelElapsed += performance.now() - visualStarted;
           visual = decision.decision;
           summary = addDigestVisualCall(summary, decision.reply, Math.trunc(performance.now() - modelStarted));
+          summarizeMs = Math.trunc(modelElapsed);
+          input.events?.stageDone(address, "summarize", summarizeMs);
           try {
             await input.recordVisual?.({ article: work.article, summary, visual });
           } catch {
@@ -111,10 +135,13 @@ export async function processDigestShardWork(input: {
           }
           await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
           if (input.scoring !== undefined) {
+            const scoreStarted = performance.now();
             evalRow = await buildDigestEvalRow({
               article: work.article, summary, fullText: work.sourceText, date: input.selection.date,
               runId: input.selection.run_id, ...input.scoring, signal: input.signal,
             });
+            faithfulnessMs = evalRow?.score_ms ?? Math.trunc(performance.now() - scoreStarted);
+            input.events?.stageDone(address, "publish", faithfulnessMs);
             if (evalRow !== undefined) {
               if (input.evidenceDirectory !== undefined) {
                 if (summary.summary === null) throw new Error("Scored digest summary has no text");
@@ -133,6 +160,9 @@ export async function processDigestShardWork(input: {
               });
             }
           }
+        } else {
+          summarizeMs = Math.trunc(modelElapsed);
+          input.events?.stageDone(address, "summarize", summarizeMs);
         }
         completedModelWork = true;
       } finally {
@@ -143,18 +173,21 @@ export async function processDigestShardWork(input: {
     const ended = performance.now();
     const health = buildDigestItemHealthRow({
       selection: input.selection, writer: input.writer, article: work.article, summary, visual, evalRow,
+      observedCalls: calls,
       visualExtractionSettings: {
         max_per_article: input.exchange.elements.max_per_article,
         min_chart_points: input.exchange.visuals.min_chart_points,
       },
       measurements: {
+        ...input.runtimeFacts,
         ...measured,
         cpu_model: input.cpuModel,
         item_started_at: work.startedAt, item_ended_at: utcNow(),
-        item_total_ms: Math.max(0, Math.trunc(ended - work.started - queueWait)),
-        queue_wait_ms: queueWait, analyze_ms: work.analysis.elapsed_ms,
-        summarize_ms: summary.summarize_ms, visual_plan_ms: visual?.decision_ms ?? null,
-        faithfulness_ms: evalRow?.score_ms ?? null,
+        queue_wait_ms: Math.trunc(parked),
+        ...digestItemMeasurements({
+          calls, summarizeMs, faithfulnessMs, analyzeMs: work.analysis.elapsed_ms,
+          itemMs: Math.trunc(ended - work.started - parked), visualDecisionMs: visual?.decision_ms ?? null,
+        }),
       },
     });
     await writeDigestItemMembers({
@@ -163,6 +196,7 @@ export async function processDigestShardWork(input: {
     });
     completed += 1;
     if (!outOfTime) input.onFinalized?.();
+    input.events?.itemSealed(health);
     if (!outOfTime) slowest = Math.max(slowest, ended - started);
   }
   return { completed, abandoned };

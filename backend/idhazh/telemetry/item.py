@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
@@ -44,8 +45,9 @@ def _files(state: Path, date: str) -> list[tuple[str, int, str, int, Path]]:
     return sorted(found)
 
 
-def _spans(path: Path, trace_id: str) -> list[Span]:
+def _spans(path: Path, run_id: str, job: str, shard: int, item_id: str) -> list[Span]:
     adapter = TypeAdapter(Span)
+    legacy = f"{run_id}-{item_id}"
     spans: list[Span] = []
     with path.open(encoding="utf-8") as handle:
         for number, line in enumerate(handle, 1):
@@ -53,7 +55,25 @@ def _spans(path: Path, trace_id: str) -> list[Span]:
                 record = json.loads(line)
                 if not isinstance(record, dict):
                     raise ValueError("expected a span object")
-                if record.get("trace_id") == trace_id:
+                trace_id = record.get("trace_id")
+                if trace_id == legacy:
+                    spans.append(adapter.validate_python(record))
+                    continue
+                attrs = record.get("attributes")
+                if isinstance(attrs, dict) and attrs.get("item_id") == item_id:
+                    if (
+                        not isinstance(trace_id, str)
+                        or re.fullmatch(r"[0-9a-f]{32}", trace_id) is None
+                        or trace_id == "0" * 32
+                    ):
+                        continue
+                    if (
+                        job != "work"
+                        or attrs.get("run_id") != run_id
+                        or type(attrs.get("shard")) is not int
+                        or attrs["shard"] != shard
+                    ):
+                        raise ValueError("item span differs from the trace file's Work identity")
                     spans.append(adapter.validate_python(record))
             except ValueError as error:
                 raise ValueError(f"{path.name}:{number}: invalid trace record: {error}") from error
@@ -130,7 +150,7 @@ def report(
         return
     matched_runs: set[str] = set()
     for run_id, attempt, job, shard, path in _files(state, date):
-        spans = _spans(path, f"{run_id}-{item_id}")
+        spans = _spans(path, run_id, job, shard, item_id)
         if not spans:
             continue
         matched_runs.add(run_id)

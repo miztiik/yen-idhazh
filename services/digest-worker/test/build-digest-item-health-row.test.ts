@@ -88,6 +88,23 @@ test("records actual selection, clocks and both model calls without inventing mi
   expect(row.visual_id).toMatch(/^[a-f0-9]{64}$/u);
 });
 
+test("does not treat Summary compatibility values as a measured health call slot", () => {
+  const { selection, writer, article, summary } = item();
+  const observed = {
+    call: "summary" as const, elapsedMs: 45, budgetTokens: 100,
+    readings: {
+      inputTokens: 100, outputTokens: 25, cachedTokens: null, prefillMs: 10, decodeMs: 20,
+      finishReason: "stop", replyChars: 19, slotId: null, kvTokensAtStart: null, prefixShared: null,
+    },
+  };
+  expect(buildDigestItemHealthRow({ selection, writer, article, summary, observedCalls: { summary: observed } }))
+    .toMatchObject({ outcome: "ok", model_calls: null, summary_kind: null, input_tokens: null, decode_ms: null });
+  expect(buildDigestItemHealthRow({
+    selection, writer, article, summary,
+    observedCalls: { summary: { ...observed, readings: { ...observed.readings, cachedTokens: 40 } } },
+  })).toMatchObject({ model_calls: 1, summary_kind: "summarize", input_tokens: 100, decode_ms: 20 });
+});
+
 test("records the planned timing instant and maps each timing basis without inventing score components", () => {
   const { selection, writer, article, summary } = item();
   const selected = selection.articles[0]!;

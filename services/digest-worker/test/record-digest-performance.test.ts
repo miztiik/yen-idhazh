@@ -119,6 +119,13 @@ test("records verified work and observed serving receipts without network access
     expect(work.profileStatus).toBe("started");
     expect(await work.registerProcess({ role: "text-analysis-worker", slot: 0, pin: null }))
       .toEqual({ status: "registered" });
+    work.observeModelCall({
+      call: "summary", elapsedMs: 125, budgetTokens: 100,
+      readings: {
+        inputTokens: 90, outputTokens: 42, cachedTokens: 25, prefillMs: 20, decodeMs: 30,
+        finishReason: "stop", replyChars: 140, slotId: null, kvTokensAtStart: null, prefixShared: true,
+      },
+    });
     const saved = await work.close("success", finalizedDigestCount({ completed: 3, abandoned: 1 }));
     expect(saved.issues).toEqual([]);
     expect(saved.profileEvidence?.opened.spanId).toBe(saved.profileEvidence?.closed.profile.spanId);
@@ -126,6 +133,7 @@ test("records verified work and observed serving receipts without network access
     if (saved.receipt.status !== "written") throw new Error("Work must have a receipt");
     expect(saved.receipt.row).toMatchObject({
       task_name: "work", shard: 2, completed_count: 2, work_window: "ready-work",
+      model_calls: 1, tokens_in: 90, tokens_out: 42, model_seconds: 0.05,
       process_inventory_coverage: "partial", task_cgroup: { reason: "not_prepared" }, host_unit_id: host.files[0].unit_id,
     });
     expect(saved.receipt.row.process_measurements?.map(row => row.role)).toContain("digest-worker");

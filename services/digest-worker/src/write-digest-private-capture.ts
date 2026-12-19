@@ -49,15 +49,19 @@ export function renderDigestCapturePrompt(
 }
 
 export function createDigestCaptureWriter(input: {
-  directory: string;
+  directory?: string;
   markers: DigestTurnMarkers;
   keepPrompt: boolean;
   keepReply: boolean;
+  measurePrompt?: boolean;
 }): NonNullable<DigestModelExchange["onModelCall"]> {
   return async ({ article, call, payload, reply }) => {
-    const keepReply = input.keepReply && reply !== undefined;
-    if (!input.keepPrompt && !keepReply) return;
+    const keepReply = input.directory !== undefined && input.keepReply && reply !== undefined;
+    const keepPrompt = input.directory !== undefined && input.keepPrompt;
+    if (!input.measurePrompt && !keepPrompt && !keepReply) return;
     const prompt = renderDigestCapturePrompt(payload, input.markers);
+    const facts = { prompt_chars: Array.from(prompt).length, prompt_sha256: digest(prompt) };
+    if (input.directory === undefined || (!keepPrompt && !keepReply)) return { ...facts, captured: false };
     const text = reply?.content ?? "";
     const record = {
       about: { canonical_url: article.canonical_url, source_id: article.source_id, title: article.title ?? "" },
@@ -66,14 +70,19 @@ export function createDigestCaptureWriter(input: {
       decode_split: null,
       finish_reason: reply?.finish_reason ?? "",
       item_id: article.item_id,
-      prompt: input.keepPrompt ? prompt : null,
-      prompt_chars: Array.from(prompt).length,
-      prompt_sha256: digest(prompt),
+      prompt: keepPrompt ? prompt : null,
+      ...facts,
       reply: keepReply ? text : null,
       reply_chars: Array.from(text).length,
       reply_sha256: digest(text),
     };
-    await writeAtomically(join(input.directory, `${article.item_id}.${call}.json`),
-      new TextEncoder().encode(serializeDigestWorkerJson(record)));
+    try {
+      await writeAtomically(join(input.directory, `${article.item_id}.${call}.json`),
+        new TextEncoder().encode(serializeDigestWorkerJson(record)));
+      return { ...facts, captured: true };
+    } catch {
+      console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
+      return { ...facts, captured: false };
+    }
   };
 }

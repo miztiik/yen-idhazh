@@ -155,9 +155,9 @@ prose below turns on, not the complete list defined by the contract:
 | `elements_found` | int | `span_integrity` is true, from 2026-09-08 | Tier 1 elements the candidate pass kept |
 | `element_class` | enum | `span_integrity` is true, from 2026-09-08 | `chartable`, `narrative` or `unclassified` |
 | `model_calls` | int | a split was recorded, from 2026-09-12 | how many calls the five cells above add up over |
-| `label_kind` | enum | a row written while an item made two calls, 2026-09-12 to 2026-11-17 | `summarize`, `visual_plan`, `label` or `summarize_and_plan` |
-| `label_*` | int | the same rows; never written since | the first call's own five, same names and same order |
-| `summary_kind` | enum | a model call returned, from 2026-09-12 | which call this slot records: the second of two, then the one call |
+| `label_kind` | enum | a separate call is recorded | `visual_plan` for native Work's chart continuation; historical rows can carry other call kinds |
+| `label_*` | int | the same rows | that call's own five, same names and same order |
+| `summary_kind` | enum | a model call returned, from 2026-09-12 | the summary call, including historical calls that also wrote a plan |
 | `summary_*` | int | a model call returned, from 2026-09-12 | that call's own five |
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
@@ -176,7 +176,16 @@ hide exactly the thing it exists to report. The named stages are `fetch_ms`,
 (`telemetry.record.NAMED_STAGE_MS`); `label_ms` and `summary_ms` split
 `summarize_ms` and are not subtracted again.
 
+Native Work removes the time parked between preparation and model work from
+the item clock. It records the request stopwatch separately from the whole
+summarize stage and the visual decision. `model_wait_ms` subtracts the
+server's reported prefill and decode from summarize time; it is unknown
+if an issued request lacks either reading. Fetch and extraction preceded
+Work; the selected input does not carry their timing or retry counters.
+
 **A call slot fills whole or not at all, and the five flat cells are their sum.**
+Native Work omits an incomplete slot rather than treating the saved Summary's
+required numeric fallbacks as measured costs.
 The contract refuses a row that records one call and leaves the totals at that
 call's numbers, which is what lets every reader that pools these cells stay
 pooled and stay correct. **Either slot may stand alone**: an item that makes one
@@ -184,11 +193,11 @@ model call records it in the summary slot and leaves the label slot empty, and a
 row that fills both is as valid as it was. On a row written while an item took two
 calls, read the cache per call rather than off the total: the second call replayed
 the first call's prompt and was answered for it, so `cached_tokens` over the item
-is non-zero on every such item and says nothing about either
+can include both the reused prefix and reuse between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
-**The picture costs nothing extra here**: the summarize-and-plan call writes the summary and the plan
-in one reply, so what a picture cost is already inside the cells above and there
-is no second call to account for.
+Native Work asks for a separate visual plan only when the item has eligible
+chart evidence. A historical `summarize_and_plan` reply already includes the
+plan's cost in its summary slot.
 
 **The row is a census, not an error log.** Successes and failures share one file
 because a rate needs its denominator beside its numerator.

@@ -20,6 +20,9 @@ import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
 import type { DigestVisualCandidate } from "./prepare-digest-visual-candidates";
+import type {
+  DigestCaptureFacts, DigestModelCall, DigestModelCallObservation, DigestModelReadings,
+} from "./measure-digest-model-calls";
 import {
   DIGEST_VISUAL_MODEL_REASON_MAX_WORDS,
   digestConfiguredVisualForms,
@@ -85,15 +88,15 @@ const DigestAppSettingsSchema = z.object({
 
 const ChatCompletionSchema = z.object({
   choices: z.array(z.object({
-    finish_reason: z.string().nullable(),
+    finish_reason: z.string().nullish(),
     message: z.object({
       content: z.string().nullable(),
       reasoning_content: z.string().nullish(),
     }),
   })).min(1),
   usage: z.object({
-    prompt_tokens: z.int().nonnegative(),
-    completion_tokens: z.int().nonnegative(),
+    prompt_tokens: z.int().nonnegative().optional(),
+    completion_tokens: z.int().nonnegative().optional(),
   }).optional(),
   timings: z.object({
     prompt_ms: z.number().finite().nonnegative().optional(),
@@ -126,10 +129,13 @@ export type DigestModelExchange = {
   transport: ModelTransport;
   onModelCall?: (input: {
     article: Article;
-    call: "summary" | "label";
+    call: DigestModelCall;
     payload: Record<string, unknown>;
     reply?: DigestModelReply;
-  }) => Promise<void>;
+  }) => Promise<DigestCaptureFacts | void>;
+  observeModelCall?: (observation: DigestModelCallObservation) => void;
+  startModelCall?: (call: DigestModelCall) => (() => void) | undefined;
+  reportModelCall?: (observation: DigestModelCallObservation, capture: DigestCaptureFacts | undefined) => void;
 };
 
 type ActiveTaxonomy = {
@@ -324,7 +330,7 @@ function payloadFor(
   };
 }
 
-function readModelReply(raw: unknown, modelId: string): DigestModelReply {
+function readModelReply(raw: unknown, modelId: string): { reply: DigestModelReply; readings: DigestModelReadings } {
   let response: z.infer<typeof ChatCompletionSchema>;
   try {
     response = ChatCompletionSchema.parse(raw);
@@ -344,16 +350,32 @@ function readModelReply(raw: unknown, modelId: string): DigestModelReply {
   }
   const choice = response.choices[0]!;
   const timings = response.timings;
-  return {
+  const reply: DigestModelReply = {
     content: choice.message.content ?? "",
     reasoning_content: choice.message.reasoning_content || null,
-    finish_reason: choice.finish_reason,
+    finish_reason: choice.finish_reason ?? null,
     prompt_tokens: response.usage?.prompt_tokens ?? 0,
     completion_tokens: response.usage?.completion_tokens ?? 0,
     prefill_ms: Math.round(timings?.prompt_ms ?? 0),
     decode_ms: Math.round(timings?.predicted_ms ?? 0),
     cached_tokens: Math.min(timings?.cache_n ?? 0, response.usage?.prompt_tokens ?? 0),
   };
+  return { reply, readings: {
+    inputTokens: response.usage?.prompt_tokens ?? null,
+    outputTokens: response.usage?.completion_tokens ?? null,
+    cachedTokens: response.usage?.prompt_tokens === undefined || timings?.cache_n === undefined ? null : reply.cached_tokens,
+    prefillMs: timings?.prompt_ms === undefined ? null : reply.prefill_ms,
+    decodeMs: timings?.predicted_ms === undefined ? null : reply.decode_ms,
+    finishReason: reply.finish_reason,
+    replyChars: Array.from(reply.content).length,
+    slotId: readOptionalCount(response.id_slot),
+    kvTokensAtStart: readOptionalCount(response.tokens_cached),
+    prefixShared: timings?.cache_n === undefined ? null : timings.cache_n > 0,
+  } };
+}
+
+function readOptionalCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 async function sendCompletion(
@@ -361,19 +383,30 @@ async function sendCompletion(
   payload: Record<string, unknown>,
   signal: AbortSignal,
   article: Article,
-  call: "summary" | "label",
+  call: DigestModelCall,
 ): Promise<DigestModelReply> {
   signal.throwIfAborted();
-  let reply: DigestModelReply | undefined;
+  const budgetTokens = z.int().positive().parse(payload.max_tokens);
+  const stopWaiting = exchange.startModelCall?.(call);
+  const started = performance.now();
+  let result: ReturnType<typeof readModelReply> | undefined;
   try {
-    reply = await sendCompletionRequest(exchange, payload, signal);
-    return reply;
+    result = await sendCompletionRequest(exchange, payload, signal);
+    signal.throwIfAborted();
+    return result.reply;
   } finally {
+    stopWaiting?.();
+    const observation = {
+      call, elapsedMs: Math.trunc(performance.now() - started), readings: result?.readings ?? null, budgetTokens,
+    };
+    exchange.observeModelCall?.(observation);
+    let capture: DigestCaptureFacts | undefined;
     try {
-      await exchange.onModelCall?.({ article, call, payload, reply });
+      capture = await exchange.onModelCall?.({ article, call, payload, reply: result?.reply }) ?? undefined;
     } catch {
       console.error(JSON.stringify({ event: "digest_private_capture_unavailable", call }));
     }
+    exchange.reportModelCall?.(observation, capture);
   }
 }
 
@@ -381,7 +414,7 @@ async function sendCompletionRequest(
   exchange: DigestModelExchange,
   payload: Record<string, unknown>,
   signal: AbortSignal,
-): Promise<DigestModelReply> {
+): Promise<ReturnType<typeof readModelReply>> {
   let raw: Record<string, unknown>;
   try {
     raw = await exchange.transport(
@@ -418,7 +451,6 @@ async function sendCompletionRequest(
     }
     throw error;
   }
-  signal.throwIfAborted();
   return readModelReply(raw, exchange.runtime.modelId);
 }
 

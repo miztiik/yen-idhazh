@@ -11,6 +11,7 @@ import { startTaskTimer } from "@idhazh/task-performance/timer";
 import { z } from "zod";
 import { createDigestMachine } from "./record-digest-performance";
 import type { ObserveWorkTextProcesses } from "./read-work-processes";
+import { measureDigestModelCalls } from "./measure-digest-model-calls";
 
 type Machine = Awaited<ReturnType<typeof createDigestMachine>>;
 type LateProcess = Parameters<typeof RegisterTaskProcessSchema.shape.process.parse>[0];
@@ -77,6 +78,7 @@ export async function beginDigestWork(input: {
     input.signal.throwIfAborted();
   }
   const finish = startTaskTimer();
+  const model = measureDigestModelCalls();
   let closed = false;
   let pendingRegistrations = 0;
   let registrationFailed = false;
@@ -87,6 +89,7 @@ export async function beginDigestWork(input: {
   const registered: { role: string; slot: number }[] = [];
   return {
     profileStatus,
+    observeModelCall: model.observe,
     async registerProcess(process: LateProcess) {
       if (closed) throw new Error("Digest work profile is already closed");
       if (opened === undefined || !accepted) throw new Error("Digest work profile is unavailable");
@@ -152,7 +155,7 @@ export async function beginDigestWork(input: {
       }
       const measurement = TaskPerformanceMeasurementSchema.parse({
         task_kind: "workflow-task", ...measured, outcome: observedOutcome,
-        work_window: "ready-work", completed_count: completedCount,
+        work_window: "ready-work", completed_count: completedCount, ...model.totals(),
       });
       const receipt = await input.machine.record("work", measurement);
       return { receipt, issues, profileStatus, profileEvidence };

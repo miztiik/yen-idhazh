@@ -23,6 +23,8 @@ import {
 import type { DigestTurnMarkers } from "./derive-digest-turn-markers";
 import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
 import { reportDigestWorkBudget } from "./report-digest-work-budget";
+import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
+import { digestMeasurementToken } from "./record-digest-item-timing";
 
 const UNRECORDED_BUILD = "build-not-recorded";
 const UNRECORDED_TEMPLATE = "chat-template-not-recorded";
@@ -381,6 +383,7 @@ export async function buildDigestPipelineInputs(input: {
   readProps?: PropsReader;
   reportPromptBudget?: boolean;
   onTurnMarkers?: (markers: DigestTurnMarkers) => void;
+  onRuntimeFacts?: (facts: DigestItemHealthMeasurements) => void;
 }): Promise<PipelineInputs> {
   if (input.articles.length === 0) throw new Error("Digest pipeline inputs require a planned shard article");
   const configRoot = input.configDirectory ?? join(input.root, "config");
@@ -483,5 +486,19 @@ export async function buildDigestPipelineInputs(input: {
     extractor_version: articles[0]!.extractor_version,
     sanitizer_version: articles[0]!.sanitizer_version,
   };
-  return PipelineInputsSchema.parse(inputs);
+  const validated = PipelineInputsSchema.parse(inputs);
+  if (input.onRuntimeFacts !== undefined) {
+    const parallel = model.server["--parallel"] ?? model.server["-np"];
+    const loadMode = model.server["--load-mode"] ?? model.server["-lm"];
+    const temperature = typeof model.sampling.temperature === "number" && model.sampling.temperature >= 0
+      ? model.sampling.temperature : null;
+    input.onRuntimeFacts({
+      model_quantisation: digestMeasurementToken(validated.quantisation),
+      n_ctx_configured: validated.n_ctx, n_threads: validated.n_threads, n_batch: validated.n_batch,
+      n_parallel: typeof parallel === "number" && Number.isSafeInteger(parallel) && parallel > 0 ? parallel : null,
+      weights_pinned: typeof loadMode === "string" ? ["mlock", "mmap+mlock"].includes(loadMode) : null,
+      temperature,
+    });
+  }
+  return validated;
 }

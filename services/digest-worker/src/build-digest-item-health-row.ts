@@ -16,6 +16,7 @@ import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-de
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
 import { measureDigestVisualExtractionHealth } from "@idhazh/visuals";
 import type { DigestVisualExtractionSettings } from "@idhazh/visuals";
+import type { DigestItemCalls, DigestModelCallObservation } from "./measure-digest-model-calls";
 
 type Selection = ReturnType<typeof readDigestSelection>;
 type Call = NonNullable<Summary["call_1"]>;
@@ -24,6 +25,8 @@ const measurementFields = [
   "fetch_ms", "extract_ms", "analyze_ms", "summarize_ms", "label_ms",
   "summary_ms", "visual_plan_ms", "visual_plan_ms_is_estimate",
   "faithfulness_ms", "model_wait_ms", "stage_gap_ms",
+  "model_quantisation", "n_ctx_configured", "n_parallel", "n_threads", "n_batch", "weights_pinned",
+  "summary_budget_tokens", "run_visual_decision", "temperature",
   "fetch_connect_ms", "fetch_ttfb_ms", "robots_ms", "retry_count", "retry_total_ms",
   "span_integrity", "elements_found", "element_class", "visual_plan_tokens_written",
   "label_finish_reason", "summary_finish_reason", "failed_field", "failed_rule",
@@ -46,13 +49,52 @@ export type DigestItemHealthInput = {
   visual?: VisualDecision;
   evalRow?: EvalRow;
   measurements?: DigestItemHealthMeasurements;
+  observedCalls?: Readonly<DigestItemCalls>;
   visualExtractionSettings?: DigestVisualExtractionSettings;
   /** A returned visual call not yet included in summary.call_1. */
   visualCall?: Call;
 };
 
+export function digestItemStartCells(selection: Selection, writer: WriterIdentity, article: Article) {
+  const shardItems = selection.articles.filter(item => item.worker_assignment === writer.shard);
+  const itemIndex = shardItems.findIndex(item => item.item_id === article.item_id);
+  const selected = shardItems[itemIndex];
+  if (
+    selected === undefined || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt
+    || writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
+    || selected.url_key !== article.url_key || selected.canonical_url !== article.canonical_url
+    || selected.feed_id !== article.source_id || selected.tier !== article.tier
+  ) throw new Error("Digest health identity differs across selection, writer and article");
+  const timeSource = {
+    published_at: "feed", first_seen: "first_seen", unavailable: "unknown",
+  } as const;
+  return {
+    date: selection.date, run_id: selection.run_id, item_id: article.item_id,
+    url_key: article.url_key, canonical_url: article.canonical_url,
+    vertical: "vertical" in article ? article.vertical : null, source_id: article.source_id,
+    machine_job: writer.job, machine_pipeline_name: writer.pipeline_name,
+    machine_task_name: writer.task_name, machine_shard: writer.shard,
+    selection_score: selected.ratings.base_article_score + selection.rank_offset,
+    tier: selected.tier, published_at: selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null,
+    time_source: timeSource[selected.timing_basis],
+    item_index: itemIndex, shard_item_count: shardItems.length,
+    source_form: article.source_form,
+    source_chars: article.text === null ? null : Array.from(article.text).length,
+    source_words: article.text === null ? null : article.word_count,
+    source_words_before_cap: article.source_word_count,
+    truncation_cap_tokens: article.truncated_at_tokens,
+  };
+}
+
 function countWords(text: string): number {
   return text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(Boolean).length;
+}
+
+function measuredCall(cost: Call | null, observation: DigestModelCallObservation | undefined): Call | null {
+  const reading = observation?.readings;
+  // The saved Summary's numeric fallbacks are not observations.
+  return reading == null || reading.prefillMs === null || reading.decodeMs === null || reading.inputTokens === null
+    || reading.outputTokens === null || reading.cachedTokens === null ? null : cost;
 }
 
 function callCells(label: Call | null, summary: Call | null) {
@@ -88,14 +130,7 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
   const summary = input.summary === undefined ? undefined : SummarySchema.parse(input.summary);
   const visual = input.visual === undefined ? undefined : VisualDecisionSchema.parse(input.visual);
   const evaluation = input.evalRow === undefined ? undefined : EvalRowSchema.parse(input.evalRow);
-  const selected = selection.articles.find(item => item.item_id === article.item_id);
-  if (
-    selected === undefined || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt
-    || writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
-    || writer.shard !== selected.worker_assignment || selected.url_key !== article.url_key
-    || selected.canonical_url !== article.canonical_url || selected.feed_id !== article.source_id
-    || selected.tier !== article.tier
-  ) throw new Error("Digest health identity differs across selection, writer and article");
+  const item = digestItemStartCells(selection, writer, article);
   if (summary !== undefined && (summary.item_id !== article.item_id || summary.url_key !== article.url_key)) {
     throw new Error("Digest health summary identity differs from its article");
   }
@@ -116,7 +151,6 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
     input.visualCall.kind !== "visual_plan" || summary?.status !== "ok" || summary.call_1 !== null
   )) throw new Error("Digest visual call requires an empty first summary call slot");
 
-  const shardItems = selection.articles.filter(item => item.worker_assignment === writer.shard);
   const measured = Object.fromEntries(measurementFields.flatMap(key =>
     input.measurements?.[key] === undefined ? [] : [[key, input.measurements[key]]]
   ));
@@ -153,29 +187,17 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
     stage = evaluation === undefined ? "summarize" : "publish";
     outcome = "ok";
   }
-  const timeSource = {
-    published_at: "feed", first_seen: "first_seen", unavailable: "unknown",
-  } as const;
   const visualId = visual === undefined ? null : createHash("sha256")
     .update(["visual-id-v1", visual.item_id, visual.url_key, visual.decided_at].join("\0"), "utf8")
     .digest("hex");
+  const label = input.visualCall ?? summary?.call_1 ?? null;
+  const summaryCall = summary?.call_2 ?? null;
+  const costs = input.observedCalls === undefined ? callCells(label, summaryCall) : callCells(
+    measuredCall(label, input.observedCalls.label), measuredCall(summaryCall, input.observedCalls.summary),
+  );
   return ItemHealthRowSchema.parse({
-    date: selection.date, run_id: selection.run_id, item_id: article.item_id,
-    url_key: article.url_key, canonical_url: article.canonical_url,
-    vertical: "vertical" in article ? article.vertical : null, source_id: article.source_id,
-    machine_job: writer.job, machine_pipeline_name: writer.pipeline_name,
-    machine_task_name: writer.task_name, machine_shard: writer.shard,
+    ...item,
     stage, outcome, code, detail,
-    selection_score: selected.ratings.base_article_score + selection.rank_offset,
-    tier: selected.tier, published_at: selected.timing_at?.replace(/\.\d+Z$/u, "Z") ?? null,
-    time_source: timeSource[selected.timing_basis],
-    item_index: shardItems.findIndex(item => item.item_id === article.item_id),
-    shard_item_count: shardItems.length,
-    source_form: article.source_form,
-    source_chars: article.text === null ? null : Array.from(article.text).length,
-    source_words: article.text === null ? null : article.word_count,
-    source_words_before_cap: article.source_word_count,
-    truncation_cap_tokens: article.truncated_at_tokens,
     summary_words: summary?.summary == null ? null : countWords(summary.summary),
     model_id: summary?.model_id ?? null,
     article_kind: summary?.article_kind ?? null, sentiment: summary?.sentiment ?? null,
@@ -190,7 +212,7 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
     raw_stance_on_state_power: summary?.raw_stances?.["stance-on-state-power"] ?? null,
     raw_stance_on_borders: summary?.raw_stances?.["stance-on-borders"] ?? null,
     raw_stance_on_personal_sphere: summary?.raw_stances?.["stance-on-personal-sphere"] ?? null,
-    ...callCells(input.visualCall ?? summary?.call_1 ?? null, summary?.call_2 ?? null),
+    ...costs,
     planned_type: visual?.planned_type ?? null, rendered_type: visual?.rendered_type ?? null,
     downgrade_depth: visual?.downgrade_depth ?? null, marks: visual?.marks ?? null,
     visual_id: visualId,

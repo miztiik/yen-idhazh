@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFile, lstat, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createChildContext, OperationMetadataSchema, RelPathSchema, Sha256Schema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { createChildContext, DigestItemIdSchema, OperationMetadataSchema, RelPathSchema, Sha256Schema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { OperationMetadata, WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
@@ -25,6 +25,7 @@ const Span = z.strictObject({
   attributes: z.strictObject({
     run_id: Token,
     shard: z.int().nonnegative(),
+    item_id: DigestItemIdSchema.optional(),
     outcome: z.enum(["ok", "unreachable", "timed_out", "refused", "malformed", "error", "cancelled"]),
   }),
 });
@@ -75,7 +76,9 @@ export function digestTracePaths(writerInput: WriterIdentity) {
   return { source_path, target_path: `state/${source_path}` };
 }
 
-export async function verifyDigestTraceFile(input: { writer: WriterIdentity; directory: string }) {
+type TraceFiles = { writer: WriterIdentity; directory: string; assignedItemIds?: ReadonlySet<string> };
+
+export async function verifyDigestTraceFile(input: TraceFiles) {
   const writer = WriterIdentitySchema.parse(input.writer);
   const paths = digestTracePaths(writer);
   let bytes: Buffer;
@@ -93,7 +96,8 @@ export async function verifyDigestTraceFile(input: { writer: WriterIdentity; dir
   for (const line of text.slice(0, -1).split("\n")) {
     const span = Span.parse(JSON.parse(line) as unknown);
     if (span.attributes.run_id !== writer.run_id || span.attributes.shard !== writer.shard
-      || span.parent_id === span.span_id || spans.has(span.span_id)) {
+      || span.parent_id === span.span_id || spans.has(span.span_id)
+      || (span.attributes.item_id !== undefined && !input.assignedItemIds?.has(span.attributes.item_id))) {
       throw new Error("Digest trace contains conflicting span evidence");
     }
     spans.add(span.span_id);
@@ -112,7 +116,7 @@ async function readTraceReceipt(directory: string) {
   }
 }
 
-export async function readSealedDigestTrace(input: { writer: WriterIdentity; directory: string }) {
+export async function readSealedDigestTrace(input: TraceFiles) {
   const receipt = await readTraceReceipt(input.directory);
   const raw = await verifyDigestTraceFile(input);
   if (!receipt && !raw) return undefined;
@@ -122,8 +126,8 @@ export async function readSealedDigestTrace(input: { writer: WriterIdentity; dir
   return raw;
 }
 
-export function createDigestTrace(input: {
-  writer: WriterIdentity; directory: string; enabled: boolean; parent: OperationMetadata;
+export function createDigestTrace(input: TraceFiles & {
+  enabled: boolean; parent: OperationMetadata;
   reportError: (error: unknown) => void;
 }) {
   const writer = WriterIdentitySchema.parse(input.writer);
@@ -134,6 +138,7 @@ export function createDigestTrace(input: {
       action: (operation: OperationMetadata) => Promise<T>,
       signal: AbortSignal,
       name: z.infer<typeof Span>["name"] = "analyze",
+      itemId?: string,
     ): Promise<T> {
       const operation = createChildContext(parent);
       const started_at = new Date().toISOString();
@@ -151,8 +156,11 @@ export function createDigestTrace(input: {
               trace_id: operation.traceId, span_id: operation.spanId, parent_id: operation.parentSpanId,
               name, kind: "span", started_at,
               duration_ms: Math.max(0, Math.trunc(performance.now() - started)),
-              attributes: { run_id: writer.run_id, shard: writer.shard, outcome },
+              attributes: { run_id: writer.run_id, shard: writer.shard, outcome, item_id: itemId },
             });
+            if (itemId !== undefined && !input.assignedItemIds?.has(itemId)) {
+              throw new Error("Digest trace item is outside the selected shard");
+            }
             await mkdir(input.directory, { recursive: true });
             const root = await lstat(input.directory);
             if (!root.isDirectory() || root.isSymbolicLink()) throw new Error("Digest trace root is not a regular directory");

@@ -78,11 +78,20 @@ an unverified count stays null. An observed deadline or cancellation files
 `cancelled`; an ordinary failure files `error`. A pre-work refusal or an
 unobserved process kill does not invent a row.
 
+Digest Work counts validated, identity-matched completion envelopes, even if
+their content is refused or the item is not sealed. Requests without a verified
+reply and retained items that did not run again add no calls. Input tokens,
+output tokens and server prefill-plus-decode seconds are each unknown if any
+counted reply lacks the corresponding reading. The model totals exclude
+label preparation, source analysis, scoring and serving.
+
 The caller uses either the verified profile's endpoints, elapsed time and
 resources together or the business window's monotonic timing with that
-profile's CPU and RAM unknown. Digest's label command has its own pre-ready
-observation from launch to reply; it never shifts the work window. A disabled
-probe, lost worker, or failed profile does not prevent
+profile's CPU and RAM unknown. The Digest label command runs before the work
+window. Historical label-process readings came from a launcher that retained
+the child for a final process sample. The native launcher reaps the child on
+exit and does not supply that closing sample. A disabled probe, lost worker,
+or failed profile does not prevent
 recording through a reachable listener. The host link remains the original
 verified opening fingerprint or null. Recording never retries work or
 changes its exit status.

@@ -8,6 +8,7 @@ export async function observeDigestFaithfulness<T>(input: {
   operation: OperationMetadata;
   observations: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
+  itemId?: string;
   signal: AbortSignal;
   execute: (
     operation: OperationMetadata, received: (response: Response) => void, onHttpDuration: (elapsedMs: number) => void,
@@ -47,6 +48,6 @@ export async function observeDigestFaithfulness<T>(input: {
   if (input.trace === undefined) return execute(createChildContext(input.operation));
   const result = await input.trace.run(async operation => ({
     value: await execute(operation), outcome: "ok",
-  }), input.signal, "score");
+  }), input.signal, "score", input.itemId);
   return result.value;
 }

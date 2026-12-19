@@ -167,6 +167,8 @@ async function record(layout: Layout, signal: AbortSignal) {
   }
   const { scopes, receipts } = await readWorkDeliveryEvidence({
     ...layout, date: trusted.date, writer: trusted.writer, recordFiles, warn: warnWork,
+    assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === trusted.shard)
+      .map(article => article.item_id)),
   });
   const writesAllowed = z.enum(["true", "false"]).parse(process.env.WORK_DELIVERY_ALLOWED) === "true";
   if (receipts.length === 0 || !writesAllowed) {

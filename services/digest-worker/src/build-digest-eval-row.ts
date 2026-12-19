@@ -146,6 +146,7 @@ export async function buildDigestEvalRow(input: {
       summaryText: summary.summary,
       settings: input.evaluation,
       signal: input.signal,
+      itemId: input.article.item_id,
     });
   } catch (error) {
     input.signal.throwIfAborted();

@@ -116,6 +116,8 @@ async function runPrivateShard(
       try {
         const { receipts } = await readWorkDeliveryEvidence({
           configDirectory, date, writer, performanceDirectory, recordFiles, stateRoot,
+          assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === shard)
+            .map(article => article.item_id)),
           warn: stage => console.error(JSON.stringify({ event: "trial_work_evidence_unavailable", stage })),
         });
         for (const receipt of receipts) {

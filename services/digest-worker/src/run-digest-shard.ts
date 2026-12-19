@@ -5,10 +5,13 @@ import { createRootContext, readDigestSelection, WriterIdentitySchema } from "@i
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
+import { StartItemWindowSchema } from "@idhazh/host-probes/profile-commands";
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import { z } from "zod";
 import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { DigestEvaluationPolicySchema, prepareDigestScoring } from "./build-digest-eval-row";
+import { digestItemStartCells } from "./build-digest-item-health-row";
+import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
 import { createDigestModelExchange } from "./digest-model-exchange";
 import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
@@ -23,6 +26,7 @@ import { measureDigestOperations } from "./measure-digest-operations";
 import { observeDigestItemWindows } from "./observe-digest-item-window";
 import { recordDigestOperationTotals } from "./record-digest-operation-totals";
 import { createDigestTrace, readDigestTracingEnabled } from "./record-digest-trace";
+import { createDigestWorkEvents } from "./record-digest-work-events";
 import { resolveDigestPrivateDirectories } from "./resolve-digest-private-directories";
 import { resumeDigestShard } from "./resume-digest-shard";
 import { createDigestCaptureWriter } from "./write-digest-private-capture";
@@ -31,8 +35,9 @@ import { writeDigestPipelineInputs } from "./write-digest-item-members";
 const WorkSettingsSchema = z.object({
   observability: DigestEvaluationPolicySchema.extend({ tracing_enabled: z.boolean() }),
   logging: z.object({
+    item_lines: z.boolean().default(true), stage_lines: z.boolean().default(true),
     capture_prompts: z.boolean(), capture_replies: z.boolean(),
-    waiting_heartbeat_seconds: z.int().nonnegative().default(30),
+    waiting_heartbeat_seconds: StartItemWindowSchema.shape.waiting_heartbeat_seconds.default(30),
   }),
   extract: z.object({
     truncation_cap_tokens: z.int().positive(),
@@ -124,19 +129,23 @@ export async function runDigestShard(input: {
   if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
   input.signal.throwIfAborted();
   const exchange = await createDigestModelExchange(input.root, input.modelTransport, configDirectory);
+  const events = createDigestWorkEvents({ ...settings.logging, runId: selection.run_id, shard: writer.shard });
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
   });
   const articles = prepared.map(item => ArticleSchema.parse({
     ...item.fields, section_id: null, tags: [],
   }));
+  let runtimeFacts: DigestItemHealthMeasurements | undefined;
   const inputs = await buildDigestPipelineInputs({
     root: input.root, configDirectory, exchange, articles, signal: input.signal, readProps: input.readModelProps,
     reportPromptBudget: input.reportPromptBudget,
+    onRuntimeFacts: facts => { runtimeFacts = facts; },
     onTurnMarkers: markers => {
-      if (captureDirectory !== undefined) {
+      if (captureDirectory !== undefined || settings.logging.stage_lines) {
         exchange.onModelCall = createDigestCaptureWriter({
           directory: captureDirectory, markers,
+          measurePrompt: settings.logging.stage_lines,
           keepPrompt: settings.logging.capture_prompts,
           keepReply: settings.logging.capture_replies,
         });
@@ -146,6 +155,7 @@ export async function runDigestShard(input: {
   const resumed = await resumeDigestShard({
     itemsDirectory: input.itemsDirectory, selection, writer, prepared, inputs,
     trustedScope: input.resumeTrustedScope === true,
+    onSealed: events.countRetained,
   });
   input.signal.throwIfAborted();
   let reuseWorkReceipt = false;
@@ -184,6 +194,7 @@ export async function runDigestShard(input: {
   const operation = recording?.machine.context ?? createRootContext();
   const trace = createDigestTrace({
     writer, parent: operation, directory: performanceDirectory,
+    assignedItemIds: new Set(prepared.map(item => item.selected.item_id)),
     enabled: await readDigestTracingEnabled(configDirectory, settings.observability.tracing_enabled),
     reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
   });
@@ -225,7 +236,12 @@ export async function runDigestShard(input: {
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,
       sealedItemIds: resumed.sealed,
-      operation, observations, trace,
+      operation, observations, trace, events,
+      onItemStarted: settings.logging.item_lines ? (article, startedAt) => events.itemStarted({
+        ...digestItemStartCells(selection, writer, article), ...runtimeFacts,
+        model_id: exchange.runtime.modelId, cpu_model: recording?.machine.cpuModel,
+        item_started_at: startedAt,
+      }) : undefined,
       onReady: async () => {
         if (recording === undefined || reuseWorkReceipt) return;
         try {
@@ -240,7 +256,8 @@ export async function runDigestShard(input: {
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       exchange, scoring, publishedMarks, deadline, signal: input.signal, evidenceDirectory, recordVisual,
-      openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel,
+      openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
+      onModelCall: observation => observed?.observeModelCall(observation),
       onFinalized: () => { finalized += 1; },
     });
   } catch (cause) {
@@ -273,6 +290,7 @@ export async function runDigestShard(input: {
   catch { console.error(JSON.stringify({ event: "digest_trace_seal_unavailable" })); }
   if (failure !== undefined) throw failure.cause;
   if (result === undefined) throw new Error("Digest work ended without a shard result");
+  if (!input.signal.aborted) events.shardDone();
   return {
     planned: prepared.length,
     completed: resumed.sealed.size + result.completed,

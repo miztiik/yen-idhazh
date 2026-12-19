@@ -53,10 +53,13 @@ The typed helper in [telemetry/events.py](../../backend/idhazh/telemetry/events.
 
 ## Event names
 
-This section describes the retained Python recorder's vocabulary.
-[The vocabulary test](../../backend/tests/test_telemetry.py) holds this list to
-`EventName`. Native Work does not emit the legacy per-item heartbeat or shard
-slowest-item record; its terminal counts and measurements are separate.
+The retained Python recorder declares these names in `EventName`.
+Native Work writes the flat records to stderr. `logging.item_lines` controls
+start and sealed item records and the shard summary; `logging.stage_lines`
+controls stage and call completions. Heartbeats stop when the request settles
+or is cancelled. A cancelled shard has no `shard.done` record. A resumed shard
+uses verified retained health rows for the final summary without logging those
+items or counting their model calls again.
 
 ### The two nested events
 
@@ -72,7 +75,10 @@ slowest-item record; its terminal counts and measurements are separate.
 - `item.abandoned`: an item the shard ended without attempting.
 - `shard.done`: totals, failures by code and the slowest item.
 
-Flat records carry envelope fields and cells at one level. Their item cells use `ItemHealthRow` names; the emitter rejects undeclared names. Stage, call, waiting, shard-summary and request-capture fields are declared explicitly by the helper. Do not invent log-only spellings for an existing measurement.
+Flat records carry envelope fields and cells at one level. Their item cells use
+`ItemHealthRow` names. Native Work logs request hashes, lengths and whether capture
+was written, not source or model text, titles, failure prose or source URLs.
+Do not invent log-only spellings for an existing measurement.
 
 ## The span tree
 
@@ -114,9 +120,10 @@ Health uses the shared ledger reader, including packed days, months and years.
 The command reads trace files from that day alone and applies the current
 retention in `config/gardener/traces.json`, even when expired files remain.
 Missing or expired traces leave health visible with a reason.
-This diagnostic's item lookup uses the retained Python per-item trace ID.
-Native Work's W3C analysis and scoring spans identify the shard, not the item,
-so the command still shows health but cannot attach those spans to one item.
+The diagnostic matches the retained Python per-item trace ID or the validated
+item ID in native Work's W3C analysis and scoring spans. It also checks the
+native span's run and shard against the writer file. Untagged shard work and
+older native spans remain unattributed.
 
 Trace groups name the run, attempt, job and shard in deterministic order.
 Older filenames that did not record an attempt or job label those as unknown.
@@ -128,6 +135,9 @@ two item passes remain separate lines and their elapsed times are never added.
 Item health records every planned item, including failures and items not attempted. Keep the denominator beside the outcomes.
 
 The worker seals a validated row while it can still observe host samples, request waits and model timings. Worker publication and assemble prefer that same row. Reconstruct from article and summary payloads only when the sealed row is missing, and leave unobservable cells absent.
+
+See [item-health clocks](../architecture/sources/item-health.md#the-structure) for
+the meaning of request time, model wait and stage gap.
 
 Workers file settled items. Assemble accounts for missing work after it knows what arrived. Shared ledger identity and settlement rules prevent the two writers or a retry from counting one item twice. [Item health](../architecture/sources/item-health.md) owns column meanings and failure codes.
 

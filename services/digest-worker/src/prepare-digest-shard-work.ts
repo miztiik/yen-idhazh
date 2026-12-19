@@ -14,6 +14,7 @@ import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { observeDigestTextAnalysis } from "./observe-digest-text-analysis";
 import { createDigestTrace } from "./record-digest-trace";
+import type { createDigestWorkEvents } from "./record-digest-work-events";
 
 type Selection = ReturnType<typeof readDigestSelection>;
 
@@ -24,6 +25,7 @@ export type PreparedDigestWork = {
   analysis: DigestTextAnalysisResult;
   startedAt: string;
   started: number;
+  ready: number;
   index: number;
 };
 
@@ -44,6 +46,8 @@ export async function prepareDigestShardWork(input: {
   searchBinding?: string | null;
   sealedItemIds?: ReadonlySet<string>;
   onReady?: () => Promise<void>;
+  onItemStarted?: (article: Article, startedAt: string) => void;
+  events?: ReturnType<typeof createDigestWorkEvents>;
   operation?: OperationMetadata;
   observations?: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
@@ -83,6 +87,7 @@ export async function prepareDigestShardWork(input: {
     if (article.text === null) throw new Error("Prepared digest article is missing its source text");
     const started = performance.now();
     const startedAt = utcNow();
+    input.onItemStarted?.(article, startedAt);
     const request = {
       settings,
       text: article.text,
@@ -99,7 +104,8 @@ export async function prepareDigestShardWork(input: {
         });
     const analysis = input.trace === undefined
       ? await analyze(input.operation)
-      : await input.trace.run(operation => analyze(operation), input.signal);
+      : await input.trace.run(operation => analyze(operation), input.signal, "analyze", article.item_id);
+    input.events?.stageDone({ item_id: article.item_id, item_index: item.index }, "analyze", analysis.elapsed_ms);
     if (analysis.outcome !== "ok") {
       console.error(JSON.stringify({
         event: "digest_text_analysis_degraded",
@@ -115,6 +121,7 @@ export async function prepareDigestShardWork(input: {
       analysis,
       startedAt,
       started,
+      ready: performance.now(),
       index: item.index,
     });
   }

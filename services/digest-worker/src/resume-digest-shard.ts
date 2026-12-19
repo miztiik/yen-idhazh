@@ -5,6 +5,7 @@ import { readDigestSelection } from "@idhazh/common-contracts";
 import { validateDigestWorkerMembers } from "@idhazh/common-contracts/validate-digest-worker-members";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
+import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import type { PipelineInputs } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import { SummarySchema } from "@idhazh/common-contracts/schemas/summary";
@@ -24,6 +25,7 @@ export async function resumeDigestShard(input: {
   prepared: PreparedDigestArticle[];
   inputs: PipelineInputs;
   trustedScope: boolean;
+  onSealed?: (health: ItemHealthRow) => void;
 }): Promise<{ sealed: Set<string>; finalized: number; abandoned: number }> {
   const sealed = new Set<string>();
   let savedInputs: PipelineInputs | undefined;
@@ -103,6 +105,7 @@ export async function resumeDigestShard(input: {
       throw new Error("Sealed digest health differs from the selected input");
     }
     sealed.add(item.selected.item_id);
+    input.onSealed?.(saved.health);
     if (saved.summary?.failure_code === "shard_out_of_time") abandoned += 1;
     else finalized += 1;
   }

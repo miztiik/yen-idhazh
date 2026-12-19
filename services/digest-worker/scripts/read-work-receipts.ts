@@ -87,6 +87,7 @@ export async function readWorkHostReceipt(
 /** Record files have already been verified by the Record command that returned them. */
 export async function readWorkDeliveryEvidence(input: ScopeInput & {
   performanceDirectory: string; stateRoot: string;
+  assignedItemIds: ReadonlySet<string>;
   recordFiles: readonly DigestRecordCompletedFile[];
   warn: (stage: string) => void;
 }): Promise<Evidence> {
@@ -190,7 +191,9 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
     if (!paths.source_path.startsWith(`${trace.family}/${input.date.replaceAll("-", "/")}/`)) {
       throw new Error("Work trace path differs from the registered day");
     }
-    const file = await readSealedDigestTrace({ writer: input.writer, directory: input.performanceDirectory });
+    const file = await readSealedDigestTrace({
+      writer: input.writer, directory: input.performanceDirectory, assignedItemIds: input.assignedItemIds,
+    });
     if (file !== undefined) {
       if (trace.status !== "active") throw new Error("Work trace belongs to an inactive ledger");
       addReceipt(evidence, { name: "traces", paths: [paths.target_path], writer: input.writer },
