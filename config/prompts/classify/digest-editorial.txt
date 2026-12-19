@@ -1,4 +1,4 @@
-Classify the article in "classification" only, not in the reader fields.
+Put editorial labels only in the "classification" object; do not add a classification heading or label block to "summary".
 Choose article_kind from the content, not the publisher.
 Judge sentiment by the main subject's outcome, not the writer's tone.
 
