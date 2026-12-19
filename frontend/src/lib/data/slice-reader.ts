@@ -95,6 +95,12 @@ export function ledgerFolder(catalog: LedgerCatalog, ledger: LedgerName): string
 	return catalog.require(ledger).prefix;
 }
 
+/** A trial table has its own address but keeps the ledger name inside its files. */
+export function storedLedgerName(catalog: LedgerCatalog, ledger: LedgerName): LedgerName {
+	const prefix = ledgerFolder(catalog, ledger);
+	return prefix.slice(prefix.lastIndexOf('/') + 1);
+}
+
 /** Where one ledger's index for one period sits under the state root. */
 export function indexPath(catalog: LedgerCatalog, ledger: LedgerName, period: Period): string {
 	return `compact/${ledgerFolder(catalog, ledger)}/index/${period}.json`;
@@ -187,7 +193,7 @@ export async function readIndexFrom(keeper: PageKeeper, ledger: LedgerName, peri
 	} catch {
 		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
 	}
-	return readIndex(parsed, ledger, period);
+	return readIndex(parsed, storedLedgerName(keeper.catalog, ledger), period);
 }
 
 /** Only a wholly absent set means no packed inventory is visible. */

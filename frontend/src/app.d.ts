@@ -49,6 +49,7 @@ declare global {
 
 	/** Data explorer route knobs, injected by `vite.config.ts`. */
 	const __EXPLORER_CONFIG__: import('$lib/server/config').ExplorerConfig;
+	const __TRIAL_LEDGER_SOURCES__: readonly import('$lib/console/explorer/registry').TrialLedgerSource[];
 
 	/** Frame knobs, injected by `vite.config.ts`. */
 	const __FRAME_CONFIG__: import('$lib/server/config').FrameConfig;

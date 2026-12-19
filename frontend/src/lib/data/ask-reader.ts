@@ -7,7 +7,7 @@ import { liveDataPath, readLiveIndexFrom } from './live-overlay';
 import type { FileShortfall, Holding, PageKeeper, WantedFile } from './page-keeper';
 import { appendSpan, coveredDays, coveredSpans, filesFor, firstNamed, newestFile, newestNamed } from './slice';
 import { listOf, type QueryEngine } from './slice-query';
-import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexSet } from './slice-reader';
+import { dataPath, dataVersion, explainRefusal, explainShortfall, indexPath, ledgerFolder, LOG_PREFIX, readIndexSet, storedLedgerName } from './slice-reader';
 import { nativeServingColumns, SERVING_SERIES } from './serving-metric-columns';
 import { checkStatement, statementKind } from './statement';
 import { isDay, type AskOptions, type AskRefusal, type AskResult, type Column, type CutDays, type DateStamp, type DaySpan, type LedgerName, type QuestionCoverage, type Row, type SetAsideFiles, type SpanCost, type SpanGap } from './slice-shapes';
@@ -64,15 +64,18 @@ const EMPTY_SERVING = `SELECT NULL::VARCHAR AS host_unit_id, NULL::VARCHAR AS ru
 	NULL::DOUBLE AS "${SERVING_SERIES.promptSeconds}", NULL::BIGINT AS "${SERVING_SERIES.generationTokens}",
 	NULL::DOUBLE AS "${SERVING_SERIES.generationSeconds}", NULL::BIGINT AS "${SERVING_SERIES.contextPeak}" WHERE FALSE`;
 
-export async function createOwnedView(engine: QueryEngine, ledger: LedgerName, sources: readonly HeldSource[], empty: boolean): Promise<void> {
-	const columns = ledger === 'task-performance' && sources.length > 0 ? new Set(
+export async function createOwnedView(
+	engine: QueryEngine, ledger: LedgerName, sources: readonly HeldSource[], empty: boolean,
+	stored = ledger
+): Promise<void> {
+	const columns = stored === 'task-performance' && sources.length > 0 ? new Set(
 		columnsOf(await engine.rows(
 			`DESCRIBE ${viewPart(sources.map(source => source.name), null)}`, []
 		)).map(column => column.name)
 	) : undefined;
 	const statement = empty && sources.length === 0 && ledger === 'task-performance'
 		? `CREATE OR REPLACE VIEW ${quoteIdent(ledger)} AS ${EMPTY_SERVING}`
-		: viewStatement(ledger, sources, empty, columns);
+		: viewStatement(ledger, sources, empty, columns, stored);
 	await engine.rows(statement, []);
 	let owned = ownedViews.get(engine);
 	if (owned === undefined) {
@@ -297,7 +300,8 @@ function viewPart(names: readonly string[], window: DayWindow): string {
 }
 
 export function viewStatement(
-	ledger: LedgerName, sources: readonly HeldSource[], empty: boolean, columns?: ReadonlySet<string>
+	ledger: LedgerName, sources: readonly HeldSource[], empty: boolean, columns?: ReadonlySet<string>,
+	stored = ledger
 ): string {
 	const parts: string[] = [];
 	let whole: string[] = [];
@@ -310,9 +314,9 @@ export function viewStatement(
 	if (whole.length > 0) parts.push(viewPart(whole, null));
 	const rows = parts.join(' UNION ALL BY NAME ');
 	// Older host packs can carry the retired timer; hardware-only packs never had it.
-	const visible = ledger === 'host-fingerprint'
+	const visible = stored === 'host-fingerprint'
 		? `SELECT COLUMNS(lambda column_name: lower(column_name) <> 'job_seconds') FROM (${rows})`
-		: ledger === 'task-performance' && columns !== undefined
+		: stored === 'task-performance' && columns !== undefined
 			? `SELECT * FROM ${nativeServingColumns(`(${rows})`, columns).source}`
 			: rows;
 	return `CREATE OR REPLACE VIEW ${quoteIdent(ledger)} AS ${visible}${empty ? ' LIMIT 0' : ''}`;
@@ -422,7 +426,9 @@ export async function readPreparedAsk(
 				if (name === undefined) throw new Error('A planned ledger file was not held.');
 				return { name, window: file.window };
 			});
-			await createOwnedView(holding.engine, one.ledger, held, one.files.length === 0);
+			await createOwnedView(
+				holding.engine, one.ledger, held, one.files.length === 0, storedLedgerName(keeper.catalog, one.ledger)
+			);
 		}
 		const columns = statementKind(checked.sql) === 'EXPLAIN'
 			? [{ name: 'explain_key', type: 'VARCHAR' }, { name: 'explain_value', type: 'VARCHAR' }]
