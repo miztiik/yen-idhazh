@@ -176,7 +176,16 @@ def typescript_schemas() -> dict[str, Any]:
         capture_output=True,
         check=True,
     )
-    return cast(dict[str, Any], json.loads(completed.stdout))
+    publication = subprocess.run(
+        [bun, "run", "src/publication-binding.ts"],
+        cwd=REPO_ROOT / "tools" / "check-publication",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    schemas = cast(dict[str, Any], json.loads(completed.stdout))
+    schemas["__publication_gate_bindings"] = json.loads(publication.stdout)
+    return schemas
 
 
 def normalized_shape(node: dict[str, Any], root: dict[str, Any]) -> Any:
@@ -407,27 +416,38 @@ def test_native_publication_schema_copies_match_the_pydantic_contracts(
     typescript_schemas: dict[str, Any],
 ) -> None:
     from idhazh.contracts.app_config import AppConfig
-    from idhazh.contracts.appearance_config import AppearanceConfig
     from idhazh.contracts.console_band import ConsoleBand
     from idhazh.contracts.digest_day import DigestDay
     from idhazh.contracts.digest_view import DigestView
     from idhazh.contracts.knobs.model_guardrails_canaries import ModelGuardrailsCanariesConfig
-    from idhazh.contracts.publication_inventory import PublicationInventory
     from idhazh.contracts.run_manifest import RunManifest
     from idhazh.contracts.search_index import SearchIndex
 
     native = {
         "AppConfig": AppConfig.json_schema(),
-        "AppearanceConfig": AppearanceConfig.json_schema(),
         "ConsoleBand": ConsoleBand.json_schema(),
         "DigestDay": DigestDay.json_schema(),
         "DigestView": DigestView.json_schema(),
         "RunManifest": RunManifest.json_schema(),
         "SearchIndex": SearchIndex.json_schema(),
         "ModelGuardrailsCanaries": ModelGuardrailsCanariesConfig.model_json_schema(),
-        "PublicationInventory": PublicationInventory.json_schema(),
     }
     assert typescript_schemas["__publication_contract_schemas"] == native
+
+
+def test_native_publication_inventory_projection_matches_pydantic_fields(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.publication_inventory import PublicationInventory
+
+    projected = typescript_schemas["__publication_gate_contract_schemas"]["PublicationInventory"]
+    native = PublicationInventory.json_schema()
+    assert set(projected["properties"]) == set(native["properties"])
+    assert set(projected.get("required", [])) == set(native.get("required", []))
+    for field, child in projected["properties"].items():
+        assert normalized_shape(child, projected) == normalized_shape(
+            native["properties"][field], native
+        ), f"PublicationInventory.{field} differs in type, default or vocabulary"
 
 
 def test_native_summary_input_settings_match_the_python_contracts() -> None:
@@ -523,22 +543,14 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
     assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
 
 
-def test_published_ledger_column_copy_matches_python_writers(
+def test_python_owned_publication_columns_match_pydantic_contracts(
     typescript_schemas: dict[str, Any],
 ) -> None:
-    from idhazh.contracts.file_envelope import RowIdentity
-    from idhazh.contracts.host_fingerprint import (
-        HOST_FINGERPRINT_VERSION,
-        HOST_HARDWARE_VERSION,
-        LEGACY_CPU_FIELDS,
-        RETIRED_HOST_CLOCK,
-    )
     from idhazh.contracts.ledger_name import LedgerName
     from idhazh.contracts.ledgers import LedgersConfig
-    from idhazh.contracts.task_performance import TASK_PERFORMANCE_VERSION
-    from idhazh.ledger import arrow_schema, host_storage, keys
-    from idhazh.ledger.persist import _task_layout_columns, file_columns
-    from idhazh.ledger.arrow_schema import ColumnType, LogicalField, LogicalType
+    from idhazh.ledger import keys
+    from idhazh.ledger.persist import file_columns
+    from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 
     def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
         if isinstance(value, ColumnType):
@@ -560,15 +572,15 @@ def test_published_ledger_column_copy_matches_python_writers(
             shape["itemNullable"] = value.item_nullable
             shape["itemType"] = type_shape(value.item_type, value.item_type.nullable, False)
         else:
-            shape["fields"] = [field_shape(field) for field in value.fields]
+            shape["fields"] = [
+                {
+                    "name": field.name,
+                    "nullable": field.nullable,
+                    "type": type_shape(field.type, field.type.nullable, False),
+                }
+                for field in value.fields
+            ]
         return shape
-
-    def field_shape(field: LogicalField) -> dict[str, Any]:
-        return {
-            "name": field.name,
-            "nullable": field.nullable,
-            "type": type_shape(field.type, field.type.nullable, False),
-        }
 
     def columns_shape(columns: tuple[Any, ...]) -> list[dict[str, Any]]:
         return [
@@ -584,65 +596,42 @@ def test_published_ledger_column_copy_matches_python_writers(
             for column in columns
         ]
 
-    copied = typescript_schemas["__published_ledger_columns"]
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    projections = bindings["pythonOwnedLedgerProjections"]
     registry = LedgersConfig.model_validate_json(
         (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
     )
-    assert copied["publishedLedgers"] == [
-        ledger.value for ledger in registry.data_explorer_ledgers
-    ]
-
-    published = set(copied["publishedLedgers"])
-    planner_ledgers = {
-        "discovered-articles", "selected-articles", "feed-health-state", "plan-runs",
-    }
-    contract_ledgers = published - planner_ledgers
-    assert set(copied["contracts"]) == contract_ledgers
-    expected_contracts = {}
-    for name in sorted(contract_ledgers):
+    assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
+    for name, projection in projections.items():
         model = keys.door_contract(LedgerName(name))
-        expected_contracts[name] = {
-            "schemaVersion": model.schema_version(),
-            "identityColumns": [
-                {"name": column.name, "version": RowIdentity.__column_versions__.get(column.name, "")}
-                for column in arrow_schema.columns_of(RowIdentity)
-                if column.name not in model.model_fields
-            ],
-            "fields": columns_shape(file_columns(model)),
-        }
-    assert copied["contracts"] == expected_contracts
+        assert projection["schemaVersion"] == model.schema_version(), name
+        assert projection["fields"] == columns_shape(file_columns(model)), name
 
-    host = copied["host"]
-    assert host["hardwareVersion"] == HOST_HARDWARE_VERSION
+
+def test_host_compatibility_vocabularies_match_python_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.host_fingerprint import (
+        HOST_FINGERPRINT_READ_VERSIONS,
+        HOST_FINGERPRINT_VERSION,
+        HOST_HARDWARE_VERSION,
+        HOST_MODEL_FIELDS,
+        LEGACY_CPU_FIELDS,
+        LEGACY_HOST_VERSIONS,
+        RETIRED_HOST_CLOCK,
+    )
+    from idhazh.contracts.base import ServerJob
+
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    host = bindings["hostCompatibility"]
     assert host["fingerprintVersion"] == HOST_FINGERPRINT_VERSION
-    assert host["modelFields"] == sorted(host_storage._MODEL_CELLS)
+    assert host["hardwareVersion"] == HOST_HARDWARE_VERSION
+    assert host["legacyVersions"] == list(LEGACY_HOST_VERSIONS)
+    assert host["fingerprintReadVersions"] == sorted(HOST_FINGERPRINT_READ_VERSIONS)
     assert host["legacyCpuFields"] == sorted(LEGACY_CPU_FIELDS)
-    assert host["retiredClockField"] == RETIRED_HOST_CLOCK
-    expected_host_layouts = {}
-    for historical in (False, True):
-        for legacy_cpu in (False, True):
-            for retired_clock in (False, True):
-                key = f"{int(historical)}:{int(legacy_cpu)}:{int(retired_clock)}"
-                expected_host_layouts[key] = columns_shape(host_storage.columns_for(
-                    host_storage.HostLayout(historical, legacy_cpu, retired_clock)
-                ))
-    assert host["layouts"] == expected_host_layouts
-
-    task = copied["taskPerformance"]
-    envelope_versions = list(dict.fromkeys(
-        layout["envelopeVersion"] for layout in task["layouts"]
-    ))
-    expected_layouts = set()
-    for envelope_version in envelope_versions:
-        for columns in _task_layout_columns(TASK_PERFORMANCE_VERSION, envelope_version):
-            expected_layouts.add(json.dumps({
-                "envelopeVersion": envelope_version,
-                "fields": columns_shape(columns),
-            }, sort_keys=True))
-    actual_layouts = {
-        json.dumps(layout, sort_keys=True) for layout in task["layouts"]
-    }
-    assert actual_layouts == expected_layouts
+    assert host["modelFields"] == sorted(HOST_MODEL_FIELDS)
+    assert host["retiredClock"] == RETIRED_HOST_CLOCK
+    assert bindings["serverJobs"] == [job.value for job in ServerJob]
 
 
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:

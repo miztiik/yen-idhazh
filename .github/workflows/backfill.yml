@@ -90,7 +90,7 @@ jobs:
           python backend/utilities/record_publish.py run backfill backfill-vectors "${args[@]}"
           git diff --stat -- frontend/public/digest/
           python3 backend/utilities/backfill_report.py "${args[@]}"
-          bun run --cwd tools/check-publication src/check-digest-day.ts "${args[@]}"
+          python -m idhazh check-publication "${args[@]}"
 
       - name: Install the site
         working-directory: frontend

@@ -1,24 +1,33 @@
-import Ajv2020 from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
 import {
   lstatSync, readFileSync, readdirSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AppConfigJsonSchema } from "@idhazh/common-contracts/schemas/app-config";
-import { PublicationInventoryDefaults, PublicationInventoryJsonSchema } from "@idhazh/common-contracts/schemas/publication-inventory";
-import { PublishedLedgerColumns } from "@idhazh/common-contracts/schemas/published-ledger-columns";
-import { PLANNER_ROW_SCHEMA_VERSIONS } from "@idhazh/common-contracts/schemas/envelope";
+import {
+  HOST_FINGERPRINT_VERSION, HOST_HARDWARE_VERSION,
+  HostFingerprintRowSchema, HostHardwareRowSchema,
+  PLANNER_ROW_SCHEMA_VERSIONS, ServerJobSchema,
+  RowIdentitySchema,
+} from "@idhazh/common-contracts";
 import {
   PLANNER_FILE_VALIDATION_VERSION,
   type PlannerFileValidationRequest,
 } from "@idhazh/common-contracts/schemas/planner-file-validation";
 import {
-  decodeParquetTable, parquetFieldMismatch, parquetHistoricalFieldMismatch,
-  readLedgerParquetEnvelope, validatePlannerFiles, writeAtomically,
-  type LogicalField, type LogicalType,
+  PublicationInventoryDefaults, PublicationInventorySchema,
+} from "@idhazh/common-contracts/schemas/publication-inventory";
+import {
+  createFileId, createUnitId, decodeParquetTable, parquetFieldMismatch, parquetHistoricalFieldMismatch,
+  readLedgerParquetEnvelope, readVerifiedParquetRows, validatePlannerFiles, writeAtomically,
+  type LogicalField,
 } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import {
+  fieldsForEnvelope, fieldsFromSchema, fieldsToLogical, publishedContractForLedger,
+  taskPerformanceLayout, typeToLogical,
+} from "./published-ledger-contracts";
+import type { PublishedField } from "./python-owned-ledger-projections";
+import { z } from "zod";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -31,50 +40,85 @@ type InventoryEntry = {
 };
 type Inventory = {
   version: string;
-  changelog: readonly { version: string; change: string }[];
+  changelog: readonly { version: string; change: string; why: string }[];
   dates: string[];
   entries: InventoryEntry[];
   total_bytes: number;
   total_items: number;
 };
-type PublishedType = {
-  kind: "scalar" | "list" | "struct";
-  nullable: boolean;
-  columnType: boolean;
-  scalar?: "string" | "int64" | "float64" | "bool";
-  itemNullable?: boolean;
-  itemType?: PublishedType;
-  fields?: readonly PublishedField[];
-};
-type PublishedField = { name: string; nullable: boolean; type: PublishedType };
-type PublishedContract = {
-  schemaVersion: string;
-  identityColumns: readonly { name: string; version: string }[];
-  fields: readonly PublishedField[];
-};
-type PublishedLayout = { envelopeVersion: string; fields: readonly PublishedField[] };
-type HostLayouts = {
-  hardwareVersion: string;
-  fingerprintVersion: string;
-  modelFields: readonly string[];
-  legacyCpuFields: readonly string[];
-  retiredClockField: string;
-  layouts: Readonly<Record<string, readonly PublishedField[]>>;
-};
-type TaskPerformanceLayouts = { layouts: readonly PublishedLayout[] };
+type HostLayout = { historical: boolean; legacyCpu: boolean; retiredClock: boolean };
 type FileInfo = { absolutePath: string; relativePath: string; bytes: number };
 type LedgerCatalogEntry = ReturnType<typeof parseLedgerCatalog>["entries"][number];
 
-const ajv = new Ajv2020({
-  allErrors: true, strict: false, useDefaults: true, unicodeRegExp: false,
-});
-addFormats(ajv);
-const validateAppConfig = ajv.compile(AppConfigJsonSchema);
-const validatePublicationInventory = ajv.compile(PublicationInventoryJsonSchema);
 const compareText = (left: string, right: string): number => left < right ? -1 : left > right ? 1 : 0;
+
+export const LEGACY_HOST_VERSIONS = [
+  "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20",
+] as const;
+export const HOST_READ_VERSIONS = [
+  "2026-10-10", "2026-10-12", "2026-10-14", "2026-10-26", HOST_FINGERPRINT_VERSION,
+] as const;
+export const LEGACY_CPU_FIELDS = ["cores", "threads", "mhz_max", "mhz_at_probe"] as const;
+export const HOST_MODEL_FIELDS = ["model_load_ms", "server_prompt_tokens", "server_prompt_seconds"] as const;
+export const RETIRED_HOST_CLOCK = "job_seconds";
+const WORK_JOB = ServerJobSchema.enum.work;
+const HOST_STAMPS = new Set<string>([
+  ...LEGACY_HOST_VERSIONS, ...HOST_READ_VERSIONS, HOST_HARDWARE_VERSION,
+]);
+export const hostCompatibilityBindings = {
+  fingerprintVersion: HOST_FINGERPRINT_VERSION,
+  hardwareVersion: HOST_HARDWARE_VERSION,
+  legacyVersions: LEGACY_HOST_VERSIONS,
+  fingerprintReadVersions: HOST_READ_VERSIONS,
+  legacyCpuFields: [...LEGACY_CPU_FIELDS].sort(),
+  modelFields: [...HOST_MODEL_FIELDS].sort(),
+  retiredClock: RETIRED_HOST_CLOCK,
+} as const;
+const HOST_KNOWN_CELLS = new Set<string>([
+  ...Object.keys(RowIdentitySchema.shape),
+  ...Object.keys(HostFingerprintRowSchema.shape),
+  ...Object.keys(HostHardwareRowSchema.shape),
+  ...LEGACY_CPU_FIELDS, RETIRED_HOST_CLOCK,
+]);
+const LEGACY_HOST_ROW_SCHEMA = z.strictObject({
+  version: z.enum(LEGACY_HOST_VERSIONS),
+  date: HostFingerprintRowSchema.shape.date,
+  run_id: HostFingerprintRowSchema.shape.run_id,
+  job: ServerJobSchema.default(WORK_JOB),
+  shard: HostFingerprintRowSchema.shape.shard,
+  fingerprint: HostFingerprintRowSchema.shape.fingerprint,
+  cpu_model: HostFingerprintRowSchema.shape.cpu_model,
+  cpu_vendor: HostFingerprintRowSchema.shape.cpu_vendor,
+  cpu_family: HostFingerprintRowSchema.shape.cpu_family,
+  cpu_model_number: HostFingerprintRowSchema.shape.cpu_model_number,
+  cpu_stepping: HostFingerprintRowSchema.shape.cpu_stepping,
+  microcode: HostFingerprintRowSchema.shape.microcode,
+  cores: z.int().positive().nullable().default(null),
+  threads: z.int().positive().nullable().default(null),
+  l3_cache_bytes: HostFingerprintRowSchema.shape.l3_cache_bytes,
+  mhz_max: z.number().finite().positive().nullable().default(null),
+  mhz_at_probe: z.number().finite().positive().nullable().default(null),
+  flags: HostFingerprintRowSchema.shape.flags,
+  boot_seconds: HostFingerprintRowSchema.shape.boot_seconds,
+  memcpy_gib_s: HostFingerprintRowSchema.shape.memcpy_gib_s,
+  memcpy_probe_mib: HostFingerprintRowSchema.shape.memcpy_probe_mib,
+  vm_size: HostFingerprintRowSchema.shape.vm_size,
+  vm_location: HostFingerprintRowSchema.shape.vm_location,
+  vm_zone: HostFingerprintRowSchema.shape.vm_zone,
+  vm_fault_domain: HostFingerprintRowSchema.shape.vm_fault_domain,
+  runner_name: HostFingerprintRowSchema.shape.runner_name,
+  measured_at: HostFingerprintRowSchema.shape.measured_at,
+  model_load_ms: HostFingerprintRowSchema.shape.model_load_ms,
+  server_prompt_tokens: HostFingerprintRowSchema.shape.server_prompt_tokens,
+  server_prompt_seconds: HostFingerprintRowSchema.shape.server_prompt_seconds,
+});
 
 function fail(message: string, cause?: unknown): Error {
   return new Error(message, cause === undefined ? undefined : { cause });
+}
+
+export function isSupportedHostStamp(stamp: string): boolean {
+  return HOST_STAMPS.has(stamp);
 }
 
 function parseJsonFile(path: string): unknown {
@@ -90,18 +134,6 @@ function parseObject(value: unknown, label: string): JsonRecord {
     throw fail(`${label} must be a JSON object`);
   }
   return value as JsonRecord;
-}
-
-function validateWithSchema(
-  validate: ReturnType<typeof ajv.compile>,
-  value: unknown,
-  label: string,
-): void {
-  if (validate(value)) return;
-  const issues = validate.errors?.map((error) =>
-    `${error.instancePath || "/"} ${error.message ?? "is invalid"}`,
-  ).join("; ");
-  throw fail(`${label} failed schema validation: ${issues ?? "unknown validation error"}`);
 }
 
 function walkBuiltSite(directory: string, root: string, output: FileInfo[]): void {
@@ -175,7 +207,7 @@ function buildInventory(files: readonly FileInfo[]): Inventory {
     total_bytes: totalBytes,
     total_items: totalItems,
   };
-  validateWithSchema(validatePublicationInventory, inventory, "Publication inventory");
+  validateInventory(inventory, "Publication inventory");
   validateInventoryInvariants(inventory);
   return inventory;
 }
@@ -231,11 +263,20 @@ function validateInventoryInvariants(inventory: Inventory): void {
   }
 }
 
+function validateInventory(value: unknown, label: string): Inventory {
+  const parsed = PublicationInventorySchema.safeParse(value);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) =>
+      `${issue.path.join(".") || "/"} ${issue.message}`,
+    ).join("; ");
+    throw fail(`${label} failed schema validation: ${issues}`);
+  }
+  return parsed.data as Inventory;
+}
+
 function readPageConfig(repositoryRoot: string): JsonRecord {
   const path = join(repositoryRoot, "config", "idhazh.json");
-  const config = parseObject(parseJsonFile(path), "App config");
-  validateWithSchema(validateAppConfig, config, "App config");
-  return config;
+  return parseObject(parseJsonFile(path), "App config");
 }
 
 function getSiteLimits(config: JsonRecord): { budgetMb: number; capMb: number } {
@@ -246,59 +287,6 @@ function getSiteLimits(config: JsonRecord): { budgetMb: number; capMb: number } 
     throw fail("App config retention must define positive site_budget_mb and pages_hard_cap_mb values");
   }
   return { budgetMb, capMb };
-}
-
-function typeToLogical(type: PublishedType): LogicalType {
-  if (type.kind === "scalar") {
-    if (!type.scalar) throw fail("Published ledger scalar type is missing its scalar kind");
-    return {
-      kind: "scalar",
-      scalar: type.scalar,
-      nullable: type.nullable,
-    };
-  }
-  if (type.kind === "list") {
-    if (!type.itemType) throw fail("Published ledger list type is missing its item type");
-    return {
-      kind: "list",
-      nullable: type.nullable,
-      itemNullable: type.itemNullable ?? false,
-      itemType: typeToLogical(type.itemType),
-    };
-  }
-  if (!type.fields) throw fail("Published ledger struct type is missing its fields");
-  return {
-    kind: "struct",
-    nullable: type.nullable,
-    fields: fieldsToLogical(type.fields),
-  };
-}
-
-function fieldsToLogical(fields: readonly PublishedField[]): LogicalField[] {
-  return fields.map((field) => ({
-    name: field.name,
-    nullable: field.nullable,
-    type: typeToLogical(field.type),
-  }));
-}
-
-function fieldsForEnvelope(contract: PublishedContract, envelopeVersion: string): PublishedField[] {
-  const addedIn = new Map(
-    contract.identityColumns
-      .filter((column) => column.version !== "")
-      .map((column) => [column.name, column.version]),
-  );
-  return contract.fields.filter((field) => {
-    const version = addedIn.get(field.name);
-    return version === undefined || version <= envelopeVersion;
-  });
-}
-
-function hostLayoutKey(version: string, names: ReadonlySet<string>, host: HostLayouts): string {
-  const legacyCpu = host.legacyCpuFields.some((name) => names.has(name));
-  const historical = legacyCpu || host.modelFields.some((name) => names.has(name));
-  const retiredClock = version === host.hardwareVersion && names.has(host.retiredClockField);
-  return `${Number(historical)}:${Number(legacyCpu)}:${Number(retiredClock)}`;
 }
 
 function checkParquetFields(
@@ -364,6 +352,254 @@ function checkHistoricalFields(
   return undefined;
 }
 
+function hostLayoutForFooter(
+  envelope: ReturnType<typeof readLedgerParquetEnvelope>,
+  names: ReadonlySet<string>,
+): HostLayout {
+  const legacyCpu = LEGACY_CPU_FIELDS.some((name) => names.has(name));
+  const retiredClock = names.has(RETIRED_HOST_CLOCK);
+  if (envelope.row_schema_version === HOST_HARDWARE_VERSION && envelope.tier === "raw") {
+    return { historical: false, legacyCpu: false, retiredClock: false };
+  }
+  if (
+    envelope.row_schema_version === HOST_HARDWARE_VERSION
+    || envelope.row_schema_version === HOST_FINGERPRINT_VERSION
+  ) {
+    const historical = legacyCpu || HOST_MODEL_FIELDS.some((name) => names.has(name));
+    return {
+      historical,
+      legacyCpu,
+      retiredClock: envelope.row_schema_version === HOST_HARDWARE_VERSION && retiredClock,
+    };
+  }
+  return { historical: true, legacyCpu, retiredClock };
+}
+
+function hostFieldsForLayout(
+  layout: HostLayout,
+): PublishedField[] {
+  const useFingerprint = layout.historical;
+  const schema = useFingerprint ? HostFingerprintRowSchema : HostHardwareRowSchema;
+  const fields = fieldsFromSchema(schema);
+  if (layout.legacyCpu) {
+    fields.push(
+      { name: "cores", nullable: true, type: { kind: "scalar", nullable: true, columnType: true, scalar: "int64" } },
+      { name: "threads", nullable: true, type: { kind: "scalar", nullable: true, columnType: true, scalar: "int64" } },
+      { name: "mhz_max", nullable: true, type: { kind: "scalar", nullable: true, columnType: true, scalar: "float64" } },
+      { name: "mhz_at_probe", nullable: true, type: { kind: "scalar", nullable: true, columnType: true, scalar: "float64" } },
+    );
+  }
+  if (layout.retiredClock) {
+    fields.push({
+      name: RETIRED_HOST_CLOCK,
+      nullable: true,
+      type: { kind: "scalar", nullable: true, columnType: true, scalar: "int64" },
+    });
+  }
+  return fields;
+}
+
+function hostRowFailure(file: FileInfo, rowIndex: number, message: string): Error {
+  return fail(`${file.relativePath}: host row ${rowIndex} ${message}`);
+}
+
+function projectRetiredHostClock(row: JsonRecord, file: FileInfo, rowIndex: number): void {
+  if (!Object.hasOwn(row, RETIRED_HOST_CLOCK)) return;
+  const version = row.version;
+  const value = row[RETIRED_HOST_CLOCK];
+  if (typeof version !== "string" || version === HOST_FINGERPRINT_VERSION || !HOST_STAMPS.has(version)) {
+    throw hostRowFailure(file, rowIndex, "has a retired clock column outside its declared stamp");
+  }
+  if (
+    value !== null
+    && (
+      LEGACY_HOST_VERSIONS.slice(0, 2).includes(version as (typeof LEGACY_HOST_VERSIONS)[number])
+      || version === HOST_HARDWARE_VERSION
+      || typeof value !== "number"
+      || !Number.isSafeInteger(value)
+      || value < 0
+    )
+  ) {
+    throw hostRowFailure(file, rowIndex, "has an invalid retired clock value");
+  }
+  delete row[RETIRED_HOST_CLOCK];
+}
+
+function validateHostPayload(
+  source: JsonRecord,
+  envelope: ReturnType<typeof readLedgerParquetEnvelope>,
+  layout: HostLayout,
+  file: FileInfo,
+  rowIndex: number,
+): void {
+  const version = source.version;
+  if (typeof version !== "string" || !HOST_STAMPS.has(version)) {
+    throw hostRowFailure(file, rowIndex, "has an unrecognized row schema stamp");
+  }
+  if (version > envelope.row_schema_version) {
+    throw hostRowFailure(file, rowIndex, "has a row stamp newer than its file");
+  }
+  const legacy = LEGACY_HOST_VERSIONS.includes(version as (typeof LEGACY_HOST_VERSIONS)[number]);
+  const hardware = version === HOST_HARDWARE_VERSION;
+  if (
+    envelope.tier === "raw"
+    && ((version === HOST_HARDWARE_VERSION) !== (envelope.row_schema_version === HOST_HARDWARE_VERSION))
+  ) {
+    throw hostRowFailure(file, rowIndex, "does not match its raw file stamp");
+  }
+
+  const identityKeys = new Set(Object.keys(RowIdentitySchema.shape));
+  const writerOnlyKeys = new Set(
+    [...identityKeys].filter((key) => !Object.hasOwn(HostFingerprintRowSchema.shape, key)),
+  );
+  const payload = Object.fromEntries(Object.entries(source).filter(([key]) => !writerOnlyKeys.has(key)));
+  projectRetiredHostClock(payload, file, rowIndex);
+
+  if (legacy) {
+    const forbidden = [
+      ...(version < "2026-09-18" ? HOST_MODEL_FIELDS : []),
+      ...(version < "2026-09-19" ? ["server_prompt_tokens", "server_prompt_seconds"] : []),
+    ];
+    for (const key of forbidden) {
+      if (payload[key] !== undefined && payload[key] !== null) {
+        throw hostRowFailure(file, rowIndex, `carries ${key} before its row stamp introduced it`);
+      }
+      delete payload[key];
+    }
+    for (const key of Object.keys(payload)) {
+      if (!Object.hasOwn(LEGACY_HOST_ROW_SCHEMA.shape, key)) {
+        const identityPadding = identityKeys.has(key) && payload[key] === null;
+        const compactPadding = envelope.tier === "compact" && layout.historical
+          && HOST_KNOWN_CELLS.has(key) && payload[key] === null;
+        if (!identityPadding && !compactPadding) {
+          throw hostRowFailure(file, rowIndex, `carries ${key} outside its legacy row stamp`);
+        }
+        delete payload[key];
+      }
+    }
+    const parsed = LEGACY_HOST_ROW_SCHEMA.safeParse(payload);
+    if (!parsed.success) {
+      throw hostRowFailure(file, rowIndex, `fails its legacy row contract: ${parsed.error.issues[0]?.message ?? "invalid row"}`);
+    }
+    if (version === "2026-09-16" && parsed.data.job !== WORK_JOB) {
+      throw hostRowFailure(file, rowIndex, "uses a job not declared by the initial row stamp");
+    }
+    const normalized: JsonRecord = {
+      ...parsed.data,
+      version: "2026-10-26",
+      fingerprint_version: parsed.data.fingerprint === null ? null : 1,
+      cpu_observed_mhz: parsed.data.mhz_at_probe,
+      pipeline_name: null,
+      task_name: null,
+    };
+    for (const key of LEGACY_CPU_FIELDS) delete normalized[key];
+    const result = HostFingerprintRowSchema.safeParse(normalized);
+    if (!result.success) {
+      throw hostRowFailure(file, rowIndex, `fails normalized host validation: ${result.error.issues[0]?.message ?? "invalid row"}`);
+    }
+    return;
+  }
+
+  const allowed = hardware
+    ? new Set(Object.keys(HostHardwareRowSchema.shape))
+    : new Set(Object.keys(HostFingerprintRowSchema.shape));
+  for (const key of Object.keys(payload)) {
+    if (allowed.has(key)) continue;
+    const knownPadding = envelope.tier === "compact" && layout.historical && HOST_KNOWN_CELLS.has(key);
+    if (!knownPadding || payload[key] !== null) {
+      throw hostRowFailure(file, rowIndex, `carries ${key} outside its host row stamp`);
+    }
+    delete payload[key];
+  }
+  const parsed = hardware
+    ? HostHardwareRowSchema.safeParse(payload)
+    : HostFingerprintRowSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw hostRowFailure(file, rowIndex, `fails host row validation: ${parsed.error.issues[0]?.message ?? "invalid row"}`);
+  }
+}
+
+function checkHostRows(
+  file: FileInfo,
+  bytes: Uint8Array,
+  envelope: ReturnType<typeof readLedgerParquetEnvelope>,
+  layout: HostLayout,
+): number {
+  const verified = readVerifiedParquetRows(bytes, envelope.content_sha256, fail);
+  const identityKeys = Object.keys(RowIdentitySchema.shape);
+  const hardwareKeys = new Set([
+    ...Object.keys(HostHardwareRowSchema.shape),
+    ...identityKeys,
+  ]);
+  for (const [rowIndex, row] of verified.rows.entries()) {
+    const identity = RowIdentitySchema.safeParse(
+      Object.fromEntries(identityKeys.map((key) => [key, row[key]])),
+    );
+    if (!identity.success) {
+      throw hostRowFailure(file, rowIndex, `has invalid writer identity: ${identity.error.issues[0]?.message ?? "invalid identity"}`);
+    }
+    if (
+      identity.data.ledger !== envelope.ledger
+      || identity.data.covers !== row.date
+      || !(
+        identity.data.covers === envelope.covers
+        || identity.data.covers.startsWith(`${envelope.covers}-`)
+      )
+    ) {
+      throw hostRowFailure(file, rowIndex, "does not match its file identity");
+    }
+    if (
+      envelope.tier === "raw"
+      && identity.data.ledger === "host-fingerprint"
+      && (row.version === HOST_HARDWARE_VERSION || envelope.writer.startsWith("idhazh_rust."))
+    ) {
+      const writer = envelope.identity;
+      const unit = createUnitId({
+        ledger: envelope.ledger,
+        covers: identity.data.covers,
+        runId: identity.data.run_id,
+        job: identity.data.pipeline_name === null ? identity.data.job : null,
+        pipelineName: identity.data.pipeline_name,
+        taskName: identity.data.task_name,
+        shard: identity.data.shard,
+        producer: writer.producer,
+      });
+      if (identity.data.unit_id !== unit) {
+        throw hostRowFailure(file, rowIndex, "has a mismatched unit identity");
+      }
+      if (row.version === HOST_HARDWARE_VERSION && (
+        identity.data.run_id !== writer.run_id
+        || identity.data.attempt !== writer.attempt
+        || identity.data.job !== writer.job
+        || identity.data.pipeline_name !== writer.pipeline_name
+        || identity.data.task_name !== writer.task_name
+        || identity.data.shard !== writer.shard
+        || unit !== envelope.unit_id
+        || createFileId({
+          unit,
+          attempt: writer.attempt,
+          writtenAtMs: envelope.written_at_ms,
+        }) !== envelope.file_id
+      )) {
+        throw hostRowFailure(file, rowIndex, "does not match its original hardware writer");
+      }
+    }
+    for (const key of Object.keys(row)) {
+      if (!HOST_KNOWN_CELLS.has(key)) {
+        throw hostRowFailure(file, rowIndex, `contains unknown cell ${key}`);
+      }
+    }
+    if (row.version === HOST_HARDWARE_VERSION && envelope.tier === "raw") {
+      const actualKeys = new Set(Object.keys(row));
+      if (actualKeys.size !== hardwareKeys.size || [...hardwareKeys].some((key) => !actualKeys.has(key))) {
+        throw hostRowFailure(file, rowIndex, "has an unexpected raw hardware row shape");
+      }
+    }
+    validateHostPayload(row, envelope, layout, file, rowIndex);
+  }
+  return verified.rows.length;
+}
+
 function findLedgerFiles(
   siteTree: string,
   catalog: readonly LedgerCatalogEntry[],
@@ -390,13 +626,14 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
   const catalogPath = join(repositoryRoot, "config", "ledgers.json");
   const parsedCatalog = parseLedgerCatalog(parseJsonFile(catalogPath));
   const catalog = parsedCatalog.entries.filter((entry) => entry.publish_to_data_explorer);
-  const publishedNames = new Set(catalog.map((entry) => entry.name));
-  const declaredNames: ReadonlySet<string> = new Set(PublishedLedgerColumns.publishedLedgers);
-  if (
-    publishedNames.size !== declaredNames.size
-    || [...publishedNames].some((name) => !declaredNames.has(name))
-  ) {
-    throw fail("Published ledger column contracts do not match config/ledgers.json");
+  for (const entry of catalog) {
+    if (
+      !isPlannerLedger(entry.name)
+      && entry.name !== "host-fingerprint"
+      && !publishedContractForLedger(entry.name)
+    ) {
+      throw fail(`No native published-column contract is declared for catalog ledger ${entry.name}`);
+    }
   }
   const filesByLedger = findLedgerFiles(siteTree, catalog);
   const plannerInputs: PlannerFileValidationRequest["files"] = [];
@@ -420,14 +657,36 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
     throw fail(`Planner Parquet validation failed: ${plannerFailures.map((file) => `${file.path}: ${file.reason}`).join("; ")}`);
   }
 
-  const contracts = PublishedLedgerColumns.contracts as Readonly<Record<string, PublishedContract>>;
-  const hostLayouts = PublishedLedgerColumns.host as HostLayouts;
-  const taskLayouts = PublishedLedgerColumns.taskPerformance as TaskPerformanceLayouts;
   const checked: string[] = [];
+  let hostRowsVerified = 0;
   for (const [ledger, files] of filesByLedger) {
     if (isPlannerLedger(ledger) || files.length === 0) continue;
-    const contract = contracts[ledger];
-    if (!contract) throw fail(`No published-column contract is declared for ledger ${ledger}`);
+    if (ledger === "host-fingerprint") {
+      for (const file of files) {
+        const bytes = readFileSync(file.absolutePath);
+        const envelope = readLedgerParquetEnvelope(bytes, fail);
+        if (!isSupportedHostStamp(envelope.row_schema_version)) {
+          throw fail(`${file.relativePath}: host file has an unrecognized or future row schema stamp`);
+        }
+        const table = decodeParquetTable(bytes, fail);
+        const names = new Set(table.schema.fields.map((field) => field.name));
+        const layout = hostLayoutForFooter(envelope, names);
+        const currentHost = envelope.row_schema_version === HOST_HARDWARE_VERSION
+          || envelope.row_schema_version === HOST_FINGERPRINT_VERSION;
+        checkParquetFields(
+          file,
+          ledger,
+          currentHost ? envelope.row_schema_version : null,
+          hostFieldsForLayout(layout),
+          !currentHost,
+        );
+        hostRowsVerified += checkHostRows(file, bytes, envelope, layout);
+        checked.push(file.relativePath);
+      }
+      continue;
+    }
+    const contract = publishedContractForLedger(ledger);
+    if (!contract) throw fail(`No native published-column contract is declared for ledger ${ledger}`);
     for (const file of files) {
       const bytes = readFileSync(file.absolutePath);
       const envelope = readLedgerParquetEnvelope(bytes, fail);
@@ -435,28 +694,20 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
       const actual = table.schema.fields;
       const names = new Set(actual.map((field) => field.name));
       const current = envelope.row_schema_version === contract.schemaVersion;
-      if (ledger === "host-fingerprint") {
-        const key = hostLayoutKey(envelope.row_schema_version, names, hostLayouts);
-        const expected = hostLayouts.layouts[key];
-        if (!expected) throw fail(`No host layout ${key} is declared for ${file.relativePath}`);
-        const currentHost = envelope.row_schema_version === hostLayouts.hardwareVersion
-          || envelope.row_schema_version === hostLayouts.fingerprintVersion;
-        checkParquetFields(
-          file, ledger,
-          currentHost ? envelope.row_schema_version : null,
-          currentHost ? expected : hostLayouts.layouts["1:1:1"] ?? expected,
-          !currentHost,
-        );
-      } else if (ledger === "task-performance" && current) {
-        const selected = taskLayouts.layouts.find((layout) =>
-          layout.envelopeVersion === envelope.version
-          && layout.fields.length === actual.length
-          && layout.fields.every((field) => names.has(field.name)),
+      if (envelope.row_schema_version > contract.schemaVersion) {
+        throw fail(`${file.relativePath}: row schema ${envelope.row_schema_version} is newer than ${contract.schemaVersion}`);
+      }
+      if (ledger === "task-performance" && current) {
+        const selected = taskPerformanceLayout(
+          contract.schemaVersion,
+          envelope.version,
+          names,
+          actual.length,
         );
         if (!selected) {
           throw fail(`No task-performance layout matches ${file.relativePath}`);
         }
-        checkParquetFields(file, ledger, contract.schemaVersion, selected.fields, false);
+        checkParquetFields(file, ledger, contract.schemaVersion, selected, false);
       } else if (current) {
         checkParquetFields(
           file, ledger, contract.schemaVersion,
@@ -472,6 +723,7 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
     throw fail("Published site contains no registered Parquet ledgers");
   }
   console.log(`published-columns checked ${checked.length + plannerInputs.length} registered Parquet file(s)`);
+  console.log(`host-evidence verified ${hostRowsVerified} host row(s)`);
 }
 
 function reportSiteWeight(
@@ -530,11 +782,11 @@ export async function checkBuiltSite(repositoryRoot = REPOSITORY_ROOT, siteTreeP
   const inventoryPath = `${siteTree}.publication.json`;
   await writeAtomically(inventoryPath, Buffer.from(`${JSON.stringify(inventory, null, 2)}\n`, "utf8"));
   const persistedInventory = parseObject(parseJsonFile(inventoryPath), "Published inventory") as Inventory;
-  validateWithSchema(validatePublicationInventory, persistedInventory, "Published inventory");
-  validateInventoryInvariants(persistedInventory);
+  const validatedInventory = validateInventory(persistedInventory, "Published inventory");
+  validateInventoryInvariants(validatedInventory);
 
   const config = readPageConfig(repositoryRoot);
-  reportSiteWeight(files, persistedInventory, config);
+  reportSiteWeight(files, validatedInventory, config);
   await checkPublishedParquet(siteTree, repositoryRoot);
 }
 

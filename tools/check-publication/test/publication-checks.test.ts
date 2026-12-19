@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkBuiltSite } from "../src/check-built-site";
 import { checkDigestDays, parseDigestDayArguments } from "../src/check-digest-day";
-import { validateAppearanceConfig } from "../src/validate-appearance";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import { hostCompatibilityBindings, isSupportedHostStamp } from "../src/check-built-site";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "../../..");
 const temporaryRoots: string[] = [];
@@ -76,15 +76,9 @@ test("the shared ledger catalog parser accepts the committed registry", () => {
   });
 });
 
-test("the native appearance validator accepts the committed config", () => {
-  const appearance = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "config", "appearance.json"), "utf8"));
-  expect(() => validateAppearanceConfig(appearance)).not.toThrow();
-
-  const invalid = structuredClone(appearance);
-  invalid.chart.story_geometry.line_series_dash_arrays[1] = "none";
-  expect(() => validateAppearanceConfig(invalid)).toThrow(
-    "chart.story_geometry.line_series_dash_arrays must be distinct",
-  );
+test("host row stamps reject future dates and retain current compatibility vocabulary", () => {
+  expect(hostCompatibilityBindings.legacyVersions.every(isSupportedHostStamp)).toBe(true);
+  expect(isSupportedHostStamp("2099-01-01")).toBe(false);
 });
 
 test("the native day gate requires named, real UTC days", async () => {

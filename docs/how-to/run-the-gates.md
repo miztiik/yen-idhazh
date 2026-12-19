@@ -1221,21 +1221,21 @@ story.** A reading document carries `ui.shell_seed_items` stories and
 the browser fetches the rest, so the build never opens the stories past the
 seed. The named-day gate opens all stories, against the committed shape the
 build reads and the served shape a browser fetches. Backfill uses its native
-implementation; the digest workflow still uses the existing Python command.
+built-site check, while backfill and the digest workflow retain the existing
+Python named-day checker until its replacement lands with the writer.
 What it checks, and how a rule is added to it, is
 [what-stops-a-broken-day-being-published.md](../architecture/publishing/what-stops-a-broken-day-being-published.md).
 
-**It takes `--day` and the flag repeats.** When changing a persisted contract
-or migrating payloads, validate the affected historical cases by name:
+**The Python named-day checker takes `--day` and the flag repeats.** When
+changing a persisted contract or migrating payloads, validate the affected
+historical cases by name:
 
 ```powershell
-bun run --cwd ../tools/check-publication src/check-digest-day.ts --day 2026-08-30 --day 2026-08-31
+python -m idhazh check-publication --day 2026-08-30 --day 2026-08-31
 ```
 
-The native gate requires at least one named day; a missing day exits non-zero
-rather than reporting a clean run over nothing. The existing Python command
-still checks every committed day when called without `--day`; routine CI does
-not do that.
+Without `--day`, the Python command checks every committed day; routine CI
+does not sweep the archive.
 
 The native built-site gate is the only check that measures the whole site. It
 counts every file under `frontend/build/` - the directory the Pages deploy

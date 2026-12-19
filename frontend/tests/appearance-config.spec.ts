@@ -11,7 +11,10 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { assistConfig, consoleConfig, explorerConfig, mergeLayers, routeConsoles, routeConsolesFrom } from '../src/lib/server/config';
+import {
+	assistConfig, chartConfig, consoleConfig, consoleStyleConfig, explorerConfig, frameConfig, mergeLayers,
+	motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom, storyComparisonColorsConfig, themeConfig
+} from '../src/lib/server/config';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import type { RouteId } from '../src/lib/console/band';
@@ -263,6 +266,20 @@ test.describe('the appearance config migration', () => {
 });
 
 test.describe('the committed appearance file', () => {
+	test('native config readers preserve the committed frame CSS', async () => {
+		const actual = await renderFrameCss({
+			frame: frameConfig(),
+			theme: themeConfig(),
+			motion: motionConfig(),
+			chart: chartConfig(),
+			console_style: consoleStyleConfig(),
+			story_comparison_colors: storyComparisonColorsConfig(),
+			reader_palette: readerPaletteConfig()
+		});
+		const committed = readFileSync(join(REPO, 'frontend', 'src', 'styles', 'frame.generated.css'), 'utf8');
+		expect(actual).toBe(committed);
+	});
+
 	test('a partial console style keeps per-role defaults and replaces a palette whole', () => {
 		const defaults = resolveConsoleStyle();
 		const categorical = ['#112231', '#112232', '#112233', '#112234', '#112235', '#112236', '#112237', '#112238'];

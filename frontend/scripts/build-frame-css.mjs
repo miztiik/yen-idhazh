@@ -302,11 +302,17 @@ ${await consoleColors(style, 'light', theme, raw.chart?.palette ?? 'categorical'
 }
 
 async function build() {
-	const path = join(REPO, 'config', 'appearance.json');
-	const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
-	const { validateAppearanceConfig } = await import('@idhazh/check-publication/appearance');
-	const validated = validateAppearanceConfig(raw);
-	const css = await renderFrameCss(validated);
+	const config = await import('../src/lib/server/config.ts');
+	const raw = {
+		frame: config.frameConfig(),
+		theme: config.themeConfig(),
+		motion: config.motionConfig(),
+		chart: config.chartConfig(),
+		console_style: config.consoleStyleConfig(),
+		story_comparison_colors: config.storyComparisonColorsConfig(),
+		reader_palette: config.readerPaletteConfig()
+	};
+	const css = await renderFrameCss(raw);
 	const previous = existsSync(OUT) ? readFileSync(OUT, 'utf8') : null;
 	if (previous !== css) writeFileSync(OUT, css, { encoding: 'utf8' });
 	console.log(previous === css ? 'frame css: unchanged' : 'frame css: wrote src/styles/frame.generated.css');
