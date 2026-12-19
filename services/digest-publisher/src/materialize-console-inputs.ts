@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { CompactIndexSchema, compactPeriods, DateStampSchema } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
+import { readHistoricalRunManifest } from "@idhazh/common-contracts/read-run-manifest";
 import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { daysAscending, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
@@ -74,10 +75,15 @@ export async function materializeConsoleInputs(input: {
     return value;
   }
   async function manifest(date: string) {
-    const found = await fetch(`${input.digestRoot}/${date.replaceAll("-", "/")}/run.json`);
+    const folder = `${input.digestRoot}/${date.replaceAll("-", "/")}`;
+    const found = await fetch(`${folder}/run.json`);
     if (overlay?.date === date) return overlay;
     if (found === null) return null;
-    const parsed = RunManifestSchema.parse(JSON.parse(found.bytes.toString("utf8")));
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const parsed = await readHistoricalRunManifest(JSON.parse(decoder.decode(found.bytes)), async () => {
+      const edition = await fetch(`${folder}/digest.json`);
+      return edition === null ? null : JSON.parse(decoder.decode(edition.bytes));
+    });
     if (parsed.date !== date) throw new Error("Console manifest belongs to another day");
     return parsed;
   }
@@ -93,8 +99,7 @@ export async function materializeConsoleInputs(input: {
   await fetch(`${input.digestRoot}/${today.replaceAll("-", "/")}/run.json`);
   await fetch(`state/${metrics.prefix}/${today.replaceAll("-", "/")}.json`);
   for (const date of daysAscending(first, anchor)) {
-    const held = await manifest(date);
-    if (held || date === today && input.candidateDayPending) {
+    if ((date === today && input.candidateDayPending) || await manifest(date)) {
       await fetch(`state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`);
     }
   }

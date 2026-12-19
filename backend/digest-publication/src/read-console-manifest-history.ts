@@ -1,6 +1,7 @@
 /** Which bounded manifest and day-metrics records support the console band? */
 import { readFile } from "node:fs/promises";
 import { DateStampSchema } from "@idhazh/common-contracts";
+import { readHistoricalRunManifest } from "@idhazh/common-contracts/read-run-manifest";
 import { daysAscending, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { RunManifestSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DayMetricsSchema } from "../../../packages/common-contracts/src/schemas/day-metrics.schema";
@@ -55,8 +56,12 @@ export async function readConsoleManifestHistory(input: {
   const cache = new Map<string, ReturnType<typeof RunManifestSchema.parse> | null>();
   const manifest = async (date: string) => {
     if (cache.has(date)) return cache.get(date)!;
-    const raw = await optional(input.digestRoot, `${date.replaceAll("-", "/")}/run.json`);
-    const parsed = raw === null ? null : RunManifestSchema.parse(JSON.parse(raw));
+    const partition = date.replaceAll("-", "/");
+    const raw = await optional(input.digestRoot, `${partition}/run.json`);
+    const parsed = raw === null ? null : await readHistoricalRunManifest(JSON.parse(raw), async () => {
+      const day = await optional(input.digestRoot, `${partition}/digest.json`);
+      return day === null ? null : JSON.parse(day);
+    });
     if (parsed !== null && parsed.date !== date) throw new Error("Console manifest belongs to another day");
     cache.set(date, parsed);
     return parsed;

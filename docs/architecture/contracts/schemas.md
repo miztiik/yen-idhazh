@@ -968,7 +968,8 @@ an earlier run's plan look larger than it was.
 When continuing a saved historical edition, the Publisher recalculates those
 legacy published counts from that exact day's stories and their introducing run.
 Section-labelled items do not count toward the old feed verticals. The
-migration leaves plan totals and model settings unchanged.
+migration leaves plan totals and model settings unchanged. The Console reads
+the matching edition only if a saved manifest needs this repair to validate.
 
 The Publisher takes the start time and rank version from the admitted
 selected-articles file, and the pipeline inputs and scorer version from Work's

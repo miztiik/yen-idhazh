@@ -44,6 +44,22 @@ test("anchors on the newest manifest and finds the nearest independent predecess
     ] as const) {
       await put(digestRoot, `${date.replaceAll("-", "/")}/run.json`, manifest(date, withInputs));
     }
+    const earlier = manifest("2026-03-11");
+    const at = "2026-03-11T00:10:00Z";
+    await put(digestRoot, "2026/03/11/run.json", {
+      ...earlier, version: "2026-03-01",
+      runs: [{ ...earlier.runs[0], verticals: [{ id: "ai", planned: 1, published: 2 }] }],
+    });
+    await put(digestRoot, "2026/03/11/digest.json", {
+      date: earlier.date, generated_at: at, partial: false, items_planned: 1, items_failed: 0,
+      runs: [{ n: 1, at, run_id: `${earlier.date}-1`, items_added: 1 }],
+      verticals: [{ id: "ai", display_name: "AI", count: 1 }],
+      items: [{
+        item_id: "ai-01", vertical: "ai", title: "Headline", source_url: "https://example.test/article",
+        source_id: "news", source_name: "News", band: "medium", summary: "A saved story.",
+        introduced_by_run: 1,
+      }],
+    });
     await put(stateRoot, "day-metrics/records/2026/03/12.json", {
       date: "2026-03-12", revision: 1, runs: 1, model_id: "model", items_published: 1,
       items_planned: 1, items_failed: 0, visuals_rendered: 0, items_truncated: 0,
@@ -54,6 +70,7 @@ test("anchors on the newest manifest and finds the nearest independent predecess
     expect(result.anchor).toBe("2026-03-12");
     expect(result.first).toBe("2026-03-11");
     expect(result.manifests.map(row => row.date)).toEqual(["2026-03-11", "2026-03-12"]);
+    expect(result.manifests[0]?.runs[0]?.verticals[0]?.published).toBe(1);
     expect(result.metrics.map(row => row.date)).toEqual(["2026-03-12"]);
     expect(Object.keys(result.predecessorInputs)).toEqual(["2026-03-10"]);
     expect(result.predecessorInputs["2026-03-10"]?.[0]?.model_sha256).toBe(inputs.model_sha256);

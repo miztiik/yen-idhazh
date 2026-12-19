@@ -1,5 +1,6 @@
 /** How do historical manifest counts read against their own saved edition? */
 import type { z } from "zod";
+import { DigestDaySchema } from "./schemas/digest-day.schema";
 import type { DigestDay } from "./schemas/digest-day.schema";
 import { RunManifestSchema, RUN_MANIFEST_VERSION, RUN_VERTICAL_COUNT_OVERFLOW } from "./schemas/digest-run-manifest.schema";
 
@@ -14,10 +15,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isHistoricalManifest(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && typeof value.version === "string" && value.version < RUN_MANIFEST_VERSION;
+}
+
 export function readRunManifest(value: unknown, day?: DigestDay | null) {
   const parsed = RunManifestSchema.safeParse(value);
-  if (day == null || !isRecord(value) || typeof value.version !== "string"
-    || value.version >= RUN_MANIFEST_VERSION) {
+  if (day == null || !isHistoricalManifest(value)) {
     if (parsed.success) return parsed.data;
     throw parsed.error;
   }
@@ -45,4 +49,12 @@ export function readRunManifest(value: unknown, day?: DigestDay | null) {
     };
   });
   return RunManifestSchema.parse({ ...value, version: RUN_MANIFEST_VERSION, runs });
+}
+
+export async function readHistoricalRunManifest(value: unknown, readDay: () => Promise<unknown>) {
+  const parsed = RunManifestSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  if (!isHistoricalManifest(value) || !isRunVerticalOverflow(parsed.error)) throw parsed.error;
+  const rawDay = await readDay();
+  return readRunManifest(value, rawDay === null ? null : DigestDaySchema.parse(rawDay));
 }
