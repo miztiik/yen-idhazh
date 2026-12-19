@@ -78,7 +78,7 @@ function workerPayloads(): Map<string, Record<string, unknown>> {
   return new Map([
     [`${itemId}.article.json`, {
       ...identity, canonical_url: url, source_id: "feed", tier: 1, rank_score: 1, fetched_at: at,
-      status: "ok", text: "Saved text", extractor_version: "1", sanitizer_version: "1", section_id: null, tags: [],
+      status: "ok", title: "Headline", text: "Saved text", extractor_version: "1", sanitizer_version: "1", section_id: null, tags: [],
     }],
     [`${itemId}.summary.json`, {
       ...identity, summary, output_digest: deriveSummaryOutputDigest(summary), model_id: "model",
@@ -87,7 +87,7 @@ function workerPayloads(): Map<string, Record<string, unknown>> {
     [`${itemId}.eval.json`, {
       ...identity, ...runIdentity, source_url: url, title: "Headline", vertical: null, model_id: "model",
       summary_attempt: 1, hhem: 0.9, hhem_full: 0.8, hhem_delta: 0.1, truncation_flagged: false,
-      compression: 0.5, band: "high", summary_words: 2, output_digest: "c".repeat(64),
+      compression: 0.5, band: "high", summary_words: 2, output_digest: deriveSummaryOutputDigest(summary),
       scorer_version: "scorer", scored_at: at,
     }],
     [`${itemId}.health.json`, {

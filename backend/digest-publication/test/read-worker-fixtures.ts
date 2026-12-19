@@ -18,6 +18,7 @@ export interface SelectedInput {
   feed_id: string;
   worker_assignment: number;
   occurrence_id: string;
+  title: string;
 }
 
 export function selectedArticle(
@@ -94,7 +95,7 @@ export function workerPayloads(
     source_id: selected.feed_id,
     tier: 1,
     status: "ok",
-    title: `Source headline for ${selected.item_id}`,
+    title: selected.title,
     text: "The complete source text for this article.",
     fetched_at: AT,
     extractor_version: "extractor-v1",
@@ -225,7 +226,12 @@ export function shard(
   number: number,
   members: readonly { name: string; bytes: Uint8Array }[],
 ): DigestWorkerMembers {
-  return { artifact_name: `items-${number}`, shard: number, members };
+  const needsInputs = members.some(member => member.name.endsWith(".health.json"))
+    && !members.some(member => member.name === "inputs.json");
+  return {
+    artifact_name: `items-${number}`, shard: number,
+    members: needsInputs ? [...members, { name: "inputs.json", bytes: jsonBytes(pipelineInputs()) }] : members,
+  };
 }
 
 export function jsonBytes(value: unknown): Uint8Array {

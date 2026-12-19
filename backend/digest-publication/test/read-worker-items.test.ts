@@ -146,4 +146,34 @@ describe("digest worker item admission", () => {
       completedShards: [shard(0, [...members, { name: "inputs.json", bytes }])],
     })).toThrow("repeats a member name");
   });
+
+  test("binds sealed health and evaluation to the summary while allowing an absent visual", () => {
+    const item = selectedArticle(1);
+    const members = workerPayloads(item, { evaluation: 0.8 });
+    const complete = shard(0, members);
+    const input = {
+      selection: selection([item]), dispatchCount: 1, accountingDate: DATE, completedShards: [complete],
+    };
+    expect(readDigestWorkerItems(input).items[0]?.visual).toBeNull();
+    const change = (suffix: string, updates: Record<string, unknown>) => ({
+      ...complete,
+      members: complete.members.map(member => member.name.endsWith(suffix)
+        ? { ...member, bytes: jsonBytes({ ...JSON.parse(new TextDecoder().decode(member.bytes)), ...updates }) }
+        : member),
+    });
+    expect(() => readDigestWorkerItems({
+      ...input, completedShards: [change(".eval.json", { output_digest: "0".repeat(64) })],
+    })).toThrow("evaluation identity");
+    expect(() => readDigestWorkerItems({
+      ...input, completedShards: [change(".health.json", {
+        stage: "summarize", outcome: "failed", code: "model_refused",
+      })],
+    })).toThrow("outcome does not match");
+    expect(() => readDigestWorkerItems({
+      ...input, completedShards: [change("inputs.json", { extractor_version: "other" })],
+    })).toThrow("pipeline input versions");
+    expect(() => readDigestWorkerItems({
+      ...input, completedShards: [{ ...complete, members: complete.members.filter(member => member.name !== "inputs.json") }],
+    })).toThrow("requires its article and pipeline inputs");
+  });
 });

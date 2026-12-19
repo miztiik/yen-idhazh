@@ -6,6 +6,7 @@ import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
+import { validateDigestWorkerMembers } from "../../../packages/common-contracts/src/validate-digest-worker-members";
 import {
   readDigestSelection,
 } from "../../../packages/common-contracts/src/schemas/selected-article.schema";
@@ -243,6 +244,12 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
     if (evaluation !== null && (summary === null || summary.status !== "ok")) {
       throw new Error("worker evaluation has no successful summary");
     }
+    validateDigestWorkerMembers({
+      selected, runId: selection.run_id, date: selection.date, shard,
+      inputs: members?.get(INPUTS_MEMBER) === undefined ? null
+        : PipelineInputsSchema.parse(decodeMember(members.get(INPUTS_MEMBER)!, INPUTS_MEMBER)),
+      article, summary, evalRow: evaluation, visual, health,
+    });
 
     return { selected, article, summary, health, evaluation, visual };
   });
