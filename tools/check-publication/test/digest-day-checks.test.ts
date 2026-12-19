@@ -129,11 +129,13 @@ test("malformed canary configuration fails closed as misconfigured", async () =>
   const local = { ...options(), repositoryRoot: scratch };
   writeFileSync(configPath, JSON.stringify(config));
   expect((await checkDigestDay(local)).status).toBe("invalid"); // Missing day, not bad configuration.
+  expect((await checkDigestDay({ ...options(), configRoot: configDir })).status).toBe("invalid");
   config.canaries[0]!.category = "invalid";
   writeFileSync(configPath, JSON.stringify(config));
   const result = await checkDigestDay(local);
   expect(result.status).toBe("misconfigured");
   expect(result.faults.join("\n")).toContain("category");
+  expect((await checkDigestDay({ ...options(), configRoot: configDir })).status).toBe("misconfigured");
 });
 
 test("the console band is validated by its native contract", async () => {
