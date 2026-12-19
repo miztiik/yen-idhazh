@@ -126,6 +126,7 @@ class AppConfig(Contract):
                 "absent visual evidence bounds use the declared defaults; "
                 "absent prompt_files or task paths use the declared defaults; "
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
+                "absent native Digest response byte bounds use the declared defaults; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
                 "retired visual type/kind "
@@ -151,8 +152,8 @@ class AppConfig(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-19",
-            change="Remove daily and per-run count ceilings; planning owns the batch size.",
-            why="Publication checks actual bytes and workers take their validated assignments.",
+            change="Retire count ceilings and declare native Digest response byte limits.",
+            why="Planning owns batch size; native Workers bound service replies before parsing.",
         ),
         ChangelogEntry(
             version="2026-12-15",

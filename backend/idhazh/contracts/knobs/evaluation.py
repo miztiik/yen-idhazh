@@ -30,6 +30,12 @@ class EvaluationConfig(Model):
             "boundary is still whole somewhere. Must sit below `chunk_words`."
         ),
     )
+    max_window_response_bytes: int = Field(
+        default=1024,
+        gt=0,
+        strict=True,
+        description="Maximum reply bytes for one native digest faithfulness window.",
+    )
     band_high_min: float = Field(default=0.80, ge=0.0, le=1.0)
     band_medium_min: float = Field(default=0.50, ge=0.0, le=1.0)
     spot_checks_per_week: int = Field(default=10, ge=0)

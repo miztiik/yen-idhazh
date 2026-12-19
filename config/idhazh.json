@@ -197,6 +197,7 @@
     "labellers": [
       "miztiik"
     ],
+    "max_window_response_bytes": 1024,
     "spot_checks_per_week": 10
   },
   "extract": {
@@ -353,6 +354,7 @@
   "text_analysis": {
     "base_url": "http://127.0.0.1:3020",
     "language": "en",
+    "max_response_bytes": 8388608,
     "request_timeout_seconds": 15.0
   },
   "ui": {
