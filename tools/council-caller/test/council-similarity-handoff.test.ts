@@ -146,11 +146,11 @@ test("the mapped Similarity worker proves a changed local draw without entering 
 
 test("Similarity files a ready-work interval when chat fails after readiness", async () => {
   const directory = await ownedSimilarityArchive();
-  const port = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const nativeOrigin = port.url.origin;
-  await port.stop(true);
+  let chats = 0;
+  // The test owns this listener until it ends: a released port could be taken before the worker's chat reaches it.
+  const model = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => { chats += 1; return new Response(null, { status: 503 }); } });
   try {
-    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin });
+    const oracle = await prepareSimilarityOracle({ directory, nativeOrigin: model.url.origin });
     const { root, cell, slots, workerEnv } = oracle;
     oracle.verify();
     const measured = await withMachineOracle({
@@ -158,6 +158,7 @@ test("Similarity files a ready-work interval when chat fails after readiness", a
       work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
     });
     expect(measured.result).toBe(1);
+    expect(chats).toBeGreaterThan(0);
     expect(measured.row).toMatchObject({
       outcome: "error", work_window: "ready-work", completed_count: null,
       started_at: expect.any(String), finished_at: expect.any(String), elapsed_ms: expect.any(Number),
@@ -170,5 +171,8 @@ test("Similarity files a ready-work interval when chat fails after readiness", a
     expect(await Bun.file(join(root, slots.bundle, slots.invocation, slots.manifest)).exists()).toBe(false);
     const evidence = await Bun.file(join(root, slots.bundle, "similarity-judge", "hono-server-similarity-judge.json")).json();
     expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped" });
-  } finally { await rm(directory.scratch, { recursive: true }); }
+  } finally {
+    await model.stop(true);
+    await rm(directory.scratch, { recursive: true });
+  }
 }, 180_000);
