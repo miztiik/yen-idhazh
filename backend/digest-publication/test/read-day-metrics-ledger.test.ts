@@ -14,6 +14,7 @@ import type { LogicalField, ScalarKind } from "../../../packages/ledger-file-wri
 import { buildIdentityCells } from "../../../packages/ledger-file-writer/src/row-identity";
 import { readDayMetricsLedger } from "../src/read-day-metrics-ledger";
 import { prepareDayMetrics } from "../src/prepare-day-metrics";
+import { readConsoleCheckerHistory } from "../src/read-console-checker-history";
 
 const root = resolve(import.meta.dir, "../../..");
 const day = "2026-08-21";
@@ -45,9 +46,9 @@ async function put(path: string, value: Uint8Array | string) {
 
 async function file(
   state: string, ledger: Name, rows: Row[], identity: WriterIdentity, clock: number,
-  period?: Period, json = false,
+  period?: Period, json = false, date = day,
 ) {
-  const covers = period === "yearly" ? day.slice(0, 4) : period === "monthly" ? day.slice(0, 7) : day;
+  const covers = period === "yearly" ? date.slice(0, 4) : period === "monthly" ? date.slice(0, 7) : date;
   const unitId = createUnitId({
     ledger, covers, runId: identity.run_id, job: identity.job, pipelineName: identity.pipeline_name,
     taskName: identity.task_name, shard: identity.shard, producer: identity.producer,
@@ -105,6 +106,27 @@ function pythonRows(state: string, method: "read_score_rows" | "read_health_rows
   if (result.exitCode !== 0) throw new Error(`Python comparison failed: ${result.stderr.toString()}`);
   return JSON.parse(result.stdout.toString()) as Row[];
 }
+
+test("checker history uses its own nearest predecessor within one bounded span", async () => {
+  await withState(async state => {
+    const template = await fixture("eval-row/high.json");
+    for (const [date, version] of [
+      ["2026-08-18", "old"], ["2026-08-19", "previous"], ["2026-08-21", "current"],
+    ] as const) {
+      await file(state, "summary-quality-evals", [{
+        ...template, date, run_id: `${date}-1`, scorer_version: version,
+      }], writer(1), 1, undefined, false, date);
+    }
+    const history = await readConsoleCheckerHistory({
+      stateRoot: state, configRoot: join(root, "config"), anchor: day, windowDays: 2,
+    });
+    expect(history.first).toBe("2026-08-20");
+    expect(history.versions).toEqual({
+      "2026-08-19": ["previous"], "2026-08-20": [], "2026-08-21": ["current"],
+    });
+    expect(history.warnings).toEqual([]);
+  });
+});
 
 test("prepares the named day record from settled ledger evidence", async () => {
   await withState(async state => {
