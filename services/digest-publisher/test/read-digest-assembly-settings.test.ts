@@ -41,6 +41,30 @@ test("reads committed assembly controls and rejects invalid thresholds", async (
     expect(settings.deskBounds[taxonomy.sections[0].id]).toEqual({
       floor: taxonomy.sections[0].floor, ceiling: taxonomy.sections[0].ceiling,
     });
+    const defaults = JSON.parse(execFileSync("python", ["-c", [
+      "import json",
+      "from idhazh.contracts.knobs.placement import PlacementConfig",
+      "from idhazh.contracts.knobs.evaluation import EvaluationConfig",
+      "from idhazh.contracts.knobs.retention import RetentionConfig",
+      "from idhazh.contracts.taxonomy import VerticalDef",
+      "p=PlacementConfig(); e=EvaluationConfig(); r=RetentionConfig()",
+      "print(json.dumps({'placement': {k:getattr(p,k) for k in ('head_items','head_no_repeat','max_desk_in_head')}, 'evaluation': {k:getattr(e,k) for k in ('band_high_min','band_medium_min')}, 'image_months': r.image_months, 'floor': VerticalDef.model_fields['floor'].default, 'ceiling': VerticalDef.model_fields['ceiling'].default}))",
+    ].join(";")], { encoding: "utf8" }));
+    const defaultConfig = { ...config, placement: {}, evaluation: {}, retention: {} };
+    const defaultTaxonomy = structuredClone(taxonomy);
+    delete defaultTaxonomy.sections[0].floor;
+    delete defaultTaxonomy.sections[0].ceiling;
+    await writeFile(join(root, "config", "idhazh.json"), JSON.stringify(defaultConfig));
+    await writeFile(join(root, "config", "taxonomy.json"), JSON.stringify(defaultTaxonomy));
+    git("add", "config/idhazh.json", "config/taxonomy.json");
+    git("commit", "-m", "Use default assembly settings");
+    const projectedDefaults = await readDigestAssemblySettings({ ...input, revision: git("rev-parse", "HEAD") });
+    expect(projectedDefaults.legacyPlacement).toEqual(defaults.placement);
+    expect(projectedDefaults.bandThresholds).toEqual(defaults.evaluation);
+    expect(projectedDefaults.retentionWindowMonths).toBe(defaults.image_months);
+    expect(projectedDefaults.deskBounds[taxonomy.sections[0].id]).toEqual({
+      floor: defaults.floor, ceiling: defaults.ceiling,
+    });
     config.evaluation.band_medium_min = config.evaluation.band_high_min;
     await writeFile(join(root, "config", "idhazh.json"), JSON.stringify(config));
     git("add", "config/idhazh.json");
