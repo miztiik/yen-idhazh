@@ -77,7 +77,9 @@ A few logic specs still run the backend: they file a fixture night through the
 ledger door, build the canary day or read a contract schema, so the Python the
 launcher names needs the backend installed and `services/serve-pipeline-apis`
 and `services/cluster-stories` need their locked Bun packages installed, as
-CI's site job installs them before `test:logic`.
+CI's site job installs them before `test:logic`. Specs that generate a canary
+day also need the frozen CPU search-encoder install below. The real site build
+does not start that service.
 The tooling self-tests run when the test infrastructure changes, or with
 `--group all`; they are not added to every frontend run. Browser preparation
 still needs the Python producer. The launcher honors `IDHAZH_PYTHON` or
@@ -193,6 +195,12 @@ and unreadable ranges select all these checks. A document named in
 The UniEval job also runs the production saved-score caller with one
 project-authored pair. That check downloads the declared models and uses
 both owned APIs. The Python suite still runs offline.
+
+For planner allocation or digest preflight changes, run the focused native
+`partition.test.ts`, `feed-ingest-plan-outputs.test.ts`,
+`feed-ingest-plan-workflow.test.ts` and `build-digest-selected-artifact.test.ts`
+from `services/feed-ingest-plan`. These exercise allocation, verified selection,
+empty-worker skipping and refusals without starting an inference model.
 
 **A push to `main` keeps the run it started.** A pull request cancels its own
 older run, because a newer commit supersedes it. A push does not, and the two
@@ -1362,17 +1370,19 @@ below, `test:logic` owns the build-independent group and `test:browser` owns
 every other group. Together they retain the full test inventory.
 
 ```powershell
-bun run --no-install services\host-probes\src\api\run-listener-task.ts -- .\.venv\Scripts\python.exe backend\utilities\build_canary_day.py
+bun run --no-install services\host-probes\src\api\run-listener-task.ts -- `
+  bun run --no-install services\text-encoder\src\run-search-encoder-task.ts -- -- `
+  .\.venv\Scripts\python.exe backend\utilities\build_canary_day.py
 cd frontend
 npm run test:logic
 npm run build:canary
 npm run test:browser
 ```
 
-The first line runs under the launcher because the canary build draws charts, and
-charts clean text through the machine listener
-([../reference/source-text-api.md](../reference/source-text-api.md)). The build
-without it stops with a message that names the launcher.
+The canary day needs the machine listener for chart text and the
+[strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
+for item and title vectors. `build:canary` starts both when it has no prepared
+day. Metadata commands over a prepared fixture do not run the encoder.
 
 **Read the ratio rather than the seconds**, because a developer box shares its
 cores with whatever else is running. The readings are in

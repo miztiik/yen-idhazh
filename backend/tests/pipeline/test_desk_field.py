@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import math
@@ -10,15 +9,15 @@ import subprocess
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import NoReturn
 
-import onnxruntime
 import pytest
 from support.digest_fragments import day_of, fragment_of
-from support.dropped_steps import assert_dropped_once_and_said_why, raise_a_real_attribute_error
+from support.dropped_steps import PLANTED, assert_dropped_once_and_said_why
 from support.paths import CONFIG_DIR, REPO_ROOT
+from support.search_encoder_service import SearchEncoderServer
 
 from idhazh import assemble, classification, config, extract
+from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
@@ -29,7 +28,6 @@ from idhazh.stages.work import (
     _bind_label_reply,
     _label_json,
     _run_label_command,
-    prepare_current_articles,
     stage_work,
 )
 
@@ -188,7 +186,7 @@ def _prepared(item: PlannedItem, *, title: str, body: str) -> PreparedArticle:
 
 
 def test_prepared_shard_persists_bound_labels_the_corpus_reader_parses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_search_encoder: SearchEncoderServer
 ) -> None:
     settings = config.load(CONFIG_DIR)
     section_target = next(
@@ -244,7 +242,13 @@ process.stdout.write(JSON.stringify((await Bun.stdin.json()).map(row => SavedArt
 
 def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> None:
     settings = config.load(CONFIG_DIR)
-    section_group, tag_group = classification.current_label_groups(_classification_context(settings))
+    encoding = settings.app.classification_encoding
+    assert encoding is not None
+    context = classification.read_context(
+        config=encoding, repo_root=REPO_ROOT, config_dir=settings.config_dir,
+        taxonomy=settings.taxonomy, watchlist=settings.watchlist,
+    )
+    section_group, tag_group = classification.current_label_groups(context)
     floor, margin = section_group.config.minimum_similarity, section_group.config.ambiguity_margin
     tag_floor = tag_group.config.minimum_similarity
     assert floor is not None and margin is not None and tag_floor is not None
@@ -261,7 +265,7 @@ def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> No
         {"item_id": ambiguous.item_id, "kind": "semantic",
          "sections": low_sections | {primary: floor, runner_up: floor}, "tags": tag_scores},
     ]
-    batch = {"max_items": settings.app.run.safety_ceiling_per_run,
+    batch = {"max_items": len(rows),
              "sections": {"ids": sections, "floor": floor, "margin": margin},
              "tags": {"ids": tags, "floor": tag_floor}, "items": rows}
     encoded = _label_json(batch)
@@ -289,98 +293,104 @@ def test_label_command_requires_complete_evidence_and_exact_worker_reply() -> No
             _bind_label_reply(refused, item_ids=ids, sections=sections, tags=tags)
 
 
-def test_prepared_phrase_fallback_preserves_tags_without_assigning_a_section() -> None:
+def test_a_shard_without_a_binding_keeps_phrase_tags_and_says_why_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
     settings = config.load(CONFIG_DIR)
-    context = _classification_context(settings)
-    _, tags = classification.current_label_groups(context)
-    terms = settings.taxonomy.lens_terms()
-    tag_id = next(target.id for target in tags.targets if terms[target.id])
-    item = plan().items[0]
-    draft = _prepared(item, title="Reporting", body=terms[tag_id][0])
-    records = prepare_current_articles(
-        {item.item_id: item.url_key}, prepared={item.item_id: draft},
-        context=replace(context, session=None, tokenizer=None),
-        max_items=settings.app.run.safety_ceiling_per_run,
-        deadline=time.monotonic() + settings.app.run.shard_timeout_minutes * 60,
+    term = settings.taxonomy.lens_terms()["trade"][0]
+    run_plan = plan(item_count=2)
+    body = f"Officials discussed {term} and scheduled a public hearing on the terms."
+    prepared = {
+        item.item_id: _prepared(item, title="Reporting", body=body)
+        for item in run_plan.items
+    }
+    isolate_ledgers(tmp_path, monkeypatch)
+
+    with (
+        caplog.at_level(logging.WARNING, logger="idhazh"),
+        with_an_analysis_service(settings) as read,
+        a_server_that_refuses_every_completion() as server,
+    ):
+        stage_work(run_plan, settings=read, scorer=None, prepared=prepared,
+                   model_endpoint=server.endpoint)
+        assert server.served == len(prepared)
+
+    items_dir = tmp_path / "run" / run_plan.date / "items"
+    for item_id in prepared:
+        record = Article.read(items_dir / f"{item_id}.article.json")
+        assert record.section_id is None
+        assert "trade" in record.tags
+    assert_dropped_once_and_said_why(
+        "article-tags", caplog, capsys.readouterr().err,
+        error="SearchEncoderError", distributions=(),
     )
-    assert records[item.item_id].section_id is None
-    assert tag_id in records[item.item_id].tags
 
 
-class _TokenizerLackingAFunction:
-    """Stands where the compiled tokenizer stands; the first text it is given meets a real error."""
-
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def encode(self, text: str) -> NoReturn:
-        self.calls += 1
-        raise_a_real_attribute_error()
-
-
-def test_an_encoder_that_raises_on_an_article_is_not_asked_again_for_the_next(
-    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+def test_a_text_the_real_encoder_skips_drops_the_comparison_for_the_next_article(
+    real_search_encoder: SearchEncoderServer,
+    caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str],
 ) -> None:
     settings = config.load(CONFIG_DIR)
     context = _classification_context(settings)
+    assert context.encoder is not None
     sections, tags = classification.current_label_groups(context)
-    tokenizer = _TokenizerLackingAFunction()
-    broken = replace(context, session=object(), tokenizer=tokenizer)
+    limits = json.loads((CONFIG_DIR / "text-encoder" / "search-settings.json").read_bytes())
+    oversized = PLANTED + "a" * limits["max_text_chars"]
 
     with caplog.at_level(logging.WARNING, logger="idhazh"):
         gathered = [
             classification.collect_label_evidence(
-                item_id, "Reporting", "Nothing the comparison could read.", broken,
+                item_id, "Reporting", body, context,
                 sections=sections, tags=tags,
             )
-            for item_id in ("first", "second")
+            for item_id, body in (("first", oversized), ("second", sections.targets[0].text))
         ]
 
     assert [evidence["kind"] for evidence, _ in gathered] == ["phrases", "phrases"]
-    assert tokenizer.calls == 1
-    assert_dropped_once_and_said_why("article-tags", caplog, capsys.readouterr().err)
+    assert_dropped_once_and_said_why(
+        "article-tags", caplog, capsys.readouterr().err,
+        error="SearchEncoderError", distributions=(),
+    )
 
 
-def test_a_model_file_the_runtime_refuses_leaves_phrase_tags_and_says_why_once(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+def test_a_wrong_weights_binding_refuses_the_shard_before_writing_an_article(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, real_search_encoder: SearchEncoderServer,
 ) -> None:
-    """The runtime's own exception for unreadable bytes is a type no list of ours had named."""
     settings = config.load(CONFIG_DIR)
-    real = settings.app.classification_encoding
-    assert real is not None
-    files = {
-        "config.json": json.dumps(
-            {"max_position_embeddings": real.max_tokens, "hidden_size": real.dimensions}
-        ).encode(),
-        "model.onnx": b"bytes no runtime can read as a model",
-        "tokenizer.json": b"{}",
-    }
-    assets = tmp_path / "assets"
-    assets.mkdir()
-    for name, content in files.items():
-        (assets / name).write_bytes(content)
-    refused = real.model_copy(update={
-        "asset_directory": "assets",
-        "model_file": "model.onnx",
-        "tokenizer_file": "tokenizer.json",
-        "model_digests": {name: hashlib.sha256(body).hexdigest() for name, body in files.items()},
-    })
-    with pytest.raises(Exception) as said_by_the_runtime:
-        onnxruntime.InferenceSession(str(assets / "model.onnx"))
+    binding = real_search_encoder.binding()
+    binding["encoder"]["weights_sha256"] = "0" * 64
+    monkeypatch.setenv(SEARCH_ENCODER_BINDING_VARIABLE, json.dumps(binding))
+    run_plan = plan(item_count=1)
+    item = run_plan.items[0]
+    prepared = {item.item_id: _prepared(item, title="Reporting", body="The sanitized body.")}
+    isolate_ledgers(tmp_path, monkeypatch)
+    with a_server_that_refuses_every_completion() as server:
+        with pytest.raises(ValueError, match="weights other than the committed model"):
+            stage_work(run_plan, settings=settings, scorer=None, prepared=prepared,
+                       model_endpoint=server.endpoint)
+        assert server.served == 0
 
-    with caplog.at_level(logging.WARNING, logger="idhazh"):
-        context = classification.load_context(
-            config=refused, repo_root=tmp_path, config_dir=settings.config_dir,
+    items_dir = tmp_path / "run" / run_plan.date / "items"
+    assert not (items_dir / f"{item.item_id}.article.json").exists()
+
+
+def test_a_wrong_committed_asset_digest_refuses_even_without_a_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+    settings = config.load(CONFIG_DIR)
+    encoding = settings.app.classification_encoding
+    assert encoding is not None
+    changed = encoding.model_copy(update={
+        "model_digests": {**encoding.model_digests, encoding.model_file: "0" * 64},
+    })
+    with pytest.raises(ValueError, match=r"classification_encoding\.model_digests"):
+        classification.load_context(
+            config=changed, repo_root=REPO_ROOT, config_dir=settings.config_dir,
             taxonomy=settings.taxonomy, watchlist=settings.watchlist,
         )
-
-    assert context.session is None
-    assert context.step.dropped
-    stderr = capsys.readouterr().err
-    assert_dropped_once_and_said_why(
-        "article-tags", caplog, stderr, error=type(said_by_the_runtime.value).__name__
-    )
-    assert str(assets) not in caplog.text + stderr, "the runtime's message names a path"
 
 
 def test_prepared_shard_without_time_for_labels_leaves_no_article_or_summary(

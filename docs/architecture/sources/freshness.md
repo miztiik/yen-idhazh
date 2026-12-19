@@ -163,7 +163,11 @@ The [digest item ID](../contracts/identity.md#typescript-resource-addresses) is 
 
 ## What sizes a run
 
-[Selection](feed-curation.md#current-score-and-exact-choice) owns what is chosen. How many articles a digest run may choose is the smaller of `run.safety_ceiling_per_run` and the planner's `curate_articles.article_limit`, so the ceiling sizes the run. It protects the worker rather than the reader: it sizes the worst case a shard has to finish, and a worker killed at `run.shard_timeout_minutes` uploads nothing, so the items it held are lost ([run limits](../../concepts/config/run-limits.md)). A smaller run is a smaller worst shard, so lowering the ceiling is how a slow worker is answered.
+[Selection](feed-curation.md#current-score-and-exact-choice) owns what is chosen.
+The planner's `curate_articles.article_limit`, or its explicit positive request
+override, is the only batch limit. Worker fan-out follows the actual selected
+count. Shard deadlines remain unchanged; a measured slow shard calls for a
+smaller planner batch or wider fan-out ([run limits](../../concepts/config/run-limits.md)).
 
 ## What sizes a day
 

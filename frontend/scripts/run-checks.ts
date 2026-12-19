@@ -331,7 +331,9 @@ async function main(args: string[]): Promise<number> {
 				try { testedBuild = assertBuild(root, opts.mode, env); }
 				catch {
 					if (opts.mode === 'canary') {
-						const launch = underTheListener(root, [python, 'backend/utilities/build_canary_day.py']);
+						const launch = underTheListener(
+							root, [python, 'backend/utilities/build_canary_day.py'], { searchEncoder: true }
+						);
 						await run('canary fixtures', launch.file, launch.args);
 					}
 					await run(`${opts.mode} build`, process.execPath, [npm, 'run', opts.mode === 'canary' ? 'build:canary' : 'build'], frontend);

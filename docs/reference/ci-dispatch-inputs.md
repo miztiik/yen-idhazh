@@ -67,7 +67,7 @@ Examples of each shape, not every input:
 **`digest.article_limit` makes a short test run of the full pipeline.** Blank,
 which is what every scheduled run passes, plans the full day exactly as before.
 A whole number of at least 1 makes the planner select at most that many articles,
-best first, and never more than `run.safety_ceiling_per_run`. The planner reads
+best first, replacing `curate_articles.article_limit` for this invocation. The planner reads
 the value as `ARTICLE_LIMIT` and refuses one that is not a positive whole number.
 The articles it does plan are published like any other run's, so a test run on
 today's date adds to today's digest.

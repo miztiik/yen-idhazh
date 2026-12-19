@@ -21,7 +21,7 @@ _UNTITLED: Final = "Untitled item"
 
 def new_coherence_step() -> OptionalStep:
     """The step the `coherence` column runs under; a shard keeps one for all its items."""
-    return OptionalStep("coherence", distributions=("onnxruntime", "tokenizers", "numpy"))
+    return OptionalStep("coherence")
 
 
 class Verdict(NamedTuple):
@@ -102,9 +102,8 @@ def to_eval_row(
     column is null and `coherence_step` records why, once. The shard that
     composes the rows passes the one step it keeps for all of them, so a dead
     encoder costs one attempt and not one per item. The work shard is the only
-    production caller and it is where the row is composed, so that is where the
-    encoder is loaded - the jobs that hold it already only ever read this row
-    back (`docs/concepts/evaluation.md`).
+    production caller and builds the client before processing items, so a
+    configuration or binding error never looks like a dropped score.
 
     `source_words_before_cap` and `source_words` both come off `article`,
     never off a text this function counts for itself. They are a before-the-cap

@@ -17,8 +17,8 @@ picture is now decided inside the shard that read the article. It is kept becaus
 records is a property of any long job that hands its only copy of its output to an upload step.
 
 The stage's wall-clock was `items with an OK summary x per-item cost`, and neither factor was
-bounded. The first was set by how well the summarizer did, up to `run.safety_ceiling_per_run`
-(200). The second was set by whichever host the runner gave us: measured mean **20.7 s on a fast
+bounded. The first was set by how well the summarizer did, up to the then-active
+200-item run ceiling (now retired). The second was set by whichever host the runner gave us: measured mean **20.7 s on a fast
 host and 40.3 s on a slow one**, over six runs and 703 items on 2026-08-24/25. A 145-item day
 therefore needed anywhere from 50 to 97 minutes against a 50-minute job.
 

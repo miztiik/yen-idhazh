@@ -16,9 +16,11 @@ import math
 from itertools import pairwise
 
 import pytest
+from support.paths import CONFIG_DIR
+from support.search_encoder_service import SearchEncoderServer
 
 from idhazh import config
-from idhazh.embed import encoder_if_committed
+from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE, SearchEncoderClient
 from idhazh.evals.embedding_metrics import coherence, mean_adjacent_cosine, sentences
 
 #: Three unit vectors in the plane, chosen so both neighbouring dot products are
@@ -67,26 +69,28 @@ def test_the_sentence_split_drops_blanks_and_keeps_the_rest() -> None:
     assert sentences("   ") == []
 
 
-def test_a_checkout_without_the_weights_records_nothing_rather_than_failing() -> None:
-    """Degrade, do not fail (CLAUDE.md section 1a). The item still publishes."""
-    assert encoder_if_committed(config.REPO_ROOT / "does-not-exist") is None
+def _coherence_encoder() -> SearchEncoderClient:
+    settings = config.load(CONFIG_DIR)
+    return SearchEncoderClient(
+        max_tokens=settings.app.assist.max_tokens, config_dir=settings.config_dir
+    )
 
 
-def test_a_one_sentence_summary_has_nothing_to_compare() -> None:
+def test_a_one_sentence_summary_has_nothing_to_compare(monkeypatch: pytest.MonkeyPatch) -> None:
     """Null and a low score are two different facts about the same summary.
 
-    Driven through the committed encoder rather than a stand-in, so it also
-    shows the shard pays nothing for a summary it cannot measure: the encoder
-    this hands over has not loaded its weights and does not load them here.
+    There is no binding: asking the client for any vectors would raise instead.
     """
-    encoder = encoder_if_committed(config.REPO_ROOT)
-    assert encoder is not None
+    monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+    encoder = _coherence_encoder()
 
     assert coherence("Only one sentence here.", encoder=encoder) is None
     assert coherence("", encoder=encoder) is None
 
 
-def test_the_committed_encoder_scores_a_following_sentence_above_a_turning_one() -> None:
+def test_the_committed_encoder_scores_a_following_sentence_above_a_turning_one(
+    real_search_encoder: SearchEncoderServer,
+) -> None:
     """The wiring, against the weights this repository ships.
 
     Not a threshold: the two readings are compared against each other rather
@@ -94,8 +98,7 @@ def test_the_committed_encoder_scores_a_following_sentence_above_a_turning_one()
     that the column reads the summary rather than returning a constant, and that
     the value stays on the encoder's own scale.
     """
-    encoder = encoder_if_committed(config.REPO_ROOT)
-    assert encoder is not None, "the encoder is committed, so a checkout has it"
+    encoder = _coherence_encoder()
 
     follows = coherence(
         "The council approved the tram line. The same council set a spring start date.",
@@ -110,14 +113,15 @@ def test_the_committed_encoder_scores_a_following_sentence_above_a_turning_one()
     assert -1.0 <= turns < follows <= 1.0
 
 
-def test_the_reading_is_the_dot_product_the_encoder_itself_would_give() -> None:
+def test_the_reading_is_the_dot_product_the_encoder_itself_would_give(
+    real_search_encoder: SearchEncoderServer,
+) -> None:
     """One arithmetic, not two: the split function and the encoder are composed.
 
     Recomputed here from the encoder's own vectors, so a later change that
     quietly averaged all pairs, or took a cosine of the whole summary, fails.
     """
-    encoder = encoder_if_committed(config.REPO_ROOT)
-    assert encoder is not None
+    encoder = _coherence_encoder()
 
     summary = "Rain closed the airport. Flights resumed by evening. Two routes stayed shut."
     parts = sentences(summary)

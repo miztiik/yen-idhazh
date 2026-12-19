@@ -1,21 +1,13 @@
 """What does one encoder decide for each dev-split article, with the code production decides with?
 
-Each arm encodes the comparison groups' target texts and every article for itself, scores each
-article against each target with the dot product production uses (unquantised floats, no int8
-rounding) and hands the scores to the code production decides with: the TypeScript command that
-chooses a section and the lenses (`decide-digest-labels.ts`, driven through `work.py`) and
-`classification._semantic_fields` for events and entities.
-
-The three names this module takes from `work.py` and `classification.py` are module-private there.
-They are taken on purpose: the measurement is only worth reading if the decision code is the
-production code and not a copy of it, and Row #15 swaps the encoder in `ClassificationContext`
-without touching them. `test_measure_encoder_parity.py` holds the Python arm's scores and decisions
-equal to what `collect_label_evidence` makes for the same text.
+Each arm runs the production target preparation, vector comparison and decision code with its
+own encoder. It passes unquantised scores to the TypeScript section and lens command
+(`decide-digest-labels.ts`, driven through `work.py`) and to `classification._semantic_fields`
+for events and entities. A failed encoding stops the reading instead of substituting phrases.
 """
 
 from __future__ import annotations
 
-import dataclasses
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -23,12 +15,11 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import classification
-from idhazh.classification import ClassificationContext, Group, Target
+from idhazh.classification import ClassificationContext
 from idhazh.classification import _semantic_fields as decide_events_and_entities
 from idhazh.config import Settings
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
 from idhazh.evals.embedding_metrics import Encoder
-from idhazh.pack_vectors import cosine
 from idhazh.stages.work import _bind_label_reply as bind_label_reply
 from idhazh.stages.work import _label_json as label_json
 from idhazh.stages.work import _run_label_command as run_label_command
@@ -77,7 +68,7 @@ def load_tag_context(
     settings: Settings, encoding: ClassificationEncodingConfig, root: Path
 ) -> tuple[ClassificationContext, dict[str, str]]:
     """The production context for the committed groups, and each target's text by key."""
-    context = classification.load_context(
+    context = classification.read_context(
         config=encoding,
         repo_root=root,
         config_dir=settings.config_dir,
@@ -90,28 +81,6 @@ def load_tag_context(
         for target in group.targets
     }
     return context, targets
-
-
-def arm_context(context: ClassificationContext, encoder: Encoder) -> ClassificationContext:
-    """The production groups, each target carrying this encoder's own vector for its text."""
-    texts = [target.text for group in context.groups for target in group.targets]
-    vectors = iter(encoder.encode(texts))
-    groups = tuple(
-        Group(
-            config=group.config,
-            targets=tuple(
-                Target(
-                    id=target.id,
-                    text=target.text,
-                    evidence_phrases=target.evidence_phrases,
-                    vector=tuple(next(vectors)),
-                )
-                for target in group.targets
-            ),
-        )
-        for group in context.groups
-    )
-    return dataclasses.replace(context, groups=groups)
 
 
 def _decide_sections_and_tags(
@@ -175,17 +144,12 @@ def decide_for_arm(
     timeout_seconds: float,
 ) -> ArmDecisions:
     """Encode this arm's targets and each article alone, as production does, and decide them."""
-    arm = arm_context(context, encoder)
+    arm = classification.encode_targets(context, encoder)
     scores: dict[str, dict[str, dict[str, float]]] = {}
     fields: dict[str, dict[str, object]] = {}
     for article in articles:
         (vector,) = encoder.encode([article.text])
-        by_group = {
-            group.config.id: {
-                target.id: cosine(vector, list(target.vector or ())) for target in group.targets
-            }
-            for group in arm.groups
-        }
+        by_group = classification.compare_article_vector(arm, vector)
         scores[article.url_key] = by_group
         fields[article.url_key] = decide_events_and_entities(
             arm, by_group, article.text, legacy=False

@@ -13,21 +13,6 @@ from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 
 class RunConfig(Model):
-    safety_ceiling_per_run: int = Field(
-        default=80,
-        ge=1,
-        description=(
-            "What one run may hand the workers. It protects a worker from its own "
-            "timeout: this number sizes the worst case a work shard and the route "
-            "stage have to finish, and a worker killed at run.shard_timeout_minutes "
-            "uploads nothing, so the items it held are lost. It is a guardrail and it "
-            "only ever refuses - it never chooses content, ranks it, or reorders it. "
-            "It began as a crash guard against a mis-parsed feed and supply overtook "
-            "it: items_planned has matched this ceiling on every run since "
-            "2026-08-25. The configured value is in config/idhazh.json. It does "
-            "not bound the number of items published across the whole day."
-        ),
-    )
     shard_timeout_minutes: int = Field(
         default=200,
         ge=1,
@@ -41,8 +26,8 @@ class RunConfig(Model):
             "item since 2026-11-17, and the timeout was not lowered with it. It is "
             "sized from the worst measured shard, not the median; the measurements "
             "are documented in docs/reference/pipeline-cost.md. A slow worker is "
-            "still answered by lowering safety_ceiling_per_run, never by raising "
-            "this."
+            "answered by lowering the planner's article_limit or widening its "
+            "partition.max_shards, not by raising this."
         ),
     )
     shard_wrap_up_minutes: int = Field(

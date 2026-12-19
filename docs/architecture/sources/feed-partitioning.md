@@ -42,6 +42,10 @@ empty selection of a completed run still gets the minimum, so its matrix is not
 empty. A request that names a count still wins within those bounds, and a count
 outside them fails before work. `plan-runs` records the
 count the partition used as `dispatch_count`.
+The committed maximum is sixteen workers, up from eight; the size remains five
+articles. Thus forty selected articles dispatch eight workers, forty-one dispatch
+nine, and the default hundred-article batch reaches sixteen. These are allocation
+counts, not duration or queue-time promises.
 `bin-pack` greedily places larger work on the least-loaded worker;
 `round-robin` distributes in selected order; `none` uses one worker.
 Assignments retain the original selected order and rank.
@@ -74,6 +78,13 @@ row key rather than generic work-unit identity. See
 The digest workers and assembly read the selected-text artifact directly, with
 no checksum, commit, attempt or stored plan compared between jobs; see
 [Content refresh](../../reference/github-actions.md#content-refresh).
+Before model startup, `count-digest-shard.ts` reads that named artifact using
+`readDigestSelection` and the planner's authoritative `dispatch_count`. It
+validates the UTC day, unique derived IDs, ordered ranks, nonblank text and every
+assignment's matrix range, then counts only the requested shard. Missing or
+malformed selection fails; an empty trailing matrix slot counts zero and skips
+model startup. It does not truncate text, infer the matrix from assigned IDs,
+read today's partition config, or invoke Python Work.
 
 ## Design rationale
 

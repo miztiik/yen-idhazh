@@ -28,13 +28,19 @@ article text must go only to a model process controlled by the operator
 
 ## Useful flags
 
+The workflow counts a shard before model startup using
+`bun run --no-install services/feed-ingest-plan/scripts/count-digest-shard.ts`
+with `--selected-articles`, `--date`, `--shard` and the planner's
+`--dispatch-count`. It validates the full selection and its matrix range,
+then prints one count; zero skips model startup. It replaces Work's retired
+`--count-items` flag without invoking Python or loading a tokenizer.
+
 | Flag | For |
 | --- | --- |
 | `--date YYYY-MM-DD` | Re-run a specific day. Defaults to today, UTC. |
 | `--execution N` | Name the execution a `fingerprint` row is filed under. CI passes the GitHub run id. Work, record and assemble take their run id from the planner's file. |
 | `--selected-articles PATH` | The planner's `selected-articles.json`. Work, record and assemble require it and read it as given. |
 | `--shard N` | Take the articles the planner assigned to worker N. |
-| `--count-items` | With `work`, print how many articles the shard holds and stop. |
 | `--no-faithfulness` | Skip the scorer. The digest still publishes; **the eval ledger stays empty.** |
 | `--config PATH` | Point at a different `config/` directory. |
 

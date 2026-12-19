@@ -21,7 +21,7 @@ on:
         description: 'Require this planner UTC date (YYYY-MM-DD). Blank uses the producing day.'
         default: ''
       shards:
-        description: 'Run exactly this many work-shard jobs, 1 to 8. Blank derives the count from the selected articles.'
+        description: 'Run exactly this many work-shard jobs within config/feed-ingest-plan.json partition bounds. Blank derives the count from selected articles.'
         default: ''
       faithfulness:
         description: 'Run the faithfulness scorer (slow first run - downloads weights)'
@@ -118,7 +118,6 @@ jobs:
         id: collect
         env:
           PERSIST_ARTICLE_TEXT: 'true'
-          BOUND_DIGEST_WORK: 'true'
           # Pass dispatch input as data, not interpolated shell code.
           ARTICLE_LIMIT: ${{ inputs.article_limit }}
           SHARDS: ${{ inputs.shards }}
@@ -430,9 +429,10 @@ jobs:
         id: selected-input
         run: |
           set -euo pipefail
-          count=$(python -m idhazh work --count-items \
+          count=$(bun run --no-install services/feed-ingest-plan/scripts/count-digest-shard.ts \
             --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --commit "$GITHUB_SHA" --shard "${{ matrix.worker_assignment }}" \
+            --dispatch-count "${{ needs.plan-feed-ingestion.outputs.dispatch_count }}" \
+            --shard "${{ matrix.worker_assignment }}" \
             --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
           if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
 
@@ -768,6 +768,7 @@ jobs:
         run: |
           set -euo pipefail
           python backend/utilities/digest_publish.py measure \
+            bun run --no-install services/text-encoder/src/run-search-encoder-task.ts --allow-unencoded -- \
             bun run --no-install services/cluster-stories/src/run-digest-story-task.ts \
             --preset "$STORY_PRESET" \
             --run-id "${{ github.run_id }}" \

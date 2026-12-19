@@ -10,11 +10,9 @@ from typing import Any
 
 import pytest
 from retention._trees import site
-from support.paths import CONFIG_DIR, read_text
 
 from idhazh.build_publication import inventory_path, record_build_inventory
 from idhazh.cli import main
-from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
 from idhazh.measured import SITE_GROWTH_KB_A_DAY
 from idhazh.measured import WARNING_DAYS_REQUIRED as WARNING_DAYS
@@ -24,9 +22,6 @@ from idhazh.site_weight import (
     budget_alarm,
     cap_breach,
     count_published_items,
-    daily_growth_bytes,
-    days_to_alarm,
-    days_to_cap,
     headroom_mb,
     heaviest_directories,
     measure,
@@ -132,12 +127,6 @@ def test_headroom_is_measured_against_the_hard_cap(tmp_path: Path) -> None:
     root = site(tmp_path, {"2026-08-21": ["a-0000000001.webp"]})
     assert headroom_mb(measured_fixture(root)) == pytest.approx(PAGES_HARD_CAP_MB, abs=1)
 
-
-#: The item ceiling in force. Read from the config rather than copied beside it:
-#: a copy said 160 while the knob said 80, and its own record said it would notice.
-ITEMS_PER_DAY = AppConfig.from_json(
-    read_text(CONFIG_DIR / "idhazh.json")
-).run.safety_ceiling_per_run
 
 def sized_tree(root: Path, weights: dict[str, int]) -> Path:
     """A built tree whose files weigh exactly what they are told to."""
@@ -263,29 +252,14 @@ def test_maintaining_the_total_does_not_read_more_as_the_tree_grows(tmp_path: Pa
     )
 
 
-def test_the_runway_is_headroom_over_the_marginal_rate(tmp_path: Path) -> None:
-    """The row's whole point. A megabyte figure is a level, and no level has a date in it.
-
-    Every expected value here is computed from the fixture rather than read back
-    off the code, so the test fails if the arithmetic changes shape.
-    """
+def test_bytes_per_item_describe_only_the_measured_tree(tmp_path: Path) -> None:
     weight = 6 * BYTES_PER_MB
     root = sized_tree(tmp_path / "build", {"index.html": weight})
     measured = measure(root)
     size = SiteSize(measured.bytes_used, measured.files, measured.by_directory, 300)
 
     per_item = weight / 300
-    rate = per_item * ITEMS_PER_DAY
     assert size.bytes_per_published_item == pytest.approx(per_item)
-    assert daily_growth_bytes(size, ITEMS_PER_DAY) == pytest.approx(rate)
-
-    to_cap = (PAGES_HARD_CAP_MB - 6) * BYTES_PER_MB / rate
-    assert days_to_cap(size, ITEMS_PER_DAY) == pytest.approx(to_cap)
-
-    config = RetentionConfig()
-    to_alarm = (config.site_budget_mb - 6) * BYTES_PER_MB / rate
-    assert days_to_alarm(size, config, ITEMS_PER_DAY) == pytest.approx(to_alarm)
-    assert to_alarm < to_cap, "the alarm has to arrive before the wall or it buys nothing"
 
 
 def test_a_runway_from_nothing_raises_rather_than_reading_as_forever(tmp_path: Path) -> None:
@@ -301,30 +275,24 @@ def test_a_runway_from_nothing_raises_rather_than_reading_as_forever(tmp_path: P
 
     with pytest.raises(ValueError):
         _ = empty.bytes_per_published_item
-    with pytest.raises(ValueError):
-        days_to_cap(empty, ITEMS_PER_DAY)
-    with pytest.raises(ValueError):
-        days_to_alarm(empty, RetentionConfig(), ITEMS_PER_DAY)
-
-    real = SiteSize(1_000, 1, {"index.html": 1_000}, 10)
-    with pytest.raises(ValueError):
-        days_to_cap(real, 0)
 
 
-def test_the_step_reports_the_rate_and_the_runway(
+def test_the_step_reports_measured_size_without_a_daily_forecast(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """What a person reads off the run: which directory, how fast, and until when."""
+    """A batch count cannot supply a daily rate."""
     root = staged_days(tmp_path / "build", {"2026-08-21": 200, "2026-08-22": 200})
     sized_tree(root, {"_app/immutable/chunk.js": 4 * BYTES_PER_MB})
 
     with caplog.at_level(logging.INFO):
-        assert stage_site_weight(root, RetentionConfig(), items_per_day=ITEMS_PER_DAY) == 0
+        assert stage_site_weight(root, RetentionConfig()) == 0
 
     printed = caplog.text
     assert "site-weight by directory: _app" in printed, "a growing directory has to be named"
     assert "B per published item over 400 items" in printed
-    assert "published days to the 800 MB alarm point" in printed
+    assert "published days to" not in printed
+    assert "item ceiling" not in printed
+    assert "MB left to" in printed
     assert "MB Pages cap" in printed
 
 
@@ -334,8 +302,8 @@ def test_a_tree_with_no_day_payloads_says_unknown_rather_than_a_comfortable_numb
     """Reporting, not a gate: it still passes, and it refuses to invent a date."""
     tree = built_site(tmp_path / "build", 3)
     with caplog.at_level(logging.INFO):
-        assert stage_site_weight(tree, RetentionConfig(), items_per_day=ITEMS_PER_DAY) == 0
-    assert "site-weight runway: unknown" in caplog.text
+        assert stage_site_weight(tree, RetentionConfig()) == 0
+    assert "site-weight bytes per published item: unknown" in caplog.text
 
 
 def built_site(root: Path, megabytes: int) -> Path:

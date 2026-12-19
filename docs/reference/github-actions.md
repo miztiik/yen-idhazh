@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -170,28 +170,31 @@ never fails the shard.
 
 A work shard's command also runs inside the job-local APIs its job prepared. The
 shared [`prepare-work-apis` action](../../.github/actions/prepare-work-apis/action.yml)
-installs and checks what each requested API needs (today the faithfulness scorer:
-its locked install, its verified model files and its recorded score cases) and
-names the ones that are ready in its `prepared` output. The composer,
+installs locked dependencies and tests the
+[search encoder](../architecture/text-encoder.md#the-search-encoder) against the
+committed model. When requested, it also installs the faithfulness scorer,
+verifies its model files and tests its recorded score cases. It names the ready
+APIs in its `prepared` output. The composer,
 [`run-work-apis.ts`](../../services/host-probes/src/api/run-work-apis.ts) (the one
 program that wraps a command in its APIs), then wraps the command in exactly those
 APIs, in the order its list declares. Each wrapper starts its API, hands the
 command a binding through the environment and returns the command's exit code.
 Without `strict`, an API that fails to prepare is left out and one that fails to
-start lets the command run without it, so a shard whose scorer is unavailable
-still works its items and publishes them unscored. With `strict`, either failure
-fails the job, so a run never goes on with less than it asked for. The digest's
-`work` shard asks for the scorer unless the dispatch turned it off. The
-planted-canary job names no API, because it works without the scorer by design,
-but its work command still runs through the composer, so a new API reaches it
-with no workflow edit. The [pipeline tests](#pipeline-tests) are the third caller
+start lets the command run without it. Without the scorer, the shard publishes
+unscored items; without the search encoder, it uses phrase tags and leaves
+coherence null on scored rows. With `strict`, either failure fails the job.
+The digest's `work` shard asks for the scorer unless the dispatch turned it off.
+The planted-canary job uses the encoder but not the scorer. The
+[pipeline tests](#pipeline-tests) are the third caller
 and the one that runs `strict`. The machine listener stays each caller's own
 choice: the digest's command records through `measure`, the other two run under
 `run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
-step `Prepare work APIs` ends its log with `work APIs prepared: faithfulness`,
-the work step's log then carries a `faithfulness-scorer.lifecycle` event with
-outcome `ready` (outcome `unavailable` means the shard ran unscored), and the
-day's evaluation rows hold `hhem` scores.
+step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
+enabled and ready), the work log shows one `search-encoder.lifecycle` start
+event per work shard, and the day's new scored rows with multiple sentences
+hold non-null coherence. When the scorer is enabled and ready, the work log
+also shows a `faithfulness-scorer.lifecycle` event with outcome `ready`,
+and its evaluation rows hold `hhem` scores.
 
 Pages publication, digest assembly, vector backfill and CI's backend, site and
 browser jobs use the shared `publication-runtime` action. It installs Bun and
@@ -199,6 +202,12 @@ the locked native packages, then checks validator startup outside the checkout
 before assembly, re-encoding or site work. This startup check reads no ledger
 files; the later published-column check still validates the built site's actual
 files.
+
+The measured `Assemble and publish` step starts the
+[search encoder](../architecture/text-encoder.md#running-a-command-under-it)
+around the story supervisor, using the existing story-services install.
+Assembly can still publish when the encoder is unavailable; a binding that
+names different weights fails the run.
 
 ## Assembly recovery
 
@@ -227,7 +236,8 @@ To reproduce assembly locally, use the workflow's command from a clean
 checkout with the publication runtime, site dependencies and pinned encoder
 assets prepared. The encoder imports Host Probes even when it does not record.
 Install the shared machine runtime without a pipeline or accounting date so
-recovery leaves machine recording off. The command runs
+recovery leaves machine recording off. The machine listener wraps the
+optional search encoder, which wraps
 `services/cluster-stories/src/run-digest-story-task.ts recover`, which
 supervises the owned [native encoder](../architecture/text-encoder.md), Top
 Stories and cluster-stories listeners. The direct utility can restore without
@@ -247,9 +257,10 @@ execution, attempt and current code. No plan is saved or committed for a
 recovery.
 
 Recovery does not plan, fetch source articles, start the summary model or
-rerun summaries or judges. Normal assembly's local search encoder still creates
-search vectors. A retained source fragment is reused only when it matches the
-saved completed items; conflicting source bytes refuse recovery.
+rerun summaries or judges. A new fragment takes vectors from the search encoder
+when it is available. A matching retained source fragment is reused as-is,
+including its vectors; conflicting source bytes refuse recovery. Delivery
+retries use the sealed fragments without calling the encoder.
 Recovery publishes only its independently verified digest. It neither harvests
 nor replays corpus inputs; optional harvesting belongs to the normal digest
 path ([harvest-corpus-api.md](harvest-corpus-api.md)).
@@ -452,13 +463,14 @@ Each runner also prepares the job-local APIs a production shard's command runs
 inside, through the same [action and composer](#content-refresh), and runs its
 test-case command inside them in `strict` mode: an API the dispatch asked for that
 cannot prepare or start fails the test case, so a trial never runs with less than
-production has. The faithfulness scorer is the one API today. It is off unless the
+production has. The search encoder is always prepared, and the shards of one
+runner share it. The faithfulness scorer is off unless the
 dispatch's `faithfulness` input is on (random mode only), because it is a second
 model download on every runner and these tests check that a model walks the path,
 not how well it summarizes. That input also passes `--faithfulness` to the runner's
-work command. Off, `work` skips the scorer and the step `Prepare work APIs` ends
-its log with `work APIs prepared: none`. On, that line names `faithfulness` and the
-runner's log carries a `faithfulness-scorer.lifecycle` event with outcome `ready`.
+work command. The step `Prepare work APIs` names `search-encoder` in either
+case and adds `faithfulness` when requested. The runner's log then carries a
+`faithfulness-scorer.lifecycle` event with outcome `ready`.
 The shards of one runner share its one scorer. The extra download time, and the
 memory a scorer shared by several shards takes beside the model server, are not
 measured yet: read the step's time on the first dispatch with the input on, and
@@ -493,10 +505,11 @@ the production writer as a merge gate.
 ## Vector backfill
 
 Enter `days` as a whitespace-separated list of UTC dates in `YYYY-MM-DD` form.
-The workflow passes each date as a separate `--day`; no days means no work, and
-the job does not discover historical days. Dispatch without `commit` first.
-Repair only closed UTC days, and re-encode a wrong day in full so old and new
-vector arithmetic cannot mix. Validate payloads and build before committing.
+The workflow requires at least one date and passes each as a separate `--day`;
+it does not discover historical days. Dispatch without `commit` first.
+The strict [search-encoder wrapper](../architecture/text-encoder.md#running-a-command-under-it)
+is required even if every named day is already complete. Only closed UTC days
+with wrong blocks are re-encoded, in full. Validate payloads and build before committing.
 The weight check follows the commit: excess weight must not discard a valid
 repair. See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
 and [weight rules](site-weight.md).

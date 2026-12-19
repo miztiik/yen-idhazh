@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { underTheListener } from './backend-listener.ts';
 import { canaryFiles } from './canary-inventory.mjs';
 
 const { values: options } = parseArgs({ options: {
@@ -39,13 +40,18 @@ const CONFIG = resolve(process.cwd(), '..', 'config');
  *
  * Returns what it printed when `capture` is set; otherwise its output goes
  * straight to this process's own. */
-function python(args, { capture = false } = {}) {
-	return execFileSync(process.env.IDHAZH_PYTHON || 'python', args, {
+function python(args, { capture = false, searchEncoder = false } = {}) {
+	const repo = resolve(process.cwd(), '..');
+	const command = [process.env.IDHAZH_PYTHON || 'python', ...args];
+	const launch = searchEncoder
+		? underTheListener(repo, command, { searchEncoder: true })
+		: { file: command[0], args };
+	return execFileSync(launch.file, launch.args, {
 		stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
 		encoding: 'utf8',
 		shell: false,
-		cwd: resolve(process.cwd(), '..'),
-		env: { ...process.env, PYTHONPATH: resolve(process.cwd(), '..', 'backend') }
+		cwd: repo,
+		env: { ...process.env, PYTHONPATH: join(repo, 'backend') }
 	});
 }
 
@@ -65,11 +71,13 @@ const COMMITTED_SERVER = JSON.parse(
 ).summarizer.server;
 
 if (!existsSync(ROOT)) {
-	console.error(
-		'canary day is missing. Build it first:\n' +
-			'  python backend/utilities/build_canary_day.py'
-	);
-	process.exit(1);
+	if (options['fixtures-only']) {
+		console.error('canary day is missing; --fixtures-only requires a prepared day.');
+		process.exit(1);
+	}
+	python(['backend/utilities/build_canary_day.py', '--out', ROOT, '--state', STATE], {
+		searchEncoder: true
+	});
 }
 
 function newestDirectory(at) {

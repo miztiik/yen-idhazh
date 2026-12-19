@@ -85,7 +85,7 @@ Table F - Delivery
 
 | Id | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| F1 | 1 | Use one planner batch limit and scale worker fan-out | 3, 7 | B | IN-FLIGHT | - | - | - |
+| F1 | 1 | Use one planner batch limit and scale worker fan-out | 3, 7 | B | DONE | animated-sniffle | - | session |
 | F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | DONE | urban-pancake | #2507 | session |
 | F3 | 3 | Build and validate the site without Python | - | A | DONE | fuzzy-train | #2509 | session |
 | F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | PENDING | - | - | - |

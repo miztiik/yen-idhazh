@@ -163,6 +163,12 @@ test("a workflow-named sources file replaces config/sources.json for the invocat
     expect(child.inputs.harvest.sources.map(feed => feed.id)).toEqual(named);
     const authored = await Bun.file(join(directory, "config", "sources.json")).json();
     const unchanged = await preparePlannerWorkflow(directory, controls);
+    expect(unchanged.request.article_limit).toBeUndefined();
+    expect(unchanged.inputs.harvest.config.curate_articles.article_limit).toBe(100);
+    const larger = await preparePlannerWorkflow(directory, {
+      ...controls, ARTICLE_LIMIT: "101", BOUND_DIGEST_WORK: "true",
+    });
+    expect(larger.request.article_limit).toBe(101);
     expect(unchanged.inputs.harvest.sources).toHaveLength(authored.feeds.length);
     for (const file of ["absent-sources.json", "invalid-sources.json"]) {
       await expect(preparePlannerWorkflow(directory, { ...controls, SOURCES_FILE: file }))
