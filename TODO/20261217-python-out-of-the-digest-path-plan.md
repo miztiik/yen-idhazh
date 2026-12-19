@@ -54,7 +54,7 @@ Table C - Delivery
 | C12 | 12 | Plan the pipeline tests' pages with the script | 10 | G | DONE | probable-umbrella | - | App session `44ce4372-061e-48cb-807a-0688b189ab46`; branch `row-12-pipeline-tests-plan-step` |
 | C13 | 13 | Run the pipeline tests on the shared work-shard runtime | 8 | F | DONE | sturdy-system | - | App session `6fef31bb-344a-4ffc-b07a-c45d7d59965c`; branch `row-13-pipeline-tests-shared-runtime` |
 | C14 | 14 | Retire the Python fetcher and drop protego | 11, 12 | H | DONE | miniature-meme | - | App session `f3d8c9bd-e80e-49a6-b418-ca509facd87b`; branch `row-14-retire-fetcher-drop-protego` |
-| C15 | 15 | Encode article tags and coherence through the search encoder | 1, 2, 6, 7, 8, 13 | I | PENDING | - | - | - |
+| C15 | 15 | Encode article tags and coherence through the search encoder | 1, 2, 6, 7, 8, 13 | I | DONE | congenial-dollop | - | branch `digest-tags-coherence-typescript` |
 | C16 | 16 | Write published search vectors through the search encoder | 7, 15 | I | PENDING | - | - | - |
 | C17 | 17 | Delete the in-process encoder, onnxruntime and tokenizers | 14, 15, 16 | I | PENDING | - | - | - |
 

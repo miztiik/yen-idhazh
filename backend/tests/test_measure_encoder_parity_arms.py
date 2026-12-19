@@ -140,20 +140,30 @@ def test_the_floor_and_the_code_difference_cover_exactly_the_named_day(
     assert comparison.service_against_python.keys == comparison.python_against_committed.keys
 
 
-def test_the_python_arm_scores_and_decides_what_production_does(
-    real_search_encoder: SearchEncoderServer,
+@pytest.mark.parametrize("arm_name", ["python", "service"])
+def test_each_arm_scores_and_decides_with_production_evidence(
+    real_search_encoder: SearchEncoderServer, arm_name: str,
 ) -> None:
     settings = config.load(CONFIG_DIR)
     encoding = settings.app.classification_encoding
     assert encoding is not None
     context, _ = load_tag_context(settings, encoding, REPO_ROOT)
-    sections, tags = classification.current_label_groups(context)
     bodies = [group.targets[0].text for group in context.groups]
     articles = [DevArticle(f"{n:064x}", f"Reporting. {body}") for n, body in enumerate(bodies)]
+    if arm_name == "python":
+        encoder = python_encoder(REPO_ROOT, settings.app.assist, encoding.max_tokens)
+        comparison = classification.encode_targets(context, encoder)
+    else:
+        encoder = service_encoder(encoding.max_tokens, CONFIG_DIR)
+        comparison = classification.load_context(
+            config=encoding, repo_root=REPO_ROOT, config_dir=CONFIG_DIR,
+            taxonomy=settings.taxonomy, watchlist=settings.watchlist,
+        )
+    sections, tags = classification.current_label_groups(comparison)
 
     arm = decide_for_arm(
         context,
-        python_encoder(REPO_ROOT, settings.app.assist, encoding.max_tokens),
+        encoder,
         articles,
         max_items=len(articles),
         timeout_seconds=120,
@@ -161,7 +171,7 @@ def test_the_python_arm_scores_and_decides_what_production_does(
 
     for article, body in zip(articles, bodies, strict=True):
         evidence, fields = classification.collect_label_evidence(
-            "item-01", "Reporting", body, context, sections=sections, tags=tags
+            "item-01", "Reporting", body, comparison, sections=sections, tags=tags
         )
         scores = arm.scores[article.url_key]
         assert scores[sections.config.id] == evidence["sections"]

@@ -28,6 +28,7 @@ from idhazh import (
     telemetry,
 )
 from idhazh.anchor_mentions import Mention
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.classify import calls
 from idhazh.contracts.article import (
     CURRENT_ARTICLE_LABEL_FIELDS,
@@ -45,7 +46,6 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
-from idhazh.embed import encoder_if_committed
 from idhazh.evals import evidence, metrics, score
 from idhazh.evals.call_faithfulness import FaithfulnessError, FaithfulnessScorer
 from idhazh.evals.hhem import HHEM_SCORER_ID, dual_score
@@ -576,6 +576,10 @@ def stage_work(
         taxonomy=settings.taxonomy,
         watchlist=settings.watchlist,
     )
+    coherence_encoder = SearchEncoderClient(
+        max_tokens=settings.app.assist.max_tokens, config_dir=settings.config_dir
+    )
+    coherence_step = score.new_coherence_step()
     current = prepare_current_articles(
         {item.item_id: item.url_key for item in mine},
         prepared=prepared,
@@ -628,13 +632,6 @@ def stage_work(
         evaluation=settings.app.evaluation,
         inference_sha256=scorer.inference_sha256,
     )
-    # The sentence encoder `coherence` reads, built here and loaded by the first
-    # item that reaches the scorer below. This is the job that COMPOSES an eval
-    # row; the jobs that hold this encoder for the search index only ever read
-    # one back, so composing the column anywhere else would leave the durable
-    # per-item payload carrying a null forever (`docs/concepts/evaluation.md`).
-    encoder = encoder_if_committed(config.REPO_ROOT, settings.app.assist)
-    coherence_step = score.new_coherence_step()
     items_dir = _run_dir(plan.date) / "items"
     # The decision crosses to assembly; the worker's chart file must not enter its receipt.
     chart_scratch = items_dir.parent / "chart-scratch"
@@ -892,7 +889,7 @@ def stage_work(
                     hhem=hhem,
                     hhem_full=hhem_full,
                     config=settings.app.evaluation,
-                    encoder=encoder,
+                    encoder=coherence_encoder,
                     coherence_step=coherence_step,
                     date=plan.date,
                     run_id=plan.run_id,

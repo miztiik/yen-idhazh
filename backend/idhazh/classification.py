@@ -6,13 +6,14 @@ import hashlib
 import json
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from idhazh import embed, tag
+from idhazh import tag
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import Slug
 from idhazh.contracts.knobs.classification_encoding import (
@@ -22,6 +23,7 @@ from idhazh.contracts.knobs.classification_encoding import (
 )
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.watchlist import Watchlist
+from idhazh.evals.embedding_metrics import Encoder
 from idhazh.run_optional_step import OptionalStep
 
 _SLUG = TypeAdapter(Slug)
@@ -44,9 +46,8 @@ class Group:
 @dataclass(frozen=True, slots=True)
 class ClassificationContext:
     groups: tuple[Group, ...]
-    session: Any | None
-    tokenizer: Any | None
-    dimensions: int | None
+    encoder: Encoder | None
+    dimensions: int
     taxonomy: Taxonomy
     watchlist: Watchlist
     step: OptionalStep
@@ -67,6 +68,26 @@ def load_context(
             "the article-classification stage"
         )
 
+    context = read_context(
+        config=config,
+        repo_root=repo_root,
+        config_dir=config_dir,
+        taxonomy=taxonomy,
+        watchlist=watchlist,
+    )
+    encoder = SearchEncoderClient(max_tokens=config.max_tokens, config_dir=config_dir)
+    return encode_targets(context, encoder, allow_unencoded=True)
+
+
+def read_context(
+    *,
+    config: ClassificationEncodingConfig,
+    repo_root: Path,
+    config_dir: Path,
+    taxonomy: Taxonomy,
+    watchlist: Watchlist,
+) -> ClassificationContext:
+    """Check the committed inputs without asking an encoder for any vectors."""
     source_cache: dict[str, Mapping[str, Any]] = {}
     groups = tuple(
         Group(
@@ -123,44 +144,26 @@ def load_context(
             f"{config.dimensions}, but config.json.hidden_size is {model_width}"
         )
 
-    model_path = _asset_path(asset_root, config.model_file, "model_file")
-    tokenizer_path = _asset_path(asset_root, config.tokenizer_file, "tokenizer_file")
-    step = OptionalStep("article-tags", distributions=("onnxruntime", "tokenizers", "numpy"))
-    loaded = step.attempt(
-        lambda: _load_encoder(model_path, tokenizer_path, config.max_tokens), otherwise=None
+    _asset_path(asset_root, config.model_file, "model_file")
+    _asset_path(asset_root, config.tokenizer_file, "tokenizer_file")
+    return ClassificationContext(
+        groups, None, config.dimensions, taxonomy, watchlist, OptionalStep("article-tags")
     )
-    if loaded is None:
-        return _phrase_fallback(groups, config.dimensions, taxonomy, watchlist, step)
-    session, tokenizer, outputs = loaded
-    if not outputs or not outputs[0].shape:
-        raise ValueError(
-            "classification encoder output metadata does not declare a vector width"
-        )
-    output_width = outputs[0].shape[-1]
-    if isinstance(output_width, int) and output_width != config.dimensions:
-        raise ValueError(
-            "config/idhazh.json classification_encoding.dimensions is "
-            f"{config.dimensions}, but the configured model emits {output_width}"
-        )
-    if not isinstance(output_width, int):
-        probe = step.attempt(
-            lambda: embed.encode_texts(session, tokenizer, ["classification"])[0],
-            otherwise=None,
-        )
-        if probe is None:
-            return _phrase_fallback(groups, config.dimensions, taxonomy, watchlist, step)
-        if len(probe) != config.dimensions:
-            raise ValueError(
-                "config/idhazh.json classification_encoding.dimensions is "
-                f"{config.dimensions}, but the configured model emits {len(probe)}"
-            )
 
-    texts = [target.text for group in groups for target in group.targets]
-    vectors = step.attempt(lambda: embed.encode_texts(session, tokenizer, texts), otherwise=None)
+
+def encode_targets(
+    context: ClassificationContext, encoder: Encoder, *, allow_unencoded: bool = False
+) -> ClassificationContext:
+    """Bind targets to one encoder; a production shard can proceed with phrases alone."""
+    texts = [target.text for group in context.groups for target in group.targets]
+    vectors = (
+        context.step.attempt(lambda: encoder.encode(texts), otherwise=None)
+        if allow_unencoded else encoder.encode(texts)
+    )
     if vectors is None:
-        return _phrase_fallback(groups, config.dimensions, taxonomy, watchlist, step)
+        return context
     if len(vectors) != len(texts) or any(
-        len(vector) != config.dimensions for vector in vectors
+        len(vector) != context.dimensions for vector in vectors
     ):
         raise ValueError(
             "classification encoder target vectors do not match "
@@ -169,39 +172,16 @@ def load_context(
 
     vector_iter = iter(vectors)
     encoded_groups = tuple(
-        Group(
-            config=group.config,
+        replace(
+            group,
             targets=tuple(
-                Target(
-                    id=target.id,
-                    text=target.text,
-                    evidence_phrases=target.evidence_phrases,
-                    vector=tuple(next(vector_iter)),
-                )
+                replace(target, vector=tuple(next(vector_iter)))
                 for target in group.targets
             ),
         )
-        for group in groups
+        for group in context.groups
     )
-    return ClassificationContext(
-        encoded_groups, session, tokenizer, config.dimensions, taxonomy, watchlist, step
-    )
-
-
-def _load_encoder(model_path: Path, tokenizer_path: Path, max_tokens: int) -> tuple[Any, Any, Any]:
-    session = embed.build_encoder_session(model_path)
-    tokenizer = embed.build_tokenizer_file(tokenizer_path, max_tokens=max_tokens)
-    return session, tokenizer, session.get_outputs()
-
-
-def _phrase_fallback(
-    groups: tuple[Group, ...],
-    dimensions: int,
-    taxonomy: Taxonomy,
-    watchlist: Watchlist,
-    step: OptionalStep,
-) -> ClassificationContext:
-    return ClassificationContext(groups, None, None, dimensions, taxonomy, watchlist, step)
+    return replace(context, groups=encoded_groups, encoder=encoder)
 
 
 def assign(article: Article, context: ClassificationContext) -> Article:
@@ -275,19 +255,22 @@ def collect_label_evidence(
 
 
 def _compare(text: str, context: ClassificationContext) -> dict[str, dict[str, float]] | None:
-    session, tokenizer = context.session, context.tokenizer
-    if session is None or tokenizer is None:
+    encoder = context.encoder
+    if encoder is None:
         return None
-    vectors = context.step.attempt(
-        lambda: embed.encode_texts(session, tokenizer, [text]), otherwise=None
-    )
+    vectors = context.step.attempt(lambda: encoder.encode([text]), otherwise=None)
     if vectors is None:
         return None
     if len(vectors) != 1:
         raise ValueError("classification encoder must return one vector for one article")
     (vector,) = vectors
-    if context.dimensions is None:
-        raise ValueError("classification context has no declared dimensions")
+    return compare_article_vector(context, vector)
+
+
+def compare_article_vector(
+    context: ClassificationContext, vector: list[float]
+) -> dict[str, dict[str, float]]:
+    """Compare one article vector with the same targets used for assignment."""
     if len(vector) != context.dimensions:
         raise ValueError(
             "classification encoder returned an unexpected article vector width: "

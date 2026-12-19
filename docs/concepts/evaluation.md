@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-19
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -709,10 +709,18 @@ their recorded decisions during replay, while all unchanged-content and
 identity checks remain in force.
 
 **Coherence remains a recorded measurement, never a gate.** It compares
-neighbouring summary sentences using the retained sentence encoder; a repeated
-sentence can score highly. Its definition lives in [summary metrics](summary-metrics.md).
+neighbouring summary sentences; a repeated sentence can score highly. Its
+definition lives in [summary metrics](summary-metrics.md).
 
-Coherence runs in the `work` shard, inside `to_eval_row`, because that is where an eval row is composed. The job that already holds the sentence encoder for the search index - `assemble` - only ever reads a row back, so computing the column there would leave the durable per-item payload carrying a null and put two committed rows with one settlement key in disagreement. The encoder loads on the first item that reaches the scorer and answers null where the weights are not in the checkout. Authority: Carmack.
+The work shard computes coherence where it composes the eval row, using the
+[job-local search encoder](../architecture/text-encoder.md#calling-it-from-python)
+with `assist.max_tokens`. If vectors are needed but the binding is absent or
+encoding fails, the shard records one warning and leaves coherence null.
+Configuration and binding identity errors still fail the shard. Assembly reads
+the recorded value; it does not recalculate it or rewrite earlier rows. The
+[encoder comparison](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+records how the runtime change can shift this measurement without changing
+faithfulness or publication.
 
 **Native retirement is a read-side projection, not a history rewrite.**
 Eval rows discard named retired cells; day metrics discard retired confidence,
