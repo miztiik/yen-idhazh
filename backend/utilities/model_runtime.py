@@ -43,7 +43,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import IO, TYPE_CHECKING, Final
 
 if not __package__:
@@ -652,6 +652,49 @@ def stop_pinned_server(pid: int, start_ticks: int) -> None:
         os.close(descriptor)
 
 
+def write_serving_measurement(repo: Path, slot: str, observation: dict[str, object] | None) -> None:
+    """Hand the verified owner's observation to the native recorder in private workspace."""
+    from idhazh.atomic_write import write_atomic
+
+    relative = PurePosixPath(slot)
+    if (
+        not slot
+        or "\\" in slot
+        or ":" in slot
+        or relative.is_absolute()
+        or relative.as_posix() != slot
+        or ".." in relative.parts
+    ):
+        raise ValueError("Serving measurement slot must be a canonical relative path")
+    workspace = (repo / "backend" / "var").resolve(strict=True)
+    target = repo.joinpath(*relative.parts)
+    parent = target.parent.resolve(strict=True)
+    if (
+        not workspace.is_relative_to(repo.resolve(strict=True))
+        or not parent.is_dir()
+        or not parent.is_relative_to(workspace)
+        or target.is_symlink()
+    ):
+        raise ValueError("Serving measurement slot must be inside the private workspace")
+    write_atomic(target, json.dumps(observation, allow_nan=False))
+
+
+def close_serving_to_slot(
+    repo: Path, config_root: Path, name: str, runtime_outcome: str, slot: str,
+) -> None:
+    """Close the owned server and hand its measurement to the native recorder."""
+    outcome: TaskPerformanceOutcome = "error"
+    if runtime_outcome == "success":
+        outcome = "success"
+    elif runtime_outcome == "cancelled":
+        outcome = "cancelled"
+    observation = (
+        None if runtime_outcome == "skipped"
+        else close_serving_observation(config_root, name, outcome)
+    )
+    write_serving_measurement(repo, slot, observation)
+
+
 def describe_request(config_root: Path) -> None:
     """Export the validated request declaration for the independent TypeScript callers."""
     from idhazh import config
@@ -718,6 +761,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="The stem for <name>.log and <name>.pid, which later steps read back.",
     )
     start.add_argument("--observe-serving", action="store_true")
+    close = rooted("close-serving", "Close the owned server and retain its native measurement.")
+    close.add_argument("--name", default="llama-server")
+    close.add_argument(
+        "--runtime-outcome", required=True, choices=("success", "failure", "cancelled", "skipped"),
+    )
+    close.add_argument("--measurement-slot", required=True)
     args = parser.parse_args(argv)
 
     ran: dict[str, Callable[[], None]] = {
@@ -731,6 +780,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "describe-request": lambda: describe_request(args.config_root),
         "start-server": lambda: start_server(
             args.config_root, args.name, observe_serving=args.observe_serving
+        ),
+        "close-serving": lambda: close_serving_to_slot(
+            Path.cwd(), args.config_root, args.name, args.runtime_outcome, args.measurement_slot,
         ),
     }
     ran[args.verb]()

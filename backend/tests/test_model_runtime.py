@@ -246,9 +246,11 @@ def test_close_serving_observation_records_counters_without_warnings(
             ).to_json(),
             encoding="utf-8",
         )
-        measurement = model_runtime.close_serving_observation(
-            config_root, "llama-server", "success",
+        (tmp_path / "backend" / "var").mkdir(parents=True)
+        model_runtime.close_serving_to_slot(
+            tmp_path, config_root, "llama-server", "success", "backend/var/serving.json",
         )
+        measurement = json.loads((tmp_path / "backend" / "var" / "serving.json").read_text())
         assert child.wait(timeout=5) is not None
     finally:
         if child.poll() is None:

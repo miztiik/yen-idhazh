@@ -302,7 +302,9 @@ diagnostics and legacy host writer, even if a prompt series is missing. A
 complete, valid pair of cumulative prompt token and time counters from that
 same response supplies `serve-summarizer`. An exited process, missing series
 or invalid pair leaves no serving row when there is no other measurement;
-it does not change the digest outcome.
+it does not change the digest outcome. When asked for native recording, the
+same owner writes its measurement or `null` to a private workspace slot and
+does not also file a legacy row.
 The observed runtime logs tensor loading's start but not its finish as a
 distinct event. Its reported load timer after the first evaluation
 includes later work. Neither it nor the legacy startup markers or readiness
