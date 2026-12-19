@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { ITEM_HEALTH_ROW_VERSION, ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import {
   DigestDaySchema,
@@ -12,8 +13,11 @@ import {
 import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
 import { deriveDigestItemId } from "../../../packages/common-contracts/src/schemas/primitives";
 import { assembleDigestDay } from "../src/assemble-digest-day";
+import { projectDigestReaderNote } from "../src/project-digest-reader-note";
+import { foldDigestFragmentsIntoDay } from "../src/fold-digest-fragments-into-day";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
 import { recordPublishedRows } from "../src/record-published-rows";
+import { writeDigestCensus } from "../src/write-digest-census";
 import {
   AT, DATE, RUN_ID, selectedArticle, selection, shard, workerPayloads,
 } from "./read-worker-fixtures";
@@ -240,6 +244,7 @@ describe("native day assembly", () => {
       model_id: EMBEDDING_MODEL, dimensions: 384, dtype: "int8",
       vectors: { [itemId(priorUrl)]: priorVector },
     });
+
     const input = {
       ...assemblyInput(workers([current], {
         charts: new Set([current.item_id]),
@@ -270,6 +275,24 @@ describe("native day assembly", () => {
     expect(JSON.parse(result.dayJson!).items).toHaveLength(2);
   });
 
+  test("ties settle independently of input order, and a later success clears its daily failure", () => {
+    const current = selectedArticle(1);
+    const unresolved = selectedArticle(2);
+    const first = {
+      ...fragment(`${DATE}-10`, AT, []),
+      items_planned: 2, failed_item_ids: [current.item_id, unresolved.item_id],
+    };
+    const second = fragment(`${DATE}-11`, AT, [publishedItem("https://example.test/earlier")]);
+    const input = {
+      ...assemblyInput(workers([current])), acceptedFragments: [second, first],
+    };
+    const assembled = assembleDigestDay(input);
+    expect(assembled.day?.runs.map(run => run.run_id)).toEqual([`${DATE}-10`, `${DATE}-11`, RUN_ID]);
+    expect(assembled.day?.items.at(-1)?.item_id).toBe(current.item_id);
+    expect(assembled.day).toMatchObject({ generated_at: AT, items_failed: 1, partial: true });
+    expect(assembleDigestDay({ ...input, acceptedFragments: [first, second] }).dayJson).toBe(assembled.dayJson);
+  });
+
   test("reuses sealed confidence, but refuses changed retained prose", () => {
     const scored = selectedArticle(1);
     const unscored = selectedArticle(2);
@@ -297,6 +320,115 @@ describe("native day assembly", () => {
           ? { ...item, summary: "This was not the saved worker summary." } : item),
       },
     })).toThrow("does not match the saved completed worker output");
+  });
+
+  test("files the sealed worker measurement and a fallback for an absent shard", async () => {
+    const finished = selectedArticle(1);
+    const absent = selectedArticle(2, { worker_assignment: 1 });
+    const members = workerPayloads(finished).map(member => member.name.endsWith(".health.json") ? {
+      ...member,
+      bytes: Buffer.from(JSON.stringify({
+        ...JSON.parse(Buffer.from(member.bytes).toString("utf8")), summarize_ms: 321,
+      })),
+    } : member);
+    const admission = readDigestWorkerItems({
+      selection: selection([finished, absent]),
+      dispatchCount: 2,
+      accountingDate: DATE,
+      completedShards: [shard(0, members)],
+    });
+    const root = await mkdtemp(join(tmpdir(), "digest-census-"));
+    try {
+      const result = await writeDigestCensus({
+        admission, outputRoot: root,
+        writer: WriterIdentitySchema.parse({
+          run_id: `${DATE}-9`, attempt: 2, job: "assemble", shard: 0,
+          producer: "services.digest_publisher", git_sha: "a".repeat(40),
+        }),
+        registration: {
+          name: "item-health", family: "item-health", grain: "raw-and-compact",
+          lifecycle_status: "active", prefix: ["item-health"],
+        },
+        settings: { format: "parquet", compression_raw: "snappy", compression_compact: "snappy" },
+        extraction: { max_per_article: 50, min_chart_points: 2 },
+      });
+      if (result.status !== "written") throw new Error("Expected one census file");
+      const held = await readLedgerParquet(join(root, ...result.files[0]!.path.split("/")), "item-health", {
+        schema: ItemHealthRowSchema, schemaVersion: ITEM_HEALTH_ROW_VERSION,
+      });
+      const rows = new Map(held.rows.map(({ row }) => [row.item_id, row]));
+      expect(rows.size).toBe(2);
+      expect(rows.get(finished.item_id)).toMatchObject({
+        run_id: RUN_ID, machine_job: "work", machine_shard: 0, summarize_ms: 321, outcome: "ok",
+      });
+      expect(rows.get(absent.item_id)).toMatchObject({
+        run_id: RUN_ID, machine_job: null, machine_shard: null, stage: "plan", code: "not_attempted",
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("keeps historical feed addresses and counts a relabelled story under its display desk", () => {
+    const archivedItem = (vertical: string, desk: string | null) => {
+      const item = publishedItem(`https://archive.test/${vertical}-story`);
+      delete item.section_id;
+      delete item.tags;
+      return DigestItemSchema.parse({ ...item, item_id: `${vertical}-01`, vertical, desk });
+    };
+    const archived = archivedItem("energy", "ai");
+    const sameDesk = archivedItem("ai", null);
+    const held = fragment(`${DATE}-9`, AT, [archived, sameDesk]);
+    const day = foldDigestFragmentsIntoDay(DATE, [held], assemblyInput(workers([selectedArticle(1)])));
+
+    expect(day.items.find(item => item.item_id === "energy-01")).toMatchObject({
+      vertical: "energy", desk: "ai",
+    });
+    expect(day.verticals?.map(({ id, count, desk_count }) => ({ id, count, desk_count }))).toEqual([
+      { id: "ai", count: 1, desk_count: 2 },
+      { id: "energy", count: 1, desk_count: 0 },
+    ]);
+  });
+
+  test("explains an abstract and a cut without claiming that all the text was read", () => {
+    const abstract = { source_form: "abstract" as const, truncated: true, source_word_count: 400, word_count: 200 };
+    expect(projectDigestReaderNote(abstract))
+      .toBe("This is a summary of the source's abstract. We could only read the first 50 percent of this page.");
+    expect(projectDigestReaderNote({ ...abstract, source_form: "article", word_count: 399 }))
+      .toBe("We could only read the first part of this page.");
+  });
+
+  test("publishes the selected rank and effective classification, not the raw model labels", () => {
+    const article = {
+      ...selectedArticle(1), published_at_source: "selection",
+      timing_at: `${DATE}T08:29:00Z`, timing_basis: "first_seen",
+    };
+    const members = workerPayloads(article).map(member => {
+      const fields = member.name.endsWith(".summary.json") ? {
+        article_kind: "announcement", sentiment: "positive", stance_gate_open: false,
+        stances: { "stance-on-state-power": "not-applicable" },
+        raw_stances: { "stance-on-state-power": "statism" },
+      } : member.name.endsWith(".article.json") ? { rank_score: 1.7 } : null;
+      return fields === null ? member : {
+        ...member,
+        bytes: new TextEncoder().encode(JSON.stringify({
+          ...JSON.parse(new TextDecoder().decode(member.bytes)), ...fields,
+        })),
+      };
+    });
+    const selected = selection([article]);
+    const settled = readDigestWorkerItems({
+      selection: { ...selected, rank_offset: 1 }, dispatchCount: 1, accountingDate: DATE,
+      completedShards: [shard(0, members)],
+    });
+    const { day } = assembleDigestDay(assemblyInput(settled));
+    const card = day?.items[0];
+    expect(card).toMatchObject({
+      article_kind: "announcement", sentiment: "positive", published_at: article.timing_at,
+      time_source: "first_seen", rank_score: 1.7,
+      stances: [{ axis: "stance-on-state-power", value: "not-applicable" }],
+    });
+    expect(card).not.toHaveProperty("raw_stances");
   });
 
   test("skips a URL already in the exact base edition without changing its day or fragments", () => {

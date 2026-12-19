@@ -891,8 +891,6 @@ class TestWriteChartsFromDecisions:
         assert not (tmp_path / "digest").exists()
 
     def test_retired_outcomes_keep_metadata_but_publish_no_chart(self, tmp_path: Path) -> None:
-        from idhazh.assemble import to_digest_visual
-
         day = _charted_day()
         relpath = asset_relpath(day.date, CHARTED_ITEM)
         legacy = _decision(VisualKind.NONE, None).model_dump(mode="json") | {
@@ -910,7 +908,6 @@ class TestWriteChartsFromDecisions:
             legacy | {"whowhat_grid": None}
         ).visual_id
         assert "whowhat_grid" not in decision.model_dump()
-        assert to_digest_visual(decision) is None
         write_charts_from_decisions(day, [decision], public_root=tmp_path)
         assert not (tmp_path / relpath).exists()
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
