@@ -352,11 +352,6 @@ class DayMetrics(Contract):
             why="The eval row renamed them, and a day recorded before reads under the new name.",
         ),
         ChangelogEntry(
-            version="2026-09-14T01:30",
-            change="ItemStage gained visual, so stage_timing may name it.",
-            why="The enum is inlined here, so a name the event envelope gained moves this file.",
-        ),
-        ChangelogEntry(
             version="2026-09-07",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
