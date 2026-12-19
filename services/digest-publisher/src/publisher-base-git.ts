@@ -141,6 +141,18 @@ export class PublisherBaseGit {
     return new PublisherBaseGit(root, commit, control, limits, true);
   }
 
+  static async fromObservedMain(
+    repository: string, observedTip: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
+  ): Promise<PublisherBaseGit> {
+    if (!objectId.test(observedTip)) throw new Error("A full observed publication revision is required");
+    const main = await PublisherBaseGit.fetch(repository, control, limits);
+    if (observedTip === main.commit) return main;
+    const commit = (await main.run(["rev-parse", "--verify", `${observedTip}^{commit}`])).toString().trim();
+    if (commit !== observedTip) throw new Error("Observed publication revision is not a commit");
+    await main.run(["merge-base", "--is-ancestor", observedTip, main.commit]);
+    return new PublisherBaseGit(main.repository, observedTip, control, limits, true);
+  }
+
   private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
     namedPath(path);
     const parts = path.split("/");

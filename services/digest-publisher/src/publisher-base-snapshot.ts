@@ -103,6 +103,20 @@ export class PublisherBaseSnapshot {
     return this.fromGit(git, input.scratchParent, input.control);
   }
 
+  static async fromObservedMain(input: {
+    repository: string;
+    observedTip: string;
+    scratchParent: string;
+    control: PublisherBaseControl;
+    limits: PublisherBaseLimits;
+  }): Promise<PublisherBaseSnapshot> {
+    if (!isAbsolute(input.scratchParent)) throw new Error("Scratch parent must be absolute");
+    const git = await PublisherBaseGit.fromObservedMain(
+      input.repository, input.observedTip, input.control, input.limits,
+    );
+    return this.fromGit(git, input.scratchParent, input.control);
+  }
+
   private static async fromGit(
     git: PublisherBaseGit, scratchParent: string, control: PublisherBaseControl,
   ): Promise<PublisherBaseSnapshot> {

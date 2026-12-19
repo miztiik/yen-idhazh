@@ -352,6 +352,12 @@ replay together; an unconfirmed push is not replayed.
 The native named-day gate bounds its input and the actual frontend projector
 under the same candidate deadline. Cancelling publication also cancels that
 projection.
+After delivery, the final site build reads the confirmed revision, even if a
+later writer advanced `main`. The shared resolver uses its publication
+inventory, registry and compact indexes to name only published ledger windows
+and the private console's build-time window. Missing data remains the site
+reader's explicit gap; a missing index on a packed ledger is refused.
+Scheduled publication and manual vector backfill use the same resolver.
 
 The native digest candidate reads the named digest for each day in its UTC
 calendar month from the same snapshot. It validates each day's identity and
