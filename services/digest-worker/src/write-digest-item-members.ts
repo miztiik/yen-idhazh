@@ -1,7 +1,7 @@
 /** Write one validated digest item atomically and use health as its seal. */
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   WriterIdentitySchema,
 } from "@idhazh/common-contracts";
@@ -53,7 +53,8 @@ async function exists(path: string): Promise<boolean> {
 }
 
 async function writeAtomicJson(path: string, value: unknown): Promise<void> {
-  const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`;
+  // A killed worker may leave a temporary file; a flat Actions artifact only carries finished members.
+  const temporary = join(dirname(path), `.${basename(path)}.tmp-${process.pid}-${randomUUID()}`);
   let created = false;
   try {
     created = true;

@@ -58,7 +58,7 @@ export async function runPlanGivenPages(
   });
   const artifact = await planGivenPages(request, harvest, { attempt, ...options });
   await writeFileAtomically(inRoot(flags.output), JSON.stringify(artifact));
-  return { date: artifact.date, item_ids: artifact.articles.map(article => article.item_id) };
+  return { date: artifact.date, dispatch_count: request.shard_count, item_ids: artifact.articles.map(article => article.item_id) };
 }
 
 /** Paths leave the process relative to the checkout, so the checkout's own location is dropped from what a failure prints. */
@@ -73,6 +73,7 @@ if (import.meta.main) {
     const planned = await runPlanGivenPages(root, process.argv.slice(2), process.env);
     // The workflow appends stdout to the step's outputs, so only `key=value` lines go here.
     console.log(`date=${planned.date}`);
+    console.log(`dispatch_count=${planned.dispatch_count}`);
     console.log(`item_ids=${planned.item_ids.join(" ")}`);
   } catch (error) {
     console.error(describeFailure(error, root));

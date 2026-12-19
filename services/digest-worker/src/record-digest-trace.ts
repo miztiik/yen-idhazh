@@ -2,10 +2,12 @@
 import { createHash } from "node:crypto";
 import { appendFile, lstat, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createChildContext, OperationMetadataSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { isDeepStrictEqual } from "node:util";
+import { createChildContext, OperationMetadataSchema, RelPathSchema, Sha256Schema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { OperationMetadata, WriterIdentity } from "@idhazh/common-contracts";
-import { regularLedgerPath } from "@idhazh/ledger-file-writer";
+import { regularLedgerPath, writeAtomically } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
+import { isMissingDigestMember } from "./read-digest-sealed-item";
 
 const Token = z.string().max(64).regex(/^[a-z0-9][a-z0-9._:+-]*$/u);
 const TraceId = z.string().regex(/^[a-f0-9]{32}$/u).refine(value => !/^0+$/u.test(value));
@@ -23,6 +25,19 @@ const Span = z.strictObject({
     shard: z.int().nonnegative(),
     outcome: z.enum(["ok", "unreachable", "timed_out", "refused", "malformed", "error", "cancelled"]),
   }),
+});
+const TRACE_RECEIPT_PATH = "trace-receipt.json";
+const TRACE_RECEIPT_VERSION = "2026-12-19";
+const TraceReceiptSchema = z.strictObject({
+  version: z.literal(TRACE_RECEIPT_VERSION),
+  writer: WriterIdentitySchema,
+  source_path: RelPathSchema,
+  target_path: RelPathSchema,
+  file_sha256: Sha256Schema,
+}).meta({
+  version: TRACE_RECEIPT_VERSION,
+  readCompatibility: "Read only the current Work launch's private receipt.",
+  changelog: [{ version: TRACE_RECEIPT_VERSION, change: "Bind closed trace bytes to the Work writer." }],
 });
 
 export function digestTracePaths(writerInput: WriterIdentity) {
@@ -58,6 +73,27 @@ export async function verifyDigestTraceFile(input: { writer: WriterIdentity; dir
     spans.add(span.span_id);
   }
   return { ...paths, file_sha256: createHash("sha256").update(bytes).digest("hex") };
+}
+
+async function readTraceReceipt(directory: string) {
+  try {
+    const path = await regularLedgerPath(directory, TRACE_RECEIPT_PATH, "file",
+      () => new Error("Digest trace receipt is not a private file"));
+    return TraceReceiptSchema.parse(await Bun.file(path).json());
+  } catch (error) {
+    if (isMissingDigestMember(error)) return undefined;
+    throw error;
+  }
+}
+
+export async function readSealedDigestTrace(input: { writer: WriterIdentity; directory: string }) {
+  const receipt = await readTraceReceipt(input.directory);
+  const raw = await verifyDigestTraceFile(input);
+  if (!receipt && !raw) return undefined;
+  if (!receipt || !raw || !isDeepStrictEqual(receipt, { ...raw, writer: input.writer, version: TRACE_RECEIPT_VERSION })) {
+    throw new Error("Digest trace is not sealed for this exact Work execution");
+  }
+  return raw;
 }
 
 export function createDigestTrace(input: {
@@ -110,5 +146,15 @@ export function createDigestTrace(input: {
       }
     },
     receipt: () => verifyDigestTraceFile(input),
+    async seal() {
+      const file = await verifyDigestTraceFile(input);
+      if (file === undefined) return;
+      const previous = await readTraceReceipt(input.directory);
+      if (previous !== undefined && !isDeepStrictEqual(previous.writer, writer)) {
+        throw new Error("Digest trace receipt belongs to a different execution");
+      }
+      const receipt = TraceReceiptSchema.parse({ ...file, writer, version: TRACE_RECEIPT_VERSION });
+      await writeAtomically(join(input.directory, TRACE_RECEIPT_PATH), Buffer.from(JSON.stringify(receipt)));
+    },
   };
 }

@@ -8,7 +8,8 @@ import { loadConfig } from "@idhazh/host-probes/config";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { createTaskPerformanceHandler } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
-import { recordDigestServingCommand } from "../scripts/record-digest-serving";
+import { recordDigestServingCommand, recordDigestServingLaunch } from "../scripts/record-digest-serving";
+import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
 import { readDigestServingCapture } from "../src/read-digest-serving-capture";
 
 test("records and retains the owned serving capture without another observation", async () => {
@@ -50,7 +51,7 @@ test("records and retains the owned serving capture without another observation"
     writeFile(slot, JSON.stringify(measurement)),
     writeFile(launch, JSON.stringify({
       root, selectedArticlesPath, itemsDirectory, performanceDirectory, servingCapturePath: "capture.json",
-      dispatchCount: 1, shard: 0, writer,
+      dispatchCount: 1, shard: 0, writer, expectedModelId: "summarizer",
     })),
   ]);
   const probes = await loadConfig(join(configRoot, "host-probes.json"));
@@ -78,6 +79,16 @@ test("records and retains the owned serving capture without another observation"
     const bytes = await readFile(join(performanceDirectory, ...file.source_path.split("/")));
     expect(file.file_sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
     expect(file.writer).toMatchObject({ task_name: "serve-summarizer", run_id: writer.run_id, shard: 0 });
+    const admitted = await readWorkDeliveryEvidence({
+      writer, date, configDirectory: configRoot, performanceDirectory, recordFiles: [], stateRoot,
+      warn: stage => { throw new Error(stage); },
+    });
+    expect(admitted.receipts).toMatchObject([{
+      scope: "serve-summarizer", targetPath: file.target_path, fileSha256: file.file_sha256,
+    }]);
+    await expect(recordDigestServingLaunch({
+      ...await Bun.file(launch).json(), expectedModelId: "a different model",
+    }, options)).rejects.toThrow("different model");
     await writeFile(slot, JSON.stringify({ ...measurement, elapsed_ms: 10 }));
     await expect(recordDigestServingCommand(launch, options)).rejects.toThrow();
     await writeFile(slot, "null");

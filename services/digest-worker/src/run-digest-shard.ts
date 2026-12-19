@@ -44,8 +44,14 @@ const WorkSettingsSchema = z.object({
   }),
 });
 
+export async function readDigestWorkSettings(configDirectory: string) {
+  return WorkSettingsSchema.parse(await Bun.file(join(configDirectory, "idhazh.json")).json());
+}
+
 export async function runDigestShard(input: {
   root: string;
+  configDirectory?: string;
+  reportPromptBudget?: boolean;
   selectedArticlesPath: string;
   itemsDirectory: string;
   performanceDirectory: string;
@@ -69,6 +75,7 @@ export async function runDigestShard(input: {
     machine: Parameters<typeof beginDigestWork>[0]["machine"];
     target: Parameters<typeof beginDigestWork>[0]["target"];
     inventory: Parameters<typeof beginDigestWork>[0]["inventory"];
+    watch?: Parameters<typeof beginDigestWork>[0]["watch"];
     report: (result: { receipt?: Awaited<ReturnType<Awaited<ReturnType<typeof beginDigestWork>>["close"]>>;
       reused?: NonNullable<Awaited<ReturnType<typeof readDigestTaskReceipt>>>;
       operations?: Awaited<ReturnType<typeof recordDigestOperationTotals>>;
@@ -103,9 +110,8 @@ export async function runDigestShard(input: {
       recording = undefined;
     }
   }
-  const settings = WorkSettingsSchema.parse(
-    JSON.parse(await readFile(join(input.root, "config", "idhazh.json"), "utf8")) as unknown,
-  );
+  const configDirectory = input.configDirectory ?? join(input.root, "config");
+  const settings = await readDigestWorkSettings(configDirectory);
   const prepared = prepareDigestShardArticles({
     selection, shard: input.shard, dispatchCount: input.dispatchCount,
     truncationCapTokens: settings.extract.truncation_cap_tokens,
@@ -117,7 +123,7 @@ export async function runDigestShard(input: {
   ) * 60_000;
   if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
   input.signal.throwIfAborted();
-  const exchange = await createDigestModelExchange(input.root, input.modelTransport);
+  const exchange = await createDigestModelExchange(input.root, input.modelTransport, configDirectory);
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
   });
@@ -125,7 +131,8 @@ export async function runDigestShard(input: {
     ...item.fields, section_id: null, tags: [],
   }));
   const inputs = await buildDigestPipelineInputs({
-    root: input.root, exchange, articles, signal: input.signal, readProps: input.readModelProps,
+    root: input.root, configDirectory, exchange, articles, signal: input.signal, readProps: input.readModelProps,
+    reportPromptBudget: input.reportPromptBudget,
     onTurnMarkers: markers => {
       if (captureDirectory !== undefined) {
         exchange.onModelCall = createDigestCaptureWriter({
@@ -200,12 +207,18 @@ export async function runDigestShard(input: {
     }),
     ...scoringConfig,
   };
-  const recordVisual = visualAttemptStateRoot === undefined || input.onVisualAttempt === undefined
-    ? undefined
-    : await prepareDigestVisualAttemptRecorder({
-      configDirectory: join(input.root, "config"), stateRoot: visualAttemptStateRoot,
-      selection, writer, exchange, onCompleted: input.onVisualAttempt,
-    });
+  let recordVisual: Awaited<ReturnType<typeof prepareDigestVisualAttemptRecorder>> | undefined;
+  if (visualAttemptStateRoot !== undefined && input.onVisualAttempt !== undefined) {
+    try {
+      recordVisual = await prepareDigestVisualAttemptRecorder({
+        configDirectory, stateRoot: visualAttemptStateRoot,
+        selection, writer, exchange, onCompleted: input.onVisualAttempt,
+      });
+    } catch {
+      input.signal.throwIfAborted();
+      console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "setup" }));
+    }
+  }
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
@@ -263,6 +276,8 @@ export async function runDigestShard(input: {
       catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
     }
   }
+  try { await trace.seal(); }
+  catch { console.error(JSON.stringify({ event: "digest_trace_seal_unavailable" })); }
   if (failure !== undefined) throw failure.cause;
   if (result === undefined) throw new Error("Digest work ended without a shard result");
   return {

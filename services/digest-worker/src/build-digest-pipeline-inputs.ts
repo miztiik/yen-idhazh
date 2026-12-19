@@ -22,6 +22,7 @@ import {
 } from "./derive-digest-turn-markers";
 import type { DigestTurnMarkers } from "./derive-digest-turn-markers";
 import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
+import { reportDigestWorkBudget } from "./report-digest-work-budget";
 
 const UNRECORDED_BUILD = "build-not-recorded";
 const UNRECORDED_TEMPLATE = "chat-template-not-recorded";
@@ -372,15 +373,17 @@ function compareRuntime(left: ActiveModelRuntime, right: ActiveModelRuntime): vo
  */
 export async function buildDigestPipelineInputs(input: {
   root: string;
+  configDirectory?: string;
   exchange: DigestModelExchange;
   articles: readonly Article[];
   signal: AbortSignal;
   environment?: Record<string, string | undefined>;
   readProps?: PropsReader;
+  reportPromptBudget?: boolean;
   onTurnMarkers?: (markers: DigestTurnMarkers) => void;
 }): Promise<PipelineInputs> {
   if (input.articles.length === 0) throw new Error("Digest pipeline inputs require a planned shard article");
-  const configRoot = join(input.root, "config");
+  const configRoot = input.configDirectory ?? join(input.root, "config");
   const app = AppSettingsSchema.parse(await readJson(join(configRoot, "idhazh.json")));
   const baseUrl = configuredLoopbackBase(app.model_server.base_url);
   if (baseUrl !== input.exchange.runtime.baseUrl) {
@@ -448,6 +451,17 @@ export async function buildDigestPipelineInputs(input: {
       throw new Error("Digest model template did not render an article-free prompt");
     }
     renderedPrompts.push(rendered.prompt);
+  }
+  if (input.reportPromptBudget) {
+    try {
+      await reportDigestWorkBudget({
+        exchange: input.exchange, props, prompts: renderedPrompts,
+        articleTokens: app.extract.truncation_cap_tokens, signal: input.signal,
+      });
+    } catch {
+      input.signal.throwIfAborted();
+      console.error(JSON.stringify({ event: "digest_prompt_budget_unavailable" }));
+    }
   }
   const environment = input.environment ?? process.env;
   const inputs = {

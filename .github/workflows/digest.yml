@@ -317,12 +317,14 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Install Python runtime for the worker and model server
+      - name: Install Python model bootstrap
         if: steps.plan.outputs.selected_count > 0
         run: pip install -e .
 
-      # No API is requested here: the canary runs without the scorer by design. The job still names
-      # the preparation, so an API that every work command runs inside reaches it with no edit here.
+      - uses: ./.github/actions/digest-work-runtime
+        if: steps.plan.outputs.selected_count > 0
+
+      # The canary uses the same encoder preparation as Work, without the scorer.
       - name: Prepare work APIs
         id: work_apis
         if: steps.plan.outputs.selected_count > 0
@@ -339,24 +341,22 @@ jobs:
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           entry_proof: digest
 
-      # The digest's work stage on the planner's file, without the scorer. Nothing it writes
-      # is recorded or committed here. It runs against the machine listener, which serves the
-      # source-text cleaner, and is not started when the listener does not start. The APIs the
-      # preparation step named wrap that command.
+      # The native digest shard reads the same planner contract without the
+      # scorer. Its private results go only to the canary result recorder.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:
           PLANNER_DATE: ${{ steps.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ steps.plan.outputs.dispatch_count }}
           SELECTED_ARTICLES: ${{ steps.plan.outputs.selected_articles_artifact }}
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: >-
-          bun run --no-install services/host-probes/src/api/run-work-apis.ts
+          exec bun run --no-install services/host-probes/src/api/run-work-apis.ts
           --prepared "$WORK_APIS_PREPARED" --
-          bun run --no-install services/host-probes/src/api/run-listener-task.ts --
-          python -m idhazh work
-          --date "$PLANNER_DATE" --commit "$GITHUB_SHA" --shard 0
-          --selected-articles "$SELECTED_ARTICLES" --no-faithfulness
+          bun run --no-install services/digest-worker/scripts/run-private-digest-shard.ts
+          canary --date "$PLANNER_DATE" --dispatch-count "$DISPATCH_COUNT" --shard 0
+          --selected-articles "$SELECTED_ARTICLES" --faithfulness false
 
       # Runs after a planner or worker failure or a timeout too, so every picked page still
       # gets a row. The worker writes under the planner's day; if the planner never named it,
@@ -385,6 +385,11 @@ jobs:
       max-parallel: ${{ fromJSON(needs.plan-feed-ingestion.outputs.dispatch_count) }}
       # One entry per worker: {"include":[{"worker_assignment":N}]}.
       matrix: ${{ fromJSON(needs.plan-feed-ingestion.outputs.matrix) }}
+    env:
+      WORK_DATE: ${{ needs.plan-feed-ingestion.outputs.date }}
+      WORK_DISPATCH_COUNT: ${{ needs.plan-feed-ingestion.outputs.dispatch_count }}
+      WORK_SHARD: ${{ matrix.worker_assignment }}
+      WORK_FAITHFULNESS: ${{ needs.plan-feed-ingestion.outputs.faithfulness }}
     steps:
       - uses: actions/checkout@v6
 
@@ -394,7 +399,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Install digest tools
+      - name: Install Python model bootstrap
         run: python -m pip install -e .
 
       - name: Read the planner's selected articles
@@ -407,59 +412,28 @@ jobs:
       # that cannot start it stops here, before the model server takes memory and time.
       - name: Prepare machine APIs
         uses: ./.github/actions/machine-apis
-        with:
-          date: ${{ needs.plan-feed-ingestion.outputs.date }}
-          pipeline: digest
-          shard: ${{ matrix.worker_assignment }}
 
-      # Probe before the model server consumes memory and bandwidth.
-      - name: What machine this job drew
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          python backend/utilities/digest_publish.py measure \
-            python backend/utilities/digest_publish.py run fingerprint \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --shard ${{ matrix.worker_assignment }} \
-            --job work
+      - uses: ./.github/actions/digest-work-runtime
 
-      - name: Count this shard's articles before model startup
+      - name: Verify this shard's selection before model startup
         id: selected-input
-        run: |
-          set -euo pipefail
-          count=$(bun run --no-install services/feed-ingest-plan/scripts/count-digest-shard.ts \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --dispatch-count "${{ needs.plan-feed-ingestion.outputs.dispatch_count }}" \
-            --shard "${{ matrix.worker_assignment }}" \
-            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json")
-          if [ "$count" = 0 ]; then echo 'has_items=false' >> "$GITHUB_OUTPUT"; fi
+        run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts prepare
 
       # The APIs this shard's command runs inside, prepared while the runner's memory is still free.
       # One that will not prepare is left out and the shard runs without it, as a scorer that would
       # not prepare always has: nothing here may cost the shard its items.
       - name: Prepare work APIs
         id: work_apis
-        if: steps.selected-input.outputs.has_items != 'false'
+        if: steps.selected-input.outputs.has_items == 'true'
         continue-on-error: true
         uses: ./.github/actions/prepare-work-apis
         with:
-          faithfulness: ${{ needs.plan-feed-ingestion.outputs.faithfulness != 'false' }}
+          faithfulness: ${{ needs.plan-feed-ingestion.outputs.faithfulness }}
 
-      - name: Prepare private work accounting
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          MEMORY=$(python3 backend/utilities/memory_profiling_control.py "${MEMORY_PROFILING:-inherit}")
-          SCOPE=$(bun run --no-install services/host-probes/src/task-cgroup/own-task-cgroup.ts prepare "$MEMORY")
-          echo "$SCOPE" >> "$GITHUB_ENV"
-
-      # The service follows the fingerprint, which wants an idle runner, and
-      # precedes the model server, while the runner's memory is still free. The
-      # action never fails the shard: without the service the work stage still runs.
+      # Prepare spaCy before the model takes memory. If spaCy is unavailable,
+      # native Work still summarizes and records the degradation per item.
       - name: Start the text-analysis service
-        if: steps.selected-input.outputs.has_items != 'false'
+        if: steps.selected-input.outputs.has_items == 'true'
         uses: ./.github/actions/text-analysis-service
         with:
           mode: start
@@ -467,20 +441,13 @@ jobs:
       # Share runtime setup and caches with the other model workflows.
       - uses: ./.github/actions/model-server
         id: model_server
-        if: steps.selected-input.outputs.has_items != 'false'
+        if: steps.selected-input.outputs.has_items == 'true'
         with:
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           observe_serving: 'true'
           entry_proof: digest
-
-      - name: Report digest prompt budget
-        if: steps.selected-input.outputs.has_items != 'false'
-        continue-on-error: true
-        run: |
-          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
-            python3 backend/utilities/report_digest_prompt_budget.py --config-root config
 
       # Record host, runtime and weights even if the shard fails.
       - name: What this runner is
@@ -497,35 +464,29 @@ jobs:
           sha256sum backend/bin/llama-server || true
           sha256sum "${MODEL_PATH}" || true
 
-      - name: Start TypeScript shard memory
-        continue-on-error: true
-        run: python3 -m utilities.start_shard_memory
-
-      # Stamp the same runtime build that the model-server action installed. The measured command runs
-      # inside the APIs the preparation step named, so their processes sit outside its measured window.
+      # Work and the model's terminal receipt share one measured machine
+      # listener. A failed model startup cannot run Work, but still gets closed.
       - name: Work the shard
+        if: ${{ !cancelled() && steps.selected-input.outputs.has_items == 'true' }}
         env:
           LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
+          WORK_MODEL_ID: ${{ steps.model_server.outputs.model_id }}
           WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
         run: |
           set -euo pipefail
-          SERVER_ARGS=()
-          RESOLVED=$(python3 backend/utilities/memory_profiling_control.py inherit)
-          if [ "$RESOLVED" = "on" ] && [ "$MODEL_SERVER_OUTCOME" = "success" ]; then
-            SERVER_ARGS=(--server-pid "$(cat llama-server.pid)")
-          fi
-          TASK=(python backend/utilities/digest_publish.py run work \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --shard ${{ matrix.worker_assignment }} \
-            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json" \
-            "${SERVER_ARGS[@]}" \
-            ${{ needs.plan-feed-ingestion.outputs.faithfulness == 'false' && '--no-faithfulness' || '' }})
-          MEASURE=(python backend/utilities/digest_publish.py measure --digest-work-cgroup "${TASK[@]}")
-          bun run --no-install services/host-probes/src/api/run-work-apis.ts \
-            --prepared "$WORK_APIS_PREPARED" -- "${MEASURE[@]}"
+          exec bun run --no-install services/host-probes/src/api/run-work-apis.ts \
+            --prepared "$WORK_APIS_PREPARED" -- \
+            bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts work
+
+      # A forced stop can interrupt the owned command before the close slot
+      # exists. Only give the model owner a cleanup opportunity in that case.
+      - name: Ensure the owned model was closed
+        if: ${{ always() && steps.model_server.outcome != '' && steps.model_server.outcome != 'skipped' }}
+        continue-on-error: true
+        env:
+          MODEL_SERVER_OUTCOME: ${{ cancelled() && 'cancelled' || steps.model_server.outcome }}
+        run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts close-model
 
       # Stop the service whatever the work step did.
       - name: Stop the text-analysis service
@@ -538,34 +499,31 @@ jobs:
         if: failure()
         run: tail -50 llama-server.log || true
 
-      # Record partial results first in the cancellation grace period.
-      # Reporting failures must not block the items artifact.
-      - name: Record what this shard measured
+      # Keep the existing flat artifact and give completed items priority over
+      # optional telemetry delivery in the cancellation grace period.
+      - uses: actions/upload-artifact@v7
         if: always()
+        with:
+          name: items-${{ matrix.worker_assignment }}
+          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/items/
+          include-hidden-files: false
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Record consumes only sealed members. It does not need its model or
+      # machine listener, and a failed or cancelled Work step cannot skip it.
+      - name: Record and deliver verified Work evidence
+        if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true
-        run: |
-          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
-            python backend/utilities/digest_publish.py run record \
-            --date "${{ needs.plan-feed-ingestion.outputs.date }}" \
-            --execution "${{ github.run_id }}" \
-            --commit "${{ github.sha }}" \
-            --shard ${{ matrix.worker_assignment }} \
-            --selected-articles "$RUNNER_TEMP/digest-selection/selected-articles.json"
+        env:
+          WORK_DELIVERY_ALLOWED: ${{ !cancelled() }}
+        run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts record
 
       - name: What the server counted
         if: always()
         continue-on-error: true
-        env:
-          RUNTIME_OUTCOME: ${{ steps.model_server.outcome }}
         run: |
           set -euo pipefail
-          if [ "$RUNTIME_OUTCOME" != skipped ] && [ -n "$RUNTIME_OUTCOME" ]; then
-            python backend/utilities/digest_publish.py measure \
-              python backend/utilities/digest_publish.py close-serving \
-                --date "${{ needs.plan-feed-ingestion.outputs.date }}" --execution "$GITHUB_RUN_ID" \
-                --shard "${{ matrix.worker_assignment }}" --commit "$GITHUB_SHA" \
-                --runtime-outcome "$RUNTIME_OUTCOME"
-          fi
           if [ -s llama-metrics.prom ]; then
             # Print all counters and name missing expected series after runtime changes.
             grep -E '^llamacpp:' llama-metrics.prom || true
@@ -578,28 +536,10 @@ jobs:
             echo "no metrics: llama-server was already gone, or the role's inference.metrics is off"
           fi
 
-      - name: Finish TypeScript shard memory
-        if: always()
-        continue-on-error: true
-        run: bun run --no-install services/host-probes/src/index.ts --finish-shard-memory
-
       - name: Retire private work accounting
         if: always()
         continue-on-error: true
         run: bun run --no-install services/host-probes/src/task-cgroup/own-task-cgroup.ts retire
-
-      # The shard's deadline in config/push-retry.json leaves time to upload items.
-      - name: Commit what this shard measured
-        if: always()
-        continue-on-error: true
-        env:
-          COMMIT_MESSAGE: "work: ${{ needs.plan-feed-ingestion.outputs.date }} shard ${{ matrix.worker_assignment }}"
-          SHARD: ${{ matrix.worker_assignment }}
-        run: >-
-          python backend/utilities/digest_publish.py work
-          --date "${{ needs.plan-feed-ingestion.outputs.date }}"
-          --execution "${{ github.run_id }}" --commit "${{ github.sha }}"
-          --shard "${{ matrix.worker_assignment }}"
 
       - name: Prompt cache log summary
         if: always()
@@ -652,14 +592,14 @@ jobs:
           retention-days: 2
           if-no-files-found: ignore
 
-      # Keep saved articles for this digest's optional native corpus operation.
-      # Upload completed items even after failure or timeout.
-      # A rendered chart travels inside its decision; assemble writes the file.
-      - uses: actions/upload-artifact@v7
+      - name: Upload retained native Work receipts
         if: always()
+        uses: actions/upload-artifact@v7
         with:
-          name: items-${{ matrix.worker_assignment }}
-          path: backend/var/run/${{ needs.plan-feed-ingestion.outputs.date }}/items/
+          name: work-receipts-${{ matrix.worker_assignment }}
+          path: |
+            backend/var/digest-work/performance/
+            backend/var/digest-work/state/
           retention-days: 7
           if-no-files-found: ignore
 

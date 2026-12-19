@@ -12,7 +12,7 @@ import { VisualAttemptRowSchema, VISUAL_ATTEMPT_ROW_VERSION } from "@idhazh/comm
 import { PersistedLedgerFileSchema, verifyPrivateRawFile } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, PersistedLedgerFile } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
-import { digestVisualAttemptProducer } from "./record-digest-visual-attempt";
+import { digestVisualAttemptWriter } from "./record-digest-visual-attempt";
 
 const DIGEST_RECORD_DELIVERY_LEDGERS = ["item-health", "summary-quality-evals", "visual-design-attempts"] as const;
 const RECORD_PRODUCER = "stages.record";
@@ -139,7 +139,7 @@ async function verifyLedgerFile(input: {
     }
     return {
       receipt: checked.receipt, writer: checked.envelope.identity,
-      rowCount: checked.rows.length, producer: digestVisualAttemptProducer(row.visual_id),
+      rowCount: checked.rows.length,
       visualId: row.visual_id,
     };
   }
@@ -155,7 +155,6 @@ async function verifyLedgerFile(input: {
       receipt: checked.receipt,
       writer: checked.envelope.identity,
       rowCount: checked.rows.length,
-      producer: RECORD_PRODUCER,
     };
   }
   const checked = await verifyPrivateRawFile(
@@ -169,7 +168,6 @@ async function verifyLedgerFile(input: {
     receipt: checked.receipt,
     writer: checked.envelope.identity,
     rowCount: checked.rows.length,
-    producer: RECORD_PRODUCER,
   };
 }
 
@@ -228,7 +226,8 @@ export async function verifyDigestRecordFiles(input: {
       registration,
       date,
     });
-    const expectedWriter = WriterIdentitySchema.parse({ ...writer, producer: checked.producer });
+    const visualId = "visualId" in checked ? checked.visualId : undefined;
+    const expectedWriter = visualId === undefined ? writer : digestVisualAttemptWriter(writer, visualId);
     if (
       !isDeepStrictEqual(checked.receipt, receipt)
       || !isDeepStrictEqual(checked.writer, expectedWriter)
@@ -251,7 +250,7 @@ export async function verifyDigestRecordFiles(input: {
       date,
       shard,
       row_count: checked.rowCount,
-      ...("visualId" in checked ? { visual_id: checked.visualId } : {}),
+      ...(visualId === undefined ? {} : { visual_id: visualId }),
     });
     permittedPaths.add(`state/raw/${registration.prefix.join("/")}`);
   }

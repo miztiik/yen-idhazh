@@ -19,6 +19,7 @@ const LaunchSchema = z.strictObject({
   itemsDirectory: z.string().min(1),
   performanceDirectory: z.string().min(1),
   servingCapturePath: z.string().min(1),
+  expectedModelId: z.string().min(1).optional(),
   dispatchCount: z.int().positive(),
   shard: z.int().nonnegative(),
   writer: WriterIdentitySchema,
@@ -29,7 +30,14 @@ export async function recordDigestServingCommand(
   path: string,
   options: { env?: NodeJS.ProcessEnv; dispatch?: (request: Request) => Promise<Response> } = {},
 ) {
-  const launch = LaunchSchema.parse(JSON.parse(await readFile(path, "utf8")) as unknown);
+  return recordDigestServingLaunch(JSON.parse(await readFile(path, "utf8")) as unknown, options);
+}
+
+export async function recordDigestServingLaunch(
+  value: unknown,
+  options: { env?: NodeJS.ProcessEnv; dispatch?: (request: Request) => Promise<Response> } = {},
+) {
+  const launch = LaunchSchema.parse(value);
   const selection = readDigestSelection(
     JSON.parse(await readFile(launch.selectedArticlesPath, "utf8")) as unknown, launch.dispatchCount,
   );
@@ -46,6 +54,9 @@ export async function recordDigestServingCommand(
   if (capture === null) {
     console.error(JSON.stringify({ event: "digest_serving_unavailable", reason: "capture_unavailable" }));
     return { status: "unavailable" as const, performance_source_root: "performance", completed_files: [] };
+  }
+  if (launch.expectedModelId !== undefined && capture.subjectId !== launch.expectedModelId) {
+    throw new Error("Digest serving capture describes a different model");
   }
   const binding = await resolveDigestMachineBinding({
     root: launch.root, selection, writer: launch.writer, env: options.env ?? process.env,

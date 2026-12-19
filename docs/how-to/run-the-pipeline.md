@@ -28,12 +28,10 @@ article text must go only to a model process controlled by the operator
 
 ## Useful flags
 
-The workflow counts a shard before model startup using
-`bun run --no-install services/feed-ingest-plan/scripts/count-digest-shard.ts`
-with `--selected-articles`, `--date`, `--shard` and the planner's
-`--dispatch-count`. It validates the full selection and its matrix range,
-then prints one count; zero skips model startup. It replaces Work's retired
-`--count-items` flag without invoking Python or loading a tokenizer.
+The scheduled Work job validates the planner selection and its authoritative
+matrix before starting its model. An empty trailing shard skips model startup.
+See [the Work preflight](../architecture/sources/feed-partitioning.md#named-history-and-proof)
+for the identity checks.
 
 | Flag | For |
 | --- | --- |

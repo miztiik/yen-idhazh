@@ -2,24 +2,18 @@
 import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { readDigestSelection } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
-import { z } from "zod";
 import { verifyDigestRecordFiles } from "../src/prepare-digest-record-delivery";
 import { recordDigestShard } from "../src/record-digest-shard";
-
-const LaunchSchema = z.strictObject({
-  selectedArticlesPath: z.string().min(1),
-  itemsDirectory: z.string().min(1),
-  stateRoot: z.string().min(1),
-  configDirectory: z.string().min(1),
-  dispatchCount: z.int().positive(),
-  shard: z.int().nonnegative(),
-  writer: WriterIdentitySchema,
-});
+import { DigestRecordLaunchSchema } from "./declare-digest-shard-launch";
 
 export async function recordDigestShardCommand(path: string) {
-  const launch = LaunchSchema.parse(JSON.parse(await readFile(path, "utf8")) as unknown);
+  return recordDigestShardLaunch(JSON.parse(await readFile(path, "utf8")) as unknown);
+}
+
+export async function recordDigestShardLaunch(value: unknown) {
+  const launch = DigestRecordLaunchSchema.parse(value);
   const result = await recordDigestShard(launch);
   const receipts = [...result.item_health_files, ...result.eval_files];
   if (receipts.length === 0) return { ...result, completed_files: [] };

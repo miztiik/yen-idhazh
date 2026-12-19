@@ -57,7 +57,9 @@ test("replays settled members into distinct verified attempts, including decline
         await readFile(join(root, ...receipt.path.split("/"))), receipt.file_id, registration, date, contract,
       );
       expect(checked.receipt).toEqual(receipt);
-      expect(checked.envelope.identity.producer).toBe(`idhazh.telemetry.visual_attempts:${visualId}`);
+      expect(checked.envelope.identity).toEqual({
+        ...writer, pipeline_name: null, task_name: null, producer: `idhazh.telemetry.visual_attempts:${visualId}`,
+      });
       expect(checked.rows[0]!.row).toMatchObject({
         visual_id: visualId, decision: example.decision, state: example.state,
         none_reason: example.reason, potential_primary: "chartable", elements_found: 12,
