@@ -37,7 +37,7 @@ itself.
 | P4 | Label decisions (section, lenses, events, entities) over the dev split, each arm encoding its own targets, with production's decision code; one article and group is one decision, so 312 articles give 1,248 | At most 1% flipped: 12 of 1,248 | Not read again: it needs a second arithmetic |
 | P5 | The share of texts cut at each cap from 128 to 512 and the tokens each cut drops, from one untruncated pass | None | None; the lengths now come from the reader's library under Node |
 | P6 | The service at the engine's basic graph level against Python at basic, and P3 and P4 for the basic-level corpus, with the time the day's texts take at each level | None; it priced re-encoding at the basic level | Not read again |
-| P7 | Coherence of the day's published summaries, per item: the committed eval value, a Python re-encode and the service | The largest per-item service-against-Python gap no wider than the largest Python-against-C gap | Not read again |
+| P7 | Coherence of the day's published summaries, per item: the committed eval value, a Python re-encode and the service | The largest per-item service-against-Python gap no wider than the largest Python-against-C gap | Historical; no longer runnable: the digest no longer writes a coherence column, and Python's encoder is deleted |
 
 ## The floor
 
@@ -182,7 +182,7 @@ gave it. A reading holds counts, ids and numbers, never an article's text.
 | P4 | 12 of 1,248 label decisions flip (0.96%): sections 7 / 6, events 3 / 3, entities 2 / 3, lenses 0 / 0. 356 / 350 decisions (28.5% / 28.0%) sit within 0.022 / 0.021 of a threshold | Decisions made from Python's vectors. Bar: 1%, which is 12 | Holds with no margin: a 13th flip fails |
 | P5 | Top-10 neighbour lists equal to Python's: 27 / 15 of 397 (6.8% / 3.8%), with 9.5 of the 10 neighbours kept on average (mean overlap 0.947 / 0.946); median cosine to Python 0.9960 / 0.9960. The cap table below holds the cut shares | Python against the committed bytes: 232 / 160 lists equal (58.4% / 40.3%), mean overlap 0.988 / 0.979 | Diagnostic |
 | P6 | At the basic graph level the service equals Python at basic on 397 of 397 vectors, although its runtime is newer (1.30.0 against 1.29.0). Against Python at today's committed level the service at basic is as far as at the committed level: 30.4% / 30.1% of bytes, worst 3 / 2 steps. Of 297 answers it finds 195 / 196 (Python-made 194 / 195). 16 of 1,248 label decisions flip (1.28%; sections 8 / 9, events 5 / 4, entities 3 / 3). Speed on the AMD runner over the 397 day texts: service 47.1 ms a text at the committed level and 52.3 at basic (10.9% slower); Python 47.7 and 46.8 (2.0% faster) | The same arms at the committed level: the service differs from Python on 392 / 390 of 397 vectors, 12 label decisions flip | Diagnostic: recall holds, label flips are over the 1% bar by 4 |
-| P7 | Coherence of 396 of 397 published summaries (one scored row holds no coherence and is set aside): the service against Python, largest per-item gap 0.0147 / 0.0174, median 0.0016 / 0.0017, 95th percentile 0.0061 / 0.0060 | Python against the committed value: largest 0.0040 / 0.0085, median 0.0000 / 0.0000, 95th percentile 0.0002 / 0.0010 | **Failed**: the largest gap is 3.7 / 2.0 times the floor's |
+| P7 | Historical reading: coherence of 396 of 397 published summaries (one scored row holds no coherence and is set aside): the service against Python, largest per-item gap 0.0147 / 0.0174, median 0.0016 / 0.0017, 95th percentile 0.0061 / 0.0060 | Python against the committed value: largest 0.0040 / 0.0085, median 0.0000 / 0.0000, 95th percentile 0.0002 / 0.0010 | **Historical failure**: the largest gap is 3.7 / 2.0 times the floor's |
 
 The instrument reproduced itself on both runners: each arm encoded 407 of 407 texts again,
 reversed and in other groups, and read the same vectors.
@@ -261,6 +261,12 @@ matched the committed bytes on 306 of 397 vectors on one runner and 245 on the o
 vectors came from several jobs on different CPUs, and an int8 kernel rounds by instruction set. A
 bar of "byte-identical" would fail the code that wrote the bytes, so the service is held to the
 floor, recorded once, and not to a figure no host can meet.
+
+**Historical P7 compared each coherence value only with the words it scored.** An eval row carried
+the digest of the words it was computed on, so a published summary was joined to the row whose
+digest equals its own, the latest where several do. A row scored on other words was set aside and
+counted: a changed text is not encoder noise, and a stale row would widen the floor and let the code
+difference pass.
 
 **Why the vectors move is an inference from the first reading.** The two encoders read the same ids
 on all 5,833 texts, so tokenizing is not the difference. At the basic graph level they agree on all

@@ -176,7 +176,7 @@ Each digest work shard and planted-canary runner gets one search process through
 the [shared work runtime](../reference/github-actions.md#content-refresh).
 Pipeline-test shards on one runner share its process and bounded queue. A local
 work command can use the wrapper above; without it the worker uses phrase tags
-and records no coherence.
+alone.
 
 Digest assembly and Recovery use `--allow-unencoded` when creating fragments.
 They can publish without new search vectors. A named repair, full canary-day
@@ -221,10 +221,9 @@ in `config/hono-server.json` and the lease, identity and limits from the binding
 environment; no environment value can name another address. Its `encode(texts)` is the
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
 `max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
-search vectors, coherence, the vector backfill and the retrieval tool, and
+search vectors, the vector backfill and the retrieval tool, and
 `classification_encoding.max_tokens` for article tags. The work shard uses the
-client for both [article tags](../concepts/classification.md#label-decisions-for-prepared-shards)
-and summary coherence.
+client for [article tags](../concepts/classification.md#label-decisions-for-prepared-shards).
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad

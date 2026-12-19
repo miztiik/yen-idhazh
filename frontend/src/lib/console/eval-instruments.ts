@@ -42,7 +42,6 @@ export const DRAWN_BY: Readonly<Record<string, string>> = {
 	hhem_full: 'faithfulness',
 	hhem_delta: 'faithfulness',
 	compression: 'summary-length',
-	coherence: 'daily-figures',
 	summary_words: 'summary-length',
 	score_ms: 'score-cost'
 };
@@ -83,30 +82,6 @@ export const NOT_A_MEASUREMENT: Readonly<Record<string, string>> = {
 /** The ledger rows this module reads, every cell as text. */
 export type EvalInput = Readonly<Record<string, string | undefined>>;
 
-/** An instrument the pipeline records and nothing acts on. */
-export interface RecordedInstrument {
-	/** The ledger column. */
-	id: string;
-	unit: 'percent' | 'cosine';
-	/** What the daily table calls it. Absent where another panel draws the
-	 * instrument in its own words. */
-	label?: string;
-	/** What the number is, and which way is bad, in the reader's words. Printed
-	 * with `label`. */
-	note?: string;
-}
-
-/** The retained recorded instruments, each with its own unit. */
-export const RECORDED: readonly RecordedInstrument[] = [
-	{ id: 'compression', unit: 'percent' },
-	{
-		id: 'coherence',
-		label: 'Summary sentences that follow one another',
-		unit: 'cosine',
-		note: 'How close each sentence sits to the one before it, from -1 to 1. A summary that says the same thing twice scores near the top, so it is a poor thing to judge one by.'
-	}
-];
-
 /** One day of the ledger, reduced to the retained measurements.
  *
  * Percents are whole numbers, and that is the whole reason the reductions happen
@@ -125,8 +100,6 @@ export interface EvalDay {
 	widerDiffers: number;
 	/** The widest such gap that day, in whole percentage points. */
 	widestGap: number;
-	/** The middle summary's reading on each recorded instrument, in its own unit. */
-	recorded: Readonly<Record<string, number | null>>;
 }
 
 /** The distinct-published counts a run settled for one day.
@@ -168,15 +141,6 @@ function pct(value: number): number {
 	return Math.round(value * 100);
 }
 
-/** A cosine kept on its own scale, to two places.
- *
- * Not a percent. It runs from -1 to 1 and has no denominator, so the reader is
- * shown the number the encoder produced rather than a share of nothing.
- */
-function toTwoPlaces(value: number): number {
-	return Math.round(value * 100) / 100;
-}
-
 /** Every day the ledger holds, oldest first, reduced.
  *
  * Rows carrying no date are dropped rather than pooled into an empty day: a
@@ -198,8 +162,6 @@ export function evalDays(rows: readonly EvalInput[]): EvalDay[] {
 		const match: number[] = [];
 		let widerDiffers = 0;
 		let widestGap = 0;
-		const recordedValues = new Map<string, number[]>();
-		for (const instrument of RECORDED) recordedValues.set(instrument.id, []);
 
 		for (const row of group) {
 			const hhem = measured(row.hhem);
@@ -209,25 +171,9 @@ export function evalDays(rows: readonly EvalInput[]): EvalDay[] {
 				widerDiffers += 1;
 				widestGap = Math.max(widestGap, Math.abs(delta));
 			}
-			for (const instrument of RECORDED) {
-				const value = measured(row[instrument.id]);
-				if (value !== null) recordedValues.get(instrument.id)?.push(value);
-			}
 		}
 
 		match.sort((a, b) => a - b);
-		const recorded: Record<string, number | null> = {};
-		for (const instrument of RECORDED) {
-			const values = (recordedValues.get(instrument.id) ?? []).sort((a, b) => a - b);
-			if (values.length === 0) {
-				recorded[instrument.id] = null;
-				continue;
-			}
-			const middle = at(values, 0.5);
-			recorded[instrument.id] =
-				instrument.unit === 'percent' ? pct(middle) : toTwoPlaces(middle);
-		}
-
 		days.push({
 			date,
 			matched: match.length,
@@ -235,8 +181,7 @@ export function evalDays(rows: readonly EvalInput[]): EvalDay[] {
 			matchMid: match.length === 0 ? null : pct(at(match, 0.5)),
 			matchHigh: match.length === 0 ? null : pct(at(match, 0.75)),
 			widerDiffers,
-			widestGap: pct(widestGap),
-			recorded
+			widestGap: pct(widestGap)
 		});
 	}
 	return days;

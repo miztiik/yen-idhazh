@@ -23,7 +23,7 @@ from idhazh.contracts.knobs.classification_encoding import (
 )
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.watchlist import Watchlist
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.run_optional_step import OptionalStep
 
 _SLUG = TypeAdapter(Slug)

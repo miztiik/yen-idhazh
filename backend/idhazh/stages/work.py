@@ -28,7 +28,6 @@ from idhazh import (
     telemetry,
 )
 from idhazh.anchor_mentions import Mention
-from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.classify import calls
 from idhazh.contracts.article import (
     CURRENT_ARTICLE_LABEL_FIELDS,
@@ -576,10 +575,6 @@ def stage_work(
         taxonomy=settings.taxonomy,
         watchlist=settings.watchlist,
     )
-    coherence_encoder = SearchEncoderClient(
-        max_tokens=settings.app.assist.max_tokens, config_dir=settings.config_dir
-    )
-    coherence_step = score.new_coherence_step()
     current = prepare_current_articles(
         {item.item_id: item.url_key for item in mine},
         prepared=prepared,
@@ -889,8 +884,6 @@ def stage_work(
                     hhem=hhem,
                     hhem_full=hhem_full,
                     config=settings.app.evaluation,
-                    encoder=coherence_encoder,
-                    coherence_step=coherence_step,
                     date=plan.date,
                     run_id=plan.run_id,
                     scorer_version=scorer_version,

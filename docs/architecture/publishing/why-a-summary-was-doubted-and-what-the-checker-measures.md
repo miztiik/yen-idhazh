@@ -1,6 +1,6 @@
 # What the summary console measures
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-19
 
 `/console/model/` answers what the model wrote, how long it took, and what it got
 wrong. Its panels are the retained measure cards, throughput, model read/write
@@ -96,15 +96,15 @@ missing retained readings stay unknown rather than becoming zero.
 | Instrument | Receiver and reading |
 | --- | --- |
 | Compression | Summary length: each run's median percent against its article, a row in the legend and the tooltip, no mark of its own |
-| Coherence | Daily figures: median signed cosine to two decimal places |
 | Extraction cuts | Model cards and daily figures: real count and share, with the historical flag-meaning boundary |
 | Summary and article lengths | Per-run shortest, median and longest summary |
 | Runtime | Writing and checking clocks, tokens, failures and call endings from their native records |
 
-`RECORDED` words only coherence (a label and a note), printed under the daily
-table; compression keeps its column and unit and is read in the length panel's
-legend and tooltip. Neither receives a new threshold, confidence tint or worst
-marker.
+The retired coherence instrument has no current receiver, daily reduction or
+`RECORDED` note; its status and reason live in
+[summary metrics](../../concepts/summary-metrics.md#design-rationale).
+Compression keeps its column and unit in the length panel's legend and tooltip.
+Neither receives a new threshold, confidence tint or worst marker.
 
 **`hhem_full` and `hhem_delta` are a sentence, not a second chart.** The checker
 scores each summary twice, once against the text the machine was given and once
@@ -173,7 +173,7 @@ here would not.
 **A daily figure is that day's middle measured summary.** Medians and percentiles
 use the project's nearest-rank rule: an actual observation, never an average of
 two observations. The daily disclosure does not replace an unavailable reading
-with zero. A coherence cosine keeps its sign and is not mislabeled a percentage.
+with zero.
 
 **The faithfulness plot's axis is fitted to the days it drew, and bounded both
 ways.** The floor is the lowest figure on the plot rounded down to the step below
@@ -253,8 +253,9 @@ The unsupported-number, dropped-hedge, low-band aggregate, mixed-reason,
 source-doubt, copying, repetition, lexical-coverage, source-language-density and
 output-difference surfaces are removed. This gives up their historical counts,
 shares and rankings; no replacement diagnostic or hidden live query remains.
-HHEM and its full-article comparison, sentence-encoder coherence, lengths,
-compression, real extraction cuts and runtime measurements remain.
+HHEM and its full-article comparison, lengths, compression, real extraction cuts
+and runtime measurements remain. Coherence has no replacement or hidden live
+query.
 
 The backend no longer calculates or emits those measurements. Current eval,
 day, run and human-label contracts omit the retired fields; their native readers

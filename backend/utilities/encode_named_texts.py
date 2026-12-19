@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.pack_vectors import quantise
 from utilities.read_parity_inputs import BOUNDARY_TEXTS, ParityInputs
 

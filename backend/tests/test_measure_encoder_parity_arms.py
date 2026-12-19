@@ -19,7 +19,7 @@ from support.search_encoder_service import SearchEncoderServer
 from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.knobs.assist import AssistConfig
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.evals.retrieval import DIGEST_RELDIR
 from utilities.check_arm_reproduces_itself import check_reproduction
 from utilities.compare_vector_pairs import compare_with_committed

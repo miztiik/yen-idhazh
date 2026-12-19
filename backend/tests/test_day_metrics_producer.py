@@ -169,7 +169,6 @@ def _score(
     source_id: str,
     band: ConfidenceBand,
     hhem: float,
-    coherence: float,
     compression: float,
     *,
     extraction: bool = False,
@@ -191,7 +190,6 @@ def _score(
         hhem_full=hhem,
         hhem_delta=0.0,
         truncation_flagged=False,
-        coherence=coherence,
         compression=compression,
         extraction_suspect=extraction,
         band=band,
@@ -209,11 +207,11 @@ def _score(
 def _scores() -> list[EvalRow]:
     """Three of the four items scored; energy-04 carries a band but no measurement."""
     return [
-        _score("energy-01", "grid-news", ConfidenceBand.HIGH, 0.90, 0.80, 0.10),
+        _score("energy-01", "grid-news", ConfidenceBand.HIGH, 0.90, 0.10),
         _score(
-            "energy-02", "grid-news", ConfidenceBand.MEDIUM, 0.60, 0.50, 0.20, extraction=True
+            "energy-02", "grid-news", ConfidenceBand.MEDIUM, 0.60, 0.20, extraction=True
         ),
-        _score("energy-03", "wire-co", ConfidenceBand.LOW, 0.30, 0.20, 0.30),
+        _score("energy-03", "wire-co", ConfidenceBand.LOW, 0.30, 0.30),
     ]
 
 
@@ -431,19 +429,9 @@ def test_instruments_are_nearest_rank_quartiles(tmp_path: Path) -> None:
     assert hhem.stat.p75 == pytest.approx(0.90)
     assert hhem.stat.maximum == pytest.approx(0.90)
 
-    coherence = _instrument(metrics, "coherence")
-    assert coherence.stat.count == 3
-    assert coherence.stat.total == pytest.approx(1.50)
-    assert {"extractiveness", "verbatim_run", "semantic_coverage"}.isdisjoint(
+    assert {"coherence", "extractiveness", "verbatim_run", "semantic_coverage"}.isdisjoint(
         entry.column for entry in metrics.instruments
     )
-    unmeasured = [
-        row.model_copy(update={"coherence": None}).csv_row() for row in _scores()
-    ]
-    quiet = day_metrics.build(
-        date=DATE, day=_day(), manifest=_manifest(), score_rows=unmeasured, health_rows=[]
-    )
-    assert not any(entry.column == "coherence" for entry in quiet.instruments)
 
 
 def test_a_correction_rewrites_the_record_whole(tmp_path: Path) -> None:
@@ -523,19 +511,18 @@ def test_scored_counts_distinct_published_items_not_ledger_rows(tmp_path: Path) 
         state_root,
         [
             # energy-01 scored twice - two rows, one published item.
-            _score("energy-01", "grid-news", ConfidenceBand.MEDIUM, 0.5, 0.5, 0.2, output="a"),
+            _score("energy-01", "grid-news", ConfidenceBand.MEDIUM, 0.5, 0.2, output="a"),
             _score(
                 "energy-01",
                 "grid-news",
                 ConfidenceBand.MEDIUM,
                 0.5,
-                0.5,
                 0.2,
                 output="b",
             ),
-            _score("energy-02", "grid-news", ConfidenceBand.HIGH, 0.9, 0.9, 0.1),
+            _score("energy-02", "grid-news", ConfidenceBand.HIGH, 0.9, 0.1),
             # A row for an item this day did not publish.
-            _score("energy-99", "ghost", ConfidenceBand.HIGH, 0.7, 0.7, 0.3),
+            _score("energy-99", "ghost", ConfidenceBand.HIGH, 0.7, 0.3),
         ],
         run_id=f"{DATE}-1",
     )
