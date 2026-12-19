@@ -113,6 +113,23 @@ test("reads compact and raw records together and rejects incomplete indexes", as
     const batch = await stagedBase.prepare({ writes: staged.writes, deletions: [], permissions: staged.permissions });
     expect(batch.operations).toHaveLength(1);
     expect(batch.operations[0]?.kind).toBe("add");
+    const draftBase = await make();
+    const draftWriter = { ...writer, attempt: 2 };
+    const drafted = await persistLedger({
+      ...common, outputRoot: join(draftBase.outputRoot, "state"), writerContext: draftWriter,
+      period: { tier: "raw", covers: date },
+    });
+    if (drafted.status !== "written") throw new Error("Expected a draft receipt");
+    const draftPath = `state/${drafted.files[0]!.path}`;
+    const reused = await stageTopStoriesObservations({
+      snapshot: draftBase, digestJson: serializeDigestDay(day), selection, policy, writer: draftWriter,
+      settings: common.ledgerSettings, runRegistration: common.registryEntry,
+      selectedRegistration: { ...common.registryEntry, name: "selected-top-stories",
+        prefix: ["top-stories", "selected-top-stories"] },
+      control: { deadline: performance.now() + 180_000 }, maxFileBytes: 1_000_000,
+      drafts: { run: draftPath },
+    });
+    expect(reused.writes).toEqual([{ kind: "add", path: draftPath, sourcePath: draftPath }]);
     git(repo, "rm", "state/compact/top-stories/selection-runs/index/yearly.json");
     git(repo, "commit", "-m", "Remove index");
     git(repo, "push", "origin", "main");

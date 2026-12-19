@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { FileIdNameSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { persistLedger } from "../../../packages/ledger-file-writer/src/persist-ledger";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import type { LedgerRegistration, LedgerSettings } from "../../../packages/ledger-file-writer/src/ledger-types";
@@ -29,6 +29,7 @@ export async function stageTopStoriesObservations(input: {
   runRegistration: LedgerRegistration;
   control: PublisherBaseControl;
   maxFileBytes: number;
+  drafts?: { selected?: string; run?: string };
 }) {
   const { snapshot, control } = input;
   checkControl(control);
@@ -43,17 +44,62 @@ export async function stageTopStoriesObservations(input: {
   checkControl(control);
   const runHistory = projected.run === null ? null
     : await materializeTopStoriesHistory({ snapshot, date, ledger: "selection-runs" });
+  async function draft(ledger: "selected-top-stories" | "selection-runs", path: string | undefined) {
+    if (path === undefined) return null;
+    const prefix = `state/raw/top-stories/${ledger}/${date.replaceAll("-", "/")}/`;
+    if (!path.startsWith(prefix) || !FileIdNameSchema.safeParse(path.slice(prefix.length)).success) {
+      throw new Error("Top stories draft does not name one raw file for this day");
+    }
+    if ((await snapshot.readNamed([path])).get(path) !== null) return null;
+    const batch = await snapshot.prepare({
+      writes: [{ kind: "add", path, sourcePath: path }], deletions: [],
+      permissions: { add: [path], replace: [], delete: [] },
+    });
+    const operation = batch.operations[0];
+    if (operation === undefined || operation.kind !== "add") throw new Error("Invalid Top stories draft batch");
+    const source = join(snapshot.outputRoot, ...path.split("/"));
+    const info = await lstat(source);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > input.maxFileBytes) {
+      throw new Error("Top stories draft is not a bounded regular file");
+    }
+    const rowContract = ledger === "selected-top-stories"
+      ? { schema: SelectedTopStoryRowSchema, schemaVersion: SELECTED_TOP_STORY_ROW_VERSION }
+      : { schema: SelectionRunRowSchema, schemaVersion: SELECTION_RUN_ROW_VERSION };
+    const file = await readLedgerFile<object>(source, ledger, rowContract);
+    if (file.file_sha256 !== operation.sha256 || file.envelope.tier !== "raw"
+      || file.envelope.covers !== date || file.bytes !== info.size) {
+      throw new Error("Top stories draft changed or belongs to another day");
+    }
+    if (!isDeepStrictEqual(file.envelope.identity, writer)) return null;
+    return { file, path };
+  }
+  const selectedDraft = projected.selected.length ? await draft("selected-top-stories", input.drafts?.selected) : null;
+  const runDraft = projected.run === null ? null : await draft("selection-runs", input.drafts?.run);
+  const rawOrder = <T extends { envelope: { written_at_ms: number; file_id: string } }>(files: T[]) =>
+    files.sort((left, right) => left.envelope.written_at_ms - right.envelope.written_at_ms
+      || left.envelope.file_id.localeCompare(right.envelope.file_id));
   const previous = settleTopStoriesObservations({
     date, runId: writer.run_id, projected,
-    selectedFiles: selectedHistory ? [...selectedHistory.compact, ...selectedHistory.raw] : [],
-    runFiles: runHistory ? [...runHistory.compact, ...runHistory.raw] : [],
+    selectedFiles: [...(selectedHistory?.compact ?? []),
+      ...rawOrder([...(selectedHistory?.raw ?? []), ...(selectedDraft ? [selectedDraft.file] : [])])],
+    runFiles: [...(runHistory?.compact ?? []),
+      ...rawOrder([...(runHistory?.raw ?? []), ...(runDraft ? [runDraft.file] : [])])],
   });
   const writes: PublisherWrite[] = [];
   async function stage(ledger: "selected-top-stories" | "selection-runs") {
     checkControl(control);
     const selected = ledger === "selected-top-stories";
     const rows = selected ? projected.selected : projected.run === null ? [] : [projected.run];
-    if (rows.length === 0 || (selected ? previous.sameSelected : previous.sameRun)) return;
+    if (rows.length === 0) return;
+    if (selected ? previous.sameSelected : previous.sameRun) {
+      const reusable = selected ? selectedDraft : runDraft;
+      const settled = selected ? previous.previous : previous.run === null ? [] : [previous.run];
+      if (reusable !== null && isDeepStrictEqual(reusable.file.envelope.identity, writer)
+        && isDeepStrictEqual(reusable.file.rows.map(item => item.row), settled)) {
+        writes.push({ kind: "add", path: reusable.path, sourcePath: reusable.path });
+      }
+      return;
+    }
     const rowContract = selected
       ? { schema: SelectedTopStoryRowSchema, schemaVersion: SELECTED_TOP_STORY_ROW_VERSION }
       : { schema: SelectionRunRowSchema, schemaVersion: SELECTION_RUN_ROW_VERSION };
