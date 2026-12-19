@@ -69,9 +69,9 @@ The day is the first closed UTC day whose runs all started after the Python toke
 merged (17Dec had a run that started before it, which would put a tokenizer change inside the
 floor). It holds fewer items than a usual December day (474 to 624), because it opened with a
 3-item dispatch run: one vector is 0.25% of the day, and 1% of it is 3 vectors, so compare shares
-and not counts with another day's reading. A full run took 6 minutes on the Intel runner and 15
-on the AMD runner (the second with the speed passes), against the 47 minutes that an estimate of
-140 ms a text gave.
+and not counts with another day's reading. Both phases took 6 minutes on the Intel runner and 15
+on the AMD runner (the second with the speed passes; the whole job, installs included, took 7 and
+16), against the 47 minutes that an estimate of 140 ms a text gave.
 
 ## The statistics
 
