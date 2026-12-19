@@ -130,10 +130,12 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
-      - name: Install native Digest Work for Python contract checks
+      - name: Install native digest packages for Python tests
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
-        run: bun install --frozen-lockfile --cwd services/digest-worker
+        run: |
+          bun install --frozen-lockfile --cwd services/digest-worker
+          bun install --frozen-lockfile --cwd backend/digest-publication
 
       - name: Install publication and CSS binding dependencies
         run: |
@@ -155,7 +157,6 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts --cwd services/faithfulness-scorer
           other_services=(
             backend/visuals
-            backend/digest-publication
             services/content-similarity-judge
             services/data-delivery
             services/digest-publisher
@@ -184,6 +185,7 @@ jobs:
             services/host-probes
             services/feed-ingest-plan
             services/digest-worker
+            backend/digest-publication
             "${other_services[@]}"
           )
           for package in "${packages[@]}"; do
@@ -361,11 +363,13 @@ jobs:
       - name: Type-check the site
         run: npm run check
 
-      - name: Install the search encoder for logic fixtures
+      - name: Install native digest packages for logic fixtures
         if: needs.scope.outputs.logic == 'true'
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
-        run: bun install --frozen-lockfile --cwd ../services/text-encoder
+        run: |
+          bun install --frozen-lockfile --cwd ../services/text-encoder
+          bun install --frozen-lockfile --cwd ../backend/digest-publication
 
       - name: Frontend logic tests
         if: needs.scope.outputs.logic == 'true'
