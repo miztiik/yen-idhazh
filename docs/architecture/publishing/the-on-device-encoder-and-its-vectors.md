@@ -22,6 +22,20 @@ which text of an item is embedded and whether it is worth a vector.
 published vectors. The text and byte rules load no model, so the published
 format does not depend on which runtime wrote the vectors.
 
+The native selection helper in
+`backend/digest-publication/src/choose-searchable-text.ts` prepares a fresh
+item's headline, a period and a space, and its summary. It uses the validated
+`assist.min_readable_letter_share` supplied by its caller. The share counts
+Unicode 15 letters whose names start with `LATIN`, not all characters in the
+Latin script. With no letters, a number gives a share of one and punctuation
+alone gives zero. The helper also reports the item IDs it did not select.
+
+The helper uses `@unicode/unicode-15.0.0` version 2.1.1 to preserve Python
+3.12's Unicode 15 names and categories independently of the JavaScript
+runtime's Unicode version. Its cost is about 1.32 MB installed on the build
+machine; it adds no published-site bytes. The names data and two category
+regular expressions occupy about 125 KB of that installation before loading.
+
 ## The archive names its encoder, and refuses vectors from any other
 
 On-device search on `/archive/` embeds a query in the tab and dot-products it against vectors the runner committed. That only means anything if both sides used the same encoder, so the payload has always carried `embeddings.model_id`. Until 2026-08-26 nothing read it: the browser checked the width and the dtype and nothing else, so a day written by a different 384-wide int8 encoder passed and was ranked. The scores looked like scores.

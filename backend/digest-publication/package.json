@@ -1,0 +1,21 @@
+{
+  "name": "@idhazh/digest-publication",
+  "version": "2026.12.19",
+  "private": true,
+  "type": "module",
+  "description": "Assemble and project validated digest publication inputs without adding published-site dependencies.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@unicode/unicode-15.0.0": "2.1.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}
