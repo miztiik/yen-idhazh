@@ -16,6 +16,7 @@ export type DigestDayCheckResult =
 
 export interface DigestDayCheckOptions {
   repositoryRoot: string;
+  configRoot?: string;
   digestRoot: string;
   date: string;
   maxFileBytes: number;
@@ -56,8 +57,8 @@ function issues(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("; ");
 }
 
-function readCanaries(repositoryRoot: string): Set<string> {
-  const path = join(repositoryRoot, "config", "model-guardrails-canaries.json");
+function readCanaries(configRoot: string): Set<string> {
+  const path = join(configRoot, "model-guardrails-canaries.json");
   if (!isFile(path)) return new Set();
   const config = ModelGuardrailsCanariesConfigSchema.parse(JSON.parse(readFileSync(path, "utf8")));
   return new Set(config.canaries.map((entry) => entry.id));
@@ -133,7 +134,7 @@ export async function checkDigestDay(options: DigestDayCheckOptions): Promise<Di
 
   let canaryIds: Set<string>;
   try {
-    canaryIds = readCanaries(repositoryRoot);
+    canaryIds = readCanaries(options.configRoot ?? join(repositoryRoot, "config"));
     if (!isFile(projector)) throw new Error("frontend staging projector is missing");
   } catch (error) {
     return { status: "misconfigured", faults: [`Publication check configuration: ${String(error)}`] };
