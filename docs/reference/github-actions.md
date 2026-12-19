@@ -211,11 +211,11 @@ files; the later published-column check still validates the built site's actual
 files.
 
 The `assemble` job is displayed as **Assemble and publish digest**. It reads
-the planner's file by artifact ID and keeps the worker ZIPs separate, even
-when only one was uploaded. The Publisher verifies and opens only members
-assigned to each `items-N` directory, using the planner's `dispatch_count`,
-including empty trailing workers. A missing shard does not erase its
-successful siblings.
+the planner's file by artifact ID. The Publisher takes worker artifact IDs
+and digests from the authenticated current run, not download filenames.
+It verifies and opens only the members assigned to each `items-N` directory,
+using the planner's `dispatch_count`, including empty trailing workers. A
+missing shard does not erase its successful siblings.
 
 The native command owns the [Publisher listener](api-routing.md#current-digest-publisher-family)
 and supervises its story services and optional search encoder. It runs the

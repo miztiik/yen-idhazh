@@ -8,7 +8,7 @@ import { checkControl } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
 import { PublisherStartupSchema, readPublisherApiIdentity } from "./read-publisher-startup";
 import type { PublisherStartup } from "./read-publisher-startup";
-import { isWithinPublisherDirectory, resolvePublisherEvidence, resolvePublisherWorkspace } from "./resolve-publisher-workspace";
+import { isWithinPublisherDirectory, resolvePublisherEvidence } from "./resolve-publisher-workspace";
 
 export async function preparePublisherStartup(input: {
   root: string;
@@ -36,7 +36,6 @@ export async function preparePublisherStartup(input: {
     ? undefined : await authority.retainedRepository(startup.actions, input.control);
   let currentSelection;
   let currentArtifactRoot: string | undefined;
-  let currentArchiveRoot: string | undefined;
   if (startup.current !== undefined) {
     checkControl(input.control);
     const artifactRoot = isAbsolute(startup.current.artifactRoot)
@@ -48,14 +47,6 @@ export async function preparePublisherStartup(input: {
       throw new Error("Current artifacts must be inside the private Publisher workspace");
     }
     currentArtifactRoot = actualArtifactRoot;
-    if (startup.current.archiveRoot !== undefined) {
-      currentArchiveRoot = await resolvePublisherWorkspace(authority.repository, startup.current.archiveRoot);
-      if (!isWithinPublisherDirectory(workspace, currentArchiveRoot) || currentArchiveRoot === workspace
-        || isWithinPublisherDirectory(currentArchiveRoot, currentArtifactRoot)
-        || isWithinPublisherDirectory(currentArtifactRoot, currentArchiveRoot)) {
-        throw new Error("Current ZIPs must be separate from the staged worker artifacts");
-      }
-    }
     const path = isAbsolute(startup.current.selectionPath)
       ? startup.current.selectionPath : resolve(input.root, startup.current.selectionPath);
     const before = await lstat(path);
@@ -91,7 +82,7 @@ export async function preparePublisherStartup(input: {
     }
   }
   return {
-    startup, authority, workspace, directory, retainedRepository, currentSelection, currentArtifactRoot, currentArchiveRoot,
+    startup, authority, workspace, directory, retainedRepository, currentSelection, currentArtifactRoot,
     identity: readPublisherApiIdentity(startup, input.pid),
   };
 }

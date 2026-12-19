@@ -134,7 +134,7 @@ export function admitRetainedInventory(
 export function verifyRetainedArchive(artifact: RetainedArtifact, bytes: Uint8Array): void {
   if (!/^sha256:[0-9a-f]{64}$/.test(artifact.digest)
     || `sha256:${createHash("sha256").update(bytes).digest("hex")}` !== artifact.digest) {
-    throw new Error("Retained digest archive checksum differs from the platform digest");
+    throw new Error("Digest archive checksum differs from the platform digest");
   }
 }
 

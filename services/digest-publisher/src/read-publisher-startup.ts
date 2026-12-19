@@ -22,7 +22,6 @@ export const PublisherStartupSchema = z.strictObject({
   current: z.strictObject({
     selectionPath: z.string().min(1),
     artifactRoot: z.string().min(1),
-    archiveRoot: DeliveryPathSchema.optional(),
     dispatchCount: z.int().positive(),
   }).optional(),
 }).refine(value => /^[1-9][0-9]*$/.test(value.run.run_id), {

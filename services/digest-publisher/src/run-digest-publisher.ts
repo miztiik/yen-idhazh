@@ -39,13 +39,12 @@ async function runDigestPublisher(signal: AbortSignal) {
       const current = request.source === "current" ? {
         selectionPath: `${workspace}/selection/selected-articles.json`,
         artifactRoot: `${workspace}/worker-artifacts`,
-        archiveRoot: `${workspace}/worker-archives`,
         dispatchCount: positiveCount.parse(values["dispatch-count"]),
       } : undefined;
-      const actions = request.source === "retained" ? {
+      const actions = {
         serverUrl: z.string().min(1).parse(process.env.GITHUB_SERVER_URL),
         repository: z.string().min(1).parse(process.env.GITHUB_REPOSITORY),
-      } : undefined;
+      };
       const revision = CommitShaSchema.parse(process.env.GITHUB_SHA);
       const run_id = positiveDecimal.parse(process.env.GITHUB_RUN_ID);
       const attempt = positiveCount.parse(process.env.GITHUB_RUN_ATTEMPT);
@@ -78,7 +77,7 @@ async function runDigestPublisher(signal: AbortSignal) {
       group: "digest-publisher", server: settings.server, directory, workspace, revision, job: "assemble", writesAllowed, runner,
       run: { run_id, attempt, started_at, context: createRootContext() },
       ...(current === undefined ? {} : { current }),
-      ...(actions === undefined ? {} : { actions }),
+      actions,
     },
   });
   console.log(JSON.stringify(reply));

@@ -1,5 +1,6 @@
 /** Does current intake preserve shard boundaries and reject foreign members? */
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +8,9 @@ import { ZipFile } from "yazl";
 import { readDigestWorkerItems } from "../../../backend/digest-publication/src/read-digest-worker-items";
 import { DATE, selectedArticle, selection, shard, workerPayloads } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { readDigestSelection } from "@idhazh/common-contracts";
+import { selectCurrentWorkerArchives } from "../src/download-current-worker-archives";
 import { readCurrentDigestShards } from "../src/read-current-digest-shards";
+import { verifyRetainedArchive } from "../src/restore-digest-inputs";
 import { stageCurrentWorkerArchives } from "../src/stage-current-worker-archives";
 
 test("reads assigned current shards and refuses foreign files and oversized payloads", async () => {
@@ -45,10 +48,8 @@ test("reads assigned current shards and refuses foreign files and oversized payl
   }
 });
 
-test("a single downloaded ZIP keeps its actual shard and never assigns an unplanned archive", async () => {
+test("an authenticated single ZIP keeps its original shard without counting the download files", async () => {
   const root = await mkdtemp(join(tmpdir(), "digest-worker-archives-"));
-  const archiveRoot = join(root, "archives");
-  const artifactRoot = join(root, "workers");
   const article = selectedArticle(1, { worker: 1 });
   const selected = readDigestSelection(selection([article]), 3);
   const work = { maxMembers: 30, maxFileBytes: 100_000, maxTotalBytes: 1_000_000 };
@@ -61,15 +62,21 @@ test("a single downloaded ZIP keeps its actual shard and never assigns an unplan
   for await (const part of zip.outputStream) chunks.push(Buffer.from(part));
   const bytes = Buffer.concat(chunks);
   try {
-    await Promise.all([mkdir(archiveRoot), mkdir(artifactRoot)]);
-    await writeFile(join(archiveRoot, "items-1.zip"), bytes);
+    const digest = `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+    const source = { runId: "17", revision: selected.producer_sha, dispatchCount: 3 };
+    const write = { name: "items-1", id: 12, expired: false, digest,
+      workflow_run: { id: 17, head_sha: source.revision } };
+    const inventory = (...entries: unknown[]) => ({ entries, total_count: entries.length });
+    const admitted = selectCurrentWorkerArchives({
+      ...source, inventory: inventory(write, { ...write, id: 11, expired: true, digest: null }),
+    });
+    expect([...admitted]).toEqual([[1, { id: 12, digest }]]);
+    const archives = [...admitted].map(([shard, declaration]) => {
+      verifyRetainedArchive(declaration, bytes);
+      return { shard, bytes };
+    });
     const input = {
-      archiveRoot, artifactRoot, selection: selected, dispatchCount: 3,
-      limits: { work, retained: {
-        maxArchiveBytes: 100_000, maxExpandedBytes: work.maxTotalBytes, maxFileBytes: work.maxFileBytes,
-        maxMembers: work.maxMembers, maxTotalArchiveBytes: 100_000,
-        maxResponseBytes: 100_000, maxInventoryEntries: 100,
-      } },
+      archives, artifactRoot: root, selection: selected, dispatchCount: source.dispatchCount, limits: work,
       signal: new AbortController().signal,
     };
     await stageCurrentWorkerArchives(input);
@@ -78,8 +85,11 @@ test("a single downloaded ZIP keeps its actual shard and never assigns an unplan
     expect(readDigestWorkerItems({
       selection: selected, dispatchCount: 3, accountingDate: DATE, completedShards: workers,
     }).items[0]?.summary?.status).toBe("ok");
-    await writeFile(join(archiveRoot, "items-3.zip"), bytes);
-    await expect(stageCurrentWorkerArchives(input)).rejects.toThrow("unexpected worker archive");
+    expect(() => selectCurrentWorkerArchives({ ...source, inventory: inventory({ ...write, name: "items-3" }) }))
+      .toThrow("unexpected worker archive");
+    expect(() => selectCurrentWorkerArchives({
+      ...source, inventory: inventory({ ...write, workflow_run: { ...write.workflow_run, id: 18 } }),
+    })).toThrow("another source");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

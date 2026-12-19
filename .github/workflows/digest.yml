@@ -643,24 +643,13 @@ jobs:
       - uses: ./.github/actions/digest-publisher-runtime
 
       - name: Prepare private input directories
-        run: mkdir -p "$PUBLISHER_WORKSPACE"/{selection,worker-archives,worker-artifacts}
+        run: mkdir -p "$PUBLISHER_WORKSPACE"/{selection,worker-artifacts}
 
       - name: Read the planner's selected articles
         uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.plan-feed-ingestion.outputs.article_artifact_id }}
           path: ${{ env.PUBLISHER_WORKSPACE }}/selection
-          digest-mismatch: error
-
-      # Keep the ZIP names, even when the download action unwraps a single match.
-      # The Publisher stages only the planner's named shards, never merged members.
-      - name: Download the worker archives separately
-        uses: actions/download-artifact@v8
-        with:
-          pattern: items-*
-          skip-decompress: true
-          merge-multiple: true
-          path: ${{ env.PUBLISHER_WORKSPACE }}/worker-archives
           digest-mismatch: error
 
       - uses: actions/setup-python@v7
@@ -703,6 +692,8 @@ jobs:
       # The owned command checks its candidate, delivers or retries, then imports
       # named files from the observed published tip without moving HEAD or the index.
       - name: Publish and import the confirmed digest
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: >-
           bun run --no-install services/digest-publisher/src/run-digest-publisher.ts
           --source current --mode publish --permit-push --runner ubuntu-latest
