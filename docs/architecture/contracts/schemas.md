@@ -355,6 +355,8 @@ Parquet readback. `backend/tests/contracts/test_host_fingerprint_snapshot.py`
 compares that same snapshot with the authoritative model's field order, column
 types, nullability, version and complete row. This binding runs in the existing
 backend gate; the isolated TypeScript checks do not invoke Python.
+The native console reader validates retained row identity and digest before
+normalizing declared legacy host fields and removing the retired job clock.
 
 **An optional field is copied optional.** Pydantic marks a field with a default as not required, so `cpu_model?: string | null` is what the contract says: the key may be absent, and present-but-null is the reading nobody took. A reader that fills every key says so by deriving from the copied type - `Required<HostFingerprintRow>` - rather than by declaring a second interface.
 
