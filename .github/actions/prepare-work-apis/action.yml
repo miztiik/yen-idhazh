@@ -56,16 +56,28 @@ runs:
         bun run --cwd services/faithfulness-scorer prepare-assets
         bun run --cwd services/faithfulness-scorer test:model
 
+    - name: Install and check the committed search encoder
+      id: search-encoder
+      continue-on-error: ${{ inputs.strict != 'true' }}
+      shell: bash
+      env:
+        ONNXRUNTIME_NODE_INSTALL: skip
+      run: |
+        bun install --frozen-lockfile --cwd services/text-encoder
+        bun run --cwd services/text-encoder test:search-model
+
     # The outcome, not the output: a step that failed under `continue-on-error` still reports `failure` here.
     - name: Name the APIs that prepared
       id: prepared
       shell: bash
       env:
         FAITHFULNESS_OUTCOME: ${{ steps.faithfulness.outcome }}
+        SEARCH_ENCODER_OUTCOME: ${{ steps.search-encoder.outcome }}
       run: |
         set -euo pipefail
         prepared=()
         if [ "$FAITHFULNESS_OUTCOME" = success ]; then prepared+=(faithfulness); fi
+        if [ "$SEARCH_ENCODER_OUTCOME" = success ]; then prepared+=(search-encoder); fi
         list=$(IFS=,; echo "${prepared[*]-}")
         echo "prepared=${list}" >> "$GITHUB_OUTPUT"
         echo "work APIs prepared: ${list:-none}"

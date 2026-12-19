@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -170,28 +170,31 @@ never fails the shard.
 
 A work shard's command also runs inside the job-local APIs its job prepared. The
 shared [`prepare-work-apis` action](../../.github/actions/prepare-work-apis/action.yml)
-installs and checks what each requested API needs (today the faithfulness scorer:
-its locked install, its verified model files and its recorded score cases) and
-names the ones that are ready in its `prepared` output. The composer,
+installs locked dependencies and tests the
+[search encoder](../architecture/text-encoder.md#the-search-encoder) against the
+committed model. When requested, it also installs the faithfulness scorer,
+verifies its model files and tests its recorded score cases. It names the ready
+APIs in its `prepared` output. The composer,
 [`run-work-apis.ts`](../../services/host-probes/src/api/run-work-apis.ts) (the one
 program that wraps a command in its APIs), then wraps the command in exactly those
 APIs, in the order its list declares. Each wrapper starts its API, hands the
 command a binding through the environment and returns the command's exit code.
 Without `strict`, an API that fails to prepare is left out and one that fails to
-start lets the command run without it, so a shard whose scorer is unavailable
-still works its items and publishes them unscored. With `strict`, either failure
-fails the job, so a run never goes on with less than it asked for. The digest's
-`work` shard asks for the scorer unless the dispatch turned it off. The
-planted-canary job names no API, because it works without the scorer by design,
-but its work command still runs through the composer, so a new API reaches it
-with no workflow edit. The [pipeline tests](#pipeline-tests) are the third caller
+start lets the command run without it. Without the scorer, the shard publishes
+unscored items; without the search encoder, it uses phrase tags and leaves
+coherence null on scored rows. With `strict`, either failure fails the job.
+The digest's `work` shard asks for the scorer unless the dispatch turned it off.
+The planted-canary job uses the encoder but not the scorer. The
+[pipeline tests](#pipeline-tests) are the third caller
 and the one that runs `strict`. The machine listener stays each caller's own
 choice: the digest's command records through `measure`, the other two run under
 `run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
-step `Prepare work APIs` ends its log with `work APIs prepared: faithfulness`,
-the work step's log then carries a `faithfulness-scorer.lifecycle` event with
-outcome `ready` (outcome `unavailable` means the shard ran unscored), and the
-day's evaluation rows hold `hhem` scores.
+step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
+enabled and ready), the work log shows one `search-encoder.lifecycle` start
+event per work shard, and the day's new scored rows with multiple sentences
+hold non-null coherence. When the scorer is enabled and ready, the work log
+also shows a `faithfulness-scorer.lifecycle` event with outcome `ready`,
+and its evaluation rows hold `hhem` scores.
 
 Pages publication, digest assembly, vector backfill and CI's backend, site and
 browser jobs use the shared `publication-runtime` action. It installs Bun and
@@ -455,13 +458,14 @@ Each runner also prepares the job-local APIs a production shard's command runs
 inside, through the same [action and composer](#content-refresh), and runs its
 test-case command inside them in `strict` mode: an API the dispatch asked for that
 cannot prepare or start fails the test case, so a trial never runs with less than
-production has. The faithfulness scorer is the one API today. It is off unless the
+production has. The search encoder is always prepared, and the shards of one
+runner share it. The faithfulness scorer is off unless the
 dispatch's `faithfulness` input is on (random mode only), because it is a second
 model download on every runner and these tests check that a model walks the path,
 not how well it summarizes. That input also passes `--faithfulness` to the runner's
-work command. Off, `work` skips the scorer and the step `Prepare work APIs` ends
-its log with `work APIs prepared: none`. On, that line names `faithfulness` and the
-runner's log carries a `faithfulness-scorer.lifecycle` event with outcome `ready`.
+work command. The step `Prepare work APIs` names `search-encoder` in either
+case and adds `faithfulness` when requested. The runner's log then carries a
+`faithfulness-scorer.lifecycle` event with outcome `ready`.
 The shards of one runner share its one scorer. The extra download time, and the
 memory a scorer shared by several shards takes beside the model server, are not
 measured yet: read the step's time on the first dispatch with the input on, and

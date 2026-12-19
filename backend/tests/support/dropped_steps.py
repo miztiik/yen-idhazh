@@ -28,6 +28,7 @@ def assert_dropped_once_and_said_why(
     stderr: str,
     *,
     error: str = "AttributeError",
+    distributions: tuple[str, ...] = ENCODER_USES,
 ) -> None:
     """One warning and one annotation name the step, the type, the place and the versions."""
     said = [record.getMessage() for record in caplog.records if step in record.getMessage()]
@@ -35,7 +36,7 @@ def assert_dropped_once_and_said_why(
     assert said[0].startswith(f"{step} dropped")
     assert error in said[0]
     assert re.search(r"\bidhazh\.[a-z_.]+:\d+", said[0])
-    for distribution in ENCODER_USES:
+    for distribution in distributions:
         assert f"{distribution}={version(distribution)}" in said[0]
     annotations = [line for line in stderr.splitlines() if line.startswith("::warning")]
     assert annotations == [f"::warning title={step} dropped::{said[0]}"]

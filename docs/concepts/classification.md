@@ -1,6 +1,6 @@
 # Classification
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-19
 
 Every label this project puts on an article: what the word means, who decided
 it, and whether a reader ever sees it.
@@ -40,8 +40,8 @@ on the page its credibility.
 
 The feed declares the article's source vertical. The work stage uses configured
 semantic comparison groups to assign the desk and supported taxonomy labels;
-the curated phrase tagger takes over for the rest of the work run if the
-classification encoder fails, for any cause.
+the curated phrase tagger takes over for the rest of the work run if its
+encoding step fails.
 
 | Field | Vocabulary | Who decided it | What a reader sees |
 | --- | --- | --- | --- |
@@ -54,14 +54,13 @@ classification encoder fails, for any cause.
 | `sentiments` | active entries in `config/taxonomy.json` | Turn 1 digest model classification (`positive`, `negative`, `neutral`; `mixed` retired 2026-11-29) | tinted outcome pill on the card eyebrow with hover/focus/tap taxonomy tooltip, mapped via `display_name` |
 | `stance_axes` | active axes in `config/taxonomy.json` | Turn 1 digest model classification, gated by a recognized article kind | tinted stance pills on the card eyebrow for non-declined axes with hover/focus/tap taxonomy tooltips; raw and effective stances recorded in `item-health` for classified kinds |
 
-The article classifier uses a local encoder and configured comparison text; it
-does not ask a prompt to name a lens or event. The article's sanitized title and
-body are compared with configured target descriptions. Feed vertical remains
-the identity and provenance of the source; semantic assignment never rewrites
-it. When the encoder fails, for any cause, the deterministic phrase tagger takes
-over for the rest of the work run. `entity` also names an element-table field,
-the slug of the organisation a figure describes, which nothing writes now.
-Different word, different job.
+The article classifier uses the [job-local search encoder](../architecture/text-encoder.md#the-search-encoder)
+and configured comparison text; it does not ask a prompt to name a lens or
+event. The article's sanitized title and body are compared with configured
+target descriptions. Feed vertical remains the identity and provenance of the
+source; semantic assignment never rewrites it. `entity` also names an
+element-table field, the slug of the organisation a figure describes, which
+nothing writes now. Different word, different job.
 
 `events` and `entities` reach no reader at all. They are matched,
 stored, versioned and schema-gated, and `FORBIDDEN_FIELDS` in
@@ -132,10 +131,11 @@ and active organisation entries from the watchlist feed entity assignment. A
 an article field. Adding a group requires configuration only when its source fits
 the declared descriptor shape and its destination is already supported.
 
-At the start of a work run, the consumer validates each configured source and
-encodes each selected target once. After extraction sanitizes fetched text, each
-article is encoded and compared with all groups in memory. The desk destination
-may set `article.desk` and its unambiguous runner-up as `article.secondary_desk`;
+At the start of a work run, the worker validates each configured source and
+asks the search encoder for one vector per selected target. After extraction
+sanitizes fetched text, each article is encoded and compared with all groups in
+memory. The desk destination may set `article.desk` and its unambiguous
+runner-up as `article.secondary_desk`;
 both must clear the group's score floor, and each must clear the configured
 ambiguity margin against the next candidate. It never changes `article.vertical`,
 which remains the feed's identity. Lens and event destinations assign configured
@@ -143,16 +143,14 @@ ids above their own thresholds. Entity assignment also requires literal evidence
 from a configured name or alias; topical similarity alone cannot prove which
 named organisation appears in a story. The model's verified `config.json`
 supplies its maximum token capacity and hidden width; values beyond those known
-limits fail validation. An encoder that raises while loading or running, for any
-cause, is dropped for the rest of the work run: the existing phrase tagger
-labels every article from then on. One warning, which is also an annotation on
-the run page, names the `article-tags` step, the exception's type, the place in
-our code and the versions of the packages the encoder calls - never the
-exception's message ([principles](principles.md#7-degrade-do-not-fail)). Our own
-checks of what the encoder returns, the width and the count of its vectors, are
-not part of that, and neither are the configuration and the assets: invalid
-configuration, missing assets, bad digests, or malformed source entries fail
-with a named validation error instead of looking like an empty classification.
+limits fail validation. A missing encoder binding or an encoding failure drops
+semantic comparison for the rest of the work run. One warning, also an
+annotation on the run page, names `article-tags`, the exception type and the
+place in our code, never the exception's message
+([principles](principles.md#7-degrade-do-not-fail)). The process reports its own
+runtime versions. Our configuration, asset digest, binding identity and vector
+dimension checks still fail the shard instead of looking like an empty
+classification.
 
 The similarity floors and ambiguity margins are tunable policy, not measured
 accuracy. The initial settings came from a small local comparison. The lens
@@ -175,10 +173,8 @@ never go to the command.
 The command chooses at most one section. The winner must meet the configured
 desk floor and be clear of any other qualifying section by the configured margin.
 Each tag must meet the existing semantic lens floor, independently of section
-membership. If the encoder cannot load or run after asset validation, for any
-cause, the worker drops the `article-tags` step, says why once, and sends
-existing phrase matches for active tags instead. Those matches
-do not assign a section.
+membership. When semantic comparison drops, the worker sends existing phrase
+matches for active tags instead. Those matches do not assign a section.
 
 The worker checks the whole reply against the selected item IDs and remaining
 shard time before writing any prepared Article or starting summary. Bad or
