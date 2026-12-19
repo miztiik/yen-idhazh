@@ -1,0 +1,152 @@
+/** How does one admitted command publish against successive verified bases? */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  calculatePushBackoffMs, commitPreparedBatch, PreparedBatchDeliveryError, SafePersistDataCommitterSchema,
+} from "@idhazh/data-delivery";
+import type { RetryDigestSearch } from "../../../backend/digest-publication/src/run-retry-digest-search";
+import { admitPublisherSource } from "./admit-publisher-source";
+import { DIGEST_PUBLISH_VERSION, PublishDigestRequestSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
+import type { PublishDigestRequest } from "./declare-publisher-contracts";
+import { preparePublisherCandidate } from "./prepare-publisher-candidate";
+import { preparePublisherExecutionConfig, readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
+import type { preparePublisherStartup } from "./prepare-publisher-startup";
+import { checkControl } from "./publisher-base-git";
+import { PublisherBaseSnapshot } from "./publisher-base-snapshot";
+import { PublisherCommandError } from "./publisher-command-error";
+import { readDigestAssemblySettings } from "./read-digest-assembly-settings";
+import { readDigestIntakeSettings } from "./read-digest-intake-settings";
+import { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
+import { readDigestRunRecordSettings } from "./read-digest-run-record-settings";
+import { withPublisherPerformance } from "./record-publisher-performance";
+import { readDigestStagingRegistrations } from "./stage-digest-candidate";
+import { createDigestCorpusStager } from "./stage-digest-corpus";
+import { writePublisherReceipt } from "./write-publisher-receipt";
+
+export { PublisherCommandError } from "./publisher-command-error";
+
+export async function executePublisherCommand(input: {
+  prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
+  request: PublishDigestRequest;
+  signal: AbortSignal;
+}) {
+  const { prepared } = input;
+  let request: PublishDigestRequest;
+  try {
+    request = PublishDigestRequestSchema.parse(input.request);
+  } catch (error) {
+    throw new PublisherCommandError("INPUT", "Invalid publisher command", error);
+  }
+  const initial = prepared.authority.startPublication(input.signal);
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(checkControl(initial))]);
+  const control = { ...initial, signal };
+  const root = prepared.authority.repository;
+  const revision = prepared.authority.revision;
+  try {
+    const settings = await loadDigestPublisherSettings({ repository: root, revision, control });
+    const intake = await readDigestIntakeSettings({ repository: root, revision, control, limits: settings.limits });
+    return await withPublisherPerformance({
+      root, directory: prepared.directory, run: prepared.startup.run, revision,
+      job: prepared.startup.job, signal, allowWrites: request.mode === "publish",
+    }, async performance => {
+      let source: Awaited<ReturnType<typeof admitPublisherSource>>;
+      try {
+        const admit = () => admitPublisherSource({ prepared, request, limits: intake, control });
+        source = request.source === "retained" ? await performance.measure("restore-digest-inputs", admit) : await admit();
+      } catch (error) {
+        signal.throwIfAborted();
+        throw new PublisherCommandError("INPUT", "Digest source admission failed", error);
+      }
+      try {
+        const [assemblySettings, recordSettings, registrations] = await Promise.all([
+          readDigestAssemblySettings({ repository: root, revision, control, limits: settings.limits }),
+          readDigestRunRecordSettings({ repository: root, admission: source.admission, control, limits: settings.limits }),
+          readDigestStagingRegistrations({ repository: root, revision, control, limits: settings.limits }),
+        ]);
+        const completedAt = new Date().toISOString();
+        const corpus = createDigestCorpusStager();
+        const scratchParent = join(root, "backend", "var");
+        let previousSearch: RetryDigestSearch | undefined;
+        let failures = 0;
+        async function candidate() {
+          const snapshot = await PublisherBaseSnapshot.create({
+            repository: root, scratchParent, control, limits: settings.limits,
+          });
+          try {
+            const config = await preparePublisherExecutionConfig({
+              snapshot, revision, control, limits: settings.limits,
+            });
+            const configRoot = readPublisherExecutionConfig({ snapshot, config }).configRoot;
+            const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
+              await readFile(join(configRoot, "data-delivery.json"), "utf8"),
+            ));
+            const preparedCandidate = await preparePublisherCandidate({
+              prepared, snapshot, config, admission: source.admission, writer: source.writer,
+              source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
+              completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
+              ...(previousSearch === undefined ? {} : { previousSearch }),
+            });
+            return { snapshot, committer, preparedCandidate };
+          } catch (error) {
+            await snapshot.dispose();
+            throw error;
+          }
+        }
+        let current = await performance.measure("assemble", candidate);
+        return await performance.measure("publish-digest-day", async () => {
+          for (;;) {
+            const { snapshot, preparedCandidate, committer } = current;
+            let retry = false;
+            try {
+              await writePublisherReceipt({
+                directory: prepared.directory, receipt: preparedCandidate.receipt, signal,
+              });
+              const { assembly, receipt } = preparedCandidate;
+              const result = (status: "landed" | "already-on-main" | "no-changes" | "checked-only",
+                observedTip: string | null) => PublishDigestResultSchema.parse({
+                version: DIGEST_PUBLISH_VERSION, status, date: assembly.date,
+                source_run_id: source.admission.source.runId, source_attempt: source.admission.source.attempt,
+                source_revision: source.admission.source.revision, items_planned: assembly.itemsPlanned,
+                items_published: assembly.itemsPublished, items_failed: assembly.itemsFailed,
+                observed_tip: observedTip, receipt_sha256: receipt.sha256,
+              });
+              if (request.mode === "check-only") return result("checked-only", null);
+              const permissions = preparedCandidate.permissions;
+              const permittedPaths = [...new Set([...permissions.add, ...permissions.replace, ...permissions.delete])];
+              try {
+                const delivered = await commitPreparedBatch({
+                  sourceRoot: snapshot.outputRoot, repository: root, permittedPaths, committer,
+                  message: `digest: publish ${assembly.date}`,
+                  remainingDeadlineSeconds: checkControl(control) / 1000, batch: preparedCandidate.batch,
+                }, { signal, confirmationPaths: preparedCandidate.confirmationPaths });
+                return result(delivered.status, delivered.observed_tip);
+              } catch (error) {
+                if (!(error instanceof PreparedBatchDeliveryError) || error.code !== "base_moved") throw error;
+                if (preparedCandidate.kind === "changed") {
+                  if (preparedCandidate.search === null) throw new Error("Changed candidate has no completed search");
+                  previousSearch = preparedCandidate.search;
+                }
+                retry = true;
+              }
+            } finally {
+              await snapshot.dispose();
+            }
+            if (!retry) throw new Error("Publisher retry was not selected");
+            failures++;
+            const delay = calculatePushBackoffMs(settings.retry, failures);
+            if (delay >= checkControl(control)) throw new Error("Publisher deadline exhausted before retry");
+            await sleep(delay, undefined, { signal });
+            current = await candidate();
+          }
+        });
+      } finally {
+        await source.dispose?.();
+      }
+    });
+  } catch (error) {
+    if (error instanceof PreparedBatchDeliveryError || error instanceof PublisherCommandError) throw error;
+    if (input.signal.aborted) throw input.signal.reason;
+    throw new PublisherCommandError("CHECK", "Digest publication check failed", error);
+  }
+}

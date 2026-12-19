@@ -31,6 +31,16 @@ const Watchlist = z.object({ entities: z.array(z.object({
 const Taxonomy = z.object({ sections: z.array(z.object({
   id: z.string().min(1), display_name: z.string().min(1),
 })) });
+
+export function projectTopStoriesPolicy(value: unknown) {
+  const config = SourceConfig.parse(value);
+  const policySource = { ...config.ui, ...config.placement };
+  return TopStoriesPolicySchema.parse(Object.fromEntries(
+    Object.keys(TopStoriesPolicySchema.shape)
+      .filter(key => Object.hasOwn(policySource, key)).map(key => [key, policySource[key]]),
+  ));
+}
+
 export async function projectVerifiedStoryDayRequest(input: {
   snapshot: PublisherBaseSnapshot;
   history: VerifiedStoryHistory;
@@ -45,11 +55,7 @@ export async function projectVerifiedStoryDayRequest(input: {
     readFile(join(configRoot, "taxonomy.json"), "utf8").then(text => Taxonomy.parse(JSON.parse(text))),
   ]);
   const top = config.assemble.top_stories_api;
-  const policySource = { ...config.ui, ...config.placement };
-  const policy = TopStoriesPolicySchema.parse(Object.fromEntries(
-    Object.keys(TopStoriesPolicySchema.shape)
-      .filter(key => Object.hasOwn(policySource, key)).map(key => [key, policySource[key]]),
-  ));
+  const policy = projectTopStoriesPolicy(config);
   const entries = watchlist.entities.filter(entity => entity.status !== "retired")
     .map(entity => ({ id: entity.id, display_name: entity.display_name, terms: entity.aliases }));
   if (new Set(entries.map(entry => entry.id)).size !== entries.length
