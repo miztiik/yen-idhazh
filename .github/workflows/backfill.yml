@@ -58,95 +58,36 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install native publication checks
-        run: npm ci --prefix tools/check-publication
-
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install
-        run: pip install -e .
-
-      - name: Install the search encoder
+      - name: Install the native repair and publication runtime
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
-        run: bun install --frozen-lockfile --cwd services/text-encoder
-
-      - name: Re-encode named days and say what changed
-        env:
-          DAYS: ${{ inputs.days }}
         run: |
           set -euo pipefail
-          read -r -a days <<< "${DAYS//$'\n'/ }"
-          if [ "${#days[@]}" -eq 0 ]; then
-            echo "Name at least one UTC day" >&2
-            exit 1
-          fi
-          args=()
-          for day in "${days[@]}"; do
-            args+=(--day "$day")
+          for package in services/serve-pipeline-apis services/text-encoder services/model-guardrails \
+                         backend/digest-publication services/digest-publisher; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
           done
-          bun run --no-install services/text-encoder/src/run-search-encoder-task.ts -- -- \
-            python backend/utilities/record_publish.py run backfill backfill-vectors "${args[@]}"
-          git diff --stat -- frontend/public/digest/
-          python3 backend/utilities/backfill_report.py "${args[@]}"
-          python -m idhazh check-publication "${args[@]}"
+          npm ci --prefix tools/check-publication
 
       - name: Install the site
         working-directory: frontend
         run: npm ci
 
-      # The vectors ride inside the day payloads, and /archive/ inlines every
-      # committed day to feed the on-device search - so this job is the one that
-      # can push that page past its configured ceiling or write a payload no
-      # reader can read. Those are two different severities and they sit on
-      # opposite sides of the commit below.
-      #
-      # An invalid payload means those days must not publish, so the two checks
-      # that find one run BEFORE the commit and stop them. The weight ratchet
-      # runs after. See ../../docs/architecture/publishing/layout.md.
-      #
-      # The named-day gate opens every story before the commit. The build below
-      # carries only its configured seed and cannot replace that check.
-      - name: Build the site
-        working-directory: frontend
-        run: npm run build
-
-      # The tree the deploy uploads, measured against the 1 GB Pages cap. It only
-      # exists after the build above, which is why this is its own step.
-      - name: Measure and verify the built site
-        run: bun run --cwd tools/check-publication src/check-built-site.ts --site-tree frontend/build
-
-      - name: Commit the repaired days
-        id: commit_backfill
-        if: inputs.commit
+      - name: Verify and optionally publish named repairs
         env:
-          COMMIT_MESSAGE: 'backfill: re-encode the closed days'
-          NOTHING_STAGED_MESSAGE: 'every closed day already carries the vectors it earned'
-          PUSH_FAILED_MESSAGE: 'the repaired days could not be pushed'
+          DAYS: ${{ inputs.days }}
+          COMMIT_REPAIR: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          python backend/utilities/record_publish.py land backfill
+          read -r -a days <<< "${DAYS//$'\n'/ }"
+          args=()
+          for day in "${days[@]}"; do
+            args+=(--day "$day")
+          done
+          if [[ "$COMMIT_REPAIR" == true ]]; then args+=(--commit); fi
+          bun run --no-install services/digest-publisher/src/run-digest-backfill.ts "${args[@]}"
 
-      - name: Read the actual published inputs
-        if: inputs.commit
-        env:
-          PUBLISHED_TIP: ${{ steps.commit_backfill.outputs.candidate }}
-        run: python backend/utilities/digest_publish.py published-inputs --tip "$PUBLISHED_TIP"
-
-      # The gate reads a build of the candidate's named published inputs.
-      - name: Rebuild the site against the tree that was pushed
-        if: inputs.commit
-        working-directory: frontend
-        run: npm run build
-
-      # The other severity. A page over the weight recorded for it is a page
-      # that still reads correctly, so the repaired days publish first and this
-      # then fails the job. Raising the ceiling is one line in
-      # config/idhazh.json, and it belongs in the commit that earned the bytes.
+      # Valid repairs land before the bundle budget is applied to the confirmed build.
       - name: Bundle gate - encoder, page ceilings and payload ceilings
         working-directory: frontend
         run: npm run bundle-gate
