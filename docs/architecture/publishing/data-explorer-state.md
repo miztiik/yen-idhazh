@@ -93,6 +93,12 @@ An address is editor state, never an instruction to execute a query. The
 with `end` names custom UTC dates. `q` holds compressed SQL. These are query
 parameters, not a fragment.
 
+When the plain ledger list would push the question past the request-target
+limit, the link can store that same list with a `~` prefix and the existing
+deflate-raw and base64url codec. Plain links still read unchanged. The reader
+bounds the decoded list to the size of its registered names and ignores a
+list it cannot read without dropping the question.
+
 Unknown ledger names, unsupported presets, invalid dates and unreadable
 compressed questions produce notices. Opening the address fills the editor and
 waits for Run. SQL dependencies always take precedence over the legacy ledger

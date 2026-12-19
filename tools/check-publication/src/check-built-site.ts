@@ -17,7 +17,7 @@ import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
 import {
-  createFileId, createUnitId, decodeParquetTable, parquetFieldMismatch, parquetHistoricalFieldMismatch,
+  createFileId, createUnitId, decodeParquetTable, initializeParquetWasm, parquetFieldMismatch, parquetHistoricalFieldMismatch,
   readLedgerParquetEnvelope, readVerifiedParquetRows, validatePlannerFiles, writeAtomically,
   type LogicalField,
 } from "@idhazh/ledger-file-writer";
@@ -672,6 +672,7 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
   let hostRowsVerified = 0;
   for (const [ledger, files] of filesByLedger) {
     if (isPlannerLedger(ledger) || files.length === 0) continue;
+    await initializeParquetWasm();
     if (ledger === "host-fingerprint") {
       for (const file of files) {
         const bytes = readFileSync(file.absolutePath);

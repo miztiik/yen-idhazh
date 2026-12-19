@@ -6,6 +6,8 @@ export const DAYS_NOTICE = (value: string, fallback: number): string => `The lin
 export const DATE_SPAN_NOTICE = (from: string, end: string): string => `The link asked for ${from} to ${end}, which is not a span this page can read, so it ends today.`;
 export const UNREADABLE_QUESTION_NOTICE = 'The question in this link could not be read, so the editor is empty.';
 export const LINK_TOO_LONG_NOTICE = 'This question is too long for a link, so the link carries the ledgers and the days only.';
+const UNREADABLE_LEDGERS_NOTICE = 'The ledger list in this link could not be read, so it was left out.';
+const PACKED_LEDGER_LIST = '~';
 
 export type ExplorerAddressInput = {
 	basePath: string;
@@ -62,15 +64,19 @@ function blobPart(bytes: Uint8Array): ArrayBuffer {
 	return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-async function readStream(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+async function readStream(stream: ReadableStream<Uint8Array>, maxBytes?: number): Promise<Uint8Array> {
 	const reader = stream.getReader();
 	const chunks: Uint8Array[] = [];
 	let length = 0;
 	while (true) {
 		const { value, done } = await reader.read();
 		if (done) break;
-		chunks.push(value);
 		length += value.length;
+		if (maxBytes !== undefined && length > maxBytes) {
+			await reader.cancel();
+			throw new Error('decoded address part exceeds its byte limit');
+		}
+		chunks.push(value);
 	}
 	const out = new Uint8Array(length);
 	let offset = 0;
@@ -96,19 +102,23 @@ export async function encodeQuestion(statement: string): Promise<string> {
 	return base64Url(await readStream(stream));
 }
 
-export async function decodeQuestion(q: string): Promise<string> {
-	const stream = new Blob([blobPart(fromBase64Url(q))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-	return new TextDecoder().decode(await readStream(stream));
+async function decodeText(value: string, maxBytes?: number): Promise<string> {
+	const stream = new Blob([blobPart(fromBase64Url(value))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+	return new TextDecoder().decode(await readStream(stream, maxBytes));
 }
 
-function queryFor(ledgers: readonly LedgerName[], days: number, from: string | null, end: string | null, encodedQuestion: string | null): string {
+export function decodeQuestion(q: string): Promise<string> {
+	return decodeText(q);
+}
+
+function queryFor(input: ExplorerAddressInput, ledgers: string, encodedQuestion: string | null): string {
 	const params = new URLSearchParams();
-	if (ledgers.length > 0) params.set('ledgers', ledgers.join(','));
-	if (from !== null && end !== null) {
-		params.set('from', from);
-		params.set('end', end);
+	if (ledgers !== '') params.set('ledgers', ledgers);
+	if (input.from !== undefined && input.end !== undefined) {
+		params.set('from', input.from);
+		params.set('end', input.end);
 	} else {
-		params.set('days', String(days));
+		params.set('days', String(input.days));
 	}
 	if (encodedQuestion !== null) params.set('q', encodedQuestion);
 	return params.toString();
@@ -116,11 +126,21 @@ function queryFor(ledgers: readonly LedgerName[], days: number, from: string | n
 
 export async function explorerAddress(input: ExplorerAddressInput): Promise<ExplorerAddress> {
 	const q = await encodeQuestion(input.statement);
-	const custom = input.from !== undefined && input.end !== undefined;
-	let query = queryFor(input.ledgers, input.days, custom ? input.from ?? null : null, custom ? input.end ?? null : null, q);
+	let ledgers = input.ledgers.join(',');
+	let query = queryFor(input, ledgers, q);
 	let href = `${input.basePath}?${query}`;
 	if (input.maxBytes !== undefined && bytesOf(href) > input.maxBytes) {
-		query = queryFor(input.ledgers, input.days, custom ? input.from ?? null : null, custom ? input.end ?? null : null, null);
+		if (ledgers !== '') {
+			const packed = PACKED_LEDGER_LIST + await encodeQuestion(ledgers);
+			const candidate = queryFor(input, packed, q);
+			if (bytesOf(candidate) < bytesOf(query)) {
+				ledgers = packed;
+				query = candidate;
+				href = `${input.basePath}?${query}`;
+			}
+		}
+		if (bytesOf(href) <= input.maxBytes) return { href, query, linkedStatement: true, notices: [] };
+		query = queryFor(input, ledgers, null);
 		href = `${input.basePath}?${query}`;
 		return { href, query, linkedStatement: false, notices: [LINK_TOO_LONG_NOTICE] };
 	}
@@ -138,8 +158,18 @@ export async function parseExplorerAddress(search: string, options: ParseExplore
 	const ledgerSet = new Set<string>(options.ledgerNames);
 	const notices: string[] = [];
 	const ledgers: LedgerName[] = [];
-	for (const name of (params.get('ledgers') ?? '').split(',').filter(Boolean)) {
-		if (ledgerSet.has(name)) ledgers.push(name as LedgerName);
+	let ledgerList = params.get('ledgers') ?? '';
+	if (ledgerList.startsWith(PACKED_LEDGER_LIST)) {
+		try {
+			const maxBytes = bytesOf([...ledgerSet].join(','));
+			ledgerList = await decodeText(ledgerList.slice(PACKED_LEDGER_LIST.length), maxBytes);
+		} catch {
+			notices.push(UNREADABLE_LEDGERS_NOTICE);
+			ledgerList = '';
+		}
+	}
+	for (const name of ledgerList.split(',').filter(Boolean)) {
+		if (ledgerSet.has(name)) ledgers.push(name);
 		else notices.push(UNKNOWN_LEDGER_NOTICE(name));
 	}
 

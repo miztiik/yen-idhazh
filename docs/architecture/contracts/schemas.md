@@ -285,6 +285,10 @@ This is normally a metadata check, not a row migration or a reason to rewrite
 old files. Current host layouts also check the original rows
 to tell a hardware-only file from a declared mixed pack.
 
+When a Python-owned ledger becomes queryable, add its column projection to
+the native publication gate. The binding test checks that projection against
+the Python writer's actual field types, nullability and schema version.
+
 `HostHardwareRow` requires the dated `2026-11-26` stamp and generic pipeline and
 task. An actual workflow job may differ from its task, or be null when unknown.
 The original-envelope protocol permits that distinction only for the host

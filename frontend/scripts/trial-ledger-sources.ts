@@ -7,22 +7,22 @@ import { CONFIG_ROOT, ledgerCatalog } from './ledger-prefixes.mjs';
 
 const slug = new RegExp(LEDGER_SEGMENT_PATTERN);
 
-function readConfig(path: string): Record<string, unknown> {
-	const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+function readConfig(root: string, ...parts: string[]): Record<string, unknown> {
+	const value: unknown = JSON.parse(readFileSync(join(root, ...parts), 'utf8'));
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-		throw new Error(`${path} is not a configuration object`);
+		throw new Error(`config/${parts.join('/')} is not a configuration object`);
 	}
 	return value as Record<string, unknown>;
 }
 
 export function trialLedgerSources(root = CONFIG_ROOT): TrialLedgerSource[] {
-	const tasks = readConfig(join(root, 'gardener', 'config', 'idhazh_gardener.json')).task_names;
+	const tasks = readConfig(root, 'gardener', 'config', 'idhazh_gardener.json').task_names;
 	if (!Array.isArray(tasks) || !tasks.every((name): name is string => typeof name === 'string' && slug.test(name))) {
 		throw new Error('Gardener task_names must contain only safe task names');
 	}
 	const catalog = ledgerCatalog(join(root, 'ledgers.json'));
 	return tasks.filter((name) => name.startsWith('compact-trial-')).flatMap((name) => {
-		const task = readConfig(join(root, 'gardener', `${name}.json`));
+		const task = readConfig(root, 'gardener', `${name}.json`);
 		if (task.kind !== 'compaction' || typeof task.ledger !== 'string' || !Array.isArray(task.owns) ||
 			!Array.isArray(task.state_roots) || task.state_roots.length === 0) {
 			throw new Error(`${name} must declare a trial ledger and its ownership`);
