@@ -20,7 +20,6 @@ export interface MetricsRow {
   readonly fetch_ms?: NumericCell;
   readonly extract_ms?: NumericCell;
   readonly summarize_ms?: NumericCell;
-  readonly coherence?: NumericCell;
   readonly compression?: NumericCell;
   readonly hhem?: NumericCell;
   readonly hhem_delta?: NumericCell;
@@ -32,7 +31,7 @@ export interface MetricsRow {
 }
 
 const INSTRUMENT_COLUMNS = [
-  "coherence", "compression", "hhem", "hhem_delta", "hhem_full", "score_ms",
+  "compression", "hhem", "hhem_delta", "hhem_full", "score_ms",
   "source_words", "source_words_before_cap", "summary_words",
 ] as const;
 const TIMING_COLUMNS = [

@@ -31,4 +31,9 @@ describe("daily console measurements", () => {
       output_tokens: 4, cached_tokens: 3,
     });
   });
+
+  test("does not revive the retired coherence instrument from historical rows", () => {
+    const rows = [{ coherence: 0.8, hhem: 0.9 }];
+    expect(aggregateInstruments(rows).map(entry => entry.column)).toEqual(["hhem"]);
+  });
 });
