@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CorpusFault, CorpusSealSchema } from "./declare-corpus-contracts";
 import type { CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
 import type { CorpusPreparation } from "./prepare-corpus-update";
-import { hashBytes } from "./read-corpus-snapshot";
+import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes } from "./read-corpus-snapshot";
 
 export async function resolvePrivatePath(root: string, path: string): Promise<string> {
   if (isAbsolute(path) || path.includes("\\") || path.includes(":") || path.split("/").some(p => p === ".." || p === "")) {
@@ -72,10 +72,10 @@ export async function writeCorpusParts(
     const destination = join(scratch, "corpus");
     await mkdir(join(destination, "active"), { recursive: true });
     for (const part of preparation.writeParts) {
-      await writeAtomic(join(destination, "active", `${part.sha256}.jsonl`), part.bytes, signal);
+      await writeAtomic(join(destination, ...corpusPartPath(part.sha256).split("/")), part.bytes, signal);
     }
     const manifest = JSON.stringify(preparation.snapshot);
-    await writeAtomic(join(destination, "corpus.meta.json"), manifest, signal);
+    await writeAtomic(join(destination, CORPUS_MANIFEST_NAME), manifest, signal);
     return {
       manifest_sha256: hashBytes(new TextEncoder().encode(manifest)),
       write_part_sha256s: preparation.writeParts.map(part => part.sha256),
