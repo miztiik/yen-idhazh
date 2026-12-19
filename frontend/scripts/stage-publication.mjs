@@ -8,17 +8,7 @@ import { projectDay } from '../src/lib/payload/project.ts';
 import { stagedPath } from './staged-publication.mjs';
 
 if (process.argv[2] === '--project-day') {
-	const payload = readFileSync(0, 'utf8');
-	try {
-		writeFileSync(1, projectDay(payload));
-	} catch (cause) {
-		if (cause instanceof TypeError) {
-			console.error(`PROJECTION_REFUSED: ${cause.message}`);
-			process.exit(1);
-		} else {
-			throw cause;
-		}
-	}
+	writeFileSync(1, projectDay(readFileSync(0, 'utf8')));
 	process.exit(0);
 }
 
