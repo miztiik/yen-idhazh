@@ -378,4 +378,3 @@ describe("native day assembly", () => {
     expect(result.itemsSkipped).toBe(0);
   });
 });
-

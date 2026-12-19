@@ -158,4 +158,3 @@ test("day metrics writes canonical records without the historical diagnostic", (
   expect(DayMetricsSchema.parse(written).instruments[0]?.stat.total).toBe(1);
   expect(serializeDayMetrics(written)).toBe(serialized);
 });
-
