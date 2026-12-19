@@ -18,6 +18,7 @@ import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { upsertPublicationStateEntries } from "../src/deliver-work-receipts";
 import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
 import { stageDigestObservations } from "../src/stage-digest-observations";
+import { stageDigestConsole } from "../src/stage-digest-console";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -132,7 +133,16 @@ test("stages the real candidate, preserving base projections and leaving duplica
     const ledgerPath = "state/additional-ledger/2026/12/18.json";
     const consoleFile = join(snapshot.outputRoot, ...consolePath.split("/"));
     const ledgerFile = join(snapshot.outputRoot, ...ledgerPath.split("/"));
-    await writeFile(consoleFile, "new band");
+    const console = await stageDigestConsole({
+      snapshot, candidate: stagedCandidate, registrations, date: DATE, generatedAt: AT,
+      configRoot: join(project, "config"),
+      settings: { windowDays: 1, successFloorPct: 70, quarantineAfter: 2, reliabilityFloor: 0.5,
+        minimumDecisions: 30, declineRateFloor: 0, declineRateCeiling: 1 },
+      requiredFeedDays: 1, sources: [],
+      compaction: { compactionLagDays: 0, rowsUncompacted: 0, coversThrough: null },
+      signal,
+    });
+    expect(console.band.verdict.date).toBe(DATE);
     await mkdir(dirname(ledgerFile), { recursive: true });
     await writeFile(ledgerFile, "ledger");
     await expect(snapshot.prepare({
@@ -151,13 +161,13 @@ test("stages the real candidate, preserving base projections and leaving duplica
     }
     const batch = await snapshot.prepare({
       writes: [...writes, ...observations.writes,
-        { kind: "replace", path: consolePath, sourcePath: consolePath },
+        ...console.writes,
         { kind: "add", path: ledgerPath, sourcePath: ledgerPath },
       ],
       deletions: stagedCandidate.deletions,
       permissions: {
         add: [...stagedCandidate.permissions.add, ...observations.permissions.add, ledgerPath],
-        replace: [...stagedCandidate.permissions.replace, consolePath],
+        replace: [...stagedCandidate.permissions.replace, ...console.permissions.replace],
         delete: [...stagedCandidate.permissions.delete],
       },
     });
@@ -172,7 +182,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
       kind: "replace", baseline: { oid: git(repo, "rev-parse", `HEAD:${consolePath}`) },
     });
     expect(operations.get(ledgerPath)?.kind).toBe("add");
-    expect(await readFile(consoleFile, "utf8")).toBe("new band");
+    expect(JSON.parse(await readFile(consoleFile, "utf8")).verdict.date).toBe(DATE);
     expect(await readFile(join(snapshot.outputRoot, "frontend", "public", "assist", "index", "2026-12.bin"))).toEqual(Buffer.alloc(384, 17));
     const inventory = JSON.parse(await readFile(join(snapshot.outputRoot, "frontend", "public", "publication.json"), "utf8"));
     expect(inventory.entries.find((entry: { path: string }) => entry.path === `digest/2026/12/18/${article.item_id}.json`)).toBeDefined();
