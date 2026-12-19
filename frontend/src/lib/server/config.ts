@@ -27,6 +27,8 @@ import { consoleDestinationIds } from '../console/console-destinations';
 import { REPO_ROOT } from './payload';
 import type { NumberFormatConfig } from '../number-format';
 import { resolveConsoleStyle, type ConsoleStyleInput } from '../console/console-style';
+import type { StoryComparisonColors } from '../visual/comparison-colors';
+import type { ReaderPaletteInput } from '../../../scripts/reader-palette';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -778,13 +780,8 @@ interface RawAppearance {
 	chart?: Partial<ChartConfig> & {
 		story_geometry?: Partial<StoryChartGeometryConfig>;
 	};
-	reader_palette?: {
-		dark?: {
-			stance_pairs?: readonly unknown[];
-			label_ramp?: { count?: number };
-			source_ramp?: { count?: number };
-		};
-	};
+	story_comparison_colors?: StoryComparisonColors;
+	reader_palette?: ReaderPaletteInput;
 	icons?: Partial<IconsConfig>;
 	motion?: Partial<MotionConfig>;
 }
@@ -1162,6 +1159,14 @@ export function iconsConfig(): IconsConfig {
 
 export function motionConfig(): MotionConfig {
 	return { ...MOTION_DEFAULTS, ...(appearance().motion ?? {}) };
+}
+
+export function storyComparisonColorsConfig(): StoryComparisonColors | undefined {
+	return appearance().story_comparison_colors;
+}
+
+export function readerPaletteConfig(): ReaderPaletteInput | undefined {
+	return appearance().reader_palette;
 }
 
 export interface ReaderPaletteCounts {

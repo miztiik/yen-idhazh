@@ -1,8 +1,7 @@
 /** Derive reader CSS tokens for curated classifiers and procedural OKLCH label/source ramps.
  *
  * Uses standard CSS Color 4 OKLCH-to-sRGB conversion and WCAG 2.2 relative
- * luminance with no external npm imports so backend contract checks can run
- * `build-frame-css.mjs` under bare Node without installing frontend packages.
+ * luminance without external color-library imports.
  */
 
 export interface PillTone {
@@ -54,7 +53,7 @@ const CARD_SURFACE: Readonly<Record<'dark' | 'light', string>> = {
 	light: '#ffffff'
 };
 
-const CONFIDENCE_BANDS: Readonly<Record<'dark' | 'light', ReadonlySet<string>>> = {
+export const CONFIDENCE_BANDS: Readonly<Record<'dark' | 'light', ReadonlySet<string>>> = {
 	dark: new Set(['#4bbd84', '#d6a743', '#f0836c']),
 	light: new Set(['#1a7f4b', '#8a6300', '#b4331f'])
 };

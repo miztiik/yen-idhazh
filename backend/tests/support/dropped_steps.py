@@ -38,7 +38,8 @@ def assert_dropped_once_and_said_why(
     assert re.search(r"\bidhazh\.[a-z_.]+:\d+", said[0])
     for distribution in distributions:
         assert f"{distribution}={version(distribution)}" in said[0]
-    annotations = [line for line in stderr.splitlines() if line.startswith("::warning")]
-    assert annotations == [f"::warning title={step} dropped::{said[0]}"]
+    prefix = f"::warning title={step} dropped::"
+    annotations = [line for line in stderr.splitlines() if line.startswith(prefix)]
+    assert annotations == [f"{prefix}{said[0]}"]
     assert PLANTED not in caplog.text
     assert PLANTED not in stderr

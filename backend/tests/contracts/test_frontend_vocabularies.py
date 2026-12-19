@@ -31,7 +31,7 @@ pytestmark = pytest.mark.contract
 READER: Final[Path] = (
     REPO_ROOT / "frontend" / "src" / "lib" / "console" / "machine" / "host-types.ts"
 )
-CATALOG: Final[Path] = REPO_ROOT / "frontend" / "src" / "lib" / "data" / "ledger-catalog.ts"
+CATALOG: Final[Path] = REPO_ROOT / "packages" / "common-contracts" / "src" / "ledger-catalog.ts"
 
 #: The two enums, by the name the frontend gives each one.
 VOCABULARIES: Final[dict[str, tuple[str, ...]]] = {
@@ -44,7 +44,7 @@ def members(text: str, name: str) -> tuple[str, ...]:
     """What the frontend's `export const <name> = [...] as const;` holds, in order."""
     found = re.search(rf"export const {name} = \[(.*?)\] as const;", text, re.DOTALL)
     assert found, f"{READER.name} no longer declares {name} as a frozen array"
-    return tuple(re.findall(r"'([^']*)'", found[1]))
+    return tuple(value for _, value in re.findall(r"""(['"])(.*?)\1""", found[1]))
 
 
 @pytest.mark.parametrize("name", sorted(VOCABULARIES))
@@ -61,7 +61,9 @@ def test_frontend_catalog_vocabularies_match_registry_contract() -> None:
     assert members(source, "LEDGER_LIFECYCLE_STATUSES") == tuple(
         member.value for member in LedgerLifecycleStatus
     )
-    assert f"export const LEDGER_SEGMENT_PATTERN = '{LEDGER_SEGMENT_PATTERN}';" in source
+    pattern = re.search(r"""export const LEDGER_SEGMENT_PATTERN = (['"])(.*?)\1;""", source)
+    assert pattern is not None
+    assert pattern[2] == LEDGER_SEGMENT_PATTERN
 
 
 def test_top_stories_reader_names_the_producer_vocabularies() -> None:
