@@ -69,6 +69,7 @@ export const ChartEvidenceSchema = z.strictObject({
     if (rate !== expected) reject(ctx, `${name} must equal its count divided by displayed_values`, [name]);
   }
 });
+export type ChartEvidence = z.infer<typeof ChartEvidenceSchema>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

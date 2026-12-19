@@ -32,10 +32,16 @@ const ElementIdSchema = z.string().regex(/^[a-z]{1,8}-[0-9]{1,6}-[0-9]{1,6}$/);
 const MarkIdSchema = z.string().regex(/^m[0-9]{1,3}$/);
 const DateOrYearSchema = z.string().regex(/^[0-9]{4}(?:-[0-9]{2}-[0-9]{2})?$/);
 const DerivedNumberSchema = z.string().max(41).regex(/^-?[0-9]+(?:\.[0-9]+)?$/);
-const DerivedUnitSchema = z.string().min(1).max(32);
-const UntrustedLineSchema = z.string().min(1).max(500);
-const PlanTitleSchema = z.string().min(1).max(80);
-const PlanCaptionSchema = z.string().min(1).max(200);
+function boundedText(maximum: number) {
+  return z.string().refine(value => {
+    const length = Array.from(value).length;
+    return length >= 1 && length <= maximum;
+  }).meta({ minLength: 1, maxLength: maximum });
+}
+const DerivedUnitSchema = boundedText(32);
+const UntrustedLineSchema = boundedText(500);
+const PlanTitleSchema = boundedText(80);
+const PlanCaptionSchema = boundedText(200);
 const RoleMarkIdsSchema = z.array(MarkIdSchema).max(MAX_IDS_PER_ROLE);
 
 export const AxisTitlesSchema = z.strictObject({
