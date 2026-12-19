@@ -54,6 +54,8 @@ export async function preparePublisherAuthority(input: {
       run_id: `${admitted.workers.selection.date}-${execution.executionId}`,
       attempt: execution.attempt,
       job: execution.job,
+      pipeline_name: "digest",
+      task_name: execution.job,
       shard: 0,
       producer: "services.digest_publisher",
       git_sha: execution.revision,

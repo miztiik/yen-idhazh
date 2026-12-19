@@ -45,7 +45,8 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     });
     const request = { source: "retained" as const, source_run_id: "17", mode: "check-only" as const };
     expect(authority.authorize(request, retained)).toMatchObject({
-      run_id: `${DATE}-18`, attempt: 2, job: "assemble", shard: 0, git_sha: revision,
+      run_id: `${DATE}-18`, attempt: 2, job: "assemble",
+      pipeline_name: "digest", task_name: "assemble", shard: 0, git_sha: revision,
     });
     expect(() => authority.authorize({ ...request, mode: "publish" }, retained)).toThrow("does not permit writes");
     expect(() => authority.authorize({ ...request, source_run_id: "19" }, retained)).toThrow("Retained source");
