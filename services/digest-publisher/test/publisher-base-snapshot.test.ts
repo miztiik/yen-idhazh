@@ -49,6 +49,11 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     await expect(first.hasDirectory("data/mutable")).rejects.toThrow("not a directory");
     expect(await first.listDayFiles("data/fragments", ".json")).toEqual(["data/fragments/one.json"]);
     expect(await first.listDayFiles("data/fragments", ".parquet")).toEqual(["data/fragments/one.parquet"]);
+    expect(await first.listDayEntries("data/fragments")).toEqual([
+      { path: "data/fragments/ignored.txt", mode: "100644", type: "blob" },
+      { path: "data/fragments/one.json", mode: "100644", type: "blob" },
+      { path: "data/fragments/one.parquet", mode: "100644", type: "blob" },
+    ]);
     expect(await first.listDayFiles("absent", ".json")).toEqual([]);
     await expect(first.listDayFiles("data/unsafe", ".json")).rejects.toThrow("not a plain file");
     const files = await first.materializeNamed(["data/mutable", "data/absent"]);
