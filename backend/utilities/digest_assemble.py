@@ -153,8 +153,6 @@ def require_selected_candidate(
             raise IntegrityError("retained selected fragment has no accepted edition run")
         present_ids = {item.item_id for item in edition.items}
         remaining = {item_id: key for item_id, key in pending.items() if item_id not in present_ids}
-        if len(edition.items) + len(remaining) > settings.app.run.safety_ceiling_per_day:
-            raise IntegrityError("selected candidate exceeds the day's work ceiling")
     if not remaining:
         return
     window = settings.app.collect.published_window_days

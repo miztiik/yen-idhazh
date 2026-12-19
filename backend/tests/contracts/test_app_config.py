@@ -992,6 +992,18 @@ def test_the_retired_worker_count_settings_are_refused_by_name_and_discarded_fro
             AppConfig.model_validate(payload)
 
 
+def test_daily_publication_ceiling_is_discarded_only_from_older_configs() -> None:
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["run"]["safety_ceiling_per_day"] = 640
+    payload["version"] = "2026-12-15"
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert "safety_ceiling_per_day" not in migrated["run"]
+    assert migrated["run"]["safety_ceiling_per_run"] == payload["run"]["safety_ceiling_per_run"]
+    payload["version"] = AppConfig.schema_version()
+    with pytest.raises(ValidationError, match="safety_ceiling_per_day"):
+        AppConfig.model_validate(payload)
+
+
 def test_the_item_health_census_is_not_switchable() -> None:
     """The denominator under every rate this project publishes has no off switch.
 

@@ -24,21 +24,8 @@ class RunConfig(Model):
             "only ever refuses - it never chooses content, ranks it, or reorders it. "
             "It began as a crash guard against a mis-parsed feed and supply overtook "
             "it: items_planned has matched this ceiling on every run since "
-            "2026-08-25. The configured value is in config/idhazh.json. What it is "
-            "NOT is a bound on the day - use safety_ceiling_per_day for that, "
-            "configured in the same file."
-        ),
-    )
-    safety_ceiling_per_day: int = Field(
-        default=640,
-        ge=1,
-        description=(
-            "What the whole day may publish, across every run of it. The configured "
-            "value is in config/idhazh.json. A guardrail like its neighbour - it only "
-            "ever refuses, and a day under it is untouched. It counts what earlier "
-            "runs of this date actually put in front of a reader, so a run that failed "
-            "to publish costs the day nothing. Lowering it is an editorial decision "
-            "about how long a day should be, and it is the maintainer's."
+            "2026-08-25. The configured value is in config/idhazh.json. It does "
+            "not bound the number of items published across the whole day."
         ),
     )
     shard_timeout_minutes: int = Field(

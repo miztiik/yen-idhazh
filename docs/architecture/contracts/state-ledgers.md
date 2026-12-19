@@ -136,16 +136,15 @@ projection. Backend windowed reads still use `ledger.load_days`
 
 Two tasks read it: `workflow-runs` and `workflow-artifacts` each read their own rows of the last `mark_lookback_days` UTC days, by named day, to find where their last walk stopped ([../publishing/idhazh-gardener.md](../publishing/idhazh-gardener.md#the-collection-tasks)). It files at the `raw-and-compact` grain; what `prefix` means for that grain, and which builders refuse it, is [ledger-registry.md](ledger-registry.md#a-ledger-under-the-two-roots).
 
-## The published ledger sizes from the ceiling, not from today
+## The published ledger follows published work
 
 The published ledger files by the day the published tree itself uses. The assemble job files one raw file under `state/raw/published/` for the day its own rows name, and writes no other day.
 
 Its read carries `collect.published_window_days`, which the committed config sets to 730, or two years: `ledger.load_published` names the days in range and reads those days and no others. A cover of `-1` reads every held month instead, one at a time. **The day grain is what makes a finite cover possible**: a reader opens the days its window names and skips the rest.
 
-Size it from the configured ceilings. The per-run and per-day limits live in
-[`config/idhazh.json`](../../../config/idhazh.json), and the scheduled triggers
-live in [the digest workflow](../../../.github/workflows/digest.yml). The
-published ledger's maximum daily size follows the configured day ceiling.
+Daily size follows the work actually published across runs. There is no daily
+publication count ceiling; scheduled triggers live in
+[the digest workflow](../../../.github/workflows/digest.yml).
 
 The unbounded read folds one held month into the answer before it reads the next, whatever the history holds. `backend/tests/test_ledger.py::test_the_unbounded_cover_reads_one_held_month_at_a_time` builds six months and checks that the unbounded path asks for each held month. This is a behavior check, not a peak-memory measurement. See [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md).
 
