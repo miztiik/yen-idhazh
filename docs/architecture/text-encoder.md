@@ -1,6 +1,6 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-19
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
@@ -148,7 +148,9 @@ Events are `search-encoder.lifecycle` (`started`, `verifying-assets` at the `DEB
 level, `ready` with the identity, load time and resident memory, `stopped` with
 resident memory, `failed`) and `search-encoder.request` (work counts, queue wait
 and typed refusals). They never carry text, vectors, leases or paths, and there is
-no Task Performance receipt: the work runs inside the caller's measured task.
+no Task Performance receipt of its own. For a work shard, the process sits
+outside the measured command, but the command's wait for vectors remains in its
+elapsed time.
 
 `bun run --cwd services/text-encoder test:search-model` proves the committed model
 loads and answers; the [native gates](../how-to/run-the-gates.md#native-text-encoder)
@@ -168,6 +170,12 @@ bun run services/text-encoder/src/run-search-encoder-task.ts [--allow-unencoded]
 
 Without the flag, `bun run` needs its own delimiter first (`-- -- COMMAND`), as for the
 text encoder's task above.
+
+Each digest work shard and planted-canary runner gets one search process through
+the [shared work runtime](../reference/github-actions.md#content-refresh).
+Pipeline-test shards on one runner share its process and bounded queue. A local
+work command can use the wrapper above; without it the worker uses phrase tags
+and records no coherence.
 
 The binding is JSON in `IDHAZH_SEARCH_ENCODER_BINDING`: the lease, what the vectors are
 (model, width, pooling, normalization, weights digest, graph level, runtime versions) and
@@ -208,8 +216,9 @@ environment; no environment value can name another address. Its `encode(texts)` 
 `Encoder` protocol: one unit vector per text, in order, and a batch past the binding's
 `max_texts` goes in several requests. The cap is the caller's: `assist.max_tokens` for
 search vectors, coherence, the vector backfill and the retrieval tool, and
-`classification_encoding.max_tokens` for article tags. Nothing calls the client yet; the
-in-process encoder still writes every published vector.
+`classification_encoding.max_tokens` for article tags. The work shard uses the
+client for both [article tags](../concepts/classification.md#label-decisions-for-prepared-shards)
+and summary coherence.
 
 Everything that goes wrong with the process raises `SearchEncoderError`, a `RuntimeError`,
 so a caller that treats a `ValueError` as bad input never takes a missing process for a bad

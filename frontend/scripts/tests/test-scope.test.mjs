@@ -388,6 +388,7 @@ test('the work-shard runtime selects the checks of the APIs it prepares and of t
 	assert.equal(action.faithfulness, true);
 	assert.equal(action.text_encoder, true);
 	assert.equal(ciAnswer(['services/faithfulness-scorer/src/run-faithfulness-task.ts']).bun, true);
+	assert.equal(ciAnswer(['services/text-encoder/src/run-search-encoder-task.ts']).bun, true);
 });
 
 test('the protected model-label document selects its logic contract', () => {

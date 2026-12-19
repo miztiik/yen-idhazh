@@ -28,6 +28,7 @@ from support.ledger import seed_publication_inventory
 from support.paths import CONFIG_DIR, REPO_ROOT
 
 from idhazh import assemble, config
+from idhazh.ask_search_encoder import SEARCH_ENCODER_BINDING_VARIABLE, SearchEncoderClient
 from idhazh.contracts.digest_day import DigestEmbeddings
 from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
@@ -268,10 +269,13 @@ class TestAnEncoderThatRaises:
         assert encoder.calls == 1
         assert_dropped_once_and_said_why("search-vectors", caplog, capsys.readouterr().err)
 
-    def test_a_coherence_encoder_that_raises_costs_that_column_alone(
-        self, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+    def test_a_missing_coherence_binding_costs_that_column_alone(
+        self, monkeypatch: MonkeyPatch,
+        caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str],
     ) -> None:
-        def composed(encoder: Embedder | None = None, step: OptionalStep | None = None) -> EvalRow:
+        def composed(
+            encoder: SearchEncoderClient | None = None, step: OptionalStep | None = None,
+        ) -> EvalRow:
             return to_eval_row(
                 item=plan().items[0],
                 article=article(),
@@ -289,7 +293,11 @@ class TestAnEncoderThatRaises:
                 coherence_step=step,
             )
 
-        encoder = EncoderWhoseRuntimeRaises()
+        monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+        settings = config.load(CONFIG_DIR)
+        encoder = SearchEncoderClient(
+            max_tokens=settings.app.assist.max_tokens, config_dir=settings.config_dir
+        )
         step = new_coherence_step()
 
         with caplog.at_level(logging.WARNING, logger="idhazh"):
@@ -298,5 +306,7 @@ class TestAnEncoderThatRaises:
 
         assert first.coherence is None
         assert first == second == composed(), "every other column is exactly what it was"
-        assert encoder.calls == 1, "a dropped step is not tried again for the next item"
-        assert_dropped_once_and_said_why("coherence", caplog, capsys.readouterr().err)
+        assert_dropped_once_and_said_why(
+            "coherence", caplog, capsys.readouterr().err,
+            error="SearchEncoderError", distributions=(),
+        )

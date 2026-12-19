@@ -13,6 +13,7 @@ export type WorkApiFamily = {
 // can change without a code change to both. A prepared family is wrapped in this order, the first one outermost.
 export const WORK_API_FAMILIES: readonly WorkApiFamily[] = [
   { name: "faithfulness", entry: "services/faithfulness-scorer/src/run-faithfulness-task.ts", allow: "--allow-unscored" },
+  { name: "search-encoder", entry: "services/text-encoder/src/run-search-encoder-task.ts", allow: "--allow-unencoded" },
 ];
 
 function readWorkApiArguments(args: readonly string[]): { prepared: string; strict: boolean; command: string[] } {
