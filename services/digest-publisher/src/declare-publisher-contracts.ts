@@ -54,7 +54,12 @@ export type PublishDigestResult = z.infer<typeof PublishDigestResultSchema>;
 export const PublishDigestRefusalSchema = z.strictObject({
   version,
   status: z.literal("refused"),
-  code: z.enum(["INPUT", "CHECK", "CANCELLED", "DELIVERY"]),
+  code: z.enum(["INPUT", "CHECK", "CANCELLED", "DELIVERY", "UNCONFIRMED"]),
+  candidate_commit: commit.optional(),
+}).superRefine((refusal, context) => {
+  if ((refusal.code === "UNCONFIRMED") !== (refusal.candidate_commit !== undefined)) {
+    context.addIssue({ code: "custom", path: ["candidate_commit"], message: "Only an unconfirmed attempt names its candidate" });
+  }
 }).meta(meta);
 export type PublishDigestRefusal = z.infer<typeof PublishDigestRefusalSchema>;
 

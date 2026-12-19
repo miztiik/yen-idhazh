@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { createRootContext } from "@idhazh/common-contracts";
 import {
   describeDigestPublisherRoutes, DIGEST_PUBLISH_VERSION, PublishDigestReceiptSchema,
-  PublishDigestRequestSchema, PublishDigestResultSchema,
+  PublishDigestRefusalSchema, PublishDigestRequestSchema, PublishDigestResultSchema,
 } from "../src/declare-publisher-contracts";
 import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
 
@@ -28,6 +28,16 @@ test("a result distinguishes private checks from observed publication and reconc
   expect(PublishDigestResultSchema.safeParse({ ...result, observed_tip: null }).success).toBe(false);
   expect(PublishDigestResultSchema.safeParse({ ...result, items_failed: 3 }).success).toBe(false);
   expect(PublishDigestResultSchema.safeParse({ ...result, source_revision: "a".repeat(41) }).success).toBe(false);
+});
+
+test("an unconfirmed push retains its candidate without claiming a landed result", () => {
+  const refusal = {
+    version: DIGEST_PUBLISH_VERSION, status: "refused", code: "UNCONFIRMED", candidate_commit: "a".repeat(40),
+  };
+  expect(PublishDigestRefusalSchema.safeParse(refusal).success).toBe(true);
+  expect(PublishDigestRefusalSchema.safeParse({ ...refusal, candidate_commit: undefined }).success).toBe(false);
+  expect(PublishDigestRefusalSchema.safeParse({ ...refusal, code: "CANCELLED" }).success).toBe(false);
+  expect(PublishDigestRefusalSchema.safeParse({ ...refusal, candidate_commit: "invalid" }).success).toBe(false);
 });
 
 test("receipt paths are sorted, unique and cannot name both a write and a deletion", () => {
