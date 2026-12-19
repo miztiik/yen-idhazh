@@ -1,0 +1,882 @@
+import { afterEach, expect, test } from "bun:test";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import {
+  deriveDigestItemId,
+  deriveUrlKey,
+  DIGEST_SELECTED_ARTICLES_VERSION,
+  createChildContext,
+  createRootContext,
+  readTraceContext,
+  readDigestSelection,
+  writeTraceContext,
+} from "@idhazh/common-contracts";
+import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
+import { loadConfig } from "@idhazh/host-probes/config";
+import { START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
+import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
+import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
+import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
+import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { recordDigestShard } from "../src/record-digest-shard";
+import { createDigestModelExchange } from "../src/digest-model-exchange";
+import { processDigestShardWork } from "../src/process-digest-shard-work";
+import { runDigestShard } from "../src/run-digest-shard";
+import { createDigestMachine } from "../src/record-digest-performance";
+import { retainDigestPerformanceFile } from "../src/retain-digest-performance";
+import { writeDigestPreparedArticle, writeDigestPipelineInputs } from "../src/write-digest-item-members";
+import { extractDigestVisualElements } from "@idhazh/visuals";
+import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
+import { serializeVisualData, VisualsConfigSchema } from "@idhazh/visuals";
+import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
+
+const temporaryRoots: string[] = [];
+
+async function temporaryRoot(): Promise<string> {
+  const root = join(import.meta.dir, "..", `.digest-worker-${randomUUID()}`);
+  await mkdir(root);
+  temporaryRoots.push(root);
+  return root;
+}
+
+afterEach(async () => {
+  await Promise.all(temporaryRoots.splice(0).map(path => rm(path, { recursive: true, force: true })));
+});
+
+function selectedArticle(index: number) {
+  const url = `https://example.test/wind?article=${index}`;
+  const url_key = deriveUrlKey(url);
+  return {
+    url_key,
+    feed_id: "feed-a",
+    publisher_id: null,
+    canonical_url: url,
+    title: `Wind report ${index}`,
+    categories: [],
+    author: null,
+    published_at: "2026-12-18T10:00:00Z",
+    published_at_source: "source",
+    weight: 1,
+    word_count: 10,
+    substance_word_count: 10,
+    editorial_rank: index,
+    estimated_work: 10,
+    worker_assignment: 0,
+    ratings: {
+      base_article_score: 0,
+      marginal_score: 0,
+      adjustments: [
+        { term: "article_pass_rate", value: 0 },
+        { term: "substance_quality_score", value: 0 },
+        { term: "domain_diversity_penalty", value: 0 },
+        { term: "feed_diversity_penalty", value: 0 },
+        { term: "novelty_bonus", value: 0 },
+      ],
+      recency_score: 0,
+      feed_authority_score: 0,
+    },
+    timing_at: "2026-12-18T10:00:00Z",
+    timing_basis: "published_at",
+    age_hours: 1,
+    freshness_cutoff_at: "2026-12-18T00:00:00Z",
+    occurrence_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    fetched_at: "2026-12-18T12:00:00Z",
+    extractor_version: "extract-v1",
+    sanitizer_version: "sanitize-v1",
+    article_text: "Wind power increased from 20 MW to 40 MW over one year.",
+    tier: 1,
+    item_id: deriveDigestItemId(url_key),
+  };
+}
+
+function articleOf(selected: ReturnType<typeof selectedArticle>) {
+  return ArticleSchema.parse({
+    item_id: selected.item_id,
+    url_key: selected.url_key,
+    source_url: selected.canonical_url,
+    canonical_url: selected.canonical_url,
+    source_id: selected.feed_id,
+    tier: selected.tier,
+    section_id: null,
+    tags: [],
+    rank_score: 0,
+    title: selected.title,
+    title_source: "feed",
+    text: selected.article_text,
+    word_count: selected.word_count,
+    source_word_count: selected.word_count,
+    token_count: 12,
+    fetched_at: selected.fetched_at,
+    status: "ok",
+    extractor_version: selected.extractor_version,
+    sanitizer_version: selected.sanitizer_version,
+  });
+}
+
+function summaryOf(selected: ReturnType<typeof selectedArticle>) {
+  const summary = "Wind capacity doubled.";
+  const title = "Wind capacity grows";
+  return SummarySchema.parse({
+    item_id: selected.item_id,
+    url_key: selected.url_key,
+    title,
+    summary,
+    output_digest: deriveSummaryOutputDigest(summary, title),
+    model_id: "digest-model",
+    generated_at: "2026-12-18T12:10:00Z",
+    status: "ok",
+  });
+}
+
+function healthOf(selected: ReturnType<typeof selectedArticle>) {
+  return ItemHealthRowSchema.parse({
+    date: "2026-12-18",
+    run_id: "2026-12-18-1",
+    item_id: selected.item_id,
+    url_key: selected.url_key,
+    canonical_url: selected.canonical_url,
+    source_id: selected.feed_id,
+    vertical: null,
+    stage: "publish",
+    outcome: "ok",
+    source_chars: selected.article_text.length,
+    source_words: selected.word_count,
+    source_words_before_cap: selected.word_count,
+    machine_shard: 0,
+    machine_job: "work",
+  });
+}
+
+function evalOf(selected: ReturnType<typeof selectedArticle>) {
+  const summary = summaryOf(selected);
+  return EvalRowSchema.parse({
+    date: "2026-12-18",
+    run_id: "2026-12-18-1",
+    item_id: selected.item_id,
+    url_key: selected.url_key,
+    source_url: selected.canonical_url,
+    title: selected.title,
+    vertical: null,
+    model_id: "digest-model",
+    summary_attempt: 1,
+    hhem: 0.9,
+    hhem_full: 0.8,
+    hhem_delta: 0.1,
+    truncation_flagged: false,
+    compression: 0.5,
+    band: "high",
+    source_words_before_cap: selected.word_count,
+    source_words: selected.word_count,
+    summary_words: 3,
+    pipeline_fingerprint: null,
+    output_digest: summary.output_digest,
+    scorer_version: "recorded-scorer",
+    scored_at: "2026-12-18T12:11:00Z",
+    score_ms: 4,
+  });
+}
+
+function visualOf(selected: ReturnType<typeof selectedArticle>) {
+  return VisualDecisionSchema.parse({
+    item_id: selected.item_id,
+    url_key: selected.url_key,
+    kind: "none",
+    rationale: "The model declined a chart",
+    model_reason: null,
+    spec: null,
+    data_path: null,
+    alt_text: null,
+    model_id: "digest-model",
+    decided_at: "2026-12-18T12:10:00Z",
+    none_reason: "model_declined",
+  });
+}
+
+function pipelineInputs() {
+  return PipelineInputsSchema.parse({
+    model_sha256: "1".repeat(64),
+    quantisation: "Q4_K_M",
+    runtime_build: "llama.cpp",
+    chat_template_sha256: "2".repeat(64),
+    prompt_sha256: "3".repeat(64),
+    output_schema_sha256: "4".repeat(64),
+    truncation_cap_tokens: 10000,
+    sampling: { temperature: "0.2" },
+    runtime_flags: { "-c": "8192" },
+    n_ctx: 8192,
+    n_batch: 512,
+    n_ubatch: 128,
+    n_threads: 4,
+    runner_class: "standard",
+    extractor_version: "extract-v1",
+    sanitizer_version: "sanitize-v1",
+  });
+}
+
+async function writeRecording(root: string) {
+  const date = "2026-12-18";
+  const run_id = `${date}-1`;
+  const first = selectedArticle(1);
+  const interrupted = selectedArticle(2);
+  const selection = {
+    schema_version: DIGEST_SELECTED_ARTICLES_VERSION,
+    run_id,
+    attempt: 1,
+    date,
+    evaluated_at: `${date}T12:00:00Z`,
+    producer_sha: "a".repeat(40),
+    config_sha256: "b".repeat(64),
+    rank_offset: 0,
+    articles: [first, interrupted],
+  };
+  const selectedArticlesPath = join(root, "selected-articles.json");
+  const itemsDirectory = join(root, "items");
+  const configDirectory = join(root, "config");
+  const stateRoot = join(root, "state");
+  await Promise.all([
+    mkdir(itemsDirectory),
+    mkdir(configDirectory),
+    mkdir(stateRoot),
+  ]);
+  await writeFile(selectedArticlesPath, JSON.stringify(selection));
+  await writeFile(join(itemsDirectory, "inputs.json"), JSON.stringify(pipelineInputs()));
+  await Promise.all([
+    writeFile(join(itemsDirectory, `${first.item_id}.article.json`), JSON.stringify(articleOf(first))),
+    writeFile(join(itemsDirectory, `${first.item_id}.summary.json`), JSON.stringify(summaryOf(first))),
+    writeFile(join(itemsDirectory, `${first.item_id}.health.json`), JSON.stringify(healthOf(first))),
+    writeFile(join(itemsDirectory, `${first.item_id}.eval.json`), JSON.stringify(evalOf(first))),
+    writeFile(join(itemsDirectory, `${first.item_id}.visual.json`), JSON.stringify(visualOf(first))),
+    writeFile(join(itemsDirectory, `${interrupted.item_id}.article.json`), JSON.stringify(articleOf(interrupted))),
+  ]);
+  const registration = (name: string) => ({
+    name,
+    grain: "raw-and-compact",
+    prefix: [name],
+    suffix: null,
+    publish_to_data_explorer: true,
+  });
+  await writeFile(join(configDirectory, "ledgers.json"), JSON.stringify({
+    families: ["item-health", "summary-quality-evals"].map(name => ({
+      name,
+      lifecycle_status: "active",
+      description: `${name} records`,
+      onboarded: date,
+      ledgers: [registration(name)],
+    })),
+  }));
+  const applicationConfig = await Bun.file(
+    resolve(import.meta.dir, "../../../config/idhazh.json"),
+  ).json();
+  await writeFile(join(configDirectory, "idhazh.json"), JSON.stringify(applicationConfig));
+  return { selectedArticlesPath, itemsDirectory, stateRoot, configDirectory, first, interrupted, run_id };
+}
+
+function recordInput(recording: Awaited<ReturnType<typeof writeRecording>>, dispatchCount = 1) {
+  return {
+    selectedArticlesPath: recording.selectedArticlesPath,
+    itemsDirectory: recording.itemsDirectory,
+    stateRoot: recording.stateRoot,
+    configDirectory: recording.configDirectory,
+    dispatchCount,
+    shard: 0,
+    writer: {
+      run_id: recording.run_id,
+      attempt: 1,
+      job: "work",
+      pipeline_name: "digest",
+      task_name: "work",
+      shard: 0,
+      producer: "stages.work",
+      git_sha: "c".repeat(40),
+    },
+  } as const;
+}
+
+test("native Work prepares and records a selected article using recorded service replies", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
+  rawSelection.articles = [rawSelection.articles[0]];
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(rawSelection));
+  const repo = resolve(import.meta.dir, "../../../");
+  const initial = await createDigestModelExchange(repo);
+  const itemsDirectory = join(root, "native-items");
+  let analysisTrace = "";
+  const result = await runDigestShard({
+    root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
+    performanceDirectory: join(root, "performance"),
+    dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
+    faithfulness: false, signal: new AbortController().signal, searchBinding: null,
+    readModelProps: async () => ({ chat_template: "recorded model template" }),
+    textAnalysisTransport: async (_url, init) => {
+      analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
+      return Response.json({
+        features: [
+          { feature: "entities", status: "complete", data: { mentions: [] } },
+          { feature: "sentences", status: "complete", data: { sentences: [] } },
+        ],
+      });
+    },
+    modelTransport: async (url, payload) => {
+      if (url.endsWith("/apply-template")) {
+        const messages = payload.messages as { role: string; content: string }[];
+        return {
+          prompt: messages.map(message =>
+            `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
+          ).join("") + "<|im_start|>assistant",
+        };
+      }
+      return {
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+          title: "Wind output rises",
+          summary: "Wind output increased over two years, with the largest reported figure reached in the latest year.",
+          classification: {
+            article_kind: initial.taxonomy.article_kinds[0]!.id,
+            sentiment: initial.taxonomy.sentiments[0]!.id,
+            stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+          },
+        }) } }],
+        usage: { prompt_tokens: 90, completion_tokens: 42 },
+      };
+    },
+  });
+  expect(result).toEqual({ planned: 1, completed: 1, abandoned: 0 });
+  const tracePath = join(root, "performance", "traces", "2026", "12", "18",
+    `${recordInput(recording).writer.run_id}-1-work-00.jsonl`);
+  const traceText = await readFile(tracePath, "utf8");
+  const span = JSON.parse(traceText.trim());
+  expect(span.name).toBe("analyze");
+  expect(analysisTrace.startsWith(`00-${span.trace_id}-${span.span_id}-`)).toBe(true);
+  expect(traceText).not.toContain(recording.first.article_text);
+  const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
+  expect(inputs.turn_markers_sha256).toMatch(/^[a-f0-9]{64}$/u);
+  const persisted = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
+  expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
+});
+
+test("Work cancellation resumes only verified same-launch members", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const itemsDirectory = join(root, "new-items");
+  const repo = resolve(import.meta.dir, "../../../");
+  const initial = await createDigestModelExchange(repo);
+  const configRoot = join(repo, "config");
+  const probes = await loadConfig(join(configRoot, "host-probes.json"));
+  const taskSettings = await loadTaskPerformanceSettings(join(configRoot, "idhazh.json"));
+  const writer = recordInput(recording).writer;
+  const execution = {
+    run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest", shard: writer.shard,
+    git_sha: writer.git_sha, runner_job: "work", accounting_days: ["2026-12-18"],
+  };
+  const recorder = createTaskPerformanceHandler({
+    maxRequestBodyBytes: probes.max_request_body_bytes,
+    recording: { outputRoot: recording.stateRoot, execution, settings: taskSettings,
+      registryPath: join(configRoot, "ledgers.json") },
+    report: () => {},
+  });
+  let profileStarted = false;
+  let analysisBeforeProfile = false;
+  const machine = await createDigestMachine({
+    origin: "http://127.0.0.1:8788", stateRoot: recording.stateRoot,
+    registryPath: join(configRoot, "ledgers.json"), execution, date: "2026-12-18",
+    timeoutMs: probes.task_profile.lifecycle_timeout_ms,
+    maxResponseBytes: probes.max_request_body_bytes, context: createRootContext(),
+    dispatch: request => {
+      if (new URL(request.url).pathname === START_TASK_PROFILE_PATH) profileStarted = true;
+      return recorder.fetch(request);
+    },
+  });
+  const reports: Array<Parameters<NonNullable<Parameters<typeof runDigestShard>[0]["recording"]>["report"]>[0]> = [];
+  const target = { pid: process.pid, start_ticks: "1" };
+  const workRecording = {
+    machine, target,
+    inventory: { incomplete: true, processes: [
+      { role: "digest-worker" as const, slot: 0, pin: target },
+      { role: "machine-api" as const, slot: 0, pin: null },
+      { role: "command-supervisor" as const, slot: 0, pin: null },
+    ] },
+    report: async (report: typeof reports[number]) => {
+      reports.push(report);
+      const saved = report.receipt?.receipt;
+      if (saved?.status === "written") {
+        await retainDigestPerformanceFile({
+          stateRoot: recording.stateRoot, outputRoot: join(root, "performance"), receipt: saved.files[0],
+          verify: outputRoot => verifyTaskPerformanceReceipt({
+            outputRoot, registryPath: join(configRoot, "ledgers.json"),
+            writer: { run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest",
+              task_name: "work", shard: writer.shard, git_sha: writer.git_sha },
+            row: saved.row, receipt: saved.files[0],
+          }),
+        });
+      }
+      for (const operation of report.operations ?? []) {
+        const receipt = operation.receipt;
+        if (receipt?.status !== "written" || operation.reused) continue;
+        await retainDigestPerformanceFile({
+          stateRoot: recording.stateRoot, outputRoot: join(root, "performance"), receipt: receipt.files[0],
+          verify: outputRoot => verifyTaskPerformanceReceipt({
+            outputRoot, registryPath: join(configRoot, "ledgers.json"),
+            writer: { run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest",
+              task_name: operation.taskName, shard: writer.shard, git_sha: writer.git_sha },
+            row: receipt.row, receipt: receipt.files[0],
+          }),
+        });
+      }
+    },
+  };
+  const controller = new AbortController();
+  let calls = 0;
+  const launch = {
+    root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
+    performanceDirectory: join(root, "performance"),
+    dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
+    faithfulness: false, searchBinding: null,
+    readModelProps: async () => ({ chat_template: "recorded model template" }),
+    textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string> }) => {
+      if (!profileStarted) analysisBeforeProfile = true;
+      const request = readTraceContext(init.headers);
+      if (request === undefined) throw new Error("Missing Work request context");
+      return Response.json({
+        features: [
+          { feature: "entities", status: "complete", data: { mentions: [] } },
+          { feature: "sentences", status: "complete", data: { sentences: [] } },
+        ],
+      }, { headers: writeTraceContext(createChildContext(request)) });
+    },
+    modelTransport: async (url: string, payload: Record<string, unknown>) => {
+      if (url.endsWith("/apply-template")) {
+        const messages = payload.messages as { role: string; content: string }[];
+        return { prompt: messages.map(message =>
+          `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
+        ).join("") + "<|im_start|>assistant" };
+      }
+      calls += 1;
+      if (calls === 2) {
+        controller.abort();
+        throw new DOMException("Cancelled", "AbortError");
+      }
+      return {
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({
+          title: "Wind output rises",
+          summary: "Wind output increased over two years, with the largest reported figure reached in the latest year.",
+          classification: {
+            article_kind: initial.taxonomy.article_kinds[0]!.id,
+            sentiment: initial.taxonomy.sentiments[0]!.id,
+            stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+          },
+        }) } }],
+        usage: { prompt_tokens: 90, completion_tokens: 42 },
+      };
+    },
+  };
+  await expect(runDigestShard({ ...launch, signal: controller.signal, recording: workRecording })).rejects.toThrow();
+  expect(profileStarted).toBe(true);
+  expect(analysisBeforeProfile).toBe(false);
+  await recorder.close();
+  const observed = reports[0]?.receipt;
+  expect(observed?.profileStatus).toBe("unavailable");
+  expect(observed?.receipt.status).toBe("written");
+  if (observed?.receipt.status !== "written") throw new Error("Cancelled Work must have a receipt");
+  expect(observed.receipt.row).toMatchObject({
+    outcome: "cancelled", completed_count: 1, work_window: "ready-work",
+    process_measurements: null, task_cgroup: null,
+  });
+  const written = observed.receipt;
+  const initialOperations = reports.flatMap(report => report.operations ?? []);
+  const originalOperation = initialOperations.find(operation => operation.taskName === "run-ner-spacy")?.receipt;
+  if (originalOperation?.status !== "written") throw new Error("Source analysis must have a receipt");
+  const physical = await retainDigestPerformanceFile({
+    stateRoot: recording.stateRoot, outputRoot: join(root, "retained"),
+    receipt: written.files[0],
+    verify: outputRoot => verifyTaskPerformanceReceipt({
+      outputRoot, registryPath: join(configRoot, "ledgers.json"),
+      writer: { run_id: writer.run_id, attempt: writer.attempt, pipeline_name: "digest",
+        task_name: "work", shard: writer.shard, git_sha: writer.git_sha },
+      row: written.row, receipt: written.files[0],
+    }),
+  });
+  const physicalBytes = await readFile(join(root, "retained", ...physical.source_path.split("/")));
+  expect(physical.file_sha256).toBe(createHash("sha256").update(physicalBytes).digest("hex"));
+  const taskPath = join(root, "performance", ...written.files[0].path.split("/"));
+  const originalTaskBytes = await readFile(taskPath);
+  const originalTaskTime = (await stat(taskPath)).mtimeMs;
+  await rm(join(recording.stateRoot, ...written.files[0].path.split("/")));
+  expect(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).exists()).toBe(true);
+  expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.article.json`)).exists()).toBe(true);
+  expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists()).toBe(false);
+  const members = ["article", "summary", "visual", "health"];
+  const before = await Promise.all(members.map(async suffix => {
+    const path = join(itemsDirectory, `${recording.first.item_id}.${suffix}.json`);
+    return { bytes: await readFile(path), modified: (await stat(path)).mtimeMs };
+  }));
+  await expect(runDigestShard({ ...launch, signal: new AbortController().signal })).rejects.toThrow("trusted same-launch");
+  const partialPath = join(itemsDirectory, `${recording.interrupted.item_id}.article.json`);
+  const originalPartial = await readFile(partialPath);
+  const foreignPartial = JSON.parse(originalPartial.toString());
+  foreignPartial.text = `Foreign ${foreignPartial.text}`;
+  const foreignBytes = Buffer.from(JSON.stringify(foreignPartial));
+  await writeFile(partialPath, foreignBytes);
+  await expect(runDigestShard({
+    ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
+  })).rejects.toThrow();
+  expect(await readFile(partialPath)).toEqual(foreignBytes);
+  expect(calls).toBe(2);
+  await writeFile(partialPath, originalPartial);
+  const inputsPath = join(itemsDirectory, "inputs.json");
+  const savedInputs = await readFile(inputsPath);
+  const changedInputs = JSON.parse(savedInputs.toString());
+  changedInputs.runtime_build = "different-build";
+  await writeFile(inputsPath, JSON.stringify(changedInputs));
+  await expect(runDigestShard({
+    ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
+  })).rejects.toThrow("inputs differ");
+  await writeFile(inputsPath, savedInputs);
+  const selected = await Bun.file(recording.selectedArticlesPath).json();
+  selected.articles[0].article_text += " A different source.";
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
+  await expect(runDigestShard({
+    ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
+  })).rejects.toThrow("selected input");
+  selected.articles[0].article_text = recording.first.article_text;
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
+  const secondRoot = join(root, "second-listener-state");
+  let secondPosts = 0;
+  const secondRecorder = createTaskPerformanceHandler({
+    maxRequestBodyBytes: probes.max_request_body_bytes,
+    recording: { outputRoot: secondRoot, execution, settings: taskSettings,
+      registryPath: join(configRoot, "ledgers.json") },
+    report: () => {},
+  });
+  const secondMachine = await createDigestMachine({
+    origin: "http://127.0.0.1:8788", stateRoot: secondRoot,
+    registryPath: join(configRoot, "ledgers.json"), execution, date: "2026-12-18",
+    timeoutMs: probes.task_profile.lifecycle_timeout_ms,
+    maxResponseBytes: probes.max_request_body_bytes, context: createRootContext(),
+    dispatch: request => { secondPosts += 1; return secondRecorder.fetch(request); },
+  });
+  const resumedRecording = { ...workRecording, machine: secondMachine };
+  const resumed = await runDigestShard({
+    ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
+    recording: resumedRecording,
+  });
+  expect(reports.filter(report => report.reused)[0]?.reused).toEqual(written);
+  expect(await readFile(taskPath)).toEqual(originalTaskBytes);
+  expect((await stat(taskPath)).mtimeMs).toBe(originalTaskTime);
+  expect(resumed).toEqual({ planned: 2, completed: 2, abandoned: 0 });
+  expect(calls).toBe(3);
+  const alreadyComplete = await runDigestShard({
+    ...launch, signal: new AbortController().signal, resumeTrustedScope: true, recording: resumedRecording,
+  });
+  expect(alreadyComplete).toEqual({ planned: 2, completed: 2, abandoned: 0 });
+  expect(reports.filter(report => report.reused)[1]?.reused).toEqual(written);
+  expect(reports.flatMap(report => report.operations ?? []).filter(operation =>
+    operation.taskName === "run-ner-spacy" && operation.reused
+  )).toHaveLength(2);
+  expect(reports.filter(report => report.receipt !== undefined || report.reused !== undefined)).toHaveLength(3);
+  expect(secondPosts).toBe(0);
+  await secondRecorder.close();
+  expect(calls).toBe(3);
+  for (const [index, suffix] of members.entries()) {
+    const path = join(itemsDirectory, `${recording.first.item_id}.${suffix}.json`);
+    expect(await readFile(path)).toEqual(before[index]!.bytes);
+    expect((await stat(path)).mtimeMs).toBe(before[index]!.modified);
+  }
+  const result = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
+  expect(result).toMatchObject({ status: "written", items_planned: 2, items_recorded: 2 });
+  const failureRoot = join(root, "failure-state");
+  const failureRecorder = createTaskPerformanceHandler({
+    maxRequestBodyBytes: probes.max_request_body_bytes,
+    recording: { outputRoot: failureRoot, execution, settings: taskSettings,
+      registryPath: join(configRoot, "ledgers.json") },
+    report: () => {},
+  });
+  const failureMachine = await createDigestMachine({
+    origin: "http://127.0.0.1:8788", stateRoot: failureRoot,
+    registryPath: join(configRoot, "ledgers.json"), execution, date: "2026-12-18",
+    timeoutMs: probes.task_profile.lifecycle_timeout_ms,
+    maxResponseBytes: probes.max_request_body_bytes, context: createRootContext(),
+    dispatch: request => failureRecorder.fetch(request),
+  });
+  const failureReports: typeof reports = [];
+  calls = 0;
+  await expect(runDigestShard({
+    ...launch, itemsDirectory: join(root, "failure-items"), performanceDirectory: join(root, "failure-performance"),
+    signal: new AbortController().signal,
+    recording: { ...workRecording, machine: failureMachine, report: report => { failureReports.push(report); } },
+  })).rejects.toThrow();
+  await failureRecorder.close();
+  const failureReceipt = failureReports[0]?.receipt?.receipt;
+  if (failureReceipt?.status !== "written") throw new Error("Failed Work must have a receipt");
+  expect(failureReceipt.row).toMatchObject({ outcome: "error", completed_count: 1 });
+}, 30_000);
+
+test("Work records wind chart and decline alongside capped and full scoring", async () => {
+  for (const outcome of ["chart", "none"] as const) {
+    const root = await temporaryRoot();
+    const recording = await writeRecording(root);
+    const itemsDirectory = join(root, "new-items");
+    const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
+    const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
+    const fullText = `${text} The report also described grid expansion.`;
+    rawSelection.articles[0].article_text = fullText;
+    await writeFile(recording.selectedArticlesPath, JSON.stringify(rawSelection));
+    const selection = readDigestSelection(rawSelection, 1);
+    const selected = selection.articles[0]!;
+    const words = text.split(/\s+/u).length;
+    const article = ArticleSchema.parse({
+      ...articleOf(recording.first), text, word_count: words,
+      source_word_count: fullText.split(/\s+/u).length, truncated: true, truncated_at_tokens: 30,
+    });
+    const initial = await createDigestModelExchange(resolve(import.meta.dir, "../../../"));
+    const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
+    const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
+      const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
+      return { text: sentence, start_char: start, end_char: start + Array.from(sentence).length };
+    });
+    const table = extractDigestVisualElements({
+      item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
+      label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
+    });
+    const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
+    const quantities = candidates.filter(row => row.element.kind === "quantity").map(row => row.evidence_id);
+    const dates = candidates.filter(row => row.element.kind === "date").map(row => row.evidence_id);
+    const proposal = outcome === "none" ? { visual: null } : {
+      visual: {
+        type: "line", title: "Wind output by year", axis_titles: { x: "Year", y: "Megawatts" },
+        rows: dates.map((date, index) => ({
+          date, reading: { evidence_id: quantities[index], interpretation: "as_stated" },
+        })),
+      },
+    };
+    let calls = 0;
+    const exchange = {
+      ...initial, visuals,
+      transport: async () => {
+        calls += 1;
+        const reply = calls === 1 ? {
+          title: "Wind output rises",
+          summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
+          classification: {
+            article_kind: initial.taxonomy.article_kinds[0]!.id,
+            sentiment: initial.taxonomy.sentiments[0]!.id,
+            stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+          },
+        } : proposal;
+        return {
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
+          usage: { prompt_tokens: 90, completion_tokens: 42 },
+        };
+      },
+    };
+    const scores: string[] = [];
+    await writeDigestPipelineInputs(itemsDirectory, pipelineInputs());
+    await writeDigestPreparedArticle(itemsDirectory, article);
+    await processDigestShardWork({
+      selection, writer: recordInput(recording).writer, itemsDirectory, exchange,
+      work: [{
+        selected, article, sourceText: fullText, index: 0,
+        startedAt: "2026-12-18T12:00:00Z", started: performance.now(),
+        analysis: {
+          mentions: [], sentences, outcome: "ok", elapsed_ms: 0, http_status: 200,
+          dropped_mentions: 0, dropped_sentences: 0,
+        },
+      }],
+      scoring: {
+        scorer: { async score(source) { scores.push(source); return source === text ? 0.9 : 0.8; } },
+        scorerVersion: "recorded-scorer",
+        evaluation: { chunk_words: 100, chunk_overlap_words: 10 },
+        bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 },
+      },
+      deadline: performance.now() + 60_000, signal: new AbortController().signal,
+    });
+    expect(scores).toEqual([text, fullText]);
+    const evalRow = await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).json();
+    expect(evalRow).toMatchObject({ hhem: 0.9, hhem_full: 0.8 });
+    expect(evalRow).not.toHaveProperty("coherence");
+    const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
+    expect(decision.kind).toBe(outcome);
+    if (outcome === "chart") {
+      expect(decision.data_path).toBe(`digest/2026/12/18/${article.item_id}.json`);
+      expect(decision.spec).toBe(serializeVisualData(VisualDataSchema.parse(JSON.parse(decision.spec))));
+    } else {
+      expect(decision.none_reason).toBe("model_declined");
+    }
+    const result = await recordDigestShard({ ...recordInput(recording), itemsDirectory });
+    expect(result).toMatchObject({ status: "written", items_recorded: 1, eval_rows_recorded: 1 });
+  }
+});
+
+test("Record files sealed rows and leaves an interrupted unsealed item untouched", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const result = await recordDigestShard(recordInput(recording));
+
+  expect(result).toMatchObject({
+    status: "written",
+    items_planned: 2,
+    items_recorded: 1,
+    eval_rows_recorded: 1,
+  });
+  expect(result.item_health_files).toHaveLength(1);
+  expect(result.eval_files).toHaveLength(1);
+  for (const receipt of [...result.item_health_files, ...result.eval_files]) {
+    const path = resolve(recording.stateRoot, ...receipt.path.split("/"));
+    expect((await stat(path)).isFile()).toBe(true);
+  }
+  expect(
+    await Bun.file(join(recording.itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists(),
+  ).toBe(false);
+  expect(recording.first.item_id).not.toBe(recording.interrupted.item_id);
+});
+
+test("native commands accept trusted launch files and report bounded results", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const repo = resolve(import.meta.dir, "../../../");
+  const launch = join(root, "launch.json");
+  await writeFile(launch, JSON.stringify(recordInput(recording)));
+  const record = Bun.spawn([
+    process.execPath, "run", resolve(repo, "services/digest-worker/scripts/record-digest-shard.ts"),
+    "--launch", launch,
+  ], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+  const recordOut = await new Response(record.stdout).text();
+  const recordErr = await new Response(record.stderr).text();
+  expect({ exit: await record.exited, stderr: recordErr }).toEqual({ exit: 0, stderr: "" });
+  const recordResult = JSON.parse(recordOut);
+  expect(recordResult).toMatchObject({ status: "written", items_recorded: 1 });
+  expect(recordResult.completed_files).toHaveLength(2);
+  for (const file of recordResult.completed_files) {
+    const bytes = await readFile(join(recording.stateRoot, ...file.source_path.split("/")));
+    expect(file.file_sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
+    expect(file.writer).toMatchObject({ job: "work", task_name: "work", producer: "stages.record" });
+    expect(file.date).toBe("2026-12-18");
+    expect(file.shard).toBe(0);
+    expect(file.row_count).toBe(1);
+  }
+
+  const selection = await Bun.file(recording.selectedArticlesPath).json();
+  selection.articles = [];
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selection));
+  await writeFile(launch, JSON.stringify({
+    root: repo, selectedArticlesPath: recording.selectedArticlesPath,
+    itemsDirectory: join(root, "empty-items"), performanceDirectory: join(root, "empty-performance"),
+    dispatchCount: 1, shard: 0,
+    writer: recordInput(recording).writer, faithfulness: false,
+  }));
+  const work = Bun.spawn([
+    process.execPath, "run", resolve(repo, "services/digest-worker/scripts/run-digest-shard.ts"),
+    "--launch", launch,
+  ], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+  const workOut = await new Response(work.stdout).text();
+  const workErr = await new Response(work.stderr).text();
+  expect({ exit: await work.exited, stderr: workErr }).toEqual({ exit: 0, stderr: "" });
+  expect(JSON.parse(workOut)).toEqual({ planned: 0, completed: 0, abandoned: 0 });
+}, 30_000);
+
+test("Record keeps item health successful when its optional chart render fails", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const failedChart = VisualDecisionSchema.parse({
+    ...visualOf(recording.first),
+    kind: "chart",
+    spec: "{}",
+    alt_text: "Wind capacity by year",
+    visual_state: "render_failed",
+    failure_detail: "The chart could not be written",
+    none_reason: null,
+    planned_type: "bar",
+    downgrade_depth: 0,
+    deepest_downgrade_depth: 0,
+  });
+  await writeFile(
+    join(recording.itemsDirectory, `${recording.first.item_id}.visual.json`),
+    JSON.stringify(failedChart),
+  );
+
+  const result = await recordDigestShard(recordInput(recording));
+
+  expect(result).toMatchObject({
+    status: "written",
+    items_planned: 2,
+    items_recorded: 1,
+    eval_rows_recorded: 1,
+  });
+  expect(result.item_health_files).toHaveLength(1);
+});
+
+test("Record refuses a sealed health row whose writer shard differs", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const wrongHealth = { ...healthOf(recording.first), machine_shard: 1 };
+  await writeFile(
+    join(recording.itemsDirectory, `${recording.first.item_id}.health.json`),
+    JSON.stringify(wrongHealth),
+  );
+  await expect(recordDigestShard(recordInput(recording, 2)))
+    .rejects.toThrow("Digest health identity does not match the selected work");
+});
+
+test("Record files active ledgers independently when the health family is paused", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const registryPath = join(recording.configDirectory, "ledgers.json");
+  const registry = await Bun.file(registryPath).json();
+  registry.families[0].lifecycle_status = "paused";
+  await writeFile(registryPath, JSON.stringify(registry));
+
+  const result = await recordDigestShard(recordInput(recording));
+
+  expect(result).toMatchObject({
+    status: "written",
+    items_planned: 2,
+    items_recorded: 0,
+    eval_rows_recorded: 1,
+    item_health_files: [],
+  });
+  expect(result.eval_files).toHaveLength(1);
+});
+
+test("Record refuses a valid evaluation row that belongs to another summary", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  await writeFile(
+    join(recording.itemsDirectory, `${recording.first.item_id}.eval.json`),
+    JSON.stringify({ ...evalOf(recording.first), output_digest: "f".repeat(64) }),
+  );
+
+  await expect(recordDigestShard(recordInput(recording)))
+    .rejects.toThrow("Digest evaluation identity does not match the selected work");
+});
+
+test("Record does not seal a contaminated article without its terminal summary", async () => {
+  const root = await temporaryRoot();
+  const recording = await writeRecording(root);
+  const contaminated = ArticleSchema.parse({
+    ...articleOf(recording.first),
+    failure_code: "contaminated",
+  });
+  const failedHealth = ItemHealthRowSchema.parse({
+    ...healthOf(recording.first),
+    stage: "summarize",
+    outcome: "failed",
+    code: "model_timed_out",
+  });
+  await writeFile(
+    join(recording.itemsDirectory, `${recording.first.item_id}.article.json`),
+    JSON.stringify(contaminated),
+  );
+  await writeFile(
+    join(recording.itemsDirectory, `${recording.first.item_id}.health.json`),
+    JSON.stringify(failedHealth),
+  );
+  await rm(join(recording.itemsDirectory, `${recording.first.item_id}.summary.json`));
+  await rm(join(recording.itemsDirectory, `${recording.first.item_id}.eval.json`));
+  await rm(join(recording.itemsDirectory, `${recording.first.item_id}.visual.json`));
+
+  await expect(recordDigestShard(recordInput(recording)))
+    .rejects.toThrow("A sealed usable article has no summary member");
+});

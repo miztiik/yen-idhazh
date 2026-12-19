@@ -1,0 +1,246 @@
+/** Run one selected digest shard against the configured native worker boundaries. */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createRootContext, readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import type { WriterIdentity } from "@idhazh/common-contracts";
+import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { BINDING_ENV, Binding } from "@idhazh/faithfulness-scorer";
+import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
+import { z } from "zod";
+import type { DigestTextAnalysisTransport } from "./analyze-digest-article";
+import {
+  createDigestFaithfulnessScorerForRun,
+  digestScorerVersion,
+  readDigestEvaluationConfig,
+} from "./build-digest-eval-row";
+import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
+import { createDigestModelExchange } from "./digest-model-exchange";
+import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
+import { prepareDigestShardWork } from "./prepare-digest-shard-work";
+import { processDigestShardWork } from "./process-digest-shard-work";
+import { readDigestVisualHistory } from "./read-digest-visual-history";
+import { beginDigestWork } from "./record-digest-work";
+import { readDigestTaskReceipt } from "./read-digest-task-receipt";
+import { measureDigestOperations } from "./measure-digest-operations";
+import { recordDigestOperationTotals } from "./record-digest-operation-totals";
+import { createDigestTrace } from "./record-digest-trace";
+import { resolveDigestPerformanceDirectory } from "./resolve-digest-performance-directory";
+import { resumeDigestShard } from "./resume-digest-shard";
+import { writeDigestPipelineInputs } from "./write-digest-item-members";
+
+const WorkSettingsSchema = z.object({
+  observability: z.object({ tracing_enabled: z.boolean() }),
+  extract: z.object({
+    truncation_cap_tokens: z.int().positive(),
+    min_source_words: z.int().nonnegative(),
+  }),
+  run: z.object({
+    shard_timeout_minutes: z.number().positive().finite(),
+    shard_wrap_up_minutes: z.number().nonnegative().finite(),
+  }),
+});
+
+export async function runDigestShard(input: {
+  root: string;
+  selectedArticlesPath: string;
+  itemsDirectory: string;
+  performanceDirectory: string;
+  visualHistoryPath?: string;
+  dispatchCount: number;
+  shard: number;
+  writer: WriterIdentity;
+  signal: AbortSignal;
+  faithfulness: boolean;
+  modelTransport?: ModelTransport;
+  readModelProps?: Parameters<typeof buildDigestPipelineInputs>[0]["readProps"];
+  textAnalysisTransport?: DigestTextAnalysisTransport;
+  searchBinding?: string | null;
+  /** The caller owns a private directory bound to this exact launch and selection. */
+  resumeTrustedScope?: boolean;
+  recording?: {
+    machine: Parameters<typeof beginDigestWork>[0]["machine"];
+    target: Parameters<typeof beginDigestWork>[0]["target"];
+    inventory: Parameters<typeof beginDigestWork>[0]["inventory"];
+    report: (result: { receipt?: Awaited<ReturnType<Awaited<ReturnType<typeof beginDigestWork>>["close"]>>;
+      reused?: NonNullable<Awaited<ReturnType<typeof readDigestTaskReceipt>>>;
+      operations?: Awaited<ReturnType<typeof recordDigestOperationTotals>>;
+      error?: unknown }) => void | Promise<void>;
+  };
+}): Promise<{ planned: number; completed: number; abandoned: number }> {
+  const performanceDirectory = await resolveDigestPerformanceDirectory(input.itemsDirectory, input.performanceDirectory);
+  const started = performance.now();
+  const selection = readDigestSelection(
+    JSON.parse(await readFile(input.selectedArticlesPath, "utf8")) as unknown,
+    input.dispatchCount,
+  );
+  const writer = WriterIdentitySchema.parse(input.writer);
+  if (
+    writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
+    || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt
+    || writer.shard !== input.shard
+  ) throw new Error("Digest worker identity differs from the selected shard");
+  let recording = input.recording;
+  if (recording !== undefined) {
+    const execution = recording.machine.execution;
+    if (execution.run_id !== writer.run_id || execution.attempt !== writer.attempt
+      || execution.pipeline_name !== writer.pipeline_name || execution.shard !== writer.shard
+      || execution.git_sha !== writer.git_sha || execution.runner_job !== writer.job
+      || recording.machine.date !== selection.date) {
+      try { await recording.report({ error: new Error("Digest recording execution differs from the selected shard") }); }
+      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      recording = undefined;
+    }
+  }
+  const settings = WorkSettingsSchema.parse(
+    JSON.parse(await readFile(join(input.root, "config", "idhazh.json"), "utf8")) as unknown,
+  );
+  const prepared = prepareDigestShardArticles({
+    selection, shard: input.shard, dispatchCount: input.dispatchCount,
+    truncationCapTokens: settings.extract.truncation_cap_tokens,
+    minimumSourceWords: settings.extract.min_source_words,
+  });
+  if (prepared.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
+  const deadline = started + Math.max(
+    settings.run.shard_timeout_minutes - settings.run.shard_wrap_up_minutes, 0,
+  ) * 60_000;
+  if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
+  input.signal.throwIfAborted();
+  const exchange = await createDigestModelExchange(input.root, input.modelTransport);
+  const publishedMarks = await readDigestVisualHistory({
+    root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
+  });
+  const articles = prepared.map(item => ArticleSchema.parse({
+    ...item.fields, section_id: null, tags: [],
+  }));
+  const inputs = await buildDigestPipelineInputs({
+    root: input.root, exchange, articles, signal: input.signal, readProps: input.readModelProps,
+  });
+  const resumed = await resumeDigestShard({
+    itemsDirectory: input.itemsDirectory, selection, writer, prepared, inputs,
+    trustedScope: input.resumeTrustedScope === true,
+  });
+  input.signal.throwIfAborted();
+  let reuseWorkReceipt = false;
+  const reportedOperations = new Set<string>();
+  if (recording !== undefined) {
+    try {
+      const reused = await readDigestTaskReceipt(recording.machine, "work", performanceDirectory);
+      if (reused !== undefined) {
+        if (input.resumeTrustedScope !== true) throw new Error("Retained Work receipt requires a trusted same-launch scope");
+        reuseWorkReceipt = true;
+        try { await recording.report({ reused }); }
+        catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      }
+      const operations: Awaited<ReturnType<typeof recordDigestOperationTotals>> = [];
+      for (const taskName of ["encode-search-texts", "score-faithfulness-window", "run-ner-spacy"]) {
+        const receipt = await readDigestTaskReceipt(recording.machine, taskName, performanceDirectory);
+        if (receipt === undefined) continue;
+        if (input.resumeTrustedScope !== true) throw new Error("Retained operation requires a trusted same-launch scope");
+        operations.push({ taskName, receipt, reused: true });
+      }
+      if (operations.length > 0) {
+        try {
+          await recording.report({ operations });
+          for (const operation of operations) reportedOperations.add(operation.taskName);
+        } catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      }
+    } catch (error) {
+      try { await recording.report({ error }); }
+      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+      recording = undefined;
+    }
+  }
+  if (resumed.sealed.size === prepared.length) {
+    return { planned: prepared.length, completed: resumed.sealed.size, abandoned: resumed.abandoned };
+  }
+  const operation = recording?.machine.context ?? createRootContext();
+  const trace = createDigestTrace({
+    writer, parent: operation, directory: performanceDirectory,
+    enabled: settings.observability.tracing_enabled,
+    reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
+  });
+  const observations = recording === undefined ? undefined : measureDigestOperations(operation);
+  const unavailableScore = () => observations?.markUnavailable("score-faithfulness-window");
+  const scoringConfig = await readDigestEvaluationConfig(input.root);
+  const bindingValue = process.env[BINDING_ENV];
+  const scorer = input.faithfulness
+    ? await createDigestFaithfulnessScorerForRun(input.root, bindingValue, operation, unavailableScore, observations, trace)
+    : undefined;
+  if (input.faithfulness && scorer === undefined) {
+    console.error(JSON.stringify({ event: "digest_faithfulness_unavailable", reason: "missing_binding" }));
+  }
+  if (scorer !== undefined && bindingValue === undefined) {
+    throw new Error("Digest faithfulness scorer is missing its verified binding");
+  }
+  const scoring = scorer === undefined || bindingValue === undefined ? undefined : {
+    scorer,
+    scorerVersion: digestScorerVersion({
+      binding: Binding.parse(JSON.parse(bindingValue) as unknown), ...scoringConfig,
+    }),
+    ...scoringConfig,
+  };
+  let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
+  let finalized = resumed.finalized;
+  let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
+  let failure: { cause: unknown } | undefined;
+  try {
+    await writeDigestPipelineInputs(input.itemsDirectory, inputs);
+    const work = await prepareDigestShardWork({
+      root: input.root, selection, shard: input.shard, dispatchCount: input.dispatchCount,
+      truncationCapTokens: settings.extract.truncation_cap_tokens,
+      minimumSourceWords: settings.extract.min_source_words,
+      itemsDirectory: input.itemsDirectory, signal: input.signal,
+      textAnalysisTransport: input.textAnalysisTransport,
+      searchBinding: input.searchBinding,
+      sealedItemIds: resumed.sealed,
+      operation, observations, trace,
+      onReady: async () => {
+        if (recording === undefined || reuseWorkReceipt) return;
+        try {
+          observed = await beginDigestWork({ ...recording, signal: input.signal });
+        } catch (error) {
+          if (input.signal.aborted) throw error;
+          try { await recording.report({ error }); }
+          catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+        }
+      },
+    });
+    result = await processDigestShardWork({
+      selection, writer, work, itemsDirectory: input.itemsDirectory,
+      exchange, scoring, publishedMarks, deadline, signal: input.signal,
+      onFinalized: () => { finalized += 1; },
+    });
+  } catch (cause) {
+    failure = { cause };
+  }
+  if (observed !== undefined && recording !== undefined) {
+    try {
+      const receipt = await observed.close(
+        input.signal.aborted ? "cancelled" : failure === undefined ? "success" : "error", finalized,
+      );
+      await recording.report({ receipt });
+    } catch (error) {
+      try { await recording.report({ error }); }
+      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+    }
+  }
+  if (observations !== undefined && recording !== undefined) {
+    try {
+      const operations = await recordDigestOperationTotals(
+        recording.machine, observations, performanceDirectory, input.resumeTrustedScope === true,
+      );
+      const unreported = operations.filter(operation => !operation.reused || !reportedOperations.has(operation.taskName));
+      if (unreported.length > 0) await recording.report({ operations: unreported });
+    } catch (error) {
+      try { await recording.report({ error }); }
+      catch { console.error(JSON.stringify({ event: "digest_performance_report_failed" })); }
+    }
+  }
+  if (failure !== undefined) throw failure.cause;
+  if (result === undefined) throw new Error("Digest work ended without a shard result");
+  return {
+    planned: prepared.length,
+    completed: resumed.sealed.size + result.completed,
+    abandoned: resumed.abandoned + result.abandoned,
+  };
+}

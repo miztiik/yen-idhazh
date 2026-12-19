@@ -1,0 +1,612 @@
+/** Build the configured summary turn and its same-conversation visual continuation. */
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
+import {
+  defaultModelTransport,
+  GuardrailsModelFileSchema,
+  loadActiveModelRuntime,
+} from "@idhazh/model-guardrails/model-runtime";
+import type {
+  ActiveModelRuntime,
+  ModelTransport,
+} from "@idhazh/model-guardrails/model-runtime";
+import { VisualsConfigSchema } from "@idhazh/visuals";
+import type { VisualType, VisualsConfig } from "@idhazh/visuals";
+import {
+  digestCandidateBlock,
+} from "./prepare-digest-visual-candidates";
+import type { DigestVisualCandidate } from "./prepare-digest-visual-candidates";
+import {
+  DIGEST_VISUAL_MODEL_REASON_MAX_WORDS,
+  digestConfiguredVisualForms,
+  digestGeneralVisualReplySchema,
+  digestSupportedVisualForms,
+  digestVisualReplySchema,
+} from "./prepare-digest-visual-plan";
+
+const SummarizeSettingsSchema = z.strictObject({
+  max_paragraphs: z.int().positive(),
+  max_sentences_per_paragraph: z.int().positive(),
+  max_title_words: z.int().positive(),
+  max_verbatim_words: z.int().nonnegative(),
+  min_sentences_per_paragraph: z.int().positive(),
+  min_summary_chars: z.int().positive(),
+  target_max_words: z.int().positive(),
+});
+
+const DigestVisualElementSettingsSchema = z.strictObject({
+  label_kinds: z.record(z.string(), z.enum(["entity", "place", "not_quantity"])),
+  max_per_article: z.int().positive(),
+});
+
+const PromptFilesSchema = z.object({
+  classify_digest_editorial: z.string().min(1),
+  plan_visual: z.string().min(1),
+  write_digest_summary: z.string().min(1),
+});
+
+const ArticleKindSchema = z.object({
+  id: z.string().min(1),
+  definition: z.string(),
+  status: z.string(),
+  opens_stance_gate: z.boolean(),
+});
+const TaxonomySchema = z.object({
+  article_kinds: z.array(ArticleKindSchema),
+  sentiments: z.array(z.object({
+    id: z.string().min(1),
+    definition: z.string(),
+    status: z.string(),
+  })),
+  stance_axes: z.array(z.object({
+    id: z.string().min(1),
+    question: z.string(),
+    decline_id: z.string().min(1),
+    poles: z.array(z.object({
+      id: z.string().min(1),
+      definition: z.string(),
+    })),
+    status: z.string(),
+  })),
+});
+
+const DigestAppSettingsSchema = z.object({
+  model_server: z.object({ base_url: z.string().url() }),
+  models_file: z.string().regex(/^models\/[a-z0-9]+(?:[.-][a-z0-9]+)*\.json$/),
+  prompt_files: PromptFilesSchema,
+  summarize: SummarizeSettingsSchema,
+  elements: DigestVisualElementSettingsSchema,
+  visuals: VisualsConfigSchema,
+});
+
+const ChatCompletionSchema = z.object({
+  choices: z.array(z.object({
+    finish_reason: z.string().nullable(),
+    message: z.object({
+      content: z.string().nullable(),
+      reasoning_content: z.string().nullish(),
+    }),
+  })).min(1),
+  usage: z.object({
+    prompt_tokens: z.int().nonnegative(),
+    completion_tokens: z.int().nonnegative(),
+  }).optional(),
+  timings: z.object({
+    prompt_ms: z.number().finite().nonnegative().optional(),
+    predicted_ms: z.number().finite().nonnegative().optional(),
+    cache_n: z.int().nonnegative().optional(),
+  }).optional(),
+}).passthrough();
+
+const DEFAULT_MODEL_RESPONSE_TOKENS = 8192;
+
+export type DigestModelReply = {
+  content: string;
+  reasoning_content: string | null;
+  finish_reason: string | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  prefill_ms: number;
+  decode_ms: number;
+  cached_tokens: number;
+};
+
+export type DigestModelExchange = {
+  runtime: ActiveModelRuntime;
+  summarize: z.infer<typeof SummarizeSettingsSchema>;
+  elements: z.infer<typeof DigestVisualElementSettingsSchema>;
+  visuals: VisualsConfig;
+  taxonomy: ActiveTaxonomy;
+  summarySystem: string;
+  planVisualTemplate: string;
+  transport: ModelTransport;
+};
+
+type ActiveTaxonomy = {
+  article_kinds: z.infer<typeof ArticleKindSchema>[];
+  sentiments: { id: string; definition: string }[];
+  stance_axes: {
+    id: string;
+    question: string;
+    decline_id: string;
+    poles: { id: string; definition: string }[];
+  }[];
+};
+
+export type DigestModelFailureCode =
+  | "model_unreachable"
+  | "model_refused"
+  | "model_timed_out"
+  | "output_truncated"
+  | "bad_shape";
+
+export class DigestModelExchangeError extends Error {
+  constructor(
+    readonly code: DigestModelFailureCode,
+    message: string,
+    readonly reply?: DigestModelReply,
+    cause?: unknown,
+  ) {
+    super(message, { cause });
+    this.name = "DigestModelExchangeError";
+  }
+}
+
+function renderTemplate(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\$([a-z][a-z0-9_]*)/giu, (_match, key: string) => {
+    if (!Object.hasOwn(values, key)) throw new Error(`Digest prompt has an unknown placeholder ${key}`);
+    return String(values[key]);
+  });
+}
+
+function stringEnum(values: string[]): z.ZodType<string> {
+  const [first, ...rest] = values;
+  if (first === undefined) throw new Error("A digest model schema requires a non-empty vocabulary");
+  return z.enum([first, ...rest] as [string, ...string[]]);
+}
+
+function safePromptPath(value: string): string {
+  if (value.includes("\\") || value.startsWith("/") || value.split("/").some(part =>
+    part === "" || part === "." || part === ".."
+  )) throw new Error("Digest prompt path must be a safe config-relative path");
+  return value;
+}
+
+function validateModelAddress(value: string): void {
+  const address = new URL(value);
+  if (
+    address.protocol !== "http:"
+    || address.hostname !== "127.0.0.1"
+    || address.username !== ""
+    || address.password !== ""
+    || address.pathname !== "/"
+    || address.search !== ""
+    || address.hash !== ""
+  ) throw new Error("Digest model traffic must use the committed loopback model address");
+}
+
+export function digestCachePrompt(server: Record<string, unknown>): boolean {
+  return !Object.hasOwn(server, "--no-cache-prompt");
+}
+
+async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8")) as unknown;
+}
+
+function activeTaxonomy(raw: unknown): ActiveTaxonomy {
+  const parsed = TaxonomySchema.parse(raw);
+  const article_kinds = parsed.article_kinds.filter(entry => entry.status === "active");
+  const sentiments = parsed.sentiments.filter(entry => entry.status === "active");
+  const stance_axes = parsed.stance_axes.filter(entry => entry.status === "active");
+  return {
+    article_kinds,
+    sentiments,
+    stance_axes: stance_axes.map(({ id, question, decline_id, poles }) => ({
+      id, question, decline_id, poles,
+    })),
+  };
+}
+
+function renderClassificationBlock(template: string, taxonomy: ActiveTaxonomy): string {
+  if (!taxonomy.article_kinds.length || !taxonomy.sentiments.length || !taxonomy.stance_axes.length) {
+    return "";
+  }
+  return renderTemplate(template, {
+    article_kinds: taxonomy.article_kinds.map(entry => `- ${entry.id}: ${entry.definition}`).join("\n"),
+    sentiments: taxonomy.sentiments.map(entry => `- ${entry.id}: ${entry.definition}`).join("\n"),
+    stance_axes: taxonomy.stance_axes.map(axis =>
+      `- ${axis.id} (${axis.question}): ${axis.poles.map(pole =>
+        `${pole.id}: ${pole.definition}`
+      ).join("; ")} (else ${axis.decline_id})`
+    ).join("\n"),
+    stance_questions: taxonomy.stance_axes.map(axis =>
+      `- ${axis.id}: ${axis.question} (else ${axis.decline_id})`
+    ).join("\n"),
+  });
+}
+
+function summaryReplySchema(taxonomy: ActiveTaxonomy) {
+  if (!taxonomy.article_kinds.length || !taxonomy.sentiments.length || !taxonomy.stance_axes.length) {
+    return z.strictObject({
+      title: z.string().min(1),
+      summary: z.string().min(1),
+    });
+  }
+  const stance = Object.fromEntries(taxonomy.stance_axes.map(axis => [
+    axis.id,
+    stringEnum([...axis.poles.map(pole => pole.id), axis.decline_id]),
+  ]));
+  return z.strictObject({
+    title: z.string().min(1),
+    summary: z.string().min(1),
+    classification: z.strictObject({
+      article_kind: stringEnum(taxonomy.article_kinds.map(entry => entry.id)),
+      sentiment: stringEnum(taxonomy.sentiments.map(entry => entry.id)),
+      stances: z.strictObject(stance),
+    }),
+  });
+}
+
+function schemaJson(schema: z.ZodType): Record<string, unknown> {
+  return z.toJSONSchema(schema) as Record<string, unknown>;
+}
+
+function visualPrompt(
+  exchange: DigestModelExchange,
+  forms: readonly VisualType[],
+  candidates: readonly DigestVisualCandidate[],
+): string {
+  return renderTemplate(exchange.planVisualTemplate, {
+    chart_types: forms.join(", "),
+    model_reason_max_words: DIGEST_VISUAL_MODEL_REASON_MAX_WORDS,
+  }) + digestCandidateBlock(candidates);
+}
+
+export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchange): {
+  promptVariants: { role: string; content: string }[][];
+  schemas: Record<string, unknown>[];
+} {
+  const summary = [
+    { role: "system", content: exchange.summarySystem },
+    { role: "user", content: untrustedBlock("Title:\n\n\nThe item:\n") },
+  ];
+  const promptVariants = [summary];
+  const schemas = [schemaJson(summaryReplySchema(exchange.taxonomy))];
+  const forms = exchange.visuals.enabled_kinds.includes("chart")
+    ? digestConfiguredVisualForms(exchange.visuals.enabled_types)
+    : [];
+  if (forms.length > 0) {
+    promptVariants.push([
+      ...summary,
+      { role: "assistant", content: "" },
+      { role: "user", content: visualPrompt(exchange, forms, []) },
+    ]);
+    schemas.push(schemaJson(digestGeneralVisualReplySchema({ forms, visuals: exchange.visuals })));
+  }
+  return { promptVariants, schemas };
+}
+
+function payloadFor(
+  runtime: ActiveModelRuntime,
+  messages: { role: "system" | "user" | "assistant"; content: string }[],
+  schemaName: string,
+  schema: Record<string, unknown>,
+  maxTokens: number,
+): Record<string, unknown> {
+  const sampling = Object.fromEntries(Object.entries(runtime.sampling).filter(([key]) =>
+    !["max_tokens", "n_predict", "json_schema", "grammar", "grammar_lazy", "grammar_triggers", "response_format"]
+      .includes(key)
+  ));
+  return {
+    ...sampling,
+    max_tokens: maxTokens,
+    model: runtime.modelId,
+    messages,
+    ...(Object.keys(runtime.chatTemplateKwargs).length === 0
+      ? {}
+      : { chat_template_kwargs: runtime.chatTemplateKwargs }),
+    stream: false,
+    cache_prompt: runtime.cachePrompt,
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: schemaName, strict: true, schema },
+    },
+  };
+}
+
+function readModelReply(raw: unknown, modelId: string): DigestModelReply {
+  let response: z.infer<typeof ChatCompletionSchema>;
+  try {
+    response = ChatCompletionSchema.parse(raw);
+  } catch (error) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest model returned a malformed completion",
+      undefined,
+      error,
+    );
+  }
+  if ("model" in response && response.model !== modelId) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest model response identity differs from configuration",
+    );
+  }
+  const choice = response.choices[0]!;
+  const timings = response.timings;
+  return {
+    content: choice.message.content ?? "",
+    reasoning_content: choice.message.reasoning_content || null,
+    finish_reason: choice.finish_reason,
+    prompt_tokens: response.usage?.prompt_tokens ?? 0,
+    completion_tokens: response.usage?.completion_tokens ?? 0,
+    prefill_ms: Math.round(timings?.prompt_ms ?? 0),
+    decode_ms: Math.round(timings?.predicted_ms ?? 0),
+    cached_tokens: Math.min(timings?.cache_n ?? 0, response.usage?.prompt_tokens ?? 0),
+  };
+}
+
+async function sendCompletion(
+  exchange: DigestModelExchange,
+  payload: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<DigestModelReply> {
+  signal.throwIfAborted();
+  let raw: Record<string, unknown>;
+  try {
+    raw = await exchange.transport(
+      `${exchange.runtime.baseUrl}/v1/chat/completions`,
+      payload,
+      exchange.runtime.timeoutMs,
+      signal,
+    );
+  } catch (error) {
+    signal.throwIfAborted();
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new DigestModelExchangeError(
+        "model_timed_out",
+        "Digest model request timed out",
+        undefined,
+        error,
+      );
+    }
+    if (error instanceof TypeError) {
+      throw new DigestModelExchangeError(
+        "model_unreachable",
+        "Digest model did not answer",
+        undefined,
+        error,
+      );
+    }
+    if (error instanceof Error && /^Model server returned HTTP \d{3}\b/u.test(error.message)) {
+      throw new DigestModelExchangeError(
+        "model_refused",
+        "Digest model refused the request",
+        undefined,
+        error,
+      );
+    }
+    throw error;
+  }
+  signal.throwIfAborted();
+  return readModelReply(raw, exchange.runtime.modelId);
+}
+
+export async function createDigestModelExchange(
+  root: string,
+  transport: ModelTransport = defaultModelTransport,
+): Promise<DigestModelExchange> {
+  const configRoot = join(root, "config");
+  const rawApp = await readJson(join(configRoot, "idhazh.json"));
+  const app = DigestAppSettingsSchema.parse(rawApp);
+  validateModelAddress(app.model_server.base_url);
+  const taxonomy = activeTaxonomy(await readJson(join(configRoot, "taxonomy.json")));
+  const summaryTemplate = await readFile(
+    join(configRoot, safePromptPath(app.prompt_files.write_digest_summary)),
+    "utf8",
+  );
+  const classificationTemplate = await readFile(
+    join(configRoot, safePromptPath(app.prompt_files.classify_digest_editorial)),
+    "utf8",
+  );
+  const planVisualTemplate = await readFile(
+    join(configRoot, safePromptPath(app.prompt_files.plan_visual)),
+    "utf8",
+  );
+  const runtime = await loadActiveModelRuntime(
+    configRoot,
+    app.models_file,
+    app.model_server.base_url,
+  );
+  const modelFile = GuardrailsModelFileSchema.parse(
+    await readJson(join(configRoot, app.models_file)),
+  );
+  runtime.cachePrompt = digestCachePrompt(modelFile.summarizer.server);
+  const maximum = runtime.sampling.max_tokens;
+  if (maximum !== undefined && (
+    typeof maximum !== "number" || !Number.isSafeInteger(maximum) || maximum < 1
+  )) throw new Error("Configured digest max_tokens must be a positive integer");
+  const classificationBlock = renderClassificationBlock(classificationTemplate, taxonomy);
+  const summarySystem = renderTemplate(summaryTemplate, app.summarize)
+    + (classificationBlock
+      ? `\n\n${classificationBlock}`
+      : "");
+  return {
+    runtime,
+    summarize: app.summarize,
+    elements: app.elements,
+    visuals: app.visuals,
+    taxonomy,
+    summarySystem,
+    planVisualTemplate,
+    transport,
+  };
+}
+
+export function buildDigestSummaryRequest(input: {
+  exchange: DigestModelExchange;
+  article: z.infer<typeof ArticleSchema>;
+}): Record<string, unknown> {
+  const schema = summaryReplySchema(input.exchange.taxonomy);
+  const user = untrustedBlock(
+    `Title:\n${input.article.title ?? ""}\n\nThe item:\n${input.article.text ?? ""}`,
+  );
+  const limit = Number(input.exchange.runtime.sampling.max_tokens ?? DEFAULT_MODEL_RESPONSE_TOKENS);
+  return payloadFor(
+    input.exchange.runtime,
+    [
+      { role: "system", content: input.exchange.summarySystem },
+      { role: "user", content: user },
+    ],
+    "digest_summary",
+    schemaJson(schema),
+    limit,
+  );
+}
+
+export async function requestDigestSummary(input: {
+  exchange: DigestModelExchange;
+  article: z.infer<typeof ArticleSchema>;
+  signal: AbortSignal;
+}): Promise<{ reply: DigestModelReply; draft: unknown }> {
+  const schema = summaryReplySchema(input.exchange.taxonomy);
+  const reply = await sendCompletion(
+    input.exchange,
+    buildDigestSummaryRequest(input),
+    input.signal,
+  );
+  if (reply.finish_reason !== "stop") {
+    const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
+    throw new DigestModelExchangeError(
+      code,
+      "Digest summary reply did not stop cleanly",
+      reply,
+    );
+  }
+  if (!input.exchange.runtime.thinkingEnabled && reply.reasoning_content !== null) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest model returned disabled reasoning",
+      reply,
+    );
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(reply.content);
+  } catch (error) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest summary reply is not valid JSON",
+      reply,
+      error,
+    );
+  }
+  try {
+    return { reply, draft: schema.parse(decoded) };
+  } catch (error) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest summary reply has an invalid shape",
+      reply,
+      error,
+    );
+  }
+}
+
+export function buildDigestVisualRequest(input: {
+  exchange: DigestModelExchange;
+  article: z.infer<typeof ArticleSchema>;
+  summaryReply: DigestModelReply;
+  candidates: readonly DigestVisualCandidate[];
+  signal?: AbortSignal;
+}): { payload: Record<string, unknown>; forms: VisualType[] } {
+  input.signal?.throwIfAborted();
+  const forms = digestSupportedVisualForms(input.exchange.visuals.enabled_types, input.candidates);
+  if (forms.length === 0) throw new Error("No configured visual form can use this source evidence");
+  const schema = digestVisualReplySchema({
+    forms,
+    candidates: input.candidates,
+    visuals: input.exchange.visuals,
+  });
+  const prompt = visualPrompt(input.exchange, forms, input.candidates);
+  return {
+    forms,
+    payload: payloadFor(
+      input.exchange.runtime,
+      [
+        { role: "system", content: input.exchange.summarySystem },
+        {
+          role: "user",
+          content: untrustedBlock(
+            `Title:\n${input.article.title ?? ""}\n\nThe item:\n${input.article.text ?? ""}`,
+          ),
+        },
+        { role: "assistant", content: sanitizeText(input.summaryReply.content) },
+        { role: "user", content: prompt },
+      ],
+      "digest_visual_plan",
+      schemaJson(schema),
+      input.exchange.visuals.max_output_tokens,
+    ),
+  };
+}
+
+export async function requestDigestVisual(input: {
+  exchange: DigestModelExchange;
+  article: z.infer<typeof ArticleSchema>;
+  summaryReply: DigestModelReply;
+  candidates: readonly DigestVisualCandidate[];
+  signal: AbortSignal;
+}): Promise<{ reply: DigestModelReply; proposal: unknown; forms: VisualType[] }> {
+  const request = buildDigestVisualRequest(input);
+  const reply = await sendCompletion(input.exchange, request.payload, input.signal);
+  if (reply.finish_reason !== "stop") {
+    const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
+    throw new DigestModelExchangeError(
+      code,
+      "Digest visual reply did not stop cleanly",
+      reply,
+    );
+  }
+  if (!input.exchange.runtime.thinkingEnabled && reply.reasoning_content !== null) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest model returned disabled reasoning",
+      reply,
+    );
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(reply.content);
+  } catch (error) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest visual reply is not valid JSON",
+      reply,
+      error,
+    );
+  }
+  let proposal: unknown;
+  try {
+    proposal = digestVisualReplySchema({
+      forms: request.forms,
+      candidates: input.candidates,
+      visuals: input.exchange.visuals,
+    }).parse(decoded);
+  } catch (error) {
+    throw new DigestModelExchangeError(
+      "bad_shape",
+      "Digest visual reply has an invalid shape",
+      reply,
+      error,
+    );
+  }
+  return {
+    reply,
+    proposal,
+    forms: request.forms,
+  };
+}
