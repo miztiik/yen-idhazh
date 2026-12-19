@@ -1,6 +1,6 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-18
 
 How do the API and CLI execute one real feed plan?
 Both compose the same units. The digest workers read the selected-articles file
@@ -12,9 +12,10 @@ From `services/feed-ingest-plan`, use `bun src/index.ts --serve` for the
 loopback listener or `bun src/index.ts --cli` for an awaited one-shot run.
 `config/feed-ingest-plan-service.json` supplies validated settings. Its service
 flag defaults off until production use is approved.
-Its `inputs.published_url_lookback_days` value overrides only the planner's
-published-URL exclusion window; the global value remains unchanged for other
-consumers. The local seven-day window is not the article-age limit.
+The planner's published-address window is not a service setting: it reads
+`collect.published_window_days` from `config/idhazh.json`, the value the
+publication step reads ([why](freshness.md#the-planner-and-the-publication-step-read-one-published-window)).
+It is not the article-age limit.
 Beside it, `inputs.selected_articles_publish_timeout_hours` controls the
 [temporary hold on another run's selections](planner-feed-history.md#curated-retirement-and-external-outcomes),
 independently of publication and article age.
@@ -515,11 +516,6 @@ Native workers provide real extraction overlap rather than promises around
 synchronous DOM work. Separate execution state prevents concurrent plans
 from mixing data or clocks. Explicit independent outputs preserve useful work
 without reporting a failed stage as completed planning.
-
-Maintainer decision, 2026-10-27 UTC: the isolated planner uses a local
-seven-day published-URL exclusion window. The global 730-day setting remains
-unchanged for its other readers. Seven days permits the same URL to be selected
-again after that window; the separate article-age limit remains unchanged.
 
 The sources file is named through the same `inputs.sources` setting the authored
 catalog uses, so the private startup settings carry it to the child and the

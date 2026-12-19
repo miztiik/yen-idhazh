@@ -205,8 +205,8 @@ class CollectConfig(Model):
             "the archive outgrows it. A finite value must be strictly longer than "
             "seen_window_days: the two ledgers answer the same question from opposite "
             "ends, and a cover that expires first hands an address to a first-sight "
-            "ledger that has already forgotten it. Historical Python acquisition used "
-            "this setting; the TypeScript planner declares its own history input."
+            "ledger that has already forgotten it. The publication step and the TypeScript "
+            "planner both read this setting, so an address one refuses the other refuses too."
         ),
     )
 
