@@ -2,13 +2,21 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
-from pathlib import Path
+
+import pytest
+from support.paths import REPO_ROOT
 
 from idhazh.contracts.evidence import EvidenceItem
 
+pytestmark = pytest.mark.contract
+
 
 def test_native_evidence_matches_python_reader() -> None:
+    bun = shutil.which("bun")
+    if bun is None:
+        pytest.skip("Bun is required for the native evidence binding")
     premise = "Wind rose to 40 MW."
     item = {
         "version": EvidenceItem.schema_version(),
@@ -35,8 +43,8 @@ console.log(JSON.stringify({
 }));
 """
     result = subprocess.run(
-        ["bun", "-e", code],
-        cwd=Path(__file__).resolve().parents[1],
+        [bun, "-e", code],
+        cwd=REPO_ROOT / "services" / "digest-worker",
         input=json.dumps([valid, invalid]),
         capture_output=True,
         text=True,

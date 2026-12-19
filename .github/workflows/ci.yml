@@ -130,6 +130,11 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
+      - name: Install native Digest Work for Python contract checks
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: bun install --frozen-lockfile --cwd services/digest-worker
+
       - name: Install publication and CSS binding dependencies
         run: |
           npm ci --ignore-scripts --prefix frontend
@@ -154,7 +159,6 @@ jobs:
             services/content-similarity-judge
             services/data-delivery
             services/digest-publisher
-            services/digest-worker
             services/model-guardrails
             services/summary-generator
             services/top-stories
@@ -179,6 +183,7 @@ jobs:
             services/host-fingerprints
             services/host-probes
             services/feed-ingest-plan
+            services/digest-worker
             "${other_services[@]}"
           )
           for package in "${packages[@]}"; do
