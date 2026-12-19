@@ -515,11 +515,13 @@ the production writer as a merge gate.
 Enter `days` as a whitespace-separated list of UTC dates in `YYYY-MM-DD` form.
 The workflow requires at least one date and passes each as a separate `--day`;
 it does not discover historical days. Dispatch without `commit` first.
-The strict [search-encoder wrapper](../architecture/text-encoder.md#running-a-command-under-it)
-is required even if every named day is already complete. Only closed UTC days
-with wrong blocks are re-encoded, in full. Validate payloads and build before committing.
-The weight check follows the commit: excess weight must not discard a valid
-repair. See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
+The native command requires the [owned search encoder](../architecture/text-encoder.md#the-search-encoder)
+even if every named day is already complete. Only closed UTC days with wrong
+blocks are re-encoded, in full. It runs the shared named-day check and the
+built-site size and column checks before a commit is allowed. In commit mode
+it rebuilds from the confirmed revision before running the bundle budget:
+exceeding that budget does not discard a valid repair.
+See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
 and [weight rules](site-weight.md).
 
 ## Design rationale

@@ -101,7 +101,7 @@ A vector that predates this rule cannot be told apart from one that follows it, 
 
 ## The committed days were part empty, and part written by a retired arithmetic
 
-The day builder used to replace a day's embeddings block instead of merging it, so a day that ran five times kept the last run's vectors alone. It merges now. Nothing revisits a closed day, though - a scheduled run only ever appends to the current one - so the days already committed stayed wrong until something went back for them. On 2026-08-26 the five closed days held 439 vectors for the 1,614 items that had earned one. `python -m idhazh backfill-vectors` is that something, and [`../../reference/github-actions.md`](../../reference/github-actions.md#vector-backfill) owns how it is run.
+The day builder used to replace a day's embeddings block instead of merging it, so a day that ran five times kept the last run's vectors alone. It merges now. Nothing revisits a closed day, though - a scheduled run only ever appends to the current one - so the days already committed stayed wrong until something went back for them. On 2026-08-26 the five closed days held 439 vectors for the 1,614 items that had earned one. The [manual vector backfill](../../reference/github-actions.md#vector-backfill) repairs named days using the native vector writer and search encoder.
 
 **A named repair replaces a wrong day's block rather than topping it up.**
 That rule comes from the earlier repair: re-encoding the 439 vectors those

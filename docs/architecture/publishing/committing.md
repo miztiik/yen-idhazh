@@ -180,8 +180,10 @@ land while that task failure keeps the job red. No tenants means no row and no c
 Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
-Vector backfill is an additional client of `record_publish.py`; it observes its
-real producer and has a separate concrete declaration. The pipeline-test
+Vector backfill prepares exact replacements for repaired days and their month
+indexes in private scratch. On a newer base it preserves those bytes, refuses
+a competing change to a target, and refreshes the inventory over the winning
+base. The pipeline-test
 publisher checks downloaded artifacts, executed raw identities and declared
 case roots before invoking the same publisher. A file whose bytes are already
 the committed plain blob at its path is left out before the identity check: a
@@ -446,8 +448,8 @@ does not validate output.
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
    [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
-   [`record_publish.py`](../../../backend/utilities/record_publish.py) for
-   measure, validate and vector backfill,
+   [`run-digest-backfill.ts`](../../../services/digest-publisher/src/run-digest-backfill.ts)
+   for manual vector repair,
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
