@@ -6,12 +6,10 @@
  * committed day at build time. Both drop the vector block; only one of them
  * said so, and the list of kept names lived where TypeScript could not see it.
  *
- * **Since 2026-08-31 the shape this module writes is a contract**, generated
- * from `backend/idhazh/contracts/digest_view.py` into
- * `DigestView`. The reason is a consumer we cannot
- * upgrade: a reading route is about to fetch this file, so a reader's cached
- * shell can be older than the payload it reads. `VIEW_VERSION` below is that
- * contract's stamp, and a backend contract test fails if the two drift.
+ * `DigestView` in `packages/common-contracts/` owns the served shape. A cached
+ * reader shell can be older than the payload it fetches. `VIEW_VERSION` below
+ * is the contract stamp, and the native binding test fails if the projection
+ * and contract drift.
  *
  * **Absent and null normally both mean unknown.** A reader may never
  * fill either with a default - `0` for `carried_by` says no feed carried the
@@ -48,19 +46,16 @@ export interface CoverageSource {
 	same_story_as?: unknown;
 }
 
-/** The stamp `DigestView` carries, and the same string
- * `DigestView.schema_version()` returns.
+/** The stamp the native `DigestView` contract carries.
  *
  * It is written into every staged day so a shell can branch on the shape it
- * received. `backend/tests/contracts/` reads this literal out of this
- * file and fails if it and the contract disagree, which is what stops the two
- * halves of one payload drifting across two languages.
+ * received. The native binding test checks this literal against the contract.
  */
 export const VIEW_VERSION = '2026-12-08';
 
 /** How many publisher names a served item may carry.
  *
- * Mirrors `COVERAGE_NAMES_MAX` in `backend/idhazh/contracts/digest_view.py`, and
+ * Mirrors `COVERAGE_NAMES_MAX` in the native `DigestView` contract, and
  * a contract test reads this literal out of this file and fails if the two
  * disagree. It is a shape rather than a tuning: the names ride to every reader
  * on every grouped story, and a file written under one cap has to stay readable
