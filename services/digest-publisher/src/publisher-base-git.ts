@@ -1,10 +1,11 @@
 /** How does the publisher read exact files from a freshly fetched main? */
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import { DeliveryPathSchema } from "@idhazh/data-delivery";
+import { readPublisherGitBlobs } from "./read-publisher-git-blobs";
 
 const exec = promisify(execFile);
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
@@ -62,6 +63,7 @@ export class PublisherBaseGit {
 
   private static async git(
     repository: string, args: string[], control: PublisherBaseControl, maxBuffer: number, lazyFetch = false,
+    input?: Buffer,
   ): Promise<Buffer> {
     const env: NodeJS.ProcessEnv = {
       ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_NO_REPLACE_OBJECTS: "1",
@@ -71,10 +73,30 @@ export class PublisherBaseGit {
     if (lazyFetch) delete env.GIT_NO_LAZY_FETCH;
     let result: Awaited<ReturnType<typeof exec>>;
     try {
-      result = await exec("git", args, {
+      const command = exec("git", args, {
         cwd: repository, env, encoding: "buffer", timeout: checkControl(control),
-        signal: control.signal, maxBuffer, windowsHide: true,
+        signal: control.signal, maxBuffer, windowsHide: true, killSignal: "SIGKILL",
       });
+      if (input === undefined) result = await command;
+      else {
+        const writing = new Promise<void>((resolve, reject) => {
+          const stdin = command.child.stdin;
+          if (stdin === null) {
+            command.child.kill("SIGKILL");
+            reject(new Error("Git batch has no input stream"));
+            return;
+          }
+          stdin.once("error", error => {
+            command.child.kill("SIGKILL");
+            reject(error);
+          });
+          stdin.end(input, resolve);
+        });
+        const [executed, sent] = await Promise.allSettled([command, writing]);
+        if (executed.status === "rejected") throw executed.reason;
+        if (sent.status === "rejected") throw sent.reason;
+        result = executed.value;
+      }
     } catch {
       checkControl(control);
       throw new Error(`Git ${args[0] ?? "operation"} failed`);
@@ -83,8 +105,8 @@ export class PublisherBaseGit {
     return Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from(result.stdout);
   }
 
-  private run(args: string[], maxBuffer = 1024 * 1024, lazyFetch = false): Promise<Buffer> {
-    return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch);
+  private run(args: string[], maxBuffer = 1024 * 1024, lazyFetch = false, input?: Buffer): Promise<Buffer> {
+    return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch, input);
   }
 
   private static async checkOrigin(run: (args: string[]) => Promise<Buffer>): Promise<void> {
@@ -291,15 +313,11 @@ export class PublisherBaseGit {
   }
 
   async read(entry: BaseEntry): Promise<Buffer> {
-    const sizeText = (await this.run(["cat-file", "-s", entry.oid], 1024 * 1024, this.allowLazyFetch)).toString().trim();
-    if (!/^(0|[1-9][0-9]*)$/.test(sizeText)) throw new Error("Invalid Git blob size");
-    const size = Number(sizeText);
-    if (!Number.isSafeInteger(size) || size > this.limits.maxFileBytes) throw new Error("Base file exceeds limit");
-    const bytes = await this.run(["cat-file", "blob", entry.oid], Math.max(1024, size + 1), this.allowLazyFetch);
-    if (bytes.length !== size) throw new Error("Git blob size changed");
-    const hash = createHash(entry.oid.length === 40 ? "sha1" : "sha256")
-      .update(`blob ${size}\0`).update(bytes).digest("hex");
-    if (hash !== entry.oid) throw new Error("Git blob identity mismatch");
-    return bytes;
+    return (await this.readMany([entry])).get(entry.oid)!;
+  }
+
+  readMany(entries: readonly BaseEntry[]): Promise<Map<string, Buffer>> {
+    return readPublisherGitBlobs(entries, this.limits, (args, input, maxBytes) =>
+      this.run(args, maxBytes, this.allowLazyFetch, input));
   }
 }

@@ -166,7 +166,8 @@ test("rejects unsafe base entries, excessive inputs and cancellation", async () 
     git(repo, "config", "user.email", "test@example.com");
     git(repo, "remote", "add", "origin", remote);
     await writeFile(join(repo, "file"), "contents");
-    git(repo, "add", "file");
+    await writeFile(join(repo, "same"), "contents");
+    git(repo, "add", "file", "same");
     const oid = git(repo, "hash-object", "-w", "file");
     git(repo, "update-index", "--add", "--cacheinfo", `120000,${oid},link`);
     git(repo, "commit", "-m", "base");
@@ -180,6 +181,17 @@ test("rejects unsafe base entries, excessive inputs and cancellation", async () 
     await expect(snapshot.readNamed(["file"])).rejects.toThrow("exceeds limit");
     await expect(snapshot.readNamed(["file", "link"])).rejects.toThrow("exceed limits");
     await expect(snapshot.readNamed(["../file"])).rejects.toThrow();
+    const bounded = await PublisherBaseSnapshot.fromCheckedOutCommit({
+      repository: repo, expectedCommit: git(repo, "rev-parse", "HEAD"), scratchParent: root,
+      control: { deadline: performance.now() + 60_000 },
+      limits: { maxFiles: 2, maxFileBytes: 8, maxTotalBytes: 12 },
+    });
+    try {
+      expect((await bounded.readNamed(["file", "missing"])).get("file")?.bytes.toString()).toBe("contents");
+      await expect(bounded.readNamed(["file", "same"])).rejects.toThrow("exceed total limit");
+    } finally {
+      await bounded.dispose();
+    }
     const active = new AbortController();
     const cancelled = await PublisherBaseSnapshot.create({
       repository: repo, scratchParent: root,

@@ -359,6 +359,8 @@ later writer advanced `main`. The shared resolver uses its publication
 inventory, registry and compact indexes to name only published ledger windows
 and the private console's build-time window. Missing data remains the site
 reader's explicit gap; a missing index on a packed ledger is refused.
+Named blobs are size-checked together before one bounded read that verifies
+each object ID; adding an index does not add a Git process per file.
 Scheduled publication and manual vector backfill use the same resolver.
 
 The native digest candidate reads the named digest for each day in its UTC

@@ -139,16 +139,13 @@ export class PublisherBaseSnapshot {
 
   async readNamed(paths: readonly string[]): Promise<Map<string, PublisherNamedFile | null>> {
     checkNamedCount(paths, this.git.limits);
-    let total = 0;
     const result = new Map<string, PublisherNamedFile | null>();
     const entries = await this.git.entries(paths);
+    const blobs = await this.git.readMany([...entries.values()].flatMap(entry => entry === null ? [] : [entry]));
     for (const path of paths) {
       const entry = entries.get(path);
       if (!entry) { result.set(path, null); continue; }
-      const bytes = await this.git.read(entry);
-      total += bytes.length;
-      if (total > this.git.limits.maxTotalBytes) throw new Error("Base files exceed total limit");
-      result.set(path, { path, bytes, baseline: { mode: "100644", oid: entry.oid } });
+      result.set(path, { path, bytes: blobs.get(entry.oid)!, baseline: { mode: "100644", oid: entry.oid } });
     }
     return result;
   }
