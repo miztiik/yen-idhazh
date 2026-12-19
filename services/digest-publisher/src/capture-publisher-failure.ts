@@ -7,10 +7,6 @@ export const PublisherStartupFailureSchema = z.strictObject({
   code: z.string().regex(/^[A-Z][A-Z0-9_]*$/),
 });
 
-export const PublisherDiagnosticSchema = z.strictObject({
-  code: z.enum(["PUBLISHER_BODY_CLEANUP_FAILED", "PUBLISHER_TERMINAL_WRITE_FAILED"]),
-});
-
 export class PublisherTaskError extends Error {
   constructor(readonly code: string, cause?: unknown) {
     super(`Digest Publisher task failed (${code})`, { cause });

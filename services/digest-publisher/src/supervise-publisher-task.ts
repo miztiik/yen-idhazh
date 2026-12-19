@@ -4,16 +4,14 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { writeTraceContext } from "@idhazh/common-contracts";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
-import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { z } from "zod";
 import {
-  capturePublisherFailure, PublisherDiagnosticSchema, PublisherStartupFailureSchema, PublisherTaskError,
+  capturePublisherFailure, PublisherStartupFailureSchema, PublisherTaskError,
 } from "./capture-publisher-failure";
-import { readPublisherEvent } from "./create-publisher-event";
-import type { PublisherEventSchema } from "./create-publisher-event";
+import { decodePublisherDiagnostic } from "./decode-publisher-diagnostic";
 import {
   DIGEST_PUBLISH_HEALTH_PATH, DIGEST_PUBLISH_PATH, PUBLISHER_LEASE_BYTES, PUBLISHER_LEASE_HEADER,
   PublishDigestReplySchema, PublishDigestRequestSchema, PublisherHealthSchema, publisherRefusalStatus,
@@ -25,18 +23,6 @@ import type { PublisherStartup } from "./read-publisher-startup";
 import { readPublisherPerformanceTailMs } from "./record-publisher-performance";
 import { readPublisherReply, waitForPublisherReply } from "./record-publisher-reply";
 import { resolvePublisherEvidence } from "./resolve-publisher-workspace";
-
-function decodeDiagnostic(raw: unknown): ApiDiagnostic<never, z.infer<typeof PublisherEventSchema>["data"]> {
-  const diagnostic = PublisherDiagnosticSchema.safeParse(raw);
-  if (diagnostic.success) return { kind: "event", data: { phase: "module_failed", code: diagnostic.data.code, severity: "error" } };
-  try {
-    const event = readPublisherEvent(raw);
-    return { kind: "native_event", createEvent: () => event };
-  } catch (error) {
-    if (error instanceof z.ZodError) return { kind: "invalid" };
-    throw error;
-  }
-}
 
 async function readJson(response: Response, maximumBytes: number) {
   if (response.headers.get("cache-control") !== "no-store"
@@ -104,7 +90,8 @@ export async function supervisePublisherTask(input: {
       root, startup, signal, kind: "TYPESCRIPT_API", failure,
       serverEntry: fileURLToPath(new URL("./serve-digest-publisher.ts", import.meta.url)),
       supervision: startup.server.supervision, maxControlBytes: http.max_response_bytes,
-      evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic,
+      evidenceSchema: createServerEvidenceSchema(z.never()),
+      decodeDiagnostic: raw => decodePublisherDiagnostic(raw, startup.run.context),
       async ready(message, pid, readySignal) {
         const refused = PublisherStartupFailureSchema.safeParse(message);
         if (refused.success) throw new PublisherTaskError(refused.data.code);

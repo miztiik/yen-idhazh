@@ -11,6 +11,8 @@ import { CorpusFault } from "@idhazh/harvest-corpus/contracts";
 import type { CorpusSnapshot } from "@idhazh/harvest-corpus/contracts";
 import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes, readBoundedFile, verifyCorpusSnapshot } from "@idhazh/harvest-corpus/snapshot";
 import { persistLedger, readLedgerDay } from "@idhazh/ledger-file-writer";
+import { PublisherCorpusDropDiagnosticSchema } from "./declare-publisher-diagnostics";
+import type { PublisherCorpusDropCode } from "./declare-publisher-diagnostics";
 import { CORPUS_LEDGER, corpusReceiptContract, corpusReceiptRow } from "./digest-corpus-receipt-row";
 import { checkControl, namedPath, PublisherBaseGit } from "./publisher-base-git";
 import type { BaseEntry, PublisherBaseControl } from "./publisher-base-git";
@@ -23,11 +25,11 @@ type CorpusStageInput = {
   snapshot: PublisherBaseSnapshot; writer: WriterIdentity; date: string;
   control: PublisherBaseControl; source: "current" | "retained";
 };
-type Refusal = "handoff" | "settings" | "seal" | "snapshot" | "prior_receipt" | "stage" | "cutoff"
-  | "attempt_already_recorded" | "unsupported_ledger_format";
+type Refusal = PublisherCorpusDropCode;
 
 function dropped(code: Refusal): null {
-  process.stderr.write(`${JSON.stringify({ event: "optional_corpus_group_dropped", code })}\n`);
+  const diagnostic = PublisherCorpusDropDiagnosticSchema.parse({ event: "optional_corpus_group_dropped", code });
+  process.stderr.write(`${JSON.stringify(diagnostic)}\n`);
   return null;
 }
 

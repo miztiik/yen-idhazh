@@ -8,8 +8,11 @@ import {
   describeDigestPublisherRoutes, DIGEST_PUBLISH_VERSION, PublishDigestReceiptSchema,
   PublishDigestRefusalSchema, PublishDigestRequestSchema, PublishDigestResultSchema,
 } from "../src/declare-publisher-contracts";
-import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
+import {
+  createPublisherCompletedEvent, createPublisherFailedEvent, PublisherSiteBudgetEventSchema, readPublisherEvent,
+} from "../src/create-publisher-event";
 import { createPublisherReceipt } from "../src/create-publisher-receipt";
+import { decodePublisherDiagnostic } from "../src/decode-publisher-diagnostic";
 import { readDeliveryRefusal } from "../src/read-delivery-refusal";
 import { writePublisherReceipt } from "../src/write-publisher-receipt";
 
@@ -132,4 +135,28 @@ test("publication events carry counts and trace context but no input or delivery
   expect(() => readPublisherEvent({
     ...completed, traceparent: completed.traceparent?.replace(/^(00-)[a-f0-9]{32}/, `$1${"1".repeat(32)}`),
   })).toThrow();
+});
+
+test("the supervisor forwards typed site warnings and cleanup or gate failures without raw output", () => {
+  const context = createRootContext();
+  const warning = {
+    code: "PUBLISHER_SITE_BUDGET_WARNING", size_mb: 820, budget_mb: 800, headroom_mb: 204,
+  };
+  const decoded = decodePublisherDiagnostic(warning, context);
+  if (decoded.kind !== "native_event") throw new Error("Expected a structured site budget event");
+  const event = decoded.createEvent("/services/digest-publisher");
+  expect(PublisherSiteBudgetEventSchema.safeParse(event).success).toBe(true);
+  expect(event.data).toMatchObject({ ...warning, severity: "warning", context });
+  expect(decodePublisherDiagnostic({ ...warning, output: "private process output" }, context)).toEqual({
+    kind: "invalid",
+  });
+  expect(decodePublisherDiagnostic({ code: "PUBLISHER_SOURCE_CLEANUP_FAILED" }, context)).toMatchObject({
+    kind: "event", data: { severity: "warning", code: "PUBLISHER_SOURCE_CLEANUP_FAILED" },
+  });
+  expect(decodePublisherDiagnostic({ code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 }, context)).toMatchObject({
+    kind: "event", data: { severity: "error", code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 },
+  });
+  expect(decodePublisherDiagnostic({ event: "optional_corpus_group_dropped", code: "cutoff" }, context)).toMatchObject({
+    kind: "event", data: { severity: "warning", code: "PUBLISHER_CORPUS_CUTOFF" },
+  });
 });

@@ -1,26 +1,32 @@
-/** How does the publisher report a completed or refused command without exposing inputs? */
+/** How does the publisher report an outcome or site warning without exposing inputs? */
 import {
   CloudEventSchema, createCloudEvent, OperationMetadataSchema, readCloudEvent, writeTraceContext,
 } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { DIGEST_PUBLISH_VERSION, PublishDigestRefusalSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
+import { PublisherSiteBudgetDiagnosticSchema } from "./declare-publisher-diagnostics";
 
 const source = "/services/digest-publisher";
-const elapsed = z.number().finite().nonnegative();
+const nonnegativeNumber = z.number().finite().nonnegative();
 const completed = z.strictObject({
   version: z.literal(DIGEST_PUBLISH_VERSION),
   status: PublishDigestResultSchema.shape.status,
   items_planned: z.int().nonnegative(),
   items_published: z.int().nonnegative(),
   items_failed: z.int().nonnegative(),
-  duration_ms: elapsed,
+  duration_ms: nonnegativeNumber,
   context: OperationMetadataSchema,
 });
 const failed = z.strictObject({
   version: z.literal(DIGEST_PUBLISH_VERSION),
   code: PublishDigestRefusalSchema.shape.code,
-  duration_ms: elapsed,
+  duration_ms: nonnegativeNumber,
+  context: OperationMetadataSchema,
+});
+const siteBudgetWarning = PublisherSiteBudgetDiagnosticSchema.extend({
+  version: z.literal(DIGEST_PUBLISH_VERSION),
+  severity: z.literal("warning"),
   context: OperationMetadataSchema,
 });
 function traceMatches(value: {
@@ -44,6 +50,13 @@ const failedEvent = z.strictObject({
   source: z.literal(source),
   type: z.literal("digest_publish_failed"),
   data: failed,
+}).refine(value => CloudEventSchema.safeParse(value).success)
+  .refine(traceMatches);
+export const PublisherSiteBudgetEventSchema = z.strictObject({
+  ...CloudEventSchema.shape,
+  source: z.literal(source),
+  type: z.literal("digest_publish_site_budget_warning"),
+  data: siteBudgetWarning,
 }).refine(value => CloudEventSchema.safeParse(value).success)
   .refine(traceMatches);
 export const PublisherEventSchema = z.union([completedEvent, failedEvent]);
@@ -74,6 +87,20 @@ export function createPublisherFailedEvent(input: {
     source, type: "digest_publish_failed", context: input.context,
     data: { version: DIGEST_PUBLISH_VERSION, code: input.code, duration_ms: input.duration_ms, context: input.context },
     parseData: value => failed.parse(value),
+  }));
+}
+
+export function createPublisherSiteBudgetEvent(input: {
+  context: OperationMetadata;
+  diagnostic: z.infer<typeof PublisherSiteBudgetDiagnosticSchema>;
+}) {
+  const diagnostic = PublisherSiteBudgetDiagnosticSchema.parse(input.diagnostic);
+  return PublisherSiteBudgetEventSchema.parse(createCloudEvent({
+    source, type: "digest_publish_site_budget_warning", context: input.context,
+    data: {
+      ...diagnostic, version: DIGEST_PUBLISH_VERSION, severity: "warning", context: input.context,
+    },
+    parseData: value => siteBudgetWarning.parse(value),
   }));
 }
 
