@@ -156,11 +156,7 @@ export function decodeParquetTable(bytes: Uint8Array, failure: FileError): Table
 
 export function verifyParquetRows(table: Table, expectedDigest: string, failure: FileError) {
   const columns = storedFields(table.schema.fields, failure);
-  const records = table.toArray().map(value => {
-    const row = normalize(value, failure);
-    if (typeof row !== "object" || row === null || Array.isArray(row)) throw failure("row must be an object");
-    return row as Record<string, unknown>;
-  });
+  const records = decodeParquetRows(table, failure);
   let digest: string;
   try { digest = digestRows(records, columns); }
   catch (error) {
@@ -169,4 +165,13 @@ export function verifyParquetRows(table: Table, expectedDigest: string, failure:
   }
   if (digest !== expectedDigest) throw failure("row digest differs from its footer");
   return { fields: table.schema.fields, rows: records };
+}
+
+export function decodeParquetRows(table: Table, failure: FileError) {
+  const records = table.toArray().map(value => {
+    const row = normalize(value, failure);
+    if (typeof row !== "object" || row === null || Array.isArray(row)) throw failure("row must be an object");
+    return row as Record<string, unknown>;
+  });
+  return records;
 }

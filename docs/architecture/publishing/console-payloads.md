@@ -91,6 +91,12 @@ day the run is publishing, and every projection's body stays in its own module
 | `console_band.py` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
 | `day_metrics.py` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
 
+The native publication reader for DayMetrics loads only the named UTC day of
+`summary-quality-evals` and `item-health`. It selects an indexed year, month,
+or day before raw files, then settles attempts and the ledger's own business
+keys. Missing or unreadable evidence is reported and omitted, as in the
+existing producer; no later raw file is added to an already indexed day.
+
 The band finds its newest manifest over the bounded named-month cover,
 including the whole month of the plan being assembled. A delayed older plan
 therefore cannot replace a newer published day in that month. Its subsequent

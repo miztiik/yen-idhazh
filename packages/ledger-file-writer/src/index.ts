@@ -27,10 +27,10 @@ export { validatePlannerFiles } from "./validate-planner-files";
 export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 export {
-  checkParquetFields, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
+  checkParquetFields, decodeParquetRows, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
   readParquetFooter, readVerifiedParquetRows,
 } from "./parquet/read-verified-table";
-export { readVerifiedLedgerJson } from "./read-verified-ledger-json";
+export { decodeLedgerJson, readVerifiedLedgerJson } from "./read-verified-ledger-json";
 export { buildIdentityCells } from "./row-identity";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";
 export { regularLedgerPath } from "./regular-ledger-path";
