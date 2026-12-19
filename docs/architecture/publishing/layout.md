@@ -134,6 +134,13 @@ the reader has already been shown. `assemble.predates_fragments` is that one
 branch, and it retires itself: once a date's runs all name themselves it is
 false forever after.
 
+The native preparation checks the exact base date before admitting completed
+items. A URL already published is skipped without treating it as a failure;
+fresh siblings remain eligible. If all items are duplicates and their worker
+output is complete, the day and its fragments stay unchanged. A corrected day
+may take that no-op, but a fresh item cannot rebuild it from pre-correction
+fragments.
+
 **Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
 fragment's saved band and reason remain unchanged even when today's confidence
 policy would grade the saved evaluation differently. The comparison still

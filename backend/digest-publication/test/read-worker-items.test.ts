@@ -112,6 +112,22 @@ describe("digest worker item admission", () => {
     }
   });
 
+  test("rejects malformed or misaddressed rendered charts before admission", () => {
+    const item = selectedArticle(1);
+    for (const change of [
+      { spec: JSON.stringify({ item_id: item.item_id }) },
+      { data_path: `digest/2026/12/18/${selectedArticle(2).item_id}.json` },
+    ]) {
+      const members = workerPayloads(item, { chart: true }).map(member => member.name.endsWith(".visual.json")
+        ? { ...member, bytes: jsonBytes({ ...JSON.parse(new TextDecoder().decode(member.bytes)), ...change }) }
+        : member);
+      expect(() => readDigestWorkerItems({
+        selection: selection([item]), dispatchCount: 1, accountingDate: DATE,
+        completedShards: [shard(0, members)],
+      })).toThrow("rendered worker chart does not match");
+    }
+  });
+
   test("preserves shared input bytes and rejects repeated inputs within a shard", () => {
     const item = selectedArticle(1);
     const bytes = new TextEncoder().encode(`${JSON.stringify(pipelineInputs(), null, 2)}\n`);

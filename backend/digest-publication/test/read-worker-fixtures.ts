@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
 import {
   deriveDigestItemId,
@@ -173,6 +175,13 @@ export function workerPayloads(
   }
   if (options.chart) {
     const dataPath = `digest/${DATE.slice(0, 4)}/${DATE.slice(5, 7)}/${DATE.slice(8, 10)}/${selected.item_id}.json`;
+    const data: unknown = JSON.parse(readFileSync(join(
+      import.meta.dir, "..", "..", "..", "tests", "fixtures", "contracts", "visual-data",
+      "bars-from-the-committed-plan.json",
+    ), "utf8"));
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+      throw new Error("invalid chart contract fixture");
+    }
     members.push({
       name: `${selected.item_id}.visual.json`,
       bytes: jsonBytes({
@@ -184,7 +193,7 @@ export function workerPayloads(
         visual_state: "rendered",
         data_path: dataPath,
         alt_text: "A chart of the reported values.",
-        spec: JSON.stringify({ item_id: selected.item_id, data: [] }),
+        spec: JSON.stringify({ ...data, item_id: selected.item_id }),
       }),
     });
   }

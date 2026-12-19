@@ -10,6 +10,8 @@ import {
   readDigestSelection,
 } from "../../../packages/common-contracts/src/schemas/selected-article.schema";
 import { DateStampSchema } from "../../../packages/common-contracts/src/schemas/primitives";
+import { VisualDataSchema } from "../../../packages/common-contracts/src/schemas/visual-data.schema";
+import { expectedDigestChartPath } from "./digest-chart-path";
 import type { DigestSelectedArticlesArtifact } from "../../../packages/common-contracts/src/schemas/selected-article.schema";
 
 export type WorkerArticleRead = z.infer<typeof ArticleSchema>;
@@ -223,6 +225,12 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
       if (typeof chart !== "object" || chart === null || Array.isArray(chart)
         || (chart as Record<string, unknown>).item_id !== selected.item_id) {
         throw new Error("worker chart data does not identify its selected article");
+      }
+      if (visual.visual_state === "rendered" && (
+        visual.data_path !== expectedDigestChartPath(selection.date, selected.item_id)
+        || !VisualDataSchema.safeParse(chart).success
+      )) {
+        throw new Error("rendered worker chart does not match its item and data contract");
       }
     }
     if (health !== null && article === null) {
