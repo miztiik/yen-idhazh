@@ -9,6 +9,7 @@ import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { RecipeIdentity } from "../../../services/content-similarity-judge/src/declare-cluster-draw";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { command, DAY, git, localCouncil, oracleArchive, output, ROOT, RUN } from "./prepare-council-oracle";
+import { reserveLoopbackPorts } from "./reserve-loopback-ports";
 
 const BASE = "backend/var/council";
 const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json`;
@@ -97,29 +98,26 @@ export async function prepareSimilarityOracle(input: {
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active",
   }));
-  {
-    const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-    const port = held.port;
-    await held.stop(true);
-    await edit(CLUSTER_SETTINGS, value => {
-      const host = configObject.parse(value.host);
-      return { ...value, host: {
-        ...host, ...(input.brokenShutdown ? { shutdown_timeout_ms: 1 } : {}),
-        listener: { ...configObject.parse(host.listener), port },
-      } };
-    });
-  }
   await edit(CANARIES, value => ({
     ...value, pairs: z.array(z.looseObject({ kind: z.string() })).parse(value.pairs)
       .filter((pair, index, pairs) => pairs.findIndex(other => other.kind === pair.kind) === index),
   }));
-  const selectedSettings = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
-  for (const group of ["similarity-judge", "machine", "text-encoder"]) {
-    const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-    selectedSettings.listeners[group].port = held.port;
-    await held.stop(true);
-  }
-  await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
+  const reserved = await reserveLoopbackPorts(4);
+  try {
+    const [clusterPort, ...groupPorts] = reserved.ports;
+    await edit(CLUSTER_SETTINGS, value => {
+      const host = configObject.parse(value.host);
+      return { ...value, host: {
+        ...host, ...(input.brokenShutdown ? { shutdown_timeout_ms: 1 } : {}),
+        listener: { ...configObject.parse(host.listener), port: clusterPort },
+      } };
+    });
+    const selectedSettings = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
+    for (const [index, group] of ["similarity-judge", "machine", "text-encoder"].entries()) {
+      selectedSettings.listeners[group].port = groupPorts[index];
+    }
+    await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
+  } finally { await reserved.release(); }
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
   await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay(input.configuredWidth === true)));
   git(root, "init", "-q", "--initial-branch=main");

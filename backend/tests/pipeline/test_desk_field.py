@@ -1,4 +1,4 @@
-"""How does the independent Python label reader handle unavailable or invalid encoding?"""
+"""Verify the independently used Python label reader against the owned search encoder."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ def test_a_text_the_real_encoder_skips_drops_the_comparison_for_the_next_article
     assert [evidence["kind"] for evidence, _ in gathered] == ["phrases", "phrases"]
     assert_dropped_once_and_said_why(
         "article-tags", caplog, capsys.readouterr().err,
-        error="SearchEncoderError", distributions=(),
+        error="SearchEncoderError",
     )
 
 

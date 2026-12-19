@@ -1,6 +1,6 @@
 # Pipeline Loop
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-19
 
 The stages one article passes through, what each stage owns, and the rule that they talk in payloads rather than calls. This is the build-time equivalent of a product's core loop: it is the thing that happens over and over, and every other concept doc hangs off it.
 
@@ -300,6 +300,7 @@ with no reader on the other end.
 - [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md) - the second loop above: what the venue is, why it has its own clock, and what is heard in it.
 - [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the run cadence, how age is scored, and what stops an article publishing twice.
 - [../reference/github-actions.md](../reference/github-actions.md) - workflow names and exact triggers.
+- [../architecture/what-still-runs-in-python.md](../architecture/what-still-runs-in-python.md) - which parts of the pipeline still run in Python, what keeping them costs, and what would move them.
 - [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) - the canary job that sends planted hostile pages through the planner and a worker.
 - [../how-to/run-the-model-guardrails-canaries.md](../how-to/run-the-model-guardrails-canaries.md) - run the canary jobs and the judge now, and read their results.
 - [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record, and the source-health view folded from it.

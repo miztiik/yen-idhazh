@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Cattle population group",
+    "y": "Percent lactating"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-e8kb30bhmdqs8b7e",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Conventional beef steers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Dairy-cross steers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Conventional beef heifers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Dairy-cross heifers","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "All four populations combined","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1057-1070","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "14.55"},
+    {"derived": null,"element_id": "quantity-1129-1142","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "19.66"},
+    {"derived": null,"element_id": "quantity-1269-1282","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "28.77"},
+    {"derived": null,"element_id": "quantity-1345-1358","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "55.81"},
+    {"derived": null,"element_id": "quantity-1581-1591","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "30"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Lactation Rates Across Cattle Populations at Slaughter",
+  "type": "bar",
+  "version": "2026-11-25"
+}
