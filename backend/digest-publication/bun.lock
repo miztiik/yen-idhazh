@@ -187,17 +187,17 @@
 
     "zod": ["zod@4.6.7", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/zod/-/zod-4.6.7.tgz", {}, "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="],
 
-    "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
+    "@idhazh/ledger-file-writer/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
 
-    "@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
+    "@idhazh/serve-pipeline-apis/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
 
-    "@idhazh/text-encoder/@idhazh/common-contracts": ["@idhazh/common-contracts@file:..\\..\\packages\\common-contracts", {}],
+    "@idhazh/text-encoder/@idhazh/common-contracts": ["@idhazh/common-contracts@file:../../packages/common-contracts", {}],
 
-    "@idhazh/text-encoder/@idhazh/host-probes": ["@idhazh/host-probes@file:..\\..\\services\\host-probes", {}],
+    "@idhazh/text-encoder/@idhazh/host-probes": ["@idhazh/host-probes@file:../../services/host-probes", {}],
 
-    "@idhazh/text-encoder/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:..\\..\\services\\serve-pipeline-apis", {}],
+    "@idhazh/text-encoder/@idhazh/serve-pipeline-apis": ["@idhazh/serve-pipeline-apis@file:../../services/serve-pipeline-apis", {}],
 
-    "@idhazh/text-encoder/@idhazh/task-performance": ["@idhazh/task-performance@file:..\\..\\services\\task-performance", {}],
+    "@idhazh/text-encoder/@idhazh/task-performance": ["@idhazh/task-performance@file:../../services/task-performance", {}],
 
     "@types/node/undici-types": ["undici-types@7.24.6", "https://ms-feed-25.pkgs.visualstudio.com/1es-public/_packaging/npm-public/npm/registry/undici-types/-/undici-types-7.24.6.tgz", {}, "sha1-YSdbSF1/1OnSacfPBOwoc8nMD5E="],
 
