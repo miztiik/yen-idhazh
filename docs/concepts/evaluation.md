@@ -708,19 +708,9 @@ number/hedge decision is relabelled as a model finding. Sealed fragments retain
 their recorded decisions during replay, while all unchanged-content and
 identity checks remain in force.
 
-**Coherence remains a recorded measurement, never a gate.** It compares
-neighbouring summary sentences; a repeated sentence can score highly. Its
-definition lives in [summary metrics](summary-metrics.md).
-
-The work shard computes coherence where it composes the eval row, using the
-[job-local search encoder](../architecture/text-encoder.md#calling-it-from-python)
-with `assist.max_tokens`. If vectors are needed but the binding is absent or
-encoding fails, the shard records one warning and leaves coherence null.
-Configuration and binding identity errors still fail the shard. Assembly reads
-the recorded value; it does not recalculate it or rewrite earlier rows. The
-[encoder comparison](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
-records how the runtime change can shift this measurement without changing
-faithfulness or publication.
+**Digest no longer computes adjacent-sentence coherence.** Historical eval
+cells and day aggregates are discarded by name when read; see the
+[summary-metrics rationale](summary-metrics.md#design-rationale).
 
 **Native retirement is a read-side projection, not a history rewrite.**
 Eval rows discard named retired cells; day metrics discard retired confidence,

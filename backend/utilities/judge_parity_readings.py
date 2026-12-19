@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from typing import Final
 
 from utilities.account_for_coverage import Coverage, describe_shortfall
-from utilities.compare_summary_coherence import CoherenceReading
 from utilities.compare_tag_decisions import DecisionReading
 from utilities.compare_token_ids import InputIds
 from utilities.compare_vector_pairs import ArmComparison
@@ -29,7 +28,6 @@ DEFAULT_STEPS_ALLOWED: Final = 1
 DEFAULT_DIFFERING_VECTORS_SHARE_ALLOWED: Final = 0.01
 DEFAULT_ANSWERS_LOST_ALLOWED: Final = 2
 DEFAULT_FLIPPED_DECISIONS_SHARE_ALLOWED: Final = 0.01
-DEFAULT_COHERENCE_MINIMUM_ITEMS: Final = 30
 
 READER_RUNTIMES: Final = ("reader_node", "reader_bun")
 
@@ -46,9 +44,6 @@ class Thresholds:
     answers_lost_allowed: int = DEFAULT_ANSWERS_LOST_ALLOWED
     #: P4: share of (article, group) decisions that may flip.
     flipped_decisions_share_allowed: float = DEFAULT_FLIPPED_DECISIONS_SHARE_ALLOWED
-    #: P7: eligible items below which the coherence reading is called thin and decides nothing.
-    coherence_minimum_items: int = DEFAULT_COHERENCE_MINIMUM_ITEMS
-
     def __post_init__(self) -> None:
         for name in ("id_misses_allowed", "steps_allowed", "answers_lost_allowed"):
             if getattr(self, name) < 0:
@@ -56,9 +51,6 @@ class Thresholds:
         for name in ("differing_vectors_share_allowed", "flipped_decisions_share_allowed"):
             if not 0 <= getattr(self, name) <= 1:
                 raise ValueError(f"{name} is a share between 0 and 1")
-        if self.coherence_minimum_items < 1:
-            raise ValueError("coherence_minimum_items must be at least 1")
-
 
 @dataclass(frozen=True, slots=True)
 class Verdict:
@@ -192,32 +184,6 @@ def judge_tag_decisions(reading: DecisionReading, thresholds: Thresholds) -> Ver
         f"({reading.flipped_share:.2%}, allowed {thresholds.flipped_decisions_share_allowed:.1%}); "
         f"{reading.decisions_within_largest_gap} decisions sit within the largest score gap of "
         f"{reading.largest_score_gap:.4f} of a threshold{note}",
-    )
-
-
-def judge_coherence(reading: CoherenceReading, thresholds: Thresholds) -> Verdict:
-    """P7: the service's largest gap from Python is no wider than Python's from the committed."""
-    _require_accounted("P7", reading.coverage)
-    items = len(reading.coverage.covered)
-    floor = reading.floor_python_against_committed.largest
-    code = reading.code_service_against_python.largest
-    shortfall = describe_shortfall([reading.coverage])
-    if items < thresholds.coherence_minimum_items:
-        return Verdict(
-            "P7",
-            "decides for coherence",
-            None,
-            shortfall,
-            f"thin: only {items} items were eligible "
-            f"(at least {thresholds.coherence_minimum_items} are needed), so it decides nothing",
-        )
-    return Verdict(
-        "P7",
-        "decides for coherence",
-        code <= floor,
-        shortfall,
-        f"over {items} items the service's largest gap from Python is {code:.5f}, against the "
-        f"floor, Python's largest gap from the committed value, of {floor:.5f}",
     )
 
 

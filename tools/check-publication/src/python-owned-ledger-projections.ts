@@ -240,7 +240,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
     ]
   },
   "summary-quality-evals": {
-    schemaVersion: "2026-12-08",
+    schemaVersion: "2026-12-19",
     fields: [
       "version:s",
       "date:s",
@@ -268,7 +268,6 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "scored_at:s",
       "score_ms:i",
       "source_digest:s?",
-      "coherence:f?",
       "ledger:s",
       "covers:s",
       "attempt:i",

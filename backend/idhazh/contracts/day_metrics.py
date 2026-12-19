@@ -77,7 +77,6 @@ INSTRUMENT_COLUMNS: frozenset[str] = frozenset(
         "hhem_full",
         "hhem_delta",
         "compression",
-        "coherence",
         "source_words_before_cap",
         "source_words",
         "summary_words",
@@ -333,6 +332,11 @@ class DayMetrics(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-19",
+            change="Retire the daily coherence instrument.",
+            why="Its source eval score no longer supports a quality decision.",
+        ),
+        ChangelogEntry(
             version="2026-11-15",
             change="Remove retired instruments and confidence, source-doubt and difference counts.",
             why="Historical records drop only named retired data on read.",
@@ -346,11 +350,6 @@ class DayMetrics(Contract):
             version="2026-09-29",
             change="An instrument names the three renamed eval word counts by their new names.",
             why="The eval row renamed them, and a day recorded before reads under the new name.",
-        ),
-        ChangelogEntry(
-            version="2026-09-14T01:30",
-            change="ItemStage gained visual, so stage_timing may name it.",
-            why="The enum is inlined here, so a name the event envelope gained moves this file.",
         ),
         ChangelogEntry(
             version="2026-09-07",

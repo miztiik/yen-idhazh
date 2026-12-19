@@ -294,7 +294,7 @@
 						data-comparison={id === 'summary-input' ? 'Daily evaluated input lengths against recorded cuts and the current extraction cap' : undefined}>
 					{#if id === 'model-cards'}
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
-						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
+						<Cards days={data.cardDays} reads={data.cardReads} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />
 					{:else if id === 'summary-input'}
 						<Query queries={panelQueries[id]} {reach} common={nativeWindow}

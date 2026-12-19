@@ -14,7 +14,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 
 
 class TimedEncoder:

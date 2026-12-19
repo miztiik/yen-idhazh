@@ -40,8 +40,8 @@ from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.top_stories_selection import TopStoriesSelectionResult
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.evals import sampling, score, writer
-from idhazh.evals.embedding_metrics import Encoder
 from idhazh.fingerprint import (
     prose_changed_alone,
 )

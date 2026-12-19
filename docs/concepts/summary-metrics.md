@@ -15,16 +15,15 @@ Table A
 
 | ID | Column | Meaning and limit |
 | --- | --- | --- |
-| A1 | `coherence` | Mean cosine between adjacent summary sentences. Its scale is -1 to 1; fewer than two sentences or a dropped [encoding step](evaluation.md#design-rationale) produce null. Every other column of the row is unchanged. Repeated sentences can score highly, so it is recorded, never a gate. |
-| A2 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. The corpus alone retains its existing ratio cutoff, defined in [summary length](config/summary-length.md#what-training-reads). |
-| A3 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
-| A4 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |
-| A5 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
-| A6 | `score_ms` | The faithfulness scorer's elapsed milliseconds for this item, not the model's writing clock. Historical zeroes can mean unmeasured, not instant. |
+| A1 | `compression` | Summary word count divided by full-source word count. This is a length ratio, not a confidence grade. The corpus alone retains its existing ratio cutoff, defined in [summary length](config/summary-length.md#what-training-reads). |
+| A2 | `source_words_before_cap` | The extractor's full body count, or null when an old cut article's original length is unknowable. |
+| A3 | `source_words` | The same extractor counter after the cap. It cannot exceed a known pre-cap count. |
+| A4 | `summary_words` | The summary word count, using the retained word tokenizer. The model is asked for no length, so nothing grades this count against a target. |
+| A5 | `score_ms` | The faithfulness scorer's elapsed milliseconds for this item, not the model's writing clock. Historical zeroes can mean unmeasured, not instant. |
 
-Coherence runs where the work stage composes the eval row. Assembly reads that
-row back rather than recomputing it with another encoder. Compression and word
-helpers remain model-free and are also used by extraction and length handling.
+The work stage composes the retained eval row. Assembly reads that row back
+rather than recomputing its scores. Compression and word helpers remain
+model-free and are also used by extraction and length handling.
 
 ## The cut flag says the article was cut
 
@@ -71,6 +70,10 @@ The checker bundle is `metrics-6`. Removing heuristic measurements changes
 which cells a row carries, not the HHEM model, weights, window or confidence
 cuts. Old rows keep their recorded versions, bands and scorer identities.
 A run that evaluated nothing still records no scorer identity.
+
+The adjacent-sentence cosine was retired because it can reward repeated
+sentences and no Digest quality decision used it. Historical cells are dropped
+by name when read; archived files are not rewritten.
 
 Native readers discard retired cells by name. Current eval rows and day, run
 and human-label records omit their retired measurements and aggregates.

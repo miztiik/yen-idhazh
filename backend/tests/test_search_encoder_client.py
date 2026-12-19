@@ -27,7 +27,7 @@ from idhazh.ask_search_encoder import (
 )
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.search_encoder_binding import SEARCH_MIN_TOKENS
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.declare_encoder_protocol import Encoder
 from idhazh.pack_vectors import DIMENSIONS, cosine, from_base64, to_base64
 from idhazh.run_optional_step import OptionalStep
 

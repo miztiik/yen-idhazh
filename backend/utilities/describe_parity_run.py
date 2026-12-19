@@ -18,7 +18,7 @@ from utilities.judge_parity_readings import Thresholds
 from utilities.read_parity_inputs import ParityInputs
 
 #: The statistics of Table P that the committed graph level reads, as the plan numbers them.
-STATISTICS: Final = ("p1", "p2", "p3", "p4", "p5", "p7")
+STATISTICS: Final = ("p1", "p2", "p3", "p4", "p5")
 
 
 @dataclass(frozen=True, slots=True)
