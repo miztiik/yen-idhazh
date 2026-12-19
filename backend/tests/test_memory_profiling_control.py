@@ -9,7 +9,7 @@ import pytest
 from support.copy_config import copy_config
 from support.paths import CONFIG_DIR
 
-from idhazh import cli, config
+from idhazh import config
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.knobs.gardener import GardenerConfig
 from idhazh.contracts.knobs.observability import ObservabilityConfig
@@ -70,20 +70,6 @@ def test_memory_setting_refuses_truthy_strings() -> None:
 
     with pytest.raises(ValidationError):
         ObservabilityConfig.model_validate({"memory_profiling_enabled": "false"})
-
-
-@pytest.mark.parametrize("value", ["false", "true", "0", "yes", "OFF"])
-def test_cli_refuses_non_protocol_memory_values(
-    value: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit) as raised:
-        cli.main(["work", "--config", str(CONFIG_DIR), "--memory-profiling", value])
-    assert raised.value.code == 2
-    assert "memory profiling must be 'on' or 'off'" in capsys.readouterr().err
-
-
-
-
 
 
 def test_yaml_control_inherits_validated_config_and_accepts_only_protocol_values(

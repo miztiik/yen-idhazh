@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from idhazh.contracts.base import DateStamp, Model, PipelineName, RelPath, RunId, Sha256, TaskName
 from idhazh.contracts.call_cost import CallCost
@@ -33,19 +33,15 @@ from idhazh.contracts.task_performance import (
     TaskProcessReading,
 )
 from idhazh.publication_paths import IntegrityError, relative, safe_file
-from idhazh.telemetry.host import HostCells, process_start_ticks
+from idhazh.telemetry.host import process_start_ticks
 
 if TYPE_CHECKING:
-    from idhazh.contracts.model_server_pin import ModelServerPin
     from idhazh.telemetry.digest_processes import DigestWorkProcesses
 
 ORIGIN_ENV = "IDHAZH_MACHINE_API_ORIGIN"
 STATE_ROOT_ENV = "IDHAZH_MACHINE_API_STATE_ROOT"
 _START = "/api/2026-11-05/start-task-profile"
 _STOP = "/api/2026-11-05/stop-task-profile"
-_ITEM_VERSION = "2026-11-26"
-_START_ITEM = f"/api/{_ITEM_VERSION}/start-item-profile"
-_STOP_ITEM = f"/api/{_ITEM_VERSION}/stop-item-profile"
 RECORD_PATH = "/api/2026-12-10/record-task-performance"
 FINGERPRINT_PATH = f"/api/{HOST_HARDWARE_VERSION}/capture-host-fingerprint"
 PRODUCER = "host-probes"
@@ -138,32 +134,6 @@ class ProfileIdentity(Model):
 class _Started(_Projection):
     status: Literal["started"]
     handle: UUID
-
-
-class _ItemStarted(_Started):
-    version: Literal["2026-11-26"]
-
-
-class _ItemProfile(_Projection):
-    version: Literal["2026-11-26"]
-    identity: ProfileIdentity
-    outcome: TaskPerformanceOutcome
-    end_reason: str
-    cells: HostCells
-
-    @field_validator("cells", mode="before")
-    @classmethod
-    def _exact_cells(cls, value: object) -> object:
-        if not isinstance(value, dict) or value.keys() != HostCells.__dataclass_fields__.keys():
-            raise ValueError("item profile must provide exactly the item host cells")
-        return value
-
-
-class _ItemStopped(_Projection):
-    status: Literal["stopped"]
-    handle: UUID
-    end_reason: str
-    profile: _ItemProfile
 
 
 class _Profile(_Projection):
@@ -299,27 +269,6 @@ class MachineApi:
         if measure_task_cgroup:
             request["measure_task_cgroup"] = True
         return _Started.model_validate_json(self._post(_START, request, deadline=deadline)).handle
-
-    def start_item_window(
-        self, identity: ProfileIdentity, *, heartbeat_seconds: int, server: ModelServerPin | None,
-        memory_profiling_enabled: bool,
-    ) -> UUID:
-        opening = self._opening(identity)
-        opening["waiting_heartbeat_seconds"] = heartbeat_seconds
-        if not memory_profiling_enabled:
-            opening["memory_profiling_enabled"] = False
-        if server is not None:
-            opening["server"] = {"pid": server.pid, "start_ticks": str(server.start_ticks)}
-        return _ItemStarted.model_validate_json(self._post(_START_ITEM, opening)).handle
-
-    def stop_item_window(
-        self, handle: UUID, identity: ProfileIdentity, outcome: TaskPerformanceOutcome,
-    ) -> HostCells:
-        stopped = _ItemStopped.model_validate_json(
-            self._post(_STOP_ITEM, {"handle": str(handle), "outcome": outcome}),
-        )
-        _verify_close(stopped, handle, identity, outcome)
-        return stopped.profile.cells
 
     def stop(
         self, handle: UUID, identity: ProfileIdentity,
@@ -461,7 +410,7 @@ def closed_measurement(
 
 
 def _verify_close(
-    stopped: _Stopped | _ItemStopped, handle: UUID, identity: ProfileIdentity,
+    stopped: _Stopped, handle: UUID, identity: ProfileIdentity,
     outcome: TaskPerformanceOutcome,
 ) -> None:
     profile = stopped.profile

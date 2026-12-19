@@ -53,7 +53,10 @@ The typed helper in [telemetry/events.py](../../backend/idhazh/telemetry/events.
 
 ## Event names
 
-Every listed name has an emitter. [The vocabulary test](../../backend/tests/test_telemetry.py) holds this list to `EventName`.
+This section describes the retained Python recorder's vocabulary.
+[The vocabulary test](../../backend/tests/test_telemetry.py) holds this list to
+`EventName`. Native Work does not emit the legacy per-item heartbeat or shard
+slowest-item record; its terminal counts and measurements are separate.
 
 ### The two nested events
 
@@ -75,7 +78,9 @@ Flat records carry envelope fields and cells at one level. Their item cells use 
 
 `observability.tracing_enabled` controls tracing. A span records a start instant, duration and parent, so a reader can inspect a slow sub-step rather than only a stage total. Disabling tracing writes no traces and must not change pipeline results.
 
-The tree includes item, fetch, robots, extract, tag, summarize, render-prompt, model-call, parse-reply, score and visual-planner work. [telemetry/spans.py](../../backend/idhazh/telemetry/spans.py) owns the exact vocabulary.
+The retained Python tree includes item, fetch, robots, extract, tag, summarize,
+render-prompt, model-call, parse-reply, score and visual-planner work.
+[telemetry/spans.py](../../backend/idhazh/telemetry/spans.py) owns that vocabulary.
 
 A model-call span is a generation with model identity and token counts. Prefill and decode are reported durations on it, not child spans: the server reports those totals after the request, without independently measured start instants.
 
@@ -91,7 +96,11 @@ This rule applies to telemetry capture, not to the article's authorized model re
 
 ### Where a span goes
 
-Tracing writes a local file that the run commits under `state/traces/`. There is no hosted collector, telemetry SDK, destination environment variable or second export path. A run does not depend on a tracing service being available.
+Native Work records local spans only when tracing is enabled and the registered
+trace family is active. Delivery verifies the closed file before committing
+it under `state/traces/`. There is no hosted collector, telemetry SDK,
+destination environment variable or second export path. Tracing does not
+control whether an item settles.
 
 ## The committed traces, briefly
 
@@ -105,6 +114,9 @@ Health uses the shared ledger reader, including packed days, months and years.
 The command reads trace files from that day alone and applies the current
 retention in `config/gardener/traces.json`, even when expired files remain.
 Missing or expired traces leave health visible with a reason.
+This diagnostic's item lookup uses the retained Python per-item trace ID.
+Native Work's W3C analysis and scoring spans identify the shard, not the item,
+so the command still shows health but cannot attach those spans to one item.
 
 Trace groups name the run, attempt, job and shard in deterministic order.
 Older filenames that did not record an attempt or job label those as unknown.

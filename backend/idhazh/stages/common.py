@@ -33,7 +33,6 @@ from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
 from idhazh.day_partition import day_dir
-from idhazh.evals import evidence
 from idhazh.llm.server import (
     Completion,
     TurnMarkers,
@@ -47,11 +46,6 @@ LOG: Final = logging.getLogger("idhazh")
 
 
 VAR_ROOT: Final = config.REPO_ROOT / "backend" / "var" / "run"
-
-
-#: A sibling of `VAR_ROOT` rather than a child, because the run never reads it
-#: back and no downstream job downloads it. A test redirects it the same way.
-EVIDENCE_ROOT: Final = config.REPO_ROOT / evidence.EVIDENCE_ROOT_RELPATH
 
 
 #: Where one run's model-call captures go: beside its items rather than inside

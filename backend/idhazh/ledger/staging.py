@@ -71,8 +71,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.VISUAL_DESIGN_ATTEMPTS: LedgerStaging(
-        writer="idhazh.telemetry.visual_attempts.record, as each work item settles its visual",
-        symbol="idhazh.telemetry.visual_attempts.record",
+        writer="Native Digest Work records each settled visual decision; no Python producer symbol",
+        symbol=None,
         job_labels=frozenset({"work"}),
     ),
     LedgerName.FEED_INGEST_PLAN_DISCOVERED_ARTICLES: LedgerStaging(
@@ -156,10 +156,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.ITEM_HEALTH: LedgerStaging(
         writer=(
-            "idhazh.stages.record.stage_record, and idhazh.stages.assemble.stage_assemble "
-            "over the day's catch-up, both through the ledger door"
+            "Native Digest Record files sealed Work rows; Publisher fills the day's census "
+            "through the native ledger writer"
         ),
-        symbol="idhazh.stages.record.stage_record",
+        symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.HOST_FINGERPRINT: LedgerStaging(
@@ -173,11 +173,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.SUMMARY_QUALITY_EVALS: LedgerStaging(
-        writer=(
-            "idhazh.evals.writer.file_measurements, called by a work shard as each item "
-            "settles and by assemble over the whole day afterwards"
-        ),
-        symbol="idhazh.evals.writer.file_measurements",
+        writer="Native Digest Record files sealed evaluation rows; no Python producer symbol",
+        symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.ITEM_HEALTH_SUMMARY: LedgerStaging(
@@ -254,10 +251,10 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.TRACES: LedgerStaging(
         writer=(
-            "idhazh.stages.work.trace_sink opens a file sink on its own path helper "
-            "for a work shard that has tracing enabled"
+            "Native Digest Work records checked spans when the trace family is active; "
+            "no Python producer symbol"
         ),
-        symbol="idhazh.stages.work.trace_sink",
+        symbol=None,
         job_labels=frozenset({"work"}),
     ),
     LedgerName.DAY_METRICS: LedgerStaging(

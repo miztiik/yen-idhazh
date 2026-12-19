@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -55,29 +55,3 @@ class HostFacts:
                 "machine_task_name": self.task_name,
             } if self.pipeline_name is not None else {}),
         }
-
-
-@dataclass(frozen=True)
-class HostCells:
-    """Native readings projected onto the item-health row."""
-
-    cpu_busy_pct: float | None
-    cpu_busy_max: float | None
-    cpu_busy_min: float | None
-    cpu_steal_pct: float | None
-    load_1m: float | None
-    llama_rss_bytes: int | None
-    llama_rss_anon_bytes: int | None
-    llama_rss_peak_bytes: int | None
-    llama_major_faults: int | None
-    python_rss_bytes: int | None
-    python_rss_anon_bytes: int | None
-    os_mem_available_bytes: int | None
-    os_mem_total_bytes: int | None
-    os_mem_cached_bytes: int | None
-    os_swap_free_bytes: int | None
-    os_swap_total_bytes: int | None
-    os_mem_available_min_bytes: int | None
-
-    def cells(self) -> dict[str, float | int | None]:
-        return asdict(self)

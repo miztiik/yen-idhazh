@@ -13,7 +13,6 @@ come from committed fixtures that other contract tests already read, and the
 
 from __future__ import annotations
 
-import ast
 import json
 from pathlib import Path
 from typing import Any
@@ -29,8 +28,6 @@ from idhazh.contracts.evidence import EvidenceItem
 from idhazh.contracts.label_row import LabelTag, LabelVerdict
 from idhazh.contracts.summary import Summary
 from idhazh.evals import evidence
-from idhazh.stages import common
-from idhazh.stages.work import _write_evidence
 from utilities import label_queue
 
 EVIDENCE_FIXTURE = CONTRACT_FIXTURES_DIR / "evidence-item" / "premise-recorded.json"
@@ -103,35 +100,6 @@ class TestTheTextSurvivesTheRun:
         written(tmp_path / "evidence-0", item)
 
         assert list(evidence.index(tmp_path)) == [evidence.key_of(item.model_dump(mode="json"))]
-
-    def test_the_run_files_one_item_under_the_day_it_scored_it(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        """The stage writes it once, beside every other item of that run-day."""
-        monkeypatch.setattr(common, "EVIDENCE_ROOT", tmp_path)
-        row = a_row()
-
-        path = _write_evidence(row, premise=an_item().premise, summary="Some words.")
-
-        assert path.parent == tmp_path / row.date
-        assert evidence.look_up(evidence.index(tmp_path), a_queue_row()).refusal is None
-
-    def test_the_work_stage_writes_evidence_for_what_it_scores(self) -> None:
-        """A writer nobody calls is a package nobody gets."""
-        tree = ast.parse(read_text(REPO_ROOT / "backend" / "idhazh" / "stages" / "work.py"))
-        stage = next(
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.FunctionDef) and node.name == "stage_work"
-        )
-        called = {
-            node.func.id
-            for node in ast.walk(stage)
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-        }
-
-        assert "_write_evidence" in called
-
 
 class TestARowNobodyCanJudgeIsRefused:
     def test_a_row_scored_before_the_premise_was_recorded_says_so(self, tmp_path: Path) -> None:

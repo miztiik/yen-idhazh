@@ -3,56 +3,34 @@
 from __future__ import annotations
 
 import json
-import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from pipeline._builders import (
-    DRAWS_SUMMARIZE_AND_PLAN,
-    a_server_that_refuses_every_completion,
-    drawable_article_fetch,
-    finding_the_wind_countries,
-    isolate_ledgers,
-    selection_read_from,
-    split_two_turn_replies,
-)
-from pipeline._builders import (
-    plan as fixture_plan,
-)
-from support.ledger import COMPACTION
 from support.models import a_markers
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 from support.prompts import WIND_TEXT, candidates_for, chart_data_over, chart_reply_fields
-from support.server import RecordedEndpoint
 from support.visual_plans import current_plan
 
-from idhazh import config, ledger
+from idhazh import config
 from idhazh.classify import calls
 from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article
 from idhazh.contracts.element import ElementTable
-from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.summary import Summary
 from idhazh.contracts.visual import VisualPlan, VisualType
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import (
-    PAYLOAD_SUFFIX,
-    NoneReason,
     VisualDecision,
     VisualState,
 )
-from idhazh.contracts.visual_telemetry import VisualAttemptRow
 from idhazh.render import asset_relpath, can_compile
 from idhazh.stages import common
-from idhazh.stages.record import stage_record
 from idhazh.stages.summarize_one_item import _drawn
-from idhazh.stages.work import stage_work
 from idhazh.visual_outcomes import count_visual_outcomes, project_visual_outcome
 from idhazh.visual_population import load_visual_population
 
@@ -62,6 +40,7 @@ pytestmark = [pytest.mark.visual, pytest.mark.contract]
 @pytest.fixture(autouse=True)
 def isolate_visual_outputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(common, "PUBLIC_ROOT", tmp_path / "public" / "digest")
+    monkeypatch.setattr(common, "STATE_ROOT", tmp_path / "state")
 
 
 def settings(**knobs: object) -> config.Settings:
@@ -168,10 +147,7 @@ def test_active_requests_offer_compiler_capabilities_and_keep_historical_names()
         assert plan.type is historical
 
 
-def test_mixed_requests_preserve_types_source_figures_and_metric_denominators(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
+def test_mixed_requests_preserve_types_source_figures_and_metric_denominators() -> None:
     fixture = json.loads(read_text(FIXTURES_DIR / "chart-vocabulary/row1.json"))
     knobs = settings(downgrade_enabled=True, type_selection_enabled=False)
     population = {VisualType.BAR: tuple(fixture["history_marks"])}
@@ -211,11 +187,7 @@ def test_mixed_requests_preserve_types_source_figures_and_metric_denominators(
     assert count_visual_outcomes([legacy]).wasted_decode_rate is None
 
 
-def test_selected_names_limit_rendering_and_dot_keeps_grouped_evidence(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
+def test_selected_names_limit_rendering_and_dot_keeps_grouped_evidence() -> None:
     population = {VisualType.BAR: (4,)}
     knobs = settings(downgrade_enabled=True, type_selection_enabled=True, enabled_types=["bar"])
     disabled = draw(knobs, population=population, type="dot")
@@ -240,10 +212,7 @@ def test_downgrade_records_floor_effect_separately_from_selected_depth(
     history_marks: int,
     selected_depth: int,
     floor_applied: bool,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
     decision = draw(
         settings(
             downgrade_enabled=True, type_selection_enabled=False,
@@ -259,11 +228,7 @@ def test_downgrade_records_floor_effect_separately_from_selected_depth(
     assert decision.rejection_reason is not None
 
 
-def test_enabled_fallback_requires_real_input_and_cold_start_records_refusal(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
+def test_enabled_fallback_requires_real_input_and_cold_start_records_refusal() -> None:
     off = draw(settings(type_selection_enabled=False), type="comparison")
     assert off.planned_type is VisualType.COMPARISON and off.rendered_type is None
     assert off.rationale and "switched off" in off.rationale
@@ -282,9 +247,7 @@ def test_enabled_fallback_requires_real_input_and_cold_start_records_refusal(
 
 def test_a_failed_write_keeps_the_request_and_selected_depth_without_claiming_delivery(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
     summary, _, _ = inputs()
     occupied = tmp_path / "public" / asset_relpath("2026-08-21", summary.item_id)
     occupied.mkdir(parents=True)
@@ -298,147 +261,3 @@ def test_a_failed_write_keeps_the_request_and_selected_depth_without_claiming_de
     assert decision.rendered_type is None and decision.marks is None
     assert decision.failure_detail
     assert count_visual_outcomes([record(decision, 1)]).wasted_decode_rate == 1
-
-
-def test_real_shard_projects_outcomes_before_sealing(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
-    run_plan = fixture_plan(item_count=2)
-    knobs = settings(downgrade_enabled=True, type_selection_enabled=False)
-    envelope = json.loads(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
-    message = envelope["choices"][0]["message"]
-    answer = json.loads(message["content"])
-    chart_reason = "The awards compare the same capacity measure across countries."
-    decline_reason = "The comparison would not add to the summary."
-    message["content"] = json.dumps(answer | {"model_reason": chart_reason})
-    chart_turn1, chart_turn2 = split_two_turn_replies(json.dumps(envelope).encode())
-    message["content"] = json.dumps(answer | {"visual": None, "model_reason": decline_reason})
-    decline_turn1, decline_turn2 = split_two_turn_replies(json.dumps(envelope).encode())
-
-    caplog.set_level(logging.INFO, logger="idhazh")
-    with (
-        finding_the_wind_countries(knobs) as read,
-        RecordedEndpoint(200, chart_turn1, chart_turn2, decline_turn1, decline_turn2) as server,
-    ):
-        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
-        stage_work(
-            run_plan, settings=read, scorer=None, prepared=prepared,
-            model_endpoint=server.endpoint,
-        )
-        schema = server.sent[-1]["response_format"]["json_schema"]["schema"]
-        assert {"type": "null"} in schema["properties"]["visual"]["anyOf"]
-        assert list(chart_reply_fields(schema)) == [
-            kind.value for kind in VisualType
-            if can_compile(kind) and kind not in (VisualType.LINE, VisualType.SLOPE)
-        ]
-    recorded = stage_record(
-        run_plan, settings=knobs, commit_sha="a" * 40, shard=0,
-        item_ids=[item.item_id for item in run_plan.items],
-    )
-    assert recorded[0] == len(run_plan.items)
-    rows = ledger.load_days(
-        common.STATE_ROOT, LedgerName.ITEM_HEALTH, [run_plan.date], model=ItemHealthRow
-    )
-    assert {row.item_id for row in rows} == {item.item_id for item in run_plan.items}
-    (chart,) = [row for row in rows if row.rendered_type is VisualType.BAR]
-    assert chart.planned_type is VisualType.BAR and chart.downgrade_depth == 0 and chart.marks == 4
-    reasons = (chart_reason, decline_reason)
-    assert all("model_reason" not in row.model_dump() for row in rows)
-    assert all(reason not in row.model_dump_json() for row in rows for reason in reasons)
-    assert all(reason not in caplog.text for reason in reasons)
-    attempts = ledger.load_days(
-        common.STATE_ROOT, LedgerName.VISUAL_DESIGN_ATTEMPTS,
-        [run_plan.date], model=VisualAttemptRow,
-    )
-    assert len(attempts) == len(run_plan.items)
-    assert {row.rendered_type: row.model_reason for row in attempts} == {
-        VisualType.BAR: chart_reason, None: decline_reason,
-    }
-    for row in attempts:
-        decision = VisualDecision.read(
-            common._run_dir(run_plan.date) / "items" / f"{row.item_id}{PAYLOAD_SUFFIX}"
-        )
-        assert row.visual_id == decision.visual_id
-        assert decision.model_reason == row.model_reason
-        if row.rendered_type is not None:
-            assert decision.spec is not None
-            assert "model_reason" not in decision.spec and chart_reason not in decision.spec
-        else:
-            assert row.none_reason is NoneReason.MODEL_DECLINED
-        assert row.elements_found is not None
-        assert row.potential_primary is not None
-        assert row.downgrade_depth == decision.deepest_downgrade_depth
-    attempt_ledger = LedgerName.VISUAL_DESIGN_ATTEMPTS
-    raw = ledger.list_raw_files(common.STATE_ROOT, attempt_ledger, days=[run_plan.date])
-    compact = ledger.persist_period(
-        common.STATE_ROOT,
-        ledger.load_stored([file.path for file in raw], model=VisualAttemptRow),
-        ledger=attempt_ledger, covers=run_plan.date, period=Period.DAILY,
-        built_from=len(raw), model=VisualAttemptRow, identity=COMPACTION,
-    )
-    packed = ledger.load([compact], model=VisualAttemptRow)
-    assert {row.visual_id: row.model_reason for row in packed} == {
-        row.visual_id: row.model_reason for row in attempts
-    }
-    report = next(
-        json.loads(line) for line in caplog.messages
-        if line.startswith("{") and json.loads(line).get("name") == "shard.done"
-    )
-    assert report["visual_outcomes"] == {
-        "requested_types": {"bar": 1},
-        "measured_requests": 1,
-        "wasted_decode_rate": 0.0,
-    }
-
-
-def test_settled_visuals_survive_a_later_summary_write_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
-    run_plan = fixture_plan(item_count=2)
-    items = common._run_dir(run_plan.date) / "items"
-    (items / f"{run_plan.items[1].item_id}.summary.json").mkdir(parents=True)
-    turn1_reply, turn2_reply = split_two_turn_replies(DRAWS_SUMMARIZE_AND_PLAN.read_bytes())
-    with (
-        finding_the_wind_countries(settings()) as read,
-        RecordedEndpoint(200, turn1_reply, turn2_reply) as server,
-    ):
-        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
-        with pytest.raises(OSError):
-            stage_work(
-                run_plan, settings=read, scorer=None, prepared=prepared,
-                model_endpoint=server.endpoint, commit_sha="a" * 40,
-            )
-    attempts = ledger.load_days(
-        common.STATE_ROOT, LedgerName.VISUAL_DESIGN_ATTEMPTS,
-        [run_plan.date], model=VisualAttemptRow,
-    )
-    assert {row.item_id for row in attempts} == {item.item_id for item in run_plan.items}
-    for raw in ledger.list_raw_files(
-        common.STATE_ROOT, LedgerName.VISUAL_DESIGN_ATTEMPTS, days=[run_plan.date]
-    ):
-        envelope = ledger.read_envelope(raw.path)
-        assert envelope.identity.git_sha == "a" * 40
-
-
-def test_work_without_a_summary_does_not_invent_a_visual_attempt(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    isolate_ledgers(tmp_path, monkeypatch)
-    run_plan = fixture_plan(item_count=1)
-    with (
-        finding_the_wind_countries(settings()) as read,
-        a_server_that_refuses_every_completion() as server,
-    ):
-        run_plan, prepared = selection_read_from(run_plan, drawable_article_fetch, read)
-        stage_work(
-            run_plan, settings=read, scorer=None, prepared=prepared,
-            model_endpoint=server.endpoint,
-        )
-    assert ledger.load_days(
-        common.STATE_ROOT, LedgerName.VISUAL_DESIGN_ATTEMPTS,
-        [run_plan.date], model=VisualAttemptRow,
-    ) == []
