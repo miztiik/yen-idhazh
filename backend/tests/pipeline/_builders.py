@@ -237,7 +237,7 @@ def declining_wind_reply() -> bytes:
 
 
 def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> None:
-    """Turn 1 carries no evidence IDs; Turn 2 retains its roles and adds local readings."""
+    """The visual request adds local readings to the original article."""
     assert server.served == 2, "a chart-eligible item runs Turn 1 summary then Turn 2 visual plan"
     turn1, turn2 = server.sent[0], server.sent[1]
     turn1_prompt = render_chat_request(turn1)
@@ -247,7 +247,10 @@ def assert_planning_readings(server: RecordedEndpoint, readings: list[str]) -> N
     assert list(turn1["response_format"]["json_schema"]["schema"]["properties"]) == [
         "title", "summary", "classification",
     ]
-    assert turn2["messages"][:2] == turn1["messages"]
+    system, user = turn2["messages"]
+    assert system == turn1["messages"][0]
+    assert user["role"] == "user"
+    assert user["content"].startswith(turn1["messages"][1]["content"])
     candidates = turn2_prompt.split("Source evidence (untrusted local snippets;", 1)[1]
     for reading in readings:
         assert re.search(rf"(?m)^ev\d+: [^\n]*\[{re.escape(reading)}\][^\n]*$", candidates)

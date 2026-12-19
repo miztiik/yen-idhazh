@@ -57,7 +57,7 @@ def response_tokens(request: Mapping[str, object]) -> int:
 
 
 def request_tokens(request: Mapping[str, object], *, prompt_tokens: int) -> int:
-    """The complete tokenized prompt, including replay and evidence, plus its response."""
+    """The complete tokenized prompt, including source and instructions, plus its response."""
     if prompt_tokens < 0:
         raise ValueError("a tokenized prompt count cannot be negative")
     return prompt_tokens + response_tokens(request)

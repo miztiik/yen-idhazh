@@ -250,7 +250,7 @@ flowchart TD
     S1["<b>SUMMARY REQUEST</b> - model<br/>summary and editorial classification, no chart evidence"]
     VG{"<b>VISUAL ADMISSION</b> - code<br/>valid summary, supported readings and room for the answer?"}
     TB["<b>SOURCE DATA REFERENCES</b> - code<br/>independent readings in a fenced block"]
-    C2["<b>VISUAL REQUEST</b> - same model<br/>continues the summary conversation<br/>chart choice with type and role citations or null"]
+    C2["<b>VISUAL REQUEST</b> - same model<br/>original article, no summary reply<br/>chart choice with type and role citations or null"]
     VP["<b>VISUAL PLAN</b> - code resolves citations against source<br/>type + role -&gt; element_ids<br/>no geometry or literal value"]
     VV{"<b>VALIDATOR</b> - deterministic, no model<br/>is this type drawable from these elements?"}
     DL["<b>DOWNGRADE LADDER</b><br/>depth 1, depth 2, then refuse"]
