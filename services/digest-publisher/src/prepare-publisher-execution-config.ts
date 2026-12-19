@@ -10,6 +10,7 @@ import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 const paths = [
   "config/idhazh.json", "config/ledgers.json", "config/sources.json",
   "config/taxonomy.json", "config/watchlist.json", SETTINGS_FILE,
+  "config/model-guardrails-canaries.json",
   "config/gardener/compact-story-clusters.json", "config/gardener/config/idhazh_gardener.json",
 ] as const;
 const held = new WeakMap<object, { snapshot: PublisherBaseSnapshot; revision: string; root: string }>();
