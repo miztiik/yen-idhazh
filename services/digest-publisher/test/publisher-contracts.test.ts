@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import { createRootContext } from "@idhazh/common-contracts";
+import { PreparedBatchDeliveryError } from "@idhazh/data-delivery";
 import {
   describeDigestPublisherRoutes, DIGEST_PUBLISH_VERSION, PublishDigestReceiptSchema,
   PublishDigestRefusalSchema, PublishDigestRequestSchema, PublishDigestResultSchema,
 } from "../src/declare-publisher-contracts";
 import { createPublisherCompletedEvent, createPublisherFailedEvent, readPublisherEvent } from "../src/create-publisher-event";
 import { createPublisherReceipt } from "../src/create-publisher-receipt";
+import { readDeliveryRefusal } from "../src/read-delivery-refusal";
 
 test("the command accepts only current publication or a named retained attempt", () => {
   expect(PublishDigestRequestSchema.safeParse({ source: "current", mode: "publish" }).success).toBe(true);
@@ -39,6 +41,19 @@ test("an unconfirmed push retains its candidate without claiming a landed result
   expect(PublishDigestRefusalSchema.safeParse({ ...refusal, candidate_commit: undefined }).success).toBe(false);
   expect(PublishDigestRefusalSchema.safeParse({ ...refusal, code: "CANCELLED" }).success).toBe(false);
   expect(PublishDigestRefusalSchema.safeParse({ ...refusal, candidate_commit: "invalid" }).success).toBe(false);
+});
+
+test("delivery failures distinguish retry, cancellation and an unconfirmed attempted push", () => {
+  const error = (code: ConstructorParameters<typeof PreparedBatchDeliveryError>[1], pushes: number, candidate: string | null = null) =>
+    new PreparedBatchDeliveryError("delivery error", code, null, pushes, [], candidate);
+  expect(readDeliveryRefusal(error("base_moved", 1))).toBeNull();
+  expect(readDeliveryRefusal(error("cancelled", 0))?.code).toBe("CANCELLED");
+  expect(readDeliveryRefusal(error("unconfirmed", 1, "b".repeat(40)))).toMatchObject({
+    code: "UNCONFIRMED", candidate_commit: "b".repeat(40),
+  });
+  expect(() => readDeliveryRefusal(error("unconfirmed", 1))).toThrow("no attempted candidate");
+  expect(() => readDeliveryRefusal(error("cancelled", 1))).toThrow("cannot hide");
+  expect(() => readDeliveryRefusal(new Error("other"))).toThrow("other");
 });
 
 test("receipt paths are sorted, unique and cannot name both a write and a deletion", () => {
