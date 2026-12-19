@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.paths import REPO_ROOT
 
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
@@ -28,7 +28,6 @@ from idhazh.telemetry.publish.top_stories import (
     _PLACEMENT_SELECTION_KNOBS,
     _UI_SELECTION_KNOBS,
 )
-from utilities.digest_publish import _top_stories_origin_from_map, committed_top_stories_origin
 
 from .test_native_typescript_bindings import normalized_shape
 
@@ -200,19 +199,6 @@ def test_top_stories_default_policy_matches_python_config_defaults(
         "freshness_decay_at_scale": placement.freshness_decay_at_scale,
     }
     assert config_defaults == ts_defaults
-
-
-def test_committed_top_stories_listener_matches_hono_server_config() -> None:
-    raw = json.loads((CONFIG_DIR / "hono-server.json").read_text(encoding="utf-8"))
-    listener = raw["listeners"]["top-stories"]
-    expected = f"http://{listener['hostname']}:{listener['port']}"
-    assert committed_top_stories_origin(CONFIG_DIR) == expected
-    with pytest.raises(ValueError, match="current listener map"):
-        _top_stories_origin_from_map({**raw, "version": "2026-12-17"})
-    with pytest.raises(KeyError):
-        _top_stories_origin_from_map({
-            **raw, "listeners": {"assembly": listener},
-        })
 
 
 def _valid_selected_top_story_row(**overrides: Any) -> dict[str, Any]:

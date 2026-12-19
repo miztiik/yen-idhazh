@@ -1,9 +1,7 @@
-"""Does every day already committed still read, and does the gate that checks them fail loudly?
+"""Do historical day contracts read, and does the offline legacy reader fail loudly?
 
-Every day these tests open is built here. What the published tree happens to
-hold is the producer's question - `idhazh check-publication` reads every
-committed day on every publish - and asking it from pytest made a short or
-shallow checkout look like a code defect (`CLAUDE.md` section 13).
+Every day these tests open is a named fixture or built in private scratch.
+The native named-day gate independently checks what the current producer writes.
 """
 
 from __future__ import annotations
@@ -15,13 +13,11 @@ from typing import Any, Final
 
 import pytest
 from support.ledger import record_fixture_day, seed_publication_inventory
-from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
+from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
-from idhazh.cli import main
 from idhazh.contracts.digest_day import DigestDay, DigestVerticalRef
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.publication_checks import run_publication_checks
-from idhazh.stages import common
 
 from ._fixtures import (
     RANKING_SIGNAL,
@@ -151,30 +147,6 @@ def test_a_tree_with_no_committed_day_fails_rather_than_passes(tmp_path: Path) -
     empty.mkdir()
     seed_publication_inventory(tmp_path)
     assert run_publication_checks(empty, run_id="r") == 1
-
-
-def test_the_gate_defaults_to_the_one_committed_tree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Unlike `--site-tree`, which has no default because there are two trees.
-
-    There is exactly one committed digest tree, so a default cannot point at the
-    wrong one - and a step nobody has to give a path to is a step nobody gets
-    wrong in a workflow.
-
-    The default is followed to a tree built here. Run against the real one, this
-    asked whether the committed days are well formed - the producer's own
-    question, answered on every publish - and it failed on a short or shallow
-    checkout that no commit caused (`CLAUDE.md` section 13). Two things a code
-    change CAN break are read instead: that `common.PUBLIC_ROOT` names the
-    committed tree, and that the flag follows it when nobody passes one.
-    """
-    assert common.PUBLIC_ROOT == REPO_ROOT / "frontend" / "public" / "digest"
-
-    root = a_tree_holding(tmp_path / "tree", a_day_that_validates())
-    monkeypatch.setattr(common, "PUBLIC_ROOT", root)
-
-    assert main(["check-publication", "--day", BUILT_DATE, "--state-root", str(tmp_path)]) == 0
 
 
 def test_a_day_written_before_the_ranking_fields_reads_them_as_unknown() -> None:

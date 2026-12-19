@@ -1,47 +1,40 @@
-"""How do WORK and ASSEMBLE publish only their completed, declared outputs?"""
+"""How do offline legacy callers deliver only their completed, declared outputs?"""
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import hashlib
 import http.client
 import json
 import os
 import shutil
-import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from pydantic import BaseModel, ConfigDict, Field
 
-from idhazh import completed_writes, config, run_context, telemetry
+from idhazh import completed_writes, config
 from idhazh.contracts.base import SHA256_PATTERN, ServerJob
 from idhazh.contracts.digest_day import DigestItem, DigestLead, EarlierStory
 from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.publication_inventory import PublicationInventory
 from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.story_cluster_identity import CandidateClusterIds
 from idhazh.contracts.story_clusters_row import StoryClustersRow
-from idhazh.contracts.task_performance import TaskPerformanceOutcome
 from idhazh.contracts.top_stories_selection import (
     TopStoriesSelectionResult,
     watchlist_and_policy_payloads,
 )
 from idhazh.ledger import paths as ledger_paths
 from idhazh.ledger import staging
-from idhazh.read_selected_articles import read_selected_input
 from idhazh.stages.assemble import (
     PreparedStoryDay,
     ProjectedStoryFields,
@@ -49,18 +42,16 @@ from idhazh.stages.assemble import (
     StoryDayContext,
     StoryDayPreparer,
 )
-from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from idhazh.telemetry.digest_processes import DigestWorkProcesses
-from utilities import digest_performance, machine_task, model_runtime, publication_evidence
+from idhazh.telemetry import machine_evidence
+from utilities import digest_performance, publication_evidence
 from utilities.publication_conflict import capture_publication_delta, replay_publication_delta
 from utilities.publication_git import Repository
-from utilities.publication_inputs import materialize, named_entries
+from utilities.publication_inputs import materialize
 from utilities.publication_request import (
     IntegrityError,
     PublicationRequest,
     Write,
     contains,
-    safe_file,
 )
 from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
@@ -493,28 +484,6 @@ def permissions(job: str, *, date: str) -> tuple[str, ...]:
     return (*ledgers, INVENTORY)
 
 
-def _flag(args: list[str], name: str, default: str = "") -> str:
-    return args[args.index(name) + 1] if name in args else default
-
-
-def measure(command: list[str]) -> int:
-    digest_work = command[:1] == ["--digest-work-cgroup"]
-    return machine_task.run(command[1:] if digest_work else command, digest_work_cgroup=digest_work)
-
-
-def identify(args: list[str], *, job: str) -> WriterIdentity:
-    date = _flag(args, "--date", os.environ.get("PUBLISH_DATE", ""))
-    execution = _flag(args, "--execution", os.environ.get("GITHUB_RUN_ID", ""))
-    return WriterIdentity(
-        run_id=_flag(args, "--run-id", f"{date}-{execution}"),
-        attempt=run_context.run_attempt(),
-        job=ServerJob(job),
-        shard=int(_flag(args, "--shard", os.environ.get("SHARD", "0"))),
-        producer="utilities.digest_publish",
-        git_sha=_flag(args, "--commit", os.environ.get("GITHUB_SHA", "")),
-    )
-
-
 def _source_revision(git: Repository, head: str) -> str:
     imported = git.run("rev-parse", "--verify", "--quiet", "refs/worktree/publication-input-state")
     return imported.stdout.decode().strip() if imported.returncode == 0 else head
@@ -556,117 +525,6 @@ def story_day_context(
             now=now,
             publish=publish,
         )
-
-
-def run(args: list[str], *, story_service: StoryDayPreparer | None = None) -> int:
-    """Observe one real producer invocation, including completed writes before failure."""
-    from idhazh import cli
-    from idhazh.stages import common
-
-    verb = args[0]
-    job = _flag(args, "--job", os.environ.get("GITHUB_JOB", ""))
-    if job not in VERBS:
-        job = "work" if verb in {"work", "record"} else verb
-    identity = identify(args, job=job)
-    date = _flag(args, "--date", os.environ.get("PUBLISH_DATE", ""))
-    if identity.job is None:
-        raise ValueError("digest publication requires a workflow job identity")
-    job = ServerJob(identity.job)
-    if verb == "fingerprint":
-        digest_performance.capture(config.REPO_ROOT, identity, date, config.load())
-        return 0
-
-    writes: dict[Path, str] = {}
-    try:
-        profile: AbstractContextManager[machine_api.TaskClose | None] = nullcontext(None)
-        work_window = None
-        native_host = None
-        if verb in ("work", "assemble"):
-            observability = config.load().app.observability
-            repo = config.REPO_ROOT
-            opening = digest_performance.read_opening(repo, identity, date)
-            if verb == "work":
-                if opening is not None and isinstance(opening.row, HostHardwareRow):
-                    native_host = opening.row
-                elif observability.host_fingerprint:
-                    machine_api.warn("Digest work hardware unavailable: no verified opening")
-            recording = task_probe.Recording.for_job(repo, opening)
-            expected = digest_performance.task_file(identity, verb, date)
-            owned = (
-                DigestWorkProcesses(recording.client, repo)
-                if verb == "work" and recording is not None else None
-            )
-            measurement = task_probe.profile(
-                recording, expected,
-                digest_performance.bundle(repo, identity),
-                ready_work=verb == "work", owned=owned,
-            )
-            if verb == "work":
-                work_window = task_probe.ReadyWorkWindow(
-                    measurement, owned=owned, expected=expected,
-                )
-            else:
-                profile = measurement
-        context_manager = (
-            story_day_context(config.REPO_ROOT, date, config.load(), story_service)
-            if verb == "assemble" and story_service is not None
-            else nullcontext(None)
-        )
-        with (
-            profile as observation,
-            (work_window or nullcontext()),
-            completed_writes.collect() as writes,
-            context_manager as clustering,
-        ):
-            result = cli.main(
-                args, native_host=native_host, clustering=clustering, work_window=work_window,
-            )
-            if observation is not None and result:
-                observation.outcome = "error"
-            return result
-    finally:
-        if verb == "work":
-            trace = telemetry.committed_trace_path(
-                common.STATE_ROOT,
-                run_id=identity.run_id,
-                attempt=identity.attempt,
-                job=job,
-                shard=identity.shard,
-            )
-            if trace.is_file():
-                writes[trace.absolute()] = hashlib.sha256(trace.read_bytes()).hexdigest()
-        publication_evidence.save(config.REPO_ROOT, identity, verb, writes)
-
-
-def close_serving(args: list[str]) -> int:
-    """Close the launched model's serving observation and retain its exact receipt."""
-    parser = argparse.ArgumentParser(description=close_serving.__doc__)
-    parser.add_argument("--date", required=True)
-    parser.add_argument("--execution", required=True)
-    parser.add_argument("--shard", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument(
-        "--runtime-outcome", required=True, choices=("success", "failure", "cancelled", "skipped"),
-    )
-    parsed = parser.parse_args(args)
-    outcome: TaskPerformanceOutcome = "error"
-    if parsed.runtime_outcome == "cancelled":
-        outcome = "cancelled"
-    elif parsed.runtime_outcome == "success":
-        outcome = "success"
-    repo = config.REPO_ROOT
-    identity = identify(args, job="work")
-    observation = model_runtime.close_serving_observation(repo / "config", "llama-server", outcome)
-    recording = digest_performance.recording(repo, identity, parsed.date)
-    if observation is not None and recording is not None:
-        try:
-            recording.record(
-                digest_performance.task_file(identity, digest_performance.SERVE, parsed.date),
-                digest_performance.bundle(repo, identity), observation,
-            )
-        except (OSError, ValueError, machine_api.MachineApiError) as error:
-            machine_api.unavailable(digest_performance.SERVE, "serving receipt", error)
-    return 0
 
 
 def inventory_preparation(
@@ -929,171 +787,3 @@ def land(
             story_service=story_service,
         ),
     )
-
-
-def published_inputs(
-    repo: Path,
-    tip: str,
-    *,
-    date: str | None = None,
-    settings: config.Settings | None = None,
-    identity: WriterIdentity | None = None,
-) -> None:
-    """Validate every named local input before importing the actual published bytes."""
-    from idhazh.contracts.publication_receipt import PublicationReceipt
-    from utilities.digest_assemble import resolved_inputs
-
-    git = Repository(repo)
-    entry = git.entry(tip, INVENTORY)
-    if entry is None:
-        raise ValueError("published revision has no publication inventory")
-    inventory = PublicationInventory.model_validate_json(git.blob(entry.oid, fetches=True))
-    public_inputs = (
-        INVENTORY,
-        *(f"frontend/public/{held.path}" for held in inventory.entries if held.root == "public"),
-    )
-    settings = config.load() if settings is None else settings
-    date = date or max(inventory.dates, default=datetime.now(UTC).date().isoformat())
-    state_inputs = tuple(
-        path
-        for path in resolved_inputs(git, tip, date=date, settings=settings)
-        if path.startswith("state/")
-    )
-    inputs = (*public_inputs, *state_inputs)
-    known: dict[str, str] = {}
-    job = identity.task_key if identity is not None else os.environ.get("GITHUB_JOB", "")
-    if job in VERBS:
-        receipts = tuple(
-            repo / publication_evidence.ROOT / job / f"{verb}-0.json" for verb in VERBS[job]
-        )
-    elif job == "backfill":
-        receipts = (repo / publication_evidence.ROOT / ServerJob.OPERATOR / "backfill-0.json",)
-    else:
-        receipts = ()
-    for receipt_path in receipts:
-        if receipt_path.is_file():
-            receipt = PublicationReceipt.read(receipt_path)
-            if (identity is not None and receipt.identity != identity) or (
-                identity is None
-                and (
-                    receipt.identity.run_id.split("-", 3)[-1] != os.environ.get("GITHUB_RUN_ID", "")
-                    or receipt.identity.attempt != run_context.run_attempt()
-                    or receipt.identity.git_sha != os.environ.get("GITHUB_SHA", "")
-                )
-            ):
-                raise IntegrityError(
-                    "build input receipt belongs to another invocation", (str(receipt_path),)
-                )
-            known.update(receipt.writes)
-    head = git.git("rev-parse", "HEAD").strip()
-    imported = git.run("rev-parse", "--verify", "--quiet", "refs/worktree/publication-input-state")
-    baseline_tip = imported.stdout.decode().strip() if imported.returncode == 0 else head
-    before = named_entries(git, baseline_tip, state_inputs)
-    incoming = named_entries(git, tip, inputs)
-    missing = set(public_inputs) - incoming.keys()
-    if missing:
-        raise IntegrityError("published inventory names absent input", tuple(sorted(missing)))
-    git.prime(head, incoming.keys() | before.keys())
-    for path in incoming.keys() | before.keys():
-        mode, kind, oid = incoming.get(path, before.get(path, ("", "", "")))
-        if mode != "100644" or kind != "blob":
-            raise IntegrityError("published input is not a plain data file", (path,))
-        baseline = git.entry(head, path)
-        if git.index_entry(path) != baseline:
-            raise IntegrityError("published input has foreign staged changes", (path,))
-        target = safe_file(repo, path, exists=False)
-        if not target.exists():
-            continue
-        local = target.read_bytes()
-        if path in incoming and local == git.blob(oid, fetches=True):
-            continue
-        if hashlib.sha256(local).hexdigest() == known.get(path):
-            continue
-        imported_entry = before.get(path)
-        if imported_entry is not None and local == git.blob(imported_entry[2], fetches=True):
-            continue
-        if baseline is None or local != git.blob(baseline.oid, fetches=True):
-            raise IntegrityError("published input has foreign local changes", (path,))
-    materialize(git, tip, inputs, repo)
-    for path in before.keys() - incoming.keys():
-        safe_file(repo, path, exists=False).unlink(missing_ok=True)
-    git.git("update-ref", "refs/worktree/publication-input-state", tip)
-
-
-def _pop_story_services_binding(args: list[str]) -> tuple[list[str], str | None]:
-    remaining: list[str] = []
-    binding: str | None = None
-    index = 0
-    while index < len(args):
-        token = args[index]
-        if token == "--story-services-binding":
-            if index + 1 >= len(args):
-                raise ValueError("--story-services-binding requires a path")
-            binding = args[index + 1]
-            index += 2
-            continue
-        if token.startswith("--story-services-binding="):
-            binding = token.split("=", 1)[1]
-            index += 1
-            continue
-        remaining.append(token)
-        index += 1
-    return remaining, binding
-
-
-def main(argv: list[str] | None = None, *, story_service: StoryDayPreparer | None = None) -> int:
-    raw_args = list(sys.argv[1:] if argv is None else argv)
-    try:
-        args, binding_path = _pop_story_services_binding(raw_args)
-        if story_service is None and binding_path is not None:
-            story_service = StoryServicesClient.from_binding_file(Path.cwd(), binding_path)
-    except (OSError, ValueError, RuntimeError) as error:
-        print(f"publication integrity refused: {error}", file=sys.stderr)
-        return 2
-    if args and args[0] == "published-inputs":
-        parser = argparse.ArgumentParser(
-            description="Read the published inventory's named build inputs"
-        )
-        parser.add_argument("action")
-        parser.add_argument("--tip", required=True)
-        tip = parser.parse_args(args).tip
-        published_inputs(Path.cwd(), tip)
-        return 0
-    if args and args[0] == "run":
-        if len(args) > 1 and args[1] == "assemble" and story_service is None:
-            raise ValueError("Digest publication requires the job-owned story services")
-        return run(args[1:], story_service=story_service)
-    if args and args[0] == "measure":
-        return measure(args[1:])
-    if args and args[0] == "close-serving":
-        return close_serving(args[1:])
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("job", choices=tuple(VERBS))
-    parser.add_argument("--date", required=True)
-    parser.add_argument("--execution", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--shard", default="0")
-    parser.add_argument(
-        "--selected-articles", type=Path,
-        help="The planner's selected-articles.json, which assembly publishes the plan of.",
-    )
-    parsed = parser.parse_args(args)
-    try:
-        plan = None
-        if parsed.job == "assemble":
-            if story_service is None:
-                raise ValueError("Digest publication requires the job-owned story services")
-            if parsed.selected_articles is None:
-                raise ValueError("assembly publication reads the planner's --selected-articles")
-            plan = read_selected_input(parsed.selected_articles).plan
-        return land(
-            repo=Path.cwd(), identity=identify(args, job=parsed.job), date=parsed.date,
-            plan=plan, story_service=story_service,
-        ).exit_code
-    except (OSError, ValueError, RuntimeError) as error:
-        print(f"publication integrity refused: {error}", file=sys.stderr)
-        return 2
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

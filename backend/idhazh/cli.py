@@ -26,8 +26,6 @@ from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
 from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
-from idhazh.publication_checks import PublicationCheckError
-from idhazh.publication_checks import runner as publication_runner
 from idhazh.stages import common, site_weight
 from idhazh.telemetry import (
     cli as telemetry_cli,
@@ -79,7 +77,6 @@ STAGES: Final[tuple[str, ...]] = (
     "derived-paths",
     "site-weight",
     "published-columns",
-    "check-publication",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
     # line to the telemetry or the gardener package before this parser is built.
     telemetry_cli.VERB,
@@ -163,16 +160,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
-        "--day",
-        action="append",
-        default=[],
-        metavar="YYYY-MM-DD",
-        help=(
-            "A UTC day for `check-publication` to open, repeatable. "
-            "`check-publication` checks every committed day when this is not given."
-        ),
-    )
-    parser.add_argument(
         "--day-dir",
         default=None,
         help=(
@@ -181,25 +168,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             "inside it one at a time, because the day's directory itself is never "
             "handed back - it also holds the day's charts, and a raced chart is "
             "dropped before the rebase instead."
-        ),
-    )
-    parser.add_argument(
-        "--digest-root",
-        type=Path,
-        default=common.PUBLIC_ROOT,
-        help=(
-            "The committed day payloads `check-publication` reads. It defaults to the "
-            "real tree, unlike --site-tree, because there is exactly one committed "
-            "tree and a run against the wrong one cannot silently pass."
-        ),
-    )
-    parser.add_argument(
-        "--state-root",
-        type=Path,
-        default=None,
-        help=(
-            "Where the ledgers under `state/` are read and written. It defaults to the "
-            "committed state tree; name it to point a run at a scratch copy."
         ),
     )
     args = parser.parse_args(argv)
@@ -270,24 +238,6 @@ def _dispatch(
         if args.site_tree is None:
             parser.error("published-columns needs --site-tree: the built bundle to check")
         return published_columns.check(args.site_tree, settings.ledgers.data_explorer_ledgers)
-
-    if args.stage == "check-publication":
-        # Reading committed files decides nothing about the open web.
-        #
-        # A wiring fault in the check package is not a broken day, so it exits on
-        # its own code: 1 says a day is wrong, 2 says the thing that checks days
-        # is wrong, and an operator reading a workflow log can tell them apart.
-        try:
-            return publication_runner.run_publication_checks(
-                args.digest_root,
-                args.day,
-                state_dir=common.STATE_ROOT if args.state_root is None else args.state_root,
-                run_id=args.run_id,
-                commit_sha=args.commit,
-            )
-        except PublicationCheckError as error:
-            logging.getLogger(__name__).error("check-publication is mis-wired: %s", error)
-            return 2
 
     # An opening capture belongs to the runner even when there is no work plan.
     if args.stage == "fingerprint":

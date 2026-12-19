@@ -559,13 +559,9 @@ def test_work_adapter_lands_exact_completed_raw_not_pre_staged_state(
 
 
 def test_native_digest_work_and_serving_land_together_without_widening_authority(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
-    monkeypatch.setenv("GITHUB_JOB", "work")
-    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
-    monkeypatch.delenv(machine_api.ORIGIN_ENV, raising=False)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     origin, repo = an_origin(tmp_path, {
         "config/push-retry.json": (CONFIG_DIR / "push-retry.json").read_text(encoding="utf-8"),
     })
@@ -576,12 +572,7 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
         run_id=f"{day}-123", attempt=2, job=ServerJob.WORK, shard=3,
         producer="utilities.digest_publish", git_sha=source,
     )
-    state = repo / "state"
     private = tmp_path / "native"
-    scope = ["--date", day, "--execution", "123", "--commit", source, "--shard", str(job.shard)]
-    assert digest_publish.run(["fingerprint", *scope]) == 0
-    assert "no listener" in caplog.text
-    assert not ledger.raw_root(state, LedgerName.HOST_FINGERPRINT).exists()
     host = digest_performance.opening_file(job, day)
     (unscoped_opening,) = capture_openings(((tmp_path / "unscoped-host", host),))
     with completed_writes.collect() as unscoped:
@@ -590,9 +581,6 @@ def test_native_digest_work_and_serving_land_together_without_widening_authority
     assert digest_performance.read_opening(repo, job, day) is None
     store = digest_performance.bundle(repo, job)
     (opening,) = capture_openings(((store, host),))
-    caplog.clear()
-    assert digest_publish.run(["fingerprint", *scope]) == 0
-    assert "no listener" not in caplog.text, "the same job must not try to capture twice"
     assert isinstance(opening.row, HostHardwareRow)
     assert (opening.row.job, opening.row.pipeline_name, opening.row.task_name, opening.row.shard) == (
         "work", "digest", "work", job.shard,

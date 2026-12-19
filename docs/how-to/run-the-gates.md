@@ -220,8 +220,9 @@ account's twenty concurrent jobs (`CLAUDE.md` Guardrail #2).
 **The pipeline's own pushes start no run at all.** A commit pushed with the
 workflow token does not trigger another workflow, which is GitHub's loop guard
 rather than a filter this repository wrote. So the daily digest, visuals and
-state commits cost nothing here, and `digest.yml` and `backfill.yml` run
-`check-publication` before their own commit because `ci.yml` never sees it.
+state commits cost nothing here, and digest publication and backfill run the
+[native named-day gate](../architecture/publishing/what-stops-a-broken-day-being-published.md)
+before their own commit because `ci.yml` never sees it.
 
 A contract change selects both languages. The frontend hand copies are held
 by the binding tests listed in the
