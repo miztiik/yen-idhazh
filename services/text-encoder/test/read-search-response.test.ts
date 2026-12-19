@@ -1,6 +1,20 @@
 /** Does a stopped response differ from a malformed response at the real HTTP boundary? */
 import { expect, test } from "bun:test";
+import { createChildContext, createRootContext, writeTraceContext } from "@idhazh/common-contracts";
+import { readMatchedSearchContext } from "../src/read-matched-search-context";
 import { readSearchResponse, SearchVectorsUnavailable } from "../src/read-search-response";
+
+test("only an observed response in the request trace with a distinct span is matched", () => {
+  const request = createRootContext();
+  const child = createChildContext(request);
+  expect(readMatchedSearchContext(new Headers(writeTraceContext(child)), request)).toMatchObject({
+    traceId: request.traceId, spanId: child.spanId,
+  });
+  expect(readMatchedSearchContext(new Headers(), request)).toBeUndefined();
+  expect(readMatchedSearchContext(new Headers({ traceparent: "invalid" }), request)).toBeUndefined();
+  expect(readMatchedSearchContext(new Headers(writeTraceContext(request)), request)).toBeUndefined();
+  expect(readMatchedSearchContext(new Headers(writeTraceContext(createRootContext())), request)).toBeUndefined();
+});
 
 test("classifies a body timeout as unavailable, but refuses malformed bodies and propagates cancellation", async () => {
   const server = Bun.serve({

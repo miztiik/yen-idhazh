@@ -12,6 +12,7 @@ import {
 } from "./declare-search-contracts";
 import type { SearchBinding } from "./declare-search-contracts";
 import { readSearchResponse, SearchVectorsUnavailable } from "./read-search-response";
+import { readMatchedSearchContext } from "./read-matched-search-context";
 export { SearchVectorsUnavailable } from "./read-search-response";
 
 export async function requestSearchVectors(input: {
@@ -21,6 +22,7 @@ export async function requestSearchVectors(input: {
   maxTokens: number;
   operation: OperationMetadata;
   signal: AbortSignal;
+  onMatchedResponseContext?: (context: OperationMetadata) => void;
 }): Promise<number[][]> {
   // Do not include an invalid binding in an exception: it contains the lease.
   const parsedBinding = SearchBindingSchema.safeParse(input.binding);
@@ -94,6 +96,8 @@ export async function requestSearchVectors(input: {
       }
       vectors.push(result.vector);
     }
+    const received = readMatchedSearchContext(response.headers, input.operation);
+    if (received) input.onMatchedResponseContext?.(received);
   }
   return vectors;
 }

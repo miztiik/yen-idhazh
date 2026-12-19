@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { AssetReceipt, LEASE_HEADER, SCORE_PATH } from "../src/declare-faithfulness-api";
 import {
   EVALUATE_FAITHFULNESS_PATH,
@@ -98,15 +99,23 @@ test("standalone faithfulness server serves real 2026-12-17 evaluation, health, 
     expect(Math.abs((evaluated.hhem ?? 0) - expectedSupported)).toBeLessThan(1e-6);
     expect(evaluated.hhem_delta).toBe(0);
 
+    const parent = createRootContext({ traceState: "test=value" });
     const windowRes = await fetch(`${server.origin}${SCORE_PATH}`, {
       method: "POST",
-      headers: { ...authHeaders, "Content-Type": "application/json" },
+      headers: { ...authHeaders, "Content-Type": "application/json", ...writeTraceContext(parent) },
       body: JSON.stringify({
         source_text: contradicted.source_text,
         summary_text: contradicted.summary_text,
       }),
     });
     expect(windowRes.status).toBe(200);
+    const received = readTraceContext({
+      traceparent: windowRes.headers.get("traceparent") ?? undefined,
+      tracestate: windowRes.headers.get("tracestate") ?? undefined,
+    });
+    expect(received?.traceId).toBe(parent.traceId);
+    expect(received?.spanId).not.toBe(parent.spanId);
+    expect(received?.traceState).toBe(parent.traceState);
     const windowScore = await windowRes.json() as { version: string; score: number };
     expect(windowScore.version).toBe("2026-12-16");
     expect(Math.abs(windowScore.score - expectedContradicted)).toBeLessThan(1e-6);
