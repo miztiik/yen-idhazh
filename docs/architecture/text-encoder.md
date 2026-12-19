@@ -236,6 +236,18 @@ process on the committed model; the
 [native gates](../how-to/run-the-gates.md#select-local-checks-and-let-ci-verify-the-change)
 say how the tests start it.
 
+### Reading its token ids
+
+The route answers a count for each text and never its ids. `scripts/read-search-token-ids.ts`
+takes one request body on stdin, runs the loader the route calls over its texts at its cap and
+prints the ids it reads together with the identity it loaded. A caller that compares those ids
+with another tokenizer's compares that identity with the running process's first, so ids from
+another model, graph level or library cannot pass for the process's.
+[The parity measurement](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+asks it, and holds the service's vectors, ids, retrieval, label decisions and coherence against
+Python's encoder and the committed bytes; `backend/utilities/measure_encoder_parity.py` is its
+instrument.
+
 ## Design rationale
 
 Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
