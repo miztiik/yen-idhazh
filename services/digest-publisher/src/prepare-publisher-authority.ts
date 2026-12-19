@@ -26,6 +26,7 @@ export async function preparePublisherAuthority(input: {
   const checkout = await PublisherBaseGit.fromCheckedOutCommit(
     input.repository, execution.revision, input.startupControl, input.limits,
   );
+  await checkout.validateOrigin();
   const entry = await checkout.entry("config/push-retry.json");
   if (entry === null) throw new Error("Checked-out revision has no push retry configuration");
   const bytes = await checkout.read(entry);

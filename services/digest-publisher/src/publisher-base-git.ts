@@ -87,6 +87,18 @@ export class PublisherBaseGit {
     return PublisherBaseGit.git(this.repository, args, this.control, maxBuffer, lazyFetch);
   }
 
+  private static async checkOrigin(run: (args: string[]) => Promise<Buffer>): Promise<void> {
+    const fetchUrl = (await run(["remote", "get-url", "--all", "origin"])).toString();
+    const pushUrl = (await run(["remote", "get-url", "--push", "--all", "origin"])).toString();
+    if (!/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
+      throw new Error("Fetch and push authority must match");
+    }
+  }
+
+  validateOrigin(): Promise<void> {
+    return PublisherBaseGit.checkOrigin(args => this.run(args));
+  }
+
   static async fromCheckedOutCommit(
     repository: string, expectedCommit: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
   ): Promise<PublisherBaseGit> {
@@ -114,11 +126,7 @@ export class PublisherBaseGit {
     const run = (args: string[]) => PublisherBaseGit.git(root, args, control, 1024 * 1024);
     const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
     if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
-    const fetchUrl = (await run(["remote", "get-url", "--all", "origin"])).toString();
-    const pushUrl = (await run(["remote", "get-url", "--push", "--all", "origin"])).toString();
-    if (!/^[^\r\n]+\r?\n$/.test(fetchUrl) || fetchUrl !== pushUrl) {
-      throw new Error("Fetch and push authority must match");
-    }
+    await PublisherBaseGit.checkOrigin(run);
     const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
     let commit: string;
     try {

@@ -19,9 +19,11 @@ test("derives writer and delivery budget from the trusted execution, not retaine
   const root = await mkdtemp(join(process.cwd(), "publisher-authority-"));
   const repository = join(root, "repo");
   try {
+    git(root, "init", "--bare", join(root, "origin.git"));
     git(root, "init", "-b", "main", repository);
     git(repository, "config", "user.name", "Test");
     git(repository, "config", "user.email", "test@example.com");
+    git(repository, "remote", "add", "origin", join(root, "origin.git"));
     await mkdir(join(repository, "config"));
     const config = (assemble: number) => JSON.stringify({
       deadline_seconds: { default: 10, assemble },
@@ -37,6 +39,9 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     const execution = { executionId: "18", attempt: 2, job: "assemble" as const, revision, writesAllowed: false };
     const prepare = (held = execution) => preparePublisherAuthority({ repository, execution: held, startupControl, limits });
     await expect(prepare({ ...execution, revision: "b".repeat(revision.length) })).rejects.toThrow("trusted revision");
+    git(repository, "remote", "set-url", "--push", "origin", join(root, "other.git"));
+    await expect(prepare()).rejects.toThrow("Fetch and push authority must match");
+    git(repository, "config", "--unset-all", "remote.origin.pushurl");
     const authority = await prepare();
     const sourceRevision = "a".repeat(40);
     const retained = admitDigestInput({
