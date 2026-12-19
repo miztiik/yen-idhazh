@@ -21,7 +21,8 @@ let skippedReported = false;
 try {
   await requestSearchVectors({ ...request, texts: [""] });
 } catch (error) {
-  skippedReported = error instanceof SearchVectorsUnavailable && error.message.includes("EMPTY_TEXT");
+  skippedReported = error instanceof Error && !(error instanceof SearchVectorsUnavailable)
+    && error.message.includes("EMPTY_TEXT");
 }
 const controller = new AbortController();
 controller.abort(new Error("cancelled"));

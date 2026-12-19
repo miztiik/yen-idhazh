@@ -11,6 +11,8 @@
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
+    "@idhazh/text-encoder": "file:../../services/text-encoder",
     "@unicode/unicode-15.0.0": "2.1.1",
     "zod": "^4.1.12"
   },

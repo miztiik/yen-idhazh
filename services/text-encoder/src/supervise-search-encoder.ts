@@ -24,6 +24,8 @@ import type { SearchConfig } from "./load-search-config";
 import {
   readSearchApiIdentity, searchFailurePolicy, SearchStartupSchema, SearchTaskError, StartupFailureSchema,
 } from "./read-search-startup";
+export { SearchTaskError } from "./read-search-startup";
+export { SearchAssetError } from "./verify-search-assets";
 
 // Where this run's server evidence and log are written: a location under the ignored scratch root, not a tunable.
 const SCRATCH_DIRECTORY = "backend/var/search-encoder";
@@ -61,7 +63,7 @@ export async function superviseSearchEncoder<T>(input: {
     serverEntry: fileURLToPath(new URL("./serve-search-encoder-api.ts", import.meta.url)),
     supervision: server.supervision, maxControlBytes: config.settings.max_response_bytes,
     evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic: decodeSearchDiagnostic,
-    signal: input.signal,
+    ...(input.signal === undefined ? {} : { signal: input.signal }),
     // The caller is a child of the wrapper: it must have left before the process that serves it is stopped.
     awaitRequestSettlement: true,
     async ready(message, pid, signal) {

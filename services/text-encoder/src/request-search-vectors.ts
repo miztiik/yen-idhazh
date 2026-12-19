@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
-import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { apiOrigin, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import {
   boundedSearchRequest, SEARCH_ENCODE_PATH, SEARCH_GROUP, SEARCH_LEASE_HEADER,
@@ -12,12 +11,8 @@ import {
   SearchTextsResultSchema,
 } from "./declare-search-contracts";
 import type { SearchBinding } from "./declare-search-contracts";
-
-export class SearchVectorsUnavailable extends Error {
-  constructor(message: string, cause?: unknown) {
-    super(message, { cause });
-  }
-}
+import { readSearchResponse, SearchVectorsUnavailable } from "./read-search-response";
+export { SearchVectorsUnavailable } from "./read-search-response";
 
 export async function requestSearchVectors(input: {
   root: string;
@@ -58,7 +53,7 @@ export async function requestSearchVectors(input: {
       max_tokens: input.maxTokens,
     });
     let response: Response;
-    let raw: unknown;
+    const timeout = AbortSignal.timeout(binding.limits.request_timeout_ms);
     try {
       response = await fetch(new URL(SEARCH_ENCODE_PATH, apiOrigin(listener)), {
         method: "POST",
@@ -72,29 +67,30 @@ export async function requestSearchVectors(input: {
         body: JSON.stringify(body),
         redirect: "error",
         proxy: "",
-        signal: AbortSignal.any([input.signal, AbortSignal.timeout(binding.limits.request_timeout_ms)]),
+        signal: AbortSignal.any([input.signal, timeout]),
       });
-      raw = await readOwnedResponse(response, binding.limits.max_response_bytes);
     } catch (error) {
       input.signal.throwIfAborted();
       throw new SearchVectorsUnavailable("Search encoder did not answer", error);
     }
+    const raw = await readSearchResponse(response, binding.limits.max_response_bytes, input.signal, timeout);
     if (response.status !== 200) {
       const refusal = SearchRefusalSchema.safeParse(raw);
-      throw new SearchVectorsUnavailable(
-        `Search encoder refused the request: ${refusal.success ? refusal.data.code : `HTTP ${response.status}`}`,
-      );
+      if (!refusal.success) throw new Error("Search encoder returned an invalid refusal");
+      const message = `Search encoder refused the request: ${refusal.data.code}`;
+      if (response.status >= 500) throw new SearchVectorsUnavailable(message);
+      throw new Error(message);
     }
     const answer = SearchTextsResultSchema.safeParse(raw);
     if (!answer.success || answer.data.results.length !== body.texts.length) {
-      throw new SearchVectorsUnavailable("Search encoder returned an invalid result");
+      throw new Error("Search encoder returned an invalid result");
     }
     if (!isDeepStrictEqual(answer.data.encoder, binding.encoder)) {
       throw new Error("Search encoder response identity disagrees with its binding");
     }
     for (const result of answer.data.results) {
       if (result.status !== "encoded") {
-        throw new SearchVectorsUnavailable(`Search encoder skipped a text: ${result.code}`);
+        throw new Error(`Search encoder skipped a text: ${result.code}`);
       }
       vectors.push(result.vector);
     }

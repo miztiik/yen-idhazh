@@ -11,7 +11,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test test/encoder-contracts.test.ts test/search-contracts.test.ts test/search-encoder.test.ts test/search-encoder-task.test.ts test/verify-story-pairs.test.ts",
+    "test": "bun test test/encoder-contracts.test.ts test/search-contracts.test.ts test/search-encoder.test.ts test/search-encoder-task.test.ts test/read-search-response.test.ts test/verify-story-pairs.test.ts",
     "test:search-model": "bun test --test-name-pattern \"model oracle\" test/search-encoder.test.ts",
     "test:owned": "bun test --timeout 300000 test/owned-encoder.test.ts",
     "prepare-assets": "bun run scripts/prepare-assets.ts",
