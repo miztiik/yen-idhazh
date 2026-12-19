@@ -49,7 +49,7 @@ type RunEncoderTaskFn = (
 type SuperviseTopStoriesFn = <T>(input: {
   root: string;
   startup: {
-    group: "assembly";
+    group: "top-stories";
     nonce: string;
     server: Awaited<ReturnType<typeof loadHonoSettings>>;
     directory: string;
@@ -405,7 +405,7 @@ export async function ownStoryServices<T>(input: {
     import(topStoriesModuleUrl).then(mod => TopStoriesModuleSchema.parse(mod)),
   ]);
 
-  const baseServer = await loadHonoSettings(realRoot, "assembly");
+  const baseServer = await loadHonoSettings(realRoot, "top-stories");
   const server = input.topStoriesPort === undefined
     ? baseServer
     : { ...baseServer, port: input.topStoriesPort };
@@ -427,14 +427,14 @@ export async function ownStoryServices<T>(input: {
     async (_encoderBinding, encoderDir, encoderSignal) => {
       const varRoot = join(realRoot, "backend", "var");
       await mkdir(varRoot, { recursive: true });
-      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "assembly-task-"));
+      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "top-stories-task-"));
       const topStoriesRelDir = relative(realRoot, topStoriesPrivateDir).replaceAll("\\", "/");
       try {
         return await superviseTopStoriesTask({
           root: realRoot,
           signal: encoderSignal,
           startup: {
-            group: "assembly",
+            group: "top-stories",
             nonce: randomUUID(),
             server,
             directory: topStoriesRelDir,

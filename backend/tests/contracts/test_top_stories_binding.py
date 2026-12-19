@@ -28,7 +28,7 @@ from idhazh.telemetry.publish.top_stories import (
     _PLACEMENT_SELECTION_KNOBS,
     _UI_SELECTION_KNOBS,
 )
-from utilities.digest_publish import committed_assembly_origin
+from utilities.digest_publish import _top_stories_origin_from_map, committed_top_stories_origin
 
 from .test_native_typescript_bindings import normalized_shape
 
@@ -202,11 +202,17 @@ def test_top_stories_default_policy_matches_python_config_defaults(
     assert config_defaults == ts_defaults
 
 
-def test_committed_assembly_listener_matches_hono_server_config() -> None:
+def test_committed_top_stories_listener_matches_hono_server_config() -> None:
     raw = json.loads((CONFIG_DIR / "hono-server.json").read_text(encoding="utf-8"))
-    listener = raw["listeners"]["assembly"]
+    listener = raw["listeners"]["top-stories"]
     expected = f"http://{listener['hostname']}:{listener['port']}"
-    assert committed_assembly_origin(CONFIG_DIR) == expected
+    assert committed_top_stories_origin(CONFIG_DIR) == expected
+    with pytest.raises(ValueError, match="current listener map"):
+        _top_stories_origin_from_map({**raw, "version": "2026-12-17"})
+    with pytest.raises(KeyError):
+        _top_stories_origin_from_map({
+            **raw, "listeners": {"assembly": listener},
+        })
 
 
 def _valid_selected_top_story_row(**overrides: Any) -> dict[str, Any]:

@@ -72,6 +72,7 @@ RECORD_STORY_CLUSTERS_PATH: Final = f"/api/{ASSEMBLE_STORY_DAY_VERSION}/record-s
 CLUSTER_LEASE_HEADER: Final = "x-cluster-stories-lease"
 CLUSTER_SETTINGS_FILE: Final = "cluster-stories/settings.json"
 HONO_SERVER_CONFIG: Final = "hono-server.json"
+TOP_STORIES_LISTENER_MAP_VERSION: Final = "2026-12-19"
 _LOOPBACK_HOSTS: Final = frozenset({"127.0.0.1", "::1"})
 
 
@@ -126,12 +127,18 @@ def _committed_cluster_origin(config_dir: Path) -> str:
     return f"http://{rendered}:{port}"
 
 
-def committed_assembly_origin(config_dir: Path = config.DEFAULT_CONFIG_DIR) -> str:
-    """Read and validate `listeners.assembly` from committed `config/hono-server.json`."""
+def committed_top_stories_origin(config_dir: Path = config.DEFAULT_CONFIG_DIR) -> str:
+    """Read and validate the Top stories listener from the current committed map."""
     raw: Any = json.loads((config_dir / HONO_SERVER_CONFIG).read_text(encoding="utf-8"))
-    assembly = raw["listeners"]["assembly"]
-    hostname = assembly["hostname"]
-    port = assembly["port"]
+    return _top_stories_origin_from_map(raw)
+
+
+def _top_stories_origin_from_map(raw: Any) -> str:
+    if raw["version"] != TOP_STORIES_LISTENER_MAP_VERSION:
+        raise ValueError("Top stories requires the current listener map")
+    listener = raw["listeners"]["top-stories"]
+    hostname = listener["hostname"]
+    port = listener["port"]
     if (
         not isinstance(hostname, str)
         or hostname not in _LOOPBACK_HOSTS
@@ -139,7 +146,7 @@ def committed_assembly_origin(config_dir: Path = config.DEFAULT_CONFIG_DIR) -> s
         or isinstance(port, bool)
         or not (1 <= port <= 65535)
     ):
-        raise ValueError("listeners.assembly must declare a loopback hostname and port")
+        raise ValueError("listeners.top-stories must declare a loopback hostname and port")
     rendered = f"[{hostname}]" if ":" in hostname else hostname
     return f"http://{rendered}:{port}"
 
@@ -196,7 +203,7 @@ class StoryServicesClient:
         if not allow_ephemeral_loopback:
             if binding.cluster_origin != _committed_cluster_origin(cfg_dir):
                 raise ValueError("cluster_origin does not match committed cluster-stories settings")
-            if binding.top_stories_origin != committed_assembly_origin(cfg_dir):
+            if binding.top_stories_origin != committed_top_stories_origin(cfg_dir):
                 raise ValueError("top_stories_origin does not match committed hono-server.json")
         return cls(resolved_repo, binding, service_root=service_root)
 

@@ -1,4 +1,4 @@
-/** Does the supervised assembly listener serve real loopback Top stories requests and retain safe evidence? */
+/** Does the supervised Top stories listener serve real loopback Top stories requests and retain safe evidence? */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, readCloudEvent, writeTraceContext } from "@idhazh/common-contracts";
 import { ServerEventDataSchema } from "@idhazh/serve-pipeline-apis/evidence";
-import { HonoServerConfigSchema, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { API_HEALTH_PATH, ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import { readTopStoriesDiagnosticEvent } from "../src/create-top-stories-event";
 import { readTopStoriesServerEvidence } from "../src/create-top-stories-server-evidence";
@@ -35,12 +35,13 @@ async function createIsolatedAssemblyRoot() {
   for (const name of ["hono-server.json", "top-stories.json"]) {
     await copyFile(new URL(`../../../config/${name}`, import.meta.url), join(root, "config", name));
   }
-  const authored = await loadHonoSettings(root, "assembly");
+  const authored = await loadHonoSettings(root, "top-stories");
   const port = await reserveFreePort(authored.hostname);
   const server = { ...authored, port };
   const settingsPath = join(root, "config", "hono-server.json");
   const config = HonoServerConfigSchema.parse(await Bun.file(settingsPath).json());
-  config.listeners.assembly.port = port;
+  if (config.version !== HONO_SETTINGS_VERSION) throw new Error("Expected the current listener map");
+  config.listeners["top-stories"].port = port;
   await Bun.write(settingsPath, JSON.stringify(config));
   return {
     root,
@@ -50,7 +51,7 @@ async function createIsolatedAssemblyRoot() {
   };
 }
 
-test("supervised assembly child handles real loopback selection, relays safe CloudEvents and releases its port", async () => {
+test("supervised Top stories child handles real loopback selection, relays safe CloudEvents and releases its port", async () => {
   const fixture = await createIsolatedAssemblyRoot();
   const nonce = randomUUID();
   const runContext = createRootContext({ traceState: "assembly=supervised" });
@@ -59,7 +60,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
     const result = await superviseTopStoriesTask({
       root: fixture.root,
       startup: {
-        group: "assembly",
+        group: "top-stories",
         nonce,
         directory: "logs",
         server: fixture.server,
@@ -75,8 +76,8 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
         expect(sharedHealth.status).toBe(200);
         const ready = ApiReadySchema.parse((await sharedHealth.json()).identity);
         expect(ready).toMatchObject({
-          group: "assembly",
-          modules: ["assembly"],
+          group: "top-stories",
+          modules: ["top-stories"],
           nonce,
           port: fixture.server.port,
           enabled: true,
@@ -180,7 +181,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
     const [evidence] = await readTopStoriesServerEvidence(fixture.evidenceDir, { run_id: "901", attempt: 1 });
     if (evidence === undefined) throw new Error("Assembly supervision must retain server evidence");
     expect(evidence).toMatchObject({
-      group: "assembly",
+      group: "top-stories",
       startup: "ready",
       shutdown: "stopped",
       exit_code: 0,
@@ -199,7 +200,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
       .filter(entry => entry.type === "top_stories_selection_completed")
       .map(readTopStoriesDiagnosticEvent);
 
-    expect(lifecycleEvents.some(entry => entry.data.phase === "ready" && entry.data.group === "assembly")).toBe(true);
+    expect(lifecycleEvents.some(entry => entry.data.phase === "ready" && entry.data.group === "top-stories")).toBe(true);
     expect(lifecycleEvents.some(entry => entry.data.phase === "stopped" && entry.data.exit_code === 0)).toBe(true);
     expect(nativeEvents).toHaveLength(1);
     expect(nativeEvents[0]!.source).toBe(TOP_STORIES_EVENT_SOURCE);
@@ -210,7 +211,7 @@ test("supervised assembly child handles real loopback selection, relays safe Clo
   }
 }, 30_000);
 
-test("runTopStoriesTask injects the live assembly origin into one trusted command and cleans up", async () => {
+test("runTopStoriesTask injects the live Top stories origin into one trusted command and cleans up", async () => {
   const fixture = await createIsolatedAssemblyRoot();
   const script = `
     const origin = process.env.IDHAZH_TOP_STORIES_API_ORIGIN;
@@ -228,9 +229,9 @@ test("runTopStoriesTask injects the live assembly origin into one trusted comman
       command: [process.execPath, "-e", script],
     });
     expect(exitCode).toBe(0);
-    // Confirm the committed repo root also loads assembly settings cleanly.
+    // Confirm the committed repo root also loads Top stories settings cleanly.
     const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
-    const committed = await loadHonoSettings(repoRoot, "assembly");
+    const committed = await loadHonoSettings(repoRoot, "top-stories");
     expect(committed.port).toBe(8790);
   } finally {
     await fixture.cleanup();

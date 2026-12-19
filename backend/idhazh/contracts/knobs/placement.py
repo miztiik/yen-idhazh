@@ -36,7 +36,7 @@ class TopStoriesApiConfig(Model):
     """How `stage_assemble` talks to the local TypeScript Top stories API.
 
     The listener address comes from committed `config/hono-server.json`
-    (`listeners.assembly`) rather than an arbitrary URL knob or environment
+    (`listeners.top-stories`) rather than an arbitrary URL knob or environment
     variable (Guardrail #11). This block holds only the switch and local
     transport bounds.
     """

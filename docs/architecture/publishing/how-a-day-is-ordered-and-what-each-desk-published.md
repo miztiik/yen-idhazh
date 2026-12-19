@@ -55,7 +55,7 @@ in an earlier run is ever weighed against one found in a later run.
 When `assemble.top_stories_api.enabled` is true, Digest assembly sends the
 day's placed items, cluster signals from `services/cluster-stories`, active
 watchlist entries and selection policy to the local TypeScript service
-(`services/top-stories`, bound to `listeners.assembly` in
+(`services/top-stories`, bound to `listeners.top-stories` in
 `config/hono-server.json`). The request carries each recorded section, or the
 recorded desk then feed cohort for a legacy item. An unsectioned item can lead
 on a real signal, but does not consume a section slot or get a section
