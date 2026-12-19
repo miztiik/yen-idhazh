@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
   deriveDigestItemId,
@@ -22,6 +22,9 @@ import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-healt
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
+import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
+import { readCurrentDigestShards } from "../../digest-publisher/src/read-current-digest-shards";
 import { recordDigestShard } from "../src/record-digest-shard";
 import { createDigestModelExchange, requestDigestSummary } from "../src/digest-model-exchange";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
@@ -898,6 +901,34 @@ test("Work retains wind decisions before scoring and seals items without optiona
     if (outcome === "chart") {
       expect(decision.data_path).toBe(`digest/2026/12/18/${article.item_id}.json`);
       expect(decision.spec).toBe(serializeVisualData(VisualDataSchema.parse(JSON.parse(decision.spec))));
+
+      const artifactRoot = join(root, "publication-input");
+      const artifact = join(artifactRoot, "items-0");
+      await mkdir(artifact, { recursive: true });
+      for (const name of ["inputs.json", ...["article", "summary", "health", "eval", "visual"].map(
+        kind => `${article.item_id}.${kind}.json`,
+      )]) {
+        await copyFile(join(itemsDirectory, name), join(artifact, name));
+      }
+      const completedShards = await readCurrentDigestShards({
+        artifactRoot, selection, dispatchCount: 1,
+        limits: { maxMembers: 6, maxFileBytes: 1024 * 1024, maxTotalBytes: 4 * 1024 * 1024 },
+      });
+      const { workers } = admitDigestInput({
+        source: { runId: "1", attempt: selection.attempt, revision: selection.producer_sha },
+        selection, dispatchCount: 1, accountingDate: selection.date, completedShards,
+      });
+      const assembled = assembleDigestDay({
+        workers, completedAt: `${selection.date}T12:05:00Z`, acceptedFragments: [], publishedUrlKeys: new Set(),
+        sourceNames: { "feed-a": "Wind source" }, verticalNames: {}, deskBounds: {},
+        legacyPlacement: { head_items: 20, max_desk_in_head: 5, head_no_repeat: 10 },
+        bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 }, retentionWindowMonths: -1,
+      });
+      expect(assembled).toMatchObject({ itemsPlanned: 2, itemsPublished: 1, itemsFailed: 1 });
+      expect(assembled.day?.items[0]).toMatchObject({
+        item_id: article.item_id, visual: { data_path: decision.data_path },
+      });
+      expect(assembled.chartWrites).toEqual([{ path: decision.data_path, bytes: new TextEncoder().encode(decision.spec) }]);
     } else {
       expect(decision.none_reason).toBe("model_declined");
     }
