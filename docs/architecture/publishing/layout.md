@@ -90,11 +90,11 @@ The returning reader is protected by the read mark and by the run-scoped "new" g
 
 ## The day is folded from one block per run
 
-**No run writes `digest.json`.** A run writes its own block -
+**No worker writes `digest.json`.** The Publisher files each run's own block -
 `state/digest-fragments/<YYYY>/<MM>/<DD>/<run_id>.json`, a `DigestRunFragment` -
-and the published day is folded from every block that is there. That is the
-whole reason the shape exists: a file with one writer cannot carry two runs'
-disagreement, and `digest.json` had been exactly that.
+and folds the published day from that block and its accepted predecessors.
+The blocks have one writer each; the Publisher reconciles the shared day in
+one exact-base delivery.
 
 **The blocks are not under `frontend/public/`, and absence is what keeps them
 out.** Everything in that tree is copied verbatim into the deploy, so blocks
@@ -130,9 +130,8 @@ known to be older.
 **A day written before runs filed their own blocks is left exactly as it is.** A
 recorded run carrying no `run_id` is a block no fragment can reproduce, so
 folding that day would publish only what the blocks hold and delete every story
-the reader has already been shown. `assemble.predates_fragments` is that one
-branch, and it retires itself: once a date's runs all name themselves it is
-false forever after.
+the reader has already been shown. The Publisher keeps the saved edition
+instead. Once a date's runs all name themselves, this exception no longer applies.
 
 The native preparation checks the exact base date before admitting completed
 items. A URL already published is skipped without treating it as a failure;

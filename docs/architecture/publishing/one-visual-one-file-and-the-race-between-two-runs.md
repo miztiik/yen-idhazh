@@ -43,13 +43,11 @@ still both plan the same item, compile it, and disagree about the bytes - the ar
 from the open web, so a source page that moved between the two fetches yields a different element
 table and a different plan. That path is now the same item on both sides, never two stories under one
 name - so there is nothing to choose between. The tip's copy is published and a reader may already
-hold that address, and the day fold (`assemble.prepare_day`) keeps the item an
-earlier block already carries over this run's copy in any case, which makes this
-run's file the one nothing will reference. The caller-owned ASSEMBLE preparation
-in `backend/utilities/digest_assemble.py` materializes the named completed day
-from fresh main and keeps an asset already committed for that item. Incoming
-assets fill only absent paths. A consistency check runs before any rebuilt
-derived set is handed to the shared private-index publisher.
+hold that address. The Publisher admits only items missing from the exact base
+edition and the configured published-history window. It serves the chart
+already committed for any retained item; incoming assets fill only absent
+paths. The [named-day gate](committing.md#commit-an-exact-base-batch) checks the
+rebuilt edition and its assets before delivery.
 
 **The renderer's own non-determinism was a second cause of differing bytes, and it left with the
 renderer.** What that cost, and why the test that should have caught it did not, is in

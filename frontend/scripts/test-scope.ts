@@ -53,23 +53,24 @@ const BUN_TEST_INPUTS = [
 ];
 
 const TEXT_ENCODER_TEST_INPUTS = [
-	/^services\/(?:text-encoder|cluster-stories|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
+	/^services\/(?:text-encoder|cluster-stories|digest-publisher|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
 	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan|render-cluster-draw)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
 	/^packages\/(?:common-contracts|ledger-file-writer)\//,
-	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
+	/^config\/(?:text-encoder\/|cluster-stories\/|(?:digest-publisher(?:-console|-intake)?|push-retry|hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
 	/^backend\/idhazh\/contracts\//,
-	/^backend\/utilities\/digest_(?:assemble|publish|recover)\.py$/,
+	/^(?:backend\/digest-publication|tools\/check-publication)\//,
 	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
 const FAITHFULNESS_TEST_INPUTS = [
 	/^services\/(?:faithfulness-scorer|serve-pipeline-apis)\//,
+	/^services\/digest-worker\/src\/score-digest-faithfulness\.ts$/,
 	/^packages\/common-contracts\//,
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
-	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)/,
+	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/)/,
 	/^\.github\/(?:actions\/(?:machine-apis|prepare-work-apis)\/|workflows\/(?:ci|digest)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];

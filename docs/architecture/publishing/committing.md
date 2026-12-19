@@ -13,6 +13,9 @@ Both paths require exact completed files and permissions declared separately.
 The Python publisher builds a private candidate on fetched `main`. The
 TypeScript `safe_persist_data` API does the same for Git output, without moving
 the caller's HEAD, index or sparse patterns. Neither API reruns a producer.
+Scheduled Digest publication and retained recovery instead use the same
+[job-local Publisher](../../reference/api-routing.md#current-digest-publisher-family)
+and its exact-base delivery batch.
 
 ## When committed data reaches the site
 
@@ -467,7 +470,7 @@ confirmed delivery and preserves an earlier producer failure.
 
 For a Python publisher adapter, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before assembly or repair work
+Prepare `.github/actions/publication-runtime` before a Python publishing job
 if the caller checks published ledger columns. This supplies Bun and locked
 native packages and proves validator startup outside the checkout. Keep the
 actual built-site column check before the publication commit; startup alone
@@ -475,15 +478,11 @@ does not validate output.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
-   [`run-digest-backfill.ts`](../../../services/digest-publisher/src/run-digest-backfill.ts)
-   for manual vector repair,
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
    for Live telemetry run outcomes, or
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
-   These already cover more than the three daily workflows.
 2. Declare the writer's owned paths and ledger prefixes independently of its
    output. Use the ledger registry's
    [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
@@ -509,11 +508,8 @@ does not validate output.
    completed bytes and refuses a different committed file at that name.
    Mutable writes and deletions reject a changed source baseline, as gardener
    does. Derived output can use `prepare` with declared `preparation_scopes`
-   to rebuild only named inputs on a fresh base; digest's
-   `inventory_preparation` and
-   [`digest_assemble.preparation`](../../../backend/utilities/digest_assemble.py)
-   are working examples.
-   Do not rerun models or merge generated text.
+   to rebuild only named inputs on a fresh base. Do not rerun models or merge
+   generated text.
 6. Load `config/push-retry.json` with
    [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
    call `publish(request, repo=..., retry=...)` in the one core. Do not add a

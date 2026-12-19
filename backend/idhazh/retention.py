@@ -52,7 +52,7 @@ def _stamped(name: str, width: int) -> bool:
 def _refuse(entry: Path, root: Path, expected: str) -> NoReturn:
     raise ValueError(
         f"{entry.relative_to(root).as_posix()} is not a {expected} of the published day "
-        f"tree. Everything below a year directory here is written by assemble.day_dir, "
+        f"tree. Everything below a year directory here uses the shared UTC day layout, "
         f"so a name this pass cannot read as a date means something else is writing "
         f"there - and a cleanup that skipped it quietly would leave files nothing "
         f"accounts for"

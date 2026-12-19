@@ -7,10 +7,10 @@ answer that never changes once the day is frozen (CLAUDE.md Guardrail #12). This
 producer writes the answer once, from the data the publication step already
 holds, so a reader loads one small file instead.
 
-One writer, at the existing publication step (`stages.assemble.stage_assemble`), never a
-second stage (Fowler). A republished day rewrites its record whole rather than
-adding to a running total: a total needs a decrement path for every correction,
-and a missed decrement is silent and permanent (maintainer, 2026-09-06).
+The native Publisher writes the ordinary publication record. This Python
+projection is used for independent telemetry recomputation. Both replace the
+whole record rather than adding to a running total, which would need a separate
+decrement for every correction and could miss one silently.
 
 The record carries counts and facts about a day and never a line of article
 text. Every path it could name is relative and POSIX (CLAUDE.md
