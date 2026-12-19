@@ -76,7 +76,7 @@ Table D - How each kind of command gets the listener
 | D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
 | D6 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 
-Without a listener the command fails at its first cleaning call and names the launcher. Two commands that run together contend for the committed port, so a job wraps one command at a time.
+Without a listener a Python caller fails at its first cleaning call and names the launcher. Two listener commands that run together contend for the committed port, so a job wraps one command at a time.
 
 ## Design rationale
 

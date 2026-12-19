@@ -46,7 +46,7 @@ async function bindWork(layout: Layout, signal: AbortSignal, prepare = false) {
     actions: process.env, signal,
   });
   if (!prepare && trusted.selectionHash !== Sha256Schema.parse(process.env.WORK_SELECTION_SHA256)) {
-    throw new Error("Work selection bytes changed after the shard was admitted");
+    throw Object.assign(new Error("Work selection bytes changed after the shard was admitted"), { code: "selection_changed" });
   }
   const [settings, visuals] = await Promise.all([
     readDigestWorkSettings(layout.configDirectory), readWorkVisualSettings(layout.configDirectory),
@@ -198,9 +198,10 @@ if (import.meta.main) {
       RuntimeOutcomeSchema.parse(process.env.MODEL_SERVER_OUTCOME));
     else await record(layout, signal);
   } catch (error) {
+    const code: unknown = error instanceof Error ? Reflect.get(error, "code") : undefined;
     console.error(JSON.stringify({ event: "digest_work_job_failed", phase,
-      reason: error instanceof Error && /^[a-z0-9_]+$/u.test(String(Reflect.get(error, "code")))
-        ? Reflect.get(error, "code") : error instanceof Error ? error.name : "unknown" }));
+      reason: typeof code === "string" && /^[a-z0-9_]+$/iu.test(code)
+        ? code : error instanceof Error ? error.name : "unknown" }));
     process.exitCode = 1;
   } finally {
     if (stopped !== undefined) process.exitCode = stopped;

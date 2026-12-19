@@ -324,8 +324,7 @@ jobs:
       - uses: ./.github/actions/digest-work-runtime
         if: steps.plan.outputs.selected_count > 0
 
-      # No API is requested here: the canary runs without the scorer by design. The job still names
-      # the preparation, so an API that every work command runs inside reaches it with no edit here.
+      # The canary uses the same encoder preparation as Work, without the scorer.
       - name: Prepare work APIs
         id: work_apis
         if: steps.plan.outputs.selected_count > 0
