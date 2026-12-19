@@ -35,6 +35,45 @@ function fieldMismatch(field: Field, expected: LogicalType): string | undefined 
   return undefined;
 }
 
+function historicalFieldMismatch(field: Field, expected: LogicalType): string | undefined {
+  const exact = fieldMismatch(field, expected);
+  if (exact === undefined || field.nullable !== expected.nullable) return exact;
+  if (expected.kind === "struct" && DataType.isStruct(field.type) && expected.fields !== undefined) {
+    const actual = field.type.children;
+    const actualByName = new Map(actual.map(child => [child.name, child]));
+    const expectedNames = expected.fields
+      .filter(child => actualByName.has(child.name))
+      .map(child => child.name);
+    if (actual.map(child => child.name).join("\0") !== expectedNames.join("\0")) {
+      return `Arrow historical struct fields differ at ${field.name}`;
+    }
+    for (const child of expected.fields) {
+      const stored = actualByName.get(child.name);
+      if (stored === undefined) {
+        if (!child.nullable) return `Arrow historical struct omits required field ${field.name}.${child.name}`;
+        continue;
+      }
+      if (stored.nullable !== child.nullable) {
+        return `Arrow historical struct nullability differs at ${field.name}.${child.name}`;
+      }
+      const mismatch = historicalFieldMismatch(stored, child.type);
+      if (mismatch !== undefined) return mismatch;
+    }
+    return undefined;
+  }
+  if (expected.kind === "list" && DataType.isList(field.type) && expected.itemType !== undefined) {
+    const stored = field.type.children[0];
+    if (stored === undefined || stored.nullable !== (expected.itemNullable ?? false)) {
+      return `Arrow historical list item nullability differs at ${field.name}`;
+    }
+    return historicalFieldMismatch(stored, {
+      ...expected.itemType,
+      nullable: expected.itemNullable ?? false,
+    });
+  }
+  return exact;
+}
+
 export function parquetFieldMismatch(fields: readonly Field[], expected: readonly LogicalField[]): string | undefined {
   if (fields.length !== expected.length || new Set(fields.map(field => field.name)).size !== fields.length) {
     return "Arrow columns differ from the declared row schema";
@@ -46,6 +85,10 @@ export function parquetFieldMismatch(fields: readonly Field[], expected: readonl
     if (mismatch !== undefined) return mismatch;
   }
   return undefined;
+}
+
+export function parquetHistoricalFieldMismatch(field: Field, expected: LogicalType): string | undefined {
+  return historicalFieldMismatch(field, expected);
 }
 
 export function checkParquetFields(fields: readonly Field[], expected: readonly LogicalField[], failure: FileError): void {

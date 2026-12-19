@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from typing import Any, cast
@@ -176,7 +177,16 @@ def typescript_schemas() -> dict[str, Any]:
         capture_output=True,
         check=True,
     )
-    return cast(dict[str, Any], json.loads(completed.stdout))
+    publication = subprocess.run(
+        [bun, "run", "src/publication-binding.ts"],
+        cwd=REPO_ROOT / "tools" / "check-publication",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    schemas = cast(dict[str, Any], json.loads(completed.stdout))
+    schemas["__publication_gate_bindings"] = json.loads(publication.stdout)
+    return schemas
 
 
 def normalized_shape(node: dict[str, Any], root: dict[str, Any]) -> Any:
@@ -403,6 +413,221 @@ def test_worker_output_projections_name_only_fields_the_python_contracts_declare
     assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
 
 
+def test_native_site_limit_projection_matches_pydantic_fields(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.knobs.retention import RetentionConfig
+
+    projected = typescript_schemas["__publication_gate_bindings"]["siteLimitsSchema"]
+    native = RetentionConfig.model_json_schema()
+    assert set(projected["properties"]) == {"site_budget_mb", "pages_hard_cap_mb"}
+    for field, child in projected["properties"].items():
+        expected = native["properties"][field]
+        for key in ("type", "minimum", "default"):
+            assert child.get(key) == expected.get(key), f"{field}.{key} differs"
+        # JavaScript cannot represent integers beyond this bound exactly.
+        assert child["maximum"] == expected.get("maximum", (1 << 53) - 1), field
+
+
+def test_native_publication_inventory_projection_matches_pydantic_fields(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.publication_inventory import PublicationInventory
+
+    projected = typescript_schemas["__publication_gate_contract_schemas"]["PublicationInventory"]
+    native = PublicationInventory.json_schema()
+    assert set(projected["properties"]) == set(native["properties"])
+    assert set(projected.get("required", [])) == set(native.get("required", []))
+    for field, child in projected["properties"].items():
+        assert normalized_shape(child, projected) == normalized_shape(
+            native["properties"][field], native
+        ), f"PublicationInventory.{field} differs in type, default or vocabulary"
+
+
+def test_native_summary_input_settings_match_the_python_contracts() -> None:
+    from idhazh.contracts.app_config import AppConfig
+    from idhazh.contracts.sources import Sources
+    from idhazh.extract import words_at_token_cap
+
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native summary-input contract binding"
+
+    source_config = json.loads((REPO_ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+    sources = Sources.model_validate(source_config)
+    app_config = json.loads((REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8"))
+    app = AppConfig.model_validate(app_config)
+
+    minimal_source = {
+        "feeds": [{
+            "id": "live-feed", "title": "Live feed",
+            "url": "https://example.test/live", "tier": 1,
+        }],
+        "salience": [],
+    }
+    source_cases = [
+        minimal_source,
+        minimal_source | {
+            "retired": [{
+                "id": "retired-feed", "title": "Retired feed",
+                "url": "https://example.test/retired", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {
+            "retired": [{
+                "id": "live-feed", "title": "Duplicate feed",
+                "url": "https://example.test/duplicate", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "id": "Not a slug"}]},
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "title": ""}]},
+    ]
+    source_expected: list[dict[str, bool | dict[str, str] | None]] = []
+    for payload in source_cases:
+        try:
+            validated_source = Sources.model_validate(payload)
+        except ValidationError:
+            source_expected.append({"accepted": False, "feedNames": None})
+        else:
+            source_expected.append({
+                "accepted": True,
+                "feedNames": {feed.id: feed.title for feed in validated_source.known_feeds()},
+            })
+
+    app_without_extract = {key: value for key, value in app_config.items() if key != "extract"}
+    app_with_invalid_cap = app_config | {
+        "extract": app_config["extract"] | {"truncation_cap_tokens": 255},
+    }
+    app_cases = [app_config, app_without_extract, app_with_invalid_cap]
+    app_expected: list[dict[str, bool | int | None]] = []
+    for payload in app_cases:
+        try:
+            validated_app = AppConfig.model_validate(payload)
+        except ValidationError:
+            app_expected.append({"accepted": False, "capTokens": None})
+        else:
+            app_expected.append({
+                "accepted": True,
+                "capTokens": validated_app.extract.truncation_cap_tokens,
+            })
+
+    cap_tokens = [0, 1, 100, app.extract.truncation_cap_tokens - 1,
+                  app.extract.truncation_cap_tokens, app.extract.truncation_cap_tokens + 1, 100_000]
+    completed = subprocess.run(
+        [bun, "run", "test/summary-input-binding.ts"],
+        cwd=REPO_ROOT / "packages" / "common-contracts",
+        input=json.dumps({
+            "appConfigs": app_cases,
+            "capTokens": cap_tokens,
+            "sourceCases": source_cases,
+            "sourceConfig": source_config,
+        }),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+    )
+    native = json.loads(completed.stdout)
+    assert list(native["feedNames"].items()) == [
+        (feed.id, feed.title) for feed in sources.known_feeds()
+    ]
+    assert native["sourceResults"] == source_expected
+    assert native["appResults"] == app_expected
+    assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
+
+
+def test_python_owned_publication_columns_match_pydantic_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.ledger_name import LedgerName
+    from idhazh.contracts.ledgers import LedgersConfig
+    from idhazh.ledger import keys
+    from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.persist import file_columns
+
+    def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
+        if isinstance(value, ColumnType):
+            return {
+                "kind": "scalar",
+                "nullable": nullable,
+                "columnType": column_type,
+                "scalar": value.value,
+            }
+        shape: dict[str, Any] = {
+            "kind": value.kind,
+            "nullable": nullable,
+            "columnType": column_type,
+        }
+        if value.kind == "scalar":
+            shape["scalar"] = value.scalar
+        elif value.kind == "list":
+            assert value.item_type is not None
+            shape["itemNullable"] = value.item_nullable
+            shape["itemType"] = type_shape(value.item_type, value.item_type.nullable, False)
+        else:
+            shape["fields"] = [
+                {
+                    "name": field.name,
+                    "nullable": field.nullable,
+                    "type": type_shape(field.type, field.type.nullable, False),
+                }
+                for field in value.fields
+            ]
+        return shape
+
+    def columns_shape(columns: tuple[Any, ...]) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": column.name,
+                "nullable": column.nullable,
+                "type": type_shape(
+                    column.type,
+                    column.nullable if isinstance(column.type, ColumnType) else column.type.nullable,
+                    isinstance(column.type, ColumnType),
+                ),
+            }
+            for column in columns
+        ]
+
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    projections = bindings["pythonOwnedLedgerProjections"]
+    registry = LedgersConfig.model_validate_json(
+        (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
+    )
+    assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
+    for name, projection in projections.items():
+        model = keys.door_contract(LedgerName(name))
+        assert projection["schemaVersion"] == model.schema_version(), name
+        assert projection["fields"] == columns_shape(file_columns(model)), name
+
+
+def test_host_compatibility_vocabularies_match_python_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.host_fingerprint import (
+        HOST_FINGERPRINT_READ_VERSIONS,
+        HOST_FINGERPRINT_VERSION,
+        HOST_HARDWARE_VERSION,
+        HOST_MODEL_FIELDS,
+        LEGACY_CPU_FIELDS,
+        LEGACY_HOST_VERSIONS,
+        RETIRED_HOST_CLOCK,
+    )
+
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    host = bindings["hostCompatibility"]
+    assert host["fingerprintVersion"] == HOST_FINGERPRINT_VERSION
+    assert host["hardwareVersion"] == HOST_HARDWARE_VERSION
+    assert host["legacyVersions"] == list(LEGACY_HOST_VERSIONS)
+    assert host["fingerprintReadVersions"] == sorted(HOST_FINGERPRINT_READ_VERSIONS)
+    assert host["legacyCpuFields"] == sorted(LEGACY_CPU_FIELDS)
+    assert host["modelFields"] == sorted(HOST_MODEL_FIELDS)
+    assert host["retiredClock"] == RETIRED_HOST_CLOCK
+    assert bindings["serverJobs"] == [job.value for job in ServerJob]
+
+
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:
     from idhazh.contracts.article_corpus import CorpusObservation
     from idhazh.contracts.harvest_corpus_run import HarvestCorpusRun
@@ -440,3 +665,99 @@ def test_harvest_receipt_preserves_observation_cells_without_claiming_preparatio
     ):
         with pytest.raises(ValidationError):
             HarvestCorpusRun.model_validate(receipt_cells | changes)
+
+
+def test_css_projection_tracks_appearance_owner() -> None:
+    from idhazh.contracts.appearance_config import AppearanceConfig
+    from idhazh.contracts.knobs.reader_palette import (
+        DARK_CONFIDENCE_COLORS,
+        LIGHT_CONFIDENCE_COLORS,
+    )
+
+    cases = [
+        {},
+        {"story_comparison_colors": {}},
+        {"story_comparison_colors": {"light": {"measure": "#000000"}}},
+        {"frame": {"reading_max_px": 1500, "console_max_px": 1200}},
+        {"frame": {"gutter_min_px": 32, "gutter_max_px": 16}},
+        {"frame": {"zone_rail_rem": 24, "zone_aside_rem": 12}},
+        {"frame": None},
+        {"theme": {"surface_tint_alpha": 0.16}},
+        {"theme": {"movement_good_light": "#96453a"}},
+        {"motion": {"duration_fast_ms": 250}},
+        {"chart": {"palette": "unknown"}},
+        {"console_style": {"layout": {"rail_width_rem": 7}}},
+        {"console_style": {"layout": {"rail_width_rem": None}}},
+        {"console_style": {"typography": {"ui_face": "unknown"}}},
+        {"console_style": {"typography": {"body": {"size_rem": 2}}}},
+        {"console_style": {"colors": {"light": {"categorical": ["#000000"] * 8}}}},
+        {"reader_palette": {"light": {"sentiment": {
+            "positive": {"bg": "#1a7f4b", "text": "#000000", "border": "#ffffff"},
+        }}}},
+        {"reader_palette": {"light": {"label_ramp": {"count": 5}}}},
+        {"reader_palette": {"light": {"label_ramp": {"bg_lightness": 0.36}}}},
+        {"story_comparison_colors": {"light": {"above_zero": "#a02b43"}}},
+    ]
+    completed = subprocess.run(
+        [shutil.which("bun") or "bun", "run", "tests/appearance-binding.ts"],
+        cwd=REPO_ROOT / "frontend",
+        input=json.dumps(cases),
+        env=os.environ | {
+            "NODE_PATH": os.pathsep.join(filter(None, (
+                str(REPO_ROOT / "packages" / "common-contracts" / "node_modules"),
+                os.environ.get("NODE_PATH", ""),
+            ))),
+        },
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    native = json.loads(completed.stdout)
+    owner = AppearanceConfig.model_validate({})
+    for section in (owner.frame, owner.theme, owner.motion):
+        for name, value in section.model_dump(mode="json").items():
+            if name in native["defaults"]:
+                assert native["defaults"][name] == value, name
+    assert native["consoleDefaults"] == owner.console_style.model_dump(mode="json")
+    assert native["readerDefaults"] == owner.reader_palette.model_dump(mode="json")
+    assert native["comparisonDefaults"] == owner.story_comparison_colors.model_dump(mode="json")
+    assert native["confidence"]["light"] == sorted(LIGHT_CONFIDENCE_COLORS)
+    assert native["confidence"]["dark"] == sorted(DARK_CONFIDENCE_COLORS)
+    for case, accepted in zip(cases, native["results"], strict=True):
+        try:
+            AppearanceConfig.model_validate(case)
+            expected = True
+        except ValidationError:
+            expected = False
+        assert accepted == expected, case
+
+    python_schema = AppearanceConfig.model_json_schema()
+
+    def dereference(node: dict[str, Any]) -> dict[str, Any]:
+        if "$ref" in node:
+            return cast(dict[str, Any], python_schema["$defs"][node["$ref"].split("/")[-1]])
+        return node
+
+    def compare_projection(projected: dict[str, Any], source: dict[str, Any], path: str) -> None:
+        source = dereference(source)
+        if "anyOf" in projected:
+            assert "anyOf" in source, path
+            for native_branch, python_branch in zip(projected["anyOf"], source["anyOf"], strict=True):
+                compare_projection(native_branch, python_branch, path)
+            return
+        for keyword in (
+            "type", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+            "minItems", "maxItems", "pattern", "enum",
+        ):
+            if keyword in projected or keyword in source:
+                assert projected.get(keyword) == source.get(keyword), (path, keyword)
+        if "properties" in projected:
+            source_properties = source["properties"]
+            for name, child in projected["properties"].items():
+                assert name in source_properties, f"{path}.{name}"
+                compare_projection(child, source_properties[name], f"{path}.{name}")
+        if "items" in projected and isinstance(projected["items"], dict):
+            if isinstance(source.get("items"), dict):
+                compare_projection(projected["items"], source["items"], f"{path}[]")
+
+    compare_projection(native["schema"], python_schema, "appearance")
