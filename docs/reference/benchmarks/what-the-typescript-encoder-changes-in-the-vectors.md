@@ -7,10 +7,12 @@ tokens the reader's tab reads? This page is the standing check on that arithmeti
 the first reading, taken when published vectors moved from Python's encoder to the TypeScript
 service.
 
-**The standing reading replaces a pin.** Nothing pins the engine or tokenizer release that writes a
-vector, because a pin cannot stop the committed bytes moving with the host (the floor, below). When
-`services/text-encoder/bun.lock` changes, re-run the reading by the recipe below and set it against
-the floor. A figure wider than the floor is a finding for a person and fails nothing.
+**The standing reading replaces a pin.** The Python encoder ran under an exactly pinned
+`onnxruntime`, and the pin did not keep the committed bytes reproducible: they move with the host
+(the floor, below). The service installs from its lockfile, but nothing reads the lock as a promise
+about the bytes. When `services/text-encoder/bun.lock` changes, re-run the reading by the recipe
+below and set it against the floor. A figure wider than the floor is a finding for a person and
+fails nothing.
 
 **The first reading, over 18Dec's vectors, said the two encoders read the same token ids and write
 different vectors.** The service differed from Python on 390 to 392 of 397 vectors, by up to 3 int8

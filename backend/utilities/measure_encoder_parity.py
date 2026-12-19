@@ -2,7 +2,8 @@
 
 **An operator tool, never a test.** It measures one machine: run it on the machine a decision is
 about, alone, wrapped by the search encoder's task wrapper so the real route and its lease are the
-ones the digest uses. From the repository root, with Bun, Node, the frontend's `npm ci` and the
+ones the digest uses. From the repository root, with Python's `[dev]` install (the instrument needs
+numpy, which a base install no longer carries), Bun, Node, the frontend's `npm ci` and the
 text-encoder package installed (`bun run` needs its own delimiter first, hence the two):
 
     bun run services/text-encoder/src/run-search-encoder-task.ts -- --

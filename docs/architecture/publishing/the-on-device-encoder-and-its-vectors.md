@@ -78,8 +78,8 @@ without padding. The digest passes `assist.max_tokens` as the cap. The search
 encoder adds these controls ([its rules](../text-encoder.md#the-search-encoder)):
 
 - **One intra-op thread, one inter-op thread, sequential execution, the CPU provider named, the graph level `all`.** The session used to be built with no options, so the thread count came from the host's core count and float addition is not associative.
-- **The engine and the tokenizer are not pinned; the arithmetic is measured.** A kernel rewrite in a release can move the bytes without moving any API a test watches, and a pin would not stop the bytes moving anyway: see the design rationale below. [The standing reading](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md) compares a re-encode with the committed bytes and the reader's token ids, and is re-run when `services/text-encoder/bun.lock` changes.
-- **The loader reads the ids the browser reads.** A text past the cap is cut at the cap and keeps its closing separator, nothing is padded, and the Arabic and Kannada punctuation marks keep the ids the browser produces; the search encoder's own tests hold those ids. Vectors written before this stayed as written: nothing recomputed them.
+- **The vectors do not depend on a pin; the arithmetic is measured.** The service installs from its lockfile like every other Bun package here, but a kernel rewrite in a release can move the bytes without moving any API a test watches, and a pin would not stop the bytes moving with the host anyway: see the design rationale below. [The standing reading](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md) compares a re-encode with the committed bytes and the reader's token ids, and is re-run when `services/text-encoder/bun.lock` changes.
+- **The loader reads the ids the browser reads, except at the cap.** A text past the cap is cut at the cap and keeps its closing separator, which the browser's library drops there. Nothing is padded, and the Arabic and Kannada punctuation marks keep the ids the browser produces; the search encoder's own tests hold those ids. Vectors written before this stayed as written: nothing recomputed them.
 
 The cost of one sequence per forward pass without padding, measured on the Python encoder that wrote the first days, was about 14 percent of the encode stage - 121 ms an item before, 138 ms after, over 48 real items on a loaded developer machine - which is under a minute for every item ever published.
 
@@ -120,15 +120,17 @@ production.** The Python encoder ran under an exactly pinned `onnxruntime` and a
 not: the day the first reading used was written on CPUs of five models, and a fresh
 re-encode on one machine differs from it on 3.3 to 5.6 percent of bytes,
 because an int8 kernel rounds by instruction set. A pin removes one cause of
-movement, the release, and leaves the other. A measured reading costs less than
-a pin the project cannot keep current: when `services/text-encoder/bun.lock`
+movement, the release, and leaves the other. The service's lockfile still fixes
+its release for an ordinary install, but nothing reads the lock as a promise
+about the bytes, and a measured reading costs less than a promise the project
+cannot keep. When `services/text-encoder/bun.lock`
 changes, [the standing reading](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
 re-encodes a named day, compares it with the committed bytes against the floor the
 first reading recorded, and compares the token ids with the reader's tokenizer. A
 figure wider than the floor is a finding for a person and fails nothing, because
 no check can say which arithmetic a published day should have had.
 
-Nothing replaces the pins: no Python pin, ceiling, hash lock or lock file, and no
+Nothing replaces the Python pins: no Python pin, ceiling, hash lock or lock file, and no
 Python encoder kept as an offline fallback. A step that cannot reach the search
 encoder drops its output and a backfill repairs it later.
 
@@ -140,7 +142,7 @@ encoder drops its output and a backfill repairs it later.
 | A config knob for the encoder identifier or its version | The guard compares a payload against this string. A knob is a way to turn the guard off by accident, which is the same reason the runner's own copy, in `pack_vectors.py`, is a constant. | Andre |
 | Telling the reader their vectors are stale and offering to update | There is no update for them to take - the encoder is whatever this build committed. A prompt with no action behind it is a notification asking for thanks. | Jony, Reader |
 | Padding every sequence to the token cap so batch composition stops mattering | It was the first proposal and the measurement refused it. Fixed padding removes the *shape* a batch imposes, not the *scale* it sets: pad-to-cap against no padding still moved a component by 1.56e-2, and padding also moves the runner further from a browser that pads nothing. | Carmack, Guardrail #10 |
-| Pinning the engine and the tokenizer so a re-encode lands on the committed bytes | It cannot: host variation already exists in production, and a pin removes only the release as a cause. A measured reading costs less than a pin the project cannot keep current. | Andre, Carmack |
+| Pinning the engine and the tokenizer so a re-encode lands on the committed bytes | It cannot: host variation already exists in production, and a pin or a lock removes only the release as a cause. A measured reading costs less than a promise about the bytes that the project cannot keep. | Andre, Carmack |
 | Keeping the Python encoder as an offline fallback | A second implementation of the same arithmetic, with both libraries installed on every job to keep it alive. A dropped step already degrades to no vector and a backfill repairs it. | Fowler |
 | Replacing the pins with a Python lock file | Nothing is left in Python to lock, and the standing rule is no locks, hashes or pins. | Fowler |
 | Serving the second copy of the weights from a GitHub Release asset | No `Access-Control-Allow-Origin` on any hop, 15 refusals in 15 attempts, measured 2026-09-09. A browser cannot read it at all. | Carmack |

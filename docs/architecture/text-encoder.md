@@ -123,8 +123,8 @@ model, its files and their digests, and the model's own `config.json` caps a
 request's `max_tokens`. At start the process hashes every file the digest map
 names; a missing or changed file stops the start. It records the weights digest
 and the runtime versions (Bun, Transformers.js, ONNX Runtime) in its identity and
-never refuses a start over a version: how far those versions move a vector is
-measured, not pinned. [The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
+never refuses a start over a version: the lockfile fixes the installed release, and how far a
+version moves a vector is measured. [The standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md)
 takes that measurement, and is re-run when `services/text-encoder/bun.lock` changes.
 
 Table B - What a vector depends on
