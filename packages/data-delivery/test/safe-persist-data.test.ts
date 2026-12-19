@@ -507,6 +507,48 @@ test("later movement of an optional path does not hide verified required bytes",
   }
 }, 300_000);
 
+test("failed post-push fetch reports the attempted candidate without cancellation", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    const bytes = new TextEncoder().encode("completed bytes\n");
+    await createSource(fixture.sourceRoot, bytes);
+    const checkoutGit = gitHookArgument(join(fixture.repository, ".git"));
+    const unavailable = gitHookArgument(join(fixture.root, "unavailable.git"));
+    await writeFile(join(fixture.origin, "hooks", "post-receive"), [
+      "#!/bin/sh", "set -eu",
+      `git --git-dir ${checkoutGit} config remote.origin.url ${unavailable}`,
+      "",
+    ].join("\n"), { mode: 0o755 });
+    const destination = "published/digest.json";
+    const signal = new AbortController().signal;
+    let refusal: unknown;
+    try {
+      await commitPreparedBatch({
+        repository: fixture.repository, sourceRoot: fixture.sourceRoot,
+        permittedPaths: [destination], remainingDeadlineSeconds: 300,
+        committer: { name: "Prepared Batch Test", email: "prepared@example.test" },
+        message: "Publish without a readable confirmation remote",
+        batch: { base_commit: fixture.base, operations: [{
+          kind: "add", path: destination, source_path: "completed/item.bin",
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        }] },
+      }, { signal, confirmationPaths: [destination] });
+    } catch (error) {
+      refusal = error;
+    }
+    expect(signal.aborted).toBe(false);
+    expect(refusal).toMatchObject({ code: "unconfirmed", observedTip: null, pushCount: 1, paths: [destination] });
+    if (!(refusal instanceof PreparedBatchDeliveryError) || !refusal.candidateCommit) {
+      throw new Error("An unconfirmed push must retain its candidate commit");
+    }
+    const bare = ["--git-dir", fixture.origin];
+    expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(refusal.candidateCommit);
+    expect(await gitBytes(fixture.root, [...bare, "show", `main:${destination}`])).toEqual(bytes);
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
+
 test("cancelling an active Git fetch stops it before any push", async () => {
   const fixture = await repositoryFixture();
   const bytes = new TextEncoder().encode("cancelled output\n");

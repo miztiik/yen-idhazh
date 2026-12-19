@@ -391,10 +391,11 @@ directory for them.
 The caller may pass `{ signal }` as a separate trusted process-control
 argument. Cancellation stops and reaps active Git work and prevents a new
 push. Before any push, it returns the typed `cancelled` error. Once a push was
-attempted, cancellation instead returns `unconfirmed` with the candidate
-commit, observed tip if available, and push count: the remote may already
-have accepted it. The caller must not automatically replay an unconfirmed
-batch; it must first verify that candidate and every intended effect.
+attempted, cancellation or a failed confirmation read returns `unconfirmed`
+with the candidate commit, observed tip if available, and push count: the
+remote may already have accepted it. The caller must not automatically replay
+an unconfirmed batch; it must first verify that candidate and its required
+effects.
 
 After confirmed delivery, the native materializer reads the inventory and
 explicitly named state inputs from the observed commit. It refuses foreign

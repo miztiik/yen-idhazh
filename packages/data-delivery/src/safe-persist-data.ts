@@ -873,15 +873,13 @@ export async function commitPreparedBatch(
     );
   } catch (error) {
     if (error instanceof PreparedBatchDeliveryError) throw error;
-    if (pushCount > 0 && options.signal?.aborted) {
+    if (pushCount > 0) {
       throw new PreparedBatchDeliveryError(
-        error instanceof PreparedBatchCancelled
-          ? "Prepared batch push outcome is unconfirmed"
-          : "Git cancellation or verification failed; push outcome is unconfirmed",
+        "Git push outcome could not be confirmed",
         "unconfirmed",
         observedTip,
         pushCount,
-        input.batch.operations.map(operation => operation.path),
+        required.map(operation => operation.path),
         candidate,
       );
     }
