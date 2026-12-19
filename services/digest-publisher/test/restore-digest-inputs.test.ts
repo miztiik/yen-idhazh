@@ -6,7 +6,9 @@ import { ZipFile } from "yazl";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
 import { readDigestWorkerItems } from "../../../backend/digest-publication/src/read-digest-worker-items";
-import { admitRetainedInventory, restoreDigestInputs, verifyRetainedArchive } from "../src/restore-digest-inputs";
+import {
+  admitRestoredDigestInputs, admitRetainedInventory, restoreDigestInputs, verifyRetainedArchive,
+} from "../src/restore-digest-inputs";
 
 const revision = "a".repeat(40);
 const bytes = new TextEncoder().encode("retained archive");
@@ -251,6 +253,9 @@ describe("retained attempt admission", () => {
       });
       expect(admittedItems.items[0]?.article?.item_id).toBe(itemId);
       expect(admittedItems.failedItemIds).toEqual([]);
+      const admitted = admitRestoredDigestInputs(result);
+      expect(admitted.source).toEqual({ runId: "21", attempt: 2, revision });
+      expect(admitted.workers.items[0]?.article?.item_id).toBe(itemId);
       for (const [name, contents] of source) {
         expect(await readFile(join(destination, name))).toEqual(contents);
       }

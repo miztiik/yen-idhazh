@@ -7,6 +7,7 @@ import { PublishDigestRequestSchema } from "./declare-publisher-contracts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
+import { verifyActionsRepository } from "./verify-actions-repository";
 
 const ExecutionSchema = z.strictObject({
   executionId: z.string().regex(/^[1-9][0-9]*$/),
@@ -26,7 +27,7 @@ export async function preparePublisherAuthority(input: {
   const checkout = await PublisherBaseGit.fromCheckedOutCommit(
     input.repository, execution.revision, input.startupControl, input.limits,
   );
-  await checkout.validateOrigin();
+  const origin = await checkout.readVerifiedOrigin();
   const entry = await checkout.entry("config/push-retry.json");
   if (entry === null) throw new Error("Checked-out revision has no push retry configuration");
   const bytes = await checkout.read(entry);
@@ -64,6 +65,17 @@ export async function preparePublisherAuthority(input: {
   }
 
   let publicationStarted = false;
+  async function retainedRepository(
+    identity: { serverUrl: string; repository: string }, control: PublisherBaseControl,
+  ) {
+    const current = await PublisherBaseGit.fromCheckedOutCommit(
+      checkout.repository, checkout.commit, control, input.limits,
+    );
+    if (await current.readVerifiedOrigin() !== origin) {
+      throw new Error("Git origin changed after Publisher startup");
+    }
+    return verifyActionsRepository({ origin, ...identity });
+  }
   function startPublication(signal: AbortSignal): PublisherBaseControl {
     signal.throwIfAborted();
     if (publicationStarted) throw new Error("Publisher deadline already started");
@@ -71,5 +83,5 @@ export async function preparePublisherAuthority(input: {
     return { deadline: performance.now() + budgetMilliseconds, signal };
   }
 
-  return { repository: checkout.repository, revision: checkout.commit, authorize, startPublication };
+  return { repository: checkout.repository, revision: checkout.commit, authorize, retainedRepository, startPublication };
 }

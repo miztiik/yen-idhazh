@@ -22,17 +22,19 @@ function parseJson(data: Uint8Array): unknown {
 
 /** The repository and limits are trusted startup inputs, not artifact content. */
 export async function downloadRetainedDigest(input: {
+  hostname: string;
   repository: string;
   sourceRunId: string;
   limits: Limits;
   signal: AbortSignal;
 }): Promise<{ inventory: RetainedInventory; archives: ReadonlyMap<string, Uint8Array> }> {
   limitsValid(input.limits);
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository)
+  if (!/^[A-Za-z0-9.-]+(?::[0-9]+)?$/.test(input.hostname)
+    || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repository)
     || !/^[1-9][0-9]*$/.test(input.sourceRunId)
     || !Number.isSafeInteger(Number(input.sourceRunId))) throw new Error("Invalid retained source identity");
   const api = async (endpoint: string, maxBuffer: number): Promise<Uint8Array> => {
-    const result = await execute("gh", ["api", `repos/${input.repository}/${endpoint}`], {
+    const result = await execute("gh", ["api", "--hostname", input.hostname, `repos/${input.repository}/${endpoint}`], {
       encoding: "buffer", maxBuffer, signal: input.signal,
     });
     return result.stdout;
@@ -100,6 +102,7 @@ export async function downloadRetainedDigest(input: {
 
 /** Download and stage one authenticated latest attempt; no caller or service is activated here. */
 export async function restoreRetainedDigest(input: {
+  hostname: string;
   repository: string;
   sourceRunId: string;
   limits: Limits & { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
