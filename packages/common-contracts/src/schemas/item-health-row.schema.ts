@@ -33,7 +33,7 @@ export const ItemHealthVisualTypeSchema = z.enum([
 
 const TokenSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9_.+-]*$/);
 const OneLineSchema = z.string().min(1).max(200).regex(/^[ -~]+$/);
-const DetailSchema = z.string().min(1).max(2000).regex(/^[ -~]+$/);
+export const ItemHealthDetailSchema = z.string().min(1).max(2000).regex(/^[ -~]+$/);
 const NullableCount = CountSchema.nullable().default(null);
 const NullablePositiveCount = CountSchema.positive().nullable().default(null);
 const NullableInt = z.int().nullable().default(null);
@@ -177,7 +177,7 @@ export const ItemHealthRowSchema = z.preprocess(
     source_chars: NullableCount,
     source_words: NullableCount,
     summary_words: NullableCount,
-    detail: DetailSchema.nullable().default(null),
+    detail: ItemHealthDetailSchema.nullable().default(null),
     fetch_ms: NullableCount,
     extract_ms: NullableCount,
     summarize_ms: NullableCount,
