@@ -975,8 +975,9 @@ The Publisher takes the start time and rank version from the admitted
 selected-articles file, and the pipeline inputs and scorer version from Work's
 validated members. It reads the model preset, sampling policy and configuration
 digests from the admitted source revision, not the recovery checkout. A retry
-keeps that provenance and remeasures only the
-[digest payload inventory](../publishing/console-site-size.md) against its new base.
+keeps that provenance. Its completion clock and
+[digest payload inventory](../publishing/console-site-size.md) describe the
+candidate prepared against the new base.
 
 ## Design rationale
 

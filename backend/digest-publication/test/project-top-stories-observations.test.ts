@@ -25,11 +25,16 @@ test("retains the Python config digest and zero-lead row in real Parquet", async
   ));
   const pythonDigest = execFileSync("python", ["-c", [
     "import json,sys",
+    "from idhazh.contracts.base import canonical_json, derive_text_digest",
     "from idhazh.contracts.knobs.ui import UiConfig",
     "from idhazh.contracts.knobs.placement import PlacementConfig",
-    "from idhazh.telemetry.publish.top_stories import selection_config_digest",
+    "from idhazh.contracts.top_stories_selection import TopStoriesPolicyPayload",
     "config=json.load(sys.stdin)",
-    "print(selection_config_digest(UiConfig.model_validate(config['ui']),PlacementConfig.model_validate(config['placement'])))",
+    "fields=set(TopStoriesPolicyPayload.model_fields)",
+    "ui=UiConfig.model_validate(config['ui']).model_dump(mode='json',include=fields)",
+    "placement=PlacementConfig.model_validate(config['placement']).model_dump(mode='json',include=fields)",
+    "assert (ui.keys() | placement.keys()) == fields",
+    "print(derive_text_digest(canonical_json(ui | placement)))",
   ].join(";")], { encoding: "utf8", input: JSON.stringify(config) }).trim();
   expect(digestTopStoriesPolicy(policy)).toBe(pythonDigest);
   const date = "2026-12-18";

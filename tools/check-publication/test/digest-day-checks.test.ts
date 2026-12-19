@@ -199,11 +199,15 @@ test("the console band is validated by its native contract", async () => {
   const consoleDir = join(scratch, "public", "console");
   mkdirSync(consoleDir);
   expect((await check()).faults.join("\n")).toContain("console/band.json is missing");
-  writeFileSync(join(consoleDir, "band.json"), "{}");
-  expect((await check()).status).toBe("invalid");
   const band = JSON.parse(readFileSync(join(root, "tests", "fixtures", "contracts", "console-band", "newest-day.json"), "utf8"));
-  writeFileSync(join(consoleDir, "band.json"), JSON.stringify(band));
+  const retained = { ...band, version: "2026-10-11", months: ["2026-08", "2026-09"] };
+  writeFileSync(join(consoleDir, "band.json"), JSON.stringify(retained));
   expect(await check()).toEqual({ status: "valid", faults: [] });
+  writeFileSync(join(consoleDir, "band.json"), JSON.stringify({ ...retained, not_the_contract: true }));
+  const refused = await check();
+  expect(refused.status).toBe("invalid");
+  expect(refused.faults.join("\n")).toContain("console/band.json");
+  expect(refused.faults.join("\n")).toContain("not_the_contract");
   band.worst.id = "data-explorer";
   writeFileSync(join(consoleDir, "band.json"), JSON.stringify(band));
   expect((await check()).faults.join("\n")).toContain("worst route is not on the strip");

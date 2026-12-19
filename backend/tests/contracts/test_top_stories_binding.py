@@ -20,13 +20,8 @@ from idhazh.contracts.top_stories_selection import (
     TOP_STORIES_ALGORITHM,
     TOP_STORIES_CONTRACT_VERSION,
     SelectTopStoriesRequestPayload,
-    TopStoriesPolicyPayload,
     TopStoriesSelectionResult,
     TopStoriesStats,
-)
-from idhazh.telemetry.publish.top_stories import (
-    _PLACEMENT_SELECTION_KNOBS,
-    _UI_SELECTION_KNOBS,
 )
 
 from .test_native_typescript_bindings import normalized_shape
@@ -260,9 +255,6 @@ def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_
     assert with_attribution.primary_subject_id == "nvidia"
     assert "title" not in SelectedTopStoryRow.model_fields
     assert "reason" not in SelectedTopStoryRow.model_fields
-    assert (_UI_SELECTION_KNOBS | _PLACEMENT_SELECTION_KNOBS) == set(
-        TopStoriesPolicyPayload.model_fields
-    )
 
     for bad in (
         {"position": 0},

@@ -324,7 +324,7 @@ describe("native day assembly", () => {
 
   test("files the sealed worker measurement and a fallback for an absent shard", async () => {
     const finished = selectedArticle(1);
-    const absent = selectedArticle(2, { worker_assignment: 1 });
+    const absent = selectedArticle(2, { worker: 1 });
     const members = workerPayloads(finished).map(member => member.name.endsWith(".health.json") ? {
       ...member,
       bytes: Buffer.from(JSON.stringify({
