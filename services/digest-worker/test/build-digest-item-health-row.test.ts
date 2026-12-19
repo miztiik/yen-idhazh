@@ -69,7 +69,8 @@ test("records actual selection, clocks and both model calls without inventing mi
     visualCall: { kind: "visual_plan", prefill_ms: 2, decode_ms: 3,
       input_tokens: 50, output_tokens: 8, cached_tokens: 4 },
     measurements: { item_started_at: instant, item_ended_at: instant, item_total_ms: 91,
-      summarize_ms: 60, visual_plan_ms: 6, visual_plan_ms_is_estimate: false },
+      summarize_ms: 60, visual_plan_ms: 6, visual_plan_ms_is_estimate: false,
+      cpu_model: "Recorded CPU", cpu_busy_pct: 20, python_rss_bytes: 256 * 1024 },
   });
   expect(row).toMatchObject({
     stage: "summarize", outcome: "ok", code: null, selection_score: 3, authority_score: null,
@@ -82,6 +83,7 @@ test("records actual selection, clocks and both model calls without inventing mi
     output_tokens: 33, cached_tokens: 44, label_kind: "visual_plan", summary_kind: "summarize",
     planned_type: "bar", rendered_type: null, downgrade_depth: 0, marks: null,
     fetch_ms: null, faithfulness_ms: null, model_wait_ms: null,
+    cpu_model: "Recorded CPU", cpu_busy_pct: 20, python_rss_bytes: 256 * 1024, llama_rss_bytes: null,
   });
   expect(row.visual_id).toMatch(/^[a-f0-9]{64}$/u);
 });

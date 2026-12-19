@@ -6,15 +6,20 @@ import { join, resolve } from "node:path";
 import {
   createChildContext, createRootContext, HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
 } from "@idhazh/common-contracts";
-import { createSampleHandler } from "@idhazh/host-probes/api";
+import { createSampleHandler, START_ITEM_WINDOW_PATH, STOP_ITEM_WINDOW_PATH } from "@idhazh/host-probes/api";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
+import { CollectorInputSchema } from "@idhazh/host-probes/profile";
+import { StartItemWindowSchema, StopTaskProfileSchema } from "@idhazh/host-probes/profile-commands";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import {
   createTaskPerformanceHandler, RECORD_TASK_PERFORMANCE_PATH, TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt,
 } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
+import { ItemWindowCollector } from "../../host-probes/src/task-profile/item-window-collector";
+import { ITEM_WINDOW_VERSION } from "../../host-probes/src/task-profile/item-window-schema";
 import { createDigestMachine } from "../src/record-digest-performance";
+import { observeDigestItemWindows } from "../src/observe-digest-item-window";
 import { beginDigestWork, finalizedDigestCount } from "../src/record-digest-work";
 import { recordDigestServing } from "../src/record-digest-serving";
 import { measureDigestOperations } from "../src/measure-digest-operations";
@@ -62,7 +67,7 @@ test("records verified work and observed serving receipts without network access
     };
     const hostRow = HostHardwareRowSchema.parse({
       version: HOST_HARDWARE_VERSION, date, run_id: execution.run_id, job: "work",
-      pipeline_name: "digest", task_name: "work", shard: execution.shard,
+      pipeline_name: "digest", task_name: "work", shard: execution.shard, cpu_model: "Recorded CPU",
     });
     const host = await persistLedger({
       ledger: "host-fingerprint", rowContract: { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION },
@@ -83,6 +88,7 @@ test("records verified work and observed serving receipts without network access
       dispatch: request => new URL(request.url).pathname === RECORD_TASK_PERFORMANCE_PATH
         ? recorder.fetch(request) : handler(request),
     });
+    expect(machine.cpuModel).toBe("Recorded CPU");
     expect(await readDigestTaskReceipt(machine, "work", stateRoot)).toBeUndefined();
     const hostReceipt = host.files[0];
     const retainedHost = await retainDigestPerformanceFile({
@@ -279,3 +285,86 @@ test("records verified work and observed serving receipts without network access
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+test.each([true, false])("Work closes its item probe once; memory enabled: %s", async memory => {
+  const root = resolve(import.meta.dir, "../../..");
+  const directory = join(process.cwd(), `.digest-item-performance-${randomUUID()}`);
+  const procRoot = join(directory, "proc");
+  const target = { pid: 342, start_ticks: "12" };
+  const server = { pid: 567, start_ticks: "13" };
+  const date = "2026-12-19";
+  await Promise.all([target, server].map(async pin => {
+    const processRoot = join(procRoot, String(pin.pid));
+    await mkdir(processRoot, { recursive: true });
+    const fields = Array.from({ length: 20 }, () => "0");
+    fields[0] = "R"; fields[19] = pin.start_ticks;
+    await writeFile(join(processRoot, "stat"), `${pin.pid} (digest test) ${fields.join(" ")}\n`);
+    await writeFile(join(processRoot, "status"), "VmRSS: 256 kB\nRssAnon: 128 kB\nVmHWM: 512 kB\n");
+  }));
+  await writeFile(join(procRoot, "stat"), "cpu 10 0 0 20\n");
+  await writeFile(join(procRoot, "meminfo"), "MemTotal: 16000 kB\nMemAvailable: 7000 kB\n");
+  await writeFile(join(procRoot, "loadavg"), "0.5 0.5 0.5 1/5 567\n");
+  const probes = await loadConfig(join(root, "config", "host-probes.json"));
+  probes.task_profile = { ...probes.task_profile, enabled: true,
+    memory_enabled: memory, machine_memory_enabled: memory };
+  const parent = createRootContext();
+  const operation = createChildContext(parent);
+  const handle = randomUUID();
+  let collector: ItemWindowCollector | undefined;
+  const outcomes: unknown[] = [];
+  try {
+    const machine = await createDigestMachine({
+      origin: "http://127.0.0.1:8788", stateRoot: join(directory, "state"),
+      registryPath: join(root, "config", "ledgers.json"), context: parent, date,
+      execution: { run_id: `${date}-14`, attempt: 1, pipeline_name: "digest", shard: 0,
+        git_sha: "a".repeat(40), accounting_days: [date], runner_job: "work" },
+      timeoutMs: probes.task_profile.lifecycle_timeout_ms, maxResponseBytes: probes.max_request_body_bytes,
+      dispatch: async request => {
+        // Replay the native HTTP envelope with actual collector output from the recorded proc frames.
+        const path = new URL(request.url).pathname;
+        const headers = { "Cache-Control": "no-store" };
+        if (path === START_ITEM_WINDOW_PATH) {
+          const opened = StartItemWindowSchema.parse(await request.json());
+          expect(opened).toMatchObject({ target, server, waiting_heartbeat_seconds: 0,
+            identity: { run_id: `${date}-14`, pipeline_name: "digest", task_name: "work-item" } });
+          collector = new ItemWindowCollector(CollectorInputSchema.parse({
+            operation, identity: opened.identity, target: opened.target, server: opened.server ?? null,
+            config: probes.task_profile, worker_pid: target.pid,
+            max_proc_bytes: probes.max_proc_bytes, context: { platform: "linux", procRoot },
+            clock_ticks_per_second: { value: null, reason: "configured_off" }, expires_after_ms: null, item_poll_ms: 0,
+          }));
+          return Response.json({ ...operation, status: "started", handle, expires_at: `${date}T12:00:00Z`,
+            version: ITEM_WINDOW_VERSION }, { headers });
+        }
+        expect(path).toBe(STOP_ITEM_WINDOW_PATH);
+        const stop = StopTaskProfileSchema.parse(await request.json());
+        expect(stop.handle).toBe(handle);
+        outcomes.push(stop.outcome);
+        if (collector === undefined) throw new Error("Item closed before the opening response");
+        const profile = collector.close(stop.outcome, "explicit_stop");
+        return Response.json({ status: "stopped", handle, end_reason: profile.end_reason, profile }, { headers });
+      },
+    });
+    const warn: string[] = [];
+    const open = observeDigestItemWindows({
+      machine, target, server, waitingHeartbeatSeconds: 0, warn: value => warn.push(value),
+    });
+    const controller = new AbortController();
+    const window = await open(controller.signal);
+    if (window === undefined) throw new Error(`The item window did not open: ${warn.join("; ")}`);
+    await writeFile(join(procRoot, "stat"), "cpu 30 0 0 100\n");
+    if (!memory) controller.abort();
+    const outcome = memory ? "success" : "cancelled";
+    const cells = await window.close(outcome);
+    expect(cells).toMatchObject({
+      cpu_busy_pct: 20, load_1m: 0.5,
+      llama_rss_bytes: memory ? 256 * 1024 : null, python_rss_bytes: memory ? 256 * 1024 : null,
+      os_mem_available_bytes: memory ? 7000 * 1024 : null,
+    });
+    expect(await window.close("error")).toEqual(cells);
+    expect(outcomes).toEqual([outcome]);
+    expect(warn).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

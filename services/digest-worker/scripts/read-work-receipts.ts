@@ -16,7 +16,7 @@ import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/deliver-work-receipts";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
-import { digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
+import { digestTraceLifecycle, digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
 import { digestVisualAttemptWriter } from "../src/record-digest-visual-attempt";
 import { readRetainedWorkVisualAttempts } from "./retain-work-visual-attempts";
 
@@ -185,13 +185,14 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
   }
 
   try {
-    const trace = catalog.require("traces");
+    const trace = digestTraceLifecycle(catalog);
     const paths = digestTracePaths(input.writer);
-    if (trace.grain !== "tree" || !paths.source_path.startsWith(`${trace.prefix}/${input.date.replaceAll("-", "/")}/`)) {
+    if (!paths.source_path.startsWith(`${trace.family}/${input.date.replaceAll("-", "/")}/`)) {
       throw new Error("Work trace path differs from the registered day");
     }
     const file = await readSealedDigestTrace({ writer: input.writer, directory: input.performanceDirectory });
     if (file !== undefined) {
+      if (trace.status !== "active") throw new Error("Work trace belongs to an inactive ledger");
       addReceipt(evidence, { name: "traces", paths: [paths.target_path], writer: input.writer },
         "performance", paths.source_path, file.file_sha256, input);
     }

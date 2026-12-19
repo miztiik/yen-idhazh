@@ -8,10 +8,12 @@ import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-dec
 import type { VisualType } from "@idhazh/visuals";
 import { buildDigestEvalRow } from "./build-digest-eval-row";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
+import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { addDigestVisualCall, buildDigestSummary } from "./build-digest-summary";
 import { buildDigestVisualDecision } from "./build-digest-visual-decision";
 import type { DigestModelExchange } from "./digest-model-exchange";
 import type { PreparedDigestWork } from "./prepare-digest-shard-work";
+import type { OpenDigestItemWindow } from "./observe-digest-item-window";
 import type { DigestEvaluationSettings, DigestFaithfulnessScorer } from "./score-digest-faithfulness";
 import { writeDigestItemMembers, writeDigestItemProgress } from "./write-digest-item-members";
 import { writeDigestPrivateEvidence } from "./write-digest-private-evidence";
@@ -51,6 +53,8 @@ export async function processDigestShardWork(input: {
   work: PreparedDigestWork[];
   itemsDirectory: string;
   evidenceDirectory?: string;
+  openItemWindow?: OpenDigestItemWindow;
+  cpuModel?: string | null;
   recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
   exchange: DigestModelExchange;
   scoring?: Scoring;
@@ -75,55 +79,64 @@ export async function processDigestShardWork(input: {
     let summary: Summary;
     let visual: Awaited<ReturnType<typeof buildDigestVisualDecision>>["decision"] | undefined;
     let evalRow: Awaited<ReturnType<typeof buildDigestEvalRow>>;
+    let measured: DigestItemHealthMeasurements | undefined;
     if (outOfTime) {
       summary = abandonedSummary(work, input.exchange, input.selection.attempt);
       abandoned += 1;
     } else {
-      const result = await buildDigestSummary({
-        article: work.article, exchange: input.exchange, attempt: input.selection.attempt,
-        generatedAt: utcNow(), signal: input.signal,
-      });
-      summary = result.summary;
-      await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary });
-      if (summary.status === "ok") {
-        if (result.reply === undefined) throw new Error("A successful digest summary has no model reply");
-        const decision = await buildDigestVisualDecision({
-          article: work.article, exchange: input.exchange, summaryReply: result.reply,
-          analysis: work.analysis, date: input.selection.date, decidedAt: utcNow(),
-          signal: input.signal, publishedMarks: input.publishedMarks,
+      const window = await input.openItemWindow?.(input.signal);
+      let completedModelWork = false;
+      const modelStarted = performance.now();
+      try {
+        const result = await buildDigestSummary({
+          article: work.article, exchange: input.exchange, attempt: input.selection.attempt,
+          generatedAt: utcNow(), signal: input.signal,
         });
-        visual = decision.decision;
-        summary = addDigestVisualCall(summary, decision.reply, Math.trunc(performance.now() - started));
-        try {
-          await input.recordVisual?.({ article: work.article, summary, visual });
-        } catch {
-          input.signal.throwIfAborted();
-          console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
-        }
-        await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
-        if (input.scoring !== undefined) {
-          evalRow = await buildDigestEvalRow({
-            article: work.article, summary, fullText: work.sourceText, date: input.selection.date,
-            runId: input.selection.run_id, ...input.scoring, signal: input.signal,
+        summary = result.summary;
+        await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary });
+        if (summary.status === "ok") {
+          if (result.reply === undefined) throw new Error("A successful digest summary has no model reply");
+          const decision = await buildDigestVisualDecision({
+            article: work.article, exchange: input.exchange, summaryReply: result.reply,
+            analysis: work.analysis, date: input.selection.date, decidedAt: utcNow(),
+            signal: input.signal, publishedMarks: input.publishedMarks,
           });
-          if (evalRow !== undefined) {
-            if (input.evidenceDirectory !== undefined) {
-              if (summary.summary === null) throw new Error("Scored digest summary has no text");
-              try {
-                await writeDigestPrivateEvidence({
-                  directory: input.evidenceDirectory, row: evalRow,
-                  premise: work.article.text ?? "", summary: summary.summary,
-                });
-              } catch {
-                input.signal.throwIfAborted();
-                console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
-              }
-            }
-            await writeDigestItemProgress({
-              itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow,
+          visual = decision.decision;
+          summary = addDigestVisualCall(summary, decision.reply, Math.trunc(performance.now() - modelStarted));
+          try {
+            await input.recordVisual?.({ article: work.article, summary, visual });
+          } catch {
+            input.signal.throwIfAborted();
+            console.error(JSON.stringify({ event: "digest_visual_attempt_unavailable", stage: "write" }));
+          }
+          await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
+          if (input.scoring !== undefined) {
+            evalRow = await buildDigestEvalRow({
+              article: work.article, summary, fullText: work.sourceText, date: input.selection.date,
+              runId: input.selection.run_id, ...input.scoring, signal: input.signal,
             });
+            if (evalRow !== undefined) {
+              if (input.evidenceDirectory !== undefined) {
+                if (summary.summary === null) throw new Error("Scored digest summary has no text");
+                try {
+                  await writeDigestPrivateEvidence({
+                    directory: input.evidenceDirectory, row: evalRow,
+                    premise: work.article.text ?? "", summary: summary.summary,
+                  });
+                } catch {
+                  input.signal.throwIfAborted();
+                  console.error(JSON.stringify({ event: "digest_private_evidence_unavailable" }));
+                }
+              }
+              await writeDigestItemProgress({
+                itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow,
+              });
+            }
           }
         }
+        completedModelWork = true;
+      } finally {
+        measured = await window?.close(input.signal.aborted ? "cancelled" : completedModelWork ? "success" : "error");
       }
     }
     input.signal.throwIfAborted();
@@ -135,6 +148,8 @@ export async function processDigestShardWork(input: {
         min_chart_points: input.exchange.visuals.min_chart_points,
       },
       measurements: {
+        ...measured,
+        cpu_model: input.cpuModel,
         item_started_at: work.startedAt, item_ended_at: utcNow(),
         item_total_ms: Math.max(0, Math.trunc(ended - work.started - queueWait)),
         queue_wait_ms: queueWait, analyze_ms: work.analysis.elapsed_ms,

@@ -15,7 +15,7 @@ import {
 import { createTaskPerformanceHandler, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { loadConfig } from "@idhazh/host-probes/config";
-import { START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
+import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
@@ -425,6 +425,37 @@ test("native Work prepares and records a selected article using recorded service
   expect(persisted).toMatchObject({ status: "written", items_planned: 1, items_recorded: 1 });
 });
 
+test("model work takes the shortest sources first and keeps selection order for ties", async () => {
+  const root = await temporaryRoot();
+  const fixture = await writeRecording(root);
+  const raw = await Bun.file(fixture.selectedArticlesPath).json();
+  const selection = readDigestSelection({ ...raw, articles: [1, 2, 3].map(selectedArticle) }, 1);
+  const itemsDirectory = join(root, "ordered-items");
+  await writeDigestPipelineInputs(itemsDirectory, pipelineInputs());
+  const work = selection.articles.map((selected, index) => ({
+    selected,
+    article: ArticleSchema.parse({
+      ...articleOf(selectedArticle(index + 1)),
+      ...(index === 0 ? { source_word_count: 99, truncated: true, truncated_at_tokens: 12 } : {}),
+    }),
+    sourceText: selected.article_text,
+    analysis: { mentions: [], sentences: [], outcome: "ok" as const, elapsed_ms: 0, http_status: 200,
+      dropped_mentions: 0, dropped_sentences: 0 },
+    startedAt: `${selection.date}T12:00:00Z`, started: performance.now(), index,
+  }));
+  await Promise.all(work.map(({ article }) => writeDigestPreparedArticle(itemsDirectory, article)));
+  const exchange = await createDigestModelExchange(resolve(import.meta.dir, "../../.."), async () => {
+    throw new Error("Model server returned HTTP 503");
+  });
+  const modelOrder: string[] = [];
+  exchange.onModelCall = async ({ article }) => { modelOrder.push(article.item_id); };
+  expect(await processDigestShardWork({
+    selection, writer: recordInput(fixture).writer, work: [...work].reverse(), itemsDirectory, exchange,
+    deadline: performance.now() + 60_000, signal: new AbortController().signal,
+  })).toEqual({ completed: 3, abandoned: 0 });
+  expect(modelOrder).toEqual([work[1]!.article.item_id, work[2]!.article.item_id, work[0]!.article.item_id]);
+});
+
 test("Work cancellation resumes only verified same-launch members", async () => {
   const root = await temporaryRoot();
   const recording = await writeRecording(root);
@@ -672,6 +703,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
   const secondRoot = join(root, "second-listener-state");
   let secondPosts = 0;
+  let reopenedItems = 0;
   const secondRecorder = createTaskPerformanceHandler({
     maxRequestBodyBytes: probes.max_request_body_bytes,
     recording: { outputRoot: secondRoot, execution, settings: taskSettings,
@@ -683,7 +715,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     registryPath: join(configRoot, "ledgers.json"), execution, date: "2026-12-18",
     timeoutMs: probes.task_profile.lifecycle_timeout_ms,
     maxResponseBytes: probes.max_request_body_bytes, context: createRootContext(),
-    dispatch: request => { secondPosts += 1; return secondRecorder.fetch(request); },
+    dispatch: request => {
+      if (new URL(request.url).pathname === START_ITEM_WINDOW_PATH) reopenedItems += 1;
+      else secondPosts += 1;
+      return secondRecorder.fetch(request);
+    },
   });
   const resumedRecording = { ...workRecording, machine: secondMachine };
   const resumed = await runDigestShard({
@@ -705,6 +741,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   )).toHaveLength(2);
   expect(reports.filter(report => report.receipt !== undefined || report.reused !== undefined)).toHaveLength(3);
   expect(secondPosts).toBe(0);
+  expect(reopenedItems).toBe(1);
   await secondRecorder.close();
   expect(calls).toBe(3);
   for (const [index, suffix] of members.entries()) {

@@ -108,13 +108,13 @@ function toCheckoutRelativePosix(root: string, target: string): string {
   return PrivatePathSchema.parse(rel === "" ? "." : rel);
 }
 
-export async function verifyHostFingerprintFile(input: {
+export async function readVerifiedHostFingerprintFile(input: {
   stateRoot: string;
   configRoot: string;
   date: string;
   execution: MachineTelemetryExecution;
   receipt: PersistedLedgerFile;
-}): Promise<PersistedLedgerFile & { unit_id: string }> {
+}) {
   const receipt = PersistedLedgerFileSchema.required({ unit_id: true }).parse(input.receipt);
   const registration = await loadHostFingerprintRegistration(input.configRoot);
   if (receipt.covers !== input.date) {
@@ -145,9 +145,14 @@ export async function verifyHostFingerprintFile(input: {
     ) {
       throw new Error("Host fingerprint Parquet differs from the current execution identity");
     }
-    return receipt;
+    return { receipt, row };
   }
+
   throw new Error(`Host fingerprint receipt was not found under ${input.stateRoot}: ${receipt.path}`);
+}
+
+export async function verifyHostFingerprintFile(input: Parameters<typeof readVerifiedHostFingerprintFile>[0]) {
+  return (await readVerifiedHostFingerprintFile(input)).receipt;
 }
 
 export async function runMachineTelemetry<T>(input: {

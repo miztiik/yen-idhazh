@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createChildContext, OperationMetadataSchema, RelPathSchema, Sha256Schema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { OperationMetadata, WriterIdentity } from "@idhazh/common-contracts";
+import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
+import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { regularLedgerPath, writeAtomically } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
 import { isMissingDigestMember } from "./read-digest-sealed-item";
@@ -28,6 +30,7 @@ const Span = z.strictObject({
 });
 const TRACE_RECEIPT_PATH = "trace-receipt.json";
 const TRACE_RECEIPT_VERSION = "2026-12-19";
+const TRACE_LEDGER = "traces";
 const TraceReceiptSchema = z.strictObject({
   version: z.literal(TRACE_RECEIPT_VERSION),
   writer: WriterIdentitySchema,
@@ -40,12 +43,35 @@ const TraceReceiptSchema = z.strictObject({
   changelog: [{ version: TRACE_RECEIPT_VERSION, change: "Bind closed trace bytes to the Work writer." }],
 });
 
+export function digestTraceLifecycle(catalog: LedgerCatalog) {
+  const entry = catalog.require(TRACE_LEDGER);
+  const family = catalog.families.find(group => group.ledgers.includes(entry));
+  if (family === undefined || entry.grain !== "tree" || entry.prefix !== TRACE_LEDGER) {
+    throw new Error("Work traces require the registered trace tree");
+  }
+  return { family: family.name, status: family.lifecycle_status };
+}
+
+export async function readDigestTracingEnabled(configDirectory: string, enabled: boolean): Promise<boolean> {
+  if (!enabled) return false;
+  try {
+    const catalog = parseLedgerCatalog(await Bun.file(join(configDirectory, "ledgers.json")).json());
+    const { family, status } = digestTraceLifecycle(catalog);
+    if (status === "active") return true;
+    console.error(JSON.stringify({ event: "ledger_write_skipped", ledger: TRACE_LEDGER,
+      family, lifecycle_status: status, row_count: 0 }));
+  } catch {
+    console.error(JSON.stringify({ event: "digest_trace_unavailable", stage: "registry" }));
+  }
+  return false;
+}
+
 export function digestTracePaths(writerInput: WriterIdentity) {
   const writer = WriterIdentitySchema.parse(writerInput);
   if (writer.job !== "work") throw new Error("Digest trace requires a Work writer");
   const [year, month, day] = writer.run_id.split("-");
   const name = `${writer.run_id}-${writer.attempt}-${writer.job}-${String(writer.shard).padStart(2, "0")}.jsonl`;
-  const source_path = `traces/${year}/${month}/${day}/${name}`;
+  const source_path = `${TRACE_LEDGER}/${year}/${month}/${day}/${name}`;
   return { source_path, target_path: `state/${source_path}` };
 }
 

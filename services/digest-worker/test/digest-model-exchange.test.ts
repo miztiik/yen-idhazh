@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
@@ -131,6 +133,38 @@ test("summary reply is parsed through the configured model boundary", async () =
     title: "Wind output rises",
     classification: { article_kind: "report", sentiment: "positive" },
   });
+});
+
+test("moving the configured loopback model address moves the Worker request", async () => {
+  const checkout = await mkdtemp(join(tmpdir(), "digest-model-config-"));
+  try {
+    const config = join(checkout, "config");
+    const source = join(root, "config");
+    const app = await Bun.file(join(source, "idhazh.json")).json();
+    const names: string[] = ["taxonomy.json", app.models_file, app.prompt_files.write_digest_summary,
+      app.prompt_files.classify_digest_editorial, app.prompt_files.plan_visual];
+    await Promise.all(names.map(async name => {
+      const path = join(config, name);
+      await mkdir(dirname(path), { recursive: true });
+      await copyFile(join(source, name), path);
+    }));
+    const observed: string[] = [];
+    for (const base of ["http://127.0.0.1:18880", "http://127.0.0.1:18881"]) {
+      await writeFile(join(config, "idhazh.json"), JSON.stringify({ ...app, model_server: { base_url: base } }));
+      const exchange = await createDigestModelExchange(checkout, async url => {
+        observed.push(url);
+        throw new Error("Model server returned HTTP 503");
+      });
+      const result = await buildDigestSummary({
+        exchange, article: articleOf("Measured wind output rose in both years."), attempt: 1,
+        generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
+      });
+      expect(result.summary.failure_code).toBe("model_refused");
+    }
+    expect(observed).toEqual([
+      "http://127.0.0.1:18880/v1/chat/completions", "http://127.0.0.1:18881/v1/chat/completions",
+    ]);
+  } finally { await rm(checkout, { recursive: true, force: true }); }
 });
 
 test("a recorded summary retains the completed call costs and output identity", async () => {

@@ -7,6 +7,7 @@ import { createChildContext, createRootContext, writeTraceContext } from "@idhaz
 import { createDigestTrace, verifyDigestTraceFile } from "@idhazh/digest-worker/trace";
 import { measureDigestOperations } from "../src/measure-digest-operations";
 import { observeDigestFaithfulness } from "../src/observe-digest-faithfulness";
+import { readDigestTracingEnabled } from "../src/record-digest-trace";
 
 test("records closed W3C spans at the existing trace path and verifies their bytes", async () => {
   const directory = join(process.cwd(), `.digest-trace-${randomUUID()}`);
@@ -57,6 +58,7 @@ test("records closed W3C spans at the existing trace path and verifies their byt
       trace_id: parent.traceId, span_id: spanId, parent_id: parent.spanId, name: "analyze", kind: "span",
       attributes: { run_id: writer.run_id, shard: writer.shard, outcome: "ok" },
     });
+
     expect(rows[1].attributes.outcome).toBe("error");
     expect(rows[1].name).toBe("score");
     expect(rows[2]).toMatchObject({ name: "score", span_id: scoreSpan, parent_id: parent.spanId });
@@ -73,6 +75,30 @@ test("records closed W3C spans at the existing trace path and verifies their byt
     });
     await disabled.run(async () => ({ outcome: "ok" }), new AbortController().signal);
     expect(await disabled.receipt()).toBeUndefined();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test.each(["paused", "retired"] as const)("a %s trace ledger cannot collect new Work spans", async status => {
+  const directory = join(process.cwd(), `.digest-trace-${randomUUID()}`);
+  const config = join(directory, "config");
+  await mkdir(config, { recursive: true });
+  try {
+    await writeFile(join(config, "ledgers.json"), JSON.stringify({ families: [{
+      name: "traces", lifecycle_status: status, description: "Short-lived Work traces", onboarded: "2026-12-18",
+      ledgers: [{ name: "traces", grain: "tree", prefix: ["traces"], publish_to_data_explorer: false, suffix: null }],
+    }] }));
+    const trace = createDigestTrace({
+      directory, parent: createRootContext(), enabled: await readDigestTracingEnabled(config, true),
+      writer: { run_id: "2026-12-18-1", attempt: 1, job: "work", pipeline_name: "digest",
+        task_name: "work", shard: 0, git_sha: "a".repeat(40), producer: "stages.work" },
+      reportError: error => { throw error; },
+    });
+    expect(await trace.run(async () => ({ outcome: "ok" }), new AbortController().signal)).toEqual({ outcome: "ok" });
+    await trace.seal();
+    expect(await trace.receipt()).toBeUndefined();
+    expect(await Bun.file(join(directory, "trace-receipt.json")).exists()).toBe(false);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

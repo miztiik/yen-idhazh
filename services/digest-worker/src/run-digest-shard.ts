@@ -20,8 +20,9 @@ import { readDigestVisualHistory } from "./read-digest-visual-history";
 import { beginDigestWork } from "./record-digest-work";
 import { readDigestTaskReceipt } from "./read-digest-task-receipt";
 import { measureDigestOperations } from "./measure-digest-operations";
+import { observeDigestItemWindows } from "./observe-digest-item-window";
 import { recordDigestOperationTotals } from "./record-digest-operation-totals";
-import { createDigestTrace } from "./record-digest-trace";
+import { createDigestTrace, readDigestTracingEnabled } from "./record-digest-trace";
 import { resolveDigestPrivateDirectories } from "./resolve-digest-private-directories";
 import { resumeDigestShard } from "./resume-digest-shard";
 import { createDigestCaptureWriter } from "./write-digest-private-capture";
@@ -29,7 +30,10 @@ import { writeDigestPipelineInputs } from "./write-digest-item-members";
 
 const WorkSettingsSchema = z.object({
   observability: DigestEvaluationPolicySchema.extend({ tracing_enabled: z.boolean() }),
-  logging: z.object({ capture_prompts: z.boolean(), capture_replies: z.boolean() }),
+  logging: z.object({
+    capture_prompts: z.boolean(), capture_replies: z.boolean(),
+    waiting_heartbeat_seconds: z.int().nonnegative().default(30),
+  }),
   extract: z.object({
     truncation_cap_tokens: z.int().positive(),
     min_source_words: z.int().nonnegative(),
@@ -180,7 +184,7 @@ export async function runDigestShard(input: {
   const operation = recording?.machine.context ?? createRootContext();
   const trace = createDigestTrace({
     writer, parent: operation, directory: performanceDirectory,
-    enabled: settings.observability.tracing_enabled,
+    enabled: await readDigestTracingEnabled(configDirectory, settings.observability.tracing_enabled),
     reportError: () => console.error(JSON.stringify({ event: "digest_trace_unavailable" })),
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
@@ -202,6 +206,12 @@ export async function runDigestShard(input: {
     }
   }
   let observed: Awaited<ReturnType<typeof beginDigestWork>> | undefined;
+  const itemWindow = recording?.target == null ? undefined : observeDigestItemWindows({
+    machine: recording.machine, target: recording.target,
+    server: recording.inventory.processes.find(entry => entry.role === "model-server" && entry.slot === 0)?.pin ?? null,
+    waitingHeartbeatSeconds: settings.logging.waiting_heartbeat_seconds,
+    warn: stage => console.error(JSON.stringify({ event: "digest_item_measurement_unavailable", stage })),
+  });
   let finalized = resumed.finalized;
   let result: Awaited<ReturnType<typeof processDigestShardWork>> | undefined;
   let failure: { cause: unknown } | undefined;
@@ -230,6 +240,7 @@ export async function runDigestShard(input: {
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
       exchange, scoring, publishedMarks, deadline, signal: input.signal, evidenceDirectory, recordVisual,
+      openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel,
       onFinalized: () => { finalized += 1; },
     });
   } catch (cause) {
