@@ -4,10 +4,9 @@ import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext } from "@idhazh/common-contracts";
-import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { admitDigestInput } from "../src/admit-digest-input";
 import { publishDigestDay } from "../src/publish-digest-day";
-import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
+import { AT, DATE, digestManifestInput, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -26,20 +25,6 @@ test("publishes without new vectors when the native encoder assets are unavailab
       selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
       completedShards: [shard(0, workerPayloads(article))],
     });
-    const record = RunRecordSchema.parse({
-      run_id: `${DATE}-17`, n: 1, started_at: AT, completed_at: AT, status: "completed",
-      commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
-      items_failed: 0, site_bytes: 0, site_files: 0,
-      models: [{ role: "summarize", model_ref: {
-        id: "summary-model", repo: "example", file: "model", quantisation: "test",
-      } }],
-    });
-    const {
-      run_id: _id, n: _n, status: _status, items_planned: _planned,
-      items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
-      items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
-      charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
-    } = record;
     const operation = createRootContext();
     const result = await publishDigestDay({
       admission,
@@ -60,7 +45,7 @@ test("publishes without new vectors when the native encoder assets are unavailab
         root: isolated, operation, encoder: { model_id: encoder.model_id },
         run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
       },
-      manifestRecord,
+      manifest: digestManifestInput(),
       signal: new AbortController().signal,
     });
     expect(result.search?.status).toBe("unavailable");

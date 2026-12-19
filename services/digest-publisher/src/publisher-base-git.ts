@@ -1,4 +1,4 @@
-/** How does the publisher read exact files from a freshly fetched main? */
+/** How does the publisher read exact files from verified Git revisions? */
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
@@ -126,33 +126,65 @@ export class PublisherBaseGit {
     return PublisherBaseGit.checkOrigin(args => this.run(args));
   }
 
+  private static async openRepository(
+    repository: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
+  ) {
+    checkControl(control);
+    checkLimits(limits);
+    if (!isAbsolute(repository)) throw new Error("Repository must be absolute");
+    const root = await realpath(repository);
+    const run = (args: string[], input?: Buffer) =>
+      PublisherBaseGit.git(root, args, control, 1024 * 1024, false, input);
+    const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
+    if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
+    return { root, run };
+  }
+
   static async fromCheckedOutCommit(
     repository: string, expectedCommit: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
   ): Promise<PublisherBaseGit> {
-    checkControl(control);
-    checkLimits(limits);
-    if (!isAbsolute(repository) || !objectId.test(expectedCommit)) {
-      throw new Error("A repository root and full checked-out commit are required");
-    }
-    const root = await realpath(repository);
-    const run = (args: string[]) => PublisherBaseGit.git(root, args, control, 1024 * 1024);
-    const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
-    if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
+    if (!objectId.test(expectedCommit)) throw new Error("A full checked-out commit is required");
+    const { root, run } = await PublisherBaseGit.openRepository(repository, control, limits);
     const commit = (await run(["rev-parse", "--verify", "HEAD^{commit}"])).toString().trim();
     if (commit !== expectedCommit) throw new Error("Checked-out commit differs from the trusted revision");
     return new PublisherBaseGit(root, commit, control, limits, false);
   }
 
+  /** The revision comes from admitted source evidence, never from a route argument. */
+  static async fromVerifiedSourceRevision(
+    repository: string, revision: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
+  ): Promise<PublisherBaseGit> {
+    if (!objectId.test(revision)) throw new Error("A full source revision is required");
+    const { root, run } = await PublisherBaseGit.openRepository(repository, control, limits);
+    const observed = (await run(
+      ["cat-file", "--batch-check=%(objectname) %(objecttype)"], Buffer.from(`${revision}\n`),
+    )).toString().trim();
+    if (observed !== `${revision} commit`) {
+      if (observed !== `${revision} missing`) throw new Error("Source revision is not a commit");
+      await PublisherBaseGit.checkOrigin(run);
+      const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
+      try {
+        try {
+          await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--depth=1",
+            "--filter=blob:none", "origin", `${revision}:${ref}`]);
+        } catch (error) {
+          checkControl(control);
+          throw new Error(`Cannot read admitted source revision ${revision} from origin`, { cause: error });
+        }
+        const fetched = (await run(["rev-parse", "--verify", `${ref}^{commit}`])).toString().trim();
+        if (fetched !== revision) throw new Error("Fetched commit differs from the admitted source revision");
+      } finally {
+        await PublisherBaseGit.git(root, ["update-ref", "--no-deref", "-d", ref],
+          { deadline: performance.now() + 30_000 }, 1024 * 1024);
+      }
+    }
+    return new PublisherBaseGit(root, revision, control, limits, true);
+  }
+
   static async fetch(
     repository: string, control: PublisherBaseControl, limits: PublisherBaseLimits,
   ): Promise<PublisherBaseGit> {
-    checkControl(control);
-    checkLimits(limits);
-    if (!isAbsolute(repository)) throw new Error("Repository must be absolute");
-    const root = await realpath(repository);
-    const run = (args: string[]) => PublisherBaseGit.git(root, args, control, 1024 * 1024);
-    const top = (await run(["rev-parse", "--show-toplevel"])).toString().trim();
-    if (await realpath(top) !== root) throw new Error("Repository must be the worktree root");
+    const { root, run } = await PublisherBaseGit.openRepository(repository, control, limits);
     await PublisherBaseGit.checkOrigin(run);
     const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
     let commit: string;

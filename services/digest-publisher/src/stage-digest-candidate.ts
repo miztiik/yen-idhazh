@@ -3,7 +3,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { serializeRecordsJson } from "@idhazh/common-contracts/records-json";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
@@ -94,7 +93,7 @@ export async function stageDigestCandidate(input: {
   const assembly = candidate.assembly;
   if (!assembly.changed) {
     if (assembly.fragment !== null || assembly.dayJson !== null || assembly.fragmentJson !== null
-      || assembly.chartWrites.length !== 0 || candidate.manifest !== null
+      || assembly.chartWrites.length !== 0 || candidate.manifest !== null || candidate.manifestJson !== null
       || candidate.metrics !== null || candidate.index !== null) {
       throw new Error("Unchanged candidate carries publication outputs");
     }
@@ -110,12 +109,13 @@ export async function stageDigestCandidate(input: {
   const fragment = DigestRunFragmentSchema.parse(assembly.fragment);
   const manifest = RunManifestSchema.parse(candidate.manifest);
   const dayMetrics = DayMetricsSchema.parse(candidate.metrics);
-  if (candidate.metrics === null || candidate.index === null || day.date !== assembly.date
+  if (candidate.metrics === null || candidate.index === null || candidate.manifestJson === null || day.date !== assembly.date
     || fragment.date !== day.date || fragment.run_id !== assembly.runId || manifest.date !== day.date
     || manifest.runs.at(-1)?.run_id !== fragment.run_id
     || dayMetrics.date !== day.date || dayMetrics.runs !== manifest.runs.length
     || dayMetrics.revision !== manifest.runs.at(-1)?.n
     || candidate.index.index.month !== day.date.slice(0, 7)
+    || !isDeepStrictEqual(RunManifestSchema.parse(JSON.parse(candidate.manifestJson)), manifest)
     || assembly.fragmentJson !== serializeDigestRunFragment(fragment)
     || (assembly.dayJson !== null && assembly.dayJson !== serializeDigestDay(day))) {
     throw new Error("Candidate outputs do not agree on their identity");
@@ -181,7 +181,7 @@ export async function stageDigestCandidate(input: {
     }
     payloads.set(dayPath, original.bytes);
   } else payloads.set(dayPath, Buffer.from(assembly.dayJson));
-  payloads.set(manifestPath, Buffer.from(serializeRecordsJson(manifest, new Set(["config_digests", "verticals"]))));
+  payloads.set(manifestPath, Buffer.from(candidate.manifestJson));
   payloads.set(fragmentPath, Buffer.from(assembly.fragmentJson!));
   payloads.set(indexPath, Buffer.from(serializeMonthSearchIndex(candidate.index.index)));
   payloads.set(vectorPath, candidate.index.vectors);

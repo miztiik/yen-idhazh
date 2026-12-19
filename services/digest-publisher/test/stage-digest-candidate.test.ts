@@ -8,16 +8,16 @@ import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contract
 import { PUBLISHED_ROW_SCHEMA_VERSION, PublishedRowSchema } from "@idhazh/common-contracts";
 import { readLedgerParquet } from "@idhazh/ledger-file-writer";
 import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
-import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { serializeDigestDay } from "../../../backend/digest-publication/src/serialize-digest-artifacts";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import { assembleDigestDay } from "../../../backend/digest-publication/src/assemble-digest-day";
 import { publishDigestDay } from "../../../backend/digest-publication/src/publish-digest-day";
-import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "../../../backend/digest-publication/test/read-worker-fixtures";
+import { AT, DATE, digestManifestInput, selectedArticle, selection, shard, workerPayloads } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { prepareDigestDelivery } from "../src/prepare-digest-delivery";
 import { readDigestStagingRegistrations, stageDigestCandidate } from "../src/stage-digest-candidate";
+import { readDigestRunInventory } from "../src/read-digest-run-inventory";
 import { stageDigestObservations } from "../src/stage-digest-observations";
 import { stageDigestConsole } from "../src/stage-digest-console";
 import { stagePublishedEvidence } from "../src/stage-published-evidence";
@@ -102,19 +102,7 @@ test("stages the real candidate, preserving base projections and leaving duplica
       embeddings: { model_id: modelId, dimensions: 384, dtype: "int8", vectors: { [article.item_id]: vector } },
     }).fragment;
     if (fragment === null) throw new Error("Expected retained fragment");
-    const record = RunRecordSchema.parse({
-      run_id: `${DATE}-17`, n: 1, started_at: AT, completed_at: AT, status: "completed",
-      commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
-      items_failed: 0, site_bytes: 0, site_files: 0, models: [{ role: "summarize", model_ref: {
-        id: "summary-model", repo: "example", file: "model", quantisation: "test",
-      } }],
-    });
-    const {
-      run_id: _id, n: _n, status: _status, items_planned: _planned,
-      items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
-      items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
-      charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
-    } = record;
+    const manifestSettings = digestManifestInput();
     const operation = createRootContext();
     const signal = new AbortController().signal;
     const input = {
@@ -126,9 +114,14 @@ test("stages the real candidate, preserving base projections and leaving duplica
         projectedStoryFields: { [article.item_id]: { same_story_as: null, also_covered_by: null, also_ran_earlier: [] } } },
       search: { root: project, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
         operation, encoder: { model_id: modelId } },
-      manifestRecord, signal,
+      manifest: { ...manifestSettings, inventory: await readDigestRunInventory({ snapshot, date: DATE }) },
+      signal,
     };
     const candidate = await publishDigestDay(input);
+    expect(candidate.manifest?.runs[0]).toMatchObject({
+      site_bytes: Buffer.byteLength(candidate.assembly.dayJson!) + candidate.assembly.chartWrites[0]!.bytes.length,
+      site_files: 2,
+    });
     await expect(stageDigestCandidate({
       snapshot, candidate, registrations: { ...registrations } as typeof registrations, signal,
     })).rejects.toThrow("not read from trusted startup");
@@ -271,6 +264,13 @@ test("stages the real candidate, preserving base projections and leaving duplica
       ...input, admission: nextAdmission,
       base: { ...input.base, day: legacy, manifest: priorManifest, chartPaths: new Set([`digest/2026/12/18/${article.item_id}.json`]) },
       assembly: { ...settings, retainedFragment: nextFragment },
+      manifest: { ...manifestSettings, inventory: await readDigestRunInventory({ snapshot, date: DATE }),
+        previousJson: JSON.stringify(priorManifest) },
+    });
+    expect(next.manifest?.runs.at(-1)).toMatchObject({
+      site_bytes: Buffer.byteLength(serializeDigestDay(legacy))
+        + Buffer.byteLength(JSON.stringify(priorManifest)) + candidate.assembly.chartWrites[0]!.bytes.length,
+      site_files: 3,
     });
     const legacyStage = await stageDigestCandidate({ snapshot, candidate: next, registrations, signal });
     const legacyBatch = await snapshot.prepare(legacyStage);

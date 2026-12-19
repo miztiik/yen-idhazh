@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
+import { ModelUseSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
+import { PublicationInventoryDefaults } from "../../../packages/common-contracts/src/schemas/publication-inventory.schema";
 import {
   deriveDigestItemId,
 } from "../../../packages/common-contracts/src/schemas/primitives";
@@ -219,6 +221,24 @@ export function pipelineInputs() {
     runner_class: "test",
     extractor_version: "extractor-v1",
     sanitizer_version: "sanitizer-v1",
+  };
+}
+
+export function digestManifestInput() {
+  const modelConfigJson = `{"summarizer":{"id":"model","repo":"test/model","file":"model.gguf",
+    "quantisation":"q4","sha256":"${pipelineInputs().model_sha256}",
+    "server":{"--slot-prompt-similarity":1.0}}}`;
+  const model = ModelUseSchema.parse({
+    role: "summarize", model_ref: JSON.parse(modelConfigJson).summarizer,
+  }).model_ref;
+  return {
+    runner: "test",
+    settings: {
+      revision: "a".repeat(40), model, modelConfigJson,
+      configDigests: [{ path: "config/idhazh.json", sha256: "b".repeat(64) }],
+      evaluationEnabled: true, evaluationSampleRate: 1,
+    },
+    inventory: { inventory: PublicationInventoryDefaults, dayFileSizes: new Map<string, number>() },
   };
 }
 

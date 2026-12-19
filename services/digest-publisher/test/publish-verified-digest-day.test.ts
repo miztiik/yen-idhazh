@@ -1,10 +1,9 @@
 /** Are candidate bases verified before the no-story paths are selected? */
 import { expect, test } from "bun:test";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
-import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import {
-  AT, DATE, selectedArticle, selection, shard, workerPayloads,
+  AT, DATE, digestManifestInput, selectedArticle, selection, shard, workerPayloads,
 } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { inspectVerifiedDigestCandidate } from "../src/publish-verified-digest-day";
 
@@ -15,17 +14,7 @@ function candidateInput() {
     selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
     completedShards: [shard(0, workerPayloads(article))],
   });
-  const record = RunRecordSchema.parse({
-    run_id: `${DATE}-17`, n: 1, started_at: AT, completed_at: AT, status: "completed",
-    commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
-    items_failed: 0, site_bytes: 0, site_files: 0,
-  });
-  const {
-    run_id: _id, n: _n, status: _status, items_planned: _planned,
-    items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
-    items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
-    charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
-  } = record;
+  const { runner, settings } = digestManifestInput();
   const candidate = {
     admission,
     base: {
@@ -39,7 +28,7 @@ function candidateInput() {
       retentionWindowMonths: -1,
     },
     search: null,
-    manifestRecord,
+    manifest: { runner, settings },
     signal: new AbortController().signal,
   };
   return { candidate, article };

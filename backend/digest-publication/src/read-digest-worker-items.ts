@@ -5,7 +5,7 @@ import { SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
-import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
+import { PipelineInputsSchema, type PipelineInputs } from "@idhazh/common-contracts/schemas/pipeline-inputs";
 import { validateDigestWorkerMembers } from "../../../packages/common-contracts/src/validate-digest-worker-members";
 import {
   readDigestSelection,
@@ -50,6 +50,7 @@ export interface ReadDigestWorkerItemsResult {
   items: readonly DigestWorkerItem[];
   failedItemIds: readonly string[];
   inputsBytes: Uint8Array | null;
+  inputs: PipelineInputs | null;
 }
 
 const MEMBER_SUFFIXES = [
@@ -147,6 +148,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
 
   const shardMembers = new Map<number, ReadonlyMap<string, Uint8Array>>();
   let inputsBytes: Uint8Array | null = null;
+  let inputs: PipelineInputs | null = null;
   for (const completed of input.completedShards) {
     if (!Number.isInteger(completed.shard) || completed.shard < 0 || completed.shard >= dispatchCount) {
       throw new Error("worker artifact shard is outside the authoritative matrix");
@@ -166,8 +168,10 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
         if (inputsBytes !== null && !bytesEqual(inputsBytes, bytes)) {
           throw new Error("worker shards disagree on shared pipeline inputs");
         }
-        parseMember(PipelineInputsSchema, bytes, memberName);
-        inputsBytes ??= Uint8Array.from(bytes);
+        if (inputsBytes === null) {
+          inputs = parseMember(PipelineInputsSchema, bytes, memberName);
+          inputsBytes = Uint8Array.from(bytes);
+        }
         members.set(memberName, bytes);
         continue;
       }
@@ -252,8 +256,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
     }
     validateDigestWorkerMembers({
       selected, runId: selection.run_id, date: selection.date, shard,
-      inputs: members?.get(INPUTS_MEMBER) === undefined ? null
-        : PipelineInputsSchema.parse(decodeMember(members.get(INPUTS_MEMBER)!, INPUTS_MEMBER)),
+      inputs: members?.has(INPUTS_MEMBER) ? inputs : null,
       article, summary, evalRow: evaluation, visual, health,
     });
 
@@ -265,5 +268,6 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
     items,
     failedItemIds: items.filter(isFailed).map(item => item.selected.item_id),
     inputsBytes,
+    inputs,
   };
 }

@@ -6,12 +6,14 @@ import {
   publishDigestDay, type PublishDigestDayInput,
 } from "../../../backend/digest-publication/src/publish-digest-day";
 import { readVerifiedStoryDraft } from "./prepare-verified-story-draft";
+import { readDigestRunInventory } from "./read-digest-run-inventory";
 import { requestOwnedStoryDay } from "./request-owned-story-day";
 import { readVerifiedDigestBase } from "./read-verified-digest-base";
 
 type StoryRequest = Parameters<typeof requestOwnedStoryDay>[0];
-type Candidate = Omit<PublishDigestDayInput, "assembly"> & {
+type Candidate = Omit<PublishDigestDayInput, "assembly" | "manifest"> & {
   assembly: Omit<PublishDigestDayInput["assembly"], "projectedStoryFields" | "leads">;
+  manifest: Pick<PublishDigestDayInput["manifest"], "runner" | "settings">;
 };
 type VerifiedBase = Pick<PublishDigestDayInput["base"],
   "day" | "fragments" | "manifest" | "publishedUrlKeys" | "monthDays" | "chartPaths">;
@@ -57,6 +59,7 @@ export async function publishVerifiedDigestDay(input: {
   const { candidate } = input;
   candidate.signal.throwIfAborted();
   assertProducerOwnedFields(candidate);
+  const date = candidate.admission.workers.selection.date;
   const monthChart = await readVerifiedDigestBase({
     snapshot: input.snapshot, history: input.history, admission: candidate.admission,
   });
@@ -64,8 +67,13 @@ export async function publishVerifiedDigestDay(input: {
     ...monthChart.base, publishedUrlKeys: monthChart.publishedUrlKeys,
     monthDays: monthChart.monthDays, chartPaths: monthChart.chartPaths,
   });
+  const manifest = {
+    ...candidate.manifest,
+    inventory: await readDigestRunInventory({ snapshot: input.snapshot, date }),
+    ...(monthChart.base.manifestJson === null ? {} : { previousJson: monthChart.base.manifestJson }),
+  };
   if (inspected.kind !== "changed") {
-    return { candidate: await publishDigestDay(candidate), story: null, baseChartFiles: monthChart.chartFiles };
+    return { candidate: await publishDigestDay({ ...candidate, manifest }), story: null, baseChartFiles: monthChart.chartFiles };
   }
   if (input.story === null) throw new Error("A verified story draft and owned listener are required");
   const storyInput = { ...input.story, snapshot: input.snapshot, history: input.history };
@@ -83,7 +91,7 @@ export async function publishVerifiedDigestDay(input: {
       projectedStoryFields: story.projectedStoryFields,
       leads: story.leads,
     },
-    manifestRecord: { ...candidate.manifestRecord, same_story_floor_applied: story.sameStoryFloorApplied },
+    manifest: { ...manifest, sameStoryFloorApplied: story.sameStoryFloorApplied },
   });
   return { candidate: result, story, baseChartFiles: monthChart.chartFiles };
 }

@@ -4,14 +4,17 @@ import type { ServerRun } from "@idhazh/serve-pipeline-apis/evidence";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { DigestRunFragmentSchema } from "../../../packages/common-contracts/src/schemas/digest-run-fragment.schema";
 import { deriveUrlKey } from "../../../packages/common-contracts/src/schemas/primitives";
+import { serializeRunManifest } from "../../../packages/common-contracts/src/serialize-run-manifest";
 import type { AdmittedDigestInput } from "./admit-digest-input";
 import { assembleDigestDay } from "./assemble-digest-day";
 import type { AssembleDigestDayInput } from "./digest-day-assembly.types";
 import { buildDayMetrics } from "./build-day-metrics";
 import { buildDigestRunManifest } from "./build-digest-run-manifest";
+import { buildDigestRunRecord, type DigestRunRecordSettings } from "./build-digest-run-record";
 import { buildMonthSearchIndex } from "./build-month-search-index";
 import type { SearchDay } from "./build-month-search-index";
 import { prepareDigestSearch } from "./encode-digest-search-vectors";
+import { measureDigestPayloadInventory, type DigestPayloadInventoryBase } from "./measure-digest-payload-inventory";
 import { superviseDigestSearch } from "./supervise-digest-search";
 import type { MetricsRow } from "./aggregate-day-metrics";
 import type { ConfiguredSearchEncoder } from "./pack-digest-vectors";
@@ -19,8 +22,6 @@ import type { ConfiguredSearchEncoder } from "./pack-digest-vectors";
 type AssemblySettings = Omit<AssembleDigestDayInput,
   "workers" | "existingDay" | "acceptedFragments" | "publishedUrlKeys"
   | "embeddings">;
-type ManifestRecord = Parameters<typeof buildDigestRunManifest>[0]["record"];
-
 export interface PublishDigestDayInput {
   admission: AdmittedDigestInput;
   base: {
@@ -40,7 +41,13 @@ export interface PublishDigestDayInput {
     operation: OperationMetadata;
     encoder: ConfiguredSearchEncoder;
   } | null;
-  manifestRecord: ManifestRecord;
+  manifest: {
+    runner: string;
+    settings: DigestRunRecordSettings;
+    inventory: DigestPayloadInventoryBase;
+    previousJson?: string;
+    sameStoryFloorApplied?: number | null;
+  };
   signal: AbortSignal;
 }
 
@@ -88,7 +95,7 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
   }
   const draft = assemble();
   if (!draft.changed) {
-    return { assembly: draft, search: null, manifest: null, metrics: null, index: null };
+    return { assembly: draft, search: null, manifest: null, manifestJson: null, metrics: null, index: null };
   }
   if (draft.day === null || draft.fragment === null) {
     throw new Error("Changed assembly must contain a day and fragment");
@@ -153,8 +160,18 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
   const manifest = buildDigestRunManifest({
     assembly,
     previous: base.manifest,
-    record: input.manifestRecord,
+    record: buildDigestRunRecord({
+      admission, settings: input.manifest.settings, runner: input.manifest.runner,
+      completedAt: input.assembly.completedAt, sameStoryFloorApplied: input.manifest.sameStoryFloorApplied ?? null,
+      inventory: measureDigestPayloadInventory({
+        base: input.manifest.inventory, day, dayJson: assembly.dayJson, chartWrites: assembly.chartWrites,
+      }),
+    }),
     decisions: admission.workers.items.flatMap(item => item.visual === null ? [] : [item.visual]),
+  });
+  const manifestJson = serializeRunManifest(manifest, {
+    ...(input.manifest.previousJson === undefined ? {} : { retainedJson: input.manifest.previousJson }),
+    modelConfigJson: input.manifest.settings.modelConfigJson,
   });
   const metrics = buildDayMetrics({
     date: day.date, day, manifest, scoreRows: base.scoreRows, healthRows: base.healthRows,
@@ -171,5 +188,5 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
     embeddings: day.embeddings,
   };
   const index = buildMonthSearchIndex(month, [...base.monthDays, searchDay], input.search.encoder);
-  return { assembly, search, manifest, metrics, index };
+  return { assembly, search, manifest, manifestJson, metrics, index };
 }

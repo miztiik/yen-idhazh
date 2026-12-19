@@ -216,26 +216,28 @@ async function recordNamedFiles(
   return validated;
 }
 
+export function digestDayInventoryPaths(day: DigestDay): [string, string, ...string[]] {
+  const prefix = `${DIGEST_DIRECTORY}/${validDate(day.date).replaceAll("-", "/")}`;
+  return [
+    `${prefix}/${DIGEST_FILENAME}`, `${prefix}/${RUN_FILENAME}`,
+    ...day.items
+      .filter(item => item.visual != null)
+      .map(item => `${prefix}/${item.item_id}.json`),
+  ];
+}
+
 /** Re-measure the files that one validated digest day is allowed to publish. */
 export async function recordDigestDayInventory(
   publicRoot: string,
   rawDay: unknown,
 ): Promise<Inventory> {
-  const day = DigestDaySchema.parse(rawDay) as DigestDay;
-  const date = validDate(day.date);
-  const prefix = `${DIGEST_DIRECTORY}/${date.replaceAll("-", "/")}`;
-  const paths = [
-    `${prefix}/${DIGEST_FILENAME}`,
-    `${prefix}/${RUN_FILENAME}`,
-    ...day.items
-      .filter(item => item.visual != null)
-      .map(item => `${prefix}/${item.item_id}.json`),
-  ];
+  const day = DigestDaySchema.parse(rawDay);
+  const paths = digestDayInventoryPaths(day);
   return recordNamedFiles(
     publicRoot,
     paths,
-    [date],
-    new Map([[`${prefix}/${DIGEST_FILENAME}`, day.items.length]]),
+    [day.date],
+    new Map([[paths[0], day.items.length]]),
   );
 }
 

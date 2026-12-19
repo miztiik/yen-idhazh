@@ -8,7 +8,7 @@ import { RunRecordSchema } from "../../../packages/common-contracts/src/schemas/
 import { admitDigestInput } from "../src/admit-digest-input";
 import { assembleDigestDay } from "../src/assemble-digest-day";
 import { publishDigestDay } from "../src/publish-digest-day";
-import { AT, DATE, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
+import { AT, DATE, digestManifestInput, pipelineInputs, selectedArticle, selection, shard, workerPayloads } from "./read-worker-fixtures";
 
 test("rebuilds retained output and rejects incomplete or duplicate-only changes", async () => {
   const duplicate = selectedArticle(1);
@@ -27,8 +27,9 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
     const article = selectedArticle(1);
     const admission = admitDigestInput({
       source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
-      selection: selection([article]), dispatchCount: 1, accountingDate: DATE,
-      completedShards: [shard(0, workerPayloads(article))],
+      selection: { ...selection([article]), evaluated_at: `${DATE}T07:00:00.123Z` },
+      dispatchCount: 3, accountingDate: DATE,
+      completedShards: [shard(0, workerPayloads(article, { evaluation: 0.8 }))],
     });
     const root = fileURLToPath(new URL("../../../", import.meta.url));
     const config = JSON.parse(await readFile(new URL("../../../config/idhazh.json", import.meta.url), "utf8"));
@@ -45,20 +46,6 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       embeddings: { model_id: modelId, dimensions: 384, dtype: "int8", vectors: { [article.item_id]: vector } },
     }).fragment;
     if (fragment === null) throw new Error("expected an admitted fragment");
-    const record = RunRecordSchema.parse({
-      run_id: `${DATE}-17`, n: 1, started_at: AT, completed_at: AT, status: "completed",
-      commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
-      items_failed: 0, site_bytes: 0, site_files: 0,
-      models: [{ role: "summarize", model_ref: {
-        id: "summary-model", repo: "example", file: "model", quantisation: "test",
-      } }],
-    });
-    const {
-      run_id: _id, n: _n, status: _status, items_planned: _planned,
-      items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
-      items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
-      charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
-    } = record;
     const operation = createRootContext();
     const search = {
       root, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
@@ -77,13 +64,25 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
         },
       },
       search,
-      manifestRecord,
+      manifest: digestManifestInput(),
       signal: new AbortController().signal,
     };
     const result = await publishDigestDay(input);
     expect(result.search?.status).toBe("retained");
     expect(result.assembly.day?.embeddings?.vectors[article.item_id]).toBe(vector);
-    expect(result.manifest?.runs[0]?.items_succeeded).toBe(1);
+    expect(result.manifest?.runs[0]).toMatchObject({
+      items_succeeded: 1, shards: 3, started_at: `${DATE}T07:00:00Z`, completed_at: AT,
+      commit_sha: admission.source.revision, inputs: pipelineInputs(),
+      scorer_version: "scorer-v1", evaluation_enabled: true, evaluation_sampled: true,
+      rank_version: `selected-articles-${admission.workers.selection.schema_version}`,
+      site_bytes: Buffer.byteLength(result.assembly.dayJson!), site_files: 1,
+    });
+    expect(result.manifestJson).toContain('"--slot-prompt-similarity": 1.0');
+    await expect(publishDigestDay({
+      ...input, manifest: { ...input.manifest, settings: {
+        ...input.manifest.settings, model: { ...input.manifest.settings.model, sha256: "b".repeat(64) },
+      } },
+    })).rejects.toThrow("model differs from recorded Work inputs");
     expect(result.metrics?.items_published).toBe(1);
     expect(result.index?.index.entries[0]?.vector).toBe(0);
     expect(result.index?.vectors).toEqual(new Uint8Array(Buffer.alloc(384, 17)));
@@ -104,6 +103,9 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       ...input,
       base: { ...input.base, day: oldDay, fragments: [acceptedFragment] },
       assembly: { ...settings, retainedFragment: fragment },
+      manifest: { ...input.manifest, inventory: { ...input.manifest.inventory,
+        dayFileSizes: new Map([[`digest/${DATE.replaceAll("-", "/")}/digest.json`, 44]]),
+      } },
     });
     expect(legacy.assembly.day).toEqual(oldDay);
     expect(legacy.assembly.dayJson).toBeNull();
@@ -131,12 +133,6 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
     commit_sha: "a".repeat(40), runner: "test", items_planned: 1, items_succeeded: 1,
     items_failed: 0, site_bytes: 0, site_files: 0,
   });
-  const {
-    run_id: _id, n: _n, status: _status, items_planned: _planned,
-    items_succeeded: _succeeded, items_failed: _failed, items_skipped: _skipped,
-    items_routed: _routed, items_prefiltered: _prefiltered, route_ms: _route,
-    charts_drafted: _drafted, chart_evidence: _evidence, ...manifestRecord
-  } = saved;
   const admit = (articles: typeof duplicate[]) => admitDigestInput({
     source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
     selection: selection(articles), dispatchCount: 1, accountingDate: DATE,
@@ -159,7 +155,7 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
       retentionWindowMonths: -1,
     },
     search: null,
-    manifestRecord,
+    manifest: digestManifestInput(),
     signal: new AbortController().signal,
   };
   const result = await publishDigestDay(input);
