@@ -37,6 +37,104 @@ async function reportCleanupFailure(
   }
 }
 
+export async function executeAdmittedPublisher(input: {
+  prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
+  request: PublishDigestRequest;
+  source: Pick<Awaited<ReturnType<typeof admitPublisherSource>>, "admission" | "writer">;
+  settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>;
+  control: import("./publisher-base-git").PublisherBaseControl & { signal: AbortSignal };
+  performance: import("./record-publisher-performance").PublisherPerformance;
+}) {
+  const { prepared, request, source, settings, control, performance } = input;
+  const { signal } = control;
+  const root = prepared.authority.repository;
+  const revision = prepared.authority.revision;
+  const [assemblySettings, recordSettings, registrations] = await Promise.all([
+    readDigestAssemblySettings({ repository: root, revision, control, limits: settings.limits }),
+    readDigestRunRecordSettings({ repository: root, admission: source.admission, control, limits: settings.limits }),
+    readDigestStagingRegistrations({ repository: root, revision, control, limits: settings.limits }),
+  ]);
+  const completedAt = `${new Date().toISOString().slice(0, 19)}Z`;
+  const corpus = createDigestCorpusStager();
+  const scratchParent = join(root, "backend", "var");
+  let previousSearch: RetryDigestSearch | undefined;
+  let failures = 0;
+  async function candidate() {
+    const snapshot = await PublisherBaseSnapshot.create({
+      repository: root, scratchParent, control, limits: settings.limits,
+    });
+    try {
+      const config = await preparePublisherExecutionConfig({
+        snapshot, revision, control, limits: settings.limits,
+      });
+      const configRoot = readPublisherExecutionConfig({ snapshot, config }).configRoot;
+      const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
+        await readFile(join(configRoot, "data-delivery.json"), "utf8"),
+      ));
+      const preparedCandidate = await preparePublisherCandidate({
+        prepared, snapshot, config, admission: source.admission, writer: source.writer,
+        source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
+        completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
+        ...(previousSearch === undefined ? {} : { previousSearch }),
+      });
+      return { snapshot, committer, preparedCandidate };
+    } catch (error) {
+      await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
+      throw error;
+    }
+  }
+  let current = await performance.measure("assemble", candidate);
+  const runCandidateLoop = async () => {
+    for (;;) {
+      const { snapshot, preparedCandidate, committer } = current;
+      let retry = false;
+      try {
+        await writePublisherReceipt({
+          directory: prepared.directory, receipt: preparedCandidate.receipt, signal,
+        });
+        const { assembly, receipt } = preparedCandidate;
+        const result = (status: "landed" | "already-on-main" | "no-changes" | "checked-only",
+          observedTip: string | null) => PublishDigestResultSchema.parse({
+          version: DIGEST_PUBLISH_VERSION, status, date: assembly.date,
+          source_run_id: source.admission.source.runId, source_attempt: source.admission.source.attempt,
+          source_revision: source.admission.source.revision, items_planned: assembly.itemsPlanned,
+          items_published: assembly.itemsPublished, items_failed: assembly.itemsFailed,
+          observed_tip: observedTip, receipt_sha256: receipt.sha256,
+        });
+        if (request.mode === "check-only") return result("checked-only", null);
+        const permissions = preparedCandidate.permissions;
+        const permittedPaths = [...new Set([...permissions.add, ...permissions.replace, ...permissions.delete])];
+        try {
+          const delivered = await commitPreparedBatch({
+            sourceRoot: snapshot.outputRoot, repository: root, permittedPaths, committer,
+            message: `digest: publish ${assembly.date}`,
+            remainingDeadlineSeconds: checkControl(control) / 1000, batch: preparedCandidate.batch,
+          }, { signal, confirmationPaths: preparedCandidate.confirmationPaths });
+          return result(delivered.status, delivered.observed_tip);
+        } catch (error) {
+          if (!(error instanceof PreparedBatchDeliveryError) || error.code !== "base_moved") throw error;
+          if (preparedCandidate.kind === "changed") {
+            if (preparedCandidate.search === null) throw new Error("Changed candidate has no completed search");
+            previousSearch = preparedCandidate.search;
+          }
+          retry = true;
+        }
+      } finally {
+        await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
+      }
+      if (!retry) throw new Error("Publisher retry was not selected");
+      failures++;
+      const delay = calculatePushBackoffMs(settings.retry, failures);
+      if (delay >= checkControl(control)) throw new Error("Publisher deadline exhausted before retry");
+      await sleep(delay, undefined, { signal });
+      current = await candidate();
+    }
+  };
+  return request.mode === "check-only"
+    ? await runCandidateLoop()
+    : await performance.measure("publish-digest-day", runCandidateLoop);
+}
+
 export async function executePublisherCommand(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
   request: PublishDigestRequest;
@@ -59,7 +157,8 @@ export async function executePublisherCommand(input: {
     const intake = await readDigestIntakeSettings({ repository: root, revision, control, limits: settings.limits });
     return await withPublisherPerformance({
       root, directory: prepared.directory, run: prepared.startup.run, revision,
-      job: prepared.startup.job, signal, allowWrites: request.mode === "publish",
+      job: prepared.startup.job, signal,
+      allowWrites: prepared.startup.writesAllowed && request.mode === "publish",
     }, async performance => {
       let source: Awaited<ReturnType<typeof admitPublisherSource>>;
       try {
@@ -70,90 +169,7 @@ export async function executePublisherCommand(input: {
         throw new PublisherCommandError("INPUT", "Digest source admission failed", error);
       }
       try {
-        const [assemblySettings, recordSettings, registrations] = await Promise.all([
-          readDigestAssemblySettings({ repository: root, revision, control, limits: settings.limits }),
-          readDigestRunRecordSettings({ repository: root, admission: source.admission, control, limits: settings.limits }),
-          readDigestStagingRegistrations({ repository: root, revision, control, limits: settings.limits }),
-        ]);
-        const completedAt = new Date().toISOString();
-        const corpus = createDigestCorpusStager();
-        const scratchParent = join(root, "backend", "var");
-        let previousSearch: RetryDigestSearch | undefined;
-        let failures = 0;
-        async function candidate() {
-          const snapshot = await PublisherBaseSnapshot.create({
-            repository: root, scratchParent, control, limits: settings.limits,
-          });
-          try {
-            const config = await preparePublisherExecutionConfig({
-              snapshot, revision, control, limits: settings.limits,
-            });
-            const configRoot = readPublisherExecutionConfig({ snapshot, config }).configRoot;
-            const committer = SafePersistDataCommitterSchema.parse(JSON.parse(
-              await readFile(join(configRoot, "data-delivery.json"), "utf8"),
-            ));
-            const preparedCandidate = await preparePublisherCandidate({
-              prepared, snapshot, config, admission: source.admission, writer: source.writer,
-              source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
-              completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
-              ...(previousSearch === undefined ? {} : { previousSearch }),
-            });
-            return { snapshot, committer, preparedCandidate };
-          } catch (error) {
-            await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
-            throw error;
-          }
-        }
-        let current = await performance.measure("assemble", candidate);
-        const runCandidateLoop = async () => {
-          for (;;) {
-            const { snapshot, preparedCandidate, committer } = current;
-            let retry = false;
-            try {
-              await writePublisherReceipt({
-                directory: prepared.directory, receipt: preparedCandidate.receipt, signal,
-              });
-              const { assembly, receipt } = preparedCandidate;
-              const result = (status: "landed" | "already-on-main" | "no-changes" | "checked-only",
-                observedTip: string | null) => PublishDigestResultSchema.parse({
-                version: DIGEST_PUBLISH_VERSION, status, date: assembly.date,
-                source_run_id: source.admission.source.runId, source_attempt: source.admission.source.attempt,
-                source_revision: source.admission.source.revision, items_planned: assembly.itemsPlanned,
-                items_published: assembly.itemsPublished, items_failed: assembly.itemsFailed,
-                observed_tip: observedTip, receipt_sha256: receipt.sha256,
-              });
-              if (request.mode === "check-only") return result("checked-only", null);
-              const permissions = preparedCandidate.permissions;
-              const permittedPaths = [...new Set([...permissions.add, ...permissions.replace, ...permissions.delete])];
-              try {
-                const delivered = await commitPreparedBatch({
-                  sourceRoot: snapshot.outputRoot, repository: root, permittedPaths, committer,
-                  message: `digest: publish ${assembly.date}`,
-                  remainingDeadlineSeconds: checkControl(control) / 1000, batch: preparedCandidate.batch,
-                }, { signal, confirmationPaths: preparedCandidate.confirmationPaths });
-                return result(delivered.status, delivered.observed_tip);
-              } catch (error) {
-                if (!(error instanceof PreparedBatchDeliveryError) || error.code !== "base_moved") throw error;
-                if (preparedCandidate.kind === "changed") {
-                  if (preparedCandidate.search === null) throw new Error("Changed candidate has no completed search");
-                  previousSearch = preparedCandidate.search;
-                }
-                retry = true;
-              }
-            } finally {
-              await reportCleanupFailure(() => snapshot.dispose(), "PUBLISHER_SNAPSHOT_CLEANUP_FAILED");
-            }
-            if (!retry) throw new Error("Publisher retry was not selected");
-            failures++;
-            const delay = calculatePushBackoffMs(settings.retry, failures);
-            if (delay >= checkControl(control)) throw new Error("Publisher deadline exhausted before retry");
-            await sleep(delay, undefined, { signal });
-            current = await candidate();
-          }
-        };
-        return request.mode === "check-only"
-          ? await runCandidateLoop()
-          : await performance.measure("publish-digest-day", runCandidateLoop);
+        return await executeAdmittedPublisher({ prepared, request, source, settings, control, performance });
       } finally {
         const dispose = source.dispose;
         if (dispose !== undefined) {
