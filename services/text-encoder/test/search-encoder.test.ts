@@ -217,15 +217,22 @@ test("the owned search route and typed client observe the receiver child context
     SearchTextsResultSchema.parse(await response.json());
 
     const observed: typeof parent[] = [];
+    const durations: number[] = [];
     const vectors = await requestSearchVectors({
       root: server.clientRoot, binding: server.binding, texts: ["Solar capacity rose."], maxTokens: CAP,
       operation: parent, signal: new AbortController().signal,
-      onMatchedResponseContext: context => observed.push(context),
+      onMatchedResponseContext: (context, durationMs) => {
+        observed.push(context);
+        durations.push(durationMs);
+      },
     });
     expect(vectors).toHaveLength(1);
     expect(observed).toHaveLength(1);
     expect(observed[0]?.traceId).toBe(parent.traceId);
     expect(observed[0]?.spanId).not.toBe(parent.spanId);
+    expect(durations).toHaveLength(1);
+    expect(Number.isFinite(durations[0])).toBe(true);
+    expect(durations[0]).toBeGreaterThanOrEqual(0);
     await requestSearchVectors({
       root: server.clientRoot, binding: server.binding, texts: [], maxTokens: CAP,
       operation: parent, signal: new AbortController().signal,

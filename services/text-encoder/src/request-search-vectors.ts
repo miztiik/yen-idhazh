@@ -22,7 +22,7 @@ export async function requestSearchVectors(input: {
   maxTokens: number;
   operation: OperationMetadata;
   signal: AbortSignal;
-  onMatchedResponseContext?: (context: OperationMetadata) => void;
+  onMatchedResponseContext?: (context: OperationMetadata, durationMs: number) => void;
 }): Promise<number[][]> {
   // Do not include an invalid binding in an exception: it contains the lease.
   const parsedBinding = SearchBindingSchema.safeParse(input.binding);
@@ -56,6 +56,7 @@ export async function requestSearchVectors(input: {
     });
     let response: Response;
     const timeout = AbortSignal.timeout(binding.limits.request_timeout_ms);
+    const started = performance.now();
     try {
       response = await fetch(new URL(SEARCH_ENCODE_PATH, apiOrigin(listener)), {
         method: "POST",
@@ -76,6 +77,7 @@ export async function requestSearchVectors(input: {
       throw new SearchVectorsUnavailable("Search encoder did not answer", error);
     }
     const raw = await readSearchResponse(response, binding.limits.max_response_bytes, input.signal, timeout);
+    const durationMs = performance.now() - started;
     if (response.status !== 200) {
       const refusal = SearchRefusalSchema.safeParse(raw);
       if (!refusal.success) throw new Error("Search encoder returned an invalid refusal");
@@ -97,7 +99,7 @@ export async function requestSearchVectors(input: {
       vectors.push(result.vector);
     }
     const received = readMatchedSearchContext(response.headers, input.operation);
-    if (received) input.onMatchedResponseContext?.(received);
+    if (received) input.onMatchedResponseContext?.(received, durationMs);
   }
   return vectors;
 }
