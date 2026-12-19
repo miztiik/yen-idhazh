@@ -39,6 +39,13 @@ runs ran on GitHub-hosted runners, whose CPUs vary: the two readings landed on d
 every reading carries its own machine. A reading is a claim about that machine: it cannot settle
 another CPU class, the browser's WebAssembly kernels or a later engine release.
 
+The day's vectors were written by six assemble jobs, one per run, and the committed host
+fingerprints name their CPUs: AMD EPYC 9V74 (run 6, 78 items), AMD EPYC 9V45 (run 4, 79), AMD
+EPYC 7763 (run 2, 79), Intel Xeon 6975P-C (run 5, 79) and Intel Xeon 6973P-C (runs 1 and 3, 82).
+Neither reading's CPU wrote more than 79 of the 397 vectors (the EPYC 7763 wrote run 2's) and the
+Xeon Platinum 8573C wrote none, so the floor below is a distance from a mixture of five other
+models, and this reading cannot split it by writer.
+
 ## What is compared
 
 Three populations over the same texts:
@@ -245,3 +252,4 @@ level's agreement is a claim about this pair until a second pair is read.
 - [../../architecture/publishing/the-on-device-encoder-and-its-vectors.md](../../architecture/publishing/the-on-device-encoder-and-its-vectors.md) - why a vector must depend on its own text alone.
 - [../../concepts/search-quality.md](../../concepts/search-quality.md) - what the ranking these vectors feed is measured against.
 - [../../how-to/run-the-gates.md](../../how-to/run-the-gates.md) - the machine-shared gate lock and the native text-encoder checks.
+- [../host-metrics.md](../host-metrics.md) - the host fingerprints that name the CPU each job ran on.
