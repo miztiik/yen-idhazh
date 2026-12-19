@@ -370,6 +370,9 @@ reader's explicit gap; a missing index on a packed ledger is refused.
 Named blobs are size-checked together before one bounded read that verifies
 each object ID; adding an index does not add a Git process per file.
 Scheduled publication and manual vector backfill use the same resolver.
+Before delivery, the first build uses a private overlay: staged outputs take
+precedence, and unchanged inventory files and state windows come from the same
+exact base. The checkout receives no uncommitted candidate bytes.
 
 The native digest candidate reads the named digest for each day in its UTC
 calendar month from the same snapshot. It validates each day's identity and
