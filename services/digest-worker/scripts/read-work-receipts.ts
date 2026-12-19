@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   HOST_FINGERPRINT_PRODUCER, HOST_HARDWARE_VERSION, HostHardwareRowSchema,
-  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts,
+  ReadTaskPerformanceRowSchema, Sha256Schema, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
@@ -19,7 +19,8 @@ import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-del
 import { digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
 
 export const WORK_RECEIPT_ROOTS = { record: "state", performance: "performance" } as const;
-const RECORD_LEDGER_NAMES = ["item-health", "summary-quality-evals"] as const;
+const VISUAL_ATTEMPT_LEDGER = "visual-design-attempts";
+const RECORD_LEDGER_NAMES = ["item-health", "summary-quality-evals", VISUAL_ATTEMPT_LEDGER] as const;
 const TASK_NAMES = ["work", "serve-summarizer", "encode-search-texts", "score-faithfulness-window", "run-ner-spacy"] as const;
 const HOST_ROW = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
 type ScopeInput = { date: string; writer: WriterIdentity; configDirectory: string };
@@ -97,13 +98,24 @@ export async function readWorkDeliveryEvidence(input: ScopeInput & {
   const seenRecord = new Set<string>();
   for (const file of input.recordFiles) {
     const scope = recordScopes.find(({ day }) => file.source_path.startsWith(`${day}/`));
-    if (!scope || seenRecord.has(scope.name) || file.date !== input.date || file.shard !== input.writer.shard
-      || !isDeepStrictEqual(file.writer, recordWriter) || file.target_path !== `state/${file.source_path}`
-      || file.source_path !== `${scope.day}/${file.receipt.file_id}.parquet`) {
+    if (scope === undefined) throw new Error("Record output falls outside its registered Work shard scope");
+    const path = `${scope.day}/${file.receipt.file_id}.parquet`;
+    if (file.date !== input.date || file.shard !== input.writer.shard || file.target_path !== `state/${path}`
+      || file.source_path !== path || (scope.name !== VISUAL_ATTEMPT_LEDGER && file.visual_id !== undefined)) {
       throw new Error("Record output falls outside its registered Work shard scope");
     }
-    seenRecord.add(scope.name);
-    addReceipt(evidence, { name: scope.name, paths: [`state/${scope.day}`], writer: recordWriter },
+    const visualId = scope.name === VISUAL_ATTEMPT_LEDGER ? Sha256Schema.parse(file.visual_id) : undefined;
+    const writer = visualId === undefined ? recordWriter : {
+      ...input.writer, pipeline_name: null, task_name: null, job: "work",
+      producer: `idhazh.telemetry.visual_attempts:${visualId}`,
+    };
+    const name = visualId === undefined ? scope.name : `${scope.name}:${visualId}`;
+    const target = visualId === undefined ? `state/${scope.day}` : `state/${path}`;
+    if (!isDeepStrictEqual(file.writer, writer) || seenRecord.has(name)) {
+      throw new Error("Record output has a foreign or duplicate Work writer");
+    }
+    seenRecord.add(name);
+    addReceipt(evidence, { name, paths: [target], writer },
       "record", file.source_path, file.file_sha256, input);
   }
 

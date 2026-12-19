@@ -15,7 +15,7 @@ export async function recordDigestShardCommand(path: string) {
 export async function recordDigestShardLaunch(value: unknown) {
   const launch = DigestRecordLaunchSchema.parse(value);
   const result = await recordDigestShard(launch);
-  const receipts = [...result.item_health_files, ...result.eval_files];
+  const receipts = [...result.item_health_files, ...result.eval_files, ...result.visual_attempt_files];
   if (receipts.length === 0) return { ...result, completed_files: [] };
   const [selected, rawCatalog] = await Promise.all([
     readFile(launch.selectedArticlesPath, "utf8"),

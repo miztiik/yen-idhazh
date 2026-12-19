@@ -545,7 +545,16 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     recordFiles: recorded.completed_files, warn: (stage: string) => warnings.push(stage),
   };
   const evidence = await readWorkDeliveryEvidence(evidenceInput);
-  expect(evidence.receipts.map(receipt => receipt.scope).sort()).toEqual(["item-health", "run-ner-spacy", "traces", "work"]);
+  const visualFile = recorded.completed_files.find(file => file.visual_id !== undefined);
+  if (!visualFile?.visual_id) throw new Error("The sealed decision has no verified visual attempt");
+  const visualScope = `visual-design-attempts:${visualFile.visual_id}`;
+  expect(evidence.receipts.map(receipt => receipt.scope).sort()).toEqual([
+    "item-health", "run-ner-spacy", "traces", visualScope, "work",
+  ]);
+  expect(evidence.scopes.find(scope => scope.name === visualScope)).toMatchObject({
+    paths: [visualFile.target_path],
+    writer: { pipeline_name: null, task_name: null, producer: `idhazh.telemetry.visual_attempts:${visualFile.visual_id}` },
+  });
   const workReceipt = evidence.receipts.find(receipt => receipt.scope === "work");
   if (!workReceipt) throw new Error("Cancelled Work has no verified delivery receipt");
   expect(workReceipt.fileSha256).toBe(createHash("sha256").update(originalTaskBytes).digest("hex"));
@@ -559,8 +568,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   expect(warnings).toContain("trace_evidence_refused");
   await writeFile(trace, traceBytes);
   await expect(readWorkDeliveryEvidence({
+    ...evidenceInput, recordFiles: [{ ...visualFile, visual_id: "0".repeat(64) }],
+  })).rejects.toThrow("foreign or duplicate Work writer");
+  await expect(readWorkDeliveryEvidence({
     ...evidenceInput, writer: { ...writer, git_sha: "0".repeat(40) },
-  })).rejects.toThrow("registered Work shard scope");
+  })).rejects.toThrow("foreign or duplicate Work writer");
   expect((await readWorkDeliveryEvidence({
     ...evidenceInput, writer: { ...writer, git_sha: "0".repeat(40) }, recordFiles: [],
   })).receipts).toEqual([]);
