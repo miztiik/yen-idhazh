@@ -25,6 +25,7 @@ import {
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { preparePublisherExecutionConfig } from "../src/prepare-publisher-execution-config";
 import { resolveOwnedConfigDir } from "../../cluster-stories/src/resolve-owned-config-dir";
+import { requireOwnedStoryConfig } from "../src/require-owned-story-config";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -127,6 +128,9 @@ test("refuses another fetched base and binds a real admitted draft to its histor
     const draft = await prepareVerifiedStoryDraft({ snapshot: first, history, admission, assembly });
     const held = readVerifiedStoryDraft({ snapshot: first, history, draft });
     expect(await resolveOwnedConfigDir(repo, held.configRoot)).toBe(held.configRoot);
+    await requireOwnedStoryConfig(held.configRoot, held.configRoot);
+    await expect(requireOwnedStoryConfig(null, held.configRoot)).rejects.toThrow("execution configuration");
+    await expect(requireOwnedStoryConfig(join(repo, "config"), held.configRoot)).rejects.toThrow("execution configuration");
     await expect(resolveOwnedConfigDir(repo, join(repo, "config"))).rejects.toThrow("inside private runtime storage");
     expect(held.history.baseCommit).toBe(first.baseCommit);
     expect(held.draft.day?.items.map(item => item.item_id)).toEqual([article.item_id]);

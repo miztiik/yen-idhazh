@@ -102,7 +102,7 @@ export async function downloadRetainedDigest(input: {
 export async function restoreRetainedDigest(input: {
   repository: string;
   sourceRunId: string;
-  limits: Limits & { maxExpandedBytes: number; maxMembers: number };
+  limits: Limits & { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
   signal: AbortSignal;
   destination: string;
 }): ReturnType<typeof restoreDigestInputs> {
@@ -110,6 +110,7 @@ export async function restoreRetainedDigest(input: {
   if (input.signal.aborted) throw input.signal.reason;
   return restoreDigestInputs({
     inventory, archives, destination: input.destination,
-    maxExpandedBytes: input.limits.maxExpandedBytes, maxMembers: input.limits.maxMembers, signal: input.signal,
+    maxExpandedBytes: input.limits.maxExpandedBytes, maxFileBytes: input.limits.maxFileBytes,
+    maxMembers: input.limits.maxMembers, signal: input.signal,
   });
 }

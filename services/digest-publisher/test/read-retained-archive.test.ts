@@ -20,25 +20,26 @@ async function archive(files: readonly (readonly [string, string, number?])[]): 
 describe("retained ZIP reader", () => {
   test("reads named members and accounts for ignored members", async () => {
     const bytes = await archive([["selected-articles.json", "{}"], ["parsed-articles.jsonl", "ignore"]]);
-    const result = await readRetainedArchive(bytes, { maxExpandedBytes: 8, maxMembers: 2 },
+    const result = await readRetainedArchive(bytes, { maxExpandedBytes: 8, maxFileBytes: 8, maxMembers: 2 },
       new Set(["selected-articles.json"]));
     expect([...result.files.keys()]).toEqual(["selected-articles.json"]);
     expect(result.expandedBytes).toBe(8);
-    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 7, maxMembers: 2 },
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 7, maxFileBytes: 8, maxMembers: 2 },
       new Set(["selected-articles.json"]))).rejects.toThrow();
-    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 8, maxMembers: 1 })).rejects.toThrow();
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 8, maxFileBytes: 8, maxMembers: 1 })).rejects.toThrow();
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 8, maxFileBytes: 3, maxMembers: 2 })).rejects.toThrow();
   });
 
   test("rejects symbolic links and unsafe names even when they are ignored", async () => {
     const link = await archive([["link", "target", 0o120777]]);
-    await expect(readRetainedArchive(link, { maxExpandedBytes: 100, maxMembers: 2 })).rejects.toThrow();
+    await expect(readRetainedArchive(link, { maxExpandedBytes: 100, maxFileBytes: 100, maxMembers: 2 })).rejects.toThrow();
     const unsafe = await archive([["bad-file", "x"]]);
     let index = 0;
     while ((index = unsafe.indexOf("bad-file", index)) !== -1) {
       unsafe.write("../evilx", index);
       index += 8;
     }
-    await expect(readRetainedArchive(unsafe, { maxExpandedBytes: 100, maxMembers: 2 }, new Set())).rejects.toThrow();
+    await expect(readRetainedArchive(unsafe, { maxExpandedBytes: 100, maxFileBytes: 100, maxMembers: 2 }, new Set())).rejects.toThrow();
   });
 
   test("rejects altered member bytes rather than accepting a readable ZIP", async () => {
@@ -46,7 +47,7 @@ describe("retained ZIP reader", () => {
     const offset = bytes.indexOf("evidence");
     expect(offset).toBeGreaterThan(-1);
     bytes[offset] = bytes[offset]! ^ 1;
-    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxMembers: 2 })).rejects.toThrow();
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxFileBytes: 100, maxMembers: 2 })).rejects.toThrow();
   });
 
   test("verifies the contents of members not selected for staging", async () => {
@@ -54,14 +55,14 @@ describe("retained ZIP reader", () => {
     const offset = bytes.indexOf("evidence");
     expect(offset).toBeGreaterThan(-1);
     bytes[offset] = bytes[offset]! ^ 1;
-    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxMembers: 2 },
+    await expect(readRetainedArchive(bytes, { maxExpandedBytes: 100, maxFileBytes: 100, maxMembers: 2 },
       new Set(["selected"]))).rejects.toThrow();
   });
 
   test("accepts a member read over multiple stream chunks", async () => {
     const text = "evidence".repeat(20_000);
     const bytes = await archive([["item", text]]);
-    const result = await readRetainedArchive(bytes, { maxExpandedBytes: text.length, maxMembers: 1 });
+    const result = await readRetainedArchive(bytes, { maxExpandedBytes: text.length, maxFileBytes: text.length, maxMembers: 1 });
     expect(new TextDecoder().decode(result.files.get("item"))).toBe(text);
   });
 
@@ -71,7 +72,7 @@ describe("retained ZIP reader", () => {
     const controller = new AbortController();
     const reason = new Error("cancelled");
     const reading = readRetainedArchive(
-      bytes, { maxExpandedBytes: text.length, maxMembers: 1 }, undefined, controller.signal,
+      bytes, { maxExpandedBytes: text.length, maxFileBytes: text.length, maxMembers: 1 }, undefined, controller.signal,
     );
     setTimeout(() => controller.abort(reason), 0);
     await expect(reading).rejects.toBe(reason);

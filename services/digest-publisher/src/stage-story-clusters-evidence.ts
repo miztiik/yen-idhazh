@@ -15,6 +15,7 @@ import type { PublisherBaseControl } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
 import { readVerifiedStoryHistory } from "./prepare-verified-story-draft";
 import type { VerifiedStoryHistory } from "./prepare-verified-story-draft";
+import { requireOwnedStoryConfig } from "./require-owned-story-config";
 
 type ClusterState = ReturnType<typeof SettledStoryClusterState.parse>;
 type ClusterReceipt = ReturnType<typeof RecordStoryClustersResult.parse>;
@@ -70,7 +71,8 @@ export async function stageStoryClustersEvidence(input: {
   if (!Number.isSafeInteger(input.maxFileBytes) || input.maxFileBytes < 1) {
     throw new Error("Story receipt file limit is invalid");
   }
-  const { history } = readVerifiedStoryHistory(input);
+  const { history, configRoot } = readVerifiedStoryHistory(input);
+  await requireOwnedStoryConfig(cluster.configDir, configRoot);
   const day = DigestDaySchema.parse(JSON.parse(input.digestJson));
   const writer = WriterIdentitySchema.parse(input.writer);
   if (day.date !== history.date || input.digestJson !== serializeDigestDay(day)) {

@@ -42,8 +42,19 @@ export async function preparePublisherStartup(input: {
     throw new Error("Publisher workspace must be a private directory");
   }
   let currentSelection;
+  let currentArtifactRoot: string | undefined;
   if (startup.current !== undefined) {
     checkControl(input.control);
+    const artifactRoot = isAbsolute(startup.current.artifactRoot)
+      ? startup.current.artifactRoot : resolve(input.root, startup.current.artifactRoot);
+    const artifactInfo = await lstat(artifactRoot);
+    const actualArtifactRoot = await realpath(artifactRoot);
+    const artifactWithin = relative(actual, actualArtifactRoot);
+    if (!artifactInfo.isDirectory() || artifactInfo.isSymbolicLink()
+      || artifactWithin === ".." || artifactWithin.startsWith(`..${sep}`) || isAbsolute(artifactWithin)) {
+      throw new Error("Current artifacts must be inside the private Publisher workspace");
+    }
+    currentArtifactRoot = actualArtifactRoot;
     const path = isAbsolute(startup.current.selectionPath)
       ? startup.current.selectionPath : resolve(input.root, startup.current.selectionPath);
     const before = await lstat(path);
@@ -78,5 +89,5 @@ export async function preparePublisherStartup(input: {
       await file.close();
     }
   }
-  return { startup, authority, currentSelection, identity: readPublisherApiIdentity(startup, input.pid) };
+  return { startup, authority, currentSelection, currentArtifactRoot, identity: readPublisherApiIdentity(startup, input.pid) };
 }

@@ -153,6 +153,7 @@ export async function restoreDigestInputs(input: {
   archives: ReadonlyMap<string, Uint8Array>;
   destination: string;
   maxExpandedBytes: number;
+  maxFileBytes: number;
   maxMembers: number;
   signal?: AbortSignal;
 }): Promise<{
@@ -173,7 +174,7 @@ export async function restoreDigestInputs(input: {
   const readArchive = async (archive: Uint8Array, only?: ReadonlySet<string>) => {
     input.signal?.throwIfAborted();
     const result = await readRetainedArchive(archive, {
-      maxExpandedBytes: remainingBytes, maxMembers: remainingMembers,
+      maxExpandedBytes: remainingBytes, maxFileBytes: input.maxFileBytes, maxMembers: remainingMembers,
     }, only, input.signal);
     remainingBytes -= result.expandedBytes;
     remainingMembers -= result.members;

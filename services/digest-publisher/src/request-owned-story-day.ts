@@ -14,6 +14,7 @@ import {
 } from "./prepare-verified-story-draft";
 import { verifyStoryDayReply } from "./verify-story-day-reply";
 import { verifyStoryRecipeSnapshot } from "./read-committed-story-recipe";
+import { requireOwnedStoryConfig } from "./require-owned-story-config";
 
 const SourceConfig = z.object({
   assemble: z.object({ top_stories_api: z.object({
@@ -97,7 +98,8 @@ export async function buildOwnedStoryDayRequest(input: {
   draft: VerifiedStoryDraft;
   cluster: OwnedClusterListener;
 }) {
-  const { configWorkspace, history } = readVerifiedStoryDraft(input);
+  const { configWorkspace, configRoot, history } = readVerifiedStoryDraft(input);
+  await requireOwnedStoryConfig(input.cluster.configDir, configRoot);
   await verifyStoryRecipeSnapshot({
     root: configWorkspace,
     historyRecipeSha256: history.recipeSha256,

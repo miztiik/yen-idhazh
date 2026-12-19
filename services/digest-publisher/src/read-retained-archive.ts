@@ -3,13 +3,14 @@ import { addAbortSignal, type Readable } from "node:stream";
 import { buf as crc32 } from "crc-32";
 import * as yauzl from "yauzl";
 
-type ZipLimits = { maxExpandedBytes: number; maxMembers: number };
+type ZipLimits = { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
 
 export async function readRetainedArchive(
   archive: Uint8Array, limits: ZipLimits, only?: ReadonlySet<string>,
   signal?: AbortSignal,
 ): Promise<{ files: Map<string, Uint8Array>; expandedBytes: number; members: number }> {
   if (!Number.isSafeInteger(limits.maxExpandedBytes) || limits.maxExpandedBytes <= 0
+    || !Number.isSafeInteger(limits.maxFileBytes) || limits.maxFileBytes <= 0
     || !Number.isSafeInteger(limits.maxMembers) || limits.maxMembers <= 0) throw new Error("Invalid ZIP limits");
   signal?.throwIfAborted();
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) => {
@@ -34,6 +35,7 @@ export async function readRetainedArchive(
         if (!name || name === "." || name === ".." || /[/\\:\0]/.test(name)
           || names.has(name) || (type !== 0 && type !== 0o100000)
           || (entry.externalFileAttributes & 0x10) !== 0
+          || entry.uncompressedSize > limits.maxFileBytes
           || !Number.isSafeInteger(expanded) || expanded > limits.maxExpandedBytes
           || found.length >= limits.maxMembers) {
           reject(new Error("Unsafe or oversized retained ZIP"));
