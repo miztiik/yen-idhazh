@@ -16,6 +16,8 @@ const LaunchSchema = z.strictObject({
   selectedArticlesPath: z.string().min(1),
   itemsDirectory: z.string().min(1),
   performanceDirectory: z.string().min(1),
+  captureDirectory: z.string().min(1).optional(),
+  evidenceDirectory: z.string().min(1).optional(),
   visualHistoryPath: z.string().min(1).optional(),
   dispatchCount: z.int().positive(),
   shard: z.int().nonnegative(),

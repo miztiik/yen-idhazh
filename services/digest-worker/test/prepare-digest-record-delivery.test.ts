@@ -35,6 +35,7 @@ const catalog = parseLedgerCatalog({
       ledgers: [
         { name: "item-health", grain: "raw-and-compact", prefix: ["digest", "item-health"], publish_to_data_explorer: false },
         { name: "summary-quality-evals", grain: "raw-and-compact", prefix: ["digest", "summary-quality-evals"], publish_to_data_explorer: false },
+        { name: "visual-design-attempts", grain: "raw-and-compact", prefix: ["digest", "visual-design-attempts"], publish_to_data_explorer: false },
       ],
     },
   ],

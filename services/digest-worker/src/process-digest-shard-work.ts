@@ -3,6 +3,8 @@ import { readDigestSelection } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
+import type { Article } from "@idhazh/common-contracts/schemas/article";
+import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
 import type { VisualType } from "@idhazh/visuals";
 import { buildDigestEvalRow } from "./build-digest-eval-row";
 import { buildDigestItemHealthRow } from "./build-digest-item-health-row";
@@ -12,6 +14,7 @@ import type { DigestModelExchange } from "./digest-model-exchange";
 import type { PreparedDigestWork } from "./prepare-digest-shard-work";
 import type { DigestEvaluationSettings, DigestFaithfulnessScorer } from "./score-digest-faithfulness";
 import { writeDigestItemMembers, writeDigestItemProgress } from "./write-digest-item-members";
+import { writeDigestPrivateEvidence } from "./write-digest-private-evidence";
 
 type Selection = ReturnType<typeof readDigestSelection>;
 type Scoring = {
@@ -47,6 +50,8 @@ export async function processDigestShardWork(input: {
   writer: WriterIdentity;
   work: PreparedDigestWork[];
   itemsDirectory: string;
+  evidenceDirectory?: string;
+  recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
   exchange: DigestModelExchange;
   scoring?: Scoring;
   publishedMarks?: Readonly<Partial<Record<VisualType, readonly number[]>>>;
@@ -89,6 +94,7 @@ export async function processDigestShardWork(input: {
         });
         visual = decision.decision;
         summary = addDigestVisualCall(summary, decision.reply, Math.trunc(performance.now() - started));
+        await input.recordVisual?.({ article: work.article, summary, visual });
         await writeDigestItemProgress({ itemsDirectory: input.itemsDirectory, article: work.article, summary, visual });
         if (input.scoring !== undefined) {
           evalRow = await buildDigestEvalRow({
@@ -96,6 +102,13 @@ export async function processDigestShardWork(input: {
             runId: input.selection.run_id, ...input.scoring, signal: input.signal,
           });
           if (evalRow !== undefined) {
+            if (input.evidenceDirectory !== undefined) {
+              if (summary.summary === null) throw new Error("Scored digest summary has no text");
+              await writeDigestPrivateEvidence({
+                directory: input.evidenceDirectory, row: evalRow,
+                premise: work.article.text ?? "", summary: summary.summary,
+              });
+            }
             await writeDigestItemProgress({
               itemsDirectory: input.itemsDirectory, article: work.article, summary, visual, evalRow,
             });
