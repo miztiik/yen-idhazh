@@ -643,7 +643,9 @@ jobs:
       - uses: ./.github/actions/digest-publisher-runtime
 
       - name: Prepare private input directories
-        run: mkdir -p "$PUBLISHER_WORKSPACE"/{selection,worker-artifacts}
+        run: |
+          umask 077
+          mkdir -p "$PUBLISHER_WORKSPACE"/{selection,worker-artifacts}
 
       - name: Read the planner's selected articles
         uses: actions/download-artifact@v8

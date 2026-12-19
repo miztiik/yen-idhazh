@@ -483,8 +483,9 @@ the queue, the arithmetic rules and the events, and the
 The job-local Publisher verifies its child over the private startup pipe and
 loopback. Each native route requires its private lease and rejects browser
 origins. The request cannot choose paths, a repository, a revision or write
-permissions. No command is replayed after a lost response: the owner reads
-the same child invocation's terminal result, or reports that it is unavailable.
+permissions. A lost response does not close the child or replay the command.
+The owner waits within the original deadline for that invocation's private
+terminal result, or reports that it is unavailable.
 
 Table Q - Digest Publisher operations
 

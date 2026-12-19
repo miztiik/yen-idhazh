@@ -23,7 +23,7 @@ import type { loadDigestPublisherSettings } from "./read-digest-publisher-settin
 import { PublisherListenerStartupSchema, readPublisherApiIdentity } from "./read-publisher-startup";
 import type { PublisherStartup } from "./read-publisher-startup";
 import { readPublisherPerformanceTailMs } from "./record-publisher-performance";
-import { readPublisherReply } from "./record-publisher-reply";
+import { readPublisherReply, waitForPublisherReply } from "./record-publisher-reply";
 import { resolvePublisherEvidence } from "./resolve-publisher-workspace";
 
 function decodeDiagnostic(raw: unknown): ApiDiagnostic<never, z.infer<typeof PublisherEventSchema>["data"]> {
@@ -123,21 +123,30 @@ export async function supervisePublisherTask(input: {
       },
       async request(origin, ownerSignal) {
         ownerSignal.throwIfAborted();
+        const callSignal = AbortSignal.any([ownerSignal, AbortSignal.timeout(timeout)]);
         submitted = true;
-        const response = await fetch(new URL(DIGEST_PUBLISH_PATH, origin), {
-          method: "POST", redirect: "error", proxy: "", timeout: false,
-          signal: AbortSignal.any([ownerSignal, AbortSignal.timeout(timeout)]),
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: encoded,
-        });
-        const reply = verifyReply(PublishDigestReplySchema.parse(await readJson(response, http.max_response_bytes)), command, startup);
-        const expected = reply.status === "refused" ? publisherRefusalStatus(reply.code) : 200;
-        if (response.status !== expected && !(reply.status === "refused" && reply.code === "INPUT"
-          && [403, 409, 413].includes(response.status))) {
-          throw new PublisherTaskError("PUBLISHER_RESPONSE_STATUS");
+        try {
+          const response = await fetch(new URL(DIGEST_PUBLISH_PATH, origin), {
+            method: "POST", redirect: "error", proxy: "", timeout: false, signal: callSignal,
+            headers: { ...headers, "Content-Type": "application/json" }, body: encoded,
+          });
+          const reply = verifyReply(PublishDigestReplySchema.parse(await readJson(response, http.max_response_bytes)), command, startup);
+          const expected = reply.status === "refused" ? publisherRefusalStatus(reply.code) : 200;
+          if (response.status !== expected && !(reply.status === "refused" && reply.code === "INPUT"
+            && [403, 409, 413].includes(response.status))) {
+            throw new PublisherTaskError("PUBLISHER_RESPONSE_STATUS");
+          }
+          received = reply;
+          return reply;
+        } catch (error) {
+          callSignal.throwIfAborted();
+          // Leave the owner pipe open so the admitted command can finish Git verification.
+          const recorded = await waitForPublisherReply(directory, http.max_response_bytes, callSignal);
+          const reply = verifyReply(recorded, command, startup);
+          console.error(JSON.stringify({ code: "PUBLISHER_HTTP_RESULT_LOST", supervisor: failure.capture(error).code }));
+          received = reply;
+          return reply;
         }
-        received = reply;
-        return reply;
       },
     });
   } catch (error) {

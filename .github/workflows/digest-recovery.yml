@@ -32,7 +32,9 @@ jobs:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/digest-publisher-runtime
       - name: Prepare private recovery workspace
-        run: mkdir -p "$PUBLISHER_WORKSPACE"
+        run: |
+          umask 077
+          mkdir -p "$PUBLISHER_WORKSPACE"
       - name: Recover digest through the normal publication checks
         env:
           GH_TOKEN: ${{ github.token }}
