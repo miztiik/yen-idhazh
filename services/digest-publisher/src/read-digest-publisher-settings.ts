@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { PushRetrySchema } from "@idhazh/data-delivery";
 import { selectHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { PublisherTaskError } from "./capture-publisher-failure";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl } from "./publisher-base-git";
 
@@ -74,4 +75,10 @@ export async function loadDigestPublisherSettings(input: {
     http: settings.http,
     server,
   };
+}
+
+export function publisherCommandBudgetMs(settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>) {
+  const seconds = settings.retry.deadline_seconds.assemble ?? settings.retry.deadline_seconds.default;
+  if (seconds === undefined) throw new PublisherTaskError("INPUT");
+  return seconds * 1000;
 }
