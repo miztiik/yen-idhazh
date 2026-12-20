@@ -1,6 +1,6 @@
 # Dispatch inputs
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-20
 
 What shape a `workflow_dispatch` input has to have, which shapes exist, and what
 checks each one. One of them decides a published address, which is why the list
@@ -115,9 +115,11 @@ skipping the issue step on `if: success`.
 ### Inline shell is not linted
 
 `ruff` and `mypy` stop at Python, and no linter reads the shell a workflow
-writes inline: a `run:` body is a string inside YAML, not a file. This
-repository does not lint workflow files or execute their `run:` bodies in
-tests. Hosted runs remain the place where GitHub executes those declarations.
+writes inline: a `run:` body is a string inside YAML, not a file. CI lints the
+workflow files with the shell and Python checkers off
+([why](../how-to/run-the-gates.md#workflow-file-lint)), and no test executes
+their `run:` bodies. Hosted runs remain the place where GitHub executes those
+declarations.
 
 CI ran `shellcheck` over `.github/scripts/*.sh` in the gates job until
 2026-09-23. Removing the last shell file also removed `shellcheck`, its
