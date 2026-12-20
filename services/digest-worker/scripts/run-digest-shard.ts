@@ -2,10 +2,10 @@
 import { parseArgs } from "node:util";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readDigestSelection } from "@idhazh/common-contracts";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { z } from "zod";
 import { openDigestMachine } from "../src/open-digest-machine";
+import { readDigestWorkSelection } from "../src/read-digest-work-selection";
 import { retainDigestPerformanceFile } from "../src/retain-digest-performance";
 import { runDigestShard } from "../src/run-digest-shard";
 import { resolveDigestPerformanceDirectory } from "../src/resolve-digest-performance-directory";
@@ -31,9 +31,7 @@ export async function runDigestShardLaunch(value: unknown, signal: AbortSignal) 
       },
     }),
   };
-  const selection = readDigestSelection(
-    JSON.parse(await readFile(launch.selectedArticlesPath, "utf8")) as unknown, launch.dispatchCount,
-  );
+  const selection = await readDigestWorkSelection({ ...launch, signal });
   if (!selection.articles.some(article => article.worker_assignment === launch.shard)) {
     return runDigestShard({ ...launch, signal });
   }

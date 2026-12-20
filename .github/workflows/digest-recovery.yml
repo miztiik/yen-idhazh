@@ -4,20 +4,31 @@ name: Digest assembly recovery
 on:
   workflow_dispatch:
     inputs:
+      source:
+        description: 'Recover a Content refresh run, or publish independent Plan and Work'
+        type: choice
+        options: [retained, handoff]
+        default: retained
       source_run:
         description: 'Completed Content refresh run ID with its retained planner file and items'
-        required: true
+        required: false
       check_only:
         description: 'Assemble and check without committing a production day'
         type: boolean
         default: true
+      plan:
+        description: 'Handoff only: exact Plan artifact reference JSON'
+        required: false
+      work:
+        description: 'Handoff only: exact Work index reference JSON'
+        required: false
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: digest-recovery-${{ github.event.inputs.source_run }}
+  group: digest-recovery-${{ inputs.source == 'handoff' && 'handoff' || inputs.source_run }}
   cancel-in-progress: false
 
 jobs:
@@ -39,6 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE: ${{ inputs.source || 'retained' }}
+          PLAN_REFERENCE: ${{ inputs.plan }}
+          WORK_REFERENCE: ${{ inputs.work }}
+          DIGEST_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CHECK_ONLY: ${{ inputs.check_only }}
         run: |
           set -euo pipefail
@@ -47,8 +62,19 @@ jobs:
             false) mode=(--mode publish --permit-push) ;;
             *) echo "::error::Recovery mode was not provided"; exit 1 ;;
           esac
+          case "$SOURCE" in
+            retained)
+              [[ -n "$SOURCE_RUN" && -z "$PLAN_REFERENCE" && -z "$WORK_REFERENCE" ]] \
+                || { echo "::error::Retained mode requires only source_run"; exit 1; }
+              source_args=(--source retained --source-run-id "$SOURCE_RUN") ;;
+            handoff)
+              [[ -z "$SOURCE_RUN" && -n "$PLAN_REFERENCE" && -n "$WORK_REFERENCE" ]] \
+                || { echo "::error::Handoff mode requires both references and no source_run"; exit 1; }
+              source_args=(--source handoff --plan "$PLAN_REFERENCE" --work "$WORK_REFERENCE") ;;
+            *) echo "::error::Recovery source was not provided"; exit 1 ;;
+          esac
           bun run --no-install services/digest-publisher/src/run-digest-publisher.ts \
-            --source retained --source-run-id "$SOURCE_RUN" "${mode[@]}" \
+            "${source_args[@]}" "${mode[@]}" \
             --runner ubuntu-latest --workspace "$PUBLISHER_WORKSPACE"
       - name: Rebuild the site against the confirmed publication
         if: ${{ !inputs.check_only }}
@@ -68,6 +94,7 @@ jobs:
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/hono-server_digest-publisher_*.log
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-command-result.json
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-receipt.json
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/checked-candidate/
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
           retention-days: 7
           if-no-files-found: ignore

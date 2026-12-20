@@ -2,11 +2,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { createRootContext, readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { createRootContext, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { DigestSelectionEvidenceSchema } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { PersistedLedgerFileSchema } from "@idhazh/ledger-file-writer";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
 import { z } from "zod";
 import { resolveDigestMachineBinding } from "../src/open-digest-machine";
+import { readDigestWorkSelection, digestWorkTraceContext } from "../src/read-digest-work-selection";
 import { createDigestMachine } from "../src/record-digest-performance";
 import { readDigestServingCapture } from "../src/read-digest-serving-capture";
 import { recordDigestServing } from "../src/record-digest-serving";
@@ -23,6 +25,7 @@ const LaunchSchema = z.strictObject({
   dispatchCount: z.int().positive(),
   shard: z.int().nonnegative(),
   writer: WriterIdentitySchema,
+  plan: DigestSelectionEvidenceSchema.optional(),
   hostReceipt: PersistedLedgerFileSchema.optional(),
 });
 
@@ -38,13 +41,8 @@ export async function recordDigestServingLaunch(
   options: { env?: NodeJS.ProcessEnv; dispatch?: (request: Request) => Promise<Response> } = {},
 ) {
   const launch = LaunchSchema.parse(value);
-  const selection = readDigestSelection(
-    JSON.parse(await readFile(launch.selectedArticlesPath, "utf8")) as unknown, launch.dispatchCount,
-  );
-  if (launch.shard >= launch.dispatchCount || launch.writer.shard !== launch.shard
-    || launch.writer.run_id !== selection.run_id || launch.writer.attempt !== selection.attempt
-    || launch.writer.pipeline_name !== "digest" || launch.writer.task_name !== "work"
-    || launch.writer.job !== "work") {
+  const selection = await readDigestWorkSelection(launch);
+  if (launch.shard >= launch.dispatchCount || launch.writer.shard !== launch.shard) {
     throw new Error("Digest serving launch differs from the selected Work shard");
   }
   const performanceDirectory = await resolveDigestPerformanceDirectory(
@@ -59,12 +57,12 @@ export async function recordDigestServingLaunch(
     throw new Error("Digest serving capture describes a different model");
   }
   const binding = await resolveDigestMachineBinding({
-    root: launch.root, selection, writer: launch.writer, env: options.env ?? process.env,
+    ...launch, selection, env: options.env ?? process.env,
   });
   const machine = await createDigestMachine({
     origin: binding.expectedOrigin, stateRoot: binding.stateRoot,
     registryPath: join(binding.configRoot, "ledgers.json"), timeoutMs: binding.timeoutMs,
-    maxResponseBytes: binding.maxResponseBytes, context: createRootContext(), execution: binding.execution,
+    maxResponseBytes: binding.maxResponseBytes, context: digestWorkTraceContext(launch.plan), execution: binding.execution,
     date: selection.date,
     ...(launch.hostReceipt === undefined ? {} : {
       opening: { receipt: launch.hostReceipt, execution: binding.hostExecution, configRoot: binding.configRoot },

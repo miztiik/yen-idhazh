@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { OperationMetadataSchema, type OperationMetadata } from "@idhazh/common-contracts";
 import {
   calculatePushBackoffMs, commitPreparedBatch, PreparedBatchDeliveryError, SafePersistDataCommitterSchema,
 } from "@idhazh/data-delivery";
@@ -20,6 +21,8 @@ import { readDigestIntakeSettings } from "./read-digest-intake-settings";
 import { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { readDigestRunRecordSettings } from "./read-digest-run-record-settings";
 import { withPublisherPerformance } from "./record-publisher-performance";
+import { DigestPlanMismatch } from "./resolve-digest-artifact-inputs";
+import { retainCheckedPublisherCandidate } from "./retain-checked-publisher-candidate";
 import { readDigestStagingRegistrations } from "./stage-digest-candidate";
 import { createDigestCorpusStager } from "./stage-digest-corpus";
 import { writePublisherReceipt } from "./write-publisher-receipt";
@@ -89,6 +92,12 @@ export async function executeAdmittedPublisher(input: {
       const { snapshot, preparedCandidate, committer } = current;
       let retry = false;
       try {
+        if (request.source === "handoff" && request.mode === "check-only") {
+          await retainCheckedPublisherCandidate({
+            directory: prepared.directory, sourceRoot: snapshot.outputRoot, batch: preparedCandidate.batch,
+            maxFileBytes: settings.limits.maxFileBytes, signal,
+          });
+        }
         await writePublisherReceipt({
           directory: prepared.directory, receipt: preparedCandidate.receipt, signal,
         });
@@ -139,6 +148,8 @@ export async function executePublisherCommand(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
   request: PublishDigestRequest;
   signal: AbortSignal;
+  context?: OperationMetadata;
+  onLinked?: (context: OperationMetadata) => void;
 }) {
   const { prepared } = input;
   let request: PublishDigestRequest;
@@ -155,21 +166,32 @@ export async function executePublisherCommand(input: {
   try {
     const settings = await loadDigestPublisherSettings({ repository: root, revision, control });
     const intake = await readDigestIntakeSettings({ repository: root, revision, control, limits: settings.limits });
+    let handoffAdmitted = false;
+    const run = { ...prepared.startup.run };
     return await withPublisherPerformance({
-      root, directory: prepared.directory, run: prepared.startup.run, revision,
+      root, directory: prepared.directory, run, revision,
       job: prepared.startup.job, signal,
-      allowWrites: prepared.startup.writesAllowed && request.mode === "publish",
+      allowWrites: () => prepared.startup.writesAllowed && request.mode === "publish"
+        && (request.source !== "handoff" || handoffAdmitted),
     }, async performance => {
       let source: Awaited<ReturnType<typeof admitPublisherSource>>;
       try {
         const admit = () => admitPublisherSource({ prepared, request, limits: intake, control });
-        source = request.source === "retained" ? await performance.measure("restore-digest-inputs", admit) : await admit();
+        source = request.source !== "current" ? await performance.measure("restore-digest-inputs", admit) : await admit();
       } catch (error) {
         signal.throwIfAborted();
+        if (error instanceof DigestPlanMismatch) throw new PublisherCommandError("PLAN_MISMATCH", error.message, error);
         throw new PublisherCommandError("INPUT", "Digest source admission failed", error);
       }
       try {
-        return await executeAdmittedPublisher({ prepared, request, source, settings, control, performance });
+        if ("links" in source) {
+          run.context = OperationMetadataSchema.parse({ ...(input.context ?? run.context), links: source.links });
+          input.onLinked?.(run.context);
+          handoffAdmitted = true;
+        }
+        return await executeAdmittedPublisher({
+          prepared: { ...prepared, startup: { ...prepared.startup, run } }, request, source, settings, control, performance,
+        });
       } finally {
         const dispose = source.dispose;
         if (dispose !== undefined) {

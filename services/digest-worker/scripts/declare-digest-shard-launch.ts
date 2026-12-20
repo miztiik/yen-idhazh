@@ -1,5 +1,6 @@
 /** Declare the private launches for native Work and Record. */
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { DigestSelectionEvidenceSchema } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { z } from "zod";
 
 const path = z.string().min(1);
@@ -9,6 +10,7 @@ const selectedShard = {
   dispatchCount: z.int().positive(),
   shard: z.int().nonnegative(),
   writer: WriterIdentitySchema,
+  plan: DigestSelectionEvidenceSchema.optional(),
 };
 
 export const DigestShardLaunchSchema = z.strictObject({

@@ -849,6 +849,19 @@ Python absent from `PATH` to check the native operation chain. Neither case
 dispatches a workflow or contacts the production Git origin.
 The test and CI job allowances do not change the production publication deadline.
 
+The independent Digest oracle runs the native Plan seal, Work and Record from
+serialized inputs and replays the platform metadata without contacting it:
+
+```bash
+bun test --cwd services/digest-publisher ./test/independent-digest-stages.test.ts
+```
+
+For the nonempty Publisher check, point `INDEPENDENT_DIGEST_ORACLE_CHECKOUT`
+at a separate clean checkout with the same prepared story and site runtime.
+Run the same test from the source checkout. The oracle checks the manifest
+and census in the retained candidate, and the refusal of a different Plan,
+against a disposable Git origin.
+
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
 installed, `bun run --cwd tools/council-caller test:owned` also takes a small
 native draw through preparation and replay of saved judge responses.

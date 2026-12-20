@@ -1,6 +1,7 @@
 /** What may an operator ask the digest publisher, and what evidence does it return? */
 import { z } from "zod";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { DigestArtifactReferenceSchema } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { DeliveryPathSchema } from "@idhazh/data-delivery";
 
 export const DIGEST_PUBLISH_ROUTE_VERSION = "2026-12-19" as const;
@@ -22,14 +23,26 @@ const meta = {
   readCompatibility: "current_only; the private publisher and its caller change together",
   changelog: [{ version: DIGEST_PUBLISH_VERSION, change: "Declare the native digest publication command and result." }],
 };
+const commandMeta = {
+  ...meta,
+  version: "2026-12-20",
+  changelog: [
+    { version: "2026-12-20", change: "Admit explicit Plan and Work references and distinguish a Plan mismatch." },
+    ...meta.changelog,
+  ],
+};
 
-export const PublishDigestRequestSchema = z.union([
+export const PublishDigestRequestSchema = z.discriminatedUnion("source", [
   z.strictObject({ source: z.literal("current"), mode: z.literal("publish") }),
   z.strictObject({
     source: z.literal("retained"), source_run_id: sourceRunId,
     mode: z.enum(["check-only", "publish"]),
   }),
-]).meta(meta);
+  z.strictObject({
+    source: z.literal("handoff"), plan: DigestArtifactReferenceSchema, work: DigestArtifactReferenceSchema,
+    mode: z.enum(["check-only", "publish"]),
+  }),
+]).meta(commandMeta);
 export type PublishDigestRequest = z.infer<typeof PublishDigestRequestSchema>;
 
 export const PublishDigestResultSchema = z.strictObject({
@@ -57,18 +70,18 @@ export type PublishDigestResult = z.infer<typeof PublishDigestResultSchema>;
 export const PublishDigestRefusalSchema = z.strictObject({
   version,
   status: z.literal("refused"),
-  code: z.enum(["INPUT", "CHECK", "CANCELLED", "DELIVERY", "UNCONFIRMED"]),
+  code: z.enum(["INPUT", "PLAN_MISMATCH", "CHECK", "CANCELLED", "DELIVERY", "UNCONFIRMED"]),
   candidate_commit: commit.optional(),
 }).superRefine((refusal, context) => {
   if ((refusal.code === "UNCONFIRMED") !== (refusal.candidate_commit !== undefined)) {
     context.addIssue({ code: "custom", path: ["candidate_commit"], message: "Only an unconfirmed attempt names its candidate" });
   }
-}).meta(meta);
+}).meta(commandMeta);
 export type PublishDigestRefusal = z.infer<typeof PublishDigestRefusalSchema>;
 
 export function publisherRefusalStatus(code: PublishDigestRefusal["code"]) {
   switch (code) {
-    case "INPUT": case "CHECK": return 422;
+    case "INPUT": case "PLAN_MISMATCH": case "CHECK": return 422;
     case "CANCELLED": return 503;
     case "DELIVERY": return 502;
     case "UNCONFIRMED": return 500;

@@ -18,6 +18,7 @@ export const PublisherStartupSchema = z.strictObject({
   actions: z.strictObject({
     serverUrl: z.string().min(1),
     repository: z.string().min(1),
+    defaultBranch: z.string().min(1).optional(),
   }).optional(),
   current: z.strictObject({
     selectionPath: z.string().min(1),

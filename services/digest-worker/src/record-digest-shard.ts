@@ -2,10 +2,8 @@
 import { lstat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import {
-  readDigestSelection,
-  WriterIdentitySchema,
-} from "@idhazh/common-contracts";
+import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
@@ -24,6 +22,7 @@ import {
   readOptionalDigestMember as readOptionalMember, readRequiredDigestMember as readRequiredMember,
   readSealedDigestItem,
 } from "./read-digest-sealed-item";
+import { readDigestWorkSelection } from "./read-digest-work-selection";
 
 const RECORD_PRODUCER = "stages.record";
 const LEDGER_NAMES = ["item-health", "summary-quality-evals"] as const;
@@ -44,6 +43,7 @@ export type RecordDigestShardInput = {
   dispatchCount: number;
   shard: number;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
 };
 
 export type RecordDigestShardResult = {
@@ -93,14 +93,6 @@ async function loadSettings(configDirectory: string): Promise<{
   };
 }
 
-function parseSelection(raw: unknown, dispatchCount: number) {
-  try {
-    return readDigestSelection(raw, dispatchCount);
-  } catch {
-    throw new Error("Selected digest articles do not match their declared contract or dispatch matrix");
-  }
-}
-
 export async function recordDigestShard(input: RecordDigestShardInput): Promise<RecordDigestShardResult> {
   const writer = WriterIdentitySchema.parse(input.writer);
   if (writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work") {
@@ -110,11 +102,7 @@ export async function recordDigestShard(input: RecordDigestShardInput): Promise<
     throw new Error("Writer shard differs from the selected dispatch matrix");
   }
 
-  const selectionValue = await readRequiredMember(resolve(input.selectedArticlesPath));
-  const selection = parseSelection(selectionValue, input.dispatchCount);
-  if (writer.run_id !== selection.run_id || writer.attempt !== selection.attempt) {
-    throw new Error("Writer execution differs from the selected digest attempt");
-  }
+  const selection = await readDigestWorkSelection(input);
   const selected = selection.articles.filter(article => article.worker_assignment === input.shard);
   const itemsDirectory = resolve(input.itemsDirectory);
   if (selected.length === 0) {
@@ -156,7 +144,7 @@ export async function recordDigestShard(input: RecordDigestShardInput): Promise<
     const item = await readSealedDigestItem({
       itemsDirectory,
       selected: article,
-      runId: selection.run_id,
+      runId: writer.run_id,
       date: selection.date,
       shard: writer.shard,
       inputs,

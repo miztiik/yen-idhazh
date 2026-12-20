@@ -23,7 +23,7 @@ import { corpusReceiptDayPath, hasCorpusAttemptReceipt, readCorpusReceiptConfig 
 export type CorpusStage = { batch: PreparedDeliveryBatch; permissions: PublisherPermissions };
 type CorpusStageInput = {
   snapshot: PublisherBaseSnapshot; writer: WriterIdentity; date: string;
-  control: PublisherBaseControl; source: "current" | "retained";
+  control: PublisherBaseControl; source: "current" | "retained" | "handoff";
 };
 type Refusal = PublisherCorpusDropCode;
 

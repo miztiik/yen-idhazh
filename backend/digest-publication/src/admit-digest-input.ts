@@ -14,23 +14,29 @@ const SourceSchema = z.strictObject({
 
 export function admitDigestInput(input: {
   source: z.input<typeof SourceSchema>;
+  planSource?: z.input<typeof SourceSchema>;
+  faithfulnessRequested?: boolean;
   selection: unknown;
   dispatchCount: number;
   accountingDate: string;
   completedShards: readonly DigestWorkerMembers[];
 }) {
   const source = SourceSchema.parse(input.source);
+  const plan = input.planSource === undefined ? source : SourceSchema.parse(input.planSource);
   const accountingDate = DateStampSchema.parse(input.accountingDate);
   const workers = readDigestWorkerItems({
     selection: input.selection, dispatchCount: input.dispatchCount,
     accountingDate, completedShards: input.completedShards,
+    ...(input.planSource === undefined ? {} : {
+      workExecution: { runId: `${accountingDate}-${source.runId}`, attempt: source.attempt },
+    }),
   });
-  if (workers.selection.run_id !== `${accountingDate}-${source.runId}`
-    || workers.selection.attempt !== source.attempt
-    || workers.selection.producer_sha !== source.revision) {
+  if (workers.selection.run_id !== `${accountingDate}-${plan.runId}`
+    || workers.selection.attempt !== plan.attempt
+    || workers.selection.producer_sha !== plan.revision) {
     throw new Error("Selection does not identify the authenticated source attempt");
   }
-  return { source, accountingDate, workers };
+  return { source, accountingDate, workers, faithfulnessRequested: input.faithfulnessRequested };
 }
 
 export type AdmittedDigestInput = ReturnType<typeof admitDigestInput>;

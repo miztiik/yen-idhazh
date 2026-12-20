@@ -38,6 +38,7 @@ function verifyReply(reply: PublishDigestReply, request: PublishDigestRequest, s
   if (reply.status === "refused") return reply;
   if ((reply.status === "checked-only") !== (request.mode === "check-only")
     || (request.source === "retained" ? reply.source_run_id !== request.source_run_id
+      : request.source === "handoff" ? reply.source_run_id !== request.work.run_id || reply.source_attempt !== request.work.attempt
       : reply.source_run_id !== startup.run.run_id || reply.source_attempt !== startup.run.attempt
         || reply.source_revision !== startup.revision)) {
     throw new PublisherTaskError("PUBLISHER_RESPONSE_IDENTITY");

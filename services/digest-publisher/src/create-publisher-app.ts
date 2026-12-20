@@ -65,7 +65,7 @@ export function createPublisherApp(input: {
         traceparent: request.headers.get("traceparent") ?? undefined,
         tracestate: request.headers.get("tracestate") ?? undefined,
       });
-      const context = createChildContext(parent ?? startup.run.context);
+      let context = createChildContext(parent ?? startup.run.context);
       const headers = { "Cache-Control": "no-store", "Content-Type": "application/json", ...writeTraceContext(context) };
       const codeOnly = (code: PublishDigestRefusal["code"]): PublishDigestRefusal =>
         ({ version: DIGEST_PUBLISH_VERSION, status: "refused", code });
@@ -107,15 +107,20 @@ export function createPublisherApp(input: {
       if (request.signal.aborted) return refuse(422);
       const command = parsed.data;
       if (command.mode === "publish" && !startup.writesAllowed) return refuse(403);
-      if (command.source === "current" ? prepared.currentSelection === undefined : prepared.retainedRepository === undefined
-        || command.source_run_id === startup.run.run_id) return refuse(422);
+      const bound = command.source === "current" ? prepared.currentSelection !== undefined
+        : command.source === "retained" ? prepared.retainedRepository !== undefined && command.source_run_id !== startup.run.run_id
+        : prepared.openHandoffArtifacts !== undefined && command.work.run_id !== startup.run.run_id
+          && command.plan.run_id !== startup.run.run_id;
+      if (!bound) return refuse(422);
       accepted = true;
       bindings?.disableIdleTimeout?.();
 
       // Closing an HTTP connection is not permission to interrupt push verification.
       const reply = await (async () => {
         try {
-          return PublishDigestResultSchema.parse(await executePublisherCommand({ prepared, request: command, signal }));
+          return PublishDigestResultSchema.parse(await executePublisherCommand({
+            prepared, request: command, signal, context, onLinked: linked => { context = linked; },
+          }));
         } catch (error) {
           return terminalRefusal(error, signal);
         }

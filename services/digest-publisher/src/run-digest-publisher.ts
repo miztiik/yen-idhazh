@@ -25,6 +25,7 @@ async function runDigestPublisher(signal: AbortSignal) {
     try {
       const { values } = parseArgs({ options: {
         source: { type: "string" }, mode: { type: "string" }, "source-run-id": { type: "string" },
+        plan: { type: "string" }, work: { type: "string" },
         workspace: { type: "string" }, "dispatch-count": { type: "string" }, "permit-push": { type: "boolean" },
         runner: { type: "string" },
         "corpus-trigger": { type: "string" },
@@ -32,11 +33,13 @@ async function runDigestPublisher(signal: AbortSignal) {
       const request = PublishDigestRequestSchema.parse({
         source: values.source, mode: values.mode,
         ...(values["source-run-id"] === undefined ? {} : { source_run_id: values["source-run-id"] }),
+        ...(values.plan === undefined ? {} : { plan: JSON.parse(values.plan) }),
+        ...(values.work === undefined ? {} : { work: JSON.parse(values.work) }),
       });
       const workspace = z.string().min(1).parse(values.workspace);
       const writesAllowed = values["permit-push"] === true;
       if (writesAllowed !== (request.mode === "publish") || process.env.GITHUB_JOB !== "assemble"
-        || (request.source === "retained" && values["dispatch-count"] !== undefined)) {
+        || (request.source !== "current" && values["dispatch-count"] !== undefined)) {
         throw new PublisherTaskError("INPUT");
       }
       const current = request.source === "current" ? {
@@ -48,11 +51,20 @@ async function runDigestPublisher(signal: AbortSignal) {
         serverUrl: z.string().min(1).parse(process.env.GITHUB_SERVER_URL),
         repository: z.string().min(1).parse(process.env.GITHUB_REPOSITORY),
       };
+      let defaultBranch: string | undefined;
+      if (request.source === "handoff") {
+        defaultBranch = z.string().min(1).parse(process.env.DIGEST_DEFAULT_BRANCH);
+        const ref = `refs/heads/${defaultBranch}`;
+        if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch" || process.env.GITHUB_REF !== ref
+          || process.env.GITHUB_WORKFLOW_REF !== `${actions.repository}/.github/workflows/digest-recovery.yml@${ref}`
+          || values["corpus-trigger"] !== undefined) throw new PublisherTaskError("INPUT");
+      }
       const revision = CommitShaSchema.parse(process.env.GITHUB_SHA);
       const run_id = positiveDecimal.parse(process.env.GITHUB_RUN_ID);
       const attempt = positiveCount.parse(process.env.GITHUB_RUN_ATTEMPT);
       const runner = z.string().min(1).parse(values.runner);
-      return { request, workspace, current, writesAllowed, actions, revision, run_id, attempt, runner,
+      return { request, workspace, current, writesAllowed,
+        actions: { ...actions, ...(defaultBranch === undefined ? {} : { defaultBranch }) }, revision, run_id, attempt, runner,
         corpusTrigger: values["corpus-trigger"] };
     } catch (error) {
       throw new PublisherTaskError("INPUT", error);

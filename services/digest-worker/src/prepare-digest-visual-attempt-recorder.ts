@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readDigestSelection } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
@@ -27,6 +28,7 @@ export async function prepareDigestVisualAttemptRecorder(input: {
   stateRoot: string;
   selection: ReturnType<typeof readDigestSelection>;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   exchange: DigestModelExchange;
   onCompleted: (file: DigestRecordCompletedFile) => void | Promise<void>;
 }): Promise<(item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>> {
@@ -51,6 +53,7 @@ export async function prepareDigestVisualAttemptRecorder(input: {
   return async item => {
     const health = buildDigestItemHealthRow({
       selection: input.selection, writer: input.writer, ...item,
+      ...(input.plan === undefined ? {} : { plan: input.plan }),
       visualExtractionSettings: {
         max_per_article: input.exchange.elements.max_per_article,
         min_chart_points: input.exchange.visuals.min_chart_points,

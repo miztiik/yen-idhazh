@@ -47,7 +47,7 @@ export async function preparePublisherCandidate(input: {
   config: PublisherExecutionConfig;
   admission: AdmittedDigestInput;
   writer: WriterIdentity;
-  source: "current" | "retained";
+  source: "current" | "retained" | "handoff";
   mode: "publish" | "check-only";
   assemblySettings: Settings;
   recordSettings: RecordSettings;

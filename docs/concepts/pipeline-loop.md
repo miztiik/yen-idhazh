@@ -128,6 +128,12 @@ attempt, UTC day, checkout revision and authoritative matrix before loading
 the model, then rechecks the same selection bytes for finalization
 ([why](../reference/github-actions.md#design-rationale)).
 
+Operators may also run Plan, Work and the Publisher separately. The first run
+seals the original selection and Work controls; the second records the exact
+Plan and all shard outcomes. The Publisher verifies both before assembling.
+Neither Plan nor Work writes to Git in this mode. See
+[run the stages independently](../how-to/run-the-pipeline.md#run-the-stages-independently).
+
 **Table A - What each job reads, calls and leaves**
 
 | Id | Job | Reads | Calls | Leaves |

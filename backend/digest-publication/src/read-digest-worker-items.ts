@@ -42,10 +42,12 @@ export interface ReadDigestWorkerItemsInput {
   dispatchCount: number;
   accountingDate: string;
   completedShards: readonly DigestWorkerMembers[];
+  workExecution?: { runId: string; attempt: number };
 }
 
 export interface ReadDigestWorkerItemsResult {
   selection: DigestSelectedArticlesArtifact;
+  runId: string;
   dispatchCount: number;
   items: readonly DigestWorkerItem[];
   failedItemIds: readonly string[];
@@ -131,6 +133,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
   const accountingDate = DateStampSchema.parse(input.accountingDate);
   const selection = readDigestSelection(input.selection, dispatchCount);
   if (selection.date !== accountingDate) throw new Error("selection date does not match accounting date");
+  const runId = input.workExecution?.runId ?? selection.run_id;
 
   const selectedByShard = new Map<number, Map<string, SelectedDigestArticle>>();
   for (const article of selection.articles) {
@@ -209,20 +212,25 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
     if (summary !== null && summary.status === "ok" && !summary.summary) {
       throw new Error("successful worker summary has no published text");
     }
+    if (input.workExecution !== undefined && summary !== null && summary.attempt !== input.workExecution.attempt) {
+      throw new Error("worker summary does not match its Work attempt");
+    }
     if (health !== null && (
       health.date !== selection.date
-      || health.run_id !== selection.run_id
+      || health.run_id !== runId
       || health.source_id !== selected.feed_id
       || health.canonical_url !== selected.canonical_url
       || health.machine_shard !== shard
       || health.machine_job !== "work"
+      || (input.workExecution !== undefined && (health.machine_pipeline_name !== "digest" || health.machine_task_name !== "work"))
     )) {
       throw new Error("worker health row does not match its source, run, or shard");
     }
     if (evaluation !== null && (
       evaluation.date !== selection.date
-      || evaluation.run_id !== selection.run_id
+      || evaluation.run_id !== runId
       || evaluation.source_url !== selected.canonical_url
+      || (input.workExecution !== undefined && evaluation.summary_attempt !== input.workExecution.attempt)
     )) {
       throw new Error("worker evaluation does not match its source run");
     }
@@ -255,7 +263,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
       throw new Error("worker evaluation has no successful summary");
     }
     validateDigestWorkerMembers({
-      selected, runId: selection.run_id, date: selection.date, shard,
+      selected, runId, date: selection.date, shard,
       inputs: members?.has(INPUTS_MEMBER) ? inputs : null,
       article, summary, evalRow: evaluation, visual, health,
     });
@@ -264,6 +272,7 @@ export function readDigestWorkerItems(input: ReadDigestWorkerItemsInput): ReadDi
   });
   return {
     selection,
+    runId,
     dispatchCount,
     items,
     failedItemIds: items.filter(isFailed).map(item => item.selected.item_id),

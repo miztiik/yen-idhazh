@@ -16,14 +16,21 @@ import { decodePublisherDiagnostic } from "../src/decode-publisher-diagnostic";
 import { readDeliveryRefusal } from "../src/read-delivery-refusal";
 import { writePublisherReceipt } from "../src/write-publisher-receipt";
 
-test("the command accepts only current publication or a named retained attempt", () => {
+test("the command accepts only current, retained or an exact independent handoff", () => {
   expect(PublishDigestRequestSchema.safeParse({ source: "current", mode: "publish" }).success).toBe(true);
   expect(PublishDigestRequestSchema.safeParse({ source: "retained", source_run_id: "21", mode: "check-only" }).success).toBe(true);
+  const plan = { run_id: "21", attempt: 1, artifact_id: "25", archive_sha256: "a".repeat(64) };
+  const work = { run_id: "28", attempt: 2, artifact_id: "30", archive_sha256: "b".repeat(64) };
+  const handoff = { source: "handoff", mode: "check-only", plan, work };
+  expect(PublishDigestRequestSchema.safeParse(handoff).success).toBe(true);
   for (const command of [
     { source: "current", mode: "check-only" },
     { source: "current", mode: "publish", path: "other" },
     { source: "retained", source_run_id: "021", mode: "publish" },
     { source: "retained", source_run_id: "1", mode: "restore-only" },
+    { source: "handoff", mode: "publish", plan },
+    { ...handoff, mode: "publish", candidate: "checked-candidate" },
+    { ...handoff, work: { ...work, attempt: "2" } },
   ]) expect(PublishDigestRequestSchema.safeParse(command).success).toBe(false);
 });
 

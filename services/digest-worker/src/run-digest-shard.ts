@@ -1,8 +1,8 @@
 /** Run one selected digest shard against the configured native worker boundaries. */
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createRootContext, readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { BINDING_ENV } from "@idhazh/faithfulness-scorer";
 import { StartItemWindowSchema } from "@idhazh/host-probes/profile-commands";
@@ -20,6 +20,7 @@ import { prepareDigestVisualAttemptRecorder } from "./prepare-digest-visual-atte
 import type { DigestRecordCompletedFile } from "./prepare-digest-record-delivery";
 import { processDigestShardWork } from "./process-digest-shard-work";
 import { readDigestVisualHistory } from "./read-digest-visual-history";
+import { digestWorkTraceContext, readDigestWorkSelection } from "./read-digest-work-selection";
 import { beginDigestWork } from "./record-digest-work";
 import { readDigestTaskReceipt } from "./read-digest-task-receipt";
 import { measureDigestOperations } from "./measure-digest-operations";
@@ -68,6 +69,7 @@ export async function runDigestShard(input: {
   dispatchCount: number;
   shard: number;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   signal: AbortSignal;
   faithfulness: boolean;
   modelTransport?: ModelTransport;
@@ -93,16 +95,12 @@ export async function runDigestShard(input: {
   const { performanceDirectory, captureDirectory, evidenceDirectory, visualAttemptStateRoot } =
     await resolveDigestPrivateDirectories(input);
   const started = performance.now();
-  const selection = readDigestSelection(
-    JSON.parse(await readFile(input.selectedArticlesPath, "utf8")) as unknown,
-    input.dispatchCount,
-  );
   const writer = WriterIdentitySchema.parse(input.writer);
-  if (
-    writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
-    || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt
-    || writer.shard !== input.shard
-  ) throw new Error("Digest worker identity differs from the selected shard");
+  const { plan } = input;
+  const selection = await readDigestWorkSelection(input);
+  if (writer.shard !== input.shard || (plan !== undefined && input.faithfulness !== plan.controls.faithfulness)) {
+    throw new Error("Digest worker identity or controls differ from the selected shard");
+  }
   let recording = input.recording;
   if (recording !== undefined) {
     const execution = recording.machine.execution;
@@ -124,12 +122,12 @@ export async function runDigestShard(input: {
   });
   if (prepared.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
   const deadline = started + Math.max(
-    settings.run.shard_timeout_minutes - settings.run.shard_wrap_up_minutes, 0,
+    (plan?.controls.shard_timeout_minutes ?? settings.run.shard_timeout_minutes) - settings.run.shard_wrap_up_minutes, 0,
   ) * 60_000;
   if (performance.now() >= deadline) throw new Error("Digest shard has no time left for preparation");
   input.signal.throwIfAborted();
   const exchange = await createDigestModelExchange(input.root, input.modelTransport, configDirectory);
-  const events = createDigestWorkEvents({ ...settings.logging, runId: selection.run_id, shard: writer.shard });
+  const events = createDigestWorkEvents({ ...settings.logging, runId: writer.run_id, shard: writer.shard });
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
   });
@@ -191,7 +189,7 @@ export async function runDigestShard(input: {
   if (resumed.sealed.size === prepared.length) {
     return { planned: prepared.length, completed: resumed.sealed.size, abandoned: resumed.abandoned };
   }
-  const operation = recording?.machine.context ?? createRootContext();
+  const operation = recording?.machine.context ?? digestWorkTraceContext(plan);
   const trace = createDigestTrace({
     writer, parent: operation, directory: performanceDirectory,
     assignedItemIds: new Set(prepared.map(item => item.selected.item_id)),
@@ -200,7 +198,7 @@ export async function runDigestShard(input: {
   });
   const observations = recording === undefined ? undefined : measureDigestOperations(operation);
   const scoring = await prepareDigestScoring({
-    root: input.root, observability: settings.observability, runId: selection.run_id, requested: input.faithfulness,
+    root: input.root, observability: settings.observability, runId: writer.run_id, requested: input.faithfulness,
     rawBinding: process.env[BINDING_ENV], operation, observations, trace,
     onUnmeasuredScore: () => observations?.markUnavailable("score-faithfulness-window"),
   });
@@ -210,6 +208,7 @@ export async function runDigestShard(input: {
       recordVisual = await prepareDigestVisualAttemptRecorder({
         configDirectory, stateRoot: visualAttemptStateRoot,
         selection, writer, exchange, onCompleted: input.onVisualAttempt,
+        ...(plan === undefined ? {} : { plan }),
       });
     } catch {
       input.signal.throwIfAborted();
@@ -238,7 +237,7 @@ export async function runDigestShard(input: {
       sealedItemIds: resumed.sealed,
       operation, observations, trace, events,
       onItemStarted: settings.logging.item_lines ? (article, startedAt) => events.itemStarted({
-        ...digestItemStartCells(selection, writer, article), ...runtimeFacts,
+        ...digestItemStartCells(selection, writer, article, plan), ...runtimeFacts,
         model_id: exchange.runtime.modelId, cpu_model: recording?.machine.cpuModel,
         item_started_at: startedAt,
       }) : undefined,
@@ -255,6 +254,7 @@ export async function runDigestShard(input: {
     });
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
+      ...(plan === undefined ? {} : { plan }),
       exchange, contextTokens: inputs.n_ctx, scoring, publishedMarks, deadline,
       signal: input.signal, evidenceDirectory, recordVisual,
       openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,

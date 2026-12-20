@@ -24,7 +24,7 @@ export async function writeDigestCensus(input: {
       text: article.text, ...input.extraction,
     }) : null;
     return buildCensusRow({
-      item, date: admission.selection.date, runId: admission.selection.run_id, extraction,
+      item, date: admission.selection.date, runId: admission.runId, extraction,
     });
   });
   return persistLedger({
