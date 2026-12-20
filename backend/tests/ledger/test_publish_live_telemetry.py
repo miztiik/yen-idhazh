@@ -22,7 +22,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_index import LiveIndex
 from idhazh.contracts.seen import PublishedRow
 from utilities import live_telemetry_delivery, publish_live_telemetry
-from utilities.publish_to_repo import Status
+from utilities.native_publication import Status
 from utilities.record_live_telemetry_run import build_live_telemetry_row, record_live_telemetry_run
 from utilities.record_pages_publication import record_pages_publication
 
@@ -465,8 +465,25 @@ def test_final_pass_never_certifies_an_incomplete_or_different_source_tree(
         _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(other))
         article = _write_published(other / "state", day, _SHA_ONE, "ai-001")
         _commit_inputs(other, article)
+        hook = origin / "hooks" / "post-receive"
+        hook.write_bytes(
+            b"#!/bin/sh\n"
+            b"set -eu\n"
+            b"read -r old new ref\n"
+            b'test "$ref" = refs/heads/main || exit 0\n'
+            b"later=$(git --git-dir=. -c 'user.name=Fixture Seed' "
+            b"-c user.email=seed@example.invalid "
+            b'commit-tree "$new^{tree}" -p "$new" -m "A later writer advanced main")\n'
+            b'git --git-dir=. update-ref "$ref" "$later" "$new"\n'
+        )
+        hook.chmod(0o755)
 
     base, record = _record_revision(work, instant, "100")
+    if fault == "concurrent-input":
+        observed = _git(origin, "rev-parse", "main").strip()
+        assert record != observed
+        assert _git(origin, "rev-parse", "main^").strip() == record
+        assert _git(origin, "rev-list", "--parents", "-n", "1", record).split() == [record, base]
     assert live_telemetry_delivery.publish_completed_run(
         work, record_base=base, record_commit=record, today=day
     ) is None
