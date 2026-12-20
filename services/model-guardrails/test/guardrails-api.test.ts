@@ -26,7 +26,7 @@ import type { JudgeProgressEvent } from "../src/declare-judge-progress";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { SelfChecksSchema } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { assertNoAmbientProxy } from "../src/load-model-runtime";
+import { assertNoAmbientProxy, readModelHttpError } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
 import { observeJudgeWork } from "../src/observe-judge-work";
 import { executeModelCanaries } from "../src/run-canaries";
@@ -112,6 +112,25 @@ const summaryTransport: ModelTransport = async (url, payload) => {
     timings: { prompt_n: 120, predicted_n: 18, prompt_per_second: 27.5, predicted_per_second: 11.25 },
   };
 };
+
+test("HTTP errors retain their message and only expose bounded context counts", async () => {
+  const url = "http://127.0.0.1:8080/v1/chat/completions";
+  const fixture = await readFile(join(repoRoot, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
+  const error = await readModelHttpError(new Response(fixture, { status: 400 }), url);
+  expect(error.message).toBe(`Model server returned HTTP 400 for ${url}`);
+  expect(error.context).toEqual({ promptTokens: 9310, windowTokens: 8192 });
+  expect(JSON.stringify(error)).not.toContain("request (9310 tokens)");
+  const invalidCounts = await readModelHttpError(new Response(JSON.stringify({ error: {
+    type: "exceed_context_size_error", n_prompt_tokens: "9310", n_ctx: 8192,
+  } }), { status: 400 }), url);
+  expect(invalidCounts.context).toEqual({ promptTokens: null, windowTokens: 8192 });
+  for (const body of ["{", "x".repeat(1_048_577), JSON.stringify({ error: {
+    type: "other", n_prompt_tokens: 4, n_ctx: 2,
+  } })]) {
+    expect((await readModelHttpError(new Response(body, { status: 400 }), url)).context).toBeUndefined();
+  }
+  expect((await readModelHttpError(new Response(fixture, { status: 503 }), url)).context).toBeUndefined();
+});
 
 test("guardrails HTTP app serves health and rejects wrong methods, paths, and run requests", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-api-"));

@@ -407,7 +407,7 @@ test("native Work prepares and records a selected article using recorded service
     onVisualAttempt: file => { completedVisuals.push(file); },
     dispatchCount, shard, writer,
     faithfulness: false, signal: new AbortController().signal, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template" }),
+    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
     textAnalysisTransport: async (_url, init) => {
       analysisTrace = new Headers(init.headers).get("traceparent") ?? "";
       return Response.json({
@@ -419,6 +419,7 @@ test("native Work prepares and records a selected article using recorded service
     },
     modelTransport: async (url, payload) => {
       if (url.endsWith("/apply-template")) return recordedTemplate(payload);
+      if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
       summaryMessages = payload.messages as { role: string; content: string }[];
       summaryBudget = payload.max_tokens;
       return {
@@ -529,7 +530,7 @@ test.each(["model_unreachable", "model_timed_out"] as const)(
         ...recordInput(recording), root: resolve(import.meta.dir, "../../../"),
         configDirectory: undefined, itemsDirectory, performanceDirectory: join(root, "performance"),
         faithfulness: false, signal: new AbortController().signal, searchBinding: null,
-        readModelProps: async () => ({ chat_template: "recorded model template" }),
+        readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
         textAnalysisTransport: async () => Response.json({
           features: [
             { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -539,6 +540,7 @@ test.each(["model_unreachable", "model_timed_out"] as const)(
         modelTransport: async (url, payload, _timeout, signal) => {
           const path = new URL(url).pathname;
           if (path === "/apply-template") return recordedTemplate(payload);
+          if (path === "/tokenize") return { tokens: Array(90).fill(1) };
           return defaultModelTransport(`http://127.0.0.1:${address.port}${path}`, payload, requestTimeoutMs, signal);
         },
       });
@@ -580,9 +582,12 @@ test("model work takes the shortest sources first and keeps selection order for 
     startedAt: `${selection.date}T12:00:00Z`, started: performance.now(), ready: performance.now(), index,
   }));
   await Promise.all(work.map(({ article }) => writeDigestPreparedArticle(itemsDirectory, article)));
-  const exchange = await createDigestModelExchange(resolve(import.meta.dir, "../../.."), async () => {
+  const exchange = await createDigestModelExchange(resolve(import.meta.dir, "../../.."), async url => {
+    if (url.endsWith("/apply-template")) return { prompt: "recorded prompt" };
+    if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
     throw new Error("Model server returned HTTP 503");
   });
+  exchange.contextWindowTokens = 32768;
   const modelOrder: string[] = [];
   exchange.onModelCall = async ({ article }) => { modelOrder.push(article.item_id); };
   const lines: string[] = [];
@@ -692,7 +697,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     },
     dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
     faithfulness: false, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template" }),
+    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
     textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string> }) => {
       if (!profileStarted) analysisBeforeProfile = true;
       const request = readTraceContext(init.headers);
@@ -711,6 +716,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
           `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
         ).join("") + "<|im_start|>assistant" };
       }
+      if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
       calls += 1;
       if (!cancelAfterVisual && calls === 2) throw new Error("Recorded model exchange failed");
       return {
@@ -988,12 +994,14 @@ test("Work retains wind decisions before scoring and seals items without optiona
     let visualMessages: { role: string; content: string }[] = [];
     const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: "1024" } });
     const exchange = {
-      ...initial, visuals,
+      ...initial, visuals, contextWindowTokens: 32768,
       runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: Number(inputs.sampling.max_tokens) } },
       onModelCall: createDigestCaptureWriter({
         directory: captureDirectory, markers: captureMarkers, keepPrompt: true, keepReply: true,
       }),
-      transport: async (_url: string, payload: Record<string, unknown>) => {
+      transport: async (url: string, payload: Record<string, unknown>) => {
+        if (url.endsWith("/apply-template")) return recordedTemplate(payload);
+        if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
         calls += 1;
         if (calls === 1) summaryMessages = payload.messages as typeof summaryMessages;
         if (calls === 2) visualMessages = payload.messages as typeof visualMessages;
@@ -1153,7 +1161,12 @@ test("private capture flags preserve failed calls without inventing replies", as
     const calls: unknown[] = [];
     const exchange: Awaited<ReturnType<typeof createDigestModelExchange>> = {
       ...base,
-      transport: async () => { throw new TypeError("recorded connection failure"); },
+      contextWindowTokens: 32768,
+      transport: async url => {
+        if (url.endsWith("/apply-template")) return { prompt: "recorded prompt" };
+        if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+        throw new TypeError("recorded connection failure");
+      },
       onModelCall: createDigestCaptureWriter({
         directory, markers: captureMarkers, keepPrompt, keepReply, measurePrompt: true,
       }),
@@ -1180,7 +1193,9 @@ test("private capture flags preserve failed calls without inventing replies", as
     const text = "Incomplete \u{1f4a8}";
     const exchange = {
       ...base,
-      transport: async () => ({
+      contextWindowTokens: 32768,
+      transport: async (url: string) => url.endsWith("/apply-template") ? { prompt: "recorded prompt" }
+        : url.endsWith("/tokenize") ? { tokens: Array(10).fill(1) } : ({
         choices: [{ finish_reason: "length", message: { content: text } }],
         usage: { prompt_tokens: 10, completion_tokens: 2 },
       }),

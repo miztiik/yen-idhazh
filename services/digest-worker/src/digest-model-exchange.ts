@@ -8,6 +8,8 @@ import {
   defaultModelTransport,
   GuardrailsModelFileSchema,
   loadActiveModelRuntime,
+  ModelHttpError,
+  ModelResponseError,
 } from "@idhazh/model-guardrails/model-runtime";
 import type {
   ActiveModelRuntime,
@@ -17,6 +19,7 @@ import { VisualsConfigSchema } from "@idhazh/visuals";
 import type { VisualType, VisualsConfig } from "@idhazh/visuals";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import { classifyDigestConnectionFailure } from "./classify-digest-connection-failure";
+import { countDigestPromptTokens } from "./count-digest-prompt-tokens";
 import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
@@ -129,6 +132,8 @@ export type DigestModelExchange = {
   summarySystem: string;
   planVisualTemplate: string;
   transport: ModelTransport;
+  contextWindowTokens?: number;
+  reportPromptCount?: (entry: DigestPromptCount, warning: boolean) => void;
   onModelCall?: (input: {
     article: Article;
     call: DigestModelCall;
@@ -138,6 +143,17 @@ export type DigestModelExchange = {
   observeModelCall?: (observation: DigestModelCallObservation) => void;
   startModelCall?: (call: DigestModelCall) => (() => void) | undefined;
   reportModelCall?: (observation: DigestModelCallObservation, capture: DigestCaptureFacts | undefined) => void;
+};
+
+type DigestPromptCount = {
+  event: string;
+  item_id: string;
+  counted_prompt_tokens: number;
+  reported_prompt_tokens: number | null;
+  window_tokens: number;
+  room_tokens: number;
+  count_ms: number;
+  generation_ms: number;
 };
 
 type ActiveTaxonomy = {
@@ -155,6 +171,7 @@ export type DigestModelFailureCode =
   | "model_unreachable"
   | "model_refused"
   | "model_timed_out"
+  | "context_exceeded"
   | "output_truncated"
   | "bad_shape";
 
@@ -388,6 +405,7 @@ async function sendCompletion(
   signal: AbortSignal,
   article: Article,
   call: DigestModelCall,
+  count?: { tokens: number; elapsedMs: number; window: number },
 ): Promise<DigestModelReply> {
   signal.throwIfAborted();
   const budgetTokens = z.int().positive().parse(payload.max_tokens);
@@ -395,13 +413,26 @@ async function sendCompletion(
   const started = performance.now();
   let result: ReturnType<typeof readModelReply> | undefined;
   try {
-    result = await sendCompletionRequest(exchange, payload, signal);
+    result = await sendCompletionRequest(exchange, payload, signal, count);
     signal.throwIfAborted();
     return result.reply;
   } finally {
     stopWaiting?.();
+    const elapsedMs = Math.trunc(performance.now() - started);
+    if (count !== undefined) {
+      const reported = result?.readings.inputTokens ?? null;
+      const mismatch = reported === null || reported !== count.tokens;
+      const entry: DigestPromptCount = {
+        event: mismatch ? "digest_prompt_count_mismatch" : "digest_prompt_count",
+        item_id: article.item_id, counted_prompt_tokens: count.tokens,
+        reported_prompt_tokens: reported, window_tokens: count.window,
+        room_tokens: count.window - count.tokens, count_ms: count.elapsedMs, generation_ms: elapsedMs,
+      };
+      if (exchange.reportPromptCount !== undefined) exchange.reportPromptCount(entry, mismatch);
+      else (mismatch ? console.warn : console.error)(JSON.stringify(entry));
+    }
     const observation = {
-      call, elapsedMs: Math.trunc(performance.now() - started), readings: result?.readings ?? null, budgetTokens,
+      call, elapsedMs, readings: result?.readings ?? null, budgetTokens,
     };
     exchange.observeModelCall?.(observation);
     let capture: DigestCaptureFacts | undefined;
@@ -418,6 +449,7 @@ async function sendCompletionRequest(
   exchange: DigestModelExchange,
   payload: Record<string, unknown>,
   signal: AbortSignal,
+  count?: { tokens: number; elapsedMs: number; window: number },
 ): Promise<ReturnType<typeof readModelReply>> {
   let raw: Record<string, unknown>;
   try {
@@ -428,34 +460,55 @@ async function sendCompletionRequest(
       signal,
     );
   } catch (error) {
-    signal.throwIfAborted();
-    if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new DigestModelExchangeError(
-        "model_timed_out",
-        "Digest model request timed out",
-        undefined,
-        error,
-      );
-    }
-    if (error instanceof TypeError || classifyDigestConnectionFailure(error) !== undefined) {
-      throw new DigestModelExchangeError(
-        "model_unreachable",
-        "Digest model did not answer",
-        undefined,
-        error,
-      );
-    }
-    if (error instanceof Error && /^Model server returned HTTP \d{3}\b/u.test(error.message)) {
-      throw new DigestModelExchangeError(
-        "model_refused",
-        "Digest model refused the request",
-        undefined,
-        error,
-      );
-    }
-    throw error;
+    throwDigestTransportFailure(error, signal, count);
   }
   return readModelReply(raw, exchange.runtime.modelId);
+}
+
+function throwDigestTransportFailure(
+  error: unknown,
+  signal: AbortSignal,
+  count?: { tokens?: number; window: number },
+): never {
+  signal.throwIfAborted();
+  if (error instanceof z.ZodError || error instanceof ModelResponseError) {
+    throw new DigestModelExchangeError("bad_shape", "Digest model returned malformed data", undefined, error);
+  }
+  if (error instanceof DOMException && error.name === "TimeoutError") {
+    throw new DigestModelExchangeError(
+      "model_timed_out",
+      "Digest model request timed out",
+      undefined,
+      error,
+    );
+  }
+  if (error instanceof TypeError || classifyDigestConnectionFailure(error) !== undefined) {
+    throw new DigestModelExchangeError(
+      "model_unreachable",
+      "Digest model did not answer",
+      undefined,
+      error,
+    );
+  }
+  if (error instanceof Error && /^Model server returned HTTP \d{3}\b/u.test(error.message)) {
+    if (error instanceof ModelHttpError && error.status === 400 && error.context !== undefined) {
+      const available = (value: number | null | undefined) => value === null || value === undefined
+        ? "unavailable" : String(value);
+      throw new DigestModelExchangeError(
+        "context_exceeded",
+        `refuser=server; counted_prompt_tokens=${available(count?.tokens)}; window_tokens=${available(count?.window)}; server_prompt_tokens=${available(error.context.promptTokens)}; server_window_tokens=${available(error.context.windowTokens)}`,
+        undefined,
+        error,
+      );
+    }
+    throw new DigestModelExchangeError(
+      "model_refused",
+      "Digest model refused the request",
+      undefined,
+      error,
+    );
+  }
+  throw error;
 }
 
 export async function createDigestModelExchange(
@@ -539,12 +592,28 @@ export async function requestDigestSummary(input: {
   signal: AbortSignal;
 }): Promise<{ reply: DigestModelReply; draft: unknown }> {
   const schema = summaryReplySchema(input.exchange.taxonomy);
+  const window = input.exchange.contextWindowTokens;
+  if (!Number.isSafeInteger(window) || window === undefined || window <= 0) {
+    throw new Error("Digest summary requires the live model slot context");
+  }
+  const payload = buildDigestSummaryRequest(input);
+  const started = performance.now();
+  let tokens: number;
+  try {
+    tokens = await countDigestPromptTokens({
+      runtime: input.exchange.runtime, transport: input.exchange.transport, payload, signal: input.signal,
+    });
+  } catch (error) {
+    throwDigestTransportFailure(error, input.signal, { window });
+  }
+  const count = { tokens, window, elapsedMs: Math.trunc(performance.now() - started) };
   const reply = await sendCompletion(
     input.exchange,
-    buildDigestSummaryRequest(input),
+    payload,
     input.signal,
     input.article,
     "summary",
+    count,
   );
   if (reply.finish_reason !== "stop") {
     const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";

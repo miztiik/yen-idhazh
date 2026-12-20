@@ -25,6 +25,7 @@ import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
 import { reportDigestWorkBudget } from "./report-digest-work-budget";
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { digestMeasurementToken } from "./record-digest-item-timing";
+import { renderDigestPrompt } from "./count-digest-prompt-tokens";
 
 const UNRECORDED_BUILD = "build-not-recorded";
 const UNRECORDED_TEMPLATE = "chat-template-not-recorded";
@@ -423,6 +424,11 @@ export async function buildDigestPipelineInputs(input: {
   }
   const propsReader = input.readProps ?? defaultPropsReader;
   const props = await propsReader(`${baseUrl}/props`, input.exchange.runtime.timeoutMs, input.signal);
+  const liveContext = z.object({
+    default_generation_settings: z.object({ n_ctx: PositiveIntegerSchema }),
+  }).safeParse(props);
+  if (!liveContext.success) throw new Error("Digest model props must report a positive safe slot context");
+  input.exchange.contextWindowTokens = liveContext.data.default_generation_settings.n_ctx;
   const chatTemplate = typeof props.chat_template === "string" && props.chat_template.length > 0
     ? props.chat_template
     : UNRECORDED_TEMPLATE;
@@ -439,21 +445,13 @@ export async function buildDigestPipelineInputs(input: {
   }
   const renderedPrompts: string[] = [];
   for (const messages of definitions.promptVariants) {
-    const rendered = await input.exchange.transport(
-      `${baseUrl}/apply-template`,
-      {
-        messages,
-        ...(Object.keys(input.exchange.runtime.chatTemplateKwargs).length > 0
-          ? { chat_template_kwargs: input.exchange.runtime.chatTemplateKwargs }
-          : {}),
-      },
-      input.exchange.runtime.timeoutMs,
-      input.signal,
-    );
-    if (typeof rendered.prompt !== "string" || rendered.prompt.length === 0) {
-      throw new Error("Digest model template did not render an article-free prompt");
-    }
-    renderedPrompts.push(rendered.prompt);
+    renderedPrompts.push(await renderDigestPrompt({
+      runtime: input.exchange.runtime, transport: input.exchange.transport, messages,
+      ...(Object.keys(input.exchange.runtime.chatTemplateKwargs).length > 0
+        ? { chatTemplateKwargs: input.exchange.runtime.chatTemplateKwargs }
+        : {}),
+      signal: input.signal,
+    }));
   }
   if (input.reportPromptBudget) {
     try {
