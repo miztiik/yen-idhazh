@@ -82,8 +82,7 @@ async function readFileContainer<T extends object>(
       || (envelope.tier === "compact" && identity.covers.startsWith(`${envelope.covers}-`)))) {
       throw new LedgerHistoryReadError("Stored JSON row belongs to another ledger or period");
     }
-    if (envelope.tier === "raw"
-      && !rawRowMatchesWriter(identity, writer, envelope.unit_id, rowFields.includes("run_id"))) {
+    if (envelope.tier === "raw" && !rawRowMatchesWriter(identity, writer, envelope.unit_id)) {
       throw new LedgerHistoryReadError("Raw JSON row identity differs from its writer envelope");
     }
     if (projection !== undefined && projection.projectedFields.some(field => !Object.hasOwn(record, field))) {

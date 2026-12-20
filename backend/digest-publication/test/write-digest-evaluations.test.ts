@@ -4,10 +4,11 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import { DateStampSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import { EVAL_ROW_VERSION, EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
 import { ITEM_HEALTH_ROW_VERSION, ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { readLedgerParquet } from "@idhazh/ledger-file-writer";
+import { z } from "zod";
 import { buildEnvelopeMetadata } from "../../../packages/ledger-file-writer/src/parquet/envelope-footer";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { readDigestWorkerItems } from "../src/read-digest-worker-items";
@@ -78,11 +79,16 @@ test("files admitted measurements and preserves the ledger's paused response", a
         await writeFile(jsonPath, `${JSON.stringify(Object.fromEntries(metadata))}\n${contents}`);
       }
       await writeJson(jsonRow);
-      const jsonRead = () => readLedgerFile(jsonPath, "summary-quality-evals",
+      const jsonRead = await readLedgerFile(jsonPath, "summary-quality-evals",
         { schema: EvalRowSchema, schemaVersion: EVAL_ROW_VERSION });
-      expect((await jsonRead()).rows[0]!.row.run_id).toBe(RUN_ID);
+      expect(jsonRead.rows[0]!.row.run_id).toBe(RUN_ID);
+      const projectJson = () => readLedgerFile(jsonPath, "summary-quality-evals", {
+        schema: z.strictObject({ date: DateStampSchema }),
+        schemaVersion: EVAL_ROW_VERSION, projectedFields: ["date"],
+      });
+      expect((await projectJson()).rows).toEqual([{ identity: persisted.rows[0]!.identity, row: { date: DATE } }]);
       await writeJson({ ...jsonRow, attempt: writer.attempt + 1 });
-      await expect(jsonRead()).rejects.toThrow("Ledger file cannot be decoded or validated");
+      await expect(projectJson()).rejects.toHaveProperty("cause.message", "Raw JSON row identity differs from its writer envelope");
 
       const census = await writeDigestCensus({
         admission, outputRoot, writer,

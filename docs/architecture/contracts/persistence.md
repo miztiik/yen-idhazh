@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-20
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -250,7 +250,14 @@ a named read refusal.
 
 **A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each model's before-validator.
 
-The native JSON and Parquet readers preserve this source-run precedence for evaluation and item-health rows, including a retained run filed by a later publisher. The writer-derived file and unit identities, the remaining raw identity cells and the content digest are still checked.
+**Raw row identity follows the stored ledger, not the requested projection.**
+In the shared TypeScript Parquet and legacy JSON-lines readers, `item-health`,
+`summary-quality-evals` and `run-shards` store the source run in the row's
+`run_id`, which can differ from the file writer's run. Other ledgers read
+through this boundary require the raw row's `run_id` to match the writer's.
+Both readers still verify the content digest and the writer-derived file and
+unit IDs. Every raw row must match the envelope's `ledger`, `covers`, `attempt`,
+`job`, `pipeline_name`, `task_name`, `shard` and `unit_id`.
 
 `content_sha256` is taken over the rows as canonical JSON lines whatever the container, so a copy can be proven a copy after a rename.
 
