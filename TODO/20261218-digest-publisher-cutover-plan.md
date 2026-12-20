@@ -90,7 +90,7 @@ Table F - Delivery
 | F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | DONE | urban-pancake | #2507 | session |
 | F3 | 3 | Build and validate the site without Python | - | A | DONE | fuzzy-train | #2509 | session |
 | F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | DONE | expert-pancake | - | session |
-| F5 | 5 | Complete native operational utilities and missing task records | 4, 6 | C | PENDING | - | - | - |
+| F5 | 5 | Complete native operational utilities and missing task records | 4, 6 | C | DONE | native-digest-operations | - | session |
 | F6 | 6 | Build native Work and Record for the Publisher cutover | 1, 2, 3 | B | DONE | friendly-pancake | - | session |
 | F7 | 7 | Remove the daily publication veto | - | A | DONE | miniature-chainsaw | #2505 | session |
 | F8 | 8 | Run Plan, Work and publication independently | 5, 6 | E | PENDING | - | - | - |
