@@ -34,7 +34,7 @@ function failedSummary(input: {
   attempt: number;
   generatedAt: string;
   summarizeMs: number;
-  failureCode: "model_unreachable" | "model_refused" | "model_timed_out" | "output_truncated" | "bad_shape"
+  failureCode: "model_unreachable" | "model_refused" | "model_timed_out" | "context_exceeded" | "output_truncated" | "bad_shape"
     | "summary_too_short" | "leaked_address";
   detail: string;
   reply?: DigestModelReply;
