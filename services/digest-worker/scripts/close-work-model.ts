@@ -3,6 +3,7 @@ import { lstat } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { z } from "zod";
 import { recordDigestServingLaunch } from "./record-digest-serving";
 import { readWorkHostReceipt } from "./read-work-receipts";
@@ -36,6 +37,7 @@ export async function captureWorkModel(root: string, performanceDirectory: strin
 
 export async function closeAndRecordWorkModel(input: {
   root: string; configDirectory: string; date: string; writer: WriterIdentity; dispatchCount: number;
+  plan?: DigestSelectionEvidence;
   itemsDirectory: string; performanceDirectory: string; selectedArticlesPath: string;
   modelId: string | undefined; outcome: RuntimeOutcome;
 }) {
@@ -59,6 +61,7 @@ export async function closeAndRecordWorkModel(input: {
       root: input.root, selectedArticlesPath: input.selectedArticlesPath, itemsDirectory: input.itemsDirectory,
       performanceDirectory: input.performanceDirectory, servingCapturePath, expectedModelId: input.modelId,
       dispatchCount: input.dispatchCount, shard: input.writer.shard, writer: input.writer,
+      ...(input.plan === undefined ? {} : { plan: input.plan }),
       ...(hostReceipt === undefined ? {} : { hostReceipt }),
     });
   } catch { warnWork("serving_capture_or_record_refused"); }

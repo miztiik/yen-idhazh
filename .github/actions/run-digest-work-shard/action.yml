@@ -1,0 +1,88 @@
+name: Run native Digest Work
+description: Start the Work services, run the admitted shard, and close the owned processes.
+inputs:
+  has_items:
+    required: true
+    description: Whether preflight admitted assigned items.
+  faithfulness:
+    required: true
+    description: Whether this shard prepares the scorer.
+  llama_cpp_build:
+    required: true
+    description: The Plan's runtime build.
+  llama_cpp_release:
+    required: true
+    description: The Plan's exact runtime release JSON.
+  model_probe:
+    required: true
+    description: Runner-local model health probe.
+runs:
+  using: composite
+  steps:
+    - name: Prepare work APIs
+      id: work_apis
+      if: inputs.has_items == 'true'
+      continue-on-error: true
+      uses: ./.github/actions/prepare-work-apis
+      with:
+        faithfulness: ${{ inputs.faithfulness }}
+
+    - name: Start the text-analysis service
+      if: inputs.has_items == 'true'
+      uses: ./.github/actions/text-analysis-service
+      with:
+        mode: start
+
+    - uses: ./.github/actions/model-server
+      id: model_server
+      if: inputs.has_items == 'true'
+      with:
+        probe_url: ${{ inputs.model_probe }}
+        llama_cpp_build: ${{ inputs.llama_cpp_build }}
+        llama_cpp_release: ${{ inputs.llama_cpp_release }}
+        observe_serving: 'true'
+        entry_proof: digest
+
+    - name: What this runner is
+      if: always()
+      shell: bash
+      env:
+        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
+        MODEL_PATH: ${{ steps.model_server.outputs.weights_path }}
+      run: |
+        echo "pinned llama.cpp build: ${LLAMA_CPP_BUILD}"
+        grep -m1 'model name' /proc/cpuinfo || true
+        nproc || true
+        grep -m1 'system_info' llama-server.log || true
+        LD_LIBRARY_PATH=backend/bin backend/bin/llama-server --version 2>&1 | head -3 || true
+        sha256sum backend/bin/llama-server || true
+        sha256sum "${MODEL_PATH}" || true
+
+    # Work and the model's terminal receipt share one measured machine listener.
+    - name: Work the shard
+      if: ${{ !cancelled() && inputs.has_items == 'true' }}
+      shell: bash
+      env:
+        LLAMA_CPP_BUILD: ${{ inputs.llama_cpp_build }}
+        MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
+        WORK_MODEL_ID: ${{ steps.model_server.outputs.model_id }}
+        WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
+      run: |
+        set -euo pipefail
+        exec bun run --no-install services/host-probes/src/api/run-work-apis.ts \
+          --prepared "$WORK_APIS_PREPARED" -- \
+          bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts work
+
+    - name: Ensure the owned model was closed
+      if: ${{ always() && steps.model_server.outcome != '' && steps.model_server.outcome != 'skipped' }}
+      continue-on-error: true
+      shell: bash
+      env:
+        MODEL_SERVER_OUTCOME: ${{ job.status == 'cancelled' && 'cancelled' || steps.model_server.outcome }}
+      run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts close-model
+
+    - name: Stop the text-analysis service
+      if: always()
+      uses: ./.github/actions/text-analysis-service
+      with:
+        mode: stop

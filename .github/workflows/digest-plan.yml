@@ -1,0 +1,96 @@
+name: Digest Plan
+
+# Capture one selection for independent Work. Nothing from this run is delivered to Git.
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Require this planner UTC date (YYYY-MM-DD). Blank uses the producing day.'
+        default: ''
+      shards:
+        description: 'Run exactly this many work-shard jobs within config/feed-ingest-plan.json partition bounds. Blank derives the count.'
+        default: ''
+      faithfulness:
+        description: 'Run the faithfulness scorer in Work'
+        type: boolean
+        default: true
+      article_limit:
+        description: 'Plan at most this many articles, best first. Blank plans the full day.'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  plan-feed-ingestion:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/actions/machine-apis/
+            /.github/actions/upload-digest-stage/
+            /config/
+            /packages/common-contracts/
+            /packages/data-delivery/
+            /packages/ledger-file-writer/
+            /services/feed-ingest-plan/
+            /services/host-fingerprints/
+            /services/host-probes/
+            /services/serve-pipeline-apis/
+            /services/task-performance/
+            /state/raw/feed-ingest-plan/
+            /state/compact/feed-ingest-plan/
+            /state/raw/published/
+            /state/compact/published/
+            /state/raw/item-health/
+            /state/compact/item-health/
+            /tools/select-runtime-release/
+            /frontend/public/publication.json
+      - uses: ./.github/actions/machine-apis
+      - name: Install locked planner packages
+        run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+      - name: Collect and select articles
+        id: collect
+        env:
+          PERSIST_ARTICLE_TEXT: 'true'
+          DIGEST_PLAN_HANDOFF: 'true'
+          ARTICLE_LIMIT: ${{ inputs.article_limit }}
+          SHARDS: ${{ inputs.shards }}
+        run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
+      - name: Resolve Work scorer and timeout controls
+        id: controls
+        env:
+          DISPATCH_DATE: ${{ inputs.date }}
+          PLANNER_DATE: ${{ steps.collect.outputs.date }}
+          DISPATCH_FAITHFULNESS: ${{ inputs.faithfulness }}
+        run: bun run services/feed-ingest-plan/scripts/read-digest-run-controls.ts
+      - name: Resolve the Work runtime release
+        id: runtime
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts >> "$GITHUB_OUTPUT"
+      - name: Seal the Plan
+        id: seal
+        env:
+          PLAN_SELECTION_PATH: ${{ steps.collect.outputs.selected_articles_artifact }}
+          PLAN_TRACE: ${{ steps.collect.outputs.selection_trace }}
+          PLAN_DATE: ${{ steps.collect.outputs.date }}
+          PLAN_DISPATCH_COUNT: ${{ steps.collect.outputs.dispatch_count }}
+          PLAN_SHARD_TIMEOUT: ${{ steps.controls.outputs.shard_timeout_minutes }}
+          PLAN_FAITHFULNESS: ${{ steps.controls.outputs.faithfulness }}
+          PLAN_LLAMA_CPP_RELEASE: ${{ steps.runtime.outputs.llama_cpp_release }}
+        run: bun run --no-install services/feed-ingest-plan/scripts/seal-digest-plan.ts
+      - uses: ./.github/actions/upload-digest-stage
+        with:
+          name: ${{ steps.seal.outputs.artifact_name }}
+          paths: |
+            ${{ steps.collect.outputs.selected_articles_artifact }}
+            ${{ steps.seal.outputs.selection_evidence }}
+          retention_days: '14'

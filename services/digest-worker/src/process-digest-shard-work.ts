@@ -1,6 +1,7 @@
 /** Summarize, score and seal a prepared shard in shortest-source order. */
 import { readDigestSelection } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
@@ -53,6 +54,7 @@ function abandonedSummary(work: PreparedDigestWork, exchange: DigestModelExchang
 export async function processDigestShardWork(input: {
   selection: Selection;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   work: PreparedDigestWork[];
   itemsDirectory: string;
   evidenceDirectory?: string;
@@ -92,7 +94,7 @@ export async function processDigestShardWork(input: {
     let faithfulnessMs: number | null = null;
     const calls: DigestItemCalls = {};
     if (outOfTime) {
-      summary = abandonedSummary(work, input.exchange, input.selection.attempt);
+      summary = abandonedSummary(work, input.exchange, input.writer.attempt);
       abandoned += 1;
     } else {
       const exchange: DigestModelExchange = {
@@ -109,7 +111,7 @@ export async function processDigestShardWork(input: {
       const modelStarted = performance.now();
       try {
         const result = await buildDigestSummary({
-          article: work.article, exchange, attempt: input.selection.attempt,
+          article: work.article, exchange, attempt: input.writer.attempt,
           generatedAt: utcNow(), signal: input.signal,
         });
         let modelElapsed = performance.now() - modelStarted;
@@ -140,7 +142,7 @@ export async function processDigestShardWork(input: {
             const scoreStarted = performance.now();
             evalRow = await buildDigestEvalRow({
               article: work.article, summary, fullText: work.sourceText, date: input.selection.date,
-              runId: input.selection.run_id, ...input.scoring, signal: input.signal,
+              runId: input.writer.run_id, ...input.scoring, signal: input.signal,
             });
             faithfulnessMs = evalRow?.score_ms ?? Math.trunc(performance.now() - scoreStarted);
             input.events?.stageDone(address, "publish", faithfulnessMs);
@@ -175,6 +177,7 @@ export async function processDigestShardWork(input: {
     const ended = performance.now();
     const health = buildDigestItemHealthRow({
       selection: input.selection, writer: input.writer, article: work.article, summary, visual, evalRow,
+      ...(input.plan === undefined ? {} : { plan: input.plan }),
       observedCalls: calls,
       visualExtractionSettings: {
         max_per_article: input.exchange.elements.max_per_article,

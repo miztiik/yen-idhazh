@@ -59,7 +59,7 @@ export async function resumeDigestShard(input: {
       const evalRow = rawEval === undefined ? null : parseDigestMember(EvalRowSchema, rawEval, EVAL_MEMBER_SUFFIX);
       const visual = rawVisual === undefined ? null : parseDigestMember(VisualDecisionSchema, rawVisual, VISUAL_MEMBER_SUFFIX);
       validateDigestWorkerMembers({
-        selected: item.selected, runId: input.selection.run_id, date: input.selection.date,
+        selected: item.selected, runId: input.writer.run_id, date: input.selection.date,
         shard: input.writer.shard, inputs: savedInputs, article, summary, evalRow, visual, health: null,
       });
       if (article.extractor_version !== savedInputs.extractor_version
@@ -77,7 +77,7 @@ export async function resumeDigestShard(input: {
       continue;
     }
     const saved = await readSealedDigestItem({
-      itemsDirectory: input.itemsDirectory, selected: item.selected, runId: input.selection.run_id,
+      itemsDirectory: input.itemsDirectory, selected: item.selected, runId: input.writer.run_id,
       date: input.selection.date, shard: input.writer.shard, inputs: savedInputs, rawHealth,
     });
     if (saved.health.machine_pipeline_name !== input.writer.pipeline_name

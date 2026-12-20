@@ -39,14 +39,14 @@ under the paste is reading a script the input has already edited.
 
 ### Three shapes, and a closed list
 
-Every one of the 56 inputs is one of three things. This is a maintained
+Every one of the 64 inputs is one of three things. This is a maintained
 documentation inventory; tests do not read workflow files to discover or verify
 these declarations.
 
 | Shape | What it means | Inputs |
 | --- | --- | --- |
-| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 17 |
-| Read by name | The value never lands in a script. It reaches a step as an environment variable, or the program reads it from the dispatch payload, and the program that reads it decides what it means. | 36 |
+| Enumerated | `type: choice` with an option list, or `type: boolean`. GitHub renders a menu or a checkbox and no other value can be submitted. | 19 |
+| Read by name | The value never lands in a script. It reaches a step as an environment variable, or the program reads it from the dispatch payload, and the program that reads it decides what it means. | 42 |
 | Matched | The workflow matches the value against an anchored pattern before anything acts on it. | 3 |
 
 Examples of each shape, not every input:
@@ -83,6 +83,15 @@ refuses anything that is not a whole number inside those bounds before it collec
 an article, so a bad value fails the planner job and no worker starts. A short test
 run sets `digest.article_limit` alone: a few selected articles derive a small
 worker count.
+
+**Independent Digest dispatches use exact archive references.** Digest Plan has
+the same `date`, `shards`, `faithfulness` and `article_limit` controls but no Git
+delivery. Digest Work accepts only `plan`. Assembly recovery defaults to
+`source: retained` with `source_run`; `source: handoff` instead accepts `plan`
+and `work`. `check_only` defaults to true in both modes. Each reference is one
+JSON object with decimal string `run_id` and `artifact_id`, a positive integer
+`attempt`, and a lowercase `archive_sha256` without the `sha256:` prefix.
+Copy the complete reference from the producing run summary.
 
 **`candidate_models_file` selects a model configuration for pipeline tests.**
 The repository, commit, filename, digest, byte count, alias and quantisation

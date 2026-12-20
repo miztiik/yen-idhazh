@@ -18,7 +18,9 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 | `idhazh-gardener.yml` | `Idhazh Gardener` | Scheduled in UTC; see [workflow](../../.github/workflows/idhazh-gardener.yml) | Retention and history maintenance |
 | `live-telemetry.yml` | `Live telemetry` | `workflow_run` on `Content refresh`, `LLM-COUNCIL`, `Idhazh Gardener`, `Pages publication` on `main`; hourly `50 * * * *` UTC; manual dispatch | Uncompacted intraday Parquet snapshots on orphan `live-telemetry` branch and `state/raw/live-telemetry-runs/` run record |
 | `backfill.yml` | `Vector backfill` | none | Repair closed days' vectors |
-| `digest-recovery.yml` | `Digest assembly recovery` | none | Complete assembly from retained worker artifacts |
+| `digest-plan.yml` | `Digest Plan` | none | Seal one selection and its Work controls without Git delivery |
+| `digest-work.yml` | `Digest Work` | none | Run one sealed Plan and index that Work attempt without Git delivery |
+| `digest-recovery.yml` | `Digest assembly recovery` | none | Check or publish retained work or an explicit independent handoff |
 | `idhazh-pipeline-tests.yaml` | `Pipeline tests` | none | Check a model with real articles |
 | `feed-ingest-plan-test.yml` | `Feed ingest plan test` | none | Run the real planner HTTP API and publish its completed planner and host metadata |
 | `summary-eval-tests.yml` | `summary-eval-tests` | none | Generate natively with one declared model, stop it, score the saved answer through independent HHEM and UniEval APIs with optional independent-reference relevance, and report applicable work and machine/server outcomes without Git delivery |
@@ -236,8 +238,9 @@ telemetry append is refused.
 
 ## Assembly recovery
 
-`digest-recovery.yml` runs current default-branch code against a completed
-Content refresh run's latest attempt. Supply its `source_run` ID.
+`digest-recovery.yml` runs current default-branch code. In `retained` mode
+(the default) it reads a completed Content refresh run's latest attempt.
+Supply its `source_run` ID. For independent Plan and Work, use `handoff`.
 `check_only` defaults to true: the normal precommit checks run in private
 scratch, but no candidate commit, push, published-input import, or telemetry
 delivery takes place. Set it to false only when the recovered day should be
@@ -288,6 +291,28 @@ artifact for the same seven-day window as worker inputs. A lost reply with no
 terminal result does not authorize a second submission.
 Recovery does not start Pages publication; committed changes reach the site on
 the publication schedule or through a manual dispatch.
+
+### Independent Digest executions
+
+`Digest Plan` and `Digest Work` run only by manual dispatch on the default
+branch. Plan uses the normal planner but delivers no ledgers to Git. It uploads
+the original `selected-articles.json` and `selection-evidence.json`. Work
+accepts its exact reference, reads the sealed matrix and controls, and runs
+the same native Work and Record locally. The Work summary names the archive
+holding `work-evidence.json`; it covers every dispatched shard, including
+empty slots and failed shards with partial output. If rerunning Work, rerun
+all jobs: an index cannot combine shards from different attempts.
+
+For recovery `handoff`, supply the two exact references and leave `source_run`
+blank. The Publisher admits their authenticated repository, workflow, default
+branch, attempt, archive digest and membership before assembly. A same-day
+Plan with the same assignments but different text is still a different Plan.
+The selection day and Work run ID identify the fragment, manifest and census;
+new writes name the Publisher. `check_only` retains the checked writes and
+receipt privately. To publish, submit the same references again, not the
+checked candidate. The Publisher rechecks the live base. Neither check-only
+nor a mismatched handoff delivers telemetry. See
+[operator steps](../how-to/run-the-pipeline.md#run-the-stages-independently).
 
 ## Manual feed planner
 

@@ -93,7 +93,7 @@ Table F - Delivery
 | F5 | 5 | Complete native operational utilities and missing task records | 4, 6 | C | DONE | native-digest-operations | - | session |
 | F6 | 6 | Build native Work and Record for the Publisher cutover | 1, 2, 3 | B | DONE | friendly-pancake | - | session |
 | F7 | 7 | Remove the daily publication veto | - | A | DONE | miniature-chainsaw | #2505 | session |
-| F8 | 8 | Run Plan, Work and publication independently | 5, 6 | E | PENDING | - | - | - |
+| F8 | 8 | Run Plan, Work and publication independently | 5, 6 | E | DONE | independent-digest-stages | - | session |
 
 ## 2. Use one planner batch limit and scale worker fan-out
 

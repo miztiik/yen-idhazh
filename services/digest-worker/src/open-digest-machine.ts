@@ -1,7 +1,8 @@
 /** Bind one trusted Work launch to its inherited machine listener. */
 import { join, resolve } from "node:path";
-import { createRootContext, HOST_FINGERPRINT_PRODUCER, readDigestSelection } from "@idhazh/common-contracts";
+import { HOST_FINGERPRINT_PRODUCER, readDigestSelection } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { captureProcessPin } from "@idhazh/host-probes/process-identity";
 import { captureMachineFingerprint, verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry";
@@ -10,6 +11,7 @@ import { TaskPerformanceExecutionSchema } from "@idhazh/task-performance/config"
 import { z } from "zod";
 import { createDigestMachine } from "./record-digest-performance";
 import { readWorkProcesses } from "./read-work-processes";
+import { digestWorkTraceContext, requireDigestWorkWriter } from "./read-digest-work-selection";
 import { retainDigestPerformanceFile } from "./retain-digest-performance";
 
 const PinsSchema = z.strictObject({
@@ -23,13 +25,11 @@ export async function resolveDigestMachineBinding(input: {
   root: string;
   selection: ReturnType<typeof readDigestSelection>;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   env: NodeJS.ProcessEnv;
 }) {
   const { root, writer, selection, env } = input;
-  if (writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
-    || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt) {
-    throw new Error("Machine recording requires the selected Work launch");
-  }
+  requireDigestWorkWriter(selection, writer, input.plan);
   const server = await loadHonoSettings(root, "machine");
   const expectedOrigin = apiOrigin(server);
   if (env.IDHAZH_MACHINE_API_ORIGIN !== expectedOrigin) throw new Error("Machine listener differs from committed configuration");
@@ -59,6 +59,7 @@ export async function openDigestMachine(input: {
   performanceDirectory: string;
   selection: ReturnType<typeof readDigestSelection>;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   env: NodeJS.ProcessEnv;
   signal: AbortSignal;
   warn: (stage: string) => void;
@@ -107,7 +108,7 @@ export async function openDigestMachine(input: {
   }
   const machine = await createDigestMachine({
     origin: expectedOrigin, stateRoot, registryPath: join(configRoot, "ledgers.json"),
-    timeoutMs, maxResponseBytes, context: createRootContext(), execution, date: selection.date,
+    timeoutMs, maxResponseBytes, context: digestWorkTraceContext(input.plan), execution, date: selection.date,
     ...(opening === undefined ? {} : { opening }),
   });
   return { machine, target, inventory, watch, stateRoot, outputRoot, completedFiles };

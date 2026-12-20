@@ -48,7 +48,7 @@ export function assembleDigestDay(input: AssembleDigestDayInput): AssembleDigest
   const { workers } = input;
   const date = DateStampSchema.parse(workers.selection.date);
   const completedAt = TimestampSchema.parse(input.completedAt);
-  const runId = workers.selection.run_id;
+  const runId = workers.runId;
   const high = input.bandThresholds.band_high_min;
   const medium = input.bandThresholds.band_medium_min;
   if (!Number.isFinite(high) || !Number.isFinite(medium) || medium >= high || high > 1 || medium < 0) {

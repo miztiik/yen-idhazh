@@ -46,8 +46,11 @@ export async function preparePublisherAuthority(input: {
         || source.revision !== execution.revision) {
         throw new Error("Current source does not match the trusted execution");
       }
-    } else if (request.source_run_id !== source.runId || source.runId === execution.executionId) {
+    } else if (request.source === "retained" && (request.source_run_id !== source.runId || source.runId === execution.executionId)) {
       throw new Error("Retained source does not match the requested independent execution");
+    } else if (request.source === "handoff" && (request.work.run_id !== source.runId || request.work.attempt !== source.attempt
+      || source.runId === execution.executionId || request.plan.run_id === execution.executionId)) {
+      throw new Error("Handoff source does not match the requested independent execution");
     }
     return WriterIdentitySchema.parse({
       run_id: `${admitted.workers.selection.date}-${execution.executionId}`,

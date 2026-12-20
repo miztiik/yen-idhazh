@@ -247,6 +247,22 @@ The workflow names and triggers are pinned in
 [../reference/github-actions.md](../reference/github-actions.md)
 ([../architecture/publishing/layout.md](../architecture/publishing/layout.md)).
 
+## Run the stages independently
+
+1. Run **Digest Plan** on the default branch. Copy the exact Plan reference
+   from its summary.
+2. Run **Digest Work** on the default branch with that reference. Copy the Work
+   index reference from its summary. A failed shard can leave usable output
+   if the index was sealed.
+3. Run **Digest assembly recovery** with source `handoff`, both references and
+   `check_only` selected. Inspect `recovery-evidence` for the checked writes and
+   result. To publish, submit both original references with `check_only`
+   cleared; the new execution validates current `main` again.
+
+None of these workflows starts the next one. If an artifact has expired, use
+a new Plan and Work pair rather than substituting a selection from the same
+day. See the [workflow reference](../reference/github-actions.md#independent-digest-executions).
+
 ## See also
 
 - [troubleshoot-one-url.md](troubleshoot-one-url.md) - inspect CI records for an item already processed.

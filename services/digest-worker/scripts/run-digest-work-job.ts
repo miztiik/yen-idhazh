@@ -54,7 +54,8 @@ async function bindWork(layout: Layout, signal: AbortSignal, prepare = false) {
   ]);
   const { writer, date, dispatchCount, shard, selectedArticlesPath, faithfulness } = trusted;
   const itemsDirectory = join(layout.root, "backend", "var", "run", date, "items");
-  const common = { writer, dispatchCount, shard, selectedArticlesPath, itemsDirectory };
+  const common = { writer, dispatchCount, shard, selectedArticlesPath, itemsDirectory,
+    ...(trusted.plan === undefined ? {} : { plan: trusted.plan }) };
   const work = {
     ...common, root: layout.root, performanceDirectory: layout.performanceDirectory, faithfulness,
     captureDirectory: join(layout.root, "backend", "var", "run", date, "captures"),
@@ -72,7 +73,8 @@ async function prepare(layout: Layout, signal: AbortSignal) {
   await mkdir(layout.scratch, { mode: 0o700 });
   await mkdir(layout.performanceDirectory, { mode: 0o700 });
   if (trusted.hasItems && visuals.downgrade_enabled) {
-    const control = { deadline: performance.now() + settings.run.shard_timeout_minutes * MINUTE_MS, signal };
+    const minutes = trusted.plan?.controls.shard_timeout_minutes ?? settings.run.shard_timeout_minutes;
+    const control = { deadline: performance.now() + minutes * MINUTE_MS, signal };
     const { limits } = await loadDigestPublisherSettings({ repository: layout.root, revision: trusted.writer.git_sha, control });
     await prepareWorkVisualInput({
       root: layout.root, revision: trusted.writer.git_sha, scratch: layout.scratch, date: trusted.date,
@@ -171,6 +173,7 @@ async function record(layout: Layout, signal: AbortSignal) {
       .map(article => article.item_id)),
   });
   const writesAllowed = z.enum(["true", "false"]).parse(process.env.WORK_DELIVERY_ALLOWED) === "true";
+  if (writesAllowed && trusted.plan !== undefined) throw new Error("Independent Work cannot deliver Git writes");
   if (receipts.length === 0 || !writesAllowed) {
     if (recordError) throw recordError.cause;
     return;

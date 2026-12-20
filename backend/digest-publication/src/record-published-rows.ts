@@ -17,7 +17,7 @@ export async function recordPublishedRows(input: {
   writer: WriterIdentity;
 }) {
   const { assembly, workers } = input;
-  if (assembly.date !== workers.selection.date || assembly.runId !== workers.selection.run_id) {
+  if (assembly.date !== workers.selection.date || assembly.runId !== workers.runId) {
     throw new Error("Published-ledger input does not match the admitted selection");
   }
   const fragment = assembly.fragment;

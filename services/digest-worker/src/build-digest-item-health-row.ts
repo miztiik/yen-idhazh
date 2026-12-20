@@ -1,6 +1,8 @@
 /** Compose the measured terminal health row for one selected digest item. */
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { DigestSelectionEvidence } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
+import { requireDigestWorkWriter } from "./read-digest-work-selection";
 import type { readDigestSelection } from "@idhazh/common-contracts";
 import { foldItemHealthDetail } from "@idhazh/common-contracts/fold-item-health-detail";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
@@ -43,6 +45,7 @@ export type DigestItemHealthMeasurements = Partial<Pick<ItemHealthRow, (typeof m
 export type DigestItemHealthInput = {
   selection: Selection;
   writer: WriterIdentity;
+  plan?: DigestSelectionEvidence;
   article: Article;
   summary?: Summary;
   visual?: VisualDecision;
@@ -54,13 +57,15 @@ export type DigestItemHealthInput = {
   visualCall?: Call;
 };
 
-export function digestItemStartCells(selection: Selection, writer: WriterIdentity, article: Article) {
+export function digestItemStartCells(
+  selection: Selection, writer: WriterIdentity, article: Article, plan?: DigestSelectionEvidence,
+) {
+  requireDigestWorkWriter(selection, writer, plan);
   const shardItems = selection.articles.filter(item => item.worker_assignment === writer.shard);
   const itemIndex = shardItems.findIndex(item => item.item_id === article.item_id);
   const selected = shardItems[itemIndex];
   if (
-    selected === undefined || writer.run_id !== selection.run_id || writer.attempt !== selection.attempt
-    || writer.pipeline_name !== "digest" || writer.task_name !== "work" || writer.job !== "work"
+    selected === undefined
     || selected.url_key !== article.url_key || selected.canonical_url !== article.canonical_url
     || selected.feed_id !== article.source_id || selected.tier !== article.tier
   ) throw new Error("Digest health identity differs across selection, writer and article");
@@ -68,7 +73,7 @@ export function digestItemStartCells(selection: Selection, writer: WriterIdentit
     published_at: "feed", first_seen: "first_seen", unavailable: "unknown",
   } as const;
   return {
-    date: selection.date, run_id: selection.run_id, item_id: article.item_id,
+    date: selection.date, run_id: writer.run_id, item_id: article.item_id,
     url_key: article.url_key, canonical_url: article.canonical_url,
     vertical: "vertical" in article ? article.vertical : null, source_id: article.source_id,
     machine_job: writer.job, machine_pipeline_name: writer.pipeline_name,
@@ -129,7 +134,7 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
   const summary = input.summary === undefined ? undefined : SummarySchema.parse(input.summary);
   const visual = input.visual === undefined ? undefined : VisualDecisionSchema.parse(input.visual);
   const evaluation = input.evalRow === undefined ? undefined : EvalRowSchema.parse(input.evalRow);
-  const item = digestItemStartCells(selection, writer, article);
+  const item = digestItemStartCells(selection, writer, article, input.plan);
   if (summary !== undefined && (summary.item_id !== article.item_id || summary.url_key !== article.url_key)) {
     throw new Error("Digest health summary identity differs from its article");
   }
@@ -142,7 +147,7 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
   )) throw new Error("Digest health visual differs from its successful summary");
   if (evaluation !== undefined && (
     summary?.status !== "ok" || evaluation.item_id !== article.item_id || evaluation.url_key !== article.url_key
-    || evaluation.date !== selection.date || evaluation.run_id !== selection.run_id
+    || evaluation.date !== selection.date || evaluation.run_id !== writer.run_id
     || evaluation.source_url !== article.canonical_url || evaluation.model_id !== summary.model_id
     || evaluation.output_digest !== summary.output_digest
   )) throw new Error("Digest health evaluation differs from its successful summary");

@@ -496,14 +496,19 @@ Table Q - Digest Publisher operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| Q1 | POST | `/api/2026-12-19/publish-digest-day` | Admit one current publish or retained check-only/publish command. |
+| Q1 | POST | `/api/2026-12-19/publish-digest-day` | Admit one current, retained or independent handoff command. |
 | Q2 | GET | `/api/2026-12-19/get-digest-publisher-health` | Verify the owned PID and that it has not accepted a command. |
 | Q3 | GET | `/api/2026-12-19/get-digest-publisher-schema` | Read OpenAPI derived from the native Zod contracts, without a UI. |
 
+The handoff command is `{source:"handoff", plan, work, mode}`. It takes one
+exact [artifact reference](ci-dispatch-inputs.md#three-shapes-and-a-closed-list)
+per stage and an explicit `check-only` or `publish`. For a handoff, the source
+fields in a successful result identify Work, not Plan or the Publisher.
 The result distinguishes a landed or already-present day, no changes, and a
-private check. A refusal distinguishes invalid input, a failed check,
-cancellation, failed delivery and an unconfirmed push. Only an unconfirmed
-push names the candidate commit; it does not claim to have published.
+private check. A refusal distinguishes invalid input, a mismatched Plan
+(`PLAN_MISMATCH`), a failed check, cancellation, failed delivery and an
+unconfirmed push. Only an unconfirmed push names the candidate commit; it
+does not claim to have published.
 See [workflows](github-actions.md#assembly-recovery) for the supported caller.
 
 ## Upstream native-protocol exception

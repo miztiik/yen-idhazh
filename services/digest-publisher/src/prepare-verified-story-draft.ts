@@ -90,7 +90,7 @@ export async function prepareVerifiedStoryDraft(input: {
       fragment.items.some(member => member.item_id === item.item_id)))))) {
     throw new Error("Base fragments do not match the edition's accepted runs");
   }
-  if (runIds.has(input.admission.workers.selection.run_id)) {
+  if (runIds.has(input.admission.workers.runId)) {
     throw new Error("The current run already has an accepted fragment");
   }
   const draft = assembleDigestDay({

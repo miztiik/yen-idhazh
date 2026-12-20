@@ -6,8 +6,11 @@ import { readDigestSelection } from "@idhazh/common-contracts";
 import { preparePublisherAuthority } from "./prepare-publisher-authority";
 import { checkControl } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
+import { readDigestActionsArtifacts } from "./read-digest-actions-artifacts";
+import type { DigestArchiveLimits } from "./read-digest-actions-artifacts";
 import { PublisherStartupSchema, readPublisherApiIdentity } from "./read-publisher-startup";
 import type { PublisherStartup } from "./read-publisher-startup";
+import type { DigestHandoffBinding } from "./resolve-digest-artifact-inputs";
 import { isWithinPublisherDirectory, resolvePublisherEvidence } from "./resolve-publisher-workspace";
 
 export async function preparePublisherStartup(input: {
@@ -34,6 +37,21 @@ export async function preparePublisherStartup(input: {
   const { workspace, directory } = await resolvePublisherEvidence(authority.repository, startup);
   const retainedRepository = startup.actions === undefined
     ? undefined : await authority.retainedRepository(startup.actions, input.control);
+  const actionsIdentity = startup.actions;
+  const defaultBranch = actionsIdentity?.defaultBranch;
+  const openHandoffArtifacts = actionsIdentity === undefined || retainedRepository === undefined || defaultBranch === undefined
+    ? undefined : async (
+      sourceRunId: string, limits: DigestArchiveLimits, control: PublisherBaseControl & { signal: AbortSignal },
+    ): Promise<DigestHandoffBinding> => {
+      const current = await authority.retainedRepository(actionsIdentity, control);
+      if (current.hostname !== retainedRepository.hostname || current.repository !== retainedRepository.repository) {
+        throw new Error("Handoff source authority changed after Publisher startup");
+      }
+      return {
+        repository: current.repository, defaultBranch,
+        actions: readDigestActionsArtifacts({ ...current, sourceRunId, limits, signal: control.signal }),
+      };
+    };
   let currentSelection;
   let currentArtifactRoot: string | undefined;
   if (startup.current !== undefined) {
@@ -82,7 +100,7 @@ export async function preparePublisherStartup(input: {
     }
   }
   return {
-    startup, authority, workspace, directory, retainedRepository, currentSelection, currentArtifactRoot,
+    startup, authority, workspace, directory, retainedRepository, openHandoffArtifacts, currentSelection, currentArtifactRoot,
     identity: readPublisherApiIdentity(startup, input.pid),
   };
 }

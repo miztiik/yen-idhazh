@@ -51,7 +51,7 @@ export async function withPublisherPerformance<T>(input: {
   revision: string;
   job: string;
   signal: AbortSignal;
-  allowWrites: boolean;
+  allowWrites: boolean | (() => boolean);
   captureOpening?: false;
   onRetained?: (evidence: PublisherPerformanceFiles) => void;
 }, execute: (performance: PublisherPerformance) => Promise<T>): Promise<T> {
@@ -154,7 +154,8 @@ export async function withPublisherPerformance<T>(input: {
 
   try {
     if (input.onRetained !== undefined) input.onRetained({ evidenceRoot, date, files });
-    else await appendPublisherPerformance({ ...input, evidenceRoot, date, files });
+    else await appendPublisherPerformance({ ...input, evidenceRoot, date, files,
+      allowWrites: typeof input.allowWrites === "function" ? input.allowWrites() : input.allowWrites });
   } catch {
     warn("append-only-delivery");
   }

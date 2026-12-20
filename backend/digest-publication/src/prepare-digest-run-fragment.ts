@@ -65,7 +65,7 @@ export function prepareDigestRunItems(
   let failedItemIds = [...workers.failedItemIds];
   if (retained !== null) {
     const original = retained.items;
-    if (retained.date !== workers.selection.date || retained.run_id !== workers.selection.run_id
+    if (retained.date !== workers.selection.date || retained.run_id !== workers.runId
       || retained.items_planned !== workers.selection.articles.length || retained.verticals !== null
       || canonicalValue(retained.failed_item_ids) !== canonicalValue(failedItemIds)
       || canonicalValue(original.map(omitSealedFields)) !== canonicalValue(built.map(omitSealedFields))) {
@@ -103,7 +103,7 @@ export function createDigestRunFragment(
   const fragment = DigestRunFragmentSchema.parse({
     version: DIGEST_RUN_FRAGMENT_VERSION,
     date: workers.selection.date,
-    run_id: workers.selection.run_id,
+    run_id: workers.runId,
     completed_at: prepared.retained?.completed_at ?? completedAt,
     items: prepared.items.map(item => ({ ...item, introduced_by_run: 1 })),
     verticals: null,
