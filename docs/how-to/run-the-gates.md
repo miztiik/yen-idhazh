@@ -843,7 +843,7 @@ bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts
 The cases build a real site against bounded local origins. Retained check-only
 uses synthetic Actions metadata and a real ZIP; it does not call GitHub.
 The scheduled operation case uses saved Actions metadata and ZIP bytes,
-the real corpus and Publisher listeners, the confirmed site rebuild and
+the real corpus listener and Publisher command, the confirmed site rebuild and
 bundle gate, and the review command. Run it and retained check-only with
 Python absent from `PATH` to check the native operation chain. Neither case
 dispatches a workflow or contacts the production Git origin.

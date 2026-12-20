@@ -31,7 +31,7 @@ import { collectPublisherPerformance } from "../src/collect-publisher-performanc
 import { readDigestCorpusArticles } from "../src/acquire-digest-corpus-articles";
 import { selectCurrentWorkerArchives } from "../src/download-current-worker-archives";
 import { PublishDigestReceiptSchema } from "../src/declare-publisher-contracts";
-import { executeAdmittedPublisher } from "../src/execute-publisher-command";
+import { executeAdmittedPublisher, executePublisherCommand } from "../src/execute-publisher-command";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 import { admitRestoredDigestInputs, admitRetainedInventory, restoreDigestInputs } from "../src/restore-digest-inputs";
@@ -40,7 +40,6 @@ import { prepareOptionalDigestCorpus } from "../src/prepare-optional-digest-corp
 import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
 import { readDigestIntakeSettings } from "../src/read-digest-intake-settings";
 import { resolvePublishedSiteStateInputs } from "../src/resolve-published-site-state-inputs";
-import { supervisePublisherTask } from "../src/supervise-publisher-task";
 import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
 
 function git(cwd: string, ...args: string[]) {
@@ -109,7 +108,9 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
   const oldNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
   let removeHandoff = false;
   let fingerprintConfig: Buffer | undefined;
+  let imported: Awaited<ReturnType<typeof materializePublishedInputs>> | undefined;
   const fingerprintPath = join(root, "config", "host-fingerprints.json");
+  const importedRef = "refs/worktree/publication-input-state";
   const controller = new AbortController();
   let loser: Promise<Awaited<ReturnType<typeof executeAdmittedPublisher>>> | undefined;
   try {
@@ -163,6 +164,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     const corpusManifest = `${corpusSettings.dataset_root}/${CORPUS_MANIFEST_NAME}`;
     if (mode === "operations") {
       expect(await Bun.file(join(root, CORPUS_HANDOFF_PATH)).exists()).toBe(false);
+      expect(git(root, "for-each-ref", "--count=1", "--format=%(objectname)", importedRef)).toBe("");
       const named = join(scratch, CORPUS_MANIFEST_NAME);
       await writeFile(named, JSON.stringify(CorpusSnapshotSchema.parse({
         version: CORPUS_VERSION, rows: 0, parts: [], rotation_month: null,
@@ -329,12 +331,13 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       // The local oracle keeps the real recorder but does not query host placement.
       fingerprintConfig = await readFile(fingerprintPath);
       await writeFile(fingerprintPath, JSON.stringify({ ...JSON.parse(fingerprintConfig.toString("utf8")), metadata_url: null }));
-      const result = await supervisePublisherTask({
-        root, settings, request: { source: "current", mode: "publish" }, signal,
+      const current = await preparePublisherStartup({
+        root, pid: process.pid, control: staged.control, limits: settings.limits,
         startup: { ...opts, current: { selectionPath: `${relativeWorkspace}/selection/selected-articles.json`,
           artifactRoot: `${relativeWorkspace}/worker-artifacts`, dispatchCount: 1 } },
       });
-      if (result.status === "refused" || result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
+      const result = await executePublisherCommand({ prepared: current, request: { source: "current", mode: "publish" }, signal });
+      if (result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
       await append();
       const delivered = result.observed_tip;
       const tree = CorpusSnapshotSchema.parse(JSON.parse(blob(root, delivered, corpusManifest).toString("utf8")));
@@ -353,7 +356,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       const inputs = await resolvePublishedSiteStateInputs({
         repository: root, observedTip: delivered, scratchParent: prepared.directory, limits: settings.limits, control: staged.control,
       });
-      await materializePublishedInputs({ repositoryRoot: root, observedTip: delivered, stateInputs: inputs });
+      imported = await materializePublishedInputs({ repositoryRoot: root, observedTip: delivered, stateInputs: inputs });
       const before = Buffer.from(blob(root, delivered, dayPath));
       expect(await readFile(join(root, dayPath))).toEqual(before);
       const npm = process.platform === "win32" ? [process.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", "npm"]
@@ -552,6 +555,14 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     else process.env.GIT_CONFIG_NOSYSTEM = oldNoSystem;
     if (removeHandoff) await unlink(join(root, CORPUS_HANDOFF_PATH));
     if (fingerprintConfig !== undefined) await writeFile(fingerprintPath, fingerprintConfig);
+    if (imported !== undefined) {
+      for (const path of new Set([...imported.materialized, ...imported.removedStateInputs])) {
+        const target = join(root, ...path.split("/"));
+        if (git(root, "ls-tree", revision, "--", path) !== "") await writeFile(target, blob(root, revision, path));
+        else if (await Bun.file(target).exists()) await unlink(target);
+      }
+      git(root, "update-ref", "-d", importedRef, imported.observedTip);
+    }
     await rm(scratch, { recursive: true, force: true });
   }
 }
