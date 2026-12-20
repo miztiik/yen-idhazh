@@ -49,6 +49,17 @@ function articleOf(text: string) {
   });
 }
 
+function windAnalysis(text: string) {
+  const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
+    const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
+    return { text: sentence, start_char: start, end_char: start + Array.from(sentence).length };
+  });
+  return {
+    mentions: [], sentences, outcome: "ok" as const, elapsed_ms: 1, http_status: 200,
+    dropped_mentions: 0, dropped_sentences: 0,
+  };
+}
+
 function modelReply(content: unknown): Record<string, unknown> {
   return {
     choices: [{
@@ -266,6 +277,16 @@ test("a recorded summary retains the completed call costs and output identity", 
   expect(addDigestVisualCall(result.summary, result.reply, 75)).toMatchObject({
     input_tokens: 180, output_tokens: 84, call_1: { kind: "visual_plan" }, duration_ms: 75,
   });
+  exchange.transport = async () => ({
+    ...modelReply(response),
+    choices: [{ finish_reason: "length", message: { content: JSON.stringify(response) } }],
+  });
+  const cut = await buildDigestSummary({
+    article, exchange, attempt: 1, generatedAt: "2026-12-18T12:10:00Z", signal: new AbortController().signal,
+  });
+  expect(cut.summary).toMatchObject({
+    status: "failed", failure_code: "output_truncated", summary: null, call_2: { output_tokens: 42 },
+  });
 });
 
 test("chart requests reuse the fenced article and admit only the addendum bytes and their own reply", async () => {
@@ -275,23 +296,12 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
   const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
   const stamp = "2026-12-18T12:10:00Z";
   const signal = new AbortController().signal;
-  const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
-    const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
-    return {
-      text: sentence,
-      start_char: start,
-      end_char: start + Array.from(sentence).length,
-    };
-  });
+  const analysis = windAnalysis(text);
   const table = extractDigestVisualElements({
     item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
     label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
   });
-  const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
-  const analysis = {
-    mentions: [], sentences, outcome: "ok" as const, elapsed_ms: 1, http_status: 200,
-    dropped_mentions: 0, dropped_sentences: 0,
-  };
+  const candidates = prepareDigestVisualCandidates({ table, text, sentences: analysis.sentences, visuals });
   const prose = "The report describes several years of changes in wind generation and notes that the region's peak occurred in the middle year.";
   const draft = {
     title: "Wind output varies",
@@ -329,7 +339,7 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
       analysis, date: "2026-12-18", decidedAt: stamp, signal,
     });
     const refused = await decide(summaryTokens + addendum.length + replyLimit);
-    expect(refused.decision).toMatchObject({ none_reason: "not_reachable", asked_the_model: false });
+    expect(refused.decision).toMatchObject({ none_reason: "not_reachable", asked_the_model: true });
     expect(refused.decision.rationale).toContain("did not fit");
     expect(sent).toEqual([summaryRequest]);
 
@@ -360,4 +370,70 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     expect(buildDigestSummaryRequest({ exchange: configured, article }).cache_prompt).toBe(expected);
     expect(buildDigestVisualRequest({ exchange: configured, article, candidates })?.payload.cache_prompt).toBe(expected);
   }
+});
+
+test("chart length stops preserve complete visual values and refuse other broken replies", async () => {
+  const initial = await createDigestModelExchange(root);
+  const text = "Wind reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
+  const article = articleOf(text);
+  const analysis = windAnalysis(text);
+  const contextTokens = 32_768;
+  const decide = async (content: string, finishReason = "length", promptTokens = 90) => {
+    const transport: ModelTransport = async () => {
+      if (finishReason === "timeout") throw new DOMException("The recorded call timed out", "TimeoutError");
+      return {
+        ...modelReply(null),
+        choices: [{ finish_reason: finishReason, message: { content } }],
+        usage: { prompt_tokens: promptTokens, completion_tokens: 42 },
+      };
+    };
+    return buildDigestVisualDecision({
+      article, exchange: { ...initial, transport }, analysis, contextTokens, summaryPromptTokens: 90,
+      date: "2026-12-18", decidedAt: "2026-12-18T12:10:00Z", signal: new AbortController().signal,
+    });
+  };
+  const complete = '{"visual":null,"model_reason":"The article does not need a chart."}';
+  for (const [raw, reason] of [
+    [complete, "The article does not need a chart."],
+    [complete.slice(0, -1), "The article does not need a chart."],
+    ['{"visual":null,"model_reason":"model_reason"', "model_reason"],
+    ['{"visual":null', null],
+    ['{"visual":null, "model_rea', null],
+    [String.raw`{"visual":null, "model_reason":"This begins with \u12`, null],
+  ] as const) {
+    const { decision, reply } = await decide(raw);
+    expect(decision).toMatchObject({ kind: "none", none_reason: "model_declined", model_reason: reason });
+    expect(reply).toMatchObject({ content: raw, finish_reason: "length", completion_tokens: 42 });
+  }
+  const incomplete = '{"visual":{"type":"line","rows":[';
+  for (const raw of [
+    incomplete, '{"visual":nul', '{"visual":null,"other":"cut',
+    '{"visual":null,"visual":null,"model_reason":"cut',
+    '{"visual":null,"model_reason":"Complete","other":"cut',
+    String.raw`{"visual":null,"model_reason":"An invalid \q escape`,
+    '{"summary":"Legacy reply","visual":null}',
+  ]) {
+    const { decision } = await decide(raw);
+    expect(decision).toMatchObject({ kind: "none", none_reason: "output_budget_cut", spec: null });
+  }
+  const { candidates } = await decide(complete);
+  const dates = candidates.filter(candidate => candidate.element.kind === "date");
+  const quantities = candidates.filter(candidate => candidate.element.kind === "quantity");
+  const rejectedChart = {
+    type: "line", title: "A result with [link]", axis_titles: { x: "Year", y: "Megawatts" },
+    rows: dates.map((date, index) => ({
+      date: date.evidence_id, reading: { evidence_id: quantities[index]!.evidence_id, interpretation: "as_stated" },
+    })),
+  };
+  const rejected = await decide(`{"visual":${JSON.stringify(rejectedChart)},"model_reason":"Unfinished`);
+  expect(rejected.decision).toMatchObject({
+    kind: "none", none_reason: "output_budget_cut", rationale: "The visual model did not provide a usable plan: bad_shape.",
+  });
+  expect((await decide(incomplete, "length", contextTokens)).decision.none_reason).toBe("window_exhausted");
+  expect((await decide(incomplete, "stop")).decision.none_reason).toBe("validation_failed");
+  const timedOut = await decide("", "timeout");
+  expect(timedOut.decision).toMatchObject({
+    none_reason: "window_exhausted", rationale: "The visual model did not provide a usable plan: model_timed_out.",
+  });
+  expect(timedOut.reply).toBeUndefined();
 });

@@ -20,6 +20,7 @@ import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
 import type { DigestVisualCandidate } from "./prepare-digest-visual-candidates";
+import { readDigestVisualCompletion } from "./read-digest-visual-completion";
 import type {
   DigestCaptureFacts, DigestModelCall, DigestModelCallObservation, DigestModelReadings,
 } from "./measure-digest-model-calls";
@@ -620,10 +621,10 @@ export async function requestDigestVisual(input: {
 }): Promise<{ reply: DigestModelReply; proposal: unknown; forms: VisualType[] }> {
   const { request } = input;
   const reply = await sendCompletion(input.exchange, request.payload, input.signal, input.article, "label");
-  if (reply.finish_reason !== "stop") {
-    const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
+  const lengthStopped = reply.finish_reason === "length";
+  if (reply.finish_reason !== "stop" && !lengthStopped) {
     throw new DigestModelExchangeError(
-      code,
+      "bad_shape",
       "Digest visual reply did not stop cleanly",
       reply,
     );
@@ -637,11 +638,12 @@ export async function requestDigestVisual(input: {
   }
   let decoded: unknown;
   try {
-    decoded = JSON.parse(reply.content);
+    decoded = readDigestVisualCompletion(reply.content, lengthStopped);
   } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     throw new DigestModelExchangeError(
-      "bad_shape",
-      "Digest visual reply is not valid JSON",
+      lengthStopped ? "output_truncated" : "bad_shape",
+      lengthStopped ? "Digest visual reply ended before completing a usable plan" : "Digest visual reply is not valid JSON",
       reply,
       error,
     );
@@ -650,8 +652,9 @@ export async function requestDigestVisual(input: {
   try {
     proposal = request.schema.parse(decoded);
   } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
     throw new DigestModelExchangeError(
-      "bad_shape",
+      lengthStopped ? "output_truncated" : "bad_shape",
       "Digest visual reply has an invalid shape",
       reply,
       error,

@@ -258,7 +258,8 @@ Decode and validate the summary before asking for a chart. A failed visual
 request never discards that summary. If the visual budget ends after a complete
 proposal or decline, retain it only when the normal evidence checks pass.
 A cut reason is null; a complete valid reply keeps its reason even if its last
-token used the budget. Publish no picture when its answer is incomplete.
+token used the budget. Native Work also keeps a complete valid reason when
+only the outer brace is cut. Publish no picture when the visual value is incomplete.
 The visual reader still accepts legacy combined replies for their chart
 decision. They do not supply the live summary.
 

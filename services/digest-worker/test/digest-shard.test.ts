@@ -466,6 +466,8 @@ test("native Work prepares and records a selected article using recorded service
   expect(capture.reply).toContain("Researchers measure building energy use");
   expect(capture.cost).toMatchObject({ kind: "summarize", input_tokens: 90, output_tokens: 42 });
   const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.health.json`)).json());
+  const visual = VisualDecisionSchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.visual.json`)).json());
+  expect(visual).toMatchObject({ kind: "none", none_reason: "not_reachable", asked_the_model: true });
   expect(health).toMatchObject({
     summary_budget_tokens: summaryBudget, run_visual_decision: false, slot_id: 0, kv_tokens_at_start: 64,
     prefix_shared_with_previous: true, summary_cache_pct: 20, summary_prefill_tokens_per_s: 72_000,
@@ -1005,7 +1007,9 @@ test("Work retains wind decisions before scoring and seals items without optiona
           },
         } : proposal;
         return {
-          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
+          choices: [calls === 2 && outcome === "chart"
+            ? { finish_reason: "length", message: { content: `${JSON.stringify(reply).slice(0, -1)},"model_reason":"Unfinished` } }
+            : { finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
           usage: { prompt_tokens: 90, completion_tokens: 42 },
         };
       },
@@ -1096,6 +1100,11 @@ test("Work retains wind decisions before scoring and seals items without optiona
     const decision = await Bun.file(join(itemsDirectory, `${article.item_id}.visual.json`)).json();
     expect(decision.kind).toBe(outcome);
     if (outcome === "chart") {
+      const health = ItemHealthRowSchema.parse(await Bun.file(join(itemsDirectory, `${article.item_id}.health.json`)).json());
+      expect(health.run_visual_decision).toBe(true);
+      expect(decision.model_reason).toBeNull();
+      expect(visualCapture.finish_reason).toBe("length");
+      expect(visualCapture.reply).toEndWith('"model_reason":"Unfinished');
       expect(decision.data_path).toBe(`digest/2026/12/18/${article.item_id}.json`);
       expect(decision.spec).toBe(serializeVisualData(VisualDataSchema.parse(JSON.parse(decision.spec))));
 

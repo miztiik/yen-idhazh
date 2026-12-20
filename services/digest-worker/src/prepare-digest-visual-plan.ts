@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { AxisTitlesSchema } from "@idhazh/common-contracts/schemas/visual-data";
 import {
   PLAN_VOCABULARY_VERSION,
+  VisualCompileError,
   VisualPlanSchema,
   validateVisualPlan,
 } from "@idhazh/visuals";
@@ -367,7 +368,7 @@ function makeVisualPlan(input: {
     }
     const previous = interpretations.get(element.element_id);
     if (previous !== undefined && previous !== reading.interpretation) {
-      throw new Error("One digest quantity occurrence cannot have two interpretations");
+      throw new VisualCompileError("One digest quantity occurrence cannot have two interpretations");
     }
     interpretations.set(element.element_id, reading.interpretation);
     if (includeInChannelOrder && !addedToPlan.has(element.element_id)) {
@@ -455,7 +456,7 @@ function makeVisualPlan(input: {
     const start = date(proposal.start_date);
     const end = date(proposal.end_date);
     if (start.length !== end.length || start >= end) {
-      throw new Error("A digest slope needs ordered dates at the same precision");
+      throw new VisualCompileError("A digest slope needs ordered dates at the same precision");
     }
     for (const row of proposal.rows) {
       number("quantity", row.start);
@@ -514,9 +515,9 @@ function makeVisualPlan(input: {
         ...(presentation.axis_titles.size === null ? [] : [presentation.axis_titles.size]),
       ]),
   ];
-  if (!plainWords(labels)) throw new Error("Digest visual wording is not safe plain text");
+  if (!plainWords(labels)) throw new VisualCompileError("Digest visual wording is not safe plain text");
   if (presentation.axis_titles?.size && proposal.type !== "bubble") {
-    throw new Error("Only a bubble chart has a size measure");
+    throw new VisualCompileError("Only a bubble chart has a size measure");
   }
 
   if (declaredWhole !== null && !addedToPlan.has(declaredWhole)) {

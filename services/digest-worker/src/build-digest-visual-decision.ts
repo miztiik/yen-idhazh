@@ -15,6 +15,7 @@ import type {
   VisualPlanRejection,
   VisualType,
 } from "@idhazh/visuals";
+import { z } from "zod";
 import type { DigestModelExchange, DigestModelReply } from "./digest-model-exchange";
 import {
   buildDigestVisualRequest,
@@ -47,7 +48,6 @@ function noneDecision(input: {
   exchange: DigestModelExchange;
   decidedAt: string;
   decisionMs: number;
-  asked: boolean;
   reason: "not_reachable" | "model_declined" | "validation_failed" | "output_budget_cut" | "window_exhausted";
   rationale: string | null;
   modelReason?: string | null;
@@ -71,7 +71,8 @@ function noneDecision(input: {
     model_id: input.exchange.runtime.modelId,
     decided_at: input.decidedAt,
     decision_ms: input.decisionMs,
-    asked_the_model: input.asked,
+    // Accounting includes the successful summary; item health measures chart admission separately.
+    asked_the_model: true,
     drafted_chart: false,
     none_reason: input.reason,
     chart_evidence: null,
@@ -123,7 +124,6 @@ export async function buildDigestVisualDecision(input: {
       exchange: input.exchange,
       decidedAt: input.decidedAt,
       decisionMs: Math.trunc(performance.now() - started),
-      asked: false,
       reason: "not_reachable",
       rationale,
     }),
@@ -139,7 +139,8 @@ export async function buildDigestVisualDecision(input: {
   }
   const { forms } = request;
 
-  let response: Awaited<ReturnType<typeof requestDigestVisual>>;
+  let response: Awaited<ReturnType<typeof requestDigestVisual>> | undefined;
+  let prepared: ReturnType<typeof prepareDigestVisualPlan>;
   try {
     response = await requestDigestVisual({
       exchange: input.exchange,
@@ -147,35 +148,34 @@ export async function buildDigestVisualDecision(input: {
       request,
       signal: input.signal,
     });
+    prepared = prepareDigestVisualPlan({
+      reply: response.proposal, forms, candidates, text, table, visuals: input.exchange.visuals,
+    });
   } catch (error) {
     input.signal.throwIfAborted();
-    if (!(error instanceof DigestModelExchangeError)) throw error;
-    const reason = error.code === "output_truncated"
-      ? "output_budget_cut"
-      : error.code === "model_timed_out" ? "window_exhausted" : "validation_failed";
+    if (!(error instanceof DigestModelExchangeError)
+      && !(response !== undefined && (error instanceof VisualCompileError || error instanceof z.ZodError))) throw error;
+    const reply = error instanceof DigestModelExchangeError ? error.reply : response?.reply;
+    const code = error instanceof DigestModelExchangeError ? error.code : "bad_shape";
+    const lengthStopped = code === "output_truncated" || reply?.finish_reason === "length";
+    const exhaustedContext = lengthStopped && reply !== undefined
+      && reply.prompt_tokens + request.payload.max_tokens > input.contextTokens;
+    const reason = exhaustedContext || code === "model_timed_out" ? "window_exhausted"
+      : lengthStopped ? "output_budget_cut" : "validation_failed";
     return {
       decision: noneDecision({
         article: input.article,
         exchange: input.exchange,
         decidedAt: input.decidedAt,
         decisionMs: Math.trunc(performance.now() - started),
-        asked: true,
         reason,
-        rationale: `The visual model did not provide a usable plan: ${error.code}.`,
+        rationale: `The visual model did not provide a usable plan: ${code}.`,
       }),
-      ...(error.reply === undefined ? {} : { reply: error.reply }),
+      ...(reply === undefined ? {} : { reply }),
       candidates,
     };
   }
 
-  const prepared = prepareDigestVisualPlan({
-    reply: response.proposal,
-    forms,
-    candidates,
-    text,
-    table,
-    visuals: input.exchange.visuals,
-  });
   if (prepared.decision === "none") {
     return {
       decision: noneDecision({
@@ -183,7 +183,6 @@ export async function buildDigestVisualDecision(input: {
         exchange: input.exchange,
         decidedAt: input.decidedAt,
         decisionMs: Math.trunc(performance.now() - started),
-        asked: true,
         reason: "model_declined",
         rationale: prepared.model_reason ?? "The model declined a chart.",
         modelReason: prepared.model_reason,
@@ -220,7 +219,6 @@ export async function buildDigestVisualDecision(input: {
           exchange: input.exchange,
           decidedAt: input.decidedAt,
           decisionMs: Math.trunc(performance.now() - started),
-          asked: true,
           reason: "validation_failed",
           rationale: `The chart plan was refused: ${rejections[0]!.check}.`,
           modelReason: prepared.model_reason,
@@ -245,7 +243,6 @@ export async function buildDigestVisualDecision(input: {
         exchange: input.exchange,
         decidedAt: input.decidedAt,
         decisionMs: Math.trunc(performance.now() - started),
-        asked: true,
         reason: "validation_failed",
         rationale: `The chart plan was refused: ${finalRejections[0]!.check}.`,
         modelReason: prepared.model_reason,
@@ -272,7 +269,6 @@ export async function buildDigestVisualDecision(input: {
         exchange: input.exchange,
         decidedAt: input.decidedAt,
         decisionMs: Math.trunc(performance.now() - started),
-        asked: true,
         reason: "validation_failed",
         rationale: `The chart could not be compiled: ${error.message}`.slice(0, 500),
         modelReason: prepared.model_reason,
