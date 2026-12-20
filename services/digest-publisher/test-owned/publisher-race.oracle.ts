@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "bun:test";
@@ -31,7 +31,7 @@ import { collectPublisherPerformance } from "../src/collect-publisher-performanc
 import { readDigestCorpusArticles } from "../src/acquire-digest-corpus-articles";
 import { selectCurrentWorkerArchives } from "../src/download-current-worker-archives";
 import { PublishDigestReceiptSchema } from "../src/declare-publisher-contracts";
-import { executeAdmittedPublisher, executePublisherCommand } from "../src/execute-publisher-command";
+import { executeAdmittedPublisher } from "../src/execute-publisher-command";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 import { admitRestoredDigestInputs, admitRetainedInventory, restoreDigestInputs } from "../src/restore-digest-inputs";
@@ -40,6 +40,7 @@ import { prepareOptionalDigestCorpus } from "../src/prepare-optional-digest-corp
 import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
 import { readDigestIntakeSettings } from "../src/read-digest-intake-settings";
 import { resolvePublishedSiteStateInputs } from "../src/resolve-published-site-state-inputs";
+import { supervisePublisherTask } from "../src/supervise-publisher-task";
 import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
 
 function git(cwd: string, ...args: string[]) {
@@ -106,6 +107,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
   const release = join(scratch, "release");
   const oldConfig = process.env.GIT_CONFIG_GLOBAL;
   const oldNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+  let restoredOrigin: string | undefined;
   let removeHandoff = false;
   let fingerprintConfig: Buffer | undefined;
   let imported: Awaited<ReturnType<typeof materializePublishedInputs>> | undefined;
@@ -188,6 +190,11 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     seedGit("update-ref", "refs/heads/main", seed);
     const config = join(scratch, "gitconfig");
     const switchOrigin = async (target: string) => {
+      if (mode === "operations") {
+        // Owned children must inherit the isolated origin even without this process's environment.
+        restoredOrigin ??= git(root, "config", "--local", "--get", "remote.origin.url");
+        git(root, "remote", "set-url", "origin", pathToFileURL(target).href);
+      }
       await writeFile(config, "");
       git(root, "config", "--file", config, `url.${pathToFileURL(target).href}.insteadOf`, initialOrigin);
       const fetch = git(root, "remote", "get-url", "--all", "origin");
@@ -331,13 +338,12 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       // The local oracle keeps the real recorder but does not query host placement.
       fingerprintConfig = await readFile(fingerprintPath);
       await writeFile(fingerprintPath, JSON.stringify({ ...JSON.parse(fingerprintConfig.toString("utf8")), metadata_url: null }));
-      const current = await preparePublisherStartup({
-        root, pid: process.pid, control: staged.control, limits: settings.limits,
+      const result = await supervisePublisherTask({
+        root, settings, request: { source: "current", mode: "publish" }, signal,
         startup: { ...opts, current: { selectionPath: `${relativeWorkspace}/selection/selected-articles.json`,
           artifactRoot: `${relativeWorkspace}/worker-artifacts`, dispatchCount: 1 } },
       });
-      const result = await executePublisherCommand({ prepared: current, request: { source: "current", mode: "publish" }, signal });
-      if (result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
+      if (result.status === "refused" || result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
       await append();
       const delivered = result.observed_tip;
       const tree = CorpusSnapshotSchema.parse(JSON.parse(blob(root, delivered, corpusManifest).toString("utf8")));
@@ -349,7 +355,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       expect(receipt.writes.find(row => row.path === corpusManifest)?.kind).toBe("replace");
       const corpusRaw = receipt.writes.find(row => row.path.startsWith(`state/raw/${CORPUS_LEDGER}/`));
       if (!corpusRaw) throw new Error("Corpus part landed without its task receipt");
-      const namedReceipt = join(scratch, `${CORPUS_LEDGER}.parquet`);
+      const namedReceipt = join(scratch, basename(corpusRaw.path));
       await writeFile(namedReceipt, blob(root, delivered, corpusRaw.path));
       const held = await readLedgerFile(namedReceipt, CORPUS_LEDGER, corpusReceiptContract);
       expect(held.rows.map(row => row.row.status)).toEqual(["applied"]);
@@ -553,6 +559,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     else process.env.GIT_CONFIG_GLOBAL = oldConfig;
     if (oldNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
     else process.env.GIT_CONFIG_NOSYSTEM = oldNoSystem;
+    if (restoredOrigin !== undefined) git(root, "remote", "set-url", "origin", restoredOrigin);
     if (removeHandoff) await unlink(join(root, CORPUS_HANDOFF_PATH));
     if (fingerprintConfig !== undefined) await writeFile(fingerprintPath, fingerprintConfig);
     if (imported !== undefined) {
