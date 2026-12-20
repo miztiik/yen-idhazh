@@ -1,7 +1,7 @@
 /** Route completed metadata to the existing safe-persist adapter without accepting its private controls. */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { DELIVERY_API_PATHS, PLANNER_API_PREFIX } from "@idhazh/common-contracts";
+import { DELIVERY_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { describePlanError, PlanError } from "../src/api/plan-request";
@@ -27,7 +27,11 @@ export function createSafePersistApp(input: {
     Variables: { operation: OperationMetadata };
   }>();
   app.use("*", async (c, next) => {
-    c.set("operation", commandContext(captureRequestRuntime({ git_sha: input.gitSha }, c.req.raw.headers)));
+    const context = commandContext(captureRequestRuntime({ git_sha: input.gitSha }, c.req.raw.headers));
+    c.set("operation", context);
+    for (const [name, value] of Object.entries(writeTraceContext(context))) {
+      if (value !== undefined) c.header(name, value);
+    }
     await next();
   });
   app.use(`${PLANNER_API_PREFIX}/*`, bodyLimit({

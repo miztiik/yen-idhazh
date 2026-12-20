@@ -1,4 +1,5 @@
 /** What the worker decided to publish for one item's visual, including render outcome. */
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   CountSchema, DigestItemIdSchema, FiniteSchema, RelPathSchema, SchemaVersionSchema,
@@ -203,3 +204,10 @@ export const VisualDecisionSchema = z.preprocess(
 });
 
 export type VisualDecision = z.infer<typeof VisualDecisionSchema>;
+
+/** Stable label join key, including for decisions written before human review. */
+export function deriveVisualId(decision: Pick<VisualDecision, "item_id" | "url_key" | "decided_at">): string {
+  return createHash("sha256")
+    .update(["visual-id-v1", decision.item_id, decision.url_key, decision.decided_at].join("\0"), "utf8")
+    .digest("hex");
+}

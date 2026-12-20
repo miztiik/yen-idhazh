@@ -120,7 +120,7 @@ async function prepareFixture(root: string, snapshots: PublisherBaseSnapshot[]) 
     const sealPath = join(scratch, "seal.json");
     const handoff = {
       version: CORPUS_VERSION, identity: writer, digest_date: day, trigger: "scheduled", source_tip: source,
-      input_root: "backend/var/corpus-input-does-not-exist", input_hashes: { "only.article.json": "a".repeat(64) },
+      input_root: "backend/var/corpus-input-does-not-exist", input_hashes: { "world-01.article.json": "a".repeat(64) },
       scratch_root: scratchRoot, seal_sha256: hashBytes(await readFile(sealPath)),
     };
     await file(repo, CORPUS_HANDOFF_PATH, JSON.stringify(handoff));

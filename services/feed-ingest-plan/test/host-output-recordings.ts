@@ -15,7 +15,10 @@ export async function writeRecordedHostOutput(directory: string, identity: Execu
   const registrations = await metadataRegistrations();
   const registration = registrations["host-fingerprint"];
   const request = { date: identity.run_id.slice(0, 10), writer: hostWriter(identity, true) };
-  const row = StoredPlannerHostSchema.parse({ ...captured.host.row, date: request.date, run_id: identity.run_id });
+  const row = StoredPlannerHostSchema.parse({
+    ...captured.host.row, date: request.date, run_id: identity.run_id,
+    pipeline_name: request.writer.pipeline_name, task_name: request.writer.task_name,
+  });
   const written = await persistLedger({
     ledger: registration.name, registryEntry: registration, outputRoot: join(directory, "state"),
     ledgerSettings, rowContract: { schema: StoredPlannerHostSchema, schemaVersion: row.version },

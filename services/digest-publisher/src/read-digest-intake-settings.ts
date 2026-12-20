@@ -34,9 +34,13 @@ export async function readDigestIntakeSettings(input: {
   );
   const entry = await git.entry(PATH);
   if (entry === null) throw new Error("Trusted revision has no digest intake settings");
-  const settings = Settings.parse(JSON.parse(
+  return parseDigestIntakeSettings(JSON.parse(
     new TextDecoder("utf-8", { fatal: true }).decode(await git.read(entry)),
   ));
+}
+
+export function parseDigestIntakeSettings(value: unknown) {
+  const settings = Settings.parse(value);
   const work = {
     maxMembers: settings.work.max_members,
     maxFileBytes: settings.work.max_file_bytes,

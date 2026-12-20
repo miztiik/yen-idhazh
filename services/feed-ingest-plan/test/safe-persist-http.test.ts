@@ -1,7 +1,7 @@
 /** Does real loopback delivery reuse verified metadata, the existing Git engine and owned-child cleanup? */
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,6 +29,9 @@ import { ServerEventDataSchema, serverLogFilename } from "../../serve-pipeline-a
 import { readFeedApiReadiness } from "../scripts/read-feed-api-readiness";
 import { captureFeedApiFailure } from "../scripts/capture-feed-api-failure";
 import { resolvePublicationCommitter } from "../scripts/resolve-publication-committer";
+import { PLANNER_TASK_NAME } from "../scripts/workflow-plan-task";
+import { DELIVERY_TASK } from "../scripts/record-planner-delivery";
+import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 
 type Recording = Awaited<ReturnType<typeof publicationGitRecording>>;
 const serverEntry = fileURLToPath(new URL("../scripts/serve-feed-apis.ts", import.meta.url));
@@ -38,14 +41,53 @@ const inputFor = (f: Recording) => ({
   gitSha: f.identity.git_sha, job: f.identity.job,
 });
 
-async function hostRecording() {
-  const f = await publicationGitRecording();
+async function hostRecording(job?: string) {
+  const f = await publicationGitRecording(job);
   try {
     const host = await writeRecordedHostOutput(f.directory, f.identity, f.inputs.ledgerSettings);
     const paths = host.response.files.map(file => file.path);
     return { ...f, host, paths, commit: { ...f.commit, paths } };
   } catch (error) { await f.close(); throw error; }
 }
+
+test("Digest finalization appends one verified delivery task after the existing exact metadata batch", async () => {
+  const f = await hostRecording(PLANNER_TASK_NAME);
+  try {
+    for (const name of ["host-fingerprints.json", "host-probes.json", "idhazh.json"]) {
+      await copyFile(new URL(`../../../config/${name}`, import.meta.url), join(f.repository, "config", name));
+    }
+    const configPath = join(f.repository, "config", "hono-server.json");
+    const config = HonoServerConfigSchema.parse(await Bun.file(configPath).json());
+    const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
+    config.listeners.machine.port = reservation.port!;
+    await reservation.stop(true);
+    await writeFile(configPath, JSON.stringify(config));
+    const finish = () => finalizeRunOutput({ ...inputFor(f), operation: "commit-ledgers", cancelled: false });
+    await finish();
+    const metadata = MetadataDeliveryResultSchema.parse(await Bun.file(join(f.directory, "delivery-result.json")).json());
+    expect(metadata).toMatchObject({ status: "landed", paths: f.paths });
+    const retained = join(f.directory, DELIVERY_TASK);
+    const recorded = RecordTaskPerformanceResponseSchema.parse(
+      await Bun.file(join(retained, "task-performance.json")).json(),
+    );
+    if (recorded.status !== "written") throw new Error("Expected the actual native Task Performance row");
+    expect(recorded.row).toMatchObject({
+      run_id: f.identity.run_id, pipeline_name: "digest", task_name: "persist-data", shard: 0,
+      outcome: "success", started_at: null, finished_at: null, host_unit_id: null,
+    });
+    expect(recorded.row.elapsed_ms).toBeGreaterThan(0);
+    const path = recorded.files[0].path;
+    const remote = (args: string[]) => fixtureGit(f.origin, ["--git-dir", f.origin, ...args]);
+    expect(await remote(["rev-parse", "main^"])).toBe(metadata.commit!);
+    expect(await remote(["diff-tree", "--no-commit-id", "--name-only", "-r", "main"]))
+      .toBe(`state/${path}`);
+    expect(await remote(["rev-parse", `main:state/${path}`]))
+      .toBe(await fixtureGit(f.repository, ["hash-object", "--no-filters", join(retained, path)]));
+    const before = await remote(["rev-parse", "main"]);
+    await finish();
+    expect(await remote(["rev-parse", "main"])).toBe(before);
+  } finally { await f.close(); }
+}, 90_000);
 
 async function openApi(f: Recording, writeEvent?: DeliveryEventOutput) {
   const settings = ServiceSettingsSchema.parse(await Bun.file(join(f.repository, "config", "feed-ingest-plan-service.json")).json());

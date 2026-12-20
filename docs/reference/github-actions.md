@@ -221,8 +221,18 @@ The native command owns the [Publisher listener](api-routing.md#current-digest-p
 and supervises its story services and optional search encoder. It runs the
 real named-day and built-site checks before delivery. On confirmed publish,
 the caller imports the exact observed tip without moving the checkout's HEAD
-or index; the job then runs the ordinary build and bundle gate. Corpus
-preparation and the review artifact remain optional.
+or index; the job then runs the ordinary build and bundle gate. This command
+and retained recovery need no Python setup. The current command tries
+[corpus preparation](harvest-corpus-api.md) before starting the Publisher.
+The separate [review utility](../concepts/evaluation.md#how-a-reviewer-gets-the-tree)
+runs after the build and bundle gate, cannot change the digests, and uploads
+only private artifacts. Neither optional operation can gate publication.
+
+The Digest planner files the terminal [`persist-data` task](task-performance-api.md#time-a-task)
+after its existing metadata delivery. A successful observation can append only
+its verified measurement, never expand or replay the metadata batch. The
+`planner-delivery-performance` artifact retains that evidence even when the
+telemetry append is refused.
 
 ## Assembly recovery
 

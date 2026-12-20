@@ -20,6 +20,8 @@ import { readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-comman
 
 export async function runCorpusTask(input: {
   root: string; startup: CorpusStartup; maxItems?: number;
+  signal?: AbortSignal;
+  measurePrepare?: (execute: () => Promise<CorpusSeal>) => Promise<CorpusSeal>;
 }): Promise<CorpusSeal> {
   const startup = CorpusStartupSchema.parse(input.startup);
   const paths = await resolveCorpusPaths(input.root, startup.harvest, startup.directory);
@@ -34,7 +36,8 @@ export async function runCorpusTask(input: {
   process.once("SIGTERM", interrupt);
   try {
     return await superviseApiTask({
-      root: input.root, startup, signal: cancellation.signal, kind: "TYPESCRIPT_API", failure,
+      root: input.root, startup, signal: input.signal === undefined ? cancellation.signal
+        : AbortSignal.any([cancellation.signal, input.signal]), kind: "TYPESCRIPT_API", failure,
       serverEntry: fileURLToPath(new URL("./serve-corpus-api.ts", import.meta.url)),
       supervision: startup.server.supervision, maxControlBytes: settings.max_request_bytes,
       evidenceSchema: createServerEvidenceSchema(z.never()), decodeDiagnostic: readCorpusDiagnostic,
@@ -56,35 +59,45 @@ export async function runCorpusTask(input: {
         }
         return ready;
       },
-      request: async (origin, signal) => {
-        const requestSignal = AbortSignal.any([
-          signal, AbortSignal.timeout(settings.operation_timeout_ms + settings.body_read_timeout_ms),
-        ]);
-        const resultLimit = Math.max(settings.max_snapshot_bytes, settings.logging.max_event_bytes);
-        let raw: unknown;
-        try {
-          const response = await fetch(new URL(PREPARE_CORPUS_UPDATE_PATH, origin), {
-            method: "POST", redirect: "error", signal: requestSignal,
-            headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context) },
-            body: JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems })),
-          });
-          raw = await readOperatorCommand(new Request(origin, {
-            method: "POST", headers: response.headers, body: response.body,
-          }), resultLimit, {
-            ms: settings.body_read_timeout_ms,
-            onCleanupError: () => { throw failure.create("CORPUS_RESPONSE_CLEANUP_FAILED", ""); },
-          });
-        } catch {
-          // An ambiguous call is reconciled from terminal evidence, never submitted again.
-          raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
-            await readBoundedFile(join(paths.scratch, "seal.json"), resultLimit, signal, "snapshot_limit"),
-          ));
-        }
-        const seal = CorpusSealSchema.parse(raw);
-        if (seal.observation.run_id !== startup.harvest.run_id || seal.observation.attempt !== startup.harvest.attempt
-          || seal.observation.git_sha !== startup.harvest.git_sha || seal.observation.digest_date !== startup.harvest.digest_date
-          || seal.observation.trigger !== startup.harvest.trigger) throw failure.create("CORPUS_RESULT_IDENTITY", "");
-        return seal;
+      request: (origin, signal) => {
+        signal.throwIfAborted();
+        const body = JSON.stringify(HarvestCorpusRequestSchema.parse({ max_items: input.maxItems }));
+        const execute = async () => {
+          const requestSignal = AbortSignal.any([
+            signal, AbortSignal.timeout(settings.operation_timeout_ms + settings.body_read_timeout_ms),
+          ]);
+          const resultLimit = Math.max(settings.max_snapshot_bytes, settings.logging.max_event_bytes);
+          let raw: unknown;
+          try {
+            const response = await fetch(new URL(PREPARE_CORPUS_UPDATE_PATH, origin), {
+              method: "POST", redirect: "error", signal: requestSignal,
+              headers: { "Content-Type": "application/json", ...writeTraceContext(startup.run.context) },
+              body,
+            });
+            raw = await readOperatorCommand(new Request(origin, {
+              method: "POST", headers: response.headers, body: response.body,
+            }), resultLimit, {
+              ms: settings.body_read_timeout_ms,
+              onCleanupError: () => { throw failure.create("CORPUS_RESPONSE_CLEANUP_FAILED", ""); },
+            });
+          } catch {
+            // An ambiguous call is reconciled from terminal evidence, never submitted again.
+            try {
+              raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(
+                await readBoundedFile(join(paths.scratch, "seal.json"), resultLimit, signal, "snapshot_limit"),
+              ));
+            } catch (error) {
+              requestSignal.throwIfAborted();
+              throw error;
+            }
+          }
+          const seal = CorpusSealSchema.parse(raw);
+          if (seal.observation.run_id !== startup.harvest.run_id || seal.observation.attempt !== startup.harvest.attempt
+            || seal.observation.git_sha !== startup.harvest.git_sha || seal.observation.digest_date !== startup.harvest.digest_date
+            || seal.observation.trigger !== startup.harvest.trigger) throw failure.create("CORPUS_RESULT_IDENTITY", "");
+          return seal;
+        };
+        return input.measurePrepare === undefined ? execute() : input.measurePrepare(execute);
       },
     });
   } finally {

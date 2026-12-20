@@ -178,9 +178,9 @@ function cancelled(signal: AbortSignal): void {
 }
 
 /**
- * Provenance is transport-owned: digest.yml downloads actions' current workflow
- * run's items-* artifacts, merged into one flat items directory. work.py writes
- * <item_id>.article.json beside summary/eval/visual JSON and inputs.json.
+ * Provenance is transport-owned: the digest caller verifies the current attempt's
+ * items-* archives and copies only named Article files to one private directory.
+ * Work writes <item_id>.article.json beside the other item files and inputs.json.
  * None of those names or Article fields binds an execution/attempt/SHA.
  *
  * The trusted startup binds this exact root to its invocation. The caller must

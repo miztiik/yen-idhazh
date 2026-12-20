@@ -32,6 +32,16 @@ times the planner's HTTP request, profiles the verified planner child, and
 files the result under pipeline `digest`. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint. The Digest
+planner also records `persist-data` for its existing metadata POST. The
+client uses the matched receiving trace and elapsed time of the bounded
+terminal reply, or observes an interruption after submission. It does not
+retry the POST or use the finalizer's lifespan as the measurement. The
+receipt has null UTC endpoints and no host link in its separate private
+recorder. After the metadata batch is confirmed, the caller may append just
+that verified raw file on the confirmed commit. A changed base leaves the
+receipt private and does not change the metadata result.
+
+The Digest
 `run-model-guardrails-canaries` job files one task of its own name under pipeline
 `digest`; it times only the step that records its results, not the planner or the
 worker that ran before it.
@@ -59,6 +69,12 @@ The Publisher retains the verified opening fingerprint and original task files
 with their receipts. Check-only keeps that evidence private. A publication
 may append only those raw files after terminal observations close; recording
 or telemetry delivery failure does not retry or change the content result.
+Scheduled publication records `prepare-digest-corpus` only around the admitted
+corpus call, not artifact downloads, readiness or retries. Its private result
+is retained before publication and its telemetry can be appended afterward.
+The `review-digest-day` row times the bounded review write after publication.
+Both retain observed failures and do not claim a host link from another
+listener. A refusal before a task starts is a diagnostic, not a timing row.
 Terminal recording shares one machine command timeout across its rows. A
 telemetry append is cancelled at the Publisher command deadline; it does not
 receive a second Git retry window.

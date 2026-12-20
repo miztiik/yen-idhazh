@@ -3,12 +3,13 @@ import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
 
-type PublisherPhase = "restore-digest-inputs" | "assemble" | "publish-digest-day";
+type PublisherPhase = "restore-digest-inputs" | "assemble" | "publish-digest-day"
+  | "prepare-digest-corpus" | "review-digest-day";
 type NativeTask = "assemble-story-day" | "record-story-clusters" | "select-top-stories" | "encode-search-texts";
 type Timing = Pick<TaskPerformanceRow, "outcome" | "started_at" | "finished_at"> & { elapsed_ms: number };
 
 export type PublisherPerformance = {
-  measure<T>(task: PublisherPhase, execute: () => Promise<T>): Promise<T>;
+  measure<T>(task: PublisherPhase, execute: () => Promise<T>, classify?: (result: T) => Timing["outcome"]): Promise<T>;
   observe(task: NativeTask, timing: OwnedHttpTiming): void;
 };
 
@@ -20,15 +21,18 @@ export function collectPublisherPerformance(signal: AbortSignal): PublisherPerfo
   const seenSpans = new Set<string>();
   let measuring = false;
   return {
-    async measure(task, execute) {
+    async measure(task, execute, classify) {
       if (signal.aborted || phases.has(task) || measuring) return execute();
       measuring = true;
       const stop = startTaskTimer();
       let outcome: Timing["outcome"] = "error";
       try {
         const result = await execute();
-        outcome = "success";
+        outcome = classify?.(result) ?? "success";
         return result;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "TimeoutError") outcome = "cancelled";
+        throw error;
       } finally {
         phases.set(task, { ...stop(), outcome: signal.aborted ? "cancelled" : outcome });
         measuring = false;

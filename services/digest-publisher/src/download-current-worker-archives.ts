@@ -5,7 +5,7 @@ import { readDigestActionsArtifacts } from "./read-digest-actions-artifacts";
 import type { CompleteInventory } from "./restore-digest-inputs";
 
 const namedArtifact = z.looseObject({ name: z.string() });
-const archive = namedArtifact.extend({
+export const CurrentWorkerArchiveSchema = namedArtifact.extend({
   id: z.int().positive(),
   digest: z.string().regex(/^sha256:[0-9a-f]{64}$/).nullable(),
   expired: z.boolean(),
@@ -19,7 +19,7 @@ export function selectCurrentWorkerArchives(input: {
   dispatchCount: number;
 }) {
   if (input.inventory.entries.length !== input.inventory.total_count) throw new Error("Incomplete worker archive inventory");
-  const latest = new Map<number, z.infer<typeof archive>>();
+  const latest = new Map<number, z.infer<typeof CurrentWorkerArchiveSchema>>();
   const ids = new Set<number>();
   for (const raw of input.inventory.entries) {
     const { name } = namedArtifact.parse(raw);
@@ -29,7 +29,7 @@ export function selectCurrentWorkerArchives(input: {
       throw new Error("Current download contains an unexpected worker archive");
     }
     const shard = Number(number);
-    const candidate = archive.parse(raw);
+    const candidate = CurrentWorkerArchiveSchema.parse(raw);
     if (ids.has(candidate.id) || String(candidate.workflow_run.id) !== input.runId
       || candidate.workflow_run.head_sha !== input.revision) throw new Error("Worker archive identifies another source");
     ids.add(candidate.id);

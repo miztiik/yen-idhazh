@@ -11,7 +11,7 @@ import { ServiceSettingsSchema } from "../src/config/service-settings";
 
 export const PUBLICATION_COMMITTER = { name: "Recorded Publisher", email: "publisher@example.test" };
 
-export async function publicationGitRecording() {
+export async function publicationGitRecording(job = "isolated-plan") {
   const plan = await recordedPlan();
   try {
     const repository = join(plan.directory, "checkout");
@@ -44,7 +44,7 @@ export async function publicationGitRecording() {
     await fixtureGit(repository, ["remote", "add", "origin", origin]);
     await fixtureGit(repository, ["push", "origin", "HEAD:refs/heads/main"]);
     const head = await fixtureGit(repository, ["rev-parse", "HEAD"]);
-    const identity = { run_id: "2026-10-21-700", attempt: 3, git_sha: head, job: "isolated-plan" };
+    const identity = { run_id: "2026-10-21-700", attempt: 3, git_sha: head, job };
     const registrations = await metadataRegistrations();
     await mkdir(directory, { recursive: true });
     plan.inputs.root = repository;
