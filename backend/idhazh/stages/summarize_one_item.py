@@ -49,6 +49,7 @@ from idhazh.fingerprint import (
 from idhazh.llm.server import (
     Completion,
     derive_turn_markers,
+    render_prompt,
     request_timeout_seconds,
     resolve_endpoint,
     response_limit,
@@ -658,13 +659,10 @@ def summarize_one_item(
             )
             if forms else ""
         )
-        visual_bytes = len(reply.content.encode("utf-8")) + len(visual_turn_text.encode("utf-8"))
+        visual_bytes = len(visual_turn_text.encode("utf-8"))
         actual_fits = (
             reply.prompt_tokens <= 0
-            or reply.prompt_tokens
-            + reply.completion_tokens
-            + len(visual_turn_text.encode("utf-8"))
-            + response_limit(model.sampling)
+            or reply.prompt_tokens + visual_bytes + response_limit(model.sampling)
             <= window(model.server)
         )
         if forms and (
@@ -687,7 +685,6 @@ def summarize_one_item(
         else:
             visual_request = calls.build_visual_plan_request(
                 request["messages"],
-                reply.content,
                 forms,
                 model_id=model_id,
                 server=model.server,
@@ -698,14 +695,10 @@ def summarize_one_item(
                 config_dir=settings.config_dir,
             )
             visual_messages = visual_request["messages"]
-            visual_rendered = (
-                markers.conversation(
-                    system=visual_messages[0]["content"],
-                    user=visual_messages[1]["content"],
-                )
-                + markers.turn("assistant", visual_messages[-2]["content"])
-                + markers.turn("user", visual_messages[-1]["content"])
-                + markers.opening()
+            visual_rendered = render_prompt(
+                system=visual_messages[0]["content"],
+                user=visual_messages[1]["content"],
+                markers=markers,
             )
             visual_digest = text_digest(visual_rendered)
             kept.calling(VISUAL_CALL_SLOT)

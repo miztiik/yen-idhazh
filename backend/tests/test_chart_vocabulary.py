@@ -99,7 +99,6 @@ def test_selection_controls_the_actual_request_grammar_and_the_stamp() -> None:
             {"role": "system", "content": "Plan a chart."},
             {"role": "user", "content": calls.summary_user_turn("", WIND_TEXT)},
         ],
-        "{}",
         data,
         model_id=entry.id,
         server=entry.server,

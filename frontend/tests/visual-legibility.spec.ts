@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { DigestDay, VisualData } from '../src/lib/payload/types';
 import { drawVisual, statedDrawing } from '../src/lib/visual/bar';
 import { chartConfig, storyChartGeometryConfig } from '../src/lib/server/config';
-import { fitChartGeometry, fitChartTicks } from '../src/lib/visual/viewport';
+import { fitChartGeometry, fitChartTicks } from '../src/lib/visual/fit-chart';
 import { isChartKind } from '../src/lib/payload/project';
 import type { ComparisonColorToken } from '../src/lib/visual/comparison-colors';
 import type { ChartPaletteToken } from '../src/lib/charts/theme';
@@ -136,7 +136,7 @@ test('reader labels clear the text floor without scaling, and every mark survive
 			const story = page.locator('article.item').and(page.locator(`[id="${id}"]`));
 			await story.scrollIntoViewIfNeeded();
 			const figure = story.getByRole('img');
-			const svg = figure.locator('svg');
+			const svg = figure.locator(':scope > svg');
 			await expect(svg).toBeVisible();
 			// A floored content width may leave less than one CSS pixel unused.
 			await expect.poll(() => svg.evaluate((node) => {
@@ -161,20 +161,7 @@ test('reader labels clear the text floor without scaling, and every mark survive
 					drawnHeight: svg.viewBox.baseVal.height,
 					scale: [transform.a, transform.b, transform.c, transform.d],
 					floor,
-					plotRoom: (() => {
-						const figure = svg.parentElement!;
-						const style = getComputedStyle(figure);
-						const shell = document.querySelector('[data-filter-bar]');
-						const shellStyle = shell ? getComputedStyle(shell) : null;
-						const occlusion = shell && shellStyle?.position === 'sticky'
-							? shell.getBoundingClientRect().height + (parseFloat(shellStyle.top) || 0) : 0;
-						const furniture = figure.getBoundingClientRect().height - svg.getBoundingClientRect().height +
-							parseFloat(style.marginTop) + parseFloat(style.marginBottom);
-						return {
-							height: Math.max(0, (window.visualViewport?.height ?? window.innerHeight) - occlusion - furniture),
-							textHeight: svg.querySelector<SVGTextElement>('text')!.getBBox().height
-						};
-					})(),
+					leading: parseFloat(getComputedStyle(svg.parentElement!).lineHeight),
 					text: [...svg.querySelectorAll('text')].map((text) => ({
 						value: text.textContent,
 						size: parseFloat(getComputedStyle(text).fontSize),
@@ -212,14 +199,15 @@ test('reader labels clear the text floor without scaling, and every mark survive
 				expect(bounds.y + bounds.height, `${id}: value tick clears the bottom edge`)
 					.toBeLessThanOrEqual(measured.drawnHeight);
 			}
-			const fittedGeometry = fitChartGeometry(data, geometry, measured.plotRoom);
+			const labels = { fontSize: measured.floor, leading: measured.leading, tracking: 0 };
+			const fittedGeometry = fitChartGeometry(data, geometry, { width: measured.width, labels }, chartConfig().tick_density);
 			const expected = drawVisual(
 				data,
 				measured.width,
 				formatNumber,
 				numberFormat,
-				fitChartTicks(data, fittedGeometry, measured.plotRoom.textHeight, chartConfig().tick_density),
-				fittedGeometry
+				fitChartTicks(data, fittedGeometry, measured.leading, chartConfig().tick_density),
+				fittedGeometry, labels
 			);
 			if (expected.type !== 'bar' && expected.type !== 'dot') {
 				const emphasized = svg.locator(
@@ -272,12 +260,19 @@ test('reader labels clear the text floor without scaling, and every mark survive
 				expect(measured.text.map((text) => text.value)).toEqual([
 					expected.leftLabel,
 					expected.rightLabel,
-					...expected.slopes.flatMap((slope) => [
+					...(expected.inlineValues ? expected.slopes.flatMap((slope) => [
 						slope.left.displayed,
 						slope.right.displayed
-					]),
+					]) : []),
 					...(expected.unit ? [expected.unit] : [])
 				]);
+				if (!expected.inlineValues) {
+					for (const slope of expected.slopes) {
+						const reading = figure.locator('.slope-legend li').filter({ hasText: slope.name });
+						await expect(reading).toContainText(`${expected.leftLabel} ${slope.left.stated}`);
+						await expect(reading).toContainText(`${expected.rightLabel} ${slope.right.stated}`);
+					}
+				}
 			} else if (expected.type === 'bubble') {
 				const points = await svg.locator('circle.bubble-point').evaluateAll((marks) =>
 					marks.map((point) => ['cx', 'cy', 'r'].map((key) => Number(point.getAttribute(key))))
@@ -359,52 +354,21 @@ test('reader labels clear the text floor without scaling, and every mark survive
 	const relationship = page.locator('figure.visual').filter({
 		has: page.locator('circle.scatter-point, circle.bubble-point')
 	});
-	const relationshipData = axisCharts.find(({ data }) =>
-		data.type === 'scatter' || data.type === 'bubble'
-	)?.data;
-	if (!relationshipData) throw new Error('the fixture must include a relationship drawing');
 	const relationshipSvg = relationship.locator(':scope > svg');
-
-	async function waitForFittedRelationship() {
-		await expect.poll(async () => {
-			const measured = await relationshipSvg.evaluate((node) => {
-				const svg = node as SVGSVGElement;
-				const figure = svg.parentElement!;
-				const style = getComputedStyle(figure);
-				const shell = document.querySelector('[data-filter-bar]');
-				const shellStyle = shell ? getComputedStyle(shell) : null;
-				const occlusion = shell && shellStyle?.position === 'sticky'
-					? shell.getBoundingClientRect().height + (parseFloat(shellStyle.top) || 0) : 0;
-				const furniture = figure.getBoundingClientRect().height - svg.getBoundingClientRect().height +
-					parseFloat(style.marginTop) + parseFloat(style.marginBottom);
-				const text = svg.querySelector('text');
-				return {
-					height: Number(svg.getAttribute('height')),
-					room: {
-						height: Math.max(0, (window.visualViewport?.height ?? window.innerHeight) - occlusion - furniture),
-						textHeight: text ? text.getBBox().height : parseFloat(style.fontSize)
-					}
-				};
-			});
-			return measured.height === fitChartGeometry(relationshipData!, geometry, measured.room).scatter_height_px;
-		}).toBe(true);
-	}
-
 	await relationship.scrollIntoViewIfNeeded();
-	await waitForFittedRelationship();
 	const accessible = await relationship.getAttribute('aria-label');
-	const before = await relationshipSvg.getAttribute('height');
+	const before = await relationship.boundingBox();
+	const plotHeight = await relationshipSvg.getAttribute('height');
 	await page.setViewportSize({ width: 1440, height: 360 });
-	await expect.poll(() => relationshipSvg.getAttribute('height')).not.toBe(before);
-	await waitForFittedRelationship();
+	await page.evaluate(() => new Promise<void>((resolve) =>
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+	));
+	expect(await relationshipSvg.getAttribute('height')).toBe(plotHeight);
+	expect((await relationship.boundingBox())?.height).toBe(before?.height);
 	await expect(relationship).toHaveAttribute('aria-label', accessible!);
-	const shortHeight = await relationshipSvg.getAttribute('height');
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await expect(relationshipSvg).toHaveAttribute('height', shortHeight!);
+	await expect(relationshipSvg).toHaveAttribute('height', plotHeight!);
 	expect(await relationship.evaluate((node) => node.scrollHeight <= node.clientHeight)).toBe(true);
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await waitForFittedRelationship();
-	await expect(relationshipSvg).toHaveAttribute('height', before!);
 	const wideWidth = Number(await relationshipSvg.getAttribute('width'));
 	const pointCount = await relationship.locator('circle.scatter-point, circle.bubble-point').count();
 	await page.setViewportSize({ width: 390, height: 900 });

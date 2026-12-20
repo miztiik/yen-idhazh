@@ -45,8 +45,8 @@
 	 * token says and what a reader sees. Before this the drawing was laid out at
 	 * a fixed 720 units and stretched to fit, so a `--text-xs` string resolved at
 	 * 4.8 CSS px on a 390 px phone - the right size in a coordinate space nobody
-	 * reads. Height follows readable content and the visible viewport, not a
-	 * fixed canvas or density budget. A short viewport uses normal page scrolling.
+	 * reads. The chart takes the height its marks and text need. A short viewport
+	 * uses normal page scrolling; a tall one does not stretch the plot.
 	 */
 	import { base } from '$app/paths';
 	import { navigating } from '$app/state';
@@ -64,7 +64,7 @@
 	import { pointerReadout, readoutMarks } from '$lib/charts/readout';
 	import PieChart from '$lib/visual/PieChart.svelte';
 	import { drawVisual, statedDrawing, type Drawing } from '$lib/visual/bar';
-	import { fitChartGeometry, fitChartTicks, whenChartFits, type ChartRoom } from '$lib/visual/viewport';
+	import { fitChartGeometry, fitChartTicks, whenChartFits, type ChartRoom } from '$lib/visual/fit-chart';
 
 	let {
 		visual,
@@ -95,20 +95,17 @@
 	let loaded = $state<{ file: string; data: VisualData | null } | null>(null);
 	let near = $state(false);
 	let settled = $state<string | null>(null);
-	/** How much room the card gives the drawing, or 0 before it has been measured. */
-	let room = $state(0);
 	let chartRoom = $state<ChartRoom | null>(null);
 	const currentLoad = $derived(loaded?.file === wanted ? loaded.data : null);
 	const fittedGeometry = $derived(currentLoad && chartRoom
-		? fitChartGeometry(currentLoad, storyChartGeometry, chartRoom) : storyChartGeometry);
-	const comparison = $derived(currentLoad?.type === 'bar' || currentLoad?.type === 'dot');
+		? fitChartGeometry(currentLoad, storyChartGeometry, chartRoom, chartTickDensity) : storyChartGeometry);
 	const fittedTicks = $derived(currentLoad && chartRoom
-		? fitChartTicks(currentLoad, fittedGeometry, chartRoom.textHeight, chartTickDensity) : chartTickDensity);
+		? fitChartTicks(currentLoad, fittedGeometry, chartRoom.labels.leading, chartTickDensity) : chartTickDensity);
 	const drawing = $derived<Drawing | null>(
-		currentLoad && room > 0
+		currentLoad && chartRoom && chartRoom.width > 0
 			? drawVisual(
-					currentLoad, room, formatNumber, numberFormat, fittedTicks, fittedGeometry,
-					chartRoom?.height ?? fittedGeometry.line_min_height_px, chartRoom?.comparisonLabels
+					currentLoad, chartRoom.width, formatNumber, numberFormat, fittedTicks,
+					fittedGeometry, chartRoom.labels
 				)
 			: null
 	);
@@ -220,14 +217,7 @@
 	 * shares one watcher. Scrolling never changes this measurement.
 	 */
 	function measured(node: Element): { destroy: () => void } {
-		const forget = whenChartFits(node, (next) => {
-			room = next.width;
-			if (!chartRoom || chartRoom.width !== next.width ||
-				chartRoom.height !== next.height || chartRoom.textHeight !== next.textHeight ||
-				next.comparisonLabels) {
-				chartRoom = next;
-			}
-		});
+		const forget = whenChartFits(node, (next) => { chartRoom = next; });
 		return { destroy: forget };
 	}
 </script>
@@ -246,7 +236,6 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<figure
 		class="visual my-4 overflow-hidden rounded-md border border-rule bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-		class:comparison
 		tabindex="0"
 		role="img"
 		aria-label={stated}
@@ -283,7 +272,7 @@
 						name={`story-${currentLoad.item_id}`}
 						label={stated}
 						width={drawing.width}
-						height={chartRoom?.height ?? 0}
+						height={0}
 						readout={[drawing.readout]}
 						separateSegments={true}
 						showTotal={false}
@@ -371,7 +360,7 @@
 						>{tick.text}</text>
 					{/each}
 					{#if drawing.unit}
-						<text class="unit" x="0" y={storyChartGeometry.line_axis_margin_top_px / 2}>
+						<text class="unit" x="0" y={drawing.frame.top / 2}>
 							{drawing.unit}
 						</text>
 					{/if}
@@ -426,10 +415,10 @@
 						{/each}
 					{/if}
 				{:else}
-					<text class="column-label" text-anchor="middle" x={drawing.leftX} y={storyChartGeometry.slope_header_band_px / 2}>
+					<text class="column-label" text-anchor="middle" x={drawing.leftX} y={fittedGeometry.slope_header_band_px / 2}>
 						{drawing.leftLabel}
 					</text>
-					<text class="column-label" text-anchor="middle" x={drawing.rightX} y={storyChartGeometry.slope_header_band_px / 2}>
+					<text class="column-label" text-anchor="middle" x={drawing.rightX} y={fittedGeometry.slope_header_band_px / 2}>
 						{drawing.rightLabel}
 					</text>
 					{#each drawing.slopes as slope (slope.color)}
@@ -459,15 +448,17 @@
 							cy={slope.right.y}
 							r={storyChartGeometry.dot_radius_px}
 						/>
-						<text class="figure" text-anchor="end" x={slope.left.x - storyChartGeometry.value_gap_px} y={slope.left.y}>
-							{slope.left.displayed}
-						</text>
-						<text class="figure" x={slope.right.x + storyChartGeometry.value_gap_px} y={slope.right.y}>
-							{slope.right.displayed}
-						</text>
+						{#if drawing.inlineValues}
+							<text class="figure" text-anchor="end" x={slope.left.x - storyChartGeometry.value_gap_px} y={slope.left.y}>
+								{slope.left.displayed}
+							</text>
+							<text class="figure" x={slope.right.x + storyChartGeometry.value_gap_px} y={slope.right.y}>
+								{slope.right.displayed}
+							</text>
+						{/if}
 					{/each}
 					{#if drawing.unit}
-						<text class="unit" x="0" y={drawing.height - storyChartGeometry.slope_footer_band_px / 2}>
+						<text class="unit" x="0" y={drawing.height - fittedGeometry.slope_footer_band_px / 2}>
 							{drawing.unit}
 						</text>
 					{/if}
@@ -515,7 +506,10 @@
 					{#each drawing.slopes as slope (slope.color)}
 						<li>
 							<span class={`legend-mark chart-${slope.color}`} aria-hidden="true"></span>
-							<span>{slope.name}</span>
+							<span>
+								{slope.name}{#if !drawing.inlineValues}: {drawing.leftLabel} {slope.left.stated}{drawing.unit ? ` ${drawing.unit}` : ''},
+									{drawing.rightLabel} {slope.right.stated}{drawing.unit ? ` ${drawing.unit}` : ''}{/if}
+							</span>
 						</li>
 					{/each}
 				</ul>
@@ -607,9 +601,10 @@
 		font-size: var(--text-xs);
 	}
 
-	.comparison {
+	.visual {
 		font-size: var(--text-xs);
 		line-height: var(--leading-xs);
+		overflow-wrap: anywhere;
 	}
 
 	.scatter-point {
@@ -725,9 +720,11 @@
 		gap: var(--space-2);
 		font-size: var(--text-xs);
 		color: var(--color-text-secondary);
+		min-width: 0;
 	}
 
 	.legend-mark {
+		flex: none;
 		width: var(--space-4);
 		border-top: 2px solid;
 	}

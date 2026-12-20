@@ -275,18 +275,17 @@ def visual_user_turn(
     prompt_files: PromptFilesConfig | None = None,
     config_dir: Path = DEFAULT_CONFIG_DIR,
 ) -> str:
-    """Turn 2 user prompt: chart instructions followed by the fenced local evidence block."""
+    """Build the chart instructions and fenced evidence appended to the article turn."""
     files = prompt_files or PromptFilesConfig()
     instructions = Template(load_prompt_text(config_dir, files.plan_visual)).substitute(
         chart_types=", ".join(form.value for form in forms),
         model_reason_max_words=MODEL_REASON_MAX_WORDS,
     )
-    return instructions + candidate_block(candidates)
+    return f"\n\n{instructions}{candidate_block(candidates)}"
 
 
 def build_visual_plan_request(
     turn1_messages: Sequence[ChatMessage],
-    turn1_reply_content: str,
     forms: tuple[VisualType, ...],
     *,
     model_id: str,
@@ -298,23 +297,19 @@ def build_visual_plan_request(
     config_dir: Path = DEFAULT_CONFIG_DIR,
     max_answer_tokens: int = DEFAULT_MAX_TOKENS,
 ) -> dict[str, Any]:
-    """Continue the summary conversation as typed roles under the visual reply schema."""
+    """Ask for a chart over the original article, without the summary answer."""
     if sum(entry.element.kind is ElementKind.QUANTITY for entry in candidates) < 2:
         raise ValueError("a chart request needs at least two supplied readings")
     effective_forms = evidence_forms(forms, candidates)
     if not effective_forms:
         raise ValueError("a chart request needs at least one reachable chart form")
-    turn_body = visual_user_turn(
+    addendum = visual_user_turn(
         effective_forms, candidates, prompt_files=prompt_files, config_dir=config_dir,
     )
     return request_payload(
         model_id=model_id,
         system=turn1_messages[0]["content"],
-        history=[
-            *turn1_messages[1:],
-            {"role": "assistant", "content": sanitize(turn1_reply_content)},
-        ],
-        user=turn_body,
+        user=turn1_messages[1]["content"] + addendum,
         output_schema=visual_plan_schema(forms=effective_forms, readings=candidates),
         sampling={"max_tokens": max_answer_tokens, **sampling},
         markers=markers,
@@ -332,29 +327,21 @@ def prompt_inputs(
     config_dir: Path = DEFAULT_CONFIG_DIR,
     taxonomy: Taxonomy | None = None,
 ) -> str:
-    """Fingerprint Turn 1 summary prompt and Turn 2 visual continuation without an article."""
+    """Fingerprint the summary and visual prompts without an article."""
     forms = chart_capabilities(visuals or VisualsConfig())
     files = prompt_files or PromptFilesConfig()
-    turn1 = render_prompt(
-        system=summary_system_prompt(
-            prompt_config,
-            prompt_files=files,
-            config_dir=config_dir,
-            taxonomy=taxonomy,
-        ),
-        user=summary_user_turn("", ""),
-        markers=markers,
+    system = summary_system_prompt(
+        prompt_config, prompt_files=files, config_dir=config_dir, taxonomy=taxonomy,
     )
-    variants = [turn1]
+    user = summary_user_turn("", "")
+    variants = [render_prompt(system=system, user=user, markers=markers)]
     if forms:
         variants.append(
-            turn1
-            + markers.turn_closing
-            + markers.turn(
-                "user",
-                visual_user_turn(forms, (), prompt_files=files, config_dir=config_dir),
+            render_prompt(
+                system=system,
+                user=user + visual_user_turn(forms, (), prompt_files=files, config_dir=config_dir),
+                markers=markers,
             )
-            + markers.opening()
         )
     return canonical_json(variants)
 

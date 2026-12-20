@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-19
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -112,7 +112,7 @@ grammar.
 
 [classify/calls.py](../../../backend/idhazh/classify/calls.py) builds each item's
 requests, and [stages/summarize_one_item.py](../../../backend/idhazh/stages/summarize_one_item.py)
-runs up to two turns on the same model slot:
+runs up to two requests on the same model slot:
 
 - **Turn 1 (summary + editorial classification, every item):**
   - **One chat request:** the runtime renders the messages and applies the strict
@@ -120,7 +120,8 @@ runs up to two turns on the same model slot:
     that same request. The worker reads only the answer for saved output.
   - **System turn:** `write-digest-summary.txt` identifies `title` and `summary`
     as reader fields and asks for the main finding in the prose even if it is
-    in the title. `classify/digest-editorial.txt` keeps labels separate and
+    in the title. `classify/digest-editorial.txt` puts editorial labels only in
+    `classification`, explicitly excludes a label section from `summary`, and
     inserts `$stance_questions` from the active axes in `config/taxonomy.json`.
     The default does not repeat label definitions: the schema supplies the
     allowed choices. Alternate templates can still request `$article_kinds`,
@@ -145,22 +146,20 @@ runs up to two turns on the same model slot:
     With a valid kind the raw and effective stances still reach `item-health`.
     Malformed summary or classification shapes still fail.
 - **Turn 2 (visual plan, chart-eligible items only after Turn 1 succeeds):**
-  - **Conversation continuity:** sends Turn 1's system and user messages,
-    its sanitized assistant JSON answer (never reasoning), and the next user
-    turn to `/v1/chat/completions`. The runtime renders the history and enforces
-    the strict `response_format.json_schema` visual shape. The shared system
-    prompt and article remain available for prefix caching.
-  - **User turn:** `plan-visual.txt` naming the exact reachable chart forms,
-    followed by separate fenced one-line local snippets with non-prose `ev`
-    quantity IDs and `dt` date IDs. Only those bounded snippets repeat source
-    words; no instruction follows them.
+  - **Shared prefix:** sends the same system instructions and fenced article
+    to `/v1/chat/completions` without the summary or classification reply. The
+    prompt still starts with the same source for prefix caching.
+  - **User turn:** after the article, `plan-visual.txt` names the reachable
+    chart forms and precedes separate fenced snippets with `ev` quantity IDs
+    and `dt` date IDs. No instruction follows the snippets. The runtime
+    enforces the strict `response_format.json_schema` visual shape.
   - **Reply schema:** `VisualPlanDraft` (`visual`, `model_reason`). Turn 2's
     measured wall time and output tokens are recorded directly (`visual_plan_ms`,
     `visual_plan_ms_is_estimate = false`, `visual_plan_tokens_written`), and a
     Turn 2 failure degrades only the visual while Turn 1's summary still
     publishes.
 
-The runtime's chat template renders both turns. Derived markers reconstruct
+The runtime's chat template renders both requests. Derived markers reconstruct
 prompts only for captures and measurements, not for outbound request bodies.
 The shared Turn 1 system text remains a reusable prefix across items in a shard.
 
@@ -284,9 +283,9 @@ startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
 The pre-call gate remains an estimate, not a certificate for every request: a measured
-scaffold and word rate, the continuation's UTF-8 bytes, and each request's
+scaffold and word rate, the chart addendum's UTF-8 bytes, and each request's
 response limit. It sizes the summary first, then skips the second request if
-the continuation will not fit. [Throughput](throughput.md#the-window-is-checked-before-the-call-is-sent)
+the chart request will not fit. [Throughput](throughput.md#the-window-is-checked-before-the-call-is-sent)
 owns the arithmetic and its figures.
 Conservative byte ceilings are not observed token counts. A bounded check with
 retained production replies and a constructed source-cap input measures those

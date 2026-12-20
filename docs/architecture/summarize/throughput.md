@@ -87,11 +87,12 @@ is never slowed by previous articles' text.
 the summary request, reserving its answer before reasoning. An oversized item
 records `context_exceeded` before paying for a prefill and truncated decode.
 
-The visual request has a separate check. It includes the accepted summary,
-the visual instructions and readings, and room for the new answer. The worker
-checks the estimate and, when the first reply reports usage, checks that usage
-plus the new turn and answer allowance. If the continuation does not fit, the
-worker records `not_reachable` without sending Turn 2 or losing the summary.
+The visual request has a separate check. It includes the original article,
+the visual instructions and readings, and room for its answer, not the
+summary reply. When the first request reports usage, the worker also checks
+its input tokens plus the visual addendum and answer allowance. If it does not
+fit, the worker records `not_reachable` without sending Turn 2 or losing the
+summary.
 After server readiness, the worker also tokenizes the empty instruction scaffold via
 `/tokenize` and logs remaining article headroom against the configured slot
 context.

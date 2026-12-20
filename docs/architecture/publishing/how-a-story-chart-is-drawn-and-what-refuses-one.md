@@ -101,26 +101,24 @@ cannot establish that a series is a stock or cumulative amount rather than a
 rate. No area chart is supported until a separately approved source-evidence
 design can make that distinction.
 
-The browser measures the visible viewport, the sticky filter band and all
-figure content outside the plot. Bar and dot layouts retain content-sized height;
-the other plots use the remaining room or the height needed for readable text
-and marks, whichever is larger. Slope endpoints also reserve separation for
-distinct values within each column; coincident readings remain coincident.
-These are layout measurements, not a marks-per-height threshold or a claim
-that readability has a measured numerical limit. Fixed line/scatter heights
-are not the responsive minimum. Measurements change with viewport size,
-wrapping and font loading, not the figure's position during scrolling.
-The first measurement remains synchronous. Later observer, viewport and font
-notifications share one owned animation-frame pass: it reads every watched
-figure before applying any geometry callback. A plot and its radius-dependent
-key can resize each other while fitting; writing geometry during observer
-delivery instead feeds those changes back into that delivery and raises native
-browser errors. The last unmount cancels the queued pass, disconnects the
-observer and removes its subscriptions. Native error events remain visible to
-the reader checks; they are not filtered.
+The browser measures the card's content width and the chart label font. Bars,
+dots, histograms and stacks keep their content-sized layouts. Line and
+relationship plots reserve clearance for the distinct levels they show, up to
+the axis guide limit. Bubble plots leave room for the circles and keep their
+configured radius share. A pie sizes its circle to the number of parts, label
+height and available width. Slopes allot room per pair, not by the smallest
+numeric difference. When values in either slope column would collide or run
+out of room, their exact readings appear in the wrapping key. Their marks stay
+at the same positions on the scale.
+
+The old viewport rule gave even a sparse plot almost a full screen, so the
+figure dominated a short story and could push its axis out of view. Readable
+content now determines the figure height, even when the summary is one line.
+Changing just the window height or scroll position does not change the chart.
+The first measurement remains synchronous. Later resize and font notifications
+share an animation-frame pass that reads the figures before applying geometry.
 The requested axis tick count is capped by measured plot span and text
-clearance, within the existing configured maximum. This reduces grid guides
-as well as labels on short plots; it never removes source marks.
+clearance. A reduced guide count never removes source marks.
 When the readable complete figure exceeds one screen, normal page scrolling
 preserves its chart and facts. No supported family silently disappears.
 Failure to find readable geometry returns to the maintainer rather than
