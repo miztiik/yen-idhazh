@@ -494,7 +494,7 @@ jobs:
         if: ${{ always() && steps.model_server.outcome != '' && steps.model_server.outcome != 'skipped' }}
         continue-on-error: true
         env:
-          MODEL_SERVER_OUTCOME: ${{ cancelled() && 'cancelled' || steps.model_server.outcome }}
+          MODEL_SERVER_OUTCOME: ${{ job.status == 'cancelled' && 'cancelled' || steps.model_server.outcome }}
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts close-model
 
       # Stop the service whatever the work step did.
@@ -525,7 +525,7 @@ jobs:
         if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true
         env:
-          WORK_DELIVERY_ALLOWED: ${{ !cancelled() }}
+          WORK_DELIVERY_ALLOWED: ${{ job.status != 'cancelled' }}
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts record
 
       - name: What the server counted
