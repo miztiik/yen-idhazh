@@ -9,11 +9,11 @@ Table A - Operating contract
 
 | ID | Field | Value |
 | --- | --- | --- |
-| A1 | Why this plan exists | Let an operator read why the content-similarity judge answered NO or UNCLEAR on a canary or a drawn pair, at a bounded decode cost, and stop writing threshold-history columns that no reader uses. |
-| A2 | Hard scope - in | A short model-written reason on NO and UNCLEAR readings, both orders, canaries and drawn pairs alike; storage for it in the runner report, `pair-verdicts` and `threshold-history`; the console canary detail showing it; retiring the written-but-unread `threshold-history` columns named in Table E. |
+| A1 | Why this plan exists | Let an operator read why the content-similarity judge answered NO or UNCLEAR on a canary or a drawn pair, at a bounded decode cost, stop writing threshold-history columns that no reader uses, and leave the judge's contracts owned by TypeScript wherever Python no longer needs them. |
+| A2 | Hard scope - in | A short model-written reason on NO and UNCLEAR readings, both orders, canaries and drawn pairs alike; storage for it in the runner report, `pair-verdicts` and `threshold-history`; the console canary detail showing it; retiring the written-but-unread `threshold-history` columns named in Table E; moving the runner report and the judge settings to TypeScript-only declarations; moving the `pair-verdicts` and `threshold-history` contracts to TypeScript ownership and deleting their Python declarations. |
 | A3 | Hard scope - out | See Table B. |
-| A4 | ESCALATE triggers | Stop and hand back if: the measurement in Row #3 shows any canary verdict change, or drawn-pair verdict changes above the old-config repeat noise; the pinned llama-server build does not enforce the reason length from the grammar; the reason raises a shard past its admitted deadline on a measured night; a reader of a column in Table E is found that Table E does not name; the TypeScript strict schema cannot read a row written before Row #5 once Row #6 lands; carrying threshold history across the new `judge_policy_version` is undecided. |
-| A5 | Chosen strategy | Contracts first, writer dark behind a config flag, measure, then enable; remove dead columns in two steps (stop writing, then stop declaring) so yesterday's rows stay readable. Andre ruled the model side; Fowler ruled the ledger side. |
+| A4 | ESCALATE triggers | Stop and hand back if: the measurement in Row #3 shows any canary verdict change, or drawn-pair verdict changes above the old-config repeat noise; the pinned llama-server build does not enforce the reason length from the grammar; the reason raises a shard past its admitted deadline on a measured night; a reader of a column in Table E is found that Table E does not name; the TypeScript strict schema cannot read a row written before Row #5 once Row #6 lands; carrying threshold history across the new `judge_policy_version` is undecided; in Row #8, compacting the committed raw and compact files of the two ledgers does not reproduce their current compact bytes, or the ledger door's Python paths cannot be switched per ledger without moving another ledger. |
+| A5 | Chosen strategy | Move what only the judge's own code reads (runner report, judge settings) to TypeScript first, so later rows edit one declaration. Then contracts accept reasons, writer dark behind a config flag, measure, enable; remove dead columns in two steps (stop writing, then stop declaring) so yesterday's rows stay readable. Move the two ledger contracts last, once, on the final column set, because Python still derives their compaction and publication schema from them. Andre ruled the model side; Fowler ruled the ledger and ownership side. |
 | A6 | Execution | Autonomous orchestrator per `docs/how-to/execute-a-plan.md`. Parallel N = 2: rows that share the threshold-history contract files or `reduce-similarity-night.ts` run in order, not side by side. |
 
 Table B - Out of scope
@@ -27,6 +27,8 @@ Table B - Out of scope
 | B5 | Canary-only reasons with a separate canary prompt | A canary would stop being the same instrument as a drawn pair, which is what makes it a check on the real judge. | None; rejected on principle. |
 | B6 | A docs-only column map | None: the column map already exists in the "What `threshold-history` stores" section. | Not needed. |
 | B7 | Using reasons as input to the fit, to another prompt or to a reader instruction | Reasons stay display-only notes. | A separate design that treats model output as untrusted input (Guardrail #11). |
+| B8 | Editing `CLAUDE.md` to name the new TypeScript-owned contracts | Section 1a lists Pydantic as owner of persisted payloads with named exceptions, so it will lag the code. Guardrail #3 already allows the language-native library, so no behaviour changes. | A person approves the wording change; the rows list the sentence in their pull request descriptions. |
+| B9 | Moving the gardener, the ledger door's Python paths, the live-snapshot builder or `holdout-pairs` | They stay Python (Row #8 names exactly which Python call sites change and which stay). | A separate plan with its own byte-identical replay check. |
 
 Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 2 rows in flight, refilling a slot as soon as a worker returns and never waiting on a merge; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0. AUTHOR-AND-STOP until the user authorizes.
 
@@ -36,12 +38,14 @@ Table C - Status Reckoner
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Contracts accept reasons | - | A | PENDING | - | - | - |
-| 2 | Ship the reason request dark | 1 | B | PENDING | - | - | - |
-| 3 | Measure the reason and enable it | 2 | C | PENDING | - | - | - |
-| 4 | Console shows the canary reason | 1 | B | PENDING | - | - | - |
-| 5 | Stop writing the unread columns | 1 | B | PENDING | - | - | - |
-| 6 | Stop declaring the unread columns | 5 | C | PENDING | - | - | - |
+| 1 | Contracts accept reasons | 7 | B | PENDING | - | - | - |
+| 2 | Ship the reason request dark | 1 | C | PENDING | - | - | - |
+| 3 | Measure the reason and enable it | 2 | D | PENDING | - | - | - |
+| 4 | Console shows the canary reason | 1 | C | PENDING | - | - | - |
+| 5 | Stop writing the unread columns | 1 | C | PENDING | - | - | - |
+| 6 | Stop declaring the unread columns | 5 | D | PENDING | - | - | - |
+| 7 | Own the runner report and judge settings in TypeScript | - | A | PENDING | - | - | - |
+| 8 | Own the two judge ledgers in TypeScript | 2, 6 | E | PENDING | - | - | - |
 
 ## 2. Row #1 - Contracts accept reasons
 
@@ -49,10 +53,10 @@ Table C - Status Reckoner
 
 - **Scope:** Declare nullable reason cells in every persisted shape and its hand-written copies, so readers accept them before any writer produces one.
 - **Files touched:**
-  - `backend/idhazh/contracts/story_similarity_pair_verdict.py`, `backend/idhazh/contracts/story_similarity_runner_report.py`, `backend/idhazh/contracts/story_similarity_threshold_history_row.py`
+  - `backend/idhazh/contracts/story_similarity_pair_verdict.py`, `backend/idhazh/contracts/story_similarity_threshold_history_row.py` (the runner report is TypeScript-only after Row #7)
   - `services/content-similarity-judge/src/declare-similarity-pair-row.ts`, `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, `services/content-similarity-judge/src/declare-similarity-threshold-row.ts`, `services/content-similarity-judge/src/verify-similarity-output.ts`, `services/content-similarity-judge/src/read-prepared-pairs.ts`
   - `tools/check-publication/src/python-owned-ledger-projections.ts`
-  - `backend/tests/contracts/test_story_similarity_pair_verdict.py`, `backend/tests/contracts/test_story_similarity_runner_report.py`, `backend/tests/contracts/test_story_similarity_threshold_history_row.py`, `backend/tests/contracts/test_panel_queries.py`
+  - `backend/tests/contracts/test_story_similarity_pair_verdict.py`, `backend/tests/contracts/test_story_similarity_threshold_history_row.py`, `backend/tests/contracts/test_panel_queries.py`, and the TypeScript test that covers the runner report after Row #7
   - `docs/architecture/contracts/schemas.md`, `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
   - Before dispatch, re-derive this list with a search for `verdict_swapped` and `canary_answers` across `services`, `backend`, `tools`, `frontend` and `docs`, and add any file it finds.
 - **Acceptance gates:**
@@ -84,7 +88,6 @@ Table C - Status Reckoner
 - **Scope:** The judge asks for a reason on NO and UNCLEAR, parses and validates it, and fills the Row #1 cells, all behind a config flag that ships off.
 - **Files touched:**
   - `config/prompts/compare-articles.txt`, `config/judges/content-similarity-judge.json`
-  - `backend/idhazh/contracts/knobs/content_similarity_judge.py`
   - `services/content-similarity-judge/src/read-similarity-config.ts`, `services/content-similarity-judge/src/read-chat-verdict.ts`, `services/content-similarity-judge/src/derive-similarity-reading.ts`, `services/content-similarity-judge/src/score-chat-pair.ts`, `services/content-similarity-judge/src/score-prepared-pairs.ts`, `services/content-similarity-judge/src/reduce-similarity-night.ts`
   - `services/content-similarity-judge/test/score-prepared-pairs.test.ts`, `services/content-similarity-judge/test/settle-similarity.test.ts`
   - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`, `docs/concepts/config/` page for the judge knobs (find it by searching for `bounded_thinking`)
@@ -99,7 +102,7 @@ Table C - Status Reckoner
 | --- | --- | --- |
 | 2.1 | Reason only when the verdict is NO or UNCLEAR; both orders; canaries and drawn pairs use the same request. | Andre |
 | 2.2 | Schema: a YES object with only `verdict`, or a NO/UNCLEAR object with `verdict` then `reason`. The verdict is decoded first, so the reason cannot influence it. | Andre |
-| 2.3 | The cap is `judge.explanation.max_chars` (config, validated by the knob contract) with the on/off switch `judge.explanation.enabled`, default off. The prompt asks for one short plain sentence of at most about twenty words; the grammar length bound is what enforces the cap. | Andre |
+| 2.3 | The cap is `judge.explanation.max_chars` (config, validated by the TypeScript settings schema from Row #7) with the on/off switch `judge.explanation.enabled`, default off. The prompt asks for one short plain sentence of at most about twenty words; the grammar length bound is what enforces the cap. | Andre |
 | 2.4 | The request token limit adds the worst-case reason bytes derived from `max_chars`, because `readChatVerdict` refuses any reply whose finish reason is not a normal stop and a limit set too low would lose the verdict itself. | Andre |
 | 2.5 | A reply that fails the schema, the charset or the cap is refused whole; a partial reason is never salvaged. | Andre |
 | 2.6 | Reasons never reach the threshold fit, another prompt, a file path, a shell argument or a fetch (Guardrail #11); the validator, not the prompt, is the control. | Andre, Fowler |
@@ -223,7 +226,69 @@ Table C - Status Reckoner
 | --- | --- | --- | --- | --- |
 | 6.a | Rewrite filed archives | Ordinary repacking drops the columns from current files; history stays in git. | A one-off rewrite and a history-rewrite permission this plan does not hold. | Fowler |
 
-## 8. Table E - Columns retired from `threshold-history`
+## 8. Row #7 - Own the runner report and judge settings in TypeScript
+
+### Row #7 - Own the runner report and judge settings in TypeScript
+
+- **Scope:** The runner report and the judge's settings and canary declarations have one TypeScript declaration each, and their Python declarations and tests are deleted.
+- **Files touched:**
+  - TypeScript: `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, `services/content-similarity-judge/src/verify-similarity-output.ts`, `services/content-similarity-judge/src/read-similarity-config.ts`, and the TypeScript test that holds the runner report's cases (add it to `services/content-similarity-judge/test/` if none covers them).
+  - Delete: `backend/idhazh/contracts/story_similarity_runner_report.py`, `backend/idhazh/contracts/knobs/content_similarity_judge.py`, `backend/tests/contracts/test_story_similarity_runner_report.py`, `backend/tests/support/config.py` (only its canary helper, if nothing else uses the file).
+  - Delete only if the checks in Decision 7.2 pass: `backend/idhazh/contracts/content_similarity_judge_evaluation.py`, `backend/tests/contracts/test_content_similarity_judge_evaluation.py`, `backend/idhazh/contracts/knobs/content_similarity_canaries.py`, `backend/tests/contracts/test_content_similarity_canary_config.py`.
+  - Edit: `backend/idhazh/contracts/__init__.py`, `backend/idhazh/contracts/story_similarity_diagnostics.py` (it imports `MAX_CANARY_PAIRS` from the canary knob module), the schema-drift test that lists contract stems, `docs/architecture/contracts/schemas.md`, `docs/architecture/contracts/ledger-registry.md`, `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`.
+  - Re-derive by searching `StorySimilarityRunnerReport`, `story_similarity_runner_report`, `content_similarity_judge`, `content_similarity_canaries` and `ContentSimilarityEvaluationConfig` across the whole tree.
+- **Acceptance gates:**
+  - Local: TypeScript type check and the focused judge tests; Python lint and the focused contract tests after the deletions.
+  - CI: the merge candidate once.
+- **Oracle:** The committed judge settings and canary declaration parse unchanged under the TypeScript schemas, every runner-report case from the deleted Python test exists as a TypeScript case with the same inputs and expected refusals, and the remaining Python suite is green without the deleted modules. It cannot show that no outside script imports a deleted module; the tree search is the only evidence.
+- **Decisions:**
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 7.1 | Each shape keeps its schema stem and a JSON Schema produced from its TypeScript declaration; a stamp change is not needed because no persisted shape changes. | Fowler |
+| 7.2 | The evaluation contract and the canary knob module are deleted only when a TypeScript declaration already covers the same fixtures and `MAX_CANARY_PAIRS` has a new Python home or is no longer needed; otherwise they stay and are listed in the pull request as waiting for Row #8. | Fowler |
+| 7.3 | `CLAUDE.md` is not edited (Table B, B8). | Fowler |
+
+- **Rejected alternatives:**
+
+| # | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| 7.a | Delete the evaluation contract and canary knob unconditionally | Another Python contract imports from them. | Move the shared constant first, in the same change. | Fowler |
+
+## 9. Row #8 - Own the two judge ledgers in TypeScript
+
+### Row #8 - Own the two judge ledgers in TypeScript
+
+- **Scope:** `pair-verdicts` and `threshold-history` are declared once, in TypeScript, and every Python path that derives their schema from the Pydantic models reads the TypeScript declaration instead; the two Pydantic models and the hand-kept column projection are deleted.
+- **Files touched:**
+  - Fowler owns the final file list. Before dispatch, the maintainer asks Fowler to derive it by searching the whole tree for `StorySimilarityPairVerdict`, `StorySimilarityThresholdHistoryRow`, `story_similarity_pair_verdict`, `story_similarity_threshold_history_row`, `story_similarity_draw_sampling`, `story_similarity_judge_feedback`, `story_similarity_diagnostics`, `story_similarity_score_pool` and the two ledger names; this plan lists only what is already known:
+  - `backend/idhazh/ledger/keys.py`, `backend/idhazh/ledger/paths.py`, `backend/idhazh/ledger/persist.py`, `backend/idhazh/ledger/raw_files.py`, `backend/idhazh/ledger/ledger_files.py`, `backend/idhazh/ledger/stored_output.py`, `backend/idhazh/ledger/live_snapshot.py`, `backend/idhazh/ledger/day_removal.py`, `backend/idhazh/ledger/published_columns.py`, `backend/idhazh/gardener/tasks/compaction.py` and the compaction period modules.
+  - `tools/check-publication/src/python-owned-ledger-projections.ts`
+  - `packages/common-contracts/src/` (the new zod declarations and their registry entries)
+  - `backend/tests/ledger/test_arrow_schema.py`, `backend/tests/ledger/test_nested_door_folder.py`, `backend/tests/contracts/test_panel_queries.py`, the two Pydantic contract tests, and the frontend copies in `frontend/src/lib/console/queries/judgement.ts` with the field-set and vocabulary tests.
+  - `docs/architecture/contracts/ledger-registry.md`, `docs/architecture/contracts/persistence.md`, `docs/architecture/contracts/schemas.md`, `docs/architecture/what-still-runs-in-python.md`, `docs/architecture/publishing/ledger-compaction.md`.
+- **Acceptance gates:**
+  - Local: Python and TypeScript lint and type checks; the focused ledger, compaction and contract tests; the frontend field-set and vocabulary tests.
+  - CI: the merge candidate once.
+  - Observation, not a merge gate: after merge, read the next scheduled gardener wake and the next live-telemetry run for these two ledgers; name the compact files and indexes to open, and revert the row if either differs from the replay oracle's expectation.
+- **Oracle:** Replaying the committed raw and compact files of both ledgers (named days, not a walk; Guardrail #12) through the new path gives byte-identical compact output, identical column names, order and types in the published column list, and the same settle keys; a file written before Row #6 and one written after both read. It cannot cover days the repository no longer holds, and it cannot show the explorer renders the same rows; one console and explorer smoke covers the latter.
+- **Decisions:**
+
+| # | Decision | Authority |
+| --- | --- | --- |
+| 8.1 | The precedent is the planner family: a zod row contract in `packages/common-contracts`, a registry entry, planner-style maintenance through the TypeScript command, and publication checking through the TypeScript validator. | Fowler |
+| 8.2 | The per-ledger or family-wide switch is Fowler's call inside the row, driven by the replay oracle; it must keep `holdout-pairs` reading and writing exactly as today. | Fowler |
+| 8.3 | Old rows stay readable; the planner family's current-only rule does not apply (`CLAUDE.md` section 10). | Fowler |
+| 8.4 | The Python declarations are deleted in the same change that switches the last Python reader, never before. | Fowler |
+
+- **Rejected alternatives:**
+
+| # | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| 8.a | Move ownership before the reasons and column rows | Each of those rows would then be built on a path not yet proven on the real files, and the feature waits behind the largest row. | Reorder Row #8 first; it saves the dual Python and TypeScript edits in Rows #1, #5 and #6. | Fowler |
+| 8.b | Keep a Python mirror for compaction | Two declarations that must agree is what this row removes. | A drift test per ledger, kept for good. | Fowler |
+
+## 10. Table E - Columns retired from `threshold-history`
 
 Table E - Written, never read (searched across `services`, `backend`, `tools`, `frontend`, `config` and workflows; only the writer, the contract, tests and the publication projection name them)
 
