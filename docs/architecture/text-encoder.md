@@ -302,7 +302,7 @@ instrument.
 
 Paired CPU benchmarks on 2026-12-15 (Windows x64, Bun 1.3.13, `onnxruntime-node`
 1.30.0, 4 intra-op threads) across 18 real multi-outlet and false-merge pairs
-from the 2026-12-13 through 2026-12-15 digests selected
+from the 2026-12-13 through 2026-12-15 digests favored
 `cross-encoder/ms-marco-MiniLM-L6-v2` (`91.0 MB` FP32 weights, `139.5 ms/pair`
 over 30 forwards) over `cross-encoder/nli-deberta-v3-xsmall` (`284.2 MB` FP32,
 `401.8 ms/pair`) and `cross-encoder/quora-distilroberta-base` (`328.6 MB` FP32,
@@ -322,8 +322,13 @@ Those measurements compared verifier scorers; they did not establish that the
 verifier was necessary. Its former veto and rescue of close calls were not
 isolated from the stricter event-anchor and diameter checks in #2473. The
 verifier therefore remains available but is not selected by default. To roll it
-back in, restore `verifier_preset_file` together with the recipe's
-`verification.mode`; normal preparation stages the selected assets.
+back in, restore both selections together: set `verification.mode` to
+`"enforce"` in `config/cluster-stories/presets/initial.json` and set
+`verifier_preset_file` to
+`"config/text-encoder/presets/ms-marco-minilm-l6-v2-onnx-fp32.json"` in
+`config/text-encoder/settings.json`. Normal preparation stages the selected
+verifier assets. This rollback can change borderline joins; identical
+membership is not implied.
 
 The search encoder is its own process, not a route family of the text encoder,
 because the two differ in kind: the text encoder is required and about 1.12 GB,

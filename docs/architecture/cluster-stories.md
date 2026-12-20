@@ -204,14 +204,8 @@ An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
 
-Stage-2 verification is opt-in because it previously vetoed some close joins
-and rescued others below the Stage-1 floor, but the small comparison against
-other scorers did not isolate whether that benefit was necessary once the
-stricter event-anchor and diameter rules in #2473 were added. This does not
-promise identical membership for borderline pairs. To
-restore verification, change `verification.mode` and
-`verifier_preset_file` together; normal asset preparation stages the selected
-verifier.
+The reason Stage-2 is opt-in and the exact paired rollback are recorded in
+[the text encoder rationale](text-encoder.md#design-rationale).
 
 ### One draw request, one committed limit
 

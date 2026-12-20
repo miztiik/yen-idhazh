@@ -17,14 +17,10 @@ flowchart TD
   ELIGIBLE -->|"Yes"| HEADLINE{"All cross-pairs match by reduced headline?"}
   HEADLINE -->|"Yes"| MERGE["Merge the strongest valid join first"]
   HEADLINE -->|"No"| STAGE1{"Stage-1 CSLS floor, title check,<br/>centroid and median pass?"}
-  STAGE1 -->|"No"| GREY{"Stage-2 enforce rescue in<br/>[candidate_floor, floor_min)?"}
+  STAGE1 -->|"No"| APART
   STAGE1 -->|"Yes"| GUARDS{"Same-outlet margin, event-anchor checks,<br/>and pairwise diameter bounds pass?"}
   GUARDS -->|"No"| APART
-  GUARDS -->|"Yes"| STAGE2{"Auto-accepted >= auto_accept_ceiling,<br/>or Stage-2 witness check passes?"}
-  STAGE2 -->|"No"| APART
-  STAGE2 -->|"Yes"| MERGE
-  GREY -->|"Yes"| MERGE
-  GREY -->|"No"| APART
+  GUARDS -->|"Yes"| MERGE
   MERGE --> PAIR
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#161e2e;
@@ -33,12 +29,12 @@ flowchart TD
   classDef no fill:#fef2f2,stroke:#991b1b,stroke-width:1.5px,color:#7f1d1d;
 
   class START,PAIR stage;
-  class ELIGIBLE,HEADLINE,STAGE1,GUARDS,STAGE2,GREY decision;
+  class ELIGIBLE,HEADLINE,STAGE1,GUARDS decision;
   class MERGE yes;
   class APART no;
 
-  linkStyle 3,4,7,9,11,12 stroke:#15803d,stroke-width:1.5px;
-  linkStyle 2,6,8,10,13 stroke:#dc2626,stroke-width:1.5px;
+  linkStyle 2,3,6,8 stroke:#15803d,stroke-width:1.5px;
+  linkStyle 4,5,7 stroke:#dc2626,stroke-width:1.5px;
 ```
 
 ## The score and the figure veto
@@ -217,14 +213,11 @@ unguarded), whereas `"task: clustering | query: "` raised
 `hubness_skewness_k10` to `0.8904` (`+0.8212`) and pushed distinct solar
 tenders to `0.9340` cosine by grouping broad topics rather than single events.
 Stage-2 previously vetoed some close joins and rescued others below the
-Stage-1 floor. A small comparison against other scorers did not isolate whether
-those benefits were necessary after the stricter event-anchor and diameter
-guards in #2473, so verification is now opt-in. The pinned verifier,
-shadow logging and enforce behavior remain available by selecting both
-`verification.mode` and `verifier_preset_file`; normal preparation stages the
-selected verifier. Restoring it can change borderline joins, so identical
-clusters are not implied. A false join hides a different report behind an
-anchor; a missed join leaves both cards visible.
+Stage-1 floor. Shadow logging and enforce behavior remain available as optional
+modes. The reason verification is opt-in and the exact paired rollback are in
+[the text encoder rationale](../text-encoder.md#design-rationale). A false join
+hides a different report behind an anchor; a missed join leaves both cards
+visible.
 
 ## See also
 

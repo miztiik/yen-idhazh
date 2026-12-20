@@ -1153,13 +1153,10 @@ Previously followed threshold values remain the starting positions; curve
 steepness history and consecutive-night gaps must match the current model and
 reading policy before they can influence a new fit or move.
 
-The Stage-2 verifier is not selected by default: its small comparison against
-other scorers did not isolate whether its close-call vetoes and rescues were
-still necessary after stricter event-anchor and diameter guards in #2473.
-The verifier remains opt-in, and enabling it requires restoring both the
-recipe mode and encoder preset selection together; normal preparation stages
-the selected assets. This selection does not change the nightly draw's pair
-sampling or judge threshold rules.
+The reason Stage-2 is opt-in and the exact paired rollback are recorded in
+[the text encoder rationale](../text-encoder.md#design-rationale). This
+selection does not change the nightly draw's pair sampling or judge threshold
+rules.
 
 **The judge owns how long it waits for inference.** Qwen started normally but a
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30
