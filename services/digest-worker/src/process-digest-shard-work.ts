@@ -62,6 +62,7 @@ export async function processDigestShardWork(input: {
   events?: ReturnType<typeof createDigestWorkEvents>;
   recordVisual?: (item: { article: Article; summary: Summary; visual: VisualDecision }) => Promise<void>;
   exchange: DigestModelExchange;
+  contextTokens: number;
   scoring?: Scoring;
   publishedMarks?: Readonly<Partial<Record<VisualType, readonly number[]>>>;
   deadline: number;
@@ -118,7 +119,8 @@ export async function processDigestShardWork(input: {
           if (result.reply === undefined) throw new Error("A successful digest summary has no model reply");
           const visualStarted = performance.now();
           const decision = await buildDigestVisualDecision({
-            article: work.article, exchange, summaryReply: result.reply,
+            article: work.article, exchange, summaryPromptTokens: result.reply.prompt_tokens,
+            contextTokens: input.contextTokens,
             analysis: work.analysis, date: input.selection.date, decidedAt: utcNow(),
             signal: input.signal, publishedMarks: input.publishedMarks,
           });

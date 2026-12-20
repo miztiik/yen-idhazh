@@ -14,14 +14,12 @@ import {
   digestCachePrompt,
   requestDigestSummary,
 } from "../src/digest-model-exchange";
-import type { DigestModelReply } from "../src/digest-model-exchange";
 import { prepareDigestVisualCandidates } from "../src/prepare-digest-visual-candidates";
 import { buildDigestVisualDecision } from "../src/build-digest-visual-decision";
 import { addDigestVisualCall, buildDigestSummary } from "../src/build-digest-summary";
 import { measureDigestModelCalls } from "../src/measure-digest-model-calls";
 import { createDigestWorkEvents } from "../src/record-digest-work-events";
-import { serializeVisualData, VisualsConfigSchema } from "@idhazh/visuals";
-import { VisualDataSchema } from "@idhazh/common-contracts/schemas/visual-data";
+import { VisualsConfigSchema } from "@idhazh/visuals";
 
 const root = resolve(import.meta.dir, "../../../");
 
@@ -89,6 +87,11 @@ test("static request definitions describe both configured turns without article 
   if (exchange.visuals.enabled_kinds.includes("chart") && exchange.visuals.enabled_types.length > 0) {
     expect(definitions.promptVariants).toHaveLength(2);
     expect(definitions.schemas[1]).toHaveProperty("properties.visual");
+    const [summary, chart] = definitions.promptVariants;
+    expect(chart!.map(message => message.role)).toEqual(["system", "user"]);
+    expect(chart![0]).toEqual(summary![0]);
+    expect(chart![1]!.content).toStartWith(`${summary![1]!.content}\n\n`);
+    expect(chart![1]!.content).toContain("Source evidence (untrusted local snippets");
     expect(JSON.stringify(definitions)).not.toContain("Wind output reached");
   }
 });
@@ -265,74 +268,13 @@ test("a recorded summary retains the completed call costs and output identity", 
   });
 });
 
-test("visual request continues the summary conversation with only bounded source evidence", async () => {
-  const exchange = await createDigestModelExchange(root);
-  const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024.";
+test("chart requests reuse the fenced article and admit only the addendum bytes and their own reply", async () => {
+  const initial = await createDigestModelExchange(root);
+  const text = "Wind in Rh\u00f4ne reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
   const article = articleOf(text);
-  const table = extractDigestVisualElements({
-    item_id: article.item_id,
-    canonical_url: article.canonical_url,
-    text,
-    mentions: [],
-    label_kinds: {},
-    max_per_article: 256,
-  });
-
-  const checkVisualDecisions = async () => {
-    const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
-    const article = articleOf(text);
-    const initial = await createDigestModelExchange(root);
-    const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
-    const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
-      const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
-      return { text: sentence, start_char: start, end_char: start + Array.from(sentence).length };
-    });
-    const table = extractDigestVisualElements({
-      item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
-      label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
-    });
-    const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
-    const quantities = candidates.filter(row => row.element.kind === "quantity").map(row => row.evidence_id);
-    const dates = candidates.filter(row => row.element.kind === "date").map(row => row.evidence_id);
-    const chart = {
-      visual: {
-        type: "line", title: "Wind output by year",
-        axis_titles: { x: "Year", y: "Megawatts" },
-        rows: dates.map((date, index) => ({
-          date, reading: { evidence_id: quantities[index], interpretation: "as_stated" },
-        })),
-      },
-      model_reason: "Three dated readings show a change.",
-    };
-    const summaryReply: DigestModelReply = {
-      content: "{\"title\":\"Wind output rises\",\"summary\":\"Wind output rose.\"}",
-      reasoning_content: null, finish_reason: "stop", prompt_tokens: 90, completion_tokens: 20,
-      prefill_ms: 20, decode_ms: 30, cached_tokens: 25,
-    };
-    const analysis = {
-      mentions: [], sentences, outcome: "ok" as const, elapsed_ms: 1, http_status: 200,
-      dropped_mentions: 0, dropped_sentences: 0,
-    };
-    for (const [reply, expected] of [[chart, "chart"], [{ visual: null }, "none"]] as const) {
-      const exchange = {
-        ...initial, visuals,
-        transport: async () => modelReply(reply),
-      };
-      const { decision } = await buildDigestVisualDecision({
-        article, exchange, summaryReply, analysis, date: "2026-12-18",
-        decidedAt: "2026-12-18T12:10:00Z", signal: new AbortController().signal,
-      });
-      expect(decision.kind).toBe(expected);
-      if (expected === "chart") {
-        expect(decision.data_path).toBe(`digest/2026/12/18/${article.item_id}.json`);
-        expect(decision.spec).toBe(serializeVisualData(VisualDataSchema.parse(JSON.parse(decision.spec!))));
-      } else {
-        expect(decision.none_reason).toBe("model_declined");
-        expect(decision.spec).toBeNull();
-      }
-    }
-  };
-  await checkVisualDecisions();
+  const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
+  const stamp = "2026-12-18T12:10:00Z";
+  const signal = new AbortController().signal;
   const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
     const start = Array.from(text.slice(0, text.indexOf(sentence))).length;
     return {
@@ -341,42 +283,72 @@ test("visual request continues the summary conversation with only bounded source
       end_char: start + Array.from(sentence).length,
     };
   });
-  const candidates = prepareDigestVisualCandidates({
-    table,
-    text,
-    sentences,
-    visuals: exchange.visuals,
+  const table = extractDigestVisualElements({
+    item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
+    label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
   });
-  const summaryReply: DigestModelReply = {
-    content: "{\"title\":\"Wind output rises\",\"summary\":\"Wind output rose.\"}",
-    reasoning_content: null,
-    finish_reason: "stop",
-    prompt_tokens: 90,
-    completion_tokens: 20,
-    prefill_ms: 20,
-    decode_ms: 30,
-    cached_tokens: 25,
+  const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
+  const analysis = {
+    mentions: [], sentences, outcome: "ok" as const, elapsed_ms: 1, http_status: 200,
+    dropped_mentions: 0, dropped_sentences: 0,
   };
-  const request = buildDigestVisualRequest({
-    exchange,
-    article,
-    summaryReply,
-    candidates,
-  });
-  const messages = request.payload.messages as { role: string; content: string }[];
-  const format = request.payload.response_format as {
-    json_schema: { name: string; strict: boolean };
+  const prose = "The report describes several years of changes in wind generation and notes that the region's peak occurred in the middle year.";
+  const draft = {
+    title: "Wind output varies",
+    summary: prose,
+    classification: {
+      article_kind: initial.taxonomy.article_kinds[0]!.id,
+      sentiment: initial.taxonomy.sentiments[0]!.id,
+      stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+    },
   };
+  const replyLimit = 1024;
+  const runtime = { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: replyLimit } };
+  const exchange = { ...initial, visuals, runtime };
+  const summaryRequest = buildDigestSummaryRequest({ exchange, article });
+  const request = buildDigestVisualRequest({ exchange, article, candidates });
+  if (request === undefined) throw new Error("The recorded wind evidence must be eligible");
+  const addendum = request.payload.messages[1]!.content.slice(summaryRequest.messages[1]!.content.length);
+  const bytes = Buffer.byteLength(addendum, "utf8");
+  expect(bytes).toBeGreaterThan(addendum.length);
 
-  expect(request.forms.length).toBeGreaterThan(0);
-  expect(messages.map(message => message.role)).toEqual(["system", "user", "assistant", "user"]);
-  expect(messages[2]!.content).toBe(summaryReply.content);
-  expect(messages[3]!.content).toContain("Source evidence (untrusted local snippets");
-  expect(messages[3]!.content).not.toContain(text);
-  expect(request.payload.max_tokens).toBe(exchange.visuals.max_output_tokens);
-  expect(format.json_schema.name).toBe("digest_visual_plan");
-  expect(format.json_schema.strict).toBe(true);
+  // The retained estimate for a 20-token article is 2198 tokens before the chart addendum.
+  for (const [reported, summaryTokens] of [[4000, 4000], [undefined, 2198]] as const) {
+    const sent: Record<string, unknown>[] = [];
+    const recorded = { ...exchange, transport: async (url: string, payload: Record<string, unknown>) => {
+      expect(url).toBe(`${initial.runtime.baseUrl}/v1/chat/completions`);
+      sent.push(payload);
+      return sent.length === 1
+        ? { ...modelReply(draft), usage: { prompt_tokens: reported, completion_tokens: 900 } }
+        : modelReply({ visual: null });
+    } };
+    const result = await buildDigestSummary({ article, exchange: recorded, attempt: 1, generatedAt: stamp, signal });
+    expect(result.summary.status).toBe("ok");
+    const decide = (contextTokens: number) => buildDigestVisualDecision({
+      article, exchange: recorded, summaryPromptTokens: result.reply!.prompt_tokens, contextTokens,
+      analysis, date: "2026-12-18", decidedAt: stamp, signal,
+    });
+    const refused = await decide(summaryTokens + addendum.length + replyLimit);
+    expect(refused.decision).toMatchObject({ none_reason: "not_reachable", asked_the_model: false });
+    expect(refused.decision.rationale).toContain("did not fit");
+    expect(sent).toEqual([summaryRequest]);
 
+    const admitted = await decide(summaryTokens + bytes + replyLimit);
+    expect(admitted.decision).toMatchObject({ none_reason: "model_declined", asked_the_model: true });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(request.payload);
+    const { messages, max_tokens, response_format } = request.payload;
+    expect(messages.map(message => message.role)).toEqual(["system", "user"]);
+    expect(messages[0]).toEqual(summaryRequest.messages[0]);
+    expect(messages[1]!.content).toStartWith(`${summaryRequest.messages[1]!.content}\n\n`);
+    expect(addendum).toContain("Available chart types:");
+    expect(addendum).toContain("<<<UNTRUSTED_SOURCE_TEXT>>>\nSource evidence");
+    expect(addendum).toContain("ev1:");
+    expect(addendum).not.toContain(text);
+    expect(JSON.stringify(messages)).not.toContain(prose);
+    expect(max_tokens).toBe(replyLimit);
+    expect(response_format.json_schema).toMatchObject({ name: "digest_visual_plan", strict: true });
+  }
   for (const [server, expected] of [
     [{}, true],
     [{ "--no-cache-prompt": null }, false],
@@ -386,7 +358,6 @@ test("visual request continues the summary conversation with only bounded source
       runtime: { ...exchange.runtime, cachePrompt: digestCachePrompt(server) },
     };
     expect(buildDigestSummaryRequest({ exchange: configured, article }).cache_prompt).toBe(expected);
-    expect(buildDigestVisualRequest({ exchange: configured, article, summaryReply, candidates })
-      .payload.cache_prompt).toBe(expected);
+    expect(buildDigestVisualRequest({ exchange: configured, article, candidates })?.payload.cache_prompt).toBe(expected);
   }
 });

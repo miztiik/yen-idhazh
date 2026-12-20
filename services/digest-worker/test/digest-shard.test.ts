@@ -590,6 +590,7 @@ test("model work takes the shortest sources first and keeps selection order for 
   });
   expect(await processDigestShardWork({
     selection, writer: recordInput(fixture).writer, work: [...work].reverse(), itemsDirectory, exchange, events,
+    contextTokens: pipelineInputs().n_ctx,
     deadline: performance.now() + 60_000, signal: new AbortController().signal,
   })).toEqual({ completed: 3, abandoned: 0 });
   expect(modelOrder).toEqual([work[1]!.article.item_id, work[2]!.article.item_id, work[0]!.article.item_id]);
@@ -981,15 +982,19 @@ test("Work retains wind decisions before scoring and seals items without optiona
       },
     };
     let calls = 0;
+    let summaryMessages: { role: string; content: string }[] = [];
     let visualMessages: { role: string; content: string }[] = [];
+    const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: "1024" } });
     const exchange = {
       ...initial, visuals,
+      runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: Number(inputs.sampling.max_tokens) } },
       onModelCall: createDigestCaptureWriter({
         directory: captureDirectory, markers: captureMarkers, keepPrompt: true, keepReply: true,
       }),
       transport: async (_url: string, payload: Record<string, unknown>) => {
         calls += 1;
-        if (calls === 2) visualMessages = payload.messages as { role: string; content: string }[];
+        if (calls === 1) summaryMessages = payload.messages as typeof summaryMessages;
+        if (calls === 2) visualMessages = payload.messages as typeof visualMessages;
         const reply = calls === 1 ? {
           title: "Wind output rises",
           summary: "Wind output increased over two years, with the largest reported figure reached in 2024.",
@@ -1013,10 +1018,11 @@ test("Work retains wind decisions before scoring and seals items without optiona
       onCompleted: file => { completed.push(file); },
     });
     const controller = new AbortController();
-    await writeDigestPipelineInputs(itemsDirectory, pipelineInputs());
+    await writeDigestPipelineInputs(itemsDirectory, inputs);
     await writeDigestPreparedArticle(itemsDirectory, article);
     const processing = processDigestShardWork({
       selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
+      contextTokens: inputs.n_ctx,
       work: [{
         selected, article, sourceText: fullText, index: 0,
         startedAt: "2026-12-18T12:00:00Z", started: performance.now(), ready: performance.now(),
@@ -1067,9 +1073,13 @@ test("Work retains wind decisions before scoring and seals items without optiona
     }
     expect(scores).toEqual([text, fullText]);
     const visualCapture = await Bun.file(join(captureDirectory, `${article.item_id}.label.json`)).json();
-    expect(visualCapture.prompt).toBe(visualMessages.map(message =>
-      `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
-    ).join("") + "<|im_start|>assistant");
+    expect(visualMessages.map(message => message.role)).toEqual(["system", "user"]);
+    expect(visualMessages[0]).toEqual(summaryMessages[0]);
+    expect(visualMessages[1]!.content).toStartWith(`${summaryMessages[1]!.content}\n\n`);
+    const rendered = recordedTemplate({ messages: visualMessages }).prompt;
+    expect(visualCapture.prompt).toBe(rendered);
+    expect(visualCapture.prompt_sha256).toBe(createHash("sha256").update(rendered, "utf8").digest("hex"));
+    expect(visualCapture.prompt).not.toContain("Wind output increased over two years");
     expect(visualCapture.cost.kind).toBe("visual_plan");
     const evalRow = await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).json();
     expect(evalRow).toMatchObject({ hhem: 0.9, hhem_full: 0.8 });

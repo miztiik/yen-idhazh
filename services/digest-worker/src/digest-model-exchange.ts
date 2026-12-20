@@ -1,9 +1,9 @@
-/** Build the configured summary turn and its same-conversation visual continuation. */
+/** Build the configured summary and source-only chart requests. */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
-import { sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
+import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import {
   defaultModelTransport,
   GuardrailsModelFileSchema,
@@ -267,36 +267,38 @@ function schemaJson(schema: z.ZodType): Record<string, unknown> {
   return z.toJSONSchema(schema) as Record<string, unknown>;
 }
 
-function visualPrompt(
+type DigestMessage = { role: "system" | "user"; content: string };
+
+function digestMessages(exchange: DigestModelExchange, title: string, text: string, addendum = ""): DigestMessage[] {
+  return [
+    { role: "system", content: exchange.summarySystem },
+    { role: "user", content: untrustedBlock(`Title:\n${title}\n\nThe item:\n${text}`) + addendum },
+  ];
+}
+
+function visualAddendum(
   exchange: DigestModelExchange,
   forms: readonly VisualType[],
   candidates: readonly DigestVisualCandidate[],
 ): string {
-  return renderTemplate(exchange.planVisualTemplate, {
+  const instructions = renderTemplate(exchange.planVisualTemplate, {
     chart_types: forms.join(", "),
     model_reason_max_words: DIGEST_VISUAL_MODEL_REASON_MAX_WORDS,
-  }) + digestCandidateBlock(candidates);
+  });
+  return `\n\n${instructions}${digestCandidateBlock(candidates)}`;
 }
 
 export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchange): {
-  promptVariants: { role: string; content: string }[][];
+  promptVariants: DigestMessage[][];
   schemas: Record<string, unknown>[];
 } {
-  const summary = [
-    { role: "system", content: exchange.summarySystem },
-    { role: "user", content: untrustedBlock("Title:\n\n\nThe item:\n") },
-  ];
-  const promptVariants = [summary];
+  const promptVariants = [digestMessages(exchange, "", "")];
   const schemas = [schemaJson(summaryReplySchema(exchange.taxonomy))];
   const forms = exchange.visuals.enabled_kinds.includes("chart")
     ? digestConfiguredVisualForms(exchange.visuals.enabled_types)
     : [];
   if (forms.length > 0) {
-    promptVariants.push([
-      ...summary,
-      { role: "assistant", content: "" },
-      { role: "user", content: visualPrompt(exchange, forms, []) },
-    ]);
+    promptVariants.push(digestMessages(exchange, "", "", visualAddendum(exchange, forms, [])));
     schemas.push(schemaJson(digestGeneralVisualReplySchema({ forms, visuals: exchange.visuals })));
   }
   return { promptVariants, schemas };
@@ -304,11 +306,11 @@ export function buildDigestStaticRequestDefinitions(exchange: DigestModelExchang
 
 function payloadFor(
   runtime: ActiveModelRuntime,
-  messages: { role: "system" | "user" | "assistant"; content: string }[],
+  messages: DigestMessage[],
   schemaName: string,
   schema: Record<string, unknown>,
   maxTokens: number,
-): Record<string, unknown> {
+) {
   const sampling = Object.fromEntries(Object.entries(runtime.sampling).filter(([key]) =>
     !["max_tokens", "n_predict", "json_schema", "grammar", "grammar_lazy", "grammar_triggers", "response_format"]
       .includes(key)
@@ -513,27 +515,21 @@ export async function createDigestModelExchange(
   };
 }
 
-export function digestSummaryReplyLimit(exchange: DigestModelExchange): number {
+export function digestModelReplyLimit(exchange: DigestModelExchange): number {
   return Number(exchange.runtime.sampling.max_tokens ?? DEFAULT_MODEL_RESPONSE_TOKENS);
 }
 
 export function buildDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
   article: z.infer<typeof ArticleSchema>;
-}): Record<string, unknown> {
+}) {
   const schema = summaryReplySchema(input.exchange.taxonomy);
-  const user = untrustedBlock(
-    `Title:\n${input.article.title ?? ""}\n\nThe item:\n${input.article.text ?? ""}`,
-  );
   return payloadFor(
     input.exchange.runtime,
-    [
-      { role: "system", content: input.exchange.summarySystem },
-      { role: "user", content: user },
-    ],
+    digestMessages(input.exchange, input.article.title ?? "", input.article.text ?? ""),
     "digest_summary",
     schemaJson(schema),
-    digestSummaryReplyLimit(input.exchange),
+    digestModelReplyLimit(input.exchange),
   );
 }
 
@@ -591,37 +587,27 @@ export async function requestDigestSummary(input: {
 export function buildDigestVisualRequest(input: {
   exchange: DigestModelExchange;
   article: z.infer<typeof ArticleSchema>;
-  summaryReply: DigestModelReply;
   candidates: readonly DigestVisualCandidate[];
-  signal?: AbortSignal;
-}): { payload: Record<string, unknown>; forms: VisualType[] } {
-  input.signal?.throwIfAborted();
+}) {
+  if (!input.exchange.visuals.enabled_kinds.includes("chart")) return undefined;
   const forms = digestSupportedVisualForms(input.exchange.visuals.enabled_types, input.candidates);
-  if (forms.length === 0) throw new Error("No configured visual form can use this source evidence");
+  if (forms.length === 0) return undefined;
   const schema = digestVisualReplySchema({
     forms,
     candidates: input.candidates,
     visuals: input.exchange.visuals,
   });
-  const prompt = visualPrompt(input.exchange, forms, input.candidates);
+  const addendum = visualAddendum(input.exchange, forms, input.candidates);
   return {
     forms,
+    schema,
+    addendumBytes: Buffer.byteLength(addendum, "utf8"),
     payload: payloadFor(
       input.exchange.runtime,
-      [
-        { role: "system", content: input.exchange.summarySystem },
-        {
-          role: "user",
-          content: untrustedBlock(
-            `Title:\n${input.article.title ?? ""}\n\nThe item:\n${input.article.text ?? ""}`,
-          ),
-        },
-        { role: "assistant", content: sanitizeText(input.summaryReply.content) },
-        { role: "user", content: prompt },
-      ],
+      digestMessages(input.exchange, input.article.title ?? "", input.article.text ?? "", addendum),
       "digest_visual_plan",
       schemaJson(schema),
-      input.exchange.visuals.max_output_tokens,
+      digestModelReplyLimit(input.exchange),
     ),
   };
 }
@@ -629,11 +615,10 @@ export function buildDigestVisualRequest(input: {
 export async function requestDigestVisual(input: {
   exchange: DigestModelExchange;
   article: z.infer<typeof ArticleSchema>;
-  summaryReply: DigestModelReply;
-  candidates: readonly DigestVisualCandidate[];
+  request: NonNullable<ReturnType<typeof buildDigestVisualRequest>>;
   signal: AbortSignal;
 }): Promise<{ reply: DigestModelReply; proposal: unknown; forms: VisualType[] }> {
-  const request = buildDigestVisualRequest(input);
+  const { request } = input;
   const reply = await sendCompletion(input.exchange, request.payload, input.signal, input.article, "label");
   if (reply.finish_reason !== "stop") {
     const code = reply.finish_reason === "length" ? "output_truncated" : "bad_shape";
@@ -663,11 +648,7 @@ export async function requestDigestVisual(input: {
   }
   let proposal: unknown;
   try {
-    proposal = digestVisualReplySchema({
-      forms: request.forms,
-      candidates: input.candidates,
-      visuals: input.exchange.visuals,
-    }).parse(decoded);
+    proposal = request.schema.parse(decoded);
   } catch (error) {
     throw new DigestModelExchangeError(
       "bad_shape",

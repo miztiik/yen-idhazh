@@ -17,16 +17,15 @@ import type {
 } from "@idhazh/visuals";
 import type { DigestModelExchange, DigestModelReply } from "./digest-model-exchange";
 import {
+  buildDigestVisualRequest,
   DigestModelExchangeError,
   requestDigestVisual,
 } from "./digest-model-exchange";
+import { estimateDigestVisualContext } from "./estimate-digest-visual-context";
 import type { DigestVisualCandidate } from "./prepare-digest-visual-candidates";
 import { prepareDigestVisualCandidates } from "./prepare-digest-visual-candidates";
 import { extractDigestVisualElements } from "@idhazh/visuals";
-import {
-  digestSupportedVisualForms,
-  prepareDigestVisualPlan,
-} from "./prepare-digest-visual-plan";
+import { prepareDigestVisualPlan } from "./prepare-digest-visual-plan";
 import type { DigestTextAnalysisResult } from "./analyze-digest-article";
 
 type PublishedMarks = Readonly<Partial<Record<VisualType, readonly number[]>>>;
@@ -93,13 +92,15 @@ function marksForType(data: unknown): number {
 export async function buildDigestVisualDecision(input: {
   article: Article;
   exchange: DigestModelExchange;
-  summaryReply: DigestModelReply;
+  summaryPromptTokens: number;
+  contextTokens: number;
   analysis: DigestTextAnalysisResult;
   date: string;
   decidedAt: string;
   signal: AbortSignal;
   publishedMarks?: PublishedMarks;
 }): Promise<{ decision: VisualDecision; reply?: DigestModelReply; candidates: DigestVisualCandidate[] }> {
+  input.signal.throwIfAborted();
   const started = performance.now();
   const text = input.article.text ?? "";
   const table: VisualElementTable = extractDigestVisualElements({
@@ -116,31 +117,34 @@ export async function buildDigestVisualDecision(input: {
     sentences: input.analysis.sentences,
     visuals: input.exchange.visuals,
   });
-  const forms = input.exchange.visuals.enabled_kinds.includes("chart")
-    ? digestSupportedVisualForms(input.exchange.visuals.enabled_types, candidates)
-    : [];
-  if (forms.length === 0) {
-    return {
-      decision: noneDecision({
-        article: input.article,
-        exchange: input.exchange,
-        decidedAt: input.decidedAt,
-        decisionMs: Math.trunc(performance.now() - started),
-        asked: false,
-        reason: "not_reachable",
-        rationale: "No configured chart form can use the available source evidence.",
-      }),
-      candidates,
-    };
+  const skipped = (rationale: string) => ({
+    decision: noneDecision({
+      article: input.article,
+      exchange: input.exchange,
+      decidedAt: input.decidedAt,
+      decisionMs: Math.trunc(performance.now() - started),
+      asked: false,
+      reason: "not_reachable",
+      rationale,
+    }),
+    candidates,
+  });
+  const request = buildDigestVisualRequest({ exchange: input.exchange, article: input.article, candidates });
+  if (request === undefined) return skipped("No configured chart form can use the available source evidence.");
+  if (estimateDigestVisualContext({
+    articleTokens: input.article.token_count, summaryPromptTokens: input.summaryPromptTokens,
+    addendumBytes: request.addendumBytes, replyLimit: request.payload.max_tokens,
+  }) > input.contextTokens) {
+    return skipped("The chart instructions and source evidence did not fit the model context.");
   }
+  const { forms } = request;
 
   let response: Awaited<ReturnType<typeof requestDigestVisual>>;
   try {
     response = await requestDigestVisual({
       exchange: input.exchange,
       article: input.article,
-      summaryReply: input.summaryReply,
-      candidates,
+      request,
       signal: input.signal,
     });
   } catch (error) {

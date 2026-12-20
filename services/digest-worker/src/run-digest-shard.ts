@@ -255,7 +255,8 @@ export async function runDigestShard(input: {
     });
     result = await processDigestShardWork({
       selection, writer, work, itemsDirectory: input.itemsDirectory,
-      exchange, scoring, publishedMarks, deadline, signal: input.signal, evidenceDirectory, recordVisual,
+      exchange, contextTokens: inputs.n_ctx, scoring, publishedMarks, deadline,
+      signal: input.signal, evidenceDirectory, recordVisual,
       openItemWindow: itemWindow, cpuModel: recording?.machine.cpuModel, runtimeFacts, events,
       onModelCall: observation => observed?.observeModelCall(observation),
       onFinalized: () => { finalized += 1; },

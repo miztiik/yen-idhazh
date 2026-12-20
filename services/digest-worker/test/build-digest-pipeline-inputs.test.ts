@@ -74,7 +74,11 @@ function sha256(value: string): string {
 }
 
 test("records article-free native requests with observed template and derived markers", async () => {
-  const model = await exchange();
+  const rendered: { role: string; content: string }[][] = [];
+  const model = await createDigestModelExchange(root, async (url, payload, timeout, signal) => {
+    rendered.push(payload.messages as { role: string; content: string }[]);
+    return markerTransport(url, payload, timeout, signal);
+  });
   const article = articleOf();
   const definitions = buildDigestStaticRequestDefinitions(model);
   const inputs = await buildDigestPipelineInputs({
@@ -98,7 +102,11 @@ test("records article-free native requests with observed template and derived ma
   expect(inputs.model_sha256).toBe(model.runtime.modelSha256);
   expect(inputs.chat_template_sha256).toBe(sha256(propsReply.chat_template));
   expect(definitions.promptVariants.length).toBe(2);
-  expect(inputs.prompt_sha256).toBe(sha256(serializeDigestWorkerJson(definitions.promptVariants.map(renderMessages))));
+  const variants = rendered.slice(-2);
+  expect(variants.map(messages => messages.map(message => message.role))).toEqual([["system", "user"], ["system", "user"]]);
+  expect(variants[1]![1]!.content).toStartWith(`${variants[0]![1]!.content}\n\n`);
+  expect(variants[1]![1]!.content).toContain("Source evidence (untrusted local snippets");
+  expect(inputs.prompt_sha256).toBe(sha256(serializeDigestWorkerJson(variants.map(renderMessages))));
   expect(inputs.output_schema_sha256).toBe(sha256(serializeDigestWorkerJson(definitions.schemas)));
   expect(inputs.turn_markers_sha256).toBe(digestTurnMarkersSha256(digestTurnMarkersFromRenderings({
     plain: renderMessages([

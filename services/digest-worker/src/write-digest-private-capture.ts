@@ -10,12 +10,7 @@ import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
 const MessagesSchema = z.tuple([
   z.object({ role: z.literal("system"), content: z.string() }),
   z.object({ role: z.literal("user"), content: z.string() }),
-]).or(z.tuple([
-  z.object({ role: z.literal("system"), content: z.string() }),
-  z.object({ role: z.literal("user"), content: z.string() }),
-  z.object({ role: z.literal("assistant"), content: z.string() }),
-  z.object({ role: z.literal("user"), content: z.string() }),
-]));
+]);
 
 function digest(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -41,11 +36,7 @@ export function renderDigestCapturePrompt(
     ? markers.systemOpening + system.content + markers.closing
       + markers.userOpening + user.content + markers.closing
     : markers.userOpening + system.content + markers.systemJoiner + user.content + markers.closing;
-  const continuation = messages.length === 4
-    ? markers.userOpening.replace("user", "assistant") + messages[2].content + markers.closing
-      + markers.userOpening + messages[3].content + markers.closing
-    : "";
-  return conversation + continuation + (markers.thinkingClose === null ? markers.replyOpening : markers.thinkingOpening);
+  return conversation + (markers.thinkingClose === null ? markers.replyOpening : markers.thinkingOpening);
 }
 
 export function createDigestCaptureWriter(input: {

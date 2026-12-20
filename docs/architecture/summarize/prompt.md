@@ -264,6 +264,9 @@ decision. They do not supply the live summary.
 
 Never recover a partially written summary. A chart is built only from readings and
 labels code resolves against the article, never from a figure in the summary.
+Native Work hashes both article-free request templates for the pipeline
+fingerprint. Each private capture hashes the rendering of that call's actual
+system and user messages.
 
 ### The output budget
 
