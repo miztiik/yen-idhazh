@@ -12,6 +12,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT
 
 from idhazh import ledger
 from idhazh.contracts.file_envelope import WriterIdentity
+from idhazh.contracts.item_health import ElementClass
 from idhazh.contracts.visual_decision import VisualDecision
 from idhazh.contracts.visual_telemetry import FAMILY_OF, VisualAttemptRow
 from idhazh.elements import ExtractionHealth
@@ -38,8 +39,9 @@ def test_native_attempt_schema_and_projection_match_python() -> None:
         for visual_type in FAMILY_OF
     )
     date, run_id = "2026-08-21", "2026-08-21-1"
+    extraction = ExtractionHealth(True, 12, ElementClass.CHARTABLE)
     expected = [
-        project(decision, date=date, run_id=run_id, extraction=ExtractionHealth(True, 12, "chartable"))
+        project(decision, date=date, run_id=run_id, extraction=extraction)
         .model_dump(mode="json")
         for decision in decisions
     ]

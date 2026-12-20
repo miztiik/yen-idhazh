@@ -680,14 +680,8 @@ jobs:
           --date "$ACCOUNTING_DAY" --execution "$GITHUB_RUN_ID"
           --commit "$GITHUB_SHA" --trigger "$CORPUS_TRIGGER"
 
-      - name: Install the optional corpus API
-        id: corpus_api
-        if: steps.corpus_input.outcome == 'success'
-        continue-on-error: true
-        run: bun install --frozen-lockfile --cwd services/harvest-corpus
-
       - name: Prepare the optional corpus update
-        if: steps.corpus_api.outcome == 'success'
+        if: steps.corpus_input.outcome == 'success'
         continue-on-error: true
         run: python backend/utilities/run_digest_corpus.py
 
