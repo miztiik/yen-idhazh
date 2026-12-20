@@ -740,12 +740,16 @@ export type PreparedMainPush = PreparedPush & {
 
 function completedPushDisposition(pushed: GitResult, candidate: string): PushDisposition {
   if (pushed.code === 0) return "accepted";
-  const rejected = new TextDecoder().decode(pushed.stdout).split(/\r?\n/).some(line => {
+  for (const line of new TextDecoder().decode(pushed.stdout).split(/\r?\n/)) {
     const [flag, ref, detail] = line.split("\t");
-    return flag === "!" && ref === `${candidate}:${MAIN_REF}`
-      && (detail?.startsWith("[rejected]") || detail?.startsWith("[remote rejected]"));
-  });
-  return rejected ? "rejected" : "uncertain";
+    if (ref !== `${candidate}:${MAIN_REF}`) continue;
+    // Porcelain's space flag is an acknowledged fast-forward, even if the transport later fails.
+    if (flag === " ") return "accepted";
+    if (flag === "!" && (detail?.startsWith("[rejected]") || detail?.startsWith("[remote rejected]"))) {
+      return "rejected";
+    }
+  }
+  return "uncertain";
 }
 
 async function pushPreparedCandidate(

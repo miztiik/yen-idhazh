@@ -6,7 +6,7 @@ import { landCompletedMainBatch } from "../src/land-completed-main-batch";
 import { git, gitBytes, gitHookArgument, repositoryFixture } from "./git-fixture";
 
 const scope = "state/raw/pages-publications";
-const path = `${scope}/day.parquet`;
+const path = `${scope}/completed day.parquet`;
 const bytes = new TextEncoder().encode("confirmed bytes\0\r\n");
 const sha256 = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
 
@@ -58,11 +58,52 @@ test("completed writes refuse unsafe authority, changed bytes, and Git clean con
       }, fixture);
       expect(result).toMatchObject({ status: "integrity-refused", candidate: null, push_count: 0 });
     }
-    await writeFile(join(fixture.repository, ".gitattributes"), `${path} text eol=lf\n`);
+    await writeFile(join(fixture.repository, ".gitattributes"), `"${path}" text eol=lf\n`);
     expect(await landCompletedMainBatch(input, fixture)).toMatchObject({
       status: "integrity-refused", detail: "Git filter changed confirmed bytes", refusal_paths: [path], push_count: 0,
     });
     expect(await git(fixture.root, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(fixture.base);
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
+
+test("the task deadline can expire during preparation without a push", async () => {
+  const fixture = await repositoryFixture();
+  try {
+    await completeFile(fixture.sourceRoot);
+    const input = batch(fixture);
+    const retry = {
+      ...input.authority.retry,
+      deadline_seconds: { ...input.authority.retry.deadline_seconds, [input.authority.task_key]: 0.00001 },
+    };
+    const result = await landCompletedMainBatch({ ...input, authority: { ...input.authority, retry } }, fixture);
+    expect(result).toMatchObject({ status: "preparation-failure", candidate: null, base: null, push_count: 0 });
+    expect(await git(fixture.root, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(fixture.base);
+  } finally {
+    await fixture.close();
+  }
+}, 300_000);
+
+test.each(["100755", "120000", "160000"] as const)("a non-plain source entry %s is refused", async mode => {
+  const fixture = await repositoryFixture();
+  try {
+    await completeFile(fixture.sourceRoot);
+    const oid = mode === "160000" ? fixture.base : await git(fixture.repository, ["rev-parse", `${fixture.base}:README.md`]);
+    await git(fixture.repository, ["update-index", "--add", "--cacheinfo", mode, oid, path]);
+    await git(fixture.repository, ["commit", "-m", "Seed a non-data source entry"]);
+    await git(fixture.repository, ["push", "origin", "HEAD:refs/heads/main"]);
+    const source = await git(fixture.repository, ["rev-parse", "HEAD"]);
+    const input = batch(fixture);
+    const result = await landCompletedMainBatch({
+      ...input,
+      request: {
+        ...input.request, source_tip: source,
+        writes: [{ ...input.request.writes[0]!, baseline: { mode: "100644", oid } }],
+      },
+    }, fixture);
+    expect(result).toMatchObject({ status: "integrity-refused", refusal_paths: [path], push_count: 0 });
+    expect(await git(fixture.root, ["--git-dir", fixture.origin, "rev-parse", "main"])).toBe(source);
   } finally {
     await fixture.close();
   }
@@ -123,7 +164,7 @@ test("a rejected append retries and returns the candidate and parent, not the la
   }
 }, 300_000);
 
-test.each(["refused", "lost"] as const)("%s post-push verification retains the attempt without retry", async status => {
+test.each(["refused", "lost", "landed", "lost-after-transport-failure"] as const)("%s post-push verification retains the attempt without retry", async scenario => {
   const fixture = await repositoryFixture();
   try {
     await completeFile(fixture.sourceRoot);
@@ -134,14 +175,23 @@ test.each(["refused", "lost"] as const)("%s post-push verification retains the a
     await writeFile(join(fixture.origin, "hooks", "post-receive"), [
       "#!/bin/sh", "set -eu", "read -r old new ref",
       `printf '%s\\n' "$new" >> ${gitHookArgument(marker)}`,
-      ...(status === "refused" ? [
+      ...(scenario === "refused" ? [
         `git --git-dir ${checkout} config remote.origin.url ${unavailable}`,
-      ] : [
+      ] : scenario === "lost" ? [
         `later=$(git --git-dir ${origin} -c user.name=Fixture -c user.email=fixture@example.test commit-tree "$old^{tree}" -p "$new" -m "Remove the delivered output")`,
         `git --git-dir ${origin} update-ref "$ref" "$later" "$new"`,
-      ]), "",
+      ] : scenario === "lost-after-transport-failure" ? [
+        `git --git-dir ${origin} update-ref "$ref" "$old" "$new"`,
+      ] : []), "",
     ].join("\n"), { mode: 0o755 });
+    if (scenario === "landed" || scenario === "lost-after-transport-failure") {
+      const receiver = join(fixture.root, "receive-and-fail.sh");
+      // Complete the real receive, then fail the transport before Git exits.
+      await writeFile(receiver, '#!/bin/sh\ngit receive-pack "$@" || exit "$?"\nexit 1\n', { mode: 0o755 });
+      await git(fixture.repository, ["config", "remote.origin.receivepack", `sh ${gitHookArgument(receiver)}`]);
+    }
     const result = await landCompletedMainBatch(batch(fixture), fixture);
+    const status = scenario === "lost-after-transport-failure" ? "lost" : scenario;
     expect(result).toMatchObject({
       status, base: fixture.base, push_count: 1,
     });
@@ -151,10 +201,18 @@ test.each(["refused", "lost"] as const)("%s post-push verification retains the a
     if (status === "refused") {
       expect(result.observed_tip).toBeNull();
       expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(result.candidate);
-    } else {
+    } else if (status === "lost") {
       expect(result.observed_tip).toBe(await git(fixture.root, [...bare, "rev-parse", "main"]));
-      expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(result.candidate);
+      if (scenario === "lost") {
+        expect(await git(fixture.root, [...bare, "rev-parse", "main^"])).toBe(result.candidate);
+      } else {
+        expect(result.observed_tip).toBe(fixture.base);
+      }
       expect(await git(fixture.root, [...bare, "ls-tree", "main", "--", path])).toBe("");
+    } else {
+      expect(result.observed_tip).toBe(result.candidate);
+      expect(await git(fixture.root, [...bare, "rev-parse", "main"])).toBe(result.candidate);
+      expect(await gitBytes(fixture.root, [...bare, "show", `main:${path}`])).toEqual(bytes);
     }
   } finally {
     await fixture.close();
