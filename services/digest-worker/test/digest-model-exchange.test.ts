@@ -505,6 +505,15 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     expect(buildDigestSummaryRequest({ exchange: configured, article }).cache_prompt).toBe(expected);
     expect(buildDigestVisualRequest({ exchange: configured, article, candidates })?.payload.cache_prompt).toBe(expected);
   }
+  const fixture = await readFile(join(root, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
+  const refusal = await readModelHttpError(new Response(fixture, { status: 400 }), "http://127.0.0.1:8080/v1/chat/completions");
+  const rejected = await buildDigestVisualDecision({
+    article, exchange: { ...exchange, transport: async () => { throw refusal; } },
+    summaryPromptTokens: 90, contextTokens: 32768, analysis, date: "2026-12-18", decidedAt: stamp, signal,
+  });
+  expect(rejected.decision).toMatchObject({
+    none_reason: "validation_failed", rationale: "The visual model did not provide a usable plan: model_refused.",
+  });
 });
 
 test("chart length stops preserve complete visual values and refuse other broken replies", async () => {

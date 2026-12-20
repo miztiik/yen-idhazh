@@ -32,7 +32,7 @@ Table C - Status Reckoner
 
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | A1 - Count the exact request and identify server context refusals | - | A | IN-FLIGHT | digest-token-counting | - | - |
+| 1 | A1 - Count the exact request and identify server context refusals | - | A | DONE | digest-token-counting | - | - |
 | 2 | A2 - Give the summary only the room it has | 1 | B | PENDING | - | - | - |
 | 3 | A3 - Read a saved context-cropped Article | 2 | C | PENDING | - | - | - |
 | 4 | A3 - Prepare one fitting excerpt before saving or sending it | 3 | D | PENDING | - | - | - |

@@ -491,7 +491,7 @@ function throwDigestTransportFailure(
     );
   }
   if (error instanceof Error && /^Model server returned HTTP \d{3}\b/u.test(error.message)) {
-    if (error instanceof ModelHttpError && error.status === 400 && error.context !== undefined) {
+    if (count !== undefined && error instanceof ModelHttpError && error.status === 400 && error.context !== undefined) {
       const available = (value: number | null | undefined) => value === null || value === undefined
         ? "unavailable" : String(value);
       throw new DigestModelExchangeError(
