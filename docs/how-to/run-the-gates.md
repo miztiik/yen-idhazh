@@ -973,9 +973,9 @@ gain contexts, functions and action inputs over time, so a fixed build goes
 stale and starts rejecting syntax GitHub accepts; keeping a pin current is a
 chore nobody sees until a run fails. The cost is that a new release can report a
 finding the last one did not. The job prints the version it ran, and a finding
-names its file and line. The job reads only `.github`, holds a read-only token
-and writes nothing, so a bad release can change this job's verdict and nothing
-else.
+names its file and line. The job reads only `.github` and writes nothing. Only
+its download step holds the read-only token; the binary runs in a later step
+without it, so a bad release can change this job's verdict and nothing else.
 
 **A failed download is a warning.** If the release cannot be downloaded - the
 host is unavailable, the request is rate limited, or the release no longer has

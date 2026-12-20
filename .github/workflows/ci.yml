@@ -97,8 +97,9 @@ jobs:
           filter: blob:none
           sparse-checkout: .github
 
-      # Only a failed download skips the lint; a finding always fails the job.
-      - name: Lint every workflow file
+      # Only the download holds the token; only a failed download skips the lint.
+      - name: Download actionlint
+        id: download
         env:
           GH_TOKEN: ${{ github.token }}
           ACTIONLINT_RELEASE_REPOSITORY: rhysd/actionlint
@@ -108,7 +109,13 @@ jobs:
             echo "::warning title=Workflow files not linted::The actionlint download failed."
             exit 0
           fi
-          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          echo "downloaded=true" >> "$GITHUB_OUTPUT"
+
+      # The binary runs without the token; a finding or any other failure fails the job.
+      - name: Lint every workflow file
+        if: steps.download.outputs.downloaded == 'true'
+        run: |
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -version
           "$RUNNER_TEMP/actionlint" -no-color -shellcheck= -pyflakes=
 
