@@ -1,14 +1,16 @@
 {
   "coverage": [
-    {"covers": "2026-10-26","state": "lost"},
-    {"covers": "2026-10-27","state": "lost"},
-    {"covers": "2026-10-28","state": "lost"},
-    {"covers": "2026-10-29","state": "lost"},
-    {"covers": "2026-10-30","state": "lost"},
-    {"covers": "2026-10-31","state": "lost"},
     {"covers": "2026-11-01","state": "lost"},
     {"covers": "2026-11-02","state": "lost"},
-    {"covers": "2026-11-03","state": "lost"}
+    {"covers": "2026-11-03","state": "lost"},
+    {"covers": "2026-11-11","state": "empty"},
+    {"covers": "2026-11-12","state": "empty"},
+    {"covers": "2026-11-13","state": "empty"},
+    {"covers": "2026-11-14","state": "empty"},
+    {"covers": "2026-11-15","state": "empty"},
+    {"covers": "2026-11-16","state": "empty"},
+    {"covers": "2026-11-17","state": "empty"},
+    {"covers": "2026-11-18","state": "empty"}
   ],
   "entries": [
     {"bytes": 32684,"covers": "2026-11-04","file_sha256": "99db2d342668dc9dd70502480ab06e8e59e2821f6b266ae05a315f6859699206","rows": 314},

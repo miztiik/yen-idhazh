@@ -1,0 +1,9 @@
+{
+  "coverage": [],
+  "entries": [
+    {"bytes": 13917,"covers": "2026-12-18","rows": 1}
+  ],
+  "ledger": "summary-quality-evals",
+  "period": "daily",
+  "version": "2026-11-25"
+}
