@@ -56,7 +56,7 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 | 2 | Land verified trial artifacts through TypeScript | 1 | B | DONE | `delivery-trials` | - | Trials |
 | 3 | Preserve Live telemetry record commit evidence | 1 | B | DONE | `delivery-live` | - | Fowler |
 | 4 | Land verified Gardener control evidence through TypeScript | 1 | B | DONE | `delivery-control` | - | Control |
-| 5 | Land complete Gardener shards through TypeScript | 4 | C | PENDING | - | - | - |
+| 5 | Land complete Gardener shards through TypeScript | 4 | C | DONE | `delivery-shards` | - | Fowler |
 | 6 | Delete the unused Python writer and tests | 2, 3, 5 | D | PENDING | - | - | - |
 
 ## 2. Land Pages outcome records through TypeScript
@@ -165,10 +165,11 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 - **Files touched:**
   - `packages/data-delivery/src/main-delivery-contract.ts`
   - `packages/data-delivery/src/land-completed-main-batch.ts`
+  - `packages/data-delivery/src/land-completed-main-cli.ts`
+  - `packages/data-delivery/src/safe-persist-data.ts`
   - `packages/data-delivery/test/land-completed-main-batch.test.ts`
-  - `backend/utilities/native_publication.py`
   - `backend/utilities/gardener_publish.py`
-  - `backend/tests/gardener/test_publish.py`
+  - `backend/tests/gardener/test_run_summary.py`
   - `backend/tests/gardener/test_sparse_shard.py`
   - `.github/workflows/idhazh-gardener.yml`
   - `docs/architecture/publishing/idhazh-gardener.md`

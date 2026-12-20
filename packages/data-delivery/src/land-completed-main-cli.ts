@@ -8,6 +8,9 @@ if (!repository || !sourceRoot || extra.length) {
   process.exit(1);
 }
 
+// Git may fetch the named ref, but must not lazily download unrelated blobs.
+process.env.GIT_NO_LAZY_FETCH = "1";
+
 let request: unknown;
 try {
   request = JSON.parse(await Bun.stdin.text());
