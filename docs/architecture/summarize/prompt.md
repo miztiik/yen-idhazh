@@ -286,14 +286,17 @@ source block. Cached tokens still occupy context; do not omit them. The
 startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
-Native Work also renders and counts each actual summary request before sending
-the unchanged completion body. The live slot window comes from the shard's
-single server properties read; a missing or invalid window stops startup.
+Native Work renders and counts each actual summary request before sending it.
+The live slot window comes from the shard's single server properties read; a
+missing or invalid window stops startup. With thinking off, the whole prepared
+article is sent unchanged if at least one output token fits. The summary reply
+limit is reduced only when the remaining room is smaller than the configured
+limit; no remaining room is refused as `context_exceeded` before generation.
+Thinking presets retain their existing admission behavior.
 The item log compares this count with the completion's reported prompt tokens,
 including cached tokens, and warns when the values disagree or usage is absent.
-It records count and generation-call times and signed room without changing
-admission. A native HTTP 400 context refusal records only safe numeric counts,
-never server text.
+It records count and generation-call times and signed room. A native HTTP 400
+context refusal records only safe numeric counts, never server text.
 
 The pre-call gate remains an estimate, not a certificate for every request: a measured
 scaffold and word rate, the chart addendum's UTF-8 bytes, and each request's
@@ -305,7 +308,8 @@ retained production replies and a constructed source-cap input measures those
 requests only; a repeated long source and its historical reply do not establish
 universal fit or present-day planning quality. Capacity diagnostics do not
 change admission, suppress a visual, reduce a response cap or replace existing
-summary-first handling.
+summary-first handling. The exact summary admission above does not change the
+chart request or its guard.
 
 A reply the output budget cuts inside the summary fails as `output_truncated`; one cut
 inside the answer about a chart keeps its summary, as [above](#summary-before-visual). A retry needs a deliberate input change and a configured attempt policy; repeating an identical deterministic request is not recovery.

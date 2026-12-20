@@ -672,10 +672,12 @@ either.
 `context_exceeded` records the served context window refusing a prompt. The
 article was long, and the window, the truncation cap and the prompt overhead are
 all ours - so it is our budget, not a publisher writing at length.
-Native Work assigns this code only to the server's typed HTTP 400 context
-refusal. Its failure detail identifies the server and gives the counted prompt,
-live slot window and safe server-reported counts; unavailable values are named
-as such. Other HTTP refusals remain `model_refused`.
+Native Work assigns this code when a non-thinking summary has no output room,
+or when the server returns a typed HTTP 400 context refusal. Worker refusal
+detail gives the counted prompt, live slot window and signed remaining room.
+Server refusal detail gives those first two counts and safe server-reported
+counts; unavailable values are named as such. Other HTTP refusals remain
+`model_refused`.
 
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
 one that copied the article instead of summarizing it, and one that carried an
