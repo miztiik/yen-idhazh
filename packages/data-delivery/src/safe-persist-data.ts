@@ -77,6 +77,7 @@ type GitOptions = {
   identity?: SafePersistDataCommitter;
   onSpawn?: () => void;
   signal?: AbortSignal | undefined;
+  porcelain?: boolean | undefined;
 };
 
 const MAIN_REF = "refs/heads/main";
@@ -115,24 +116,28 @@ function absoluteRoot(value: string, name: string): void {
   }
 }
 
-async function checkedSource(root: string, file: FileMapping): Promise<Uint8Array> {
+async function checkedSourcePath(root: string, path: string): Promise<string> {
   let current = root;
-  const parts = file.sourcePath.split("/");
+  const parts = path.split("/");
   for (const [index, part] of parts.entries()) {
     current = join(current, part);
     const info = await lstat(current);
     if (info.isSymbolicLink() || !(index === parts.length - 1 ? info.isFile() : info.isDirectory())) {
-      throw new SafePersistDataError("Completed output contains a symlink or non-file parent", "integrity-refused", [file.sourcePath]);
+      throw new SafePersistDataError("Completed output contains a symlink or non-file parent", "integrity-refused", [path]);
     }
     if (index === parts.length - 1 && process.platform !== "win32" && (info.mode & 0o111) !== 0) {
-      throw new SafePersistDataError("Completed output is executable", "integrity-refused", [file.sourcePath]);
+      throw new SafePersistDataError("Completed output is executable", "integrity-refused", [path]);
     }
   }
   const actual = await realpath(current);
   if (!isWithin(root, actual)) {
-    throw new SafePersistDataError("Completed output escapes its source root", "integrity-refused", [file.sourcePath]);
+    throw new SafePersistDataError("Completed output escapes its source root", "integrity-refused", [path]);
   }
-  return readFile(current);
+  return current;
+}
+
+async function checkedSource(root: string, file: FileMapping): Promise<Uint8Array> {
+  return readFile(await checkedSourcePath(root, file.sourcePath));
 }
 
 function gitEnvironment(index?: string, literalPaths = true, identity?: SafePersistDataCommitter): Record<string, string | undefined> {
@@ -157,9 +162,11 @@ async function runGit(
   options: GitOptions = {},
 ): Promise<GitResult> {
   checkCancellation(options.signal);
+  const env = gitEnvironment(options.index, options.literalPaths ?? true, options.identity);
+  if (options.porcelain) env.LC_ALL = "C";
   const child = Bun.spawn(["git", ...args], {
     cwd: repository,
-    env: gitEnvironment(options.index, options.literalPaths ?? true, options.identity),
+    env,
     stdout: "pipe",
     stderr: "pipe",
     stdin: options.input === undefined ? "ignore" : "pipe",
@@ -407,7 +414,7 @@ function matchesPlainBlob(entry: TreeEntry | undefined, oid: string | undefined)
   return entry !== undefined && entry.mode === DELIVERY_FILE_MODE && entry.type === "blob" && entry.oid === oid;
 }
 
-function matchesBaseline(entry: TreeEntry | undefined, baseline: ReplacementBaseline): boolean {
+export function matchesBaseline(entry: TreeEntry | undefined, baseline: ReplacementBaseline): boolean {
   return baseline === null ? entry === undefined : entry?.mode === baseline.mode && entry.oid === baseline.oid;
 }
 
@@ -486,6 +493,7 @@ async function refuseNewIgnoredFiles(
   files: readonly FileMapping[],
   timeout: number,
   signal?: AbortSignal,
+  detail = "New ignored output is refused",
 ): Promise<void> {
   if (files.length === 0) return;
   const checked = await runGit(repository, ["check-ignore", "--no-index", "-z", "--stdin"], {
@@ -503,7 +511,7 @@ async function refuseNewIgnoredFiles(
   const ignored = new Set(new TextDecoder().decode(checked.stdout).split("\0").filter(Boolean));
   for (const file of files) {
     if (ignored.has(file.targetPath)) {
-      throw new SafePersistDataError("New ignored output is refused", "integrity-refused", [file.targetPath]);
+      throw new SafePersistDataError(detail, "integrity-refused", [file.targetPath]);
     }
   }
 }
@@ -770,6 +778,7 @@ async function pushPreparedCandidate(
     timeout: remainingTimeout(deadline),
     onSpawn: () => { attempt.pushCount++; },
     signal,
+    porcelain: options.porcelain,
   });
   return { candidate, pushed };
 }
@@ -821,7 +830,7 @@ export async function inspectCompletedMain(
   roots: PreparedRoots,
   source: string,
   operations: readonly PreparedBatchOperation[],
-  baselines: ReadonlyMap<string, ReplacementBaseline>,
+  addBaselines: ReadonlyMap<string, ReplacementBaseline>,
   deadline: number,
 ): Promise<InspectedPreparedBatch> {
   const timeout = () => remainingTimeout(deadline);
@@ -831,12 +840,24 @@ export async function inspectCompletedMain(
   const original = await readGitTargets(repository, source, files, timeout(), true);
   for (const operation of operations) {
     checkGitParents(original, operation.path);
-    const baseline = baselines.get(operation.path);
+    const baseline = operation.kind === "add" ? addBaselines.get(operation.path) : operation.baseline;
     if (baseline === undefined || !matchesBaseline(original.get(operation.path), baseline)) {
       throw new SafePersistDataError("Operation baseline does not match its source commit", "integrity-refused", [operation.path]);
     }
+    if (operation.kind === "delete") {
+      try {
+        await checkedSourcePath(sourceRoot, operation.path);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+        throw error;
+      }
+      throw new SafePersistDataError("Completed deletion still exists", "integrity-refused", [operation.path]);
+    }
   }
-  await refuseNewIgnoredFiles(repository, files.filter(file => !original.has(file.targetPath)), timeout());
+  await refuseNewIgnoredFiles(
+    repository, files.filter(file => !original.has(file.targetPath)), timeout(),
+    undefined, "ignored write was written and did not stage",
+  );
   const blobs = await buildPreparedBlobs(repository, sourceRoot, operations, deadline, undefined, true);
   const base = await fetchMain(repository, timeout());
   const entries = base === source ? original : await readGitTargets(repository, base, files, timeout(), true);

@@ -1,12 +1,15 @@
 /** Land exact completed work on fresh main without reopening producer work. */
 import { calculatePushBackoffMs } from "./calculate-push-backoff";
-import { MainDeliveryInputSchema, mainWriteOperations } from "./main-delivery-contract";
+import { MainDeliveryInputSchema, mainOperations } from "./main-delivery-contract";
 import type { MainDeliveryResult } from "./main-delivery-contract";
+import { DELIVERY_FILE_MODE } from "./safe-persist-data-contract";
+import type { PreparedBatchOperation } from "./safe-persist-data-contract";
 import {
   PreparedBatchDeliveryError,
   SafePersistDataError,
   commitInspectedPreparedBatch,
   inspectCompletedMain,
+  matchesBaseline,
   operationMatchesTip,
   observeCompletedPush,
   remainingTimeout,
@@ -38,28 +41,42 @@ export async function landCompletedMainBatch(
   const parsed = MainDeliveryInputSchema.safeParse(raw);
   if (!parsed.success) return result("integrity-refused", "Invalid completed batch or publication authority");
   const { authority, request } = parsed.data;
-  const operations = mainWriteOperations(request.writes);
+  const operations = mainOperations(request);
   if (operations.length === 0) return result("no-changes");
 
   const { retry, task_key, max_pushes } = authority;
   const seconds = Object.hasOwn(retry.deadline_seconds, task_key)
     ? retry.deadline_seconds[task_key]! : retry.deadline_seconds.default!;
   const deadline = performance.now() + seconds * 1000;
-  const baselines = new Map(request.writes.map(write => [write.path, write.baseline]));
+  const addBaselines = new Map(request.writes.filter(write => write.immutable).map(write => [write.path, write.baseline]));
   while (performance.now() < deadline && (max_pushes === undefined || pushCount < max_pushes)) {
     const attempt: PreparedMainPush = { candidate: null, pushCount: 0 };
     try {
       const inspected = await inspectCompletedMain(
-        roots, request.source_tip, operations, baselines, deadline,
+        roots, request.source_tip, operations, addBaselines, deadline,
       );
       observedTip = inspected.base;
-      const pending = operations.filter(operation => !operationMatchesTip(operation, inspected.entries, inspected.blobs));
-      if (pending.length === 0) return result("already-on-main");
-      const collisions = pending.filter(operation => inspected.entries.has(operation.path));
-      if (collisions.length) {
-        return result("integrity-refused", "Immutable identity already contains a different entry",
-          collisions.map(operation => operation.path));
+      const matches = (operation: PreparedBatchOperation) => operationMatchesTip(operation, inspected.entries, inspected.blobs);
+      if (operations.every(matches)) return result("already-on-main");
+      const pending: PreparedBatchOperation[] = [];
+      const stale: string[] = [];
+      for (const operation of operations) {
+        const current = inspected.entries.get(operation.path);
+        if (current !== undefined && (current.mode !== DELIVERY_FILE_MODE || current.type !== "blob")) {
+          return result("integrity-refused", operation.kind === "delete"
+            ? "deletion target mode changed" : "target mode is not a plain data file", [operation.path]);
+        }
+        if (operation.kind === "add") {
+          if (matches(operation)) continue;
+          if (current !== undefined) {
+            return result("integrity-refused", "immutable identity already contains different bytes", [operation.path]);
+          }
+        } else if (!matchesBaseline(current, operation.baseline)) {
+          stale.push(operation.path);
+        }
+        pending.push(operation);
       }
+      if (stale.length) return result("stale", "Completed operations no longer match their original baselines", stale.sort());
       if ("unavailable" in authority.committer) {
         return result("preparation-failure", authority.committer.unavailable);
       }
@@ -68,7 +85,7 @@ export async function landCompletedMainBatch(
           repository: roots.repository,
           sourceRoot: roots.sourceRoot,
           batch: { base_commit: inspected.base, operations: pending },
-          permittedPaths: authority.write_permissions,
+          permittedPaths: [...new Set([...authority.write_permissions, ...authority.delete_permissions])],
           message: request.message,
           committer: authority.committer,
           remainingDeadlineSeconds: remainingTimeout(deadline) / 1000,

@@ -141,6 +141,7 @@ from idhazh.ledger import staging
 from idhazh.site_weight import BYTES_PER_MB
 from idhazh.telemetry import machine_api, machine_evidence
 from utilities import gardener_shards
+from utilities.native_publication import PublicationResult, Status, publish_completed_main
 from utilities.publication_git import Repository
 from utilities.publication_request import (
     Delete,
@@ -150,8 +151,6 @@ from utilities.publication_request import (
     contains,
     safe_file,
 )
-from utilities.publish_to_repo import PublicationResult, Status
-from utilities.publish_to_repo import publish as publish_request
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 #: The branch every shard lands on, and the remote it is fetched from.
@@ -341,7 +340,7 @@ def publish(
     say: Callable[[str], None] = print,
     performance_root: Path | None = None,
 ) -> PushOutcome:
-    """Apply independently declared ownership through the shared publisher."""
+    """Apply independently declared ownership through native main delivery."""
     outside = sorted(
         path
         for path in shard.written_paths | shard.deleted_paths
@@ -450,7 +449,7 @@ def _publish_operations(
         writes,
         deletions,
     )
-    return publish_request(
+    return publish_completed_main(
         request,
         repo=repo,
         retry=load_retry(repo / DEFAULT_CONFIG)
