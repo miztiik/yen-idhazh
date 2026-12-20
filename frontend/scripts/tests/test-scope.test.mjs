@@ -384,16 +384,18 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true],
 		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
 		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true],
-		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true],
+		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true, false, false, true],
+		[['.github/workflows/drift.yml'], true, false, true, false, false, false, false, true],
+		[['.github/scripts/ai-pipeline.ts'], true, true, true, false, false],
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, workflow_files }, paths.join(', '));
 	}
 });
 
