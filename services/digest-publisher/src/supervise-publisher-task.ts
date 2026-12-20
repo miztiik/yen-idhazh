@@ -17,7 +17,7 @@ import {
   PublishDigestReplySchema, PublishDigestRequestSchema, PublisherHealthSchema, publisherRefusalStatus,
 } from "./declare-publisher-contracts";
 import type { PublishDigestReply, PublishDigestRequest } from "./declare-publisher-contracts";
-import type { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
+import { publisherCommandBudgetMs, type loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { PublisherListenerStartupSchema, readPublisherApiIdentity } from "./read-publisher-startup";
 import type { PublisherStartup } from "./read-publisher-startup";
 import { readPublisherPerformanceTailMs } from "./record-publisher-performance";
@@ -44,12 +44,6 @@ function verifyReply(reply: PublishDigestReply, request: PublishDigestRequest, s
     throw new PublisherTaskError("PUBLISHER_RESPONSE_IDENTITY");
   }
   return reply;
-}
-
-export function publisherCommandBudgetMs(settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>) {
-  const seconds = settings.retry.deadline_seconds.assemble ?? settings.retry.deadline_seconds.default;
-  if (seconds === undefined) throw new PublisherTaskError("INPUT");
-  return seconds * 1000;
 }
 
 export async function supervisePublisherTask(input: {

@@ -300,10 +300,13 @@ the publication schedule or through a manual dispatch.
 branch. Plan uses the normal planner but delivers no ledgers to Git. It uploads
 the original `selected-articles.json` and `selection-evidence.json`. Work
 accepts its exact reference, reads the sealed matrix and controls, and runs
-the same native Work and Record locally. The Work summary names the archive
-holding `work-evidence.json`; it covers every dispatched shard, including
-empty slots and failed shards with partial output. If rerunning Work, rerun
-all jobs: an index cannot combine shards from different attempts.
+the same native Work and Record locally. Plan intake and Work indexing use
+the checked-out `assemble` deadline (or `default`) from `config/push-retry.json`
+without loading the Publisher supervisor or its delivery service. The Work
+summary names the archive holding `work-evidence.json`; it covers every
+dispatched shard, including empty slots and failed shards with partial output.
+If rerunning Work, rerun all jobs: an index cannot combine shards from
+different attempts.
 
 For recovery `handoff`, supply the two exact references and leave `source_run`
 blank. The Publisher admits their authenticated repository, workflow, default
