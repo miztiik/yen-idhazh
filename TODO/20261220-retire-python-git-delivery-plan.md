@@ -53,9 +53,9 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Land Pages outcome records through TypeScript | - | A | DONE | `animated-garbanzo` | - | Fowler |
-| 2 | Land verified trial artifacts through TypeScript | 1 | B | PENDING | - | - | - |
-| 3 | Preserve Live telemetry record commit evidence | 1 | B | PENDING | - | - | - |
-| 4 | Land verified Gardener control evidence through TypeScript | 1 | B | PENDING | - | - | - |
+| 2 | Land verified trial artifacts through TypeScript | 1 | B | IN-FLIGHT | `delivery-trials` | - | Trials |
+| 3 | Preserve Live telemetry record commit evidence | 1 | B | IN-FLIGHT | `delivery-live` | - | Fowler |
+| 4 | Land verified Gardener control evidence through TypeScript | 1 | B | IN-FLIGHT | `delivery-control` | - | Control |
 | 5 | Land complete Gardener shards through TypeScript | 4 | C | PENDING | - | - | - |
 | 6 | Delete the unused Python writer and tests | 2, 3, 5 | D | PENDING | - | - | - |
 
@@ -89,6 +89,11 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | E1 | Ship a generic bridge before real use | No existing job proves the boundary. | An additional PR and repeated setup work, with no operational gain. | Fowler |
+
+#### 1 - CLOSED 2026-12-20 (PR #2537)
+
+- `a82fe78e48daaa1199fe4cb815ee9c30d2b97a2b` landed on main after the selected CI jobs passed for `e5b0392b01b2377795c69d3bb847df4fcfddf928`.
+- The real recorder preserved exact Parquet bytes and the original writer revision with a moved parent. [Delivery and confirmation rules](../docs/architecture/publishing/committing.md#deliver-completed-python-output-to-main) describe the durable behavior.
 
 ## 3. Land verified trial artifacts through TypeScript
 
