@@ -389,24 +389,48 @@ def test_confirmed_delivery_reuses_only_the_same_committed_inputs_and_live_tip(
     # A receipt stranded by a failed final pass must invalidate the old evidence.
     _record_revision(fresh, instant, "101")
     pages = tmp_path / "pages"
-    _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(pages))
+    _git(tmp_path, "clone", "--quiet", "--depth=1", origin.as_uri(), str(pages))
+    pages_source = _git(pages, "rev-parse", "HEAD").strip()
     stranded = live_telemetry_delivery.lookup_key(pages, today=day)
     assert stranded and stranded != key
 
+    pages_env = {
+        "PAGES_WORKFLOW_RUN_ID": "200",
+        "PAGES_DECIDE_RESULT": "success",
+        "PAGES_BUILD_RESULT": "skipped",
+        "PAGES_DEPLOY_RESULT": "skipped",
+        "PAGES_PUBLISH_DECIDED": "false",
+    }
+    assert record_pages_publication(
+        repo_root=pages, env=pages_env, recorded_at=instant, dry_run=True
+    ) is None
+    assert _git(origin, "rev-parse", "refs/heads/main").strip() == pages_source
+    assert not (pages / "state/raw/pages-publications").exists()
+
+    mover = tmp_path / "pages-mover"
+    _git(tmp_path, "clone", "--quiet", "--depth=1", origin.as_uri(), str(mover))
+    unrelated = mover / "unrelated.txt"
+    unrelated.write_text("A newer commit unrelated to Pages.\n", encoding="ascii")
+    _commit_inputs(mover, unrelated)
+    moved = _git(mover, "rev-parse", "HEAD").strip()
+    assert moved != pages_source
     result = record_pages_publication(
-        repo_root=pages,
-        env={
-            "PAGES_WORKFLOW_RUN_ID": "200",
-            "PAGES_DECIDE_RESULT": "success",
-            "PAGES_BUILD_RESULT": "skipped",
-            "PAGES_DEPLOY_RESULT": "skipped",
-            "PAGES_PUBLISH_DECIDED": "false",
-        },
-        recorded_at=instant,
+        repo_root=pages, env=pages_env, recorded_at=instant,
     )
-    assert result and result.status is Status.LANDED
+    assert result and result.status is Status.LANDED and result.candidate
+    assert result.base == moved and result.push_count == 1
+    assert _git(origin, "rev-list", "--parents", "-n", "1", "main").split() == [
+        result.candidate, moved,
+    ]
+    assert _git(pages, "rev-parse", "HEAD").strip() == pages_source
+    [record_path] = _git(
+        origin, "diff-tree", "--no-commit-id", "--name-only", "-r", "main"
+    ).splitlines()
+    assert record_path.startswith("state/raw/pages-publications/2026/11/12/")
+    assert ledger.read_envelope(pages / record_path).identity.git_sha == pages_source
     check = tmp_path / "check"
     _git(tmp_path, "clone", "--quiet", origin.as_uri(), str(check))
+    assert (check / record_path).read_bytes() == (pages / record_path).read_bytes()
     after_pages = live_telemetry_delivery.lookup_key(check, today=day)
     assert after_pages and after_pages != stranded
 
