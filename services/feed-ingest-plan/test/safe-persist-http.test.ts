@@ -478,9 +478,11 @@ test("cancelled HTTP startup creates no Git delivery and leaves no listener", as
   const f = await publicationGitRecording();
   try {
     const cancellation = new AbortController();
+    const observations: unknown[] = [];
     cancellation.abort(new Error("Recorded delivery cancellation"));
-    await expect(deliverWorkflowMetadataHttp(inputFor(f), { signal: cancellation.signal }))
+    await expect(deliverWorkflowMetadataHttp(inputFor(f), { signal: cancellation.signal, observe: timing => observations.push(timing) }))
       .rejects.toMatchObject({ failure: { safe_cause: "cancelled" } });
+    expect(observations).toEqual([]);
     expect(await fixtureGit(f.origin, ["--git-dir", f.origin, "rev-parse", "main"])).toBe(f.head);
     expect(MetadataDeliveryResultSchema.parse(await Bun.file(join(f.directory, "delivery-result.json")).json()).status).toBe("failed");
     await assertReleased(f.inputs.settings.listener.port);

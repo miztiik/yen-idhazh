@@ -242,6 +242,8 @@ test("rechecks the sealed source on a real moved parent and stages only the dige
     });
     const required = await fixture.prepareRequired(next);
     expect(required.operations).toMatchObject([{ path: digestPath, sha256: hashBytes(Buffer.from("Identical primary digest\n")) }]);
+    expect((await fixture.deliver(next, diagnostic)).status).toBe("landed");
+    expect(git(fixture.origin, "show", `main:${digestPath}`)).toBe("Identical primary digest");
     expect(git(fixture.origin, "rev-parse", `main:${fixture.manifestPath}`))
       .toBe(git(race, "rev-parse", `HEAD:${fixture.manifestPath}`));
   }), gitTestTimeout);

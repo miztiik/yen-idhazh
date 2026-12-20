@@ -108,6 +108,8 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
   const oldConfig = process.env.GIT_CONFIG_GLOBAL;
   const oldNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
   let removeHandoff = false;
+  let fingerprintConfig: Buffer | undefined;
+  const fingerprintPath = join(root, "config", "host-fingerprints.json");
   const controller = new AbortController();
   let loser: Promise<Awaited<ReturnType<typeof executeAdmittedPublisher>>> | undefined;
   try {
@@ -323,6 +325,9 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       const corpusPerformance = RecordTaskPerformanceResponseSchema.parse(
         await Bun.file(join(prepared.directory, "corpus-task", "task-performance", "prepare-digest-corpus.json")).json());
       expect(corpusPerformance).toMatchObject({ status: "written", row: { outcome: "success", task_name: "prepare-digest-corpus" } });
+      // The local oracle keeps the real recorder but does not query host placement.
+      fingerprintConfig = await readFile(fingerprintPath);
+      await writeFile(fingerprintPath, JSON.stringify({ ...JSON.parse(fingerprintConfig.toString("utf8")), metadata_url: null }));
       const result = await supervisePublisherTask({
         root, settings, request: { source: "current", mode: "publish" }, signal,
         startup: { ...opts, current: { selectionPath: `${relativeWorkspace}/selection/selected-articles.json`,
@@ -348,7 +353,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
         repository: root, observedTip: delivered, scratchParent: prepared.directory, limits: settings.limits, control: staged.control,
       });
       await materializePublishedInputs({ repositoryRoot: root, observedTip: delivered, stateInputs: inputs });
-      const before = blob(root, delivered, dayPath);
+      const before = Buffer.from(blob(root, delivered, dayPath));
       expect(await readFile(join(root, dayPath))).toEqual(before);
       const npm = process.platform === "win32" ? [process.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", "npm"]
         : ["npm"];
@@ -367,7 +372,13 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       const reviewRow = RecordTaskPerformanceResponseSchema.parse(await Bun.file(join(prepared.directory,
         "review-task", "task-performance", "review-digest-day.json")).json());
       expect(reviewRow).toMatchObject({ status: "written", row: { outcome: "error", task_name: "review-digest-day" } });
-      expect(blob(root, git(root, "--git-dir", bare, "rev-parse", "main"), dayPath)).toEqual(before);
+      const tip = git(root, "--git-dir", bare, "rev-parse", "main");
+      for (const performance of [corpusPerformance, reviewRow]) {
+        if (performance.status !== "written") throw new Error("Optional task did not file a verified receipt");
+        const path = performance.files[0].path;
+        expect(blob(root, tip, `state/${path}`).byteLength).toBeGreaterThan(0);
+      }
+      expect(blob(root, tip, dayPath)).toEqual(before);
       expect(await readFile(join(root, dayPath))).toEqual(before);
       return;
     }
@@ -539,6 +550,7 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     if (oldNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
     else process.env.GIT_CONFIG_NOSYSTEM = oldNoSystem;
     if (removeHandoff) await unlink(join(root, CORPUS_HANDOFF_PATH));
+    if (fingerprintConfig !== undefined) await writeFile(fingerprintPath, fingerprintConfig);
     await rm(scratch, { recursive: true, force: true });
   }
 }
