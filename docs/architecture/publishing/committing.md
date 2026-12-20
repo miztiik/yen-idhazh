@@ -216,8 +216,12 @@ foreign local bytes are refused.
 
 `config/push-retry.json` supplies monotonic job deadlines and configured backoff.
 Normal digest publication and recovery both use the `assemble` writer key:
-their retry budget is 15 minutes within a 30-minute job. That budget covers
+their retry budget is 30 minutes within a 60-minute job. That budget covers
 rebuilding against the winner, candidate creation, push and verification.
+A candidate is valid only for the exact tip of `main` it was built on, so any
+commit that lands while one is prepared, such as a Work shard's delivery, sends
+it back for another rebuild. A longer budget allows more rebuilds; it does not
+make one cheaper.
 Other writers keep their existing deadlines.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.

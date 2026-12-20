@@ -36,7 +36,8 @@ jobs:
     name: Assemble and publish digest
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Twice the `assemble` publication deadline in config/push-retry.json, as in digest.yml.
+    timeout-minutes: 60
     env:
       PUBLISHER_WORKSPACE: backend/var/publication/assemble
     steps:
