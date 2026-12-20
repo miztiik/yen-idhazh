@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-20
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -90,8 +90,9 @@ floor margin, asymmetric event-anchor contradiction, backdrop/forum demotion and
 bilateral-counterpart corroboration checks (`extract-event-anchors.ts`,
 `compare-event-anchors.ts`), complete-link raw-cosine diameter bounds, and
 bounded Stage-2 sequence-pair verification (`verification.mode`:
-`"off" | "shadow" | "enforce"`, committed `"enforce"` against the pinned FP32
-`cross-encoder/ms-marco-MiniLM-L6-v2` preset) across cluster anchors and
+`"off" | "shadow" | "enforce"`, committed `"off"`). The pinned FP32
+`cross-encoder/ms-marco-MiniLM-L6-v2` verifier remains available when explicitly
+selected in both the recipe and encoder settings, and checks cluster anchors and
 weakest cross-member witnesses.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
@@ -202,6 +203,15 @@ independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
+
+Stage-2 verification is opt-in because it previously vetoed some close joins
+and rescued others below the Stage-1 floor, but the small comparison against
+other scorers did not isolate whether that benefit was necessary once the
+stricter event-anchor and diameter rules in #2473 were added. This does not
+promise identical membership for borderline pairs. To
+restore verification, change `verification.mode` and
+`verifier_preset_file` together; normal asset preparation stages the selected
+verifier.
 
 ### One draw request, one committed limit
 

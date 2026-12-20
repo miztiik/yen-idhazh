@@ -531,6 +531,12 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
       if (settledPath) {
         const winningRow = await readClusterRow(winner.observed_tip, winningPath);
         const finalRow = await readClusterRow(retried.observed_tip, settledPath);
+        expect(winningRow).toMatchObject({
+          merges_verified_same_event: 0,
+          merges_rejected_different_event: 0,
+          merges_deferred_stage2: 0,
+          verify_elapsed_ms: 0,
+        });
         const sharedCluster = (row: typeof winningRow) => row.active.clusters.find(cluster =>
           cluster.keys.some(key => key.canonical_key === shared.url_key));
         const winnerId = sharedCluster(winningRow)?.cluster_id;
