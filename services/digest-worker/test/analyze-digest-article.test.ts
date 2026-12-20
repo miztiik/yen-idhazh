@@ -3,10 +3,18 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  analyzeDigestArticle,
   createDigestTextAnalysisRequest,
   readDigestTextAnalysisResponse,
   readDigestTextAnalysisSettings,
 } from "../src/analyze-digest-article";
+
+const settings = {
+  base_url: "http://127.0.0.1:3020",
+  language: "en" as const,
+  request_timeout_seconds: 1,
+  max_response_bytes: 4096,
+};
 
 async function writeSettings(root: string, baseUrl = "http://127.0.0.1:3020", maxResponseBytes = 4096): Promise<void> {
   await mkdir(join(root, "config"), { recursive: true });
@@ -107,6 +115,42 @@ test("text-analysis rejects an invalid response byte limit", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("a refused loopback connection degrades text analysis", async () => {
+  const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  const base_url = `http://127.0.0.1:${socket.port}`;
+  socket.stop(true);
+
+  expect(await analyzeDigestArticle({
+    settings: { ...settings, base_url },
+    text: "A sanitized article.",
+    signal: new AbortController().signal,
+  })).toMatchObject({ outcome: "unreachable", mentions: [], sentences: [], http_status: null });
+});
+
+test("text analysis preserves unexpected errors and caller cancellation", async () => {
+  const unexpected = Object.assign(new Error("Unexpected transport failure"), { code: "EACCES" });
+  const controller = new AbortController();
+  const input = { settings, text: "A sanitized article.", signal: controller.signal };
+  await expect(analyzeDigestArticle({
+    ...input, transport: async () => { throw unexpected; },
+  })).rejects.toBe(unexpected);
+
+  const observerError = new TypeError("Response observer failed");
+  await expect(analyzeDigestArticle({
+    ...input, transport: async () => new Response(null),
+    onResponse: () => { throw observerError; },
+  })).rejects.toBe(observerError);
+
+  const cancelled = new Error("Cancelled by caller");
+  await expect(analyzeDigestArticle({
+    ...input,
+    transport: async () => {
+      controller.abort(cancelled);
+      throw Object.assign(new Error("Recorded refusal"), { code: "ConnectionRefused" });
+    },
+  })).rejects.toBe(cancelled);
 });
 
 test("response spans bind to source code points and malformed siblings do not erase valid mentions", () => {
