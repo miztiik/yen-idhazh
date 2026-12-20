@@ -169,6 +169,7 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
   - `packages/data-delivery/src/safe-persist-data.ts`
   - `packages/data-delivery/test/land-completed-main-batch.test.ts`
   - `backend/utilities/gardener_publish.py`
+  - `backend/tests/gardener/test_run_summary.py`
   - `backend/tests/gardener/test_sparse_shard.py`
   - `.github/workflows/idhazh-gardener.yml`
   - `docs/architecture/publishing/idhazh-gardener.md`
