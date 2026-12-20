@@ -146,9 +146,21 @@ def article_cases() -> list[dict[str, Any]]:
         key: value for key, value in ok.items()
         if key not in {"vertical", "desk", "secondary_desk", "lenses", "source_url", "carried_by"}
     } | {"section_id": None, "tags": ["chips"]}
+    cropped = current | {
+        "version": Article.schema_version(), "context_cropped": True, "truncated": True,
+        "text": "Saved excerpt.", "word_count": 2, "source_word_count": 4, "truncated_at_tokens": None,
+    }
     cases = [
         *fixtures,
         current, current | {"section_id": "ai", "tags": []},
+        cropped, cropped | {"truncated_at_tokens": 3}, current | {"context_cropped": False},
+        cropped | {"version": current["version"]},
+        {key: value for key, value in cropped.items() if key != "version"},
+        cropped | {"truncated": False}, cropped | {"word_count": 0}, cropped | {"word_count": 4},
+        cropped | {"source_word_count": None},
+        cropped | {"context_cropped": "true"}, cropped | {"context_cropped": 1},
+        cropped | {"context_cropped": None},
+        cropped | {"status": "extract_failed", "title_source": None, "failure_detail": "Recorded"},
         current | {"vertical": None}, current | {"tags": ["chips", "chips"]},
         {key: value for key, value in current.items() if key != "section_id"},
         {key: value for key, value in current.items() if key != "tags"},
@@ -246,6 +258,8 @@ def test_corpus_persisted_shapes_and_metadata_match(bindings: dict[str, Any]) ->
         native = model.json_schema()
         typescript = bindings[name]["schema"]
         if name == "SavedArticle":
+            assert typescript["version"] == native["version"]
+            assert native["properties"]["version"]["default"] == "2026-12-08"
             # Pydantic default_factory omits a schema default; Zod emits its concrete value.
             for field in ("events", "entities"):
                 native["properties"][field]["default"] = []
