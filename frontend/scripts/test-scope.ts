@@ -36,6 +36,7 @@ export type CiAnswer = {
 	text_encoder: boolean;
 	faithfulness: boolean;
 	unieval: boolean;
+	workflow_files: boolean;
 };
 
 const DIGEST_WORKFLOW_INPUTS =
@@ -90,6 +91,12 @@ const UNIEVAL_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
+// A dispatch or an unreadable range cannot say which file changed, so it lints too.
+const WORKFLOW_FILE_INPUTS = [
+	/^\.github\/(?:workflows|actions)\//,
+	/^(?:full-ci-run|unresolved-change-base)$/
+];
+
 export function ciAnswer(paths: readonly string[]): CiAnswer {
 	const { groups, contracts, tooling, reasons } = selectPaths(paths);
 	return {
@@ -99,7 +106,8 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		tooling,
 		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path))),
 		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
-		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path)))
+		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path))),
+		workflow_files: reasons.some(({ path }) => WORKFLOW_FILE_INPUTS.some((input) => input.test(path)))
 	};
 }
 
