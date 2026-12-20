@@ -765,6 +765,8 @@ content workflow or prove new summary quality.
 Run the shared [machine APIs setup](../../.github/actions/machine-apis/action.yml)
 first, then use the encoder's frozen lock and targeted checks. Prepare the
 verified artifacts outside the tests; the owned exchange reads them locally.
+The encoder's frozen install must resolve the ledger writer's Parquet support
+for Task Performance without borrowing dependencies from another workspace.
 
 ```bash
 bun install --frozen-lockfile --cwd services/text-encoder
