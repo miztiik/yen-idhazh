@@ -19,6 +19,7 @@ from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from utilities import pipeline_test_ledgers as artifacts
+from utilities.native_publication import PublicationResult, publish_completed_main
 from utilities.publication_git import Repository
 from utilities.publication_request import (
     PLAIN_MODE,
@@ -28,7 +29,6 @@ from utilities.publication_request import (
     Write,
     safe_file,
 )
-from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 
@@ -119,7 +119,7 @@ def land(
         producer="utilities.pipeline_test_publish",
         git_sha=code_sha,
     )
-    return publish(
+    return publish_completed_main(
         PublicationRequest(
             identity,
             os.environ.get("COMMIT_MESSAGE", "pipeline tests: completed artifacts"),
