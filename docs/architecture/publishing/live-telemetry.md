@@ -1,6 +1,6 @@
 # Live telemetry snapshots
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-20
 
 How uncompacted intraday ledger rows reach the Data explorer and eligible
 Console panels before daily compaction runs, without duplicating packed days.
@@ -63,7 +63,11 @@ branch.
      when `--result-file` is passed, then `record_live_telemetry_run.py` runs
      under `if: always()` to append one `LiveTelemetryRunRow` (`pushed`,
      `partial_failure`, `unchanged`, `failed`, or `cancelled`) to
-     `state/raw/live-telemetry-runs/` via `publish_to_repo.py`.
+     `state/raw/live-telemetry-runs/` through
+     [native main delivery](committing.md#deliver-completed-python-output-to-main).
+     Only a confirmed landing emits `record_base` and `record_commit`: the
+     actual parent and candidate of the run-record append, not the later
+     `main` tip that may have confirmed it.
    - After a successful record step, runs the snapshot publisher once more to
      include that completed run. This pass does not overwrite the first publish
      summary or record another run. It saves evidence only for a complete
