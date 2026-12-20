@@ -186,7 +186,8 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     seedGit("update-ref", "refs/heads/main", seed);
     const config = join(scratch, "gitconfig");
     const switchOrigin = async (target: string) => {
-      await writeFile(config, `[url "${pathToFileURL(target).href}"]\n\tinsteadOf = ${initialOrigin}\n`);
+      await writeFile(config, "");
+      git(root, "config", "--file", config, `url.${pathToFileURL(target).href}.insteadOf`, initialOrigin);
       const fetch = git(root, "remote", "get-url", "--all", "origin");
       const push = git(root, "remote", "get-url", "--push", "--all", "origin");
       if (fetch !== pathToFileURL(target).href || push !== fetch) {
