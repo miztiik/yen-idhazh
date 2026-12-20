@@ -244,7 +244,9 @@ Supply its `source_run` ID. For independent Plan and Work, use `handoff`.
 `check_only` defaults to true: the normal precommit checks run in private
 scratch, but no candidate commit, push, published-input import, or telemetry
 delivery takes place. Set it to false only when the recovered day should be
-published.
+published. The check counts the items it would publish against `main` as it is
+then, so a refresh that lands before the publishing run can lower that count:
+the publish drops items the edition already holds.
 
 The utility reads the source attempt's `planner-article-text-<run-id>-<attempt>`
 artifact, of which only `selected-articles.json` is used, and builds the plan
