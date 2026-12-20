@@ -428,81 +428,15 @@ jobs:
         id: selected-input
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts prepare
 
-      # The APIs this shard's command runs inside, prepared while the runner's memory is still free.
-      # One that will not prepare is left out and the shard runs without it, as a scorer that would
-      # not prepare always has: nothing here may cost the shard its items.
-      - name: Prepare work APIs
-        id: work_apis
-        if: steps.selected-input.outputs.has_items == 'true'
-        continue-on-error: true
-        uses: ./.github/actions/prepare-work-apis
+      - name: Run the admitted Work shard
+        if: always()
+        uses: ./.github/actions/run-digest-work-shard
         with:
+          has_items: ${{ steps.selected-input.outputs.has_items }}
           faithfulness: ${{ steps.selected-input.outputs.faithfulness }}
-
-      # Prepare spaCy before the model takes memory. If spaCy is unavailable,
-      # native Work still summarizes and records the degradation per item.
-      - name: Start the text-analysis service
-        if: steps.selected-input.outputs.has_items == 'true'
-        uses: ./.github/actions/text-analysis-service
-        with:
-          mode: start
-
-      # Share runtime setup and caches with the other model workflows.
-      - uses: ./.github/actions/model-server
-        id: model_server
-        if: steps.selected-input.outputs.has_items == 'true'
-        with:
-          probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
-          observe_serving: 'true'
-          entry_proof: digest
-
-      # Record host, runtime and weights even if the shard fails.
-      - name: What this runner is
-        if: always()
-        env:
-          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
-          MODEL_PATH: ${{ steps.model_server.outputs.weights_path }}
-        run: |
-          echo "pinned llama.cpp build: ${LLAMA_CPP_BUILD}"
-          grep -m1 'model name' /proc/cpuinfo || true
-          nproc || true
-          grep -m1 'system_info' llama-server.log || true
-          LD_LIBRARY_PATH=backend/bin backend/bin/llama-server --version 2>&1 | head -3 || true
-          sha256sum backend/bin/llama-server || true
-          sha256sum "${MODEL_PATH}" || true
-
-      # Work and the model's terminal receipt share one measured machine
-      # listener. A failed model startup cannot run Work, but still gets closed.
-      - name: Work the shard
-        if: ${{ !cancelled() && steps.selected-input.outputs.has_items == 'true' }}
-        env:
-          LLAMA_CPP_BUILD: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_build }}
-          MODEL_SERVER_OUTCOME: ${{ steps.model_server.outcome }}
-          WORK_MODEL_ID: ${{ steps.model_server.outputs.model_id }}
-          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
-        run: |
-          set -euo pipefail
-          exec bun run --no-install services/host-probes/src/api/run-work-apis.ts \
-            --prepared "$WORK_APIS_PREPARED" -- \
-            bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts work
-
-      # A forced stop can interrupt the owned command before the close slot
-      # exists. Only give the model owner a cleanup opportunity in that case.
-      - name: Ensure the owned model was closed
-        if: ${{ always() && steps.model_server.outcome != '' && steps.model_server.outcome != 'skipped' }}
-        continue-on-error: true
-        env:
-          MODEL_SERVER_OUTCOME: ${{ job.status == 'cancelled' && 'cancelled' || steps.model_server.outcome }}
-        run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts close-model
-
-      # Stop the service whatever the work step did.
-      - name: Stop the text-analysis service
-        if: always()
-        uses: ./.github/actions/text-analysis-service
-        with:
-          mode: stop
+          model_probe: ${{ env.MODEL_SERVER_PROBE }}
 
       - name: Runtime log on failure
         if: failure()
