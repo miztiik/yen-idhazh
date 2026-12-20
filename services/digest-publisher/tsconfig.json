@@ -5,5 +5,5 @@
       "zod": ["./node_modules/zod"]
     }
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "test-owned/**/*.ts"]
 }
