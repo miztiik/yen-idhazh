@@ -52,7 +52,7 @@ def test_the_production_backoff_grows_and_caps() -> None:
     retry = load_retry(CONFIG_DIR / "push-retry.json")
     assert [retry.backoff_seconds(n) for n in range(1, 8)] == [1, 2, 4, 8, 8, 8, 8]
     assert retry.deadline_for("work") == 120
-    assert retry.deadline_for(ServerJob.ASSEMBLE) == 900
+    assert retry.deadline_for(ServerJob.ASSEMBLE) == 1800
     assert retry.deadline_for("a-new-job") == 300
 
 
