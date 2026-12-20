@@ -2,18 +2,16 @@
 
 **Last Updated**: 2026-12-20
 
-Start here when a workflow delivers generated files. Pages outcome records
-use native delivery from their Python producer. The other Python `main` jobs use
-[`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
-and its caller-specific adapters. TypeScript callers use
+Start here when a workflow delivers generated files. Python producers
+validate the completed work and send it to the native `main` transaction.
+TypeScript callers use
 [`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
 they need Git or local artifact-directory output. The workflows are described
 in [GitHub Actions](../../reference/github-actions.md).
 
 Both paths require exact completed files and permissions declared separately.
-The Python publisher builds a private candidate on fetched `main`. The
-TypeScript `safe_persist_data` API does the same for Git output, without moving
-the caller's HEAD, index or sparse patterns. Neither API reruns a producer.
+The native writer builds a private candidate on fetched `main` without moving
+the caller's HEAD, index or sparse patterns. It never reruns a producer.
 Scheduled Digest publication and retained recovery instead use the same
 [job-local Publisher](../../reference/api-routing.md#current-digest-publisher-family)
 and its exact-base delivery batch.
@@ -74,7 +72,7 @@ only named control receipts in the run's UTC day for the declared producer
 attempts. Its raw host and Task Performance scopes do not grant any task-owned
 write, delete or rewrite authority.
 
-The Python publisher checks worktree evidence, filtered Git blobs and candidate entries.
+Native delivery checks worktree evidence, filtered Git blobs and candidate entries.
 Only mode `100644` is accepted. Literal paths, whole-segment permissions,
 symlink/junction parents, executable/submodule conversions, disjoint operations
 and the absence of foreign candidate changes are checked before pushing.
@@ -332,22 +330,30 @@ authorize replay. The HTTP status and body are unchanged.
 
 ### Deliver completed Python output to main
 
-The Pages recorder keeps ledger admission and writer identity in Python.
-It starts one Bun child with the checkout and source root, sends the exact
+Pages outcomes, verified trials, Live telemetry run records, Gardener control
+evidence and Gardener shards keep their admission and writer identity in Python.
+Each producer starts one Bun child with the checkout and source root, sends the exact
 named writes and their original Git evidence over stdin, and reads one
 validated result from stdout. The child's write permissions come from the
-ledger registry, not from paths in the batch. Neither the request nor the result
-is retained as a new artifact. The recorder still logs its existing outcome.
+ledger registry or declared task scopes, not from paths in the batch. Neither
+the request nor the result is retained as a new artifact. Each caller still
+reports its own terminal outcome.
 
 The child uses the exact-base transaction on each inspected tip. Immutable
 files already present with identical bytes are not staged again. A different
 blob, unsafe parent, or clean filter that changes confirmed bytes refuses
-delivery. The producer's source revision need not be an ancestor of the
+delivery. Replacements and deletions must match their original plain-file
+baselines unless all of the original operations are already exact. A stale
+target skips the whole batch. The producer's source revision need not be an ancestor of the
 new parent. It stays distinct from the candidate's single parent and from
 the remote tip observed after the push. Only seeing the candidate in that
 history and verifying all completed effects confirms that it landed. A
 known rejection can retry within the original task deadline; a push whose
-outcome cannot be verified never triggers another push.
+outcome cannot be verified never triggers another push. An acknowledged update
+whose candidate or exact effects are no longer visible is lost, even when the
+transport also reports a failure.
+The separate Live telemetry snapshot branch and Gardener history rewrite do
+not use this transaction.
 
 ### Commit an exact-base batch
 
@@ -505,11 +511,9 @@ confirmed delivery and preserves an earlier producer failure.
 
 For a Python publisher adapter, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before a Python publishing job
-if the caller checks published ledger columns. This supplies Bun and locked
-native packages and proves validator startup outside the checkout. Keep the
-actual built-site column check before the publication commit; startup alone
-does not validate output.
+Prepare `.github/actions/publication-runtime` before starting native delivery.
+It supplies Bun and the existing native packages. A built-site column check
+still validates its own output; runtime setup does not validate a site.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
@@ -541,19 +545,17 @@ does not validate output.
    the identity. A deletion needs its source `Entry` and completion proof.
 5. Choose recovery from the workflow's intent. `Write.immutable=True` retains
    completed bytes and refuses a different committed file at that name.
-   Mutable writes and deletions reject a changed source baseline, as gardener
-   does. Derived output can use `prepare` with declared `preparation_scopes`
-   to rebuild only named inputs on a fresh base. Do not rerun models or merge
-   generated text.
+   Mutable writes and deletions reject a changed source baseline, as Gardener
+   does. This path cannot rebuild inputs or merge generated text.
 6. Load `config/push-retry.json` with
    [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
-   call `publish(request, repo=..., retry=...)` in the one core. Do not add a
-   Git push loop. Keep producer failure separate from publication status:
+   call [`publish_completed_main`](../../../backend/utilities/native_publication.py).
+   Do not add a Git push loop. Keep producer failure separate from publication status:
    completed diagnostics can land while failed work still exits nonzero.
 7. Test through a real local bare origin, not a fake Git result. Cover a stale
    source, foreign staged files, sparse checkout and immutable collisions.
    Start with
-   [`test_shared_publisher.py`](../../../backend/tests/gardener/test_shared_publisher.py).
+   [`land-completed-main-batch.test.ts`](../../../packages/data-delivery/test/land-completed-main-batch.test.ts).
 
 Machine recording is a separate adoption step. Follow
 [host-metrics](../../reference/host-metrics.md); adding the publisher does not
@@ -606,10 +608,10 @@ delivery API or the fetched candidate base. This keeps generated commits
 from claiming the workflow operator's identity and prevents a concurrent
 change on `main` from changing attribution mid-run.
 
-The gardener's existing publisher still lands compact planner changes. Its
-Python scheduler receives a TypeScript maintenance receipt containing the
-verified compact bytes and exact source paths; this is not a second publisher
-or a permission to alter other families.
+The Gardener's Python scheduler receives a TypeScript maintenance receipt
+containing the verified compact bytes and exact source paths. It admits that
+evidence before native delivery; the receipt is not a second publisher or
+permission to alter another family.
 
 The pipeline-test publisher asks that an artifact file belong to the invoking
 dispatch only when its bytes are new to the repository. A runner gathers a whole
@@ -622,12 +624,11 @@ existing path is still refused. The rule is not applied in `gather`, because
 that runs beside fetched text and a filter that dropped this dispatch's own
 files would publish nothing and still succeed.
 
-Maintainer-approved on 2026-10-09: the Python publisher reuses a private index,
-exact-change checks and sparse-safe publication. Rebase, broad staging and
-text conflict resolution were removed because they could discard foreign work
-or publish bytes no producer confirmed. Its optional bounded preparation
-callback belongs to the caller; the core has no pipeline switches, models or
-audit ledger.
+Ordinary Git delivery uses a private index and checks exact changes rather than
+rebasing a checkout, staging a directory, or resolving text conflicts. Those
+approaches could discard foreign work or publish bytes no producer confirmed.
+The completed-batch policy cannot widen the exact-base transaction or replay
+producer work when a push is uncertain.
 
 ## See also
 
