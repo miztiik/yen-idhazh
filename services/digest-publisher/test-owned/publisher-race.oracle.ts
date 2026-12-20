@@ -9,6 +9,7 @@ import { expect, test } from "bun:test";
 import {
   COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, readDigestSelection, StoryClustersRowContract,
 } from "@idhazh/common-contracts";
+import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
@@ -48,7 +49,9 @@ function git(cwd: string, ...args: string[]) {
 }
 
 function blob(cwd: string, revision: string, path: string): Buffer {
-  return execFileSync("git", ["show", `${revision}:${path}`], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync("git", ["show", `${revision}:${path}`], {
+    cwd, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
+  });
 }
 
 async function waitForFile(path: string, signal: AbortSignal) {
@@ -149,15 +152,22 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     const packedPath = packed.files[0]!.path;
     const entries = [{ covers: day, rows: 1, bytes: (await stat(join(state, packedPath))).size }];
     const statePaths = [packedPath];
-    for (const period of ["daily", "monthly", "yearly"] as const) {
-      const path = `compact/${registration.prefix.join("/")}/index/${period}.json`;
-      const target = join(state, ...path.split("/"));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, JSON.stringify(CompactIndexSchema.parse({
-        version: COMPACT_INDEX_VERSION, ledger: fixture.name, period,
-        entries: period === "daily" ? entries : [], coverage: [],
-      })));
-      statePaths.push(path);
+    const catalog = parseLedgerCatalog(await Bun.file(join(root, "config", "ledgers.json")).json());
+    const indexed = mode === "operations"
+      ? catalog.entries.filter(ledger => ledger.grain === "raw-and-compact"
+        && (ledger.name === fixture.name || ledger.publish_to_data_explorer))
+      : [catalog.require(fixture.name)];
+    for (const ledger of indexed) {
+      for (const period of ["daily", "monthly", "yearly"] as const) {
+        const path = `compact/${ledger.prefix}/index/${period}.json`;
+        const target = join(state, ...path.split("/"));
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, JSON.stringify(CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION, ledger: ledger.name, period,
+          entries: period === "daily" && ledger.name === fixture.name ? entries : [], coverage: [],
+        })));
+        statePaths.push(path);
+      }
     }
     seedGit("read-tree", "--empty");
     seedGit("read-tree", "--prefix=config/", `${revision}:config`);
@@ -563,11 +573,13 @@ async function exercisePublisher(mode: "race" | "retained" | "operations") {
     if (removeHandoff) await unlink(join(root, CORPUS_HANDOFF_PATH));
     if (fingerprintConfig !== undefined) await writeFile(fingerprintPath, fingerprintConfig);
     if (imported !== undefined) {
+      const tracked: string[] = [];
       for (const path of new Set([...imported.materialized, ...imported.removedStateInputs])) {
         const target = join(root, ...path.split("/"));
-        if (git(root, "ls-tree", revision, "--", path) !== "") await writeFile(target, blob(root, revision, path));
+        if (git(root, "ls-tree", revision, "--", path) !== "") tracked.push(path);
         else if (await Bun.file(target).exists()) await unlink(target);
       }
+      if (tracked.length) git(root, "restore", "--source", revision, "--worktree", "--", ...tracked);
       git(root, "update-ref", "-d", importedRef, imported.observedTip);
     }
     await rm(scratch, { recursive: true, force: true });
