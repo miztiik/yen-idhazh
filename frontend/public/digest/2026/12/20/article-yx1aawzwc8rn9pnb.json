@@ -1,0 +1,39 @@
+{
+  "caption": null,
+  "declared_whole": {
+    "element_id": "quantity-282-293",
+    "text": "1.2 million"
+  },
+  "declared_whole_element_id": "quantity-282-293",
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-yx1aawzwc8rn9pnb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Applicants already working (at least 500,000)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "People who signed up to the citizens' initiative (more than 700,000)","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-852-866","quantity-282-293"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "41.66666666666666666666666667","version": "2026-10-27"},"element_id": null,"mark_id": "m2","source_text": "500,000 people; 1.2 million","text": null,"time": null,"unit": "%","value": "41.66666666666666666666666667"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "share_of_declared_whole","inputs": ["quantity-4371-4385","quantity-282-293"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "58.33333333333333333333333333","version": "2026-10-27"},"element_id": null,"mark_id": "m3","source_text": "700,000 people; 1.2 million","text": null,"time": null,"unit": "%","value": "58.33333333333333333333333333"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Spain's Migration Regularisation Backlog",
+  "type": "pie",
+  "version": "2026-11-25"
+}
