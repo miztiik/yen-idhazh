@@ -286,6 +286,15 @@ source block. Cached tokens still occupy context; do not omit them. The
 startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
+Native Work also renders and counts each actual summary request before sending
+the unchanged completion body. The live slot window comes from the shard's
+single server properties read; a missing or invalid window stops startup.
+The item log compares this count with the completion's reported prompt tokens,
+including cached tokens, and warns when the values disagree or usage is absent.
+It records count and generation-call times and signed room without changing
+admission. A native HTTP 400 context refusal records only safe numeric counts,
+never server text.
+
 The pre-call gate remains an estimate, not a certificate for every request: a measured
 scaffold and word rate, the chart addendum's UTF-8 bytes, and each request's
 response limit. It sizes the summary first, then skips the second request if

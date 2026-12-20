@@ -64,6 +64,7 @@ const markerTransport: ModelTransport = async (url, payload) => {
 
 const propsReply = {
   chat_template: "{% for message in messages %}{{ message['content'] }}{% endfor %}",
+  default_generation_settings: { n_ctx: 32768 },
 };
 
 async function exchange() {
@@ -139,20 +140,23 @@ test("records article-free native requests with observed template and derived ma
   expect(inputs.turn_markers_sha256).not.toBeNull();
 });
 
-test("records explicit unknown sentinels rather than substituting a measured value", async () => {
+test("refuses a missing live slot context rather than substituting a configured value", async () => {
   const model = await exchange();
   const article = articleOf();
-  const inputs = await buildDigestPipelineInputs({
+  await expect(buildDigestPipelineInputs({
     root,
     exchange: model,
     articles: [article],
     signal: new AbortController().signal,
     environment: {},
     readProps: async () => ({}),
-  });
-  expect(inputs.runtime_build).toBe("build-not-recorded");
-  expect(inputs.chat_template_sha256).toBe(sha256("chat-template-not-recorded"));
-  expect(inputs.turn_markers_sha256).not.toBeNull();
+  })).rejects.toThrow("positive safe slot context");
+  for (const n_ctx of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await expect(buildDigestPipelineInputs({
+      root, exchange: model, articles: [article], signal: new AbortController().signal,
+      readProps: async () => ({ default_generation_settings: { n_ctx } }),
+    })).rejects.toThrow("positive safe slot context");
+  }
 });
 
 test("visual configuration changes the shared prompt and schema fingerprints", async () => {
