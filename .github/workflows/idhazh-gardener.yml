@@ -488,12 +488,16 @@ jobs:
             backend/utilities
             backend/idhazh
             .github/actions/machine-apis
+            .github/actions/publication-runtime
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
             services/task-performance
+
+      - uses: ./.github/actions/publication-runtime
 
       - name: Prepare the control evidence verifier
         run: |
@@ -507,6 +511,7 @@ jobs:
         uses: ./.github/actions/machine-apis
         with:
           pipeline: gardener
+          publication_runtime_ready: 'true'
 
       - name: Capture the append runner's opening fingerprint
         id: opening

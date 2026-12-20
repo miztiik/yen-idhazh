@@ -677,7 +677,7 @@ The existing shard record and closing host clock still write as before.
 The `plan`, `history` and `publish-fingerprints` runners each take one native
 opening fingerprint when enabled. Their [Host Probes](../../reference/host-probe-api.md)
 measure `plan`, `check-history-eligibility`, and `prepare-control-append`.
-The publisher closes its probe before the shared publisher fetches or pushes;
+The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
 observation, not a not-due decision. `corpus-squash` is profiled only if the
@@ -700,8 +700,12 @@ partial retry keeps the original producer's bytes, identity and attempt.
 An unavailable opening can leave a closed task unlinked. Disabled or paused
 recording, unreached work and profiles that cannot close leave no task file.
 A runner stopped before upload might not deliver even a completed reading.
-No verified files means no commit. The appender cannot replace a different blob,
-delete data, or invoke the rewrite.
+The publication runtime is required, but machine collection remains optional.
+[The native publisher](committing.md#deliver-completed-python-output-to-main)
+appends the verified files on the current `main`, even if the history job
+replaced its ancestry. Each file keeps its producing revision. No verified
+files means no commit. The appender cannot replace a different blob, delete
+data, or invoke the rewrite.
 
 ### Local runs
 

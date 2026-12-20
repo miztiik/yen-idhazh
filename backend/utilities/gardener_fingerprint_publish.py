@@ -25,10 +25,10 @@ from idhazh.gardener.control_fingerprints import (
     task_file,
 )
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
+from utilities.native_publication import PublicationResult, publish_completed_main
 from utilities.publication_evidence import confirmed
 from utilities.publication_git import Repository
 from utilities.publication_request import IntegrityError, PublicationRequest, safe_file
-from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 CONTROL_JOBS = (Job.PLAN, Job.HISTORY)
@@ -123,7 +123,7 @@ def land(
             writes.update(confirmed(
                 git, {proof.path: proof.sha256}, source=source, permissions=scopes,
             ))
-        return publish(request, repo=repo, retry=retry)
+        return publish_completed_main(request, repo=repo, retry=retry)
 
 
 def main(argv: list[str] | None = None) -> int:
