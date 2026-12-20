@@ -19,8 +19,8 @@ from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, machine_evidence
 from utilities import gardener_control_task
 from utilities.gardener_fingerprint_publish import land
+from utilities.native_publication import PublicationResult, Status
 from utilities.publication_git import Repository
-from utilities.publish_to_repo import Status
 
 from ._garden import an_origin, git, quiet_git, write
 
@@ -28,7 +28,7 @@ DATASET = "corpus/test-history"
 CHECKPOINT = f"{DATASET}/corpus-squash.meta.json"
 
 
-def test_control_evidence_appends_without_shards_and_keeps_original_producing_attempts(
+def test_control_evidence_appends_after_history_replacement_with_original_producing_attempts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str],
 ) -> None:
     quiet_git(tmp_path, monkeypatch)
@@ -144,37 +144,72 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
         repo, first, own_first, run_id=run_id, attempt=1, revision=revision,
         plan_attempt=1, history_attempt=1,
     ).status is Status.LANDED
-    before_retry = git(origin, "rev-parse", "main")
-    (bundles[3] / task_proofs[3].path).write_bytes(task_proofs[3].data + b"bad bytes")
-    with pytest.raises(IntegrityError, match="bytes changed"):
-        land(
+    original_tip = git(origin, "rev-parse", "main").strip()
+    before_retry = git(
+        origin, "commit-tree", f"{original_tip}^{{tree}}", "-m", "replace history",
+    ).strip()
+    git(origin, "update-ref", "refs/heads/main", before_retry, original_tip)
+    assert before_retry != revision
+    assert git(origin, "rev-list", "--parents", "-1", "main").split() == [before_retry]
+
+    def append_retry() -> PublicationResult:
+        return land(
             repo, retry, own_retry, run_id=run_id, attempt=2, revision=revision,
             plan_attempt=1, history_attempt=2,
         )
+
+    (bundles[3] / task_proofs[3].path).write_bytes(task_proofs[3].data + b"bad bytes")
+    with pytest.raises(IntegrityError, match="bytes changed"):
+        append_retry()
     (bundles[3] / task_proofs[3].path).write_bytes(task_proofs[3].data)
     # An artifact carrying an older file cannot be presented as a fresh capture.
     task_proofs[1].save_receipt(bundles[3], tasks[3])
     with pytest.raises(IntegrityError, match="exact path or writer"):
-        land(
-            repo, retry, own_retry, run_id=run_id, attempt=2, revision=revision,
-            plan_attempt=1, history_attempt=2,
-        )
-    assert git(origin, "rev-parse", "main") == before_retry
+        append_retry()
+    assert git(origin, "rev-parse", "main").strip() == before_retry
     task_proofs[3].save_receipt(bundles[3], tasks[3])
     (bundles[3] / readings[3].receipt).unlink()
     with pytest.raises(IntegrityError, match="host reference lacks verified opening"):
-        land(
-            repo, retry, own_retry, run_id=run_id, attempt=2, revision=revision,
-            plan_attempt=1, history_attempt=2,
-        )
-    assert git(origin, "rev-parse", "main") == before_retry
+        append_retry()
+    assert git(origin, "rev-parse", "main").strip() == before_retry
     proofs[3].save_receipt(bundles[3], readings[3])
-    result = land(
-        repo, retry, own_retry, run_id=run_id, attempt=2, revision=revision,
-        plan_attempt=1, history_attempt=2,
-    )
+
+    # A different blob at one admitted identity refuses the whole batch.
+    contender = tmp_path / "contender"
+    git(tmp_path, "clone", "--quiet", str(origin), str(contender))
+    collision = task_proofs[3].path
+    write(contender / collision, "conflicting bytes\n")
+    git(contender, "add", "--", collision)
+    git(contender, "commit", "--quiet", "-m", "occupy immutable control path")
+    git(contender, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+    conflicting_tip = git(origin, "rev-parse", "main").strip()
+    refused = append_retry()
+    assert refused.status is Status.INTEGRITY_REFUSED and refused.exit_code == 2
+    assert refused.refusal_paths == (collision,)
+    assert refused.observed_tip == conflicting_tip and refused.push_count == 0
+    assert refused.candidate is None and refused.base is None
+    assert git(origin, "rev-parse", "main").strip() == conflicting_tip
+    git(origin, "update-ref", "refs/heads/main", before_retry, conflicting_tip)
+
+    result = append_retry()
+    advanced = git(origin, "rev-parse", "main").strip()
     assert result.status is Status.LANDED
+    assert (result.base, result.candidate, result.observed_tip, result.push_count) == (
+        before_retry, advanced, advanced, 1,
+    )
+    assert git(origin, "rev-list", "--parents", "-1", "main").split() == [advanced, before_retry]
+    committer = json.loads((repo / "config" / "data-delivery.json").read_text(encoding="utf-8"))
+    identity = f"{committer['name']} <{committer['email']}>"
+    assert git(origin, "show", "-s", "--format=%an <%ae>%n%cn <%ce>", "main").splitlines() == [
+        identity, identity,
+    ]
+    assert git(repo, "diff", "--cached", "--name-only").splitlines() == [changed]
+    assert set(git(origin, "diff", "--name-only", before_retry, advanced).splitlines()) == {
+        proof.path for proof in (*proofs[3:], *task_proofs[3:])
+    }
     remote = Repository(origin, git_dir=origin)
+    assert [proof.envelope.identity for proof in proofs] == [item.writer for item in readings]
+    assert [proof.envelope.identity for proof in task_proofs] == [task.writer for task in tasks]
     for proof, measured, (job, attempt, operation, outcome) in zip(proofs, task_proofs, specs, strict=True):
         for completed in (proof, measured):
             entry = remote.entry("main", completed.path)
@@ -191,7 +226,6 @@ def test_control_evidence_appends_without_shards_and_keeps_original_producing_at
         assert isinstance(measured.row, TaskPerformanceRow)
         assert (measured.row.task_name, measured.row.outcome) == (operation, outcome)
         assert measured.row.host_unit_id == str(proof.envelope.unit_id)
-    advanced = git(origin, "rev-parse", "main").strip()
     assert set(git(origin, "diff", "--name-only", revision, advanced).splitlines()) == {
         proof.path for proof in (*proofs, *task_proofs)
     }
