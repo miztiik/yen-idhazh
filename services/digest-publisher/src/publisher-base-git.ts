@@ -197,7 +197,7 @@ export class PublisherBaseGit {
       const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
       try {
         try {
-          await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--depth=1",
+          await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--no-recurse-submodules", "--depth=1",
             "--filter=blob:none", "origin", `${revision}:${ref}`]);
         } catch (error) {
           checkControl(control);
@@ -221,7 +221,8 @@ export class PublisherBaseGit {
     const ref = `refs/digest-publisher-fetch/${randomUUID()}`;
     let commit: string;
     try {
-      await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", `refs/heads/main:${ref}`]);
+      await run(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=",
+        "origin", `refs/heads/main:${ref}`]);
       commit = (await run(["rev-parse", "--verify", `${ref}^{commit}`])).toString().trim();
       if (!objectId.test(commit)) throw new Error("Invalid fetched commit");
     } finally {

@@ -347,8 +347,9 @@ and typed failures include the observed tip when available and actual push
 count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
 route or `safe_persist_data` contract changes.
 
-The digest publisher fetches `origin/main` into an isolated base snapshot, not
-the job checkout. It reads only explicit named files, verifies each plain blob,
+The digest publisher fetches `origin/main` into an isolated base snapshot.
+Private fetches do not move the checkout or its remote-tracking refs. The
+publisher reads only explicit named files, verifies each plain blob,
 and materializes them under a private scratch root. Named writes and deletions
 are prepared with separate add, replacement and deletion permissions; existing
 files supply their exact base mode and object ID, while an immutable add must

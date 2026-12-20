@@ -119,13 +119,17 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(tracking);
     expect(git(repo, "for-each-ref", "--format=%(refname)", "refs/digest-publisher-fetch")).toBe("");
 
-    await writeFile(join(repo, "data", "mutable"), "concurrent");
-    await writeFile(join(repo, "data", "fragments", "two.json"), "{}");
-    git(repo, "add", "data/mutable");
-    git(repo, "add", "data/fragments/two.json");
-    git(repo, "commit", "-m", "move main");
-    git(repo, "push", "origin", "main");
-    const moved = git(repo, "rev-parse", "HEAD");
+    const rival = join(root, "rival");
+    git(root, "clone", "--quiet", "--branch", "main", remote, rival);
+    git(rival, "config", "user.name", "Publisher test");
+    git(rival, "config", "user.email", "test@example.com");
+    await writeFile(join(rival, "data", "mutable"), "concurrent");
+    await writeFile(join(rival, "data", "fragments", "two.json"), "{}");
+    git(rival, "add", "data/mutable", "data/fragments/two.json");
+    git(rival, "commit", "-m", "move main");
+    git(rival, "push", "origin", "main");
+    const moved = git(rival, "rev-parse", "HEAD");
+    expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(tracking);
     const deliver = (snapshot: PublisherBaseSnapshot, candidate: typeof batch) => commitPreparedBatch({
       repository: repo, sourceRoot: snapshot.outputRoot,
       permittedPaths: ["data/new", "data/mutable", "data/created", "data/delete"],
@@ -140,7 +144,10 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
       expect((error as PreparedBatchDeliveryError).code).toBe("base_moved");
       expect((error as PreparedBatchDeliveryError).observedTip).toBe(moved);
     }
+    expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(tracking);
     const second = await create();
+    expect(second.baseCommit).toBe(moved);
+    expect(git(repo, "rev-parse", "refs/remotes/origin/main")).toBe(tracking);
     expect(await first.listDayFiles("data/fragments", ".json")).toEqual(["data/fragments/one.json"]);
     expect(await second.listDayFiles("data/fragments", ".json")).toEqual([
       "data/fragments/one.json", "data/fragments/two.json",
@@ -150,10 +157,10 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     }
     const rebuilt = await second.prepare(request);
     expect(rebuilt.base_commit).toBe(moved);
-    expect(rebuilt.operations[1]).toMatchObject({ baseline: { oid: git(repo, "rev-parse", "HEAD:data/mutable") } });
+    expect(rebuilt.operations[1]).toMatchObject({ baseline: { oid: git(repo, "rev-parse", `${moved}:data/mutable`) } });
     const result = await deliver(second, rebuilt);
     expect(result.status).toBe("landed");
-    expect(git(repo, "rev-parse", "HEAD")).toBe(moved);
+    expect(git(repo, "rev-parse", "HEAD")).toBe(originalHead);
     expect(git(root, "--git-dir", remote, "show", "main:data/new")).toBe("new");
     expect(git(root, "--git-dir", remote, "show", "main:data/mutable")).toBe("updated");
     expect(git(root, "--git-dir", remote, "show", "main:data/created")).toBe("created");

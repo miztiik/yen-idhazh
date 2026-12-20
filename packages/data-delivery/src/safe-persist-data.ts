@@ -229,7 +229,7 @@ async function requiredGitOutput(
 async function fetchMain(repository: string, timeout: number, signal?: AbortSignal): Promise<string> {
   const reference = `refs/data-delivery-fetch/${randomUUID()}`;
   try {
-    await requiredGit(repository, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+    await requiredGit(repository, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=",
       "origin", `${MAIN_REF}:${reference}`], { timeout, signal });
     return await requiredGit(repository, ["rev-parse", "--verify", reference], { timeout, signal });
   } finally {
