@@ -143,7 +143,7 @@ export async function publishDigestDay(input: PublishDigestDayInput) {
   const finalAssembly = assemble(search.embeddings);
   const day = DigestDaySchema.parse(finalAssembly.day);
   const referencedCharts = new Set(day.items.flatMap(item =>
-    item.same_story_as === null && item.visual?.kind === "chart" && item.visual.state === "rendered"
+    item.visual?.kind === "chart" && item.visual.state === "rendered"
       ? [item.visual.data_path] : [],
   ));
   const assembly = {

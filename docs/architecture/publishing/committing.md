@@ -92,6 +92,8 @@ The rebuilt day determines which chart files to publish. Assembly writes
 missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
+Grouping can hide an alternate telling from the main list; it does not remove
+a chart that the stored edition still names.
 
 The `story-clusters` observation is part of the digest candidate. The
 publisher validates its exact digest, accepted base, recipe and execution

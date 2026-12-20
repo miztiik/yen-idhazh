@@ -167,3 +167,60 @@ test("rebuilds retained output and rejects incomplete or duplicate-only changes"
     .rejects.toThrow("Story projection");
   await checkRetained();
 });
+
+test("keeps chart bytes for folded items still named by the day", async () => {
+  const anchor = selectedArticle(1);
+  const folded = selectedArticle(2);
+  const articles = [anchor, folded];
+  const admission = admitDigestInput({
+    source: { runId: "17", attempt: 1, revision: "a".repeat(40) },
+    selection: selection(articles), dispatchCount: 1, accountingDate: DATE,
+    completedShards: [shard(0, articles.flatMap(article => workerPayloads(article, { chart: true })))],
+  });
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const config = JSON.parse(await readFile(new URL("../../../config/idhazh.json", import.meta.url), "utf8"));
+  const modelId: string = config.classification_encoding.model_id;
+  const vector = Buffer.alloc(384, 17).toString("base64");
+  const settings = {
+    completedAt: AT, sourceNames: {}, verticalNames: {},
+    legacyPlacement: { head_items: 20, max_desk_in_head: 5, head_no_repeat: 10 },
+    deskBounds: {}, bandThresholds: { band_high_min: 0.8, band_medium_min: 0.5 },
+    retentionWindowMonths: -1,
+  };
+  const fragment = assembleDigestDay({
+    ...settings, workers: admission.workers, acceptedFragments: [], publishedUrlKeys: new Set(),
+    embeddings: {
+      model_id: modelId, dimensions: 384, dtype: "int8",
+      vectors: { [anchor.item_id]: vector, [folded.item_id]: vector },
+    },
+  }).fragment;
+  if (fragment === null) throw new Error("expected an admitted fragment");
+  const operation = createRootContext();
+  const result = await publishDigestDay({
+    admission,
+    base: {
+      day: null, fragments: [], manifest: null, publishedUrlKeys: new Set(), monthDays: [],
+      chartPaths: new Set(), scoreRows: [], healthRows: [],
+    },
+    assembly: {
+      ...settings, retainedFragment: fragment, leads: [],
+      projectedStoryFields: {
+        [anchor.item_id]: { same_story_as: null, also_covered_by: 1, also_ran_earlier: [] },
+        [folded.item_id]: { same_story_as: anchor.item_id, also_covered_by: 1, also_ran_earlier: [] },
+      },
+    },
+    search: {
+      root, run: { run_id: admission.workers.selection.run_id, attempt: 1, started_at: AT, context: operation },
+      operation, encoder: { model_id: modelId },
+    },
+    manifest: digestManifestInput(),
+    signal: new AbortController().signal,
+  });
+  expect(result.assembly.day?.items.find(item => item.item_id === folded.item_id)?.same_story_as).toBe(anchor.item_id);
+  for (const article of articles) {
+    const visual = admission.workers.items.find(item => item.selected.item_id === article.item_id)?.visual;
+    const chart = result.assembly.chartWrites.find(write => write.path === visual?.data_path);
+    if (!visual || visual.spec === null || !chart) throw new Error("Declared chart bytes are missing");
+    expect(Buffer.from(chart.bytes).toString("utf8")).toBe(visual.spec);
+  }
+});
