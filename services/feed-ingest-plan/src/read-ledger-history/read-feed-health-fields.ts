@@ -9,7 +9,7 @@ import {
 import type { FeedHealthFieldUse, FeedHealthIdentity } from "@idhazh/common-contracts";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import type { LedgerDayInput } from "../config/service-settings";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 import { createPlannerHistoryCache, readStoredPlannerDay } from "./read-planner-history";
 import type { PlannerHistoryCache } from "./read-planner-history";
 import type { StageLogger } from "../logging/structured-logger";

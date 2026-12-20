@@ -1,4 +1,4 @@
-/** Bind shared server evidence to the Top stories assembly group without machine profile models. */
+/** Bind shared server evidence to the Top stories group without machine profile models. */
 import { z } from "zod";
 import { createCurrentServerEvidenceSchema, createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { readServerEvidence } from "@idhazh/serve-pipeline-apis/read-evidence";

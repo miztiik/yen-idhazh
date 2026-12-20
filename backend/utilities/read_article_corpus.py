@@ -6,13 +6,14 @@ import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from pydantic import ConfigDict, PositiveInt
 
 from idhazh.contracts.article_corpus import ArticleCorpusRow, ArticleCorpusSnapshot
 from idhazh.contracts.base import Model
 from idhazh.corpus_location import ACTIVE_DIR
-from utilities.publication_request import IntegrityError
+from utilities.publication_request import IntegrityError, safe_file
 
 
 class CorpusReadLimits(Model):
@@ -41,6 +42,17 @@ class VerifiedCorpus:
 
 def part_path(digest: str) -> str:
     return f"{ACTIVE_DIR}/{digest}.jsonl"
+
+
+def read_corpus_evidence(root: Path, path: str, limit: int) -> bytes:
+    target = safe_file(root, path, exists=True)
+    if target.stat().st_size > limit:
+        raise IntegrityError("corpus evidence exceeds its configured bound")
+    with target.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise IntegrityError("corpus evidence grew beyond its configured bound")
+    return data
 
 
 def read_snapshot(

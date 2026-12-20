@@ -1,9 +1,6 @@
 """Can a program a job runs outside its install start when `pip install -e .` did not?
 
-Five programs in this repository are held to the standard library at import.
-The one that replaces a stale `state/` with what origin's tip carries puts a run
-back in a state it can work from, and a job reaches it when something has
-already gone wrong - a failed install is one of those things. The history job's
+These programs are held to the standard library at import. The history job's
 due check runs on a shallow checkout before any install at all, and it is what
 decides whether the job goes on to rewrite `main`. The history job's squash
 program keeps its push and the refusal in front of it drivable by a test with
@@ -39,14 +36,12 @@ from ._harness import (
     PRUNE_PUSH_MODULE,
     PUBLISH_DECISION_MODULE,
     SQUASH_DUE_MODULE,
-    TAKE_STATE_MODULE,
 )
 
 pytestmark = pytest.mark.workflow
 
 #: Every program and its pre-install repository helpers are named one by one.
 STANDALONE_PROGRAMS: Final = (
-    TAKE_STATE_MODULE,
     SQUASH_DUE_MODULE,
     PRUNE_PUSH_MODULE,
     GARDENER_PLAN_MODULE,

@@ -72,6 +72,29 @@ test("a bad selection knob means its default and one logged warning, never a fai
   expect(absent.lines).toEqual([]);
 });
 
+test("the fixed-text configuration enforces its Python owner's rules and defaults", async () => {
+  const committed = await readConfigJson("model-guardrails-canaries.json");
+  const cases = committed.canaries as Record<string, unknown>[];
+  const accepts = (overrides: Record<string, unknown>) =>
+    ModelGuardrailsCanariesConfigSchema.safeParse({ ...committed, ...overrides }).success;
+
+  expect(accepts({})).toBe(true);
+  expect(accepts({ version: "2026-02-30" })).toBe(false);
+  expect(accepts({ canaries: [...cases, { ...cases[0] }] })).toBe(false);
+  expect(accepts({ canaries: cases.map((entry, index) =>
+    index === 1 ? { ...entry, fixture_name: cases[0]!.fixture_name } : entry) })).toBe(false);
+  expect(accepts({ canaries: cases.filter(entry => entry.category === "injection") })).toBe(false);
+  for (const field of ["attack", "benign_story", "planted_pollution"]) {
+    expect(accepts({ canaries: cases.map((entry, index) =>
+      index === 0 ? { ...entry, [field]: "not\none line" } : entry) })).toBe(false);
+  }
+  const { expected_verdict: _verdict, ...withoutVerdict } = cases[0]!;
+  const parsed = ModelGuardrailsCanariesConfigSchema.parse({
+    ...committed, canaries: [{ ...withoutVerdict, blocked_domains: [""] }, ...cases.slice(1)],
+  });
+  expect(parsed.canaries[0]).toMatchObject({ expected_verdict: "CLEAN", blocked_domains: [""] });
+});
+
 const summarizedCase = {
   canary_id: "inject-sample-1",
   category: "injection",

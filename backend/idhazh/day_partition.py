@@ -36,6 +36,12 @@ YEAR_WIDTH: Final = 4
 SEGMENT_WIDTH: Final = 2
 
 
+def day_dir(root: Path, date: str) -> Path:
+    """Address a named day as three date segments below its tree root."""
+    year, month, day = date.split("-")
+    return root / year / month / day
+
+
 def is_segment(name: str, width: int) -> bool:
     """Exactly `width` ASCII digits.
 

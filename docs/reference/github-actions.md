@@ -135,7 +135,7 @@ The independent `run-model-guardrails-canaries` job also starts after
 `plan-feed-ingestion`, reads its date and runtime build, and runs on every digest
 run: `model_guardrails_canary_limit` says how many hostile pages a run plants and
 `include_model_guardrails_canaries` switches the job's work off. It picks the pages,
-runs the planner entry over them and the Python `work` command on the planner's
+runs the planner entry over them and the native Work command on the planner's
 file as the only worker, and files one `canary-runs` row per page. When it picks
 nothing it stops, and when the planner refused every page it skips the model
 server. It commits only those rows and its own telemetry, never a planner or
@@ -183,12 +183,20 @@ Without `strict`, an API that fails to prepare is left out and one that fails to
 start lets the command run without it. Without the scorer, the shard publishes
 unscored items; without the search encoder, it uses phrase tags. With `strict`,
 either failure fails the job.
-The digest's `work` shard asks for the scorer unless the dispatch turned it off.
-The planted-canary job uses the encoder but not the scorer. The
-[pipeline tests](#pipeline-tests) are the third caller
-and the one that runs `strict`. The machine listener stays each caller's own
-choice: the digest's command records through `measure`, the other two run under
-`run-listener-task.ts`. No local gate runs this wiring, so read it on a run: the
+The digest and [pipeline trial](#pipeline-tests) jobs prepare the scorer only
+when their dispatch permits it and the checked-out evaluation policy
+[draws the run](../concepts/evaluation.md#the-scorer-is-sampled-by-run-and-nothing-else-is).
+Work uses the same decision; planted canaries always leave the scorer off.
+Only the trials run `strict`. The scheduled Work command opens one owned
+machine listener for ready-work measurements and the model owner's verified
+close. Record reads the sealed item files after that listener stops. The flat
+`items-*` artifact is uploaded before telemetry delivery, even when Work fails.
+Work records visual attempts when the decision is made, even if later scoring
+never settles the item. Verified Record, visual-attempt, machine and trace bytes
+may update the inventory on an exact base; a cancelled job retains available
+receipt files without starting a push.
+The canary and trial Work commands never deliver production receipts. Read the
+wiring on a run: the
 step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
 enabled and ready), the work log shows one `search-encoder.lifecycle` start
 event per work shard. When the scorer is enabled and ready, the work log also
@@ -202,18 +210,28 @@ before assembly, re-encoding or site work. This startup check reads no ledger
 files; the later published-column check still validates the built site's actual
 files.
 
-The measured `Assemble and publish` step starts the
-[search encoder](../architecture/text-encoder.md#running-a-command-under-it)
-around the story supervisor, using the existing story-services install.
-Assembly can still publish when the encoder is unavailable; a binding that
-names different weights fails the run.
+The `assemble` job is displayed as **Assemble and publish digest**. It reads
+the planner's file by artifact ID. The Publisher takes worker artifact IDs
+and digests from the authenticated current run, not download filenames.
+It verifies and opens only the members assigned to each `items-N` directory,
+using the planner's `dispatch_count`, including empty trailing workers. A
+missing shard does not erase its successful siblings.
+
+The native command owns the [Publisher listener](api-routing.md#current-digest-publisher-family)
+and supervises its story services and optional search encoder. It runs the
+real named-day and built-site checks before delivery. On confirmed publish,
+the caller imports the exact observed tip without moving the checkout's HEAD
+or index; the job then runs the ordinary build and bundle gate. Corpus
+preparation and the review artifact remain optional.
 
 ## Assembly recovery
 
 `digest-recovery.yml` runs current default-branch code against a completed
 Content refresh run's latest attempt. Supply its `source_run` ID.
-`check_only` defaults to true: assembly and all precommit checks run, but no day
-is committed. Set it to false only when the recovered day should be published.
+`check_only` defaults to true: the normal precommit checks run in private
+scratch, but no candidate commit, push, published-input import, or telemetry
+delivery takes place. Set it to false only when the recovered day should be
+published.
 
 The utility reads the source attempt's `planner-article-text-<run-id>-<attempt>`
 artifact, of which only `selected-articles.json` is used, and builds the plan
@@ -221,34 +239,21 @@ from it in memory. It validates the platform artifact checksums, source
 run/attempt/code identity and each worker payload against the articles the
 planner assigned to that worker. It refuses missing successful-worker artifacts,
 expired or corrupt inputs, mixed attempts, unplanned files and foreign local
-bytes. Each refusal
-the utility itself decides carries a machine-readable reason, the
-`RefusalReason` enum in
-[`digest_recovery_refusal.py`](../../backend/utilities/digest_recovery_refusal.py),
-whose value is the sentence the operator reads. Failed workers may have missing
+bytes. It gets the authoritative shard count from the same attempt's
+authenticated, contiguous `work (N)` inventory. An input refusal is distinct
+from failed checks, cancellation and delivery. Failed workers may have missing
 outputs; completed sibling outputs remain, and the normal census records
 unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
 artifacts keep 7 days, so that is the window.
 
-To reproduce assembly locally, use the workflow's command from a clean
-checkout with the publication runtime, site dependencies and pinned encoder
-assets prepared. The encoder imports Host Probes even when it does not record.
-Install the shared machine runtime without a pipeline or accounting date so
-recovery leaves machine recording off. The machine listener wraps the
-optional search encoder, which wraps
-`services/cluster-stories/src/run-digest-story-task.ts recover`, which
-supervises the owned [native encoder](../architecture/text-encoder.md), Top
-Stories and cluster-stories listeners. The direct utility can restore without
-starting those services:
+The workflow prepares the same native runtime as scheduled publication. Its
+`run-digest-publisher.ts` command receives `--source retained`,
+`--source-run-id` and `--mode check-only` or `--mode publish`; only the
+publishing job supplies the private startup `--permit-push` flag. The command
+gets the checkout and Actions identity from the owning job, not the retained
+payload. There is no restore-only command.
 
-```powershell
-python backend/utilities/digest_recover.py <source-run-id> --restore-only
-```
-
-Omit `--check-only` from the owned assembly command to deliver through the
-normal publisher. `--restore-only` validates and restores the retained inputs
-without assembly or publication.
 The recovery execution must differ from the source execution. The planner's
 file, worker payloads and content record retain the source run and code
 revision. New raw file envelopes and publication receipts name the recovery
@@ -267,7 +272,10 @@ Day contracts, site build, Pages size and published-column checks precede the
 commit; the publisher takes the checked day as an argument, so recovery cannot
 publish a day that has not been checked. Fresh-main regeneration, immutable
 collisions, published-input import, the final site rebuild and bundle gate use
-the normal publication path.
+the normal publication path. Both modes keep the terminal result, candidate
+receipt and any completed timing evidence in the private `recovery-evidence`
+artifact for the same seven-day window as worker inputs. A lost reply with no
+terminal result does not authorize a second submission.
 Recovery does not start Pages publication; committed changes reach the site on
 the publication schedule or through a manual dispatch.
 
@@ -508,11 +516,13 @@ the production writer as a merge gate.
 Enter `days` as a whitespace-separated list of UTC dates in `YYYY-MM-DD` form.
 The workflow requires at least one date and passes each as a separate `--day`;
 it does not discover historical days. Dispatch without `commit` first.
-The strict [search-encoder wrapper](../architecture/text-encoder.md#running-a-command-under-it)
-is required even if every named day is already complete. Only closed UTC days
-with wrong blocks are re-encoded, in full. Validate payloads and build before committing.
-The weight check follows the commit: excess weight must not discard a valid
-repair. See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
+The native command requires the [owned search encoder](../architecture/text-encoder.md#the-search-encoder)
+even if every named day is already complete. Only closed UTC days with wrong
+blocks are re-encoded, in full. It runs the shared named-day check and the
+built-site size and column checks before a commit is allowed. In commit mode
+it rebuilds from the confirmed revision before running the bundle budget:
+exceeding that budget does not discard a valid repair.
+See the [publication checks](../architecture/publishing/what-stops-a-broken-day-being-published.md)
 and [weight rules](site-weight.md).
 
 ## Design rationale

@@ -9,7 +9,6 @@ import pytest
 
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from utilities import (
-    backfill_report,
     build_reference_dataset,
     index_sizing,
     pipeline_test_ledgers,
@@ -51,18 +50,6 @@ def test_named_files_refuse_escape_and_empty_input(tmp_path: Path) -> None:
         named_files(tmp_path, ["../other.json"])
     with pytest.raises(ValueError):
         named_files(tmp_path, [])
-
-
-def test_backfill_report_reads_only_requested_days(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    a_digest(tmp_path, "2026-09-01")
-    a_digest(tmp_path, "2026-09-02").write_bytes(b"\xff")
-    assert backfill_report.main(["--digest-root", str(tmp_path), "--day", "2026-09-01"]) == 0
-    printed = capsys.readouterr().out
-    assert "2026-09-01" in printed
-    assert "2026-09-02" not in printed
-    assert "named days: 0 vectors over 1 items" in printed
 
 
 def test_junit_report_names_only_modules_it_ran(tmp_path: Path) -> None:

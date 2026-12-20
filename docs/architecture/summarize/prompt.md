@@ -258,12 +258,16 @@ Decode and validate the summary before asking for a chart. A failed visual
 request never discards that summary. If the visual budget ends after a complete
 proposal or decline, retain it only when the normal evidence checks pass.
 A cut reason is null; a complete valid reply keeps its reason even if its last
-token used the budget. Publish no picture when its answer is incomplete.
+token used the budget. Native Work also keeps a complete valid reason when
+only the outer brace is cut. Publish no picture when the visual value is incomplete.
 The visual reader still accepts legacy combined replies for their chart
 decision. They do not supply the live summary.
 
 Never recover a partially written summary. A chart is built only from readings and
 labels code resolves against the article, never from a figure in the summary.
+Native Work hashes both article-free request templates for the pipeline
+fingerprint. Each private capture hashes the rendering of that call's actual
+system and user messages.
 
 ### The output budget
 

@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -75,54 +76,22 @@ def jobs(settings: PipelineTestsConfig) -> str:
     return f"{JOBS_KEY}={json.dumps(matrix, separators=(',', ':'))}"
 
 
-def _stage(
-    stage: str,
-    *,
-    date: str,
-    execution: int,
-    config_root: Path,
-    shard: int,
-    commit: str = UNNAMED_COMMIT,
-) -> list[str]:
-    """One production command, on the interpreter that started this program."""
-    return [
-        sys.executable,
-        "-m",
-        "idhazh",
-        stage,
-        "--date",
-        date,
-        "--execution",
-        str(execution),
-        "--config",
-        config_root.as_posix(),
-        "--commit",
-        commit,
-        "--shard",
-        str(shard),
-        "--selected-articles",
-        SELECTED_ARTICLES_FILE.as_posix(),
-    ]
-
-
 def work_command(
     *,
     date: str,
-    execution: int,
-    config_root: Path,
+    test_case_id: str,
+    dispatch_count: int,
     shard: int,
-    commit: str = UNNAMED_COMMIT,
     faithfulness: bool = False,
 ) -> list[str]:
-    """The `work` command for one shard: the production one, with the scorer skipped unless asked.
-
-    The flag is the only difference, so a run that scores works the same shard,
-    day, config and commit as one that does not.
-    """
-    command = _stage(
-        "work", date=date, execution=execution, config_root=config_root, shard=shard, commit=commit
-    )
-    return command if faithfulness else [*command, "--no-faithfulness"]
+    """Use native Work and Record with this trial's config and the planner's matrix."""
+    return [
+        "bun", "run", "--no-install", "services/digest-worker/scripts/run-private-digest-shard.ts",
+        "trial", "--date", date, "--test-case", test_case_id, "--shard", str(shard),
+        "--dispatch-count", str(dispatch_count),
+        "--selected-articles", SELECTED_ARTICLES_FILE.as_posix(),
+        "--faithfulness", "true" if faithfulness else "false",
+    ]
 
 
 def _refuse(message: str) -> int:
@@ -138,6 +107,7 @@ def run(
     execution: int,
     commit: str = UNNAMED_COMMIT,
     faithfulness: bool = False,
+    dispatch_count: int | None = None,
 ) -> int:
     """Work every shard this runner holds at once, record each, and file the run.
 
@@ -164,7 +134,7 @@ def run(
     held = settings.shards_on(test_case, runner)
     if not held:
         return _refuse(f"runner {runner} of test case {test_case.id} holds no shard")
-    # `idhazh work` reads the file in its own process, so an absent one would
+    # Native Work reads the file in its own process, so an absent one would
     # fail there about a path a reader of the log has to go and find. This names
     # what is missing.
     if not SELECTED_ARTICLES_FILE.is_file():
@@ -172,44 +142,32 @@ def run(
             "no selected articles to run - the plan job writes "
             f"{SELECTED_ARTICLES_FILE.as_posix()} before every test case"
         )
+    if dispatch_count != settings.shard_count():
+        return _refuse("the planner dispatch count differs from the trial's configured matrix")
+    if os.environ.get("GITHUB_RUN_ID") != str(execution) or os.environ.get("GITHUB_SHA") != commit:
+        return _refuse("the trial identity differs from the Actions checkout")
 
     run_root = RUN_ROOT / date
     shutil.rmtree(run_root, ignore_errors=True)
     shutil.rmtree(test_case_root / "run", ignore_errors=True)
     run_root.mkdir(parents=True)
 
-    shards = settings.shard_count()
     started = time.monotonic()
     working = [
         subprocess.Popen(
             work_command(
                 date=date,
-                execution=execution,
-                config_root=config_root,
+                test_case_id=test_case.id,
+                dispatch_count=dispatch_count,
                 shard=shard,
-                commit=commit,
                 faithfulness=faithfulness,
             )
         )
         for shard in held
     ]
     failed = [code for code in (worker.wait() for worker in working) if code != 0]
-    for shard in held:
-        recorded = subprocess.run(
-            _stage(
-                "record",
-                date=date,
-                execution=execution,
-                config_root=config_root,
-                shard=shard,
-                commit=commit,
-            ),
-            check=False,
-        )
-        if recorded.returncode != 0:
-            print(f"::warning::shard {shard} of {test_case.id} recorded no rows", file=sys.stderr)
     print(
-        f"test case {test_case.id} runner {runner} worked shards {list(held)} of {shards} "
+        f"test case {test_case.id} runner {runner} worked shards {list(held)} of {dispatch_count} "
         f"in {int(time.monotonic() - started)} seconds"
     )
     if failed:
@@ -227,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     one.add_argument("test_case", help="an id config/pipeline-tests.json switches on")
     one.add_argument("date", help="the day the selected articles were written for")
     one.add_argument("--runner", type=int, default=0, help="which of the test case's runners")
+    one.add_argument("--dispatch-count", type=int, required=True, help="the planner's matrix size")
     one.add_argument(
         "--execution", type=int, required=True, help="the run this dispatch belongs to"
     )
@@ -256,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         args.execution,
         commit=args.commit,
         faithfulness=args.faithfulness,
+        dispatch_count=args.dispatch_count,
     )
 
 

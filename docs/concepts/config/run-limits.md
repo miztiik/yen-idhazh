@@ -1,6 +1,6 @@
 # Guards, alarms and limits
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-19
 
 Some numbers in `config/` are not there to be tuned. They are there to stop a
 bug running for six hours, to say out loud that something has changed, or to
@@ -81,6 +81,11 @@ A guard, an alarm and a limit look identical in JSON, so the name and the commen
   Size the setting from slowest-host item measurements in
   [pipeline cost](../../reference/pipeline-cost.md).
   `run.shard_timeout_minutes` stays the outer bound for the whole shard.
+- Native Digest Work bounds each owned reply before decoding it.
+  `text_analysis.max_response_bytes` caps entity and sentence evidence at
+  8 MiB by default; `evaluation.max_window_response_bytes` retains the 1 KiB
+  bound for a single faithfulness score. An oversized reply degrades the
+  affected analysis or score, not the shard.
 - `run.shard_timeout_minutes` is a **job backstop**, and it is the outer
   bound the previous line hands off to. Its current value is in
   [`config/idhazh.json`](../../../config/idhazh.json). It is not a budget: the

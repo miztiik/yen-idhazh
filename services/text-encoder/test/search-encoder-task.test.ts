@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  SEARCH_BINDING_VARIABLE, SEARCH_ENCODE_PATH, SEARCH_HEALTH_PATH, SEARCH_LEASE_HEADER, SearchBindingSchema,
+  SEARCH_BINDING_VARIABLE, SEARCH_DIMENSIONS, SEARCH_ENCODE_PATH, SEARCH_HEALTH_PATH, SEARCH_LEASE_HEADER, SearchBindingSchema,
   SearchRefusalSchema, SearchTextsResultSchema,
 } from "../src/declare-search-contracts";
 import { loadSearchConfig } from "../src/load-search-config";
@@ -14,6 +14,7 @@ setDefaultTimeout(180_000);
 
 const repository = fileURLToPath(new URL("../../../", import.meta.url));
 const wrapper = fileURLToPath(new URL("../src/run-search-encoder-task.ts", import.meta.url));
+const vectorCaller = fileURLToPath(new URL("./search-vectors-caller.ts", import.meta.url));
 const RUN_LOG_VARIABLE = "SEARCH_TASK_RUN_LOG";
 const { [SEARCH_BINDING_VARIABLE]: _inherited, ...cleanEnvironment } = process.env;
 
@@ -149,6 +150,15 @@ test("a command under the wrapper sees the binding, reaches the process only wit
   const evidence = JSON.parse(await readFile(join(layout.root, "backend/var/search-encoder/hono-server-search-encoder.json"), "utf8"));
   expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0, error_code: null });
   await expect(fetch(`http://127.0.0.1:${layout.port}${SEARCH_HEALTH_PATH}`, { signal: AbortSignal.timeout(2000) })).rejects.toThrow();
+});
+
+test("the native client obtains vectors from the owned encoder and refuses a different committed identity", async () => {
+  const run = await runWrapper(await makeRoot("committed"), [process.execPath, vectorCaller]);
+  expect(run.exit).toBe(0);
+  expect(JSON.parse(run.stdout)).toEqual({
+    count: 1, width: SEARCH_DIMENSIONS, identityRefused: true, skippedReported: true, cancelled: true,
+  });
+  expect(failed(run)).toEqual([]);
 });
 
 test("with --allow-unencoded a process that cannot start runs the command once, without the binding, and writes one failure event", async () => {

@@ -207,13 +207,13 @@ Unknown and trailing-slash paths return 404. Wrong methods retain 405 and
 [GLiNER reference](gliner-api.md) owns strict payloads, model settings,
 safe refusals and diagnostics.
 
-## Current assembly family
+## Current Top stories family
 
 The native TypeScript Top stories service (`services/top-stories`) runs under
-the `assembly` listener group. Each operation's dated path is declared in
+the `top-stories` listener group. Each operation's dated path is declared in
 `services/top-stories/src/declare-api-paths.ts`.
 
-Table G - Assembly operations
+Table G - Top stories operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
 methods return HTTP 405 with `Allow`. Operational bounds live in
 `config/top-stories.json`; listener host and port live exclusively in
 `config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
-owns the `assembly` group's owned-child lifetime and diagnostics.
+owns the `top-stories` group's owned-child lifetime and diagnostics.
 
 ## Current model-guardrails family
 
@@ -372,7 +372,7 @@ The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
 for its base membership, draw, health and schema operations and `2026-12-10`
 for story-day preparation. Bun owns the routes and schemas under
 `services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
-under `run-digest-story-task.ts`, which owns `text-encoder`, `top-stories` and
+under the Publisher's `ownStoryServices` scope, which owns `text-encoder`, `top-stories` and
 `cluster-stories`. Council calls the separate draw route from Bun.
 
 Table M - Cluster-stories operations
@@ -477,6 +477,34 @@ and classification digest maps that differ. The
 [search encoder page](../architecture/text-encoder.md#the-search-encoder) owns
 the queue, the arithmetic rules and the events, and the
 [listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
+
+## Current Digest Publisher family
+
+The job-local Publisher verifies its child over the private startup pipe and
+loopback. Each native route requires its private lease and rejects browser
+origins. The request cannot choose paths, a repository, a revision or write
+permissions. A lost response does not close the child or replay the command.
+The owner waits within the original deadline for that invocation's private
+terminal result, or reports that it is unavailable.
+
+The owner forwards validated diagnostics separately from the terminal result.
+Site budget warnings report the measured size, configured budget and remaining
+headroom. Failed gates name the step and exit code without forwarding raw
+subprocess output.
+
+Table Q - Digest Publisher operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Q1 | POST | `/api/2026-12-19/publish-digest-day` | Admit one current publish or retained check-only/publish command. |
+| Q2 | GET | `/api/2026-12-19/get-digest-publisher-health` | Verify the owned PID and that it has not accepted a command. |
+| Q3 | GET | `/api/2026-12-19/get-digest-publisher-schema` | Read OpenAPI derived from the native Zod contracts, without a UI. |
+
+The result distinguishes a landed or already-present day, no changes, and a
+private check. A refusal distinguishes invalid input, a failed check,
+cancellation, failed delivery and an unconfirmed push. Only an unconfirmed
+push names the candidate commit; it does not claim to have published.
+See [workflows](github-actions.md#assembly-recovery) for the supported caller.
 
 ## Upstream native-protocol exception
 

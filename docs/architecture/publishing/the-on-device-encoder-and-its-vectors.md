@@ -22,6 +22,20 @@ which text of an item is embedded and whether it is worth a vector.
 published vectors. The text and byte rules load no model, so the published
 format does not depend on which runtime wrote the vectors.
 
+The native selection helper in
+`backend/digest-publication/src/choose-searchable-text.ts` prepares a fresh
+item's headline, a period and a space, and its summary. It uses the validated
+`assist.min_readable_letter_share` supplied by its caller. The share counts
+Unicode 15 letters whose names start with `LATIN`, not all characters in the
+Latin script. With no letters, a number gives a share of one and punctuation
+alone gives zero. The helper also reports the item IDs it did not select.
+
+The helper uses `@unicode/unicode-15.0.0` version 2.1.1 to preserve Python
+3.12's Unicode 15 names and categories independently of the JavaScript
+runtime's Unicode version. Its cost is about 1.32 MB installed on the build
+machine; it adds no published-site bytes. The names data and two category
+regular expressions occupy about 125 KB of that installation before loading.
+
 ## The archive names its encoder, and refuses vectors from any other
 
 On-device search on `/archive/` embeds a query in the tab and dot-products it against vectors the runner committed. That only means anything if both sides used the same encoder, so the payload has always carried `embeddings.model_id`. Until 2026-08-26 nothing read it: the browser checked the width and the dtype and nothing else, so a day written by a different 384-wide int8 encoder passed and was ranked. The scores looked like scores.
@@ -87,7 +101,7 @@ A vector that predates this rule cannot be told apart from one that follows it, 
 
 ## The committed days were part empty, and part written by a retired arithmetic
 
-The day builder used to replace a day's embeddings block instead of merging it, so a day that ran five times kept the last run's vectors alone. It merges now. Nothing revisits a closed day, though - a scheduled run only ever appends to the current one - so the days already committed stayed wrong until something went back for them. On 2026-08-26 the five closed days held 439 vectors for the 1,614 items that had earned one. `python -m idhazh backfill-vectors` is that something, and [`../../reference/github-actions.md`](../../reference/github-actions.md#vector-backfill) owns how it is run.
+The day builder used to replace a day's embeddings block instead of merging it, so a day that ran five times kept the last run's vectors alone. It merges now. Nothing revisits a closed day, though - a scheduled run only ever appends to the current one - so the days already committed stayed wrong until something went back for them. On 2026-08-26 the five closed days held 439 vectors for the 1,614 items that had earned one. The [manual vector backfill](../../reference/github-actions.md#vector-backfill) repairs named days using the native vector writer and search encoder.
 
 **A named repair replaces a wrong day's block rather than topping it up.**
 That rule comes from the earlier repair: re-encoding the 439 vectors those

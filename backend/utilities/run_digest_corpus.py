@@ -18,15 +18,19 @@ from idhazh.contracts.article_corpus import (
     ArticleCorpusSnapshot,
     CorpusObservation,
 )
-from idhazh.contracts.corpus_handoff import CorpusHandoff
+from idhazh.contracts.corpus_handoff import CORPUS_HANDOFF_PATH, CorpusHandoff
 from idhazh.corpus_location import MANIFEST_NAME, SETTINGS_FILE, require_corpus_root
 from idhazh.telemetry import task_probe
 from utilities import digest_performance
-from utilities.prepare_corpus_publication import HANDOFF, bounded
 from utilities.publication_git import Repository
 from utilities.publication_inputs import materialize
 from utilities.publication_request import IntegrityError, safe_file
-from utilities.read_article_corpus import CorpusReadLimits, part_path, read_snapshot
+from utilities.read_article_corpus import (
+    CorpusReadLimits,
+    part_path,
+    read_corpus_evidence,
+    read_snapshot,
+)
 
 LOG = logging.getLogger(__name__)
 NATIVE_TASK = (
@@ -66,7 +70,9 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
     else:
         if handoff.input_root is not None:
             for name, expected in handoff.input_hashes.items():
-                data = bounded(repo, f"{handoff.input_root}/{name}", settings["max_input_bytes"])
+                data = read_corpus_evidence(
+                    repo, f"{handoff.input_root}/{name}", settings["max_input_bytes"]
+                )
                 if hashlib.sha256(data).hexdigest() != expected:
                     raise IntegrityError("downloaded corpus Article changed before handoff")
         git = Repository(repo)
@@ -104,11 +110,13 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
         snapshot = f"{snapshot_root}/{dataset_root}"
         read_snapshot(
             manifest_bytes,
-            lambda path, limit: bounded(repo / snapshot, path, limit),
+            lambda path, limit: read_corpus_evidence(repo / snapshot, path, limit),
             limits,
         )
         handoff = handoff.model_copy(update={"source_tip": source})
-        safe_file(repo, HANDOFF, exists=True).write_text(handoff.to_json(), encoding="utf-8")
+        safe_file(repo, CORPUS_HANDOFF_PATH, exists=True).write_text(
+            handoff.to_json(), encoding="utf-8"
+        )
         bun = shutil.which("bun")
         if bun is None:
             raise FileNotFoundError("native corpus runtime is unavailable")
@@ -143,17 +151,23 @@ def invoke(repo: Path, handoff: CorpusHandoff) -> int:
         done = subprocess.run(command, cwd=repo, check=False, timeout=timeout)
         if done.returncode:
             LOG.warning("Native corpus invocation refused; checking its terminal evidence")
-    data = bounded(repo, f"{handoff.scratch_root}/seal.json", limits.max_snapshot_bytes)
+    data = read_corpus_evidence(
+        repo, f"{handoff.scratch_root}/seal.json", limits.max_snapshot_bytes
+    )
     verified = ArticleCorpusSeal.model_validate_json(data)
     handoff = handoff.model_copy(update={"seal_sha256": hashlib.sha256(data).hexdigest()})
-    safe_file(repo, HANDOFF, exists=True).write_text(handoff.to_json(), encoding="utf-8")
+    safe_file(repo, CORPUS_HANDOFF_PATH, exists=True).write_text(
+        handoff.to_json(), encoding="utf-8"
+    )
     return 1 if verified.observation.status == "failed" else 0
 
 
 def run(repo: Path) -> int:
     settings = json.loads((repo / "config" / SETTINGS_FILE).read_bytes())
     limits = CorpusReadLimits.model_validate(settings)
-    handoff = CorpusHandoff.model_validate_json(bounded(repo, HANDOFF, limits.max_snapshot_bytes))
+    handoff = CorpusHandoff.model_validate_json(
+        read_corpus_evidence(repo, CORPUS_HANDOFF_PATH, limits.max_snapshot_bytes)
+    )
     identity, day = handoff.identity, handoff.digest_date
     opening = digest_performance.read_opening(repo, identity, day)
     with task_probe.profile(

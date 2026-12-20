@@ -15,6 +15,7 @@ import { serializeRowsBytes } from "../src/parquet/row-digest";
 import { serializeParquet } from "../src/parquet/wasm-serializer";
 import { buildIdentityCells } from "../src/row-identity";
 import { appendIdentityColumns, describeObjectSchema } from "../src/row-schema";
+import { readLedgerDay } from "../src/read-period";
 
 const common = z.object({ version: z.string(), date: z.string(), run_id: z.string() });
 const ledgers = {
@@ -129,6 +130,29 @@ function index(
   return write(join(state, "compact", ledgers[name].family, name, "index", `${period}.json`),
     JSON.stringify({ version: COMPACT_INDEX_VERSION, ledger: name, period, entries, coverage }));
 }
+
+test("selects an exact historical JSON row layout for a named day", async () => {
+  await withState(async (state) => {
+    const date = "2026-12-06";
+    const name = "canary-runs";
+    const row = stored(name, date, 1, { canary_id: "one", stage_outcome: "summarized" });
+    const saved = await file(state, name, date, [row], 10, { format: "json" });
+    const schemaVersion = ledgers[name].version;
+    const alternative = common.extend({ canary_id: z.string() });
+    const result = await readLedgerDay<object>({
+      ledger: name, day: date, rawFiles: [saved.path],
+      contract: [
+        { schema: alternative, schemaVersion },
+        { schema: ledgers[name].payload, schemaVersion },
+      ],
+    });
+    expect(result.rows.map(item => item.row)).toEqual([row.row]);
+    await expect(readLedgerDay<object>({
+      ledger: name, day: date, rawFiles: [saved.path],
+      contract: [{ schema: alternative, schemaVersion }],
+    })).rejects.toThrow("Ledger file cannot be decoded or validated");
+  });
+});
 
 test("settles raw attempts by work unit before applying first-wins business keys", async () => {
   await withState(async (state, read) => {

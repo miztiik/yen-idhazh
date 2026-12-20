@@ -1,7 +1,11 @@
 /** Does the complete TS host contract retain the recorded existing hardware row? */
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { HostFingerprintRowSchema, fingerprintV2 } from "../src/index";
+import {
+  HostFingerprintRowSchema, LegacyHostFingerprintRowSchema,
+  normalizeLegacyHostFingerprintRow, projectRetainedHostClockCell,
+  RETIRED_HOST_CLOCK, RETIRED_HOST_CLOCK_MAX, fingerprintV2,
+} from "../src/index";
 
 const fixtureUrl = new URL("../../../tests/fixtures/host-fingerprints/host-schema.json", import.meta.url);
 test("retains every recorded host field without a backend source dependency", async () => {
@@ -51,4 +55,51 @@ test("accepts supported normalized versions without changing recorded cells", as
     expect(row.server_prompt_tokens).toBe(historical.server_prompt_tokens);
     expect(row.server_prompt_seconds).toBe(historical.server_prompt_seconds);
   }
+});
+test("normalizes the declared legacy CPU cells into the current read shape", () => {
+  const row = normalizeLegacyHostFingerprintRow({
+    version: "2026-09-20", date: "2026-09-20", run_id: "2026-09-20-1",
+    job: "work", shard: 0, fingerprint: "5301d30a5a74b44c",
+    cores: 4, threads: 8, mhz_max: 3400, mhz_at_probe: 2645.014,
+    measured_at: "2026-09-20T07:51:31Z", memcpy_probe_mib: 512,
+  });
+  expect(row).toMatchObject({
+    version: "2026-10-26", fingerprint_version: 1, cpu_observed_mhz: 2645.014,
+    cpu_physical_cores: null, cpu_logical_processors: null, cpu_reported_max_mhz: null,
+  });
+  expect(row).not.toHaveProperty("cores");
+  expect(row).not.toHaveProperty("threads");
+  expect(row).not.toHaveProperty("mhz_max");
+  expect(row).not.toHaveProperty("mhz_at_probe");
+  const early = normalizeLegacyHostFingerprintRow({
+    version: "2026-09-17", date: "2026-09-17", run_id: "2026-09-17-1",
+    job: "work", shard: 0, fingerprint: "5301d30a5a74b44c",
+    measured_at: "2026-09-17T00:00:00Z",
+    model_load_ms: null, server_prompt_tokens: null, server_prompt_seconds: null,
+  });
+  expect(early.version).toBe("2026-10-26");
+  expect(early.model_load_ms).toBeNull();
+  expect(early.server_prompt_tokens).toBeNull();
+  expect(LegacyHostFingerprintRowSchema.safeParse({
+    version: "2026-09-16", date: "2026-09-16", run_id: "2026-09-16-1",
+    job: "plan", shard: 0, fingerprint: "5301d30a5a74b44c",
+    measured_at: "2026-09-16T00:00:00Z",
+  }).success).toBe(false);
+  expect(LegacyHostFingerprintRowSchema.safeParse({
+    version: "2026-09-18", date: "2026-09-18", run_id: "2026-09-18-1",
+    shard: 0, server_prompt_tokens: 1,
+  }).success).toBe(false);
+});
+test("validates and removes only declared retired host clock cells", () => {
+  const project = (version: string, value: unknown, rowSchemaVersion = "2026-10-26", tier: "raw" | "compact" = "compact") =>
+    projectRetainedHostClockCell({ version, [RETIRED_HOST_CLOCK]: value }, { rowSchemaVersion, tier });
+  expect(project("2026-10-26", 8470)).toEqual({ version: "2026-10-26" });
+  expect(project("2026-10-26", Number.MAX_SAFE_INTEGER + 1)).toEqual({ version: "2026-10-26" });
+  expect(project("2026-10-26", RETIRED_HOST_CLOCK_MAX)).toEqual({ version: "2026-10-26" });
+  expect(() => project("2026-10-26", RETIRED_HOST_CLOCK_MAX + 1n)).toThrow();
+  expect(() => project("2026-09-16", 1)).toThrow();
+  expect(() => project("2026-09-17", 1)).toThrow();
+  expect(() => project("2026-11-26", null, "2026-11-26", "raw")).toThrow();
+  expect(() => project("2026-10-26", null, "2026-11-28")).toThrow();
+  expect(() => project("2026-12-19", null)).toThrow();
 });

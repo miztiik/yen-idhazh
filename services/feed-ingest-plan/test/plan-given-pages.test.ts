@@ -164,7 +164,7 @@ test("the script reads its request file, writes the artifact where it is told an
     const planned = await run("out/selected-articles.json");
     const written = DigestSelectedArticlesArtifactSchema.parse(await Bun.file(join(root, "out", "selected-articles.json")).json());
     expect(written).toMatchObject({ date: "2026-12-17", run_id: "2026-12-17-7001", attempt: 3 });
-    expect(planned).toEqual({ date: written.date, item_ids: written.articles.map(article => article.item_id) });
+    expect(planned).toEqual({ date: written.date, dispatch_count: 1, item_ids: written.articles.map(article => article.item_id) });
     await request("https://news.example/not-found");
     expect(await refusal(run("out/failed.json"))).toContain("https://news.example/not-found of feed recorded-news (fetch failed: http 404)");
     expect(await Bun.file(join(root, "out", "failed.json")).exists()).toBe(false);

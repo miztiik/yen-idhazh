@@ -41,33 +41,36 @@ export type CiAnswer = {
 // Native packages share configuration, contracts, and recorded inputs.
 const BUN_TEST_INPUTS = [
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
+	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
 	// The work-shard composer's test reads each wrapper entry its list names.
 	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
 	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
 	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^\.github\/(?:actions\/digest-work-runtime\/|workflows\/(?:(?:digest(?:-recovery)?|backfill)\.yml|idhazh-pipeline-tests\.yaml)$)/,
 	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
 const TEXT_ENCODER_TEST_INPUTS = [
-	/^services\/(?:text-encoder|cluster-stories|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
+	/^services\/(?:text-encoder|cluster-stories|digest-publisher|data-delivery|harvest-corpus|model-guardrails|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
 	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan|render-cluster-draw)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
-	/^packages\/(?:common-contracts|ledger-file-writer)\//,
-	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
+	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
+	/^config\/(?:text-encoder\/|cluster-stories\/|(?:digest-publisher(?:-console|-intake)?|data-delivery|top-stories|push-retry|hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
 	/^backend\/idhazh\/contracts\//,
-	/^backend\/utilities\/digest_(?:assemble|publish|recover)\.py$/,
-	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
+	/^(?:backend\/digest-publication|tools\/check-publication)\//,
+	/^\.github\/(?:actions\/(?:council-runtime|digest-publisher-runtime|publication-runtime|machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
 const FAITHFULNESS_TEST_INPUTS = [
 	/^services\/(?:faithfulness-scorer|serve-pipeline-apis)\//,
+	/^services\/digest-worker\/src\/score-digest-faithfulness\.ts$/,
 	/^packages\/common-contracts\//,
 	/^tests\/fixtures\/hhem-evaluator\//,
 	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
-	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/|stages\/work\.py)/,
+	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/)/,
 	/^\.github\/(?:actions\/(?:machine-apis|prepare-work-apis)\/|workflows\/(?:ci|digest)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];

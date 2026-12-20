@@ -1,6 +1,6 @@
 /** Which article windows, identities and results cross the cluster HTTP boundary? */
 import {
-  CommitShaSchema, CountSchema, DigestItemIdSchema, hasClusterPlacementAddress,
+  CommitShaSchema, DigestItemIdSchema, hasClusterPlacementAddress,
   NonEmptySchema, RecordedInstantSchema, RunIdSchema, Sha256Schema, SlugSchema,
   STORY_CLUSTERS_ROW_VERSION, StoryClustersRollupSchema, StoryClustersRowSchema,
   TimestampSchema, WriterIdentitySchema,
@@ -24,9 +24,9 @@ import {
   SelectTopStoriesResponseSchema, TopStoriesPolicySchema, WatchlistEntrySchema,
 } from "./declare-top-stories-client-contracts";
 import type { SelectTopStoriesResponse } from "./declare-top-stories-client-contracts";
-import { UtcCutoff, UtcInstant, instantMicros } from "./cluster-utc";
+import { UtcCutoff, UtcInstant } from "./cluster-utc";
 import {
-  AcceptedActiveSlice, CandidateClusterIds, LifecycleChange, ResolveClusterIdsRequest,
+  CandidateClusterIds, LifecycleChange, ResolveClusterIdsRequest,
 } from "./declare-cluster-identity";
 import { ASSEMBLE_STORY_DAY_VERSION, CLUSTER_VERSION } from "./declare-cluster-paths";
 

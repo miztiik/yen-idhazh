@@ -55,7 +55,9 @@ async function readEncoder(
   if (timeoutMs <= 0) throw new ClusterDeadlineError("Encoder request deadline elapsed");
   try {
     const response = await fetch(new URL(path, binding.origin), {
-      method: body === undefined ? "GET" : "POST", body, redirect: "error", proxy: "",
+      method: body === undefined ? "GET" : "POST",
+      ...(body === undefined ? {} : { body }),
+      redirect: "error", proxy: "",
       headers: {
         [LEASE_HEADER]: binding.lease, "accept-encoding": "identity", "cache-control": "no-store",
         ...(body === undefined ? {} : { "content-type": "application/json" }),

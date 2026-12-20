@@ -88,6 +88,21 @@ test('publication checker changes select the native gate', () => {
 	assert.equal(answer.code, true);
 	assert.equal(answer.bun, true);
 });
+test('each native digest package or runtime boundary independently selects the native gate', () => {
+	for (const path of [
+		'backend/visuals/src/index.ts',
+		'backend/digest-publication/src/assemble-digest-day.ts',
+		'services/digest-publisher/src/prepare-publisher-authority.ts',
+		'services/digest-worker/src/run-digest-shard.ts',
+		'.github/actions/digest-work-runtime/action.yml',
+		'.github/workflows/idhazh-pipeline-tests.yaml',
+		'.github/workflows/backfill.yml'
+	]) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+	}
+});
 test('the text-analysis caller and its manual workflow select the native gate', () => {
 	for (const path of ['tools/text-analysis-caller/src/run-analysis.ts', '.github/workflows/ner-tests.yml']) {
 		const answer = ciAnswer([path]);
@@ -356,8 +371,9 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true],
-		[['services/cluster-stories/src/run-digest-story-task.ts'], true, false, true, false, true],
-		[['backend/utilities/digest_recover.py'], true, false, true, false, true],
+		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
+		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true],
+		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true],
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],

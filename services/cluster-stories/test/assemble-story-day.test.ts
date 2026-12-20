@@ -25,6 +25,7 @@ import {
 import { formatInstantMicros, hoursToMicros, instantMicros } from "../src/cluster-utc";
 import { identifyClusterRecipe, loadClusterRecipe, loadClusterSettings } from "../src/load-cluster-settings";
 import { readEncoderBinding } from "../src/read-cluster-encoder";
+import { readCommittedTopStoriesOrigin } from "../src/request-top-stories";
 import type { ClusterEncoder } from "../src/read-cluster-encoder";
 import { resolveStoryBase } from "../src/settle-story-clusters-candidate";
 
@@ -33,6 +34,13 @@ const SETTINGS_PATH = join(ROOT, "config/cluster-stories/settings.json");
 const DAY = "2026-12-10";
 const YESTERDAY = "2026-12-09";
 const LEASE = "ab".repeat(32);
+
+test("the cluster client reads the configured Top stories listener", async () => {
+  const map = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
+  const address = map.listeners["top-stories"];
+  const host = address.hostname === "::1" ? "[::1]" : address.hostname;
+  expect(await readCommittedTopStoriesOrigin(ROOT)).toBe(`http://${host}:${address.port}`);
+});
 
 function sameTopicVector(seed: number, dimensions = 768): number[] {
   const vec = Array<number>(dimensions).fill(0);

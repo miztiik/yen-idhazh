@@ -19,12 +19,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pydantic import ConfigDict, PositiveInt, TypeAdapter
 
-from idhazh.contracts.base import Model, Timestamp
-from idhazh.contracts.corpus_handoff import CorpusHandoff
-from utilities.digest_publish import identify
+from idhazh.contracts.base import Model, ServerJob, Timestamp
+from idhazh.contracts.corpus_handoff import CORPUS_HANDOFF_PATH, CorpusHandoff
+from idhazh.contracts.file_envelope import WriterIdentity
+from idhazh.run_context import run_attempt
 from utilities.digest_recovery_download import Artifact, pages
 from utilities.digest_recovery_inputs import unpack
-from utilities.prepare_corpus_publication import HANDOFF
 from utilities.publication_git import Repository
 from utilities.publication_request import IntegrityError, safe_file
 
@@ -60,12 +60,26 @@ def current_artifact(
     )
 
 
+def build_corpus_handoff_writer(
+    *, date: str, execution: str, commit: str, attempt: int
+) -> WriterIdentity:
+    return WriterIdentity(
+        run_id=f"{date}-{execution}",
+        attempt=attempt,
+        job=ServerJob.ASSEMBLE,
+        pipeline_name="digest",
+        task_name=ServerJob.ASSEMBLE,
+        shard=0,
+        producer="services.digest_publisher",
+        git_sha=commit,
+    )
+
+
 def download(
     repo: Path, *, date: str, execution: str, commit: str, trigger: Literal["scheduled", "manual"]
 ) -> None:
-    identity = identify(
-        ["--date", date, "--execution", execution, "--commit", commit, "--shard", "0"],
-        job="assemble",
+    identity = build_corpus_handoff_writer(
+        date=date, execution=execution, commit=commit, attempt=run_attempt(),
     )
     repository = os.environ["GITHUB_REPOSITORY"]
     settings = repo / "config/corpus-harvester/harvest-corpus.json"
@@ -156,7 +170,7 @@ def stage_articles(
             target.write_bytes(data)
     if deadline is not None and time.monotonic() >= deadline:
         raise TimeoutError("optional corpus staging deadline expired")
-    target = safe_file(repo, HANDOFF, exists=False)
+    target = safe_file(repo, CORPUS_HANDOFF_PATH, exists=False)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(handoff.to_json(), encoding="utf-8")
 

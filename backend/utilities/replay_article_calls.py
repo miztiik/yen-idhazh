@@ -17,7 +17,7 @@ from pydantic import TypeAdapter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from idhazh import ask_text_analysis, assemble, atomic_write, config, run_context
+from idhazh import ask_text_analysis, atomic_write, config, run_context
 from idhazh.classify import calls
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.article import Article, ArticleStatus
@@ -45,6 +45,7 @@ from idhazh.stages.common import INPUTS_PAYLOAD
 from idhazh.stages.summarize_one_item import summarize_one_item
 from idhazh.telemetry import host, native_diagnostics
 from idhazh.telemetry.record import Flags, ItemRecorder, persist
+from idhazh.utc_clock import utc_now
 from idhazh.visual_outcomes import project_visual_outcome
 from utilities.digest_recovery_download import SELECTION_KEY, download
 from utilities.digest_recovery_inputs import SELECTED_MEMBER, read_selection, unpack, worker_files
@@ -215,7 +216,7 @@ def run_calls(
             items / INPUTS_PAYLOAD, canonical_json(inputs.model_dump(mode="json"))
         )
         recorder = ItemRecorder(
-            run_id=identity.run_id, flags=flags, now=assemble.utc_now, log=LOG
+            run_id=identity.run_id, flags=flags, now=utc_now, log=LOG
         )
         recorder.note(
             date=plan.date,
@@ -226,7 +227,7 @@ def run_calls(
             vertical=article.vertical,
             source_id=article.source_id,
             item_index=index,
-            item_started_at=assemble.utc_now(),
+            item_started_at=utc_now(),
             machine_shard=identity.shard,
             model_id=model.id,
             model_quantisation=model.quantisation,

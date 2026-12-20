@@ -29,13 +29,39 @@ and send only the summarized resource readings, not samples, PIDs or handles.
 
 The Digest job and API task are both named `plan-feed-ingestion`. The workflow
 times the planner's HTTP request, profiles the verified planner child, and
-files the result under pipeline `digest`. Python writes the Digest `work` and
-`assemble` tasks. The standalone planner uses the same API task
+files the result under pipeline `digest`. The standalone planner uses the same API task
 name under pipeline `feed-ingest-plan`. Saving planning time does not require
 an available CPU counter, RAM measurement, or fingerprint. The Digest
 `run-model-guardrails-canaries` job files one task of its own name under pipeline
 `digest`; it times only the step that records its results, not the planner or the
 worker that ran before it.
+
+The Digest Publisher times retained intake as `restore-digest-inputs`, the
+first candidate as `assemble`, and delivery as `publish-digest-day`. These
+windows do not overlap; rebuilding against a new Git base is delivery work,
+not another assembly window. Each row belongs to the executing job and its
+opening UTC day, not the source run being recovered.
+
+Grouping, cluster recording, Top stories selection and search encoding use
+separate service totals. Cluster and search timings end at a bounded reply
+from the owned listener, before candidate policy or vector packing. Every
+call, including each search batch, sends its own W3C context. Publisher
+accepts a reply only as timing evidence when its receiving context matches;
+the existing lease and response checks still decide whether to trust the
+result. Top stories timing comes from the owned selector's terminal event
+for the grouping request that called it. Missing or mismatched evidence
+logs a safe diagnostic and contributes no invented duration. Repeated
+calls contribute only observed durations, without UTC endpoints. Do not
+add service totals to workflow intervals or to each other: a parent
+request includes its nested calls.
+
+The Publisher retains the verified opening fingerprint and original task files
+with their receipts. Check-only keeps that evidence private. A publication
+may append only those raw files after terminal observations close; recording
+or telemetry delivery failure does not retry or change the content result.
+Terminal recording shares one machine command timeout across its rows. A
+telemetry append is cancelled at the Publisher command deadline; it does not
+receive a second Git retry window.
 
 Council launches its recording listener through the shared command
 supervisor. Its draw and settlement listeners admit the opening UTC day and
@@ -52,11 +78,20 @@ an unverified count stays null. An observed deadline or cancellation files
 `cancelled`; an ordinary failure files `error`. A pre-work refusal or an
 unobserved process kill does not invent a row.
 
+Digest Work counts validated, identity-matched completion envelopes, even if
+their content is refused or the item is not sealed. Requests without a verified
+reply and retained items that did not run again add no calls. Input tokens,
+output tokens and server prefill-plus-decode seconds are each unknown if any
+counted reply lacks the corresponding reading. The model totals exclude
+label preparation, source analysis, scoring and serving.
+
 The caller uses either the verified profile's endpoints, elapsed time and
 resources together or the business window's monotonic timing with that
-profile's CPU and RAM unknown. Digest's label command has its own pre-ready
-observation from launch to reply; it never shifts the work window. A disabled
-probe, lost worker, or failed profile does not prevent
+profile's CPU and RAM unknown. The Digest label command runs before the work
+window. Historical label-process readings came from a launcher that retained
+the child for a final process sample. The native launcher reaps the child on
+exit and does not supply that closing sample. A disabled probe, lost worker,
+or failed profile does not prevent
 recording through a reachable listener. The host link remains the original
 verified opening fingerprint or null. Recording never retries work or
 changes its exit status.

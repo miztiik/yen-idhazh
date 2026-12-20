@@ -46,7 +46,7 @@ from datetime import date
 from pathlib import Path
 from typing import Final
 
-from idhazh import assemble, day_partition, discover, ledger
+from idhazh import day_partition, discover, ledger
 from idhazh.contracts.console_band import (
     BandCheckerMoved,
     BandRun,
@@ -1324,7 +1324,7 @@ def publish(
             for stamp in day_partition.days_in_window(
                 discovery_end.isoformat(), (discovery_end - oldest).days
             )
-            if (assemble.day_dir(digest_root, stamp) / "run.json").is_file()
+            if (day_partition.day_dir(digest_root, stamp) / "run.json").is_file()
         ),
         None,
     )
@@ -1338,7 +1338,7 @@ def publish(
     records: dict[str, DayMetrics] = {}
     days: list[BandDay] = []
     for stamp in reversed(stamps):
-        source = assemble.day_dir(digest_root, stamp) / "run.json"
+        source = day_partition.day_dir(digest_root, stamp) / "run.json"
         if not source.is_file():
             continue
         manifest = RunManifest.read(source)
@@ -1366,7 +1366,7 @@ def publish(
     # checker day. Neither walk may reach farther than one additional span.
     for earlier in reversed(day_partition.days_before(date.fromisoformat(first), widest)):
         stamp = earlier.isoformat()
-        source = assemble.day_dir(digest_root, stamp) / "run.json"
+        source = day_partition.day_dir(digest_root, stamp) / "run.json"
         if source.is_file():
             inputs = [
                 row.inputs for row in RunManifest.read(source).runs

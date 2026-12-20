@@ -440,6 +440,18 @@ def test_the_text_analysis_language_is_a_bare_lowercase_code(language: str) -> N
         TextAnalysisConfig(language=language)
 
 
+@pytest.mark.parametrize(
+    ("block", "knob"),
+    [("text_analysis", "max_response_bytes"), ("evaluation", "max_window_response_bytes")],
+)
+def test_digest_response_byte_bounds_reject_nonpositive_and_coerced_values(
+    block: str, knob: str,
+) -> None:
+    for invalid in (0, True):
+        with pytest.raises(ValidationError, match=rf"{block}\.{knob}"):
+            AppConfig.model_validate({"models_file": "models/test.json", block: {knob: invalid}})
+
+
 def test_a_service_label_becomes_an_entity_a_place_or_not_a_quantity_and_nothing_else() -> None:
     """A use nobody defined is refused, never ignored.
 

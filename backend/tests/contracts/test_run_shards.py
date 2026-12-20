@@ -1,11 +1,13 @@
 """The narrow ledger preserves the manifest's count, including unknowns and corrections."""
 
+import json
+import subprocess
 from datetime import date
 from pathlib import Path
 from typing import cast
 
 import pytest
-from support.paths import CONTRACT_FIXTURES_DIR
+from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT
 
 from idhazh import config, ledger
 from idhazh.contracts.base import ServerJob
@@ -123,6 +125,82 @@ def test_count_business_identity_is_not_the_backfill_writer_identity(tmp_path: P
     envelope = paths[0].envelope
     assert isinstance(envelope, FileEnvelope)
     assert envelope.identity.producer == "test"
+
+
+def test_native_recovery_keeps_numeric_counts_and_original_filing_order(tmp_path: Path) -> None:
+    on = "2026-10-11"
+    ids = [f"{on}-{index}" for index in (1, 2, 3, 4)]
+
+    def row(run_id: str, count: int | None) -> RunShards:
+        return RunShards(
+            version=RunShards.schema_version(), date=on, run_id=run_id, shards=count
+        )
+
+    previous = tmp_path / "state"
+    ledger.persist(
+        previous, [row(ids[0], 4), row(ids[1], 2), row(ids[3], 7)], ledger=LedgerName.RUN_SHARDS,
+        covers=on, identity=writer(producer="fixture.numeric"),
+    )
+    pack(tmp_path, date(2026, 10, 12))
+    packed = previous / "compact" / "run-shards" / "daily" / "2026" / "10" / "11.parquet"
+    assert packed.is_file()
+    unknown = ledger.persist(
+        previous, [row(ids[0], None)], ledger=LedgerName.RUN_SHARDS,
+        covers=on, identity=writer(attempt=2, producer="fixture.unknown").model_copy(
+            update={"run_id": f"{on}-8"}
+        ),
+    )
+    candidate = manifest(on, [4, 3, None, None])
+    candidate = candidate.model_copy(update={
+        "runs": [
+            run.model_copy(update={"run_id": run_id, "n": index})
+            for index, (run, run_id) in enumerate(zip(candidate.runs, ids, strict=True), 1)
+        ],
+    })
+    recovery = writer(attempt=2, producer="services.digest_publisher").model_copy(update={
+        "run_id": f"{on}-9", "job": ServerJob.ASSEMBLE,
+        "pipeline_name": "digest", "task_name": "assemble",
+    })
+    state = tmp_path / "candidate"
+    completed = subprocess.run(
+        ["bun", "-e", """
+import { RunManifestSchema } from './packages/common-contracts/src/schemas/digest-run-manifest.schema.ts';
+import { readLedgerFile } from './packages/ledger-file-writer/src/read-ledger-file.ts';
+import { recordDigestRunShards, runShardsContract } from './backend/digest-publication/src/record-digest-run-shards.ts';
+
+const input = JSON.parse(await Bun.stdin.text());
+const previousFiles = await Promise.all(input.paths.map(path =>
+  readLedgerFile(path, 'run-shards', runShardsContract),
+));
+const result = await recordDigestRunShards({
+  manifest: RunManifestSchema.parse(input.manifest), previousFiles, writer: input.writer,
+  stateRoot: input.state,
+  registration: {
+    name: 'run-shards', family: 'run-shards', prefix: ['run-shards'],
+    lifecycle_status: 'active', grain: 'raw-and-compact',
+  },
+  settings: { format: 'parquet', compression_raw: 'snappy', compression_compact: 'snappy' },
+});
+console.log(JSON.stringify(result.files));
+"""],
+        input=json.dumps({
+            "manifest": candidate.model_dump(mode="json"),
+            "writer": recovery.model_dump(mode="json"),
+            "state": str(state),
+            "paths": [str(path) for path in [packed, *unknown]],
+        }),
+        cwd=REPO_ROOT, check=True, capture_output=True, text=True, timeout=120,
+    )
+    (receipt,) = json.loads(completed.stdout)
+    path = state / receipt["path"]
+    stored = ledger.load_stored([path], model=RunShards)
+    envelope = ledger.read_envelope(path)
+    assert envelope.identity == recovery
+    assert [(held.row.run_id, held.row.shards) for held in stored] == [(ids[1], 3), (ids[2], None)]
+    for held in stored:
+        assert held.provenance is not None
+        assert held.provenance.written_at_ms == envelope.written_at_ms
+        assert held.provenance.file_id == str(envelope.file_id)
 
 
 def test_repeated_backfill_leaves_raw_files_immutable_and_packed_rows_unchanged(tmp_path: Path) -> None:

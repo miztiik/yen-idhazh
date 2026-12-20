@@ -1,6 +1,7 @@
 /** Assess one current-run input group and seal its verified preparation or typed refusal. */
 import { CORPUS_VERSION, CorpusFault, CorpusObservationSchema } from "./declare-corpus-contracts";
 import type { CorpusObservation, CorpusSeal, CorpusStartup } from "./declare-corpus-contracts";
+import { describeCorpusSnapshot } from "./describe-corpus-snapshot";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { loadCorpusPublishers } from "./load-corpus-publishers";
 import { readSavedArticles } from "./read-saved-articles";
@@ -10,21 +11,6 @@ import { prepareCorpusUpdate } from "./prepare-corpus-update";
 import {
   discardPreparedCorpus, reserveCorpusScratch, resolveCorpusPaths, writeCorpusParts, writeCorpusSeal,
 } from "./write-corpus-parts";
-
-function snapshotReading(baseline: VerifiedCorpus) {
-  const snapshot = baseline.snapshot;
-  const captures = baseline.parts.flatMap(part => part.rows.map(row => row.captured_at));
-  return {
-    rows_before: snapshot.rows, rows_after: snapshot.rows, new_rows: 0, evicted_rows: 0,
-    newest_captured_at: captures.length === 0 ? null : captures.reduce((a, b) => Date.parse(a) > Date.parse(b) ? a : b),
-    stored_bytes: snapshot.parts.reduce((sum, part) => sum + part.bytes, 0),
-    rotation_month: snapshot.rotation_month, capacity_rows: snapshot.month_capacity_rows,
-    monthly_refresh_percent: snapshot.month_refresh_percent,
-    month_target_rows: snapshot.month_capacity_rows === null || snapshot.month_refresh_percent === null
-      ? null : Math.floor(snapshot.month_capacity_rows * snapshot.month_refresh_percent / 100),
-    month_replaced_after: snapshot.rotation_month === null ? null : snapshot.evicted_keys_this_month.length,
-  };
-}
 
 export async function runCorpusOperation(input: {
   root: string; startup: CorpusStartup; settings: CorpusSettings; maxItems?: number; signal: AbortSignal;
@@ -48,7 +34,7 @@ export async function runCorpusOperation(input: {
   let update: CorpusSeal["update"] = null;
   try {
     baseline = await readCorpusSnapshot(paths.snapshot, settings, signal);
-    observation = CorpusObservationSchema.parse({ ...observation, ...snapshotReading(baseline) });
+    observation = CorpusObservationSchema.parse({ ...observation, ...describeCorpusSnapshot(baseline) });
     const intake = await readSavedArticles({
       root: paths.input, checkoutRoot: input.root, startup: startup.harvest, settings,
       maxItems: Math.min(input.maxItems ?? settings.max_items_per_run, settings.max_items_per_run), signal,
@@ -67,7 +53,7 @@ export async function runCorpusOperation(input: {
       if (prepared.status === "prepared") {
         update = { prepared_month: month, ...await writeCorpusParts(paths.scratch, prepared, signal) };
         observation = CorpusObservationSchema.parse({
-          ...observation, ...snapshotReading({ ...baseline, snapshot: prepared.snapshot, parts: prepared.parts }),
+          ...observation, ...describeCorpusSnapshot(prepared),
           rows_before: baseline.snapshot.rows, new_rows: prepared.newRows, evicted_rows: prepared.evictedRows,
           status: "prepared",
         });
@@ -78,7 +64,7 @@ export async function runCorpusOperation(input: {
     const code = deadline.aborted ? "timeout" : input.signal.aborted ? "interrupted"
       : error instanceof CorpusFault ? error.code : "internal";
     observation = CorpusObservationSchema.parse({
-      ...observation, ...(baseline === undefined ? {} : snapshotReading(baseline)),
+      ...observation, ...(baseline === undefined ? {} : describeCorpusSnapshot(baseline)),
       status: "failed", fault_reason: code,
       input_coverage: observation.input_coverage === "not_read" && code === "input_limit" ? "unknown" : observation.input_coverage,
     });

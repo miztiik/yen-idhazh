@@ -26,9 +26,11 @@
  * so a console route can say so without reading a day before its window.
  *
  * Pure: it takes the range and the three entry lists, and reads nothing else.
- * It imports types only, so the site build loads it in plain Node.
+ * Its shared UTC helper has no runtime dependencies, so the site build loads
+ * it in plain Node.
  */
 
+import { publicationPeriodDays } from '../../../../packages/common-contracts/src/utc-publication-window.ts';
 import type { CompactEntry, Period } from './compact-index';
 import type { DateStamp, DaySpan, SetAsideFiles } from './slice-shapes';
 
@@ -112,14 +114,13 @@ export function firstNamed(
 }
 
 function lastDayOfMonth(month: string): DateStamp {
-	const [year, oneBased] = month.split('-').map(Number);
-	return new Date(Date.UTC(year ?? 0, oneBased ?? 0, 0)).toISOString().slice(0, 10);
+	return publicationPeriodDays('monthly', month).end;
 }
 
 /** The first and the last UTC day one entry covers: a day, a month or a year. */
 export function coveredDays(period: Period, covers: string): { first: DateStamp; last: DateStamp } {
-	if (period === 'daily') return { first: covers, last: covers };
-	return { first: FIRST_DAY[period](covers), last: period === 'monthly' ? lastDayOfMonth(covers) : `${covers}-12-31` };
+	const { start, end } = publicationPeriodDays(period, covers);
+	return { first: start, last: end };
 }
 
 /** The newest day any index names; a month counts through its last UTC day and a year through 31 December. */

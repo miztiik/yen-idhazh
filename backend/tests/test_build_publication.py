@@ -9,10 +9,9 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from idhazh import assemble, publication, site_weight
+from idhazh import publication, site_weight
 from idhazh.build_publication import inventory_path, read_build_inventory, record_build_inventory
 from idhazh.contracts.publication_inventory import PublicationInventory
-from idhazh.stages.common import published_days
 
 
 def write_tree(root: Path, files: dict[str, bytes]) -> None:
@@ -85,7 +84,6 @@ def test_invalid_built_digests_do_not_write_a_success_inventory(
 
 def test_source_consumers_read_only_source_inventory_names_and_counts(tmp_path: Path) -> None:
     public = tmp_path / "public"
-    digest = public / "digest"
     files = {
         "digest/2026/10/03/digest.json": b"a named payload",
         "digest/2026/10/02/digest.json": b"another named payload",
@@ -105,21 +103,18 @@ def test_source_consumers_read_only_source_inventory_names_and_counts(tmp_path: 
         },
     )
     write_tree(public, {"digest/2000/01/01/digest.json": b"unlisted stray"})
-    assert assemble.site_size(digest) == (
-        sum(len(content) for name, content in files.items() if name.startswith("digest/")), 3
-    )
-    assert published_days(digest) == [
-        digest / "2026/10/02/digest.json", digest / "2026/10/03/digest.json",
-    ]
+    inventory = publication.read_inventory(public)
+    assert inventory.dates == ["2026-10-03", "2026-10-02"]
+    assert {row.path: row.bytes for row in inventory.entries} == {
+        name: len(content) for name, content in files.items()
+    }
     # Missing named payloads stay named, so the publication gate reports them.
-    (digest / "2026/10/02/digest.json").unlink()
-    assert len(published_days(digest)) == 2
+    (public / "digest" / "2026" / "10" / "02" / "digest.json").unlink()
+    assert publication.read_inventory(public) == inventory
 
 
 def test_missing_source_inventory_does_not_discover_existing_days(tmp_path: Path) -> None:
     public = tmp_path / "public"
     write_tree(public, {"digest/2026/10/03/digest.json": b"an unregistered day"})
     with pytest.raises(FileNotFoundError, match="initialize"):
-        assemble.site_size(public / "digest")
-    with pytest.raises(FileNotFoundError, match="initialize"):
-        published_days(public / "digest")
+        publication.read_inventory(public)

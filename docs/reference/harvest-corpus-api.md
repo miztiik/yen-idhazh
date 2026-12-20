@@ -88,7 +88,9 @@ files. The API does not open publisher pages or read plans, summaries or scores.
 Separate optional acquisition downloads each proven current-attempt worker
 archive through the authenticated platform API and verifies its digest.
 Its platform requests and private staging share the configured
-`operation_timeout_ms` bound. Corpus input is separated from
+`operation_timeout_ms` bound. The private handoff names the current Publisher
+writer, and only that job attempt can admit the sealed update. Retained
+recovery does not take corpus updates. Corpus input is separated from
 mandatory assembly inputs: only artifacts matching the run and revision and
 created within the matching current-attempt work job's execution window enter
 the private Article cohort. Earlier-attempt artifacts can still serve assembly,

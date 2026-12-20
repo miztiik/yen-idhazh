@@ -29,6 +29,9 @@ import {
 } from "./load-cluster-settings";
 import { readEncoderBinding, verifyClusterEncoder } from "./read-cluster-encoder";
 import { formatLoopbackOrigin, readCommittedTopStoriesOrigin } from "./request-top-stories";
+import { observeStoryOperations } from "./observe-story-operations";
+import type { StoryPerformance } from "./observe-story-operations";
+import { resolveOwnedConfigDir } from "./resolve-owned-config-dir";
 
 export class ClusterServiceOwnershipError extends Error {}
 
@@ -49,7 +52,7 @@ type RunEncoderTaskFn = (
 type SuperviseTopStoriesFn = <T>(input: {
   root: string;
   startup: {
-    group: "assembly";
+    group: "top-stories";
     nonce: string;
     server: Awaited<ReturnType<typeof loadHonoSettings>>;
     directory: string;
@@ -61,6 +64,7 @@ type SuperviseTopStoriesFn = <T>(input: {
     };
   };
   signal?: AbortSignal;
+  observeSelection?: ReturnType<typeof observeStoryOperations>["recordSelection"];
   request: (origin: string, signal: AbortSignal, identity: ApiReady) => Promise<T>;
 }) => Promise<T>;
 
@@ -134,6 +138,7 @@ export type OwnedClusterListener = {
   settings: Settings;
   recipe: Recipe;
   expected: RecipeIdentity;
+  configDir: string | null;
   read: (path: string, body?: unknown, timeoutMs?: number, extraHeaders?: Record<string, string>) => Promise<Uint8Array>;
   cluster: (request: ClusterStoriesRequest, timeoutMs?: number) => Promise<ClusterStoriesResult>;
   assembleStoryDay: (request: AssembleStoryDayRequest, timeoutMs?: number) => Promise<PreparedStoryDay>;
@@ -145,11 +150,14 @@ export async function ownClusterListener(input: {
   root: string;
   settingsFile: string;
   encoderBindingFile: string;
+  configDir?: string;
   topStoriesOrigin?: string;
   stderr?: "inherit" | "ignore" | number;
   signal?: AbortSignal;
+  timing?: ReturnType<typeof observeStoryOperations>;
 }): Promise<OwnedClusterListener> {
   const realRoot = resolve(input.root);
+  const configDir = input.configDir === undefined ? null : await resolveOwnedConfigDir(realRoot, input.configDir);
   const settingsPath = resolve(input.settingsFile);
   const encoderBindingPath = resolve(input.encoderBindingFile);
   const settings = await loadClusterSettings(settingsPath);
@@ -182,6 +190,7 @@ export async function ownClusterListener(input: {
   if (input.topStoriesOrigin !== undefined) {
     args.push("--top-stories-origin", input.topStoriesOrigin);
   }
+  if (configDir !== null) args.push("--config-dir", configDir);
   const child = Bun.spawn(args, {
     cwd: realRoot,
     env: childEnv,
@@ -202,6 +211,7 @@ export async function ownClusterListener(input: {
     body?: unknown,
     timeoutMs?: number,
     extraHeaders?: Record<string, string>,
+    onResponse?: (response: Response) => void,
   ): Promise<Uint8Array> {
     if (!ALLOWED_CLIENT_PATHS.has(path)) {
       throw new ClusterServiceOwnershipError("Cluster client only admits native paths");
@@ -222,18 +232,33 @@ export async function ownClusterListener(input: {
     const response = await fetch(new URL(path, origin), {
       method: body !== undefined ? "POST" : "GET",
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       redirect: "error",
       proxy: "",
       timeout: false,
       signal: callSignal,
     });
     const raw = await readBoundedBytes(response, settings.max_response_bytes, "Cluster");
+    onResponse?.(response);
     if (response.status !== 200) {
       const refusal = Refusal.parse(JSON.parse(utf8.decode(raw)));
       throw new ClusterServiceOwnershipError(`Cluster refused request: ${refusal.code}`);
     }
     return raw;
+  }
+
+  async function timeRequest<T>(
+    task: Parameters<ReturnType<typeof observeStoryOperations>["timeRequest"]>[0],
+    path: string,
+    request: unknown,
+    timeoutMs: number | undefined,
+    verify: (raw: Uint8Array) => T,
+    expectsSelection = false,
+  ): Promise<T> {
+    const timing = input.timing;
+    if (timing === undefined) return verify(await read(path, request, timeoutMs));
+    return timing.timeRequest(task, expectsSelection, input.signal, async (headers, receive) =>
+      verify(await read(path, request, timeoutMs, headers, receive)));
   }
 
   async function close(): Promise<void> {
@@ -324,6 +349,7 @@ export async function ownClusterListener(input: {
     settings,
     recipe,
     expected,
+    configDir,
     read,
     async cluster(request, timeoutMs) {
       const raw = await read(CLUSTER_PATH, request, timeoutMs);
@@ -341,20 +367,22 @@ export async function ownClusterListener(input: {
       return result;
     },
     async assembleStoryDay(request, timeoutMs) {
-      const raw = await read(ASSEMBLE_STORY_DAY_PATH, request, timeoutMs);
-      const result = PreparedStoryDay.parse(JSON.parse(utf8.decode(raw)));
-      if (!isDeepStrictEqual(result.recipe, expected) || result.date !== request.date) {
-        throw new ClusterServiceOwnershipError("Prepared story day reply differs from its admitted request");
-      }
-      return result;
+      return timeRequest("assemble-story-day", ASSEMBLE_STORY_DAY_PATH, request, timeoutMs, raw => {
+        const result = PreparedStoryDay.parse(JSON.parse(utf8.decode(raw)));
+        if (!isDeepStrictEqual(result.recipe, expected) || result.date !== request.date) {
+          throw new ClusterServiceOwnershipError("Prepared story day reply differs from its admitted request");
+        }
+        return result;
+      }, request.top_stories !== null && request.top_stories !== undefined);
     },
     async recordStoryClusters(request, timeoutMs) {
-      const raw = await read(RECORD_STORY_CLUSTERS_PATH, request, timeoutMs);
-      const result = RecordStoryClustersResult.parse(JSON.parse(utf8.decode(raw)));
-      if (result.version !== ASSEMBLE_STORY_DAY_VERSION) {
-        throw new ClusterServiceOwnershipError("Record story clusters reply version mismatch");
-      }
-      return result;
+      return timeRequest("record-story-clusters", RECORD_STORY_CLUSTERS_PATH, request, timeoutMs, raw => {
+        const result = RecordStoryClustersResult.parse(JSON.parse(utf8.decode(raw)));
+        if (result.version !== ASSEMBLE_STORY_DAY_VERSION) {
+          throw new ClusterServiceOwnershipError("Record story clusters reply version mismatch");
+        }
+        return result;
+      });
     },
     close,
   };
@@ -371,14 +399,16 @@ export type OwnedStoryServices = {
 export async function ownStoryServices<T>(input: {
   root: string;
   settingsFile?: string;
+  configDir?: string;
   preset?: string;
   runId: string;
   attempt: number;
   topStoriesPort?: number;
   clusterStderr?: "inherit" | "ignore" | number;
   signal?: AbortSignal;
+  performance?: StoryPerformance;
   execute: (services: OwnedStoryServices, signal: AbortSignal) => Promise<T>;
-}): Promise<{ exitCode: number; value?: T }> {
+}): Promise<{ exitCode: number; value: T | undefined }> {
   delete process.env.IDHAZH_TOP_STORIES_API_ORIGIN;
   delete process.env.IDHAZH_TOP_STORIES_API_TIMEOUT_MS;
   delete process.env.IDHAZH_TOP_STORIES_API_MAX_RESPONSE_BYTES;
@@ -405,7 +435,7 @@ export async function ownStoryServices<T>(input: {
     import(topStoriesModuleUrl).then(mod => TopStoriesModuleSchema.parse(mod)),
   ]);
 
-  const baseServer = await loadHonoSettings(realRoot, "assembly");
+  const baseServer = await loadHonoSettings(realRoot, "top-stories");
   const server = input.topStoriesPort === undefined
     ? baseServer
     : { ...baseServer, port: input.topStoriesPort };
@@ -415,6 +445,7 @@ export async function ownStoryServices<T>(input: {
 
   let capturedValue: T | undefined;
   let capturedError: unknown;
+  const observer = input.performance === undefined ? undefined : observeStoryOperations(input.performance);
 
   const exitCode = await runTextEncoderTask(
     {
@@ -422,19 +453,20 @@ export async function ownStoryServices<T>(input: {
       preset: recipe.encoder_preset_file,
       help: false,
       command: [],
-      signal: input.signal,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
     },
     async (_encoderBinding, encoderDir, encoderSignal) => {
       const varRoot = join(realRoot, "backend", "var");
       await mkdir(varRoot, { recursive: true });
-      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "assembly-task-"));
+      const topStoriesPrivateDir = await mkdtemp(join(varRoot, "top-stories-task-"));
       const topStoriesRelDir = relative(realRoot, topStoriesPrivateDir).replaceAll("\\", "/");
       try {
         return await superviseTopStoriesTask({
           root: realRoot,
           signal: encoderSignal,
+          ...(observer === undefined ? {} : { observeSelection: observer.recordSelection }),
           startup: {
-            group: "assembly",
+            group: "top-stories",
             nonce: randomUUID(),
             server,
             directory: topStoriesRelDir,
@@ -454,8 +486,10 @@ export async function ownStoryServices<T>(input: {
               settingsFile,
               encoderBindingFile: join(encoderDir, "encoder-binding.json"),
               topStoriesOrigin,
-              stderr: input.clusterStderr,
+              ...(input.configDir === undefined ? {} : { configDir: input.configDir }),
+              ...(input.clusterStderr === undefined ? {} : { stderr: input.clusterStderr }),
               signal: topStoriesSignal,
+              ...(observer === undefined ? {} : { timing: observer }),
             });
             const servicesDir = await mkdtemp(join(varRoot, "story-services-"));
             const bindingPath = join(servicesDir, "story-services-binding.json");
@@ -517,7 +551,7 @@ export async function ownStoryServices<T>(input: {
         await rm(topStoriesPrivateDir, { recursive: true, force: true });
       }
     },
-  );
+  ).finally(() => observer?.close());
 
   if (capturedError !== undefined) throw capturedError;
   return { exitCode, value: capturedValue };

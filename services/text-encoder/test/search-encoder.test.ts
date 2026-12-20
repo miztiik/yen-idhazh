@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRootContext } from "@idhazh/common-contracts";
+import { createRootContext, readTraceContext, writeTraceContext } from "@idhazh/common-contracts";
 import { createApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { ApiReadySchema } from "@idhazh/serve-pipeline-apis/startup";
 import type { z } from "zod";
@@ -22,6 +22,8 @@ import type { SearchModel } from "../src/load-search-model";
 import { createSearchQueue } from "../src/queue-search-requests";
 import type { SearchQueue } from "../src/queue-search-requests";
 import { SearchAssetError, verifySearchAssets } from "../src/verify-search-assets";
+import { requestSearchVectors } from "../src/request-search-vectors";
+import { startSearchTestServer } from "./start-search-test-server";
 
 // Each model-backed case is one real forward pass of the committed int8 graph on one thread.
 setDefaultTimeout(120_000);
@@ -191,6 +193,61 @@ test("a short text is read with no padding and the same text encodes identically
   const first = await read(encode(app, ["Solar capacity rose."]));
   expect(first.results[0]).toMatchObject({ tokens_in: ids.length });
   expect(vectorAt(await read(encode(app, ["Solar capacity rose."])), 0)).toEqual(vectorAt(first, 0));
+});
+
+test("the owned search route and typed client link each batch to a distinct receiving span", async () => {
+  const server = await startSearchTestServer(root, 1);
+  const parent = createRootContext({ traceState: "test=value" });
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.server.port}${SEARCH_ENCODE_PATH}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json", [SEARCH_LEASE_HEADER]: server.binding.lease, ...writeTraceContext(parent),
+      },
+      body: JSON.stringify({ texts: ["Solar capacity rose."], max_tokens: CAP }),
+    });
+    expect(response.status).toBe(200);
+    const received = readTraceContext({
+      traceparent: response.headers.get("traceparent") ?? undefined,
+      tracestate: response.headers.get("tracestate") ?? undefined,
+    });
+    expect(received?.traceId).toBe(parent.traceId);
+    expect(received?.spanId).not.toBe(parent.spanId);
+    expect(received?.traceState).toBe(parent.traceState);
+    SearchTextsResultSchema.parse(await response.json());
+
+    const observed: typeof parent[] = [];
+    const durations: number[] = [];
+    const vectors = await requestSearchVectors({
+      root: server.clientRoot, binding: server.binding, texts: CORPUS.slice(0, 2), maxTokens: CAP,
+      operation: parent, signal: new AbortController().signal,
+      onMatchedResponseContext: (context, durationMs) => {
+        observed.push(context);
+        durations.push(durationMs);
+      },
+    });
+    expect(vectors).toHaveLength(2);
+    expect(observed).toHaveLength(2);
+    const sent = server.requestContexts.slice(1);
+    expect(new Set(sent.map(context => context.spanId)).size).toBe(2);
+    for (const [index, context] of sent.entries()) {
+      expect(context.traceId).toBe(parent.traceId);
+      expect(context.spanId).not.toBe(parent.spanId);
+      expect(observed[index]?.traceId).toBe(context.traceId);
+      expect(observed[index]?.spanId).not.toBe(context.spanId);
+      expect(Number.isFinite(durations[index])).toBe(true);
+      expect(durations[index]).toBeGreaterThanOrEqual(0);
+    }
+    await requestSearchVectors({
+      root: server.clientRoot, binding: server.binding, texts: [], maxTokens: CAP,
+      operation: parent, signal: new AbortController().signal,
+      onMatchedResponseContext: context => observed.push(context),
+    });
+    expect(observed).toHaveLength(2);
+  } finally {
+    await server.server.stop(true);
+    await server.close();
+  }
 });
 
 test("the session runs on one thread in sequential order at the configured graph level", () => {

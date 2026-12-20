@@ -142,7 +142,7 @@ lead_score = (lead_rank_weight * rank_score + shared_subject_term + multi_outlet
 `rank_score` is the published term above, unchanged. `shared_subject_term` and
 `multi_outlet_term` are computed at assemble over the finished day. When `assemble.top_stories_api.enabled` is true, `services/cluster-stories`
 calls the local TypeScript Top stories service (`services/top-stories`, bound to
-`listeners.assembly` in `config/hono-server.json`) over loopback during
+`listeners.top-stories` in `config/hono-server.json`) over loopback during
 `assemble-story-day` and fails fast on transport, contract or item-identity
 errors.
 

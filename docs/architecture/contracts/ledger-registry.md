@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-19
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -28,18 +28,19 @@ The explanation does not replace a refusal code and is not exported to item
 health, logs, the digest or chart data. Explorer can query it as untrusted
 ledger data, not as instructions or a validator finding.
 
-The worker calls `telemetry.visual_attempts.record` immediately after
-`two_calls_one_item` returns a decision. A writer identity uses the real run,
-attempt, work shard and checked-out commit. The producer's supported part
-suffix is the decision identity, so separate actual decisions do not replace
-one another during standard work-unit settlement. This is not a retry policy.
+Native Work files each validated visual decision and its extraction
+measurements before faithfulness scoring. The row does not depend on sealing
+the whole item. The writer uses the real run, attempt, work shard and
+checked-out commit, and preserves the existing producer identity with the
+decision ID as its suffix. Separate actual decisions therefore do not replace
+one another during standard work-unit settlement.
 
 The standard writer files immutable Parquet under
 `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet`.
-`ledger/staging.py` grants only WORK authority over that raw tree.
-`backend/utilities/digest_publish.py` collects the actual completed paths and
-the digest workflow publishes them even when a later item fails. Assemble does
-not rebuild or write a second attempt record.
+Only Work has delivery authority over that raw tree. It verifies and delivers
+each completed attempt independently of the sealed item Record output, so a
+later failure does not erase the attempt or turn an incomplete item into a
+publication candidate. Assemble does not write a second attempt record.
 
 `compact-visual-design-attempts` owns both that raw root and
 `state/compact/visual-design-attempts`. Standard packing preserves all rows,

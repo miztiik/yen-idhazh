@@ -11,7 +11,7 @@ import type { LedgerRegistration, LedgerRowContract, PlannerRawDayFiles } from "
 import type { LedgerDayInput } from "../config/service-settings";
 import { PlannerDayInputSchema } from "../config/service-settings";
 import { readPlannerParquet } from "./read-planner-parquet";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
 import type { StageLogger } from "../logging/structured-logger";
 type PlannerHistoryFile<T extends object> = {

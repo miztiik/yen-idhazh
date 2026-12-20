@@ -22,6 +22,7 @@ from idhazh.contracts.knobs.gardener import (
     TaskPolicy,
 )
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.ledgers import Grain, LedgersConfig
 from idhazh.gardener import ledger_marks
 
 
@@ -91,6 +92,37 @@ def periods_in_range(period_range: tuple[str, str]) -> tuple[tuple[date, ...], t
     )
     months = tuple(sorted({day.strftime("%Y-%m") for day in days}))
     return days, months
+
+
+def accepted_story_cluster_days(through: date, *, config_dir: Path) -> tuple[str, ...]:
+    """Name retained story-cluster dates from onboarding and yearly expiration."""
+    registry = LedgersConfig.from_json((config_dir / "ledgers.json").read_text(encoding="utf-8"))
+    family = next((entry for entry in registry.families if entry.name == "story-clusters"), None)
+    member = next(
+        (
+            item
+            for item in (family.ledgers if family is not None else ())
+            if item.name is LedgerName.STORY_CLUSTERS
+        ),
+        None,
+    )
+    if family is None or member is None or member.grain is not Grain.RAW_AND_COMPACT:
+        raise ValueError("story-clusters is missing from config/ledgers.json")
+    policy = CompactionPolicy.model_validate_json(
+        (config_dir / "gardener" / "compact-story-clusters.json").read_text(encoding="utf-8")
+    )
+    if (
+        policy.ledger is not LedgerName.STORY_CLUSTERS
+        or not policy.yearly_prune_enable
+        or policy.yearly_keep_months is None
+    ):
+        raise ValueError("story-clusters: accepted evidence requires finite yearly retention")
+    oldest_month = month_partition.oldest_month_kept(through, policy.yearly_keep_months + 1)
+    first = max(family.onboarded, date(max(1, int(oldest_month[:4])), 1, 1))
+    return tuple(
+        (first + timedelta(days=offset)).isoformat()
+        for offset in range((through - first).days + 1)
+    )
 
 
 def _dated_paths(

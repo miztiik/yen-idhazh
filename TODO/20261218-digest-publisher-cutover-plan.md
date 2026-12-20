@@ -24,7 +24,7 @@ Table B - What stays outside this change
 | Id | What stays out | Cost of leaving it out | What would bring it in |
 | --- | --- | --- | --- |
 | B1 | Replacing spaCy, llama-server, the shared model-server bootstrap or standalone model APIs | Work's article processing and record commands move, but the existing optional spaCy provider and shared model-server bootstrap still require Python. | For spaCy, a supported equivalent with recorded mention/sentence/span parity or a decision to remove those features. For bootstrap, reuse the native model asset/runtime owners after proving cache identity, verified readiness and cleanup for all shared callers. |
-| B2 | Rewriting archived digests, changing backfill or canary fixture policy, changing the browser model, or porting independent trial/reporting tools wholesale | Those consumers retain their formats and behavior. The combined cutover moves only boundaries that depend on D4/D5. `SourceHealthView` is not a digest output: assembly already skips it. | A named consumer that needs a new format or behavior. The [earlier encoder plan](20261217-python-out-of-the-digest-path-plan.md) is not a prerequisite; neither Publisher nor Work introduces a Python encoder client or waits for a benchmark. |
+| B2 | Rewriting archived digests, changing backfill or canary fixture policy, changing the browser model, or porting independent trial/reporting tools wholesale | Those consumers retain their formats and behavior. The combined cutover moves only boundaries that depend on D4/D5. `SourceHealthView` is not a digest output: assembly already skips it. | A named consumer that needs a new format or behavior. The [existing text encoder](../docs/architecture/text-encoder.md#the-search-encoder) is reused; neither Publisher nor Work introduces a Python encoder client or waits for a benchmark. |
 | B3 | A service-tree move or new scheduler; Task Performance outside the digest path | Services remain siblings of `serve-pipeline-apis`; the workflow uses its existing matrix and waiting jobs. Unrelated jobs keep their own measurement policies. | A concrete service ownership conflict, or a hosted measurement showing ready-work, not queueing or model startup, threatens the shard deadline under the configured cap. |
 | B4 | Replaying older editions merely to turn their runs green, or duplicating the planner history-window fix (pull request #2503) | The affected edition is already live. The planner-side fix limits avoidable work; the Publisher still needs its own fresh-base duplicate decision. | A named publication gap warrants retained recovery; keep the planner fix with its current owner. |
 
@@ -89,9 +89,9 @@ Table F - Delivery
 | F1 | 1 | Use one planner batch limit and scale worker fan-out | 3, 7 | B | DONE | animated-sniffle | #2513 | session |
 | F2 | 2 | Commit an exact-base TypeScript batch | 7 | B | DONE | urban-pancake | #2507 | session |
 | F3 | 3 | Build and validate the site without Python | - | A | DONE | fuzzy-train | #2509 | session |
-| F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | IN-FLIGHT | expert-pancake | - | session |
+| F4 | 4 | Cut scheduled publication and recovery over together | 1, 2, 3 | B | DONE | expert-pancake | - | session |
 | F5 | 5 | Complete native operational utilities and missing task records | 4, 6 | C | PENDING | - | - | - |
-| F6 | 6 | Build native Work and Record for the Publisher cutover | 1, 2, 3 | B | IN-FLIGHT | friendly-pancake | - | session |
+| F6 | 6 | Build native Work and Record for the Publisher cutover | 1, 2, 3 | B | DONE | friendly-pancake | - | session |
 | F7 | 7 | Remove the daily publication veto | - | A | DONE | miniature-chainsaw | #2505 | session |
 | F8 | 8 | Run Plan, Work and publication independently | 5, 6 | E | PENDING | - | - | - |
 

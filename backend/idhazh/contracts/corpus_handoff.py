@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import ClassVar, Literal
+from typing import ClassVar, Final, Literal
 
 from pydantic import field_validator
 
 from idhazh.contracts.article_corpus import GitSha, UtcDay
 from idhazh.contracts.base import ChangelogEntry, Contract, Sha256
 from idhazh.contracts.file_envelope import WriterIdentity
+
+CORPUS_HANDOFF_PATH: Final = "backend/var/corpus-handoff.json"
 
 
 class CorpusHandoff(Contract):

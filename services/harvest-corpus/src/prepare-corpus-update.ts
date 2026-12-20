@@ -1,6 +1,7 @@
 /** Fill vacancies, then replace only the oldest surviving members of this month's opening window. */
 import { CORPUS_VERSION, CorpusFault, CorpusSnapshotSchema } from "./declare-corpus-contracts";
 import type { CorpusRow, CorpusSnapshot } from "./declare-corpus-contracts";
+import { corpusMonthTarget } from "./describe-corpus-snapshot";
 import type { CorpusSettings } from "./load-corpus-settings";
 import { hashBytes } from "./read-corpus-snapshot";
 import type { VerifiedCorpus, VerifiedPart } from "./read-corpus-snapshot";
@@ -54,7 +55,7 @@ export function prepareCorpusUpdate(input: {
   const evicted = sameMonth ? before.evicted_keys_this_month : [];
   const capacity = sameMonth ? before.month_capacity_rows! : settings.capacity_rows;
   const refresh = sameMonth ? before.month_refresh_percent! : settings.monthly_refresh_percent;
-  const allowance = Math.max(0, Math.floor(capacity * refresh / 100) - evicted.length);
+  const allowance = Math.max(0, corpusMonthTarget(capacity, refresh) - evicted.length);
   const held = new Set([...baseline.parts.flatMap(part => part.rows.map(row => row.url_key)), ...evicted]);
   const eligible = candidates.filter(({ row }) => {
     signal.throwIfAborted();

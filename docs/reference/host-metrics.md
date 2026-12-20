@@ -486,16 +486,16 @@ machine RAM samples.
 
 Digest, Council, gardener and encoder comparison default to `typescript`;
 `off` disables collection. Digest captures hardware once per runner and records
-the model close separately in Task Performance. Its item windows and private
-shard memory samples also use TypeScript. Without a listener, the item still
-runs and logs progress; the missing measurements stay unknown.
+the model close separately in Task Performance. Native Work opens item
+windows on the same owned machine listener; it does not start another service.
+Without a verified window, the item still settles and the missing measurements
+stay unknown.
 
 The item watch opens immediately before model work and closes when the work
 stage has finished that item's model and optional scoring work. Fetch,
 extraction and time in the queue are not in this window. The
 [versioned item command](host-probe-api.md#item-windows) uses the already
-configured heartbeat interval for interior polls, but the application owns
-its heartbeat separately. Whole-item CPU busy and steal come from opening
+configured heartbeat interval for interior polls. Whole-item CPU busy and steal come from opening
 and closing `/proc/stat` counters. Idle and I/O wait are not busy; steal is
 separate and stays null if either endpoint lacks it. Guest time is not counted
 twice and a reset invalidates that comparison. Busy minimum and maximum include
@@ -511,7 +511,9 @@ per-item peak. Major faults are the difference between the pinned server's
 endpoint counters; an absent or reset counter stays null. Linux start ticks
 are checked around status reads, so a different process cannot supply
 closing data. Item-health retains its byte units and existing null cells.
-CPU, load and the heartbeat remain active when memory profiling is off.
+The legacy `python_rss_*` columns still carry the worker's process readings,
+now from the native Work process. CPU and load remain active when memory
+profiling is off.
 
 The private shard sampler starts after model readiness and runs independently
 of individual items, until the pinned server is gone or the workflow closes

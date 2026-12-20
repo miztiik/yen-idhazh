@@ -155,9 +155,9 @@ prose below turns on, not the complete list defined by the contract:
 | `elements_found` | int | `span_integrity` is true, from 2026-09-08 | Tier 1 elements the candidate pass kept |
 | `element_class` | enum | `span_integrity` is true, from 2026-09-08 | `chartable`, `narrative` or `unclassified` |
 | `model_calls` | int | a split was recorded, from 2026-09-12 | how many calls the five cells above add up over |
-| `label_kind` | enum | a row written while an item made two calls, 2026-09-12 to 2026-11-17 | `summarize`, `visual_plan`, `label` or `summarize_and_plan` |
-| `label_*` | int | the same rows; never written since | the first call's own five, same names and same order |
-| `summary_kind` | enum | a model call returned, from 2026-09-12 | which call this slot records: the second of two, then the one call |
+| `label_kind` | enum | a separate call is recorded | `visual_plan` for native Work's chart continuation; historical rows can carry other call kinds |
+| `label_*` | int | the same rows | that call's own five, same names and same order |
+| `summary_kind` | enum | a model call returned, from 2026-09-12 | the summary call, including historical calls that also wrote a plan |
 | `summary_*` | int | a model call returned, from 2026-09-12 | that call's own five |
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
@@ -176,7 +176,16 @@ hide exactly the thing it exists to report. The named stages are `fetch_ms`,
 (`telemetry.record.NAMED_STAGE_MS`); `label_ms` and `summary_ms` split
 `summarize_ms` and are not subtracted again.
 
+Native Work removes the time parked between preparation and model work from
+the item clock. It records the request stopwatch separately from the whole
+summarize stage and the visual decision. `model_wait_ms` subtracts the
+server's reported prefill and decode from summarize time; it is unknown
+if an issued request lacks either reading. Fetch and extraction preceded
+Work; the selected input does not carry their timing or retry counters.
+
 **A call slot fills whole or not at all, and the five flat cells are their sum.**
+Native Work omits an incomplete slot rather than treating the saved Summary's
+required numeric fallbacks as measured costs.
 The contract refuses a row that records one call and leaves the totals at that
 call's numbers, which is what lets every reader that pools these cells stay
 pooled and stay correct. **Either slot may stand alone**: an item that makes one
@@ -184,11 +193,11 @@ model call records it in the summary slot and leaves the label slot empty, and a
 row that fills both is as valid as it was. On a row written while an item took two
 calls, read the cache per call rather than off the total: the second call replayed
 the first call's prompt and was answered for it, so `cached_tokens` over the item
-is non-zero on every such item and says nothing about either
+can include both the reused prefix and reuse between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
-**The picture costs nothing extra here**: the summarize-and-plan call writes the summary and the plan
-in one reply, so what a picture cost is already inside the cells above and there
-is no second call to account for.
+Native Work asks for a separate visual plan only when the item has eligible
+chart evidence. A historical `summarize_and_plan` reply already includes the
+plan's cost in its summary slot.
 
 **The row is a census, not an error log.** Successes and failures share one file
 because a rate needs its denominator beside its numerator.
@@ -255,10 +264,9 @@ body it would have to count is gone.
 
 ## The row on the shard, before the ledger has it
 
-`backend/var/run/<date>/items/<item_id>.health.json`. The work stage writes it
-the moment the recorder seals an item, through `telemetry.record.persist`, with
-the same temp-file-then-rename every per-item payload uses. The payload is
-`ItemHealthRow` and nothing else, so there is no second shape to version.
+Native Work atomically writes `backend/var/run/<date>/items/<item_id>.health.json`
+last, after the other completed members. It validates the row as `ItemHealthRow`
+before the rename; the file is the item's seal, not a second payload shape.
 
 **It exists because the row used to die with the shard.** The recorder validates
 every cell of the row an item at a time, and until 2026-09-15 the only place they
@@ -268,12 +276,8 @@ carry most of those cells, so a cell the shard measured correctly still reached
 this ledger empty.
 
 **It travels on the artifact the other payloads already travel on.** A shard
-uploads `items-<shard>` rooted at the whole items directory and assemble
-downloads `items-*` back into the same place, so no workflow step names this
-file and none had to change for it to arrive.
-`tests/workflows/test_worker_ledgers.py` holds both sides to the directory,
-because narrowing either one to a list of suffixes would strand the next payload
-on the runner that wrote it without failing anything.
+uploads `items-<shard>` rooted at the items directory. Publisher admits the
+named members for that shard against the planner's selection.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
@@ -282,20 +286,10 @@ batch, not a retired fixed run ceiling. None of it is committed and
 none of it is published: `backend/var/` is run scratch, and this ledger under
 `state/` is still the durable copy.
 
-**The census reads it, and prefers it.** `telemetry.census_row` is the door both
-writers go through. Where this file exists the committed row IS this row, cell
-for cell; where it does not, `telemetry.classify_item` rebuilds what the article
-and the summary payloads can say. Preferring the file took the fixture day from
-40 filled columns to 71, and the three cells it does not cover are named in the
-next paragraph. The file is also still the evidence a reader can open when a
-committed row and a shard's log disagree.
-
-**Three cells are laid over it rather than taken from it**: `span_integrity`,
-`elements_found` and `element_class`. The work stage does not measure them - the
-element count is taken after the summary is accepted, by the stage that is about
-to publish - so the census supplies its own reading for those three and takes
-everything else from the shard. The list is read off `ExtractionHealth._fields`
-rather than written out, so a fourth cell joins it the day it is added.
+**The census prefers the sealed reading.** Record files only sealed members,
+even if the shard ended early. Publisher fills the day's census for selected
+items that did not settle; it does not invent their worker observations.
+Work records the visual extraction cells and measured host cells when present.
 
 **What preferring it costs.** A committed row grew by 206.8 bytes on the fixture
 day (Windows 11, Python 3.14.2, 2026-09-16; five items, 3,495 to 4,529 bytes over
@@ -310,7 +304,7 @@ counted, which was about three times low.
 
 ## Which worker wrote the row
 
-A run splits into as many as eight `work` jobs, each on its own disposable
+A run has one `work` job per planned shard, each on its own disposable
 machine. `machine_shard` is the worker the planner assigned the article to, which is the job that
 took this row's readings. The host-fingerprint ledger carries `job` and `shard`
 for the same run, so `run_id` with `machine_shard` against `shard` joins the two:
@@ -325,16 +319,10 @@ Pooled over the run that difference disappears, and until this column existed
 pooling was the only read available - so a slow day and a slow machine looked
 the same.
 
-Only a worker knows it. `stages.work` reads the number once a shard and notes it
-on every item it seals, so the cell travels with the row in
-`<item_id>.health.json` and reaches the ledger through whichever writer files it
-first. `stages.record.stage_record` runs per shard and
-`stages.assemble.stage_assemble` runs once for the whole day, and since
-2026-09-16 that difference no longer shows in this column: both prefer the
-sealed row, so assemble's rows name the machine that ran the item rather than
-leaving the cell empty. An empty cell means no worker sealed a row for the item
-- it was planned and never reached - and it is also what every row written
-before 2026-08-30 holds. **It is never shard 0.**
+Only the worker knows it. Work stamps the verified shard identity on every
+item it seals; both the shard's Record and the day's Publisher prefer that
+row. An empty cell means no shard identity was recorded, as on an item that
+never reached Work or on older rows. **It does not mean shard 0.**
 
 `machine_shard` is not in the published projection
 ([../publishing/telemetry-series.md](../publishing/telemetry-series.md)). Which

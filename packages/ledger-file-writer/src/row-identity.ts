@@ -1,10 +1,22 @@
 /** Applies Python ledger row precedence, ranked-cell refusal, and read-side identity validation. */
 import { CandidateIdSchema, RowIdentitySchema } from "@idhazh/common-contracts";
-import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import type { LedgerPeriod } from "./ledger-types";
 
 const RANKED_IDENTITY_CELLS = ["attempt", "unit_id", "pipeline_name", "task_name"] as const;
+
+export function rawRowMatchesWriter(
+  row: RowIdentity, writer: WriterIdentity, unitId: string, contractOwnsRunId: boolean,
+): boolean {
+  const sourceRun = contractOwnsRunId
+    && (row.ledger === "summary-quality-evals" || row.ledger === "item-health" || row.ledger === "run-shards");
+  return row.unit_id === unitId
+    && (sourceRun || row.run_id === writer.run_id)
+    && row.attempt === writer.attempt && row.job === writer.job
+    && row.pipeline_name === writer.pipeline_name && row.task_name === writer.task_name
+    && row.shard === writer.shard;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

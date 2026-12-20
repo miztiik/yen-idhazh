@@ -1,4 +1,4 @@
-/** Start the native assembly Top stories application under its shared private-pipe lifetime. */
+/** Start the native Top stories application under its shared private-pipe lifetime. */
 import { join } from "node:path";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";

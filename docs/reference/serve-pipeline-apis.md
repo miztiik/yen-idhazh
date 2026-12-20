@@ -21,12 +21,12 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-17` adds the search encoder. Maps dated `2026-12-16` (faithfulness scorer), `2026-12-08` (text encoder), `2026-12-07` and `2026-12-06` retain their original groups only, so an older map cannot name a later group. |
+| A1 | `version` | `2026-12-19` renames the Top stories listener and adds the digest publisher. Maps dated `2026-12-17`, `2026-12-16`, `2026-12-08`, `2026-12-07` and `2026-12-06` retain their original groups; unchanged groups remain readable but neither new group can start from an older map. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
 | A5 | `listeners.delivery.port` | `8789`; gives the existing delivery task its own address. |
-| A6 | `listeners.assembly.port` | `8790`; isolates Top stories selection on its own assembly listener. |
+| A6 | `listeners.top-stories.port` | `8790`; isolates Top stories selection on its own listener. |
 | A7 | `listeners.guardrails.port` | `8791`; isolates polluted-input canary execution, planted-canary picking and result persistence, and judging on its own guardrails listener. |
 | A8 | `idle_timeout_seconds` | The existing 30 seconds; each `ApiApplication` declares `idleTimeoutMode` (`"bounded"` keeps the 30-second cutoff with no opt-out callback, while `"per_request_opt_out"` exposes `disableIdleTimeout` / `beginPlanning` / `beginDelivery` to validated long-running routes). |
 | A9 | `supervision.readiness_timeout_ms` | The existing 30000 milliseconds; startup and owned-child readiness must finish within this wait. |
@@ -37,6 +37,7 @@ Table A - Listener settings
 | A14 | `listeners.text-encoder` | Keeps port `8796` and its existing model startup and cleanup deadlines in the listener override; other groups retain the shared defaults. |
 | A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
 | A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. Its [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) waits the readiness wait for a ready process, the shutdown wait for it to drain, and gives its command the forced-exit wait to leave after a stop signal. |
+| A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -59,7 +60,8 @@ The feed package's `scripts/serve-feed-apis.ts` receives planning or feed
 delivery startup; `services/data-delivery/src/serve-delivery-api.ts` receives
 standardized delivery startup; the probe package's
 `src/api/serve-machine-apis.ts` receives machine startup; the Top stories
-package's `src/serve-top-stories-api.ts` receives assembly startup;
+package's `src/serve-top-stories-api.ts` receives Top stories startup;
+`services/digest-publisher/src/serve-digest-publisher.ts` receives Publisher startup;
 `services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
 startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
 startup. Each native entry validates its complete private packet and builds
@@ -86,13 +88,14 @@ Table B - Route groups
 | B1 | `planning` | Planning and its fetch/parse/collection/stage routes only; no machine inputs or controllers are initialized. |
 | B2 | `machine` | Fingerprint, sampling, task-profile, cache probe, [task recording](task-performance-api.md) and [source-text cleaning](source-text-api.md) share one listener; planning and delivery are absent. |
 | B3 | `delivery` | Either the feed planner delivery handler (`services/feed-ingest-plan`) or the standardized data-delivery service (`services/data-delivery`); no collection inputs or model batches are loaded. |
-| B4 | `assembly` | Native Top stories selection and its read-only health check only; no planner, machine or delivery handlers are mounted. |
+| B4 | `top-stories` | Native Top stories selection and its read-only health check only; no digest assembly or publishing handlers are mounted. |
 | B5 | `guardrails` | Native model-guardrails routes (`services/model-guardrails`): canary runs, planted-canary picking and result persistence, judging and a read-only health check. A listener mounts the routes its mode needs ([routing reference](api-routing.md#current-model-guardrails-family)). No planner, machine or delivery handlers. |
 | B6 | `corpus` | Native [scratch-only harvesting](harvest-corpus-api.md), read-only health and generated schemas; no planner, model or Git writer. |
 | B7 | `similarity-judge` | Prepared Content Similarity scoring only (`services/content-similarity-judge`); no publishing, draw preparation, or model startup. |
 | B8 | `text-encoder` | [Text-only CPU embeddings](../architecture/text-encoder.md); private native readiness, schema and encode routes. |
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
 | B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
+| B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing
@@ -251,7 +254,7 @@ process and cleanup failures still fail the task.
 
 Each task writes its current observation atomically to the named
 `hono-server-planning.json`, `hono-server-machine.json`,
-`hono-server-delivery.json` or `hono-server-assembly.json` in the disposable
+`hono-server-delivery.json` or `hono-server-top-stories.json` in the disposable
 run directory.
 `src/server-evidence.ts` owns the versioned envelope. The probe package's
 `src/api/create-machine-server-evidence.ts` binds it to the real native profile

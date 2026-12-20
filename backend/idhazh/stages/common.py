@@ -11,46 +11,34 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
-from collections.abc import Iterable
-from datetime import date
 from pathlib import Path
-from typing import Any, Final, NamedTuple
+from typing import Any, Final
 from urllib.error import HTTPError
 
 from pydantic import ValidationError
 
 from idhazh import (
-    assemble,
     config,
-    elements,
     ledger,
     telemetry,
 )
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
-from idhazh.contracts.item_health import FailureCode, ItemHealthRow, ItemStage
+from idhazh.contracts.item_health import FailureCode, ItemStage
 from idhazh.contracts.run_manifest import RunManifest
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
-from idhazh.contracts.summary import Summary
-from idhazh.contracts.visual_decision import PAYLOAD_SUFFIX
-from idhazh.evals import evidence
+from idhazh.day_partition import day_dir
 from idhazh.llm.server import (
     Completion,
     TurnMarkers,
     is_context_exceeded,
     post,
 )
-from idhazh.telemetry.record import recorded_row
+from idhazh.utc_clock import utc_now
 
 LOG: Final = logging.getLogger("idhazh")
 
 
 VAR_ROOT: Final = config.REPO_ROOT / "backend" / "var" / "run"
-
-
-#: A sibling of `VAR_ROOT` rather than a child, because the run never reads it
-#: back and no downstream job downloads it. A test redirects it the same way.
-EVIDENCE_ROOT: Final = config.REPO_ROOT / evidence.EVIDENCE_ROOT_RELPATH
 
 
 #: Where one run's model-call captures go: beside its items rather than inside
@@ -105,7 +93,7 @@ def silent_tracer() -> telemetry.Tracer:
     Built fresh rather than shared, because a tracer holds the open stack and a
     shared one would let two callers pop each other's spans.
     """
-    return telemetry.Tracer(sink=telemetry.NullSink(), now=assemble.utc_now)
+    return telemetry.Tracer(sink=telemetry.NullSink(), now=utc_now)
 
 
 def _log_no_reply(
@@ -114,7 +102,7 @@ def _log_no_reply(
     LOG.warning(
         "%s",
         telemetry.event(
-            ts=assemble.utc_now(),
+            ts=utc_now(),
             src=ItemStage.SUMMARIZE,
             run=run_id,
             name=telemetry.EventName.ITEM_SUMMARIZE_FAILED,
@@ -206,62 +194,6 @@ def _ask_the_model(
     return completion, no_reply
 
 
-class _ItemPayload(NamedTuple):
-    planned: PlannedItem
-    article: Article | None
-    summary: Summary | None
-    recorded: ItemHealthRow | None
-    eval_path: Path
-    decision_path: Path
-
-
-def _item_payloads(
-    plan: RunPlan, items_dir: Path, *, require_summary: bool = False
-) -> Iterable[_ItemPayload]:
-    for item in plan.items:
-        article_path = items_dir / f"{item.item_id}.article.json"
-        summary_path = items_dir / f"{item.item_id}.summary.json"
-        article_exists = article_path.exists()
-        summary_exists = summary_path.exists()
-        if require_summary and not (article_exists and summary_exists):
-            continue
-        yield _ItemPayload(
-            planned=item,
-            article=(Article.read(article_path) if article_exists else None),
-            summary=(Summary.read(summary_path) if summary_exists else None),
-            # The row the shard sealed for this item, which the census prefers to
-            # rebuilding one (`telemetry.census_row`). Read here rather than at
-            # each census call site so one place knows where an item's payloads
-            # live, which is the same reason the three paths above are here.
-            recorded=recorded_row(items_dir, item.item_id),
-            eval_path=items_dir / f"{item.item_id}.eval.json",
-            decision_path=items_dir / f"{item.item_id}{PAYLOAD_SUFFIX}",
-        )
-
-
-def _extraction_health(
-    article: Article | None, settings: config.Settings
-) -> elements.ExtractionHealth | None:
-    """What the candidate pass got out of one article, for its census row.
-
-    Both writers of the item-health ledger call it, and they have to: the `work`
-    job records rows when its shard finishes, before the `visuals` job
-    runs, and `ledger.ITEM_HEALTH_RULE` keeps the row that names its job. A cell
-    only assemble could fill would be empty for every item a shard had already
-    recorded.
-
-    One article in, three cells out, so the cost is the item and not the archive
-    (Guardrail #12).
-    """
-    if article is None:
-        return None
-    return elements.extraction_health(
-        article,
-        config=settings.app.elements,
-        min_chart_points=settings.app.visuals.min_chart_points,
-    )
-
-
 def _load_day(path: Path) -> DigestDay | None:
     return DigestDay.from_json(path.read_text(encoding="utf-8")) if path.exists() else None
 
@@ -306,40 +238,9 @@ def _manifest_with_run_vertical_counts(payload: object, day: DigestDay) -> RunMa
     return RunManifest.model_validate(migrated)
 
 
-def canonical_dates(dates: Iterable[str]) -> tuple[str, ...]:
-    """Validate and sort the exact caller-named UTC dates."""
-    selected: set[str] = set()
-    for value in dates:
-        try:
-            parsed = date.fromisoformat(value)
-        except ValueError as error:
-            raise ValueError(f"day must be a YYYY-MM-DD UTC date: {value!r}") from error
-        if parsed.isoformat() != value:
-            raise ValueError(f"day must be a YYYY-MM-DD UTC date: {value!r}")
-        selected.add(value)
-    return tuple(sorted(selected))
-
-
-def published_days_on_dates(root: Path, dates: Iterable[str]) -> list[Path]:
-    """Existing committed day payloads for the exact caller-named UTC dates."""
-    return [
-        path
-        for value in canonical_dates(dates)
-        if (path := assemble.day_dir(root, value) / "digest.json").is_file()
-    ]
-
-
-def published_days(root: Path) -> list[Path]:
-    """The source inventory's named day payloads, oldest first, without discovery."""
-    from idhazh.publication import read_inventory
-
-    inventory = read_inventory(root.parent)
-    return [assemble.day_dir(root, value) / "digest.json" for value in reversed(inventory.dates)]
-
-
 def _next_run_n(date: str) -> int:
     """Number a local fingerprint when the caller names no run or execution."""
-    target = assemble.day_dir(PUBLIC_ROOT, date)
+    target = day_dir(PUBLIC_ROOT, date)
     manifest = _load_manifest(target / "run.json", day=_load_day(target / "digest.json"))
     return manifest.runs[-1].n + 1 if manifest else 1
 

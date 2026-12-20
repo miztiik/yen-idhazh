@@ -1,3 +1,5 @@
+import { publicationDayWindow } from '../../../../packages/common-contracts/src/utc-publication-window.ts';
+
 export type TodayAnchor = 'right' | 'centre';
 
 export interface ViewportConfig {
@@ -71,8 +73,7 @@ export function monthsInWindow(window: TimeWindow): string[] {
  * empty calendar space is the honest answer to "there is nothing there".
  */
 export function windowOfDays(day: string, days: number, anchor: TodayAnchor): TimeWindow {
-	const end = anchor === 'right' ? day : shift(day, Math.floor((days - 1) / 2));
-	return { start: shift(end, -(days - 1)), end };
+	return publicationDayWindow(day, days, anchor);
 }
 
 /** A selected span ends at its own source's newest date, never at another source or the clock. */

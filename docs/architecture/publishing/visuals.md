@@ -28,12 +28,9 @@ Six pages, one question each. Arrive at the one holding your question and stop.
 
 ## One model, up to two requests inside `work`
 
-There is no separate visual stage and no second model:
-
-```
-idhazh work --date <D> --selected-articles <file> # summarize, then request a chart only for an eligible item
-idhazh assemble --date <D> --selected-articles <file> # the day payload picks up whatever was drawn
-```
+There is no separate visual stage and no second model. Digest Work requests
+each eligible chart and saves the decision with the item. Digest Publisher
+uses the verified worker output to place the rendered chart in the day.
 
 The worker sends one `/v1/chat/completions` request for the summary, with
 sanitized article text but no chart instructions or reading IDs. After a

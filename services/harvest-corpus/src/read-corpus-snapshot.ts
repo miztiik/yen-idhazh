@@ -8,6 +8,8 @@ import type { CorpusRow, CorpusSnapshot } from "./declare-corpus-contracts";
 import type { CorpusSettings } from "./load-corpus-settings";
 
 export const hashBytes = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+export const CORPUS_MANIFEST_NAME = "corpus.meta.json";
+export const corpusPartPath = (sha256: string): string => `active/${sha256}.jsonl`;
 export type VerifiedPart = { sha256: string; rows: CorpusRow[]; bytes: Uint8Array };
 export type VerifiedCorpus = { snapshot: CorpusSnapshot; manifestSha256: string; parts: VerifiedPart[] };
 
@@ -33,28 +35,26 @@ export async function readBoundedFile(
   } finally { await handle.close(); }
 }
 
-export async function readCorpusSnapshot(
-  root: string, settings: CorpusSettings, signal: AbortSignal,
+export async function verifyCorpusSnapshot(
+  manifest: Uint8Array,
+  readPart: (sha256: string, bytes: number, parts: readonly CorpusSnapshot["parts"][number][]) => Promise<Uint8Array>,
+  settings: Pick<CorpusSettings, "max_snapshot_bytes" | "max_part_bytes">,
+  signal: AbortSignal,
 ): Promise<VerifiedCorpus> {
   try {
-    const manifest = await readBoundedFile(join(root, "corpus.meta.json"), settings.max_snapshot_bytes, signal, "snapshot_limit");
+    signal.throwIfAborted();
+    if (manifest.byteLength > settings.max_snapshot_bytes) throw new CorpusFault("snapshot_limit");
     const snapshot = CorpusSnapshotSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(manifest)));
-    let totalBytes = manifest.byteLength;
+    const totalBytes = snapshot.parts.reduce((total, part) => total + part.bytes, manifest.byteLength);
+    if (totalBytes > settings.max_snapshot_bytes || snapshot.parts.some(part => part.bytes > settings.max_part_bytes)) {
+      throw new CorpusFault("snapshot_limit");
+    }
     const parts: VerifiedPart[] = [];
     const keys = new Set<string>();
-    const names = new Set<string>();
-    if (snapshot.parts.length > 0) {
-      const active = await lstat(join(root, "active"));
-      if (!active.isDirectory() || active.isSymbolicLink()) throw new CorpusFault("invalid_snapshot");
-    }
     for (const part of snapshot.parts) {
       signal.throwIfAborted();
-      if (names.has(part.sha256)) throw new CorpusFault("invalid_snapshot");
-      if (part.bytes > settings.max_part_bytes) throw new CorpusFault("snapshot_limit");
-      names.add(part.sha256);
-      totalBytes += part.bytes;
-      if (totalBytes > settings.max_snapshot_bytes) throw new CorpusFault("snapshot_limit");
-      const bytes = await readBoundedFile(join(root, "active", `${part.sha256}.jsonl`), part.bytes, signal, "invalid_snapshot");
+      const bytes = await readPart(part.sha256, part.bytes, snapshot.parts);
+      signal.throwIfAborted();
       if (bytes.byteLength !== part.bytes || hashBytes(bytes) !== part.sha256) throw new CorpusFault("invalid_snapshot");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
       if (!text.endsWith("\n") || text.includes("\r")) throw new CorpusFault("invalid_snapshot");
@@ -70,6 +70,27 @@ export async function readCorpusSnapshot(
       throw new CorpusFault("invalid_snapshot");
     }
     return { snapshot, manifestSha256: hashBytes(manifest), parts };
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    if (error instanceof CorpusFault) throw error;
+    throw new CorpusFault("invalid_snapshot");
+  }
+}
+
+export async function readCorpusSnapshot(
+  root: string, settings: CorpusSettings, signal: AbortSignal,
+): Promise<VerifiedCorpus> {
+  try {
+    const manifest = await readBoundedFile(join(root, CORPUS_MANIFEST_NAME), settings.max_snapshot_bytes, signal, "snapshot_limit");
+    let checkedActive = false;
+    return await verifyCorpusSnapshot(manifest, async (sha256, bytes) => {
+      if (!checkedActive) {
+        const active = await lstat(join(root, "active"));
+        if (!active.isDirectory() || active.isSymbolicLink()) throw new CorpusFault("invalid_snapshot");
+        checkedActive = true;
+      }
+      return readBoundedFile(join(root, ...corpusPartPath(sha256).split("/")), bytes, signal, "invalid_snapshot");
+    }, settings, signal);
   } catch (error) {
     if (signal.aborted) throw signal.reason;
     if (error instanceof CorpusFault) throw error;

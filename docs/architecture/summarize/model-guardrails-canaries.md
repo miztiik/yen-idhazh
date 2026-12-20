@@ -61,6 +61,11 @@ Table A - Committed canary classes
 
 ### What a case is
 
+The native runner and named-day publication check use the same configuration
+reader. It enforces the Python-owned configuration's calendar date, unique IDs
+and fixture names, required categories and printable review lines; an omitted
+verdict defaults to `CLEAN`.
+
 **A case is an article.** After the sanitizer has run, a case holds at least
 `triage.min_words` words (`config/feed-ingest-plan.json`), the length the planner
 requires of a page, so the planted text is as small a share of it as it would be

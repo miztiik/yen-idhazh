@@ -90,11 +90,11 @@ The returning reader is protected by the read mark and by the run-scoped "new" g
 
 ## The day is folded from one block per run
 
-**No run writes `digest.json`.** A run writes its own block -
+**No worker writes `digest.json`.** The Publisher files each run's own block -
 `state/digest-fragments/<YYYY>/<MM>/<DD>/<run_id>.json`, a `DigestRunFragment` -
-and the published day is folded from every block that is there. That is the
-whole reason the shape exists: a file with one writer cannot carry two runs'
-disagreement, and `digest.json` had been exactly that.
+and folds the published day from that block and its accepted predecessors.
+The blocks have one writer each; the Publisher reconciles the shared day in
+one exact-base delivery.
 
 **The blocks are not under `frontend/public/`, and absence is what keeps them
 out.** Everything in that tree is copied verbatim into the deploy, so blocks
@@ -130,9 +130,15 @@ known to be older.
 **A day written before runs filed their own blocks is left exactly as it is.** A
 recorded run carrying no `run_id` is a block no fragment can reproduce, so
 folding that day would publish only what the blocks hold and delete every story
-the reader has already been shown. `assemble.predates_fragments` is that one
-branch, and it retires itself: once a date's runs all name themselves it is
-false forever after.
+the reader has already been shown. The Publisher keeps the saved edition
+instead. Once a date's runs all name themselves, this exception no longer applies.
+
+The native preparation checks the exact base date before admitting completed
+items. A URL already published is skipped without treating it as a failure;
+fresh siblings remain eligible. If all items are duplicates and their worker
+output is complete, the day and its fragments stay unchanged. A corrected day
+may take that no-op, but a fresh item cannot rebuild it from pre-correction
+fragments.
 
 **Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
 fragment's saved band and reason remain unchanged even when today's confidence
@@ -214,7 +220,10 @@ The CSV append every state ledger once used wrote every row it was handed, and a
 
 So the blind path stayed blind until the last ledger left it, and each caller that owns a repeat is named next to it. The published ledger absorbs a repeat at read time: `load_published` keeps the earliest of two rows, so a row two runs file for one address costs bytes and never moves a date. The health ledgers settle a repeat by their own key and never across runs: the feed-health reader keeps one row per feed per run, so a feed that answered in two runs answered twice and a run recorded twice counts once ([persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
-`stages.assemble._published_rows` joins the assembled day's items to this run's plan, excluding carried items absent from that plan. The publish checkout cannot see an earlier overlapping run's edition, so an item the merge drops can be filed again under the same date. Published readers keep the earliest row for an address; the repeat costs bytes without moving its publication date.
+The native Publisher records only items in the current run's admitted fragment.
+A retry reads the winning edition before rebuilding; carried or newly duplicated
+items do not get new published rows. Readers still keep the earliest row for
+an address when reading historical repeats.
 
 **One path was not safe, and that one was fixed.** The day's run reference counted what the current attempt added rather than what the number introduced, so a replay after a lost manifest write built a payload its own contract rejects - `run 1 items_added disagrees with the items it introduced` - and the day was lost rather than doubled. The count now comes from the assembled day, which is the definition the contract validates against.
 

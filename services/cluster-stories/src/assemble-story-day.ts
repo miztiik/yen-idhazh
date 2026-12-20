@@ -142,6 +142,7 @@ export async function readEarlierDigestDays(
 
 export async function assembleStoryDay(input: {
   root: string;
+  configDir?: string;
   request: AssembleStoryDayRequest;
   settings: Settings;
   recipe: Recipe;
@@ -155,7 +156,7 @@ export async function assembleStoryDay(input: {
 }): Promise<{ result: PreparedStoryDay; articleCount: number; skipCount: number }> {
   const { request, settings, recipe, identity, encoder, operation, deadline, signal, cacheDir } = input;
   const { realRoot, baseDir } = await resolveConfinedBaseDir(input.root, request.base_dir);
-  const configDir = join(realRoot, "config");
+  const configDir = input.configDir ?? join(realRoot, "config");
 
   const base = await resolveStoryBase({
     stateDir: join(baseDir, "state"),

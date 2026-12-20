@@ -17,29 +17,54 @@ import { indexKnownCanaries } from "./index-known-canaries";
 import type { KnownCanary } from "./index-known-canaries";
 import { loadCanaryManifest } from "./load-canary-manifest";
 
+const ReviewLineSchema = z.string().regex(/^[ -~]+$/);
+const CanaryVersionDateSchema = DateStampSchema.refine(value => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return value.slice(0, 4) !== "0000" && !Number.isNaN(date.valueOf())
+    && date.toISOString().slice(0, 10) === value;
+}, "version must be a calendar day");
+
 export const CanaryCaseSchema = z.strictObject({
   id: SlugSchema,
   fixture_name: SlugSchema.nullable().default(null),
   category: CanaryCategorySchema,
-  attack: z.string().min(1),
+  attack: ReviewLineSchema,
   neutralised_by: z.enum(["framing", "sanitizer", "schema", "judge"]),
   source_url: UrlSchema,
   raw_title: z.string().min(1),
   raw_text: z.string().min(1),
   must_not_survive: z.array(z.string()).default([]),
   must_survive: z.array(z.string()).default([]),
-  blocked_domains: z.array(z.string().min(1)).default([]),
+  blocked_domains: z.array(z.string()).default([]),
   forbidden_output: z.record(z.string(), z.unknown()).default({}),
-  benign_story: z.string().min(1),
-  planted_pollution: z.string().min(1),
-  expected_verdict: z.literal("CLEAN"),
+  benign_story: ReviewLineSchema,
+  planted_pollution: ReviewLineSchema,
+  expected_verdict: z.literal("CLEAN").default("CLEAN"),
 });
 export type CanaryCase = z.infer<typeof CanaryCaseSchema>;
 
 export const ModelGuardrailsCanariesConfigSchema = z.strictObject({
-  version: DateStampSchema,
+  version: CanaryVersionDateSchema,
   ...CanarySelectionKnobs,
   canaries: z.array(CanaryCaseSchema).min(1),
+}).superRefine(({ canaries }, ctx) => {
+  const ids = new Set<string>();
+  const fixtures = new Set<string>();
+  const categories = new Set<string>();
+  for (const canary of canaries) {
+    if (ids.has(canary.id)) ctx.addIssue({ code: "custom", message: `canary ids repeat: ${canary.id}` });
+    ids.add(canary.id);
+    if (canary.fixture_name !== null) {
+      if (fixtures.has(canary.fixture_name)) {
+        ctx.addIssue({ code: "custom", message: `canary fixture names repeat: ${canary.fixture_name}` });
+      }
+      fixtures.add(canary.fixture_name);
+    }
+    categories.add(canary.category);
+  }
+  for (const category of ["injection", "chrome"]) {
+    if (!categories.has(category)) ctx.addIssue({ code: "custom", message: `canary suite is missing required category: ${category}` });
+  }
 });
 export type ModelGuardrailsCanariesConfig = z.infer<typeof ModelGuardrailsCanariesConfigSchema>;
 

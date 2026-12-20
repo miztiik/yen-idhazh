@@ -28,6 +28,9 @@ path or an unreadable base selects broader coverage, never an empty pass.
 Documentation-only changes stop there unless a test reads the document.
 For code changes, `gates` runs the full Python suite, lint and type checks.
 It adds the native Bun suites only when their packages or shared inputs change.
+Changes to native Digest Work, Publisher, visual compilation or digest
+projection select the same Bun gate. It runs each package's checks and
+recorded-input tests without dispatching a content workflow.
 `site` type-checks and builds the real site once, checks the Pages size limit
 and published Parquet columns, and runs one browser smoke against that build.
 It runs frontend logic and tooling tests only when selected.
@@ -136,7 +139,10 @@ Without it the first test that cleans text stops with the listener's startup err
 The CSS and publication contract bindings also run the real native consumers.
 Install their locked dependencies with `npm ci --ignore-scripts --prefix frontend`
 and `npm ci --ignore-scripts --prefix tools/check-publication`. The native gate
-also checks and tests the publication package when its inputs change.
+also checks and tests the publication package when its inputs change. The
+named-day check additionally imports the guardrails configuration reader. Install
+its locked dependencies with `bun install --frozen-lockfile --cwd services/model-guardrails`.
+This adds no bytes to the published site.
 
 Every backend test that encodes text through the search encoder runs the real TypeScript
 process the same way. A session fixture starts
@@ -214,8 +220,9 @@ account's twenty concurrent jobs (`CLAUDE.md` Guardrail #2).
 **The pipeline's own pushes start no run at all.** A commit pushed with the
 workflow token does not trigger another workflow, which is GitHub's loop guard
 rather than a filter this repository wrote. So the daily digest, visuals and
-state commits cost nothing here, and `digest.yml` and `backfill.yml` run
-`check-publication` before their own commit because `ci.yml` never sees it.
+state commits cost nothing here, and digest publication and backfill run the
+[native named-day gate](../architecture/publishing/what-stops-a-broken-day-being-published.md)
+before their own commit because `ci.yml` never sees it.
 
 A contract change selects both languages. The frontend hand copies are held
 by the binding tests listed in the
@@ -758,6 +765,8 @@ content workflow or prove new summary quality.
 Run the shared [machine APIs setup](../../.github/actions/machine-apis/action.yml)
 first, then use the encoder's frozen lock and targeted checks. Prepare the
 verified artifacts outside the tests; the owned exchange reads them locally.
+The encoder's frozen install must resolve the ledger writer's Parquet support
+for Task Performance without borrowing dependencies from another workspace.
 
 ```bash
 bun install --frozen-lockfile --cwd services/text-encoder
@@ -811,16 +820,29 @@ around the composer; the
 to read on the next scheduled run.
 
 Check the locked Bun cluster implementation, projection, and `assemble-story-day`
-contracts. Then run the real owned story-services and publication-race check
-against a disposable local origin:
+contracts:
 
 ```bash
 bun install --frozen-lockfile --cwd services/top-stories
 bun install --frozen-lockfile --cwd services/cluster-stories
 bun run --cwd services/cluster-stories check
 bun run --cwd services/cluster-stories test
-bun run --cwd services/cluster-stories test:owned
 ```
+
+For the [native publication retry and retained checks](../architecture/publishing/committing.md),
+use a clean, disposable standalone clone with its own `.git`, not a linked
+worktree or the normal checkout. Prepare the real model assets, owned services,
+frontend and site checker as in the
+[Digest Publisher runtime](../../.github/actions/digest-publisher-runtime/action.yml).
+Set `PUBLISHER_ORACLE_CHECKOUT` to that clone's absolute root and run from it:
+
+```bash
+bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts
+```
+
+The cases build a real site against bounded local origins. Retained check-only
+uses synthetic Actions metadata and a real ZIP; it does not call GitHub.
+The test and CI job allowances do not change the production publication deadline.
 
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
 installed, `bun run --cwd tools/council-caller test:owned` also takes a small
@@ -1240,23 +1262,15 @@ among the six.** They render in the browser, so a failure to render there
 reaches a reader rather than the build. **The build does not answer for every
 story.** A reading document carries `ui.shell_seed_items` stories and
 the browser fetches the rest, so the build never opens the stories past the
-seed. The named-day gate opens all stories, against the committed shape the
-build reads and the served shape a browser fetches. Backfill uses its native
-built-site check, while backfill and the digest workflow retain the existing
-Python named-day checker until its replacement lands with the writer.
-What it checks, and how a rule is added to it, is
+seed. The native named-day gate opens all stories, against the stored shape
+the build reads and the served shape a browser fetches. Digest publication
+and vector backfill call the same gate before delivering a changed day.
+What it checks is in
 [what-stops-a-broken-day-being-published.md](../architecture/publishing/what-stops-a-broken-day-being-published.md).
 
-**The Python named-day checker takes `--day` and the flag repeats.** When
-changing a persisted contract or migrating payloads, validate the affected
-historical cases by name:
-
-```powershell
-python -m idhazh check-publication --day 2026-08-30 --day 2026-08-31
-```
-
-Without `--day`, the Python command checks every committed day; routine CI
-does not sweep the archive.
+For a historical case, select the affected UTC day explicitly in a
+[vector backfill preview](../reference/github-actions.md#vector-backfill).
+The native gate does not sweep the archive.
 
 The native built-site gate is the only check that measures the whole site. It
 counts every file under `frontend/build/` - the directory the Pages deploy
@@ -1387,10 +1401,13 @@ npm run build:canary
 npm run test:browser
 ```
 
-The canary day needs the machine listener for chart text and the
+Install the locked `backend/digest-publication` package before generating a
+canary day. Its native code compiles the named charts and validates and writes
+the Digest JSON. `build:canary` starts the existing listeners when it has no
+prepared day; the
 [strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it)
-for item and title vectors. `build:canary` starts both when it has no prepared
-day. Metadata commands over a prepared fixture do not run the encoder.
+provides item and title vectors. Metadata commands over a prepared fixture do
+not run the encoder.
 
 **Read the ratio rather than the seconds**, because a developer box shares its
 cores with whatever else is running. The readings are in

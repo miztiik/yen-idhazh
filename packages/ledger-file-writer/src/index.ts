@@ -27,13 +27,14 @@ export { validatePlannerFiles } from "./validate-planner-files";
 export { initializeParquetWasm } from "./parquet/wasm-serializer";
 export { decodeLedgerEnvelope, readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 export {
-  checkParquetFields, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
+  checkParquetFields, decodeParquetRows, decodeParquetTable, parquetHistoricalFieldMismatch, parquetFieldMismatch,
   readParquetFooter, readVerifiedParquetRows,
 } from "./parquet/read-verified-table";
-export { readVerifiedLedgerJson } from "./read-verified-ledger-json";
+export { decodeLedgerJson, readVerifiedLedgerJson } from "./read-verified-ledger-json";
 export { buildIdentityCells } from "./row-identity";
 export { readPrivateRawDay, verifyPrivateRawFile } from "./read-private-raw-day";
 export { regularLedgerPath } from "./regular-ledger-path";
+export { retainVerifiedLedgerFile } from "./retain-verified-ledger-file";
 export { openCouncilLedgerReader } from "./read-council-ledger";
 export type { CouncilLedgerReader, CouncilLedgerRow } from "./read-council-ledger";
 export { CouncilLedgerEvidenceRefused, CouncilLedgerSourceMissing, CouncilLedgerSourceCorrupt } from "./council-ledger-source";
@@ -67,3 +68,9 @@ export {
   rawDayDirectory, compactPeriodFile, regularPlannerPath, readPlannerDayFiles, readPlannerCompactFile,
 } from "./read-planner-day-files";
 export type { PlannerRawDayFiles } from "./read-planner-day-files";
+export { LedgerFileDecodeError, LedgerHistoryReadError } from "./ledger-history-error";
+export { readLedgerDay } from "./read-period";
+export type { LedgerDay, NamedDayInput } from "./read-period";
+export { readLedgerParquet } from "./read-parquet";
+export type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
+export { PublishedRowProjectionContract } from "./published-row";

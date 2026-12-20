@@ -13,6 +13,9 @@ Both paths require exact completed files and permissions declared separately.
 The Python publisher builds a private candidate on fetched `main`. The
 TypeScript `safe_persist_data` API does the same for Git output, without moving
 the caller's HEAD, index or sparse patterns. Neither API reruns a producer.
+Scheduled Digest publication and retained recovery instead use the same
+[job-local Publisher](../../reference/api-routing.md#current-digest-publisher-family)
+and its exact-base delivery batch.
 
 ## When committed data reaches the site
 
@@ -54,16 +57,16 @@ and verify the file and writer identity under the approved raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 
-The digest publisher admits only the current accounting day's raw Task
-Performance prefix, independently of the receipts, and only the tasks
-declared for its job. The work job can deliver `work` and `serve-summarizer`;
-the other jobs can deliver only their own task. Before delivery it checks
-the exact registered path, stored-row digest, file bytes and complete
-pipeline/task writer identity. A host reference must agree with the exact
-verified opening capture for the same execution. The opening can land by
-itself, even if the job produced no plan or closed task. Serving measurements
-go to Task Performance without rewriting the opening. Ordinary digest
-publication receipts alone do not authorize those task files.
+Digest callers admit only their own accounting day's raw Task Performance
+prefix and their declared operations, independently of the receipts. The
+Publisher delivers [its terminal observations](../../reference/task-performance-api.md#time-a-task)
+as an append-only batch, separate from the content candidate. Before delivery
+it checks the exact registered path, stored-row digest, original file bytes and
+complete pipeline/task writer identity. A host reference must agree with the
+exact verified opening capture for the same execution. The opening can land by
+itself, even if the job produced no closed task. Serving measurements go to
+Task Performance without rewriting the opening. Ordinary digest publication
+receipts alone do not authorize those task files.
 
 The [gardener control append](idhazh-gardener.md#control-runner-evidence) admits
 only named control receipts in the run's UTC day for the declared producer
@@ -89,6 +92,8 @@ The rebuilt day determines which chart files to publish. Assembly writes
 missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
+Grouping can hide an alternate telling from the main list; it does not remove
+a chart that the stored edition still names.
 
 The `story-clusters` observation is part of the digest candidate. The
 publisher validates its exact digest, accepted base, recipe and execution
@@ -96,6 +101,8 @@ receipt. A rebuild reads the winning active slice and published addresses
 before applying its saved fragments. It can replace its unpublished draft
 but not an accepted raw file; the winning day sequence carries terminal
 lifecycle entries forward. An unchanged result files nothing new.
+If the fragment ledger is paused or retired, the Publisher refuses a changed
+edition rather than publishing a day it cannot replay.
 
 The selected Top stories and selection run observations follow the same
 candidate rule. A run with zero selected leads writes no `selected-top-stories`
@@ -108,10 +115,12 @@ carry sequential slot positions `1..leads_selected`.
 The [native corpus operation](../../reference/harvest-corpus-api.md) prepares
 once from authenticated current-attempt Articles. Its output stays separate
 from mandatory digest evidence and Pages inputs. Before the first candidate
-and each ordinary push retry, the digest publisher verifies the original seal,
-execution identity, pinned manifest, named plain-file entries, exact LF part
-bytes, row arithmetic, preparation month and absence of an existing receipt for
-that attempt. It never reruns harvesting or reopens worker inputs.
+and each ordinary push retry, the native digest publisher rereads the same
+completed handoff and seal, checks the full writer identity and compares the
+pinned manifest and named plain-file entries with the exact candidate parent.
+It verifies LF part bytes, row arithmetic, preparation month and absence of a
+receipt for that attempt in both the observation day's raw files and its
+indexed compact periods. It never reruns harvesting or reopens worker inputs.
 
 An unchanged parent permits the same prepared update to travel with the digest.
 A changed corpus or expired preparation month drops the update and may file a
@@ -123,6 +132,9 @@ active checkout files. A receipt cannot authorize corpus paths, and a corpus
 update cannot land without its receipt. All optional verification Git operations
 use an earlier cutoff that reserves the configured corpus `operation_timeout_ms`
 for mandatory publication; reaching that cutoff drops the optional group.
+The native writer uses the configured Parquet format and can check historical
+JSON receipts. Selecting JSON for new writes drops the optional group rather
+than silently changing its format.
 Post-push verification checks mandatory digest operations only. A later corpus-
 only advance cannot turn a delivered digest into a lost publication. Success
 does not assert an unverified current corpus outcome.
@@ -159,6 +171,19 @@ The utility never presents the source worker as the writer of new bytes.
 The [manual recovery entry](../../reference/github-actions.md#assembly-recovery)
 defines artifact validation and the checks that must precede its delivery.
 
+The native recovery intake binds the saved selection to the source run, attempt
+and revision, verifies each archive digest, and validates every worker member
+against the shared handoff contracts before staging. It keeps the authoritative
+worker matrix and each shard's original bytes for the same admission used by
+current publication. The streaming archive reader rejects unsafe members and
+enforces member and expanded-size limits. `config/digest-publisher-intake.json`
+sets the shared Work member limits and separate compressed archive budgets;
+the Publisher reads them from its verified execution revision. Cancellation
+stops archive reads; its archive dependencies add no published-site bytes.
+The native console band reads its completeness and decline-rate controls from
+`config/digest-publisher-console.json`, alongside the existing appearance and
+run settings from the execution revision.
+
 Input windows include the planning readers' configured seen and published
 boundaries, not only the console's shorter window. With unbounded published
 history, raw days start at the existing configured `first_ledger_year`; all
@@ -172,8 +197,13 @@ land while that task failure keeps the job red. No tenants means no row and no c
 Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
-Vector backfill is an additional client of `record_publish.py`; it observes its
-real producer and has a separate concrete declaration. The pipeline-test
+Vector backfill prepares exact replacements for repaired days and their month
+indexes in private scratch. The private `jsonc-parser` dependency changes only
+the digest version and embeddings, keeping historical story bytes intact
+without adding anything to the site bundle. Both candidate checks read the
+canary list from the exact execution revision. On a newer base it preserves the prepared
+bytes, refuses a competing change to a target, and refreshes the inventory
+over the winning base. The pipeline-test
 publisher checks downloaded artifacts, executed raw identities and declared
 case roots before invoking the same publisher. A file whose bytes are already
 the committed plain blob at its path is left out before the identity check: a
@@ -317,6 +347,103 @@ and typed failures include the observed tip when available and actual push
 count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
 route or `safe_persist_data` contract changes.
 
+The digest publisher fetches `origin/main` into an isolated base snapshot.
+Private fetches do not move the checkout or its remote-tracking refs. The
+publisher reads only explicit named files, verifies each plain blob,
+and materializes them under a private scratch root. Named writes and deletions
+are prepared with separate add, replacement and deletion permissions; existing
+files supply their exact base mode and object ID, while an immutable add must
+be absent. Preparation and check-only do not push. Delivery remains the sole
+push authority. On `base_moved`, the caller fetches a fresh snapshot and rebuilds
+the derived outputs; `lost` or an otherwise uncertain delivery must be resolved
+before a retry. The caller supplies file and byte limits, a deadline and
+cancellation, and disposes the scratch root when finished.
+The fetch inherits trusted process-scoped Git configuration, including
+credential helpers, as delivery does. Requests do not supply credentials or a
+remote destination; fetch and push still require the same configured origin.
+
+Private Publisher startup must verify the checkout revision and the current
+selection's run, attempt and revision against the trusted job startup.
+The configured assemble deadline starts once before candidate preparation and
+continues across retries; a retry does not reset it. The Publisher measures
+completion again for the candidate it rebuilds after a base move. It does not
+re-date accepted run fragments or change the admitted source provenance.
+Both native callers read `config/digest-publisher.json` from their verified
+checkout for the named-file count, per-file byte limit and total read budget.
+Work uses the existing `config/push-retry.json` Work deadline and backoff.
+Only a confirmed base move retries, with jitter so competing shards do not
+replay together; an unconfirmed push is not replayed.
+The native named-day gate bounds its input and the actual frontend projector
+under the same candidate deadline. Cancelling publication also cancels that
+projection.
+After delivery, the final site build reads the confirmed revision, even if a
+later writer advanced `main`. The shared resolver uses its publication
+inventory, registry and compact indexes to name only published ledger windows
+and the private console's build-time window. Missing data remains the site
+reader's explicit gap; a missing index on a packed ledger is refused.
+Named blobs are size-checked together before one bounded read that verifies
+each object ID; adding an index does not add a Git process per file.
+Story history batches the exact day directories in its configured window,
+including days with no rows. It verifies their parents and reads only matching
+plain files, without repeating a Git path lookup for each day.
+The Console batches its selected manifest and ledger reads. Verified tree
+entries and missing paths are remembered only within the pinned snapshot;
+a retry reads them from its new base.
+Scheduled publication and manual vector backfill use the same resolver.
+Before delivery, the first build uses a private overlay: staged outputs take
+precedence, and unchanged inventory files and state windows come from the same
+exact base. The checkout receives no uncommitted candidate bytes.
+
+The native digest candidate reads the named digest for each day in its UTC
+calendar month from the same snapshot. It validates each day's identity and
+excludes the day being rebuilt from the search-index inputs. Chart reads are
+limited to paths derived from item identities in the existing edition,
+accepted fragments and admitted rendered chart decisions; existing chart
+bytes are returned for staging. These named reads do not discover orphan
+charts. The candidate checker must independently inspect the bounded day
+directory for them.
+
+The caller may pass `{ signal }` as a separate trusted process-control
+argument. Cancellation stops and reaps active Git work and prevents a new
+push. Before any push, it returns the typed `cancelled` error. Once a push was
+attempted, cancellation or a failed confirmation read returns `unconfirmed`
+with the candidate commit, observed tip if available, and push count: the
+remote may already have accepted it. The caller must not automatically replay
+an unconfirmed batch; it must first verify that candidate and its required
+effects.
+
+After confirmed delivery, the native materializer reads the inventory and
+explicitly named state inputs from the observed commit. It refuses foreign
+local changes, preserves only completed writes proven by the invocation's
+receipt, and removes stale state within the named scopes. Its private
+worktree ref records the state baseline for a later materialization.
+
+The shared digest-publisher Work adapter accepts one verified file receipt per
+output. Each adapter receipt carries `sourcePath` relative to the launched
+`stateRoot`, repository-relative `targetPath`, `fileSha256` over the completed
+file bytes, the `WriterIdentity`, `date`, `shard`, and the independent `scope`
+name that permits that target. The caller supplies the trusted job identity,
+date, named Work scopes, state root, and configured base-move retry limit.
+Each scope names its authorized complete writer identity and paths; the receipt
+must match both. Each scope writer must share the trusted run, attempt, revision
+and shard; other writer fields may differ across scopes. The
+adapter accepts independently verified Record, host, task, trace and other
+completed-file receipts; their verification remains the caller's responsibility.
+The adapter does not treat a ledger's logical `content_sha256` as the file hash
+and does not require `row_count` for publication.
+
+The adapter reads the fetched base's named `publication.json`, validates it
+with the native inventory validator, and uses the native serializer to upsert
+only completed state-file byte counts. It delivers that inventory with the
+original immutable Work bytes. On
+`base_moved`, it fetches again and rebuilds only the inventory from that fresh
+tip. Work is never rerun, an existing immutable target refuses the batch, and
+an unconfirmed post-push outcome is never replayed. Cancellation propagates
+through delivery; an interrupted push retains its typed unconfirmed outcome.
+Each state scope remains independently authorized; the inventory path receives
+only its explicit replacement permission. Public dates, counts, and totals are
+copied unchanged.
+
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes
@@ -352,7 +479,7 @@ confirmed delivery and preserves an earlier producer failure.
 
 For a Python publisher adapter, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before assembly or repair work
+Prepare `.github/actions/publication-runtime` before a Python publishing job
 if the caller checks published ledger columns. This supplies Bun and locked
 native packages and proves validator startup outside the checkout. Keep the
 actual built-site column check before the publication commit; startup alone
@@ -360,15 +487,11 @@ does not validate output.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
-   [`record_publish.py`](../../../backend/utilities/record_publish.py) for
-   measure, validate and vector backfill,
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
    for Live telemetry run outcomes, or
    [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
-   These already cover more than the three daily workflows.
 2. Declare the writer's owned paths and ledger prefixes independently of its
    output. Use the ledger registry's
    [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
@@ -394,11 +517,8 @@ does not validate output.
    completed bytes and refuses a different committed file at that name.
    Mutable writes and deletions reject a changed source baseline, as gardener
    does. Derived output can use `prepare` with declared `preparation_scopes`
-   to rebuild only named inputs on a fresh base; digest's
-   `inventory_preparation` and
-   [`digest_assemble.preparation`](../../../backend/utilities/digest_assemble.py)
-   are working examples.
-   Do not rerun models or merge generated text.
+   to rebuild only named inputs on a fresh base. Do not rerun models or merge
+   generated text.
 6. Load `config/push-retry.json` with
    [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
    call `publish(request, repo=..., retry=...)` in the one core. Do not add a

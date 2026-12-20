@@ -1,25 +1,29 @@
 name: Council runtime
 description: Install the locked Council CLI, its owned services, and the shared publication runtime.
+inputs:
+  publisher_runtime_ready:
+    description: The caller has already installed the Digest Publisher runtime.
+    required: false
+    default: 'false'
+
 runs:
   using: composite
   steps:
     - uses: ./.github/actions/publication-runtime
+      if: inputs.publisher_runtime_ready != 'true'
 
     - name: Install locked Council runtime
       shell: bash
       working-directory: ${{ github.workspace }}
+      env:
+        PUBLISHER_RUNTIME_READY: ${{ inputs.publisher_runtime_ready }}
       run: |
         set -euo pipefail
-        packages=(
-          services/serve-pipeline-apis
-          services/host-fingerprints
-          services/task-performance
-          services/host-probes
-          services/data-delivery
-          services/model-guardrails
-          services/content-similarity-judge
-          tools/council-caller
-        )
+        packages=(services/content-similarity-judge tools/council-caller)
+        if [ "$PUBLISHER_RUNTIME_READY" != true ]; then
+          packages=(services/serve-pipeline-apis services/host-fingerprints services/task-performance
+                    services/host-probes services/data-delivery services/model-guardrails "${packages[@]}")
+        fi
         for package in "${packages[@]}"; do
           bun install --frozen-lockfile --cwd "$package"
         done

@@ -92,7 +92,7 @@ export async function readCouncilCompactSource(
   source: CouncilLedgerSource, registration: LedgerRegistration, spec: CouncilLedgerSpec, { period, entry }: CompactSource,
 ) {
   const compact = toRelativePath(".", buildCompactPath(".", registration.prefix, {
-    tier: "compact", period, covers: entry.covers, builtFrom: 0,
+    period, covers: entry.covers,
   }));
   const stem = compact.slice(0, -PATH_FORMATS[0].length);
   for (const format of PATH_FORMATS) {

@@ -29,7 +29,7 @@ from support.prompts import (
 from support.server import RecordedEndpoint, render_chat_request
 from support.source_text import FENCE_CLOSE, FENCE_OPEN
 
-from idhazh import assemble, capture, config, summarize
+from idhazh import capture, config, summarize
 from idhazh.ask_text_analysis import Sentence
 from idhazh.classify import dag
 from idhazh.classify.calls import (
@@ -68,6 +68,7 @@ from idhazh.llm.server import (
 from idhazh.render.chart import compile_chart
 from idhazh.stages.summarize_one_item import _shape_cells, summarize_one_item
 from idhazh.telemetry.record import Flags, ItemRecorder
+from idhazh.utc_clock import utc_now
 from idhazh.visual_validator import validate_plan
 
 VISUALS = config.load(CONFIG_DIR).app.visuals
@@ -1319,16 +1320,12 @@ def test_turn1_classification_gates_stances_and_logs_both_raw_and_effective_valu
     assert "not-a-kind" not in caplog.text
 
 
-def test_classification_propagates_to_digest_view_and_census(
+def test_classification_propagates_to_the_census(
     article_ok: Article,
 ) -> None:
     """Committed config keeps stances on all announcements; closed config still clears effective stances while keeping raw."""
-    from idhazh import assemble
     from idhazh.classify.editorial import apply_stance_gate
     from idhazh.contracts.base import derive_output_digest, derive_url_key
-    from idhazh.contracts.digest_day import DigestStance
-    from idhazh.contracts.digest_view import DigestView
-    from idhazh.contracts.eval_row import ConfidenceBand
     from idhazh.contracts.run_plan import PlannedItem
     from idhazh.contracts.summary import Summary
     from idhazh.contracts.taxonomy import Taxonomy
@@ -1382,21 +1379,6 @@ def test_classification_propagates_to_digest_view_and_census(
         generated_at="2026-11-28T06:00:00Z",
         output_digest=derive_output_digest(summary_text, title=title),
     )
-    digest_item = assemble.to_digest_item(
-        article=article,
-        summary=summary,
-        band=ConfidenceBand.HIGH,
-        source_name="Gov Feed",
-        run_n=1,
-    )
-    view = DigestView.project({"items": [digest_item.model_dump(mode="json")]})
-    served = view.items[0]
-    assert served.article_kind == "announcement"
-    assert served.sentiment == "positive"
-    assert served.stances == [
-        DigestStance(axis=axis, value=value) for axis, value in announcement.stances.items()
-    ]
-
     planned = PlannedItem(
         item_id="article-0000000000000001",
         url_key=derive_url_key(article.canonical_url),
@@ -1532,7 +1514,7 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
         "usage": {"prompt_tokens": 500, "completion_tokens": written_tokens},
     }).encode()
     recorder = ItemRecorder(
-        run_id="2026-11-25-1", flags=Flags(capture_replies=True), now=assemble.utc_now,
+        run_id="2026-11-25-1", flags=Flags(capture_replies=True), now=utc_now,
         log=logging.getLogger("idhazh"),
     )
     with RecordedEndpoint(200, body, markers=markers) as server:

@@ -47,6 +47,11 @@ from typing import Final
 STEM_WIDTH: Final = 7
 
 
+def month_of(date: str) -> str:
+    """Name the month partition of a UTC day."""
+    return date[:STEM_WIDTH]
+
+
 def is_month_stem(stem: str) -> bool:
     """True only for a real calendar month written `YYYY-MM` in ASCII.
 

@@ -17,8 +17,8 @@ startup; requests cannot choose a destination, model, executable or file.
 The cluster package installs no inference stack. Prepare the encoder's
 verified artifacts and use its native task owner to start a cluster command.
 
-The TypeScript task owner (`services/cluster-stories/src/run-digest-story-task.ts`
-and `own-story-services.ts`) supervises the owned `text-encoder`, `top-stories`,
+The Publisher uses `services/cluster-stories/src/own-story-services.ts` to
+supervise the owned `text-encoder`, `top-stories`,
 and `cluster-stories` listeners and supplies a private `0o600` binding file
 under `backend/var/`. The cluster listener verifies the preset bytes, the
 encoder's leased health and its declared batch bound before serving work. The
@@ -29,6 +29,8 @@ loopback, reject browser origins and foreign hosts, disable redirects and cache
 nothing. Typed CloudEvents carry only counts, timings, refusal codes and trace
 relationships, never text, vectors, input identities or leases. Downstream
 encoder and Top stories requests inherit the cluster operation's trace.
+Native callers can import the same owner and its request contracts from the
+cluster package; they do not need a separate story-service client.
 
 Council calls `/api/2026-12-06/draw-story-pairs` from its native encoder task.
 Digest assembly, conflict rebuilds and Recovery call
@@ -157,10 +159,9 @@ holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
 The [owned-listener checks](../how-to/run-the-gates.md#native-text-encoder)
-exercise the routes with the pinned encoder and Top stories listener. They
-check the TypeScript story-services supervisor, `assemble-story-day` projection
-and loser-rebuild UUID adoption (`publication-race.test.ts`) against a
-disposable origin, and Council's draw and generated files separately.
+exercise the routes with the configured encoder and Top stories listener. The
+native Publisher race checks UUID adoption after retry against a disposable
+origin. The Council check exercises its own draw and generated files.
 
 ## Retry cost and vector reuse
 

@@ -3,15 +3,16 @@
 **Last Updated**: 2026-12-02
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
-This page lists the public projections. The machine-readable copy is
-`backend/idhazh/contracts/console_payloads.py`, and it is the one a build reads.
+This page lists the public projections. The build reads the native
+`ConsoleBand` contract from `packages/common-contracts/` and the separate
+source-health view contract from `backend/idhazh/contracts/`.
 
 Every entry has a producer. The band is fetched first; the route rows own
 the migration of their other readers onto native records.
 
 ## The remaining published projections
 
-Every path below is under `frontend/public/`. Every shape is a contract under `backend/idhazh/contracts/`.
+Every path below is under `frontend/public/`.
 
 | Dataset | Reader it replaces | Published to | Schema |
 | --- | --- | --- | --- |
@@ -74,22 +75,20 @@ registry refresh, browser questions, shared addresses and answer copies.
 
 ## The producers
 
-Each dataset has its own module under `backend/idhazh/telemetry/publish/`. None
-of them spells a path, a write rule or a prune of its own: `series.py` owns
-those and every producer obeys the same three rules from the same place.
-
-`stages.assemble.stage_assemble` calls none of them directly. It calls
-`dispatch.publish_all`, and `dispatch.PROJECTIONS` is the one place the order is
-written down - the tuple the dispatcher walks, so a projection listed there runs
-exactly once and one that is not listed never runs. The dispatcher holds routing
-and nothing else: it names each unit and hands over the roots, the month and the
-day the run is publishing, and every projection's body stays in its own module
-(CLAUDE.md section 1a).
+Digest Publisher writes day metrics before preparing the band so the band
+can include the current candidate. The independent Python telemetry republish
+still uses `telemetry.publish.dispatch`; it does not assemble or deliver a digest.
 
 | Producer | Writes | Reads |
 | --- | --- | --- |
-| `console_band.py` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
-| `day_metrics.py` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+| `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
+| `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+
+The native publication reader for DayMetrics loads only the named UTC day of
+`summary-quality-evals` and `item-health`. It selects an indexed year, month,
+or day before raw files, then settles attempts and the ledger's own business
+keys. Missing or unreadable evidence is reported and omitted, as in the
+existing producer; no later raw file is added to an already indexed day.
 
 The band finds its newest manifest over the bounded named-month cover,
 including the whole month of the plan being assembled. A delayed older plan
@@ -209,12 +208,9 @@ See [committing.md](committing.md) for the independent output declarations.
 
 ### What checks them
 
-`idhazh check-publication` reads every payload back through the shape that wrote it,
-for the months the run touched - and for every month on disk when it is asked
-for the whole tree, which is the sweep `ci.yml` takes on a change that can move
-a contract. Data hygiene belongs there and not in pytest (`CLAUDE.md`
-section 13): it is the producer's own gate on what it just wrote, running where
-the payload is.
+The [native named-day gate](what-stops-a-broken-day-being-published.md) rereads
+the candidate's `console/band.json` through `ConsoleBand` before publication.
+It does not scan the console's month shards or the published archive.
 
 ### Recorded settings and checker movement
 
@@ -391,13 +387,12 @@ chart draws, and after a download that failed, is
 own indexes; retired public mirrors do not contribute months. The read names
 the configured months and opens no telemetry row file.
 
-**The canary writes these payloads too, and it has to write them late.**
-`build_canary_day.py --console-payloads-only` runs the remaining native-backed producers
-`idhazh publish` runs, called from `frontend/scripts/build-canary.mjs` straight
-after it projects the telemetry. Earlier than that and the item-health rows, the
-counters, the span rollup and the telemetry do not exist yet. Before this the
-canary served no band at all, and every console route in the browser suite drew
-the named absence while the suite reported a page that works.
+**The browser fixture writes its band late.**
+`frontend/scripts/build-canary.mjs` calls `build_canary_day.py --console-payloads-only`
+after it files the fixture ledgers and projects telemetry. The native Digest
+publication code then reads the named evidence, validates the band, and writes
+`console/band.json`. The fixture still files its own ledger rows and never
+invokes the Publisher or Git.
 
 ## Design rationale
 

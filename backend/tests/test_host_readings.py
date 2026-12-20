@@ -4,15 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from idhazh import cli
 from idhazh.telemetry import host
-
-
-@pytest.mark.parametrize("pid", ["0", "-1", "not-a-pid"])
-def test_work_cli_refuses_nonpositive_or_malformed_process_identity(pid: str) -> None:
-    with pytest.raises(SystemExit) as refused:
-        cli.main(["work", "--server-pid", pid])
-    assert refused.value.code == 2
 
 
 def test_process_pin_requires_the_named_live_stat_record(

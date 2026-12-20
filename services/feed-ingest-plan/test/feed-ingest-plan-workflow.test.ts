@@ -13,7 +13,7 @@ import { persistLedger } from "../../../packages/ledger-file-writer/src/index";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
-import { LedgerHistoryReadError } from "../src/read-ledger-history/ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 import { resolveHealthDays } from "../src/read-ledger-history/resolve-health-days";
 import { preparePlannerWorkflow, readWorkflowRequest } from "../scripts/feed-ingest-plan-workflow-inputs";
 import { restorePlannerStartup } from "../scripts/restore-planner-startup";

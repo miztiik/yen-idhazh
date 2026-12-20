@@ -13,7 +13,7 @@ backend/idhazh/contracts/*.py <- Pydantic source for native Python payloads.
  |
  +--> Contract.json_schema() <- computed on demand; nothing writes it to disk.
 
-packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest content-label shapes.
+packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest handoff and publication shapes.
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
 
@@ -34,6 +34,14 @@ demand. Python neither reads planner ledgers nor declares their types. The
 gardener delegates planner file validation and compaction to TypeScript;
 generic compact-index and non-planner ledger contracts retain their Pydantic
 owners.
+
+The digest worker handoffs for article, summary, evaluation, item health,
+visual decision and pipeline inputs, and the published day, served view and
+console band, also belong to Zod in `packages/common-contracts/src/schemas/`.
+The worker and publisher validate the same handoff contracts, including
+retained artifacts. Existing evaluation and item-health ledger layouts retain
+their separate owners; their fields are bound to the corresponding handoffs.
+This changes neither the saved wire shapes nor historical read rules.
 
 For Content refresh, Python reads the planner's selected-articles file through
 a small hand-written copy of its declared shape
@@ -351,6 +359,8 @@ Parquet readback. `backend/tests/contracts/test_host_fingerprint_snapshot.py`
 compares that same snapshot with the authoritative model's field order, column
 types, nullability, version and complete row. This binding runs in the existing
 backend gate; the isolated TypeScript checks do not invoke Python.
+The native console reader validates retained row identity and digest before
+normalizing declared legacy host fields and removing the retired job clock.
 
 **An optional field is copied optional.** Pydantic marks a field with a default as not required, so `cpu_model?: string | null` is what the contract says: the key may be absent, and present-but-null is the reading nobody took. A reader that fills every key says so by deriving from the copied type - `Required<HostFingerprintRow>` - rather than by declaring a second interface.
 
@@ -954,6 +964,20 @@ that same window.
 The whole-day count lives in `digest.json`: `items.length` and
 `verticals[].count`. A later run appends to the day payload, but it must not make
 an earlier run's plan look larger than it was.
+
+When continuing a saved historical edition, the Publisher recalculates those
+legacy published counts from that exact day's stories and their introducing run.
+Section-labelled items do not count toward the old feed verticals. The
+migration leaves plan totals and model settings unchanged. The Console reads
+the matching edition only if a saved manifest needs this repair to validate.
+
+The Publisher takes the start time and rank version from the admitted
+selected-articles file, and the pipeline inputs and scorer version from Work's
+validated members. It reads the model preset, sampling policy and configuration
+digests from the admitted source revision, not the recovery checkout. A retry
+keeps that provenance. Its completion clock and
+[digest payload inventory](../publishing/console-site-size.md) describe the
+candidate prepared against the new base.
 
 ## Design rationale
 

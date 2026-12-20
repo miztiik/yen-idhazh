@@ -21,7 +21,7 @@ function shardFiles(root: string) {
   };
 }
 
-type Destination = { root: string; context?: ProbeContext };
+type Destination = { root: string; context?: ProbeContext; signal?: AbortSignal };
 const line = (value: unknown) => `${JSON.stringify(value)}\n`;
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -47,7 +47,7 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
     const processes = openSync(files.processes, "w", 0o600);
     try {
       while (performance.now() < end) {
-        if (existsSync(files.stop)) { receipt.status = "closed"; break; }
+        if (destination.signal?.aborted || existsSync(files.stop)) { receipt.status = "closed"; break; }
         if (readPinnedProcess(server, limit, context, scratch).reason !== null) {
           receipt.status = "server_exited";
           break;
@@ -76,7 +76,7 @@ export async function recordShardMemory(config: ProbeConfig, destination: Destin
           ? null : sample.llama_vmrss_kb + sample.python_vmrss_kb;
         receipt.combined_peak_rss_kb = maxReading(receipt.combined_peak_rss_kb, combined);
         const next = Math.min(end, performance.now() + policy.poll_interval_ms);
-        while (!existsSync(files.stop) && performance.now() < next) {
+        while (!destination.signal?.aborted && !existsSync(files.stop) && performance.now() < next) {
           await Bun.sleep(Math.min(lifecycle.poll_interval_ms, Math.max(0, next - performance.now())));
         }
       }

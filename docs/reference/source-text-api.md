@@ -62,21 +62,21 @@ Python keeps two constants of its own, the link and blob placeholders, because p
 A command that reaches a cleaning call needs the listener, and the listener is started around the command rather than by it. From the repository root, once the machine runtime is installed (the `machine-apis` workflow action installs it):
 
 ```text
-bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/pipeline_test_case.py run ...
+bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python3 backend/utilities/prove_the_entry.py --scope digest
 ```
 
 Table D - How each kind of command gets the listener
 
 | Id | Command | How it gets the listener |
 | --- | --- | --- |
-| D1 | The digest work shard and the digest assembly | The measured launcher already starts the machine listener around them. |
-| D2 | The model-server entry proof, the planted-canary work step, the prompt-budget and record steps, digest recovery, and the pipeline-test test-case and replay steps | `run-listener-task.ts` in the workflow step. |
+| D1 | Native Work, its planted canaries and the pipeline trial shards | The shared native cleaner runs in process. Scheduled Work starts the machine listener for measurement, not to clean text. |
+| D2 | The model-server entry proof, digest recovery and the pipeline-test retained replay | `run-listener-task.ts` in the workflow step. |
 | D3 | The summary-evaluation generation phase | Its own supervised machine listener, started before the phase reads the model's turn markers. |
 | D4 | A utility run by hand, such as `build_reference_dataset.py split` or `label_queue.py` | `run-listener-task.ts` as above. |
 | D5 | The canary day's build, which draws charts: the browser specs, the canary mode of the frontend check runner, and the `site` job's logic tests | `frontend/scripts/backend-listener.ts` puts `run-listener-task.ts` around `build_canary_day.py`; the `site` job installs the machine runtime. |
 | D6 | The Python tests | The per-worker listener above, selected by the test fixtures and never by the environment. |
 
-Without a listener the command fails at its first cleaning call and names the launcher. Two commands that run together contend for the committed port, so a job wraps one command at a time.
+Without a listener a Python caller fails at its first cleaning call and names the launcher. Two listener commands that run together contend for the committed port, so a job wraps one command at a time.
 
 ## Design rationale
 

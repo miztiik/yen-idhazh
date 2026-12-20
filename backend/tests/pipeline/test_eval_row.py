@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import ast
 import json
 
 import pytest
-from support.paths import REPO_ROOT, read_text
 
 from idhazh import extract
 from idhazh.contracts.base import derive_output_digest
@@ -244,79 +242,3 @@ def test_two_premises_digest_apart_and_the_same_premise_digests_the_same() -> No
 
     assert scored(FULL_TEXT).source_digest == scored(FULL_TEXT).source_digest
     assert scored(FULL_TEXT).source_digest != scored(shorter).source_digest
-
-
-def test_the_work_stage_digests_the_same_text_it_scores() -> None:
-    """The whole value of the column is that these two are one variable.
-
-    A digest of anything else - the fetched page, the untruncated article, the
-    summary - would let a labeller and the scorer disagree about text and read
-    as the scorer being wrong. The suite cannot run the real scorer, whose
-    weights it may not download (Guardrail #7), so what is checked is the wiring:
-    `stage_work` passes one name to `dual_score(seen_text=...)` and to
-    `to_eval_row(premise=...)`.
-    """
-    tree = ast.parse(read_text(REPO_ROOT / "backend" / "idhazh" / "stages" / "work.py"))
-    stage = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "stage_work"
-    )
-
-    def argument(call_name: str, keyword: str) -> str:
-        for node in ast.walk(stage):
-            if not isinstance(node, ast.Call):
-                continue
-            called = node.func
-            spelled = (
-                called.attr if isinstance(called, ast.Attribute) else getattr(called, "id", "")
-            )
-            if spelled != call_name:
-                continue
-            for given in node.keywords:
-                if given.arg == keyword:
-                    assert isinstance(given.value, ast.Name), (
-                        f"{call_name}({keyword}=...) is no longer a plain name"
-                    )
-                    return given.value.id
-        raise AssertionError(f"stage_work no longer calls {call_name}({keyword}=...)")
-
-    assert argument("dual_score", "seen_text") == argument("to_eval_row", "premise")
-
-
-def test_the_work_stage_scores_against_a_different_text_than_it_showed_the_model() -> None:
-    """`hhem_full` only means anything when it reads something `hhem` did not.
-
-    Until 2026-08-27 `stage_work` passed one variable to both, so `hhem_delta`
-    was exactly 0.0 on all 2,232 committed rows and the detector `dual_score`
-    exists to be had never once carried information. Checked as wiring for the
-    same reason as the digest test above: the suite may not download the
-    scorer's weights (Guardrail #7).
-    """
-    tree = ast.parse(read_text(REPO_ROOT / "backend" / "idhazh" / "stages" / "work.py"))
-    stage = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "stage_work"
-    )
-
-    def argument(call_name: str, keyword: str) -> str:
-        for node in ast.walk(stage):
-            if not isinstance(node, ast.Call):
-                continue
-            called = node.func
-            spelled = (
-                called.attr if isinstance(called, ast.Attribute) else getattr(called, "id", "")
-            )
-            if spelled != call_name:
-                continue
-            for given in node.keywords:
-                if given.arg == keyword:
-                    assert isinstance(given.value, ast.Name), (
-                        f"{call_name}({keyword}=...) is no longer a plain name"
-                    )
-                    return given.value.id
-        raise AssertionError(f"stage_work no longer calls {call_name}({keyword}=...)")
-
-    assert argument("dual_score", "seen_text") != argument("dual_score", "full_text")
-    assert argument("dual_score", "full_text") == argument("to_eval_row", "full_text")
