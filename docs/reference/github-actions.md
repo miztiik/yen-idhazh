@@ -489,8 +489,12 @@ Every runner names the checked-out commit in its ledger identity, so the commit
 job rejects a result made from a different code version, unless that exact file
 is already committed at its path: the checkout holds the day's earlier
 dispatches, so a later dispatch's artifact carries their files too, and the
-commit job leaves those out. A dispatch whose artifact holds only such files
-commits nothing and succeeds.
+commit job leaves those out. The Python collector checks that new files belong
+to this run and attempt, then passes only those files, their original Git
+evidence and the declared case roots to the
+[shared native Git writer](../architecture/publishing/committing.md#deliver-completed-python-output-to-main).
+Different bytes already at a target on `main` refuse the whole batch.
+A dispatch whose artifact holds only earlier files commits nothing and succeeds.
 The dispatch never writes production ledgers or digest/site payloads. Gardener
 packs its Parquet independently, and Explorer can query that compact data as
 separate trial tables.

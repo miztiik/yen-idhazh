@@ -53,7 +53,7 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Land Pages outcome records through TypeScript | - | A | DONE | `animated-garbanzo` | - | Fowler |
-| 2 | Land verified trial artifacts through TypeScript | 1 | B | IN-FLIGHT | `delivery-trials` | - | Trials |
+| 2 | Land verified trial artifacts through TypeScript | 1 | B | DONE | `delivery-trials` | - | Trials |
 | 3 | Preserve Live telemetry record commit evidence | 1 | B | DONE | `delivery-live` | - | Fowler |
 | 4 | Land verified Gardener control evidence through TypeScript | 1 | B | DONE | `delivery-control` | - | Control |
 | 5 | Land complete Gardener shards through TypeScript | 4 | C | PENDING | - | - | - |
