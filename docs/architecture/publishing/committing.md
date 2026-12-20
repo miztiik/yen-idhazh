@@ -1,8 +1,9 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-20
 
-Start here when a workflow delivers generated files. Python jobs use
+Start here when a workflow delivers generated files. Pages outcome records
+use native delivery from their Python producer. The other Python `main` jobs use
 [`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
 and its caller-specific adapters. TypeScript callers use
 [`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
@@ -226,8 +227,9 @@ Other writers keep their existing deadlines.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
-Candidates have one parent: the fetched main used to build them. Ordinary
-non-force pushes name the candidate SHA and main explicitly, with `--no-thin`.
+Candidates have one parent: the fetched main used to build them. Pushes name
+the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.
 After fresh-base preparation, completion is checked again. An empty operation
@@ -238,8 +240,9 @@ The invoking checkout's [data delivery config](../../../config/data-delivery.jso
 is the single source of the Git `name` and `email` for Python publishers and
 TypeScript planner delivery. Both set the author and committer explicitly and
 keep that identity across retries, even when the candidate's base changes.
-A missing or invalid file stops delivery without falling back to local Git
-settings or inherited identity variables. Live telemetry snapshots, new
+A missing or invalid file stops candidate creation without falling back to
+local Git settings or inherited identity variables. A completed batch already
+on `main` does not need a new commit identity. Live telemetry snapshots, new
 corpus squash roots and prune records use the same file. Replayed commits
 retain their original identities and dates.
 
@@ -326,6 +329,25 @@ versioned private outcome, bound to its startup nonce and the exact response
 trace. A success must match the confirmed commit and complete target set.
 An absent, foreign or ambiguous outcome provides no count and cannot
 authorize replay. The HTTP status and body are unchanged.
+
+### Deliver completed Python output to main
+
+The Pages recorder keeps ledger admission and writer identity in Python.
+It starts one Bun child with the checkout and source root, sends the exact
+named writes and their original Git evidence over stdin, and reads one
+validated result from stdout. The child's write permissions come from the
+ledger registry, not from paths in the batch. Neither the request nor the result
+is retained as a new artifact. The recorder still logs its existing outcome.
+
+The child uses the exact-base transaction on each inspected tip. Immutable
+files already present with identical bytes are not staged again. A different
+blob, unsafe parent, or clean filter that changes confirmed bytes refuses
+delivery. The producer's source revision need not be an ancestor of the
+new parent. It stays distinct from the candidate's single parent and from
+the remote tip observed after the push. Only seeing the candidate in that
+history and verifying all completed effects confirms that it landed. A
+known rejection can retry within the original task deadline; a push whose
+outcome cannot be verified never triggers another push.
 
 ### Commit an exact-base batch
 

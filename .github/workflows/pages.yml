@@ -169,7 +169,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   # Records every run outcome (deployed, decide-skipped, cancelled, or failed)
-  # into state/raw/pages-publications/ via the shared publisher using GITHUB_TOKEN.
+  # into state/raw/pages-publications/ via native delivery using GITHUB_TOKEN.
   record:
     needs: [decide, build, deploy]
     if: always()
@@ -182,6 +182,8 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
+
+      - uses: ./.github/actions/publication-runtime
 
       - uses: actions/setup-python@v7
         with:

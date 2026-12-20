@@ -5,10 +5,10 @@ from __future__ import annotations
 import random
 import subprocess
 import time
-from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 
+from utilities.native_publication import PublicationResult as PublicationResult
+from utilities.native_publication import Status as Status
 from utilities.publication_git import INVOCATION_DEADLINE, Repository
 from utilities.publication_identity import (
     PublicationIdentityError,
@@ -24,44 +24,6 @@ from utilities.publication_request import (
 from utilities.push_retry import PushRetry
 
 _VERIFICATION_SECONDS = 30
-
-
-class Status(StrEnum):
-    LANDED = "landed"
-    ALREADY_ON_MAIN = "already-on-main"
-    NO_CHANGES = "no-changes"
-    STALE = "stale"
-    LOST = "lost"
-    INTEGRITY_REFUSED = "integrity-refused"
-    REFUSED = "refused"
-    PREPARATION_FAILURE = "preparation-failure"
-
-
-@dataclass(frozen=True, slots=True)
-class PublicationResult:
-    status: Status
-    candidate: str | None = None
-    base: str | None = None
-    observed_tip: str | None = None
-    push_count: int = 0
-    refusal_paths: tuple[str, ...] = ()
-    prepared: bool = False
-    detail: str = ""
-
-    @property
-    def exit_code(self) -> int:
-        if self.status is Status.INTEGRITY_REFUSED:
-            return 2
-        return (
-            0
-            if self.status
-            in {
-                Status.LANDED,
-                Status.ALREADY_ON_MAIN,
-                Status.NO_CHANGES,
-            }
-            else 1
-        )
 
 
 def _matches(

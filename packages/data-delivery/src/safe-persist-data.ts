@@ -386,13 +386,20 @@ async function readGitTargets(
   return (verified ? verifiedTreeEntries : treeEntries)(repository, tree, names, timeout, signal);
 }
 
-function checkGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): void {
+function hasSafeGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): boolean {
   const parts = target.split("/");
   for (let count = 1; count < parts.length; count++) {
     const parent = entries.get(parts.slice(0, count).join("/"));
     if (parent !== undefined && (parent.type !== "tree" || parent.mode !== "040000")) {
-      throw new SafePersistDataError("Completed output parent is not a directory", "integrity-refused", [target]);
+      return false;
     }
+  }
+  return true;
+}
+
+function checkGitParents(entries: ReadonlyMap<string, TreeEntry>, target: string): void {
+  if (!hasSafeGitParents(entries, target)) {
+    throw new SafePersistDataError("Completed output parent is not a directory", "integrity-refused", [target]);
   }
 }
 
@@ -555,7 +562,7 @@ async function createCandidate(
   }
 }
 
-function remainingTimeout(deadline: number): number {
+export function remainingTimeout(deadline: number): number {
   const remaining = Math.ceil(deadline - performance.now());
   if (remaining <= 0) {
     throw new SafePersistDataError("Prepared batch deadline exhausted", "delivery-failed");
@@ -569,6 +576,7 @@ async function buildPreparedBlobs(
   operations: readonly PreparedBatchOperation[],
   deadline: number,
   signal?: AbortSignal,
+  checkCleanFilters = false,
 ): Promise<Map<string, string>> {
   const blobs = new Map<string, string>();
   for (const operation of operations) {
@@ -592,6 +600,15 @@ async function buildPreparedBlobs(
       ["hash-object", "--no-filters", "-w", "--stdin"],
       { input: bytes, timeout: remainingTimeout(deadline), signal },
     );
+    if (checkCleanFilters) {
+      const filtered = await requiredGit(
+        repository, ["hash-object", `--path=${operation.path}`, "--stdin"],
+        { input: bytes, timeout: remainingTimeout(deadline), signal },
+      );
+      if (filtered !== blob) {
+        throw new SafePersistDataError("Git filter changed confirmed bytes", "integrity-refused", [operation.path]);
+      }
+    }
     blobs.set(operation.path, blob);
   }
   return blobs;
@@ -667,7 +684,7 @@ async function createPreparedCandidate(
   }
 }
 
-function operationMatchesTip(
+export function operationMatchesTip(
   operation: PreparedBatchOperation,
   entries: ReadonlyMap<string, TreeEntry>,
   blobs: ReadonlyMap<string, string>,
@@ -694,50 +711,208 @@ function preparedResult(
   });
 }
 
-export async function commitPreparedBatch(
+type PreparedPush = {
+  candidate: string | null;
+  pushCount: number;
+};
+
+type CompletedConfirmation = {
+  tip: string;
+  effectsVisible: boolean;
+  candidateVisible: boolean;
+};
+
+type PushDisposition = "accepted" | "rejected" | "uncertain";
+
+export type PreparedMainPush = PreparedPush & {
+  disposition?: PushDisposition;
+  observedTip?: string;
+  confirmation?: CompletedConfirmation;
+};
+
+function completedPushDisposition(pushed: GitResult, candidate: string): PushDisposition {
+  if (pushed.code === 0) return "accepted";
+  const rejected = new TextDecoder().decode(pushed.stdout).split(/\r?\n/).some(line => {
+    const [flag, ref, detail] = line.split("\t");
+    return flag === "!" && ref === `${candidate}:${MAIN_REF}`
+      && (detail?.startsWith("[rejected]") || detail?.startsWith("[remote rejected]"));
+  });
+  return rejected ? "rejected" : "uncertain";
+}
+
+async function pushPreparedCandidate(
+  input: Pick<CommitPreparedBatchInput, "batch" | "message" | "committer">,
+  repository: string,
+  operations: readonly PreparedBatchOperation[],
+  blobs: ReadonlyMap<string, string>,
+  deadline: number,
+  attempt: PreparedPush,
+  options: { signal?: AbortSignal | undefined; beforePush?: () => void; porcelain?: boolean } = {},
+): Promise<{ candidate: string; pushed: GitResult }> {
+  const { signal } = options;
+  const base = input.batch.base_commit;
+  const candidate = await createPreparedCandidate(
+    repository, base, operations, blobs, input.message, input.committer, deadline, signal,
+  );
+  attempt.candidate = candidate;
+  checkCancellation(signal);
+  options.beforePush?.();
+  const pushed = await runGit(repository, [
+    "push",
+    ...(options.porcelain ? ["--porcelain"] : []),
+    "--no-thin",
+    `--force-with-lease=${MAIN_REF}:${base}`,
+    "--no-follow-tags",
+    "--recurse-submodules=no",
+    "origin",
+    `${candidate}:${MAIN_REF}`,
+  ], {
+    timeout: remainingTimeout(deadline),
+    onSpawn: () => { attempt.pushCount++; },
+    signal,
+  });
+  return { candidate, pushed };
+}
+
+async function readPreparedConfirmation(
+  repository: string,
+  tip: string,
+  candidate: string,
+  operations: readonly PreparedBatchOperation[],
+  blobs: ReadonlyMap<string, string>,
+  deadline: number,
+  signal?: AbortSignal,
+  requireSafeParents = false,
+): Promise<CompletedConfirmation> {
+  const requiredFiles = operations.map(operation => ({ sourcePath: "", targetPath: operation.path }));
+  const entries = await readGitTargets(repository, tip, requiredFiles, remainingTimeout(deadline), true, signal);
+  return {
+    tip,
+    effectsVisible: operations.every(operation => operationMatchesTip(operation, entries, blobs)
+      && (!requireSafeParents || hasSafeGitParents(entries, operation.path))),
+    candidateVisible: await isGitAncestor(repository, candidate, tip, remainingTimeout(deadline), signal),
+  };
+}
+
+type PreparedRoots = Pick<CommitPreparedBatchInput, "repository" | "sourceRoot">;
+
+async function openPreparedWorktree(
+  roots: PreparedRoots, timeout: number, signal?: AbortSignal,
+): Promise<PreparedRoots> {
+  absoluteRoot(roots.sourceRoot, "sourceRoot");
+  absoluteRoot(roots.repository, "repository");
+  const sourceRoot = await realpath(roots.sourceRoot);
+  const repository = await realpath(roots.repository);
+  const worktree = await requiredGit(repository, ["rev-parse", "--show-toplevel"], { timeout, signal });
+  if (await realpath(worktree) !== repository) {
+    throw new SafePersistDataError("Git destination must name the worktree root", "integrity-refused");
+  }
+  return { sourceRoot, repository };
+}
+
+type InspectedPreparedBatch = {
+  repository: string;
+  base: string;
+  entries: ReadonlyMap<string, TreeEntry>;
+  blobs: ReadonlyMap<string, string>;
+};
+
+export async function inspectCompletedMain(
+  roots: PreparedRoots,
+  source: string,
+  operations: readonly PreparedBatchOperation[],
+  baselines: ReadonlyMap<string, ReplacementBaseline>,
+  deadline: number,
+): Promise<InspectedPreparedBatch> {
+  const timeout = () => remainingTimeout(deadline);
+  const { repository, sourceRoot } = await openPreparedWorktree(roots, timeout());
+  await checkVerifiedAuthority(repository, source, timeout());
+  const files = operations.map(operation => ({ sourcePath: operation.path, targetPath: operation.path }));
+  const original = await readGitTargets(repository, source, files, timeout(), true);
+  for (const operation of operations) {
+    checkGitParents(original, operation.path);
+    const baseline = baselines.get(operation.path);
+    if (baseline === undefined || !matchesBaseline(original.get(operation.path), baseline)) {
+      throw new SafePersistDataError("Operation baseline does not match its source commit", "integrity-refused", [operation.path]);
+    }
+  }
+  await refuseNewIgnoredFiles(repository, files.filter(file => !original.has(file.targetPath)), timeout());
+  const blobs = await buildPreparedBlobs(repository, sourceRoot, operations, deadline, undefined, true);
+  const base = await fetchMain(repository, timeout());
+  const entries = base === source ? original : await readGitTargets(repository, base, files, timeout(), true);
+  for (const operation of operations) checkGitParents(entries, operation.path);
+  return { repository, base, entries, blobs };
+}
+
+export async function observeCompletedPush(
+  inspected: InspectedPreparedBatch, candidate: string, operations: readonly PreparedBatchOperation[],
+): Promise<CompletedConfirmation> {
+  const deadline = performance.now() + VERIFICATION_MILLISECONDS;
+  const tip = await fetchMain(inspected.repository, remainingTimeout(deadline));
+  return readPreparedConfirmation(inspected.repository, tip, candidate, operations, inspected.blobs, deadline, undefined, true);
+}
+
+type CompletedPreparation = {
+  inspected: InspectedPreparedBatch;
+  required: readonly PreparedBatchOperation[];
+  attempt: PreparedMainPush;
+  deadline: number;
+};
+
+export function commitInspectedPreparedBatch(
+  rawInput: CommitPreparedBatchInput, inspected: InspectedPreparedBatch,
+  required: readonly PreparedBatchOperation[], attempt: PreparedMainPush, deadline: number,
+): Promise<CommitPreparedBatchResult> {
+  return executePreparedBatch(rawInput, {}, { inspected, required, attempt, deadline });
+}
+
+export function commitPreparedBatch(
   rawInput: CommitPreparedBatchInput,
   options: { signal?: AbortSignal; confirmationPaths?: readonly string[] } = {},
 ): Promise<CommitPreparedBatchResult> {
+  return executePreparedBatch(rawInput, options);
+}
+
+async function executePreparedBatch(
+  rawInput: CommitPreparedBatchInput,
+  options: { signal?: AbortSignal; confirmationPaths?: readonly string[] },
+  completed?: CompletedPreparation,
+): Promise<CommitPreparedBatchResult> {
   const input = CommitPreparedBatchInputSchema.parse(rawInput);
   const requiredPaths = new Set(options.confirmationPaths ?? input.batch.operations.map(operation => operation.path));
-  const required = input.batch.operations.filter(operation => requiredPaths.has(operation.path));
+  const required = completed?.required ?? input.batch.operations.filter(operation => requiredPaths.has(operation.path));
   if (options.confirmationPaths !== undefined && (requiredPaths.size !== options.confirmationPaths.length
     || required.length !== requiredPaths.size || required.length === 0 && input.batch.operations.length > 0)) {
     throw new SafePersistDataError("Confirmation must name distinct required batch targets", "integrity-refused");
   }
   let observedTip: string | null = null;
-  let pushCount = 0;
-  let candidate: string | null = null;
-  const deadline = performance.now() + input.remainingDeadlineSeconds * 1000;
+  const attempt = completed?.attempt ?? { candidate: null, pushCount: 0 };
+  const deadline = completed?.deadline ?? performance.now() + input.remainingDeadlineSeconds * 1000;
   const timeout = () => remainingTimeout(deadline);
   try {
     checkCancellation(options.signal);
-    absoluteRoot(input.sourceRoot, "sourceRoot");
-    absoluteRoot(input.repository, "repository");
-    const sourceRoot = await realpath(input.sourceRoot);
-    const repository = await realpath(input.repository);
-    const worktree = await requiredGit(repository, ["rev-parse", "--show-toplevel"], {
-      timeout: timeout(), signal: options.signal,
-    });
-    if (await realpath(worktree) !== repository) {
-      throw new SafePersistDataError("Git destination must name the worktree root", "integrity-refused");
+    const inspected = completed?.inspected;
+    const { repository, sourceRoot } = inspected === undefined
+      ? await openPreparedWorktree(input, timeout(), options.signal)
+      : { repository: inspected.repository, sourceRoot: input.sourceRoot };
+    if (inspected === undefined) {
+      await checkVerifiedAuthority(repository, input.batch.base_commit, timeout(), options.signal);
     }
-
-    await checkVerifiedAuthority(repository, input.batch.base_commit, timeout(), options.signal);
-    observedTip = await fetchMain(repository, timeout(), options.signal);
+    observedTip = inspected?.base ?? await fetchMain(repository, timeout(), options.signal);
     if (observedTip !== input.batch.base_commit) {
       throw new PreparedBatchDeliveryError(
         "Main moved from the prepared batch base",
         "base_moved",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
 
     const affectedFiles = input.batch.operations
       .map(operation => ({ sourcePath: "", targetPath: operation.path }));
-    const baseEntries = await readGitTargets(repository, input.batch.base_commit, affectedFiles, timeout(), true, options.signal);
+    const baseEntries = inspected?.entries
+      ?? await readGitTargets(repository, input.batch.base_commit, affectedFiles, timeout(), true, options.signal);
     for (const operation of input.batch.operations) {
       checkGitParents(baseEntries, operation.path);
       const current = baseEntries.get(operation.path);
@@ -752,7 +927,8 @@ export async function commitPreparedBatch(
       }
     }
 
-    const blobs = await buildPreparedBlobs(repository, sourceRoot, input.batch.operations, deadline, options.signal);
+    const blobs = inspected?.blobs
+      ?? await buildPreparedBlobs(repository, sourceRoot, input.batch.operations, deadline, options.signal);
     const changedOperations = input.batch.operations.filter(operation => operation.kind === "delete"
       || !matchesPlainBlob(baseEntries.get(operation.path), blobs.get(operation.path)));
     if (changedOperations.length === 0) {
@@ -761,52 +937,39 @@ export async function commitPreparedBatch(
         input.batch.operations.length === 0 ? "no-changes" : "already-on-main",
         input.batch.base_commit,
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
 
-    await refuseNewIgnoredFiles(repository, changedOperations
-      .filter((operation): operation is Exclude<PreparedBatchOperation, { kind: "delete" }> =>
-        operation.kind !== "delete" && baseEntries.get(operation.path) === undefined)
-      .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout(), options.signal);
-    candidate = await createPreparedCandidate(
-      repository,
-      input.batch.base_commit,
-      changedOperations,
-      blobs,
-      input.message,
-      input.committer,
-      deadline,
-      options.signal,
+    if (inspected === undefined) {
+      await refuseNewIgnoredFiles(repository, changedOperations
+        .filter((operation): operation is Exclude<PreparedBatchOperation, { kind: "delete" }> =>
+          operation.kind !== "delete" && baseEntries.get(operation.path) === undefined)
+        .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout(), options.signal);
+    }
+    const { candidate, pushed } = await pushPreparedCandidate(
+      input, repository, changedOperations, blobs, deadline, attempt, {
+        signal: options.signal,
+        beforePush: () => { observedTip = null; },
+        porcelain: completed !== undefined,
+      },
     );
-    checkCancellation(options.signal);
-    observedTip = null;
-    const pushed = await runGit(repository, [
-      "push",
-      "--no-thin",
-      `--force-with-lease=${MAIN_REF}:${input.batch.base_commit}`,
-      "--no-follow-tags",
-      "--recurse-submodules=no",
-      "origin",
-      `${candidate}:${MAIN_REF}`,
-    ], {
-      timeout: timeout(),
-      onSpawn: () => { pushCount++; },
-      signal: options.signal,
-    });
-    observedTip = await fetchMain(repository, timeout(), options.signal);
-    const requiredFiles = required.map(operation => ({ sourcePath: "", targetPath: operation.path }));
-    const finalEntries = await readGitTargets(repository, observedTip, requiredFiles, timeout(), true, options.signal);
-    const requiredOperationsVisible = required
-      .every(operation => operationMatchesTip(operation, finalEntries, blobs));
-    const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout(), options.signal);
-    if (requiredOperationsVisible && candidateVisible) {
+    if (completed !== undefined) completed.attempt.disposition = completedPushDisposition(pushed, candidate);
+    const confirmationDeadline = completed === undefined ? deadline : performance.now() + VERIFICATION_MILLISECONDS;
+    observedTip = await fetchMain(repository, remainingTimeout(confirmationDeadline), options.signal);
+    if (completed !== undefined) completed.attempt.observedTip = observedTip;
+    const confirmation = await readPreparedConfirmation(
+      repository, observedTip, candidate, required, blobs, confirmationDeadline, options.signal, completed !== undefined,
+    );
+    if (completed !== undefined) completed.attempt.confirmation = confirmation;
+    const { effectsVisible, candidateVisible } = confirmation;
+    if (effectsVisible && candidateVisible) {
       return preparedResult(
         "landed",
         input.batch.base_commit,
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
       );
     }
@@ -815,7 +978,7 @@ export async function commitPreparedBatch(
         "Prepared candidate landed but required operations are not visible",
         "lost",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
       );
     }
@@ -824,7 +987,7 @@ export async function commitPreparedBatch(
         "Main moved before the prepared candidate landed",
         "base_moved",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -832,19 +995,19 @@ export async function commitPreparedBatch(
       "Git refused the prepared candidate",
       "delivery-failed",
       observedTip,
-      pushCount,
+      attempt.pushCount,
       changedOperations.map(operation => operation.path),
     );
   } catch (error) {
     if (error instanceof PreparedBatchDeliveryError) throw error;
-    if (pushCount > 0) {
+    if (attempt.pushCount > 0) {
       throw new PreparedBatchDeliveryError(
         "Git push outcome could not be confirmed",
         "unconfirmed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
-        candidate,
+        attempt.candidate,
       );
     }
     if (error instanceof PreparedBatchCancelled) {
@@ -852,7 +1015,7 @@ export async function commitPreparedBatch(
         "Prepared batch cancelled before push",
         "cancelled",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -861,7 +1024,7 @@ export async function commitPreparedBatch(
         "Git cancellation failed before push",
         "delivery-failed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -870,7 +1033,7 @@ export async function commitPreparedBatch(
         error.message,
         error.code === "integrity-refused" ? "integrity-refused" : "delivery-failed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         error.paths,
       );
     }
