@@ -267,7 +267,7 @@ jobs:
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
 
   # Plants this run's picked hostile pages through the digest's own planner entry and
-  # Python worker, then files one canary-runs row per page. The planner's file stays on
+  # native Work, then files one canary-runs row per page. The planner's file stays on
   # this runner and no artifact is uploaded, so work and assemble never read what this
   # job leaves; only its result rows and its own telemetry are committed.
   # docs/architecture/summarize/model-guardrails-planted-canaries.md.

@@ -429,7 +429,7 @@ Table O - Faithfulness-scorer operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
-| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for the digest worker's Python client. |
+| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for native Digest Work. |
 | O2 | POST | `/api/2026-12-17/evaluate-faithfulness` | Plan anchored whitespace word windows, reduce scores by maximum, reuse identical full sources, and return body-free outcomes and model identity. |
 | O3 | GET | `/api/2026-12-17/get-faithfulness-health` | Read observed service readiness, PID, queue depth and verified ONNX model identity (`200` when ready, `503` otherwise). |
 | O4 | GET | `/api/2026-12-17/get-faithfulness-schema` | Read the OpenAPI 3.1 document and JSON Schemas derived on demand via `z.toJSONSchema()`. |

@@ -67,7 +67,7 @@ native case where short non-prose text remains admitted when
 `reject_not_prose` is false, even if `reject_too_short` is true.
 There is no form field or form-based exemption on this API.
 The [whole-piece exception](../../concepts/config/summary-length.md#what-extraction-records-and-what-it-refuses)
-belongs to Python digest extraction; it does not change `POST /parse-document`.
+belongs to the retained Python extractor; it does not change `POST /parse-document`.
 
 The loader requires the existing extraction controls from `config/idhazh.json`,
 and `min_source_words` is a plain number it reads as written; nothing is derived
@@ -157,11 +157,12 @@ The list includes the shared article word counter so a change to its definition
 also changes extraction provenance.
 The named fingerprint also includes API word shortening because it changes
 prepared candidate content without changing the extractor's source readings.
-`sanitizer_version` identifies the cleaner implementation: one TypeScript module,
-which the planner imports and which the Python worker reaches over the machine
-listener. It is `idhazh-sanitizer-4-` followed by the first 16
-hex digits of a SHA-256 of the implementation files of the shared `source-text`
-module in `packages/common-contracts`.
+`sanitizer_version` identifies the shared TypeScript `source-text` cleaner in
+`packages/common-contracts`. The planner cleans extracted text in-process.
+Native Work reads the cleaned selection, applies its configured model-input cap,
+and uses the same module in-process to sanitize and fence the model's source
+input as untrusted data. The identity is `idhazh-sanitizer-4-` followed by the
+first 16 hex digits of a SHA-256 of the module's implementation files.
 A reader compares the string and never parses it.
 Source line endings are normalized before hashing so identical behavior has
 the same identity on Windows and Ubuntu. Provenance participates in the
