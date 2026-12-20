@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Cubic metres per day (processed natural gas)",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rw69gra7ak0kt6xs",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Peak winter deficit forecast","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Last year's winter deficit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Winter household consumption","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Summer household consumption","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4394-4405","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "cubic","value": "430000000"},
+    {"derived": null,"element_id": "quantity-4248-4259","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "cubic","value": "250000000"},
+    {"derived": null,"element_id": "quantity-4678-4689","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "cubic","value": "323000000"},
+    {"derived": null,"element_id": "quantity-4623-4633","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "cubic","value": "54000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Iran's winter gas deficit and demand surge",
+  "type": "dot",
+  "version": "2026-11-25"
+}
