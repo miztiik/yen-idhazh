@@ -694,6 +694,61 @@ function preparedResult(
   });
 }
 
+type PreparedPush = {
+  candidate: string | null;
+  pushCount: number;
+};
+
+async function pushPreparedCandidate(
+  input: Pick<CommitPreparedBatchInput, "batch" | "message" | "committer">,
+  repository: string,
+  operations: readonly PreparedBatchOperation[],
+  blobs: ReadonlyMap<string, string>,
+  deadline: number,
+  attempt: PreparedPush,
+  options: { signal?: AbortSignal | undefined; beforePush?: () => void } = {},
+): Promise<{ candidate: string; pushed: GitResult }> {
+  const { signal } = options;
+  const base = input.batch.base_commit;
+  const candidate = await createPreparedCandidate(
+    repository, base, operations, blobs, input.message, input.committer, deadline, signal,
+  );
+  attempt.candidate = candidate;
+  checkCancellation(signal);
+  options.beforePush?.();
+  const pushed = await runGit(repository, [
+    "push",
+    "--no-thin",
+    `--force-with-lease=${MAIN_REF}:${base}`,
+    "--no-follow-tags",
+    "--recurse-submodules=no",
+    "origin",
+    `${candidate}:${MAIN_REF}`,
+  ], {
+    timeout: remainingTimeout(deadline),
+    onSpawn: () => { attempt.pushCount++; },
+    signal,
+  });
+  return { candidate, pushed };
+}
+
+async function readPreparedConfirmation(
+  repository: string,
+  tip: string,
+  candidate: string,
+  operations: readonly PreparedBatchOperation[],
+  blobs: ReadonlyMap<string, string>,
+  deadline: number,
+  signal?: AbortSignal,
+): Promise<{ effectsVisible: boolean; candidateVisible: boolean }> {
+  const requiredFiles = operations.map(operation => ({ sourcePath: "", targetPath: operation.path }));
+  const entries = await readGitTargets(repository, tip, requiredFiles, remainingTimeout(deadline), true, signal);
+  return {
+    effectsVisible: operations.every(operation => operationMatchesTip(operation, entries, blobs)),
+    candidateVisible: await isGitAncestor(repository, candidate, tip, remainingTimeout(deadline), signal),
+  };
+}
+
 export async function commitPreparedBatch(
   rawInput: CommitPreparedBatchInput,
   options: { signal?: AbortSignal; confirmationPaths?: readonly string[] } = {},
@@ -706,8 +761,7 @@ export async function commitPreparedBatch(
     throw new SafePersistDataError("Confirmation must name distinct required batch targets", "integrity-refused");
   }
   let observedTip: string | null = null;
-  let pushCount = 0;
-  let candidate: string | null = null;
+  const attempt: PreparedPush = { candidate: null, pushCount: 0 };
   const deadline = performance.now() + input.remainingDeadlineSeconds * 1000;
   const timeout = () => remainingTimeout(deadline);
   try {
@@ -730,7 +784,7 @@ export async function commitPreparedBatch(
         "Main moved from the prepared batch base",
         "base_moved",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -761,7 +815,7 @@ export async function commitPreparedBatch(
         input.batch.operations.length === 0 ? "no-changes" : "already-on-main",
         input.batch.base_commit,
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -770,43 +824,22 @@ export async function commitPreparedBatch(
       .filter((operation): operation is Exclude<PreparedBatchOperation, { kind: "delete" }> =>
         operation.kind !== "delete" && baseEntries.get(operation.path) === undefined)
       .map(operation => ({ sourcePath: operation.source_path, targetPath: operation.path })), timeout(), options.signal);
-    candidate = await createPreparedCandidate(
-      repository,
-      input.batch.base_commit,
-      changedOperations,
-      blobs,
-      input.message,
-      input.committer,
-      deadline,
-      options.signal,
+    const { candidate, pushed } = await pushPreparedCandidate(
+      input, repository, changedOperations, blobs, deadline, attempt, {
+        signal: options.signal,
+        beforePush: () => { observedTip = null; },
+      },
     );
-    checkCancellation(options.signal);
-    observedTip = null;
-    const pushed = await runGit(repository, [
-      "push",
-      "--no-thin",
-      `--force-with-lease=${MAIN_REF}:${input.batch.base_commit}`,
-      "--no-follow-tags",
-      "--recurse-submodules=no",
-      "origin",
-      `${candidate}:${MAIN_REF}`,
-    ], {
-      timeout: timeout(),
-      onSpawn: () => { pushCount++; },
-      signal: options.signal,
-    });
     observedTip = await fetchMain(repository, timeout(), options.signal);
-    const requiredFiles = required.map(operation => ({ sourcePath: "", targetPath: operation.path }));
-    const finalEntries = await readGitTargets(repository, observedTip, requiredFiles, timeout(), true, options.signal);
-    const requiredOperationsVisible = required
-      .every(operation => operationMatchesTip(operation, finalEntries, blobs));
-    const candidateVisible = await isGitAncestor(repository, candidate, observedTip, timeout(), options.signal);
-    if (requiredOperationsVisible && candidateVisible) {
+    const { effectsVisible, candidateVisible } = await readPreparedConfirmation(
+      repository, observedTip, candidate, required, blobs, deadline, options.signal,
+    );
+    if (effectsVisible && candidateVisible) {
       return preparedResult(
         "landed",
         input.batch.base_commit,
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
       );
     }
@@ -815,7 +848,7 @@ export async function commitPreparedBatch(
         "Prepared candidate landed but required operations are not visible",
         "lost",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
       );
     }
@@ -824,7 +857,7 @@ export async function commitPreparedBatch(
         "Main moved before the prepared candidate landed",
         "base_moved",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -832,19 +865,19 @@ export async function commitPreparedBatch(
       "Git refused the prepared candidate",
       "delivery-failed",
       observedTip,
-      pushCount,
+      attempt.pushCount,
       changedOperations.map(operation => operation.path),
     );
   } catch (error) {
     if (error instanceof PreparedBatchDeliveryError) throw error;
-    if (pushCount > 0) {
+    if (attempt.pushCount > 0) {
       throw new PreparedBatchDeliveryError(
         "Git push outcome could not be confirmed",
         "unconfirmed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         required.map(operation => operation.path),
-        candidate,
+        attempt.candidate,
       );
     }
     if (error instanceof PreparedBatchCancelled) {
@@ -852,7 +885,7 @@ export async function commitPreparedBatch(
         "Prepared batch cancelled before push",
         "cancelled",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -861,7 +894,7 @@ export async function commitPreparedBatch(
         "Git cancellation failed before push",
         "delivery-failed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         input.batch.operations.map(operation => operation.path),
       );
     }
@@ -870,7 +903,7 @@ export async function commitPreparedBatch(
         error.message,
         error.code === "integrity-refused" ? "integrity-refused" : "delivery-failed",
         observedTip,
-        pushCount,
+        attempt.pushCount,
         error.paths,
       );
     }
