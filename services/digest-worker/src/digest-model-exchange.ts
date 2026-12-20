@@ -607,6 +607,17 @@ export async function requestDigestSummary(input: {
     throwDigestTransportFailure(error, input.signal, { window });
   }
   const count = { tokens, window, elapsedMs: Math.trunc(performance.now() - started) };
+  input.signal.throwIfAborted();
+  const room = window - tokens;
+  if (!input.exchange.runtime.thinkingEnabled) {
+    if (room <= 0) {
+      throw new DigestModelExchangeError(
+        "context_exceeded",
+        `refuser=worker; counted_prompt_tokens=${tokens}; window_tokens=${window}; room_tokens=${room}`,
+      );
+    }
+    if (room < payload.max_tokens) payload.max_tokens = room;
+  }
   const reply = await sendCompletion(
     input.exchange,
     payload,

@@ -80,20 +80,21 @@ function countingTransport(completion: ModelTransport): ModelTransport {
   };
 }
 
-test("counts the exact summary messages and sends the unchanged payload despite no room", async () => {
+test("counts the exact summary messages and sends the unchanged payload when it fits", async () => {
   const article = articleOf("The reported result remains in the source.");
   const calls: { url: string; payload: Record<string, unknown> }[] = [];
   const diagnostics: { reported: number | null; warning: boolean }[] = [];
   const initial = await createDigestModelExchange(root);
   const draft = {
-    title: "Reported result", summary: "The report describes a result supported by the source.",
+    title: "Reported result",
+    summary: "The report describes a result supported by the source and explains the final caveat alongside the reported finding.",
     classification: {
       article_kind: initial.taxonomy.article_kinds[0]!.id,
       sentiment: initial.taxonomy.sentiments[0]!.id,
       stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
     },
   };
-  const exchange = { ...initial, contextWindowTokens: 2,
+  const exchange = { ...initial, contextWindowTokens: 32768,
     reportPromptCount: (entry: { reported_prompt_tokens: number | null }, warning: boolean) => {
       diagnostics.push({ reported: entry.reported_prompt_tokens, warning });
     },
@@ -115,6 +116,81 @@ test("counts the exact summary messages and sends the unchanged payload despite 
   expect(calls[1]!.payload).toEqual({ content: "rendered", add_special: true, parse_special: true });
   expect(calls[2]!.payload).toEqual(payload);
   expect(diagnostics).toEqual([{ reported: 90, warning: true }]);
+});
+
+test("summary admission uses every positive token of live room without changing the article", async () => {
+  const initial = await createDigestModelExchange(root);
+  const article = articleOf("The complete prepared article and its final caveat remain together.");
+  const draft = {
+    title: "Reported result",
+    summary: "The report describes a result supported by the source and explains the final caveat alongside the reported finding.",
+    classification: {
+      article_kind: initial.taxonomy.article_kinds[0]!.id,
+      sentiment: initial.taxonomy.sentiments[0]!.id,
+      stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+    },
+  };
+  const window = 32768;
+  for (const [tokens, thinking, expectedLimit] of [
+    [24575, false, 8192], [24576, false, 8192], [24577, false, 8191],
+    [32767, false, 1], [32768, false, null], [32769, false, null],
+    [32769, true, 8192],
+  ] as const) {
+    const sent: Record<string, unknown>[] = [];
+    const exchange = {
+      ...initial,
+      runtime: { ...initial.runtime, thinkingEnabled: thinking, sampling: { ...initial.runtime.sampling, max_tokens: 8192 } },
+      contextWindowTokens: window,
+      reportPromptCount: () => {},
+      transport: async (url: string, payload: Record<string, unknown>) => {
+        if (url.endsWith("/apply-template")) return { prompt: "rendered" };
+        if (url.endsWith("/tokenize")) return { tokens: Array(tokens).fill(1) };
+        sent.push(payload);
+        return { ...modelReply(draft), usage: { prompt_tokens: tokens, completion_tokens: 42 } };
+      },
+    };
+    const original = buildDigestSummaryRequest({ exchange, article });
+    const result = await buildDigestSummary({
+      exchange, article, attempt: 1, generatedAt: "2026-12-18T12:00:00Z",
+      signal: new AbortController().signal,
+    });
+    if (expectedLimit === null) {
+      expect(sent).toEqual([]);
+      expect(result.summary).toMatchObject({
+        status: "failed", failure_code: "context_exceeded",
+        failure_detail: `refuser=worker; counted_prompt_tokens=${tokens}; window_tokens=${window}; room_tokens=${window - tokens}`,
+      });
+    } else {
+      expect(result.summary.status).toBe("ok");
+      expect(sent).toEqual([{ ...original, max_tokens: expectedLimit }]);
+      expect(JSON.stringify(sent[0]!.messages)).toContain(article.text!);
+    }
+  }
+});
+
+test("a clamped summary stopped at the limit is not published", async () => {
+  const initial = await createDigestModelExchange(root);
+  const article = articleOf("The source remains complete.");
+  const sent: Record<string, unknown>[] = [];
+  const exchange = {
+    ...initial,
+    runtime: { ...initial.runtime, thinkingEnabled: false },
+    contextWindowTokens: 91,
+    reportPromptCount: () => {},
+    transport: countingTransport(async (_url, payload) => {
+      sent.push(payload);
+      return {
+        ...modelReply({ title: "Complete title", summary: "This complete-looking reply must still be refused." }),
+        choices: [{ finish_reason: "length", message: { content: '{"title":"Complete title","summary":"This complete-looking reply must still be refused."}' } }],
+      };
+    }),
+  };
+  const result = await buildDigestSummary({
+    exchange, article, attempt: 1, generatedAt: "2026-12-18T12:00:00Z",
+    signal: new AbortController().signal,
+  });
+  expect(sent[0]!.max_tokens).toBe(1);
+  expect(result.summary).toMatchObject({ status: "failed", failure_code: "output_truncated", summary: null });
 });
 
 test("a native context refusal reaches the failed summary without server text", async () => {
@@ -458,9 +534,11 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
   expect(bytes).toBeGreaterThan(addendum.length);
 
   // The retained estimate for a 20-token article is 2198 tokens before the chart addendum.
-  for (const [reported, summaryTokens] of [[4000, 4000], [undefined, 2198]] as const) {
+  for (const [reported, summaryTokens, summaryWindow] of [
+    [4000, 4000, 32768], [undefined, 2198, 32768], [4000, 4000, 91],
+  ] as const) {
     const sent: Record<string, unknown>[] = [];
-    const recorded = { ...exchange, transport: countingTransport(async (url: string, payload: Record<string, unknown>) => {
+    const recorded = { ...exchange, contextWindowTokens: summaryWindow, transport: countingTransport(async (url: string, payload: Record<string, unknown>) => {
       expect(url).toBe(`${initial.runtime.baseUrl}/v1/chat/completions`);
       sent.push(payload);
       return sent.length === 1
@@ -476,7 +554,7 @@ test("chart requests reuse the fenced article and admit only the addendum bytes 
     const refused = await decide(summaryTokens + addendum.length + replyLimit);
     expect(refused.decision).toMatchObject({ none_reason: "not_reachable", asked_the_model: true });
     expect(refused.decision.rationale).toContain("did not fit");
-    expect(sent).toEqual([summaryRequest]);
+    expect(sent).toEqual([{ ...summaryRequest, max_tokens: Math.min(replyLimit, summaryWindow - 90) }]);
 
     const admitted = await decide(summaryTokens + bytes + replyLimit);
     expect(admitted.decision).toMatchObject({ none_reason: "model_declined", asked_the_model: true });
