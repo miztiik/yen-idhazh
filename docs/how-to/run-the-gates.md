@@ -856,6 +856,10 @@ serialized inputs and replays the platform metadata without contacting it:
 bun test --cwd services/digest-publisher ./test/independent-digest-stages.test.ts
 ```
 
+Changes to the Digest workflows or their shared handoff actions select the
+native and Publisher gates. Changes to Work's workflow or shared shard
+runner also select the scorer gate.
+
 For the nonempty Publisher check, point `INDEPENDENT_DIGEST_ORACLE_CHECKOUT`
 at a separate clean checkout with the same prepared story and site runtime.
 Run the same test from the source checkout. The oracle checks the manifest

@@ -102,6 +102,17 @@ test('each native digest package or runtime boundary independently selects the n
 		assert.equal(answer.code, true, path);
 		assert.equal(answer.bun, true, path);
 	}
+	for (const [path, preparesScorer] of [
+		['.github/workflows/digest-plan.yml', false],
+		['.github/workflows/digest-work.yml', true],
+		['.github/actions/run-digest-work-shard/action.yml', true],
+		['.github/actions/upload-digest-stage/action.yml', false]
+	]) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.bun, true, path);
+		assert.equal(answer.text_encoder, true, path);
+		assert.equal(answer.faithfulness, preparesScorer, path);
+	}
 });
 test('the text-analysis caller and its manual workflow select the native gate', () => {
 	for (const path of ['tools/text-analysis-caller/src/run-analysis.ts', '.github/workflows/ner-tests.yml']) {
