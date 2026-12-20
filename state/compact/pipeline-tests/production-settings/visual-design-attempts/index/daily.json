@@ -1,0 +1,17 @@
+{
+  "coverage": [
+    {"covers": "2026-11-14","state": "empty"},
+    {"covers": "2026-11-15","state": "empty"},
+    {"covers": "2026-11-16","state": "empty"},
+    {"covers": "2026-11-17","state": "empty"},
+    {"covers": "2026-11-18","state": "empty"},
+    {"covers": "2026-11-19","state": "empty"},
+    {"covers": "2026-11-20","state": "empty"}
+  ],
+  "entries": [
+    {"bytes": 9560,"covers": "2026-11-13","rows": 1}
+  ],
+  "ledger": "visual-design-attempts",
+  "period": "daily",
+  "version": "2026-11-25"
+}
