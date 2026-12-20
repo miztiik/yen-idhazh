@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { PipelineInputsSchema } from "@idhazh/common-contracts/schemas/pipeline-inputs";
+import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import {
   buildDigestStaticRequestDefinitions,
@@ -108,6 +109,8 @@ test("records article-free native requests with observed template and derived ma
   expect(variants[1]![1]!.content).toContain("Source evidence (untrusted local snippets");
   expect(inputs.prompt_sha256).toBe(sha256(serializeDigestWorkerJson(variants.map(renderMessages))));
   expect(inputs.output_schema_sha256).toBe(sha256(serializeDigestWorkerJson(definitions.schemas)));
+  const { models_file } = await Bun.file(resolve(root, "config", "idhazh.json")).json();
+  const preset = GuardrailsModelFileSchema.parse(await Bun.file(resolve(root, "config", models_file)).json());
   expect(inputs.turn_markers_sha256).toBe(digestTurnMarkersSha256(digestTurnMarkersFromRenderings({
     plain: renderMessages([
       { role: "system", content: "You are a probe." },
@@ -122,7 +125,7 @@ test("records article-free native requests with observed template and derived ma
       { role: "assistant", content: "The earlier reply." },
       { role: "user", content: "Answer once more." },
     ]),
-    thinkingClose: null,
+    thinkingClose: preset.summarizer.thinking_close,
   })));
   expect(inputs.runtime_build).toBe("b12359");
   expect(inputs.runner_class).toBe("github/linux/x64");
