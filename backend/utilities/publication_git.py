@@ -42,6 +42,7 @@ class Repository:
     def run(
         self,
         *args: str,
+        data: bytes | None = None,
         fetches: bool = False,
     ) -> subprocess.CompletedProcess[bytes]:
         env = dict(os.environ)
@@ -57,6 +58,7 @@ class Repository:
                 "--literal-pathspecs",
                 *args,
             ],
+            input=data,
             cwd=self.repo,
             capture_output=True,
             env=env,
@@ -66,9 +68,10 @@ class Repository:
     def git(
         self,
         *args: str,
+        data: bytes | None = None,
         fetches: bool = False,
     ) -> str:
-        done = self.run(*args, fetches=fetches)
+        done = self.run(*args, data=data, fetches=fetches)
         if done.returncode:
             raise RuntimeError(f"git {args[0]}: {done.stderr.decode('utf-8', errors='replace')}")
         return done.stdout.decode("utf-8")
