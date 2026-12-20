@@ -1,6 +1,5 @@
-"""Do the remaining independent consumers verify immutable publication and native receipts?"""
+"""Do native Work and serving receipts share the verified opening evidence?"""
 
-import dataclasses
 import json
 import shutil
 import subprocess
@@ -15,32 +14,8 @@ from support.paths import CONFIG_DIR, REPO_ROOT
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import HOST_FINGERPRINT_PRODUCER, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostHardwareRow
-from idhazh.contracts.ledger_name import LedgerName
-from idhazh.ledger import staging
 from idhazh.llm.serving_metrics import serving_measurement
 from idhazh.telemetry import machine_api, machine_evidence, task_probe
-from utilities.publication_request import IntegrityError, PublicationRequest, Write
-from utilities.publish_to_repo import _verify_preparation
-
-
-def test_preparation_cannot_change_immutable_counts_inside_its_scope() -> None:
-    source, fresh = "a" * 40, "b" * 40
-    scope = f"{staging.staged_path(LedgerName.RUN_SHARDS)}/2026/08/21"
-    path = f"{scope}/completed.parquet"
-    identity = WriterIdentity(
-        run_id="2026-08-21-1", attempt=1, job=ServerJob.ASSEMBLE, shard=0,
-        producer="tests.publisher", git_sha=source,
-    )
-    original = PublicationRequest(
-        identity, "assembled", source, (scope,), (),
-        {path: Write("c" * 64, None, immutable=True)},
-        preparation_scopes=(scope,),
-    )
-    changed = dataclasses.replace(
-        original, source_tip=fresh, writes={path: Write("d" * 64, None, immutable=True)}
-    )
-    with pytest.raises(IntegrityError, match="changed completed artifact"):
-        _verify_preparation(original, changed, fresh)
 
 
 def test_native_digest_work_and_serving_receipts_share_the_verified_opening(

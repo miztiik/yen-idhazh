@@ -57,7 +57,7 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
 | 3 | Preserve Live telemetry record commit evidence | 1 | B | DONE | `delivery-live` | - | Fowler |
 | 4 | Land verified Gardener control evidence through TypeScript | 1 | B | DONE | `delivery-control` | - | Control |
 | 5 | Land complete Gardener shards through TypeScript | 4 | C | DONE | `delivery-shards` | - | Fowler |
-| 6 | Delete the unused Python writer and tests | 2, 3, 5 | D | PENDING | - | - | - |
+| 6 | Delete the unused Python writer and tests | 2, 3, 5 | D | DONE | `delivery-cleanup` | - | Fowler |
 
 ## 2. Land Pages outcome records through TypeScript
 
@@ -194,15 +194,20 @@ Local gates use the [shared selector](../docs/how-to/run-the-gates.md) to list t
   - `backend/utilities/publication_git.py`
   - `backend/utilities/publication_request.py`
   - `backend/utilities/publication_conflict.py`
+  - `backend/utilities/publication_evidence.py`
+  - `backend/utilities/publication_inputs.py`
+  - `backend/utilities/native_publication.py`
   - `backend/tests/gardener/test_shared_publisher.py`
   - `backend/tests/workflows/_harness.py`
   - `backend/tests/workflows/test_commit_script.py`
   - `backend/tests/workflows/test_digest_publication.py`
   - `backend/tests/workflows/test_publication_conflict.py`
+  - `packages/data-delivery/src/safe-persist-data.ts`
   - `packages/data-delivery/test/land-completed-main-batch.test.ts`
   - `docs/architecture/publishing/committing.md`
   - `docs/architecture/publishing/console-payloads.md`
   - `docs/architecture/what-still-runs-in-python.md`
+  - `docs/reference/benchmarks/push-retry-tests.md`
 - **Acceptance gates:** Local: before deletion, record each retired test case and its surviving oracle or retired behavior; run the focused native and caller cases affected by removal. CI: full selected gates on the merge candidate, with native coverage for the retired write path.
 - **Oracle:** Re-search the candidate tree manually for `publish_to_repo`, its write-side `Repository.objects`, `Repository.candidate`, `Repository.push`, and `prepare`/`preparation_scopes`. No live caller or active doc may require a deleted name; every Table A caller must still land or refuse through the native path against a disposable origin. This cannot establish what unregistered external scripts import.
 

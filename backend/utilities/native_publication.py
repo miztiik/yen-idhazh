@@ -96,11 +96,6 @@ def publish_completed_main(
     repo = repo.resolve()
     try:
         request.validate(repo)
-        if request.prepare is not None or request.preparation_scopes or any(
-            write.baseline_tip not in (None, request.source_tip)
-            for write in request.writes.values()
-        ):
-            raise IntegrityError("native delivery requires one original source and no preparation")
         if max_pushes is not None and max_pushes < 1:
             raise IntegrityError("max_pushes must be positive")
         if not request.writes and not request.deletions:

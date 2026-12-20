@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -35,8 +34,6 @@ PROJECTOR_FILES = (
     "frontend/src/lib/payload/project.ts",
 )
 
-SUBSTITUTED_DATE = "2026-08-25"
-SUBSTITUTED_EXECUTION = "40000000001"
 
 
 def projector_files() -> dict[str, str]:
@@ -179,86 +176,3 @@ def _race(tmp_path: Path, env: dict[str, str], relative: str, text: str) -> None
     _git(other, env, "add", relative)
     _git(other, env, "commit", "-m", "racing change")
     _git(other, env, "push", "origin", "main")
-
-
-def _run_commit_script(
-    runner: Path,
-    env: dict[str, str],
-    staged_paths: Sequence[str],
-    settings: dict[str, str],
-    *,
-    authority: Sequence[str] = ("frontend/public",),
-) -> subprocess.CompletedProcess[str]:
-    """Drive the shared publisher with explicit fixture evidence."""
-    import dataclasses
-
-    from idhazh.contracts.base import ServerJob
-    from idhazh.contracts.file_envelope import WriterIdentity
-    from utilities.publication_conflict import PUBLICATION_INVENTORY_PATH, prepare_inventory_replay
-    from utilities.publication_evidence import confirmed
-    from utilities.publication_git import Repository
-    from utilities.publication_request import PublicationRequest
-    from utilities.publish_to_repo import publish
-    from utilities.push_retry import PushRetry
-
-    git = Repository(runner)
-    source = _git(runner, env, "rev-parse", "HEAD").strip()
-    hashes = {
-        path: hashlib.sha256((runner / path).read_bytes()).hexdigest() for path in staged_paths
-    }
-    request = PublicationRequest(
-        WriterIdentity(
-            run_id=f"{SUBSTITUTED_DATE}-{SUBSTITUTED_EXECUTION}",
-            attempt=1,
-            job=ServerJob(settings.get("GITHUB_JOB", "work")),
-            shard=0,
-            producer="tests.completed-publication",
-            git_sha=source,
-        ),
-        settings["COMMIT_MESSAGE"],
-        source,
-        tuple(authority),
-        (),
-        confirmed(
-            git, hashes, source=source, permissions=tuple(authority),
-            mutable=(PUBLICATION_INVENTORY_PATH,),
-        ),
-        preparation_scopes=(
-            (PUBLICATION_INVENTORY_PATH,) if PUBLICATION_INVENTORY_PATH in hashes else ()
-        ),
-    )
-    if PUBLICATION_INVENTORY_PATH in hashes:
-        request = dataclasses.replace(request, prepare=prepare_inventory_replay(runner, request))
-    result = publish(
-        request,
-        repo=runner,
-        retry=PushRetry({"default": 120}, 0.001, 0.001, 1),
-    )
-    return subprocess.CompletedProcess(
-        ["shared-publisher"],
-        result.exit_code,
-        json.dumps(dataclasses.asdict(result), default=str),
-        result.detail,
-    )
-
-
-def _reject_the_first_pushes(origin: Path, count: int) -> None:
-    """Make the origin reject the next pushes before accepting later ones."""
-    budget = origin / "reject-this-many-pushes"
-    budget.write_text(f"{count}\n", encoding="utf-8", newline="\n")
-    hook = origin / "hooks" / "pre-receive"
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(
-        "#!/bin/sh\n"
-        'budget="$(dirname "$0")/../reject-this-many-pushes"\n'
-        'left=$(cat "$budget" 2>/dev/null || echo 0)\n'
-        'if [ "$left" -gt 0 ]; then\n'
-        '  echo $((left - 1)) > "$budget"\n'
-        '  echo "rejecting this push on purpose, $left left" >&2\n'
-        "  exit 1\n"
-        "fi\n"
-        "exit 0\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    hook.chmod(0o755)

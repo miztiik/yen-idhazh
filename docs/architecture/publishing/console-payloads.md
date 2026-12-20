@@ -191,20 +191,12 @@ feed at the reliability floor as `WORTH_A_LOOK`, and insufficient evidence as
 `WORTH_KNOWING` with its denominator. Non-answering feeds remain a subset of the
 at-floor set, not duplicate candidates.
 
-### The refresh paths have one declaration
-
-`REFRESH_PATHS` on the `Commit the day` step names what a rebuild owns after a
-lost push race. It is read from
-[`backend/idhazh/path_classes.py`](../../../backend/idhazh/path_classes.py) by the
-program that prints it for the step, rather than duplicated as a space-split
-workflow string. The staged path list on the same step still moves with a new
-payload root.
-
 **Seed payloads support the first site build, not directory staging.**
-`backend/utilities/publish_to_repo.py` indexes exact confirmed files, so a
-declared output root need not exist in a fresh checkout. ASSEMBLE rebuilds the
-complete derived set before publishing; failure publishes no partial set.
-See [committing.md](committing.md) for the independent output declarations.
+The native Digest Publisher commits exact confirmed files, so a declared
+output root need not exist in a fresh checkout. It rebuilds the complete
+derived set before publishing; failure publishes no partial set. See
+[committing.md](committing.md#commit-an-exact-base-batch) for the independent
+output declarations.
 
 ### What checks them
 
