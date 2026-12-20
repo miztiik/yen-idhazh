@@ -383,6 +383,9 @@ each object ID; adding an index does not add a Git process per file.
 Story history batches the exact day directories in its configured window,
 including days with no rows. It verifies their parents and reads only matching
 plain files, without repeating a Git path lookup for each day.
+The Console batches its selected manifest and ledger reads. Verified tree
+entries and missing paths are remembered only within the pinned snapshot;
+a retry reads them from its new base.
 Scheduled publication and manual vector backfill use the same resolver.
 Before delivery, the first build uses a private overlay: staged outputs take
 precedence, and unchanged inventory files and state windows come from the same

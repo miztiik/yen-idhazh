@@ -83,6 +83,8 @@ function readTreeEntries(output: Buffer): (BaseEntry & { path: string })[] {
 }
 
 export class PublisherBaseGit {
+  private readonly treeEntries = new Map<string, BaseEntry | null>();
+
   private constructor(
     readonly repository: string,
     readonly commit: string,
@@ -272,6 +274,7 @@ export class PublisherBaseGit {
   private async namedEntries(
     paths: readonly string[], kind: "file" | "directory",
   ): Promise<Map<string, BaseEntry | null>> {
+    checkControl(this.control);
     checkNamedCount(paths, this.limits);
     const levels = new Map<number, Set<string>>();
     for (const path of paths) {
@@ -282,24 +285,29 @@ export class PublisherBaseGit {
         levels.set(depth, names);
       }
     }
-    const found = new Map<string, BaseEntry>();
+    const found = this.treeEntries;
     for (const [depth, names] of levels) {
-      const reachable = depth === 1 ? names : [...names].filter(name => {
+      const reachable = [...names].filter(name => {
+        if (found.has(name)) return false;
+        if (depth === 1) return true;
         const parent = found.get(name.slice(0, name.lastIndexOf("/")));
         return parent?.mode === "040000" && parent.type === "tree";
       });
       for (const chunk of gitPathChunks(reachable, this.commit)) {
         const allowed = new Set(chunk);
+        const seen = new Set<string>();
         const maxBuffer = Math.max(1024, chunk.reduce(
           (sum, path) => sum + Buffer.byteLength(path) + this.commit.length + 20, 0,
         ));
         const output = await this.run(["ls-tree", "-z", this.commit, "--", ...chunk], maxBuffer);
         for (const { path, ...entry } of readTreeEntries(output)) {
-          if (!allowed.has(path) || found.has(path)) {
+          if (!allowed.has(path) || seen.has(path)) {
             throw new Error("Unexpected named Git entry");
           }
+          seen.add(path);
           found.set(path, entry);
         }
+        for (const path of chunk) if (!seen.has(path)) found.set(path, null);
       }
     }
     const result = new Map<string, BaseEntry | null>();

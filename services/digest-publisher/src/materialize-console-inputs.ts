@@ -7,7 +7,7 @@ import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest
 import { daysAscending, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import { selectConsoleBandFeedDays } from "../../../backend/digest-publication/src/console-band-select-feed-days";
-import type { PublisherBaseSnapshot } from "./publisher-base-snapshot";
+import type { PublisherBaseSnapshot, PublisherNamedFile } from "./publisher-base-snapshot";
 
 type Period = CompactIndex["period"];
 type Ledger = "summary-quality-evals" | "item-health" | "feed-health" | "host-fingerprint" | "task-performance";
@@ -67,21 +67,32 @@ export async function materializeConsoleInputs(input: {
   if (metrics.grain !== "day") throw new Error("day-metrics ledger registration is invalid");
   const paths = new Set<string>();
   const warnings: Warning[] = [];
-  const files = new Map<string, Awaited<ReturnType<PublisherBaseSnapshot["readNamed"]>> extends Map<string, infer T> ? T : never>();
+  const files = new Map<string, PublisherNamedFile | null>();
+  const manifestPath = (date: string) => `${input.digestRoot}/${date.replaceAll("-", "/")}/run.json`;
+  const metricsPath = (date: string) => `state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  function* batches(names: Iterable<string>): Iterable<string[]> {
+    const wanted = [...new Set(names)];
+    const size = input.snapshot.git.limits.maxFiles;
+    for (let start = 0; start < wanted.length; start += size) yield wanted.slice(start, start + size);
+  }
+  async function prefetch(names: readonly string[]) {
+    for (const batch of batches(names.filter(path => !files.has(path)))) {
+      for (const [path, file] of await input.snapshot.readNamed(batch)) files.set(path, file);
+    }
+  }
   async function fetch(path: string) {
-    if (!files.has(path)) files.set(path, (await input.snapshot.readNamed([path])).get(path) ?? null);
+    await prefetch([path]);
     const value = files.get(path)!;
     if (value !== null) paths.add(path);
     return value;
   }
   async function manifest(date: string) {
-    const folder = `${input.digestRoot}/${date.replaceAll("-", "/")}`;
-    const found = await fetch(`${folder}/run.json`);
+    const found = await fetch(manifestPath(date));
     if (overlay?.date === date) return overlay;
     if (found === null) return null;
-    const decoder = new TextDecoder("utf-8", { fatal: true });
     const parsed = await readHistoricalRunManifest(JSON.parse(decoder.decode(found.bytes)), async () => {
-      const edition = await fetch(`${folder}/digest.json`);
+      const edition = await fetch(`${input.digestRoot}/${date.replaceAll("-", "/")}/digest.json`);
       return edition === null ? null : JSON.parse(decoder.decode(edition.bytes));
     });
     if (parsed.date !== date) throw new Error("Console manifest belongs to another day");
@@ -96,11 +107,13 @@ export async function materializeConsoleInputs(input: {
   }
   const first = offset(anchor, 1 - input.windowDays);
   const prior = offset(first, -input.windowDays);
-  await fetch(`${input.digestRoot}/${today.replaceAll("-", "/")}/run.json`);
-  await fetch(`state/${metrics.prefix}/${today.replaceAll("-", "/")}.json`);
-  for (const date of daysAscending(first, anchor)) {
+  const manifestDates = daysAscending(first, anchor);
+  await prefetch([manifestPath(today), ...manifestDates.map(manifestPath)]);
+  await fetch(manifestPath(today));
+  const metricsPaths = new Set([metricsPath(today)]);
+  for (const date of manifestDates) {
     if ((date === today && input.candidateDayPending) || await manifest(date)) {
-      await fetch(`state/${metrics.prefix}/${date.replaceAll("-", "/")}.json`);
+      metricsPaths.add(metricsPath(date));
     }
   }
   for (const date of daysAscending(prior, offset(first, -1)).reverse()) {
@@ -109,12 +122,13 @@ export async function materializeConsoleInputs(input: {
   }
   const indexes = new Map<Ledger, Map<Period, CompactIndex>>();
   const ledgers: readonly Ledger[] = ["summary-quality-evals", "item-health", "feed-health", "host-fingerprint", "task-performance"];
+  const indexPath = (ledger: Ledger, period: Period) => `state/compact/${catalog.require(ledger).prefix}/index/${period}.json`;
+  await prefetch(ledgers.flatMap(ledger => periods.map(period => indexPath(ledger, period))));
   for (const ledger of ledgers) {
-    const prefix = catalog.require(ledger).prefix;
     const found = new Map<Period, CompactIndex>();
     indexes.set(ledger, found);
     for (const period of periods) {
-      const file = await fetch(`state/compact/${prefix}/index/${period}.json`);
+      const file = await fetch(indexPath(ledger, period));
       if (file === null) continue;
       try {
         const index = CompactIndexSchema.parse(JSON.parse(file.bytes.toString("utf8")));
@@ -125,17 +139,9 @@ export async function materializeConsoleInputs(input: {
     }
   }
   const feedSelected = selectConsoleBandFeedDays([...indexes.get("feed-health")!.values()], [], input.windowDays);
-  async function raw(ledger: Ledger, prefix: string, date: string) {
-    const directory = `state/raw/${prefix}/${date.replaceAll("-", "/")}`;
-    const entries = await input.snapshot.listDayEntries(directory);
-    for (const entry of entries) {
-      if (entry.mode === "100644" && entry.type === "blob") await fetch(entry.path);
-      else warnings.push({
-        ledger, kind: "raw", date, path: directory.replace(/^state\//, ""),
-      });
-    }
-  }
-  async function ledgerDays(ledger: Ledger, dates: readonly string[], rawFallback: boolean) {
+  const packedPaths = new Set<string>();
+  const rawDirectories = new Map<string, { ledger: Ledger; date: string }>();
+  function ledgerDays(ledger: Ledger, dates: readonly string[], rawFallback: boolean) {
     const prefix = catalog.require(ledger).prefix;
     for (const date of dates) {
       let selected: { period: Period; covers: string; state: string } | undefined;
@@ -149,15 +155,37 @@ export async function materializeConsoleInputs(input: {
         const parts = selected.covers.split("-");
         const leaf = parts.pop()!;
         const stem = `state/compact/${prefix}/${selected.period}/${parts.length ? parts.join("/") : leaf}/${leaf}`;
-        if (await fetch(`${stem}.parquet`) === null) await fetch(`${stem}.json`);
-      } else if (!selected && rawFallback) await raw(ledger, prefix, date);
+        packedPaths.add(`${stem}.parquet`);
+      } else if (!selected && rawFallback) {
+        rawDirectories.set(`state/raw/${prefix}/${date.replaceAll("-", "/")}`, { ledger, date });
+      }
     }
   }
-  await ledgerDays("summary-quality-evals", [...new Set([today, ...daysAscending(prior, anchor)])], true);
-  await ledgerDays("item-health", [...new Set([today, anchor])], true);
-  await ledgerDays("host-fingerprint", daysAscending(offset(first, -1), anchor), true);
-  await ledgerDays("task-performance", daysAscending(offset(first, -1), anchor), false);
-  await ledgerDays("feed-health", feedSelected, false);
+  ledgerDays("summary-quality-evals", [...new Set([today, ...daysAscending(prior, anchor)])], true);
+  ledgerDays("item-health", [...new Set([today, anchor])], true);
+  ledgerDays("host-fingerprint", daysAscending(offset(first, -1), anchor), true);
+  ledgerDays("task-performance", daysAscending(offset(first, -1), anchor), false);
+  ledgerDays("feed-health", feedSelected, false);
+
+  const fallbackPaths = new Set(metricsPaths);
+  for (const batch of batches(packedPaths)) {
+    for (const [path, entry] of await input.snapshot.git.entries(batch)) {
+      if (entry !== null) paths.add(path);
+      else fallbackPaths.add(`${path.slice(0, -".parquet".length)}.json`);
+    }
+  }
+  for (const batch of batches(fallbackPaths)) {
+    for (const [path, entry] of await input.snapshot.git.entries(batch)) {
+      if (entry !== null) paths.add(path);
+    }
+  }
+  for (const [directory, entries] of await input.snapshot.listNamedDayEntries([...rawDirectories.keys()])) {
+    const { ledger, date } = rawDirectories.get(directory)!;
+    for (const entry of entries) {
+      if (entry.mode === "100644" && entry.type === "blob") paths.add(entry.path);
+      else warnings.push({ ledger, kind: "raw", date, path: directory.replace(/^state\//, "") });
+    }
+  }
   const selectedPaths = [...paths].sort();
   await input.snapshot.materializeNamed(selectedPaths);
   return { baseCommit: input.snapshot.baseCommit, anchor, first, selectedPaths, warnings };

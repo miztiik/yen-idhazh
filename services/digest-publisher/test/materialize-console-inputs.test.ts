@@ -55,11 +55,16 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     }));
     await put("state/compact/task-performance/index/daily.json", JSON.stringify({
       version: COMPACT_INDEX_VERSION, ledger: "task-performance", period: "daily",
-      entries: [{ covers: "2026-03-30", rows: 1, bytes: 42 }], coverage: [],
+      entries: [
+        { covers: "2026-03-30", rows: 1, bytes: 42 },
+        { covers: "2026-03-31", rows: 1, bytes: 42 },
+      ], coverage: [],
     }));
     const compact = "state/compact/task-performance/daily/2026/03/30.parquet";
+    const legacy = "state/compact/task-performance/daily/2026/03/31.json";
     await put(compact, "broken parquet");
     await put("state/compact/task-performance/daily/2026/03/30.json", "not selected");
+    await put(legacy, "legacy compact file");
     await put("digest/2026/03/30/run.json", JSON.stringify({
       date: "2026-03-30", runs: [{ ...manifest.runs[0], run_id: "2026-03-30-1",
         started_at: "2026-03-30T12:00:00Z", completed_at: "2026-03-30T12:00:00Z" }],
@@ -99,7 +104,9 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(result.selectedPaths).toContain(candidateMetrics);
     expect(result.selectedPaths).toContain(anchorMetrics);
     expect(result.selectedPaths).toContain(compact);
+    expect(result.selectedPaths).toContain(legacy);
     expect(result.selectedPaths).not.toContain("state/compact/task-performance/daily/2026/03/30.json");
+    expect(await readFile(join(base.inputRoot, ...legacy.split("/")), "utf8")).toBe("legacy compact file");
     expect(await readFile(join(base.inputRoot, ...raw.split("/")), "utf8")).toBe("not a ledger file");
     expect(result.warnings).toContainEqual({
       ledger: "host-fingerprint", kind: "raw", date: "2026-03-31", path: "raw/host-fingerprint/2026/03/31",
