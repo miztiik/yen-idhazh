@@ -268,7 +268,8 @@ jobs:
     needs: scope
     if: needs.scope.outputs.text_encoder == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Allow both bounded Publisher cases and the existing encoder and Council checks.
+    timeout-minutes: 75
     env:
       ONNXRUNTIME_NODE_INSTALL: skip
     steps:
@@ -276,42 +277,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install Python publisher for publication-race check
-        run: python -m pip install -e .
-
-      - uses: ./.github/actions/machine-apis
-
-      - name: Install Top stories API for owned story-day checks
-        run: bun install --frozen-lockfile --cwd services/top-stories
+      - uses: ./.github/actions/digest-publisher-runtime
 
       - name: Check the frozen TypeScript encoder
         run: |
-          bun install --frozen-lockfile --cwd services/text-encoder
           bun run --cwd services/text-encoder check
           bun run --cwd services/text-encoder test
 
       - name: Check the frozen TypeScript cluster service
         run: |
-          bun install --frozen-lockfile --cwd services/cluster-stories
           bun run --cwd services/cluster-stories check
           bun run --cwd services/cluster-stories test
 
-      - name: Prepare the pinned FP32 text artifacts
+      - name: Prepare the default encoder assets for the standalone check
         run: bun run services/text-encoder/scripts/prepare-assets.ts
 
       - name: Check real owned encoding and Task Performance
         run: bun run --cwd services/text-encoder test:owned
 
-      - uses: ./.github/actions/council-runtime
+      - name: Verify native Digest publication retry and retained check-only
+        env:
+          PUBLISHER_ORACLE_CHECKOUT: ${{ github.workspace }}
+        run: bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts
 
-      - name: Exercise owned story services and local Digest publication and recovery
-        run: bun run --cwd services/cluster-stories test:owned
+      - uses: ./.github/actions/council-runtime
+        with:
+          publisher_runtime_ready: 'true'
 
       - name: Check Council preparation through the native encoder
         run: |

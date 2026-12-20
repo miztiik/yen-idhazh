@@ -62,9 +62,9 @@ Two failures with nothing in common used to be welded into one step before the c
 
 **Publication validates changed days before committing them.** A reading
 document carries a seed and the browser fetches the rest, so the build does
-not validate every story. `idhazh check-publication` opens all stories for
-the days named by the publishing jobs, before their build and commit. Routine
-CI does not sweep historical days ([frontend.md](frontend.md)).
+not validate every story. The [named-day gate](what-stops-a-broken-day-being-published.md)
+opens all stories for the days named by the publishing jobs before delivery.
+Routine CI does not sweep historical days ([frontend.md](frontend.md)).
 
 **A weight failure is a number we wrote down ourselves.** `page_weight.ceilings_bytes` in `config/idhazh.json` says how heavy each named page's prerendered HTML may get. Past it the page still reads correctly - what grew is the document, not the meaning. So the gate runs after the commit, in `digest.yml` and in `backfill.yml` alike, and it names only `/404`, which moves when a person edits source and never when a run publishes ([../../how-to/run-the-gates.md](../../how-to/run-the-gates.md)).
 

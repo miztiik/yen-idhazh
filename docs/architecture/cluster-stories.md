@@ -159,10 +159,9 @@ holds the active slice and same-day lifecycle together.
 There is no service state file, publication writer or accepted-state cache.
 
 The [owned-listener checks](../how-to/run-the-gates.md#native-text-encoder)
-exercise the routes with the pinned encoder and Top stories listener. They
-check the TypeScript story-services supervisor, `assemble-story-day` projection
-and loser-rebuild UUID adoption (`publication-race.test.ts`) against a
-disposable origin, and Council's draw and generated files separately.
+exercise the routes with the configured encoder and Top stories listener. The
+native Publisher race checks UUID adoption after retry against a disposable
+origin. The Council check exercises its own draw and generated files.
 
 ## Retry cost and vector reuse
 

@@ -245,8 +245,8 @@ own oracle, and a function that also wrote to a document could only be checked b
 prunable files by image suffix, and a visual is a `.json` document now - the same extension
 `digest.json` and `run.json` carry. Adding `.json` to a suffix set would have made the record
 that a day happened a deletion candidate, which is a much worse failure than an orphan. So a
-visual is **a file named for an item**, which is the rule `render.write.assets_in_day` already
-used and the rule the writer already obeys. It needs no list of names to skip, and a list is
+visual is **a file named for an item**, the same rule the Publisher uses to name it.
+It needs no list of names to skip, and a list is
 what rots: the one that named `digest.json` was written before `run.json` existed, and
 `run.json` walked straight through it. `retention.image_months` is 13, so nothing prunes
 before 2027 either way.

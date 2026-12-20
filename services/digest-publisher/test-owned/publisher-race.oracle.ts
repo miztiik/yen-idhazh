@@ -6,19 +6,24 @@ import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "bun:test";
-import { COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext } from "@idhazh/common-contracts";
+import {
+  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, StoryClustersRowContract,
+} from "@idhazh/common-contracts";
 import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
+import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ZipFile } from "yazl";
 import { persistLedger } from "../../../packages/ledger-file-writer/src/index";
+import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
 import {
   AT, DATE, pipelineInputs, selectedArticle, selection, shard, workerPayloads,
 } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { collectPublisherPerformance } from "../src/collect-publisher-performance";
+import { PublishDigestReceiptSchema } from "../src/declare-publisher-contracts";
 import { executeAdmittedPublisher } from "../src/execute-publisher-command";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
@@ -261,11 +266,26 @@ async function exercisePublisher(mode: "race" | "retained") {
       expect(retainedReceipt.writes.some((write: { path: string }) => write.path === dayPath)).toBe(true);
       return;
     }
+    const readReceipt = async (directory: string) => PublishDigestReceiptSchema.parse(
+      JSON.parse(await readFile(join(directory, "publisher-receipt.json"), "utf8")),
+    );
+    const clusterRowPaths = (receipt: Awaited<ReturnType<typeof readReceipt>>) => {
+      const prefix = `state/raw/story-clusters/${day.replaceAll("-", "/")}/`;
+      return receipt.writes.filter(write => write.path.startsWith(prefix)).map(write => write.path);
+    };
+    const readClusterRow = async (commit: string, path: string) => {
+      const named = join(scratch, "observed", ...path.split("/"));
+      await mkdir(dirname(named), { recursive: true });
+      await writeFile(named, blob(root, commit, path));
+      const held = await readLedgerFile(named, "story-clusters", StoryClustersRowContract);
+      if (held.rows.length !== 1) throw new Error("Expected one stored story cluster row");
+      return held.rows[0]!.row;
+    };
     const second = await prepare(String(run + 1), [shared]);
     const winner = await executeAdmittedPublisher(second);
     expect(winner.status).toBe("landed");
     if (winner.observed_tip === null) throw new Error("Winner has no confirmed tip");
-    const winnerReceipt = JSON.parse(await readFile(join(second.prepared.directory, "publisher-receipt.json"), "utf8"));
+    const winnerReceipt = await readReceipt(second.prepared.directory);
     expect(winnerReceipt.base_commit).toBe(seed);
     expect(git(root, "--git-dir", bare, "rev-parse", "refs/heads/main")).toBe(winner.observed_tip);
     const fragmentPath = `state/digest-fragments/${day.replaceAll("-", "/")}/${day}-${run + 1}.json`;
@@ -305,7 +325,7 @@ async function exercisePublisher(mode: "race" | "retained") {
     } finally {
       gate.abort();
     }
-    const firstReceipt = JSON.parse(await readFile(join(first.prepared.directory, "publisher-receipt.json"), "utf8"));
+    const firstReceipt = await readReceipt(first.prepared.directory);
     expect(firstReceipt.base_commit).toBe(seed);
     git(root, "--git-dir", bare, "push", pathToFileURL(raceBare).href, `${winner.observed_tip}:refs/heads/main`);
     expect(git(root, "--git-dir", raceBare, "rev-parse", "refs/heads/main")).toBe(winner.observed_tip);
@@ -316,7 +336,7 @@ async function exercisePublisher(mode: "race" | "retained") {
     if (retried.observed_tip === null) throw new Error("Retried candidate has no confirmed tip");
     expect(blob(root, retried.observed_tip, fragmentPath)).toEqual(winningFragment);
     expect(blob(root, retried.observed_tip, chartPath)).toEqual(winningChart);
-    const finalReceipt = JSON.parse(await readFile(join(first.prepared.directory, "publisher-receipt.json"), "utf8"));
+    const finalReceipt = await readReceipt(first.prepared.directory);
     expect(finalReceipt.base_commit).toBe(winner.observed_tip);
     expect(finalReceipt.base_commit).not.toBe(firstReceipt.base_commit);
     const finalDay = JSON.parse(git(root, "show", `${retried.observed_tip}:${dayPath}`));
@@ -343,9 +363,39 @@ async function exercisePublisher(mode: "race" | "retained") {
     expect(runs).toContain(`${day}-${run + 1}`);
     expect(runs).toContain(`${day}-${run}`);
     const manifestPath = `frontend/public/digest/${day.replaceAll("-", "/")}/run.json`;
-    const manifest = JSON.parse(blob(root, retried.observed_tip, manifestPath).toString("utf8"));
-    expect(manifest.runs.find((entry: { run_id: string }) => entry.run_id === `${day}-${run}`))
-      .toMatchObject({ items_planned: 3, items_succeeded: 1, items_failed: 1, items_skipped: 1 });
+    const manifest = RunManifestSchema.parse(JSON.parse(git(root, "show", `${retried.observed_tip}:${manifestPath}`)));
+    const winningRun = manifest.runs.find(entry => entry.run_id === `${day}-${run + 1}`);
+    const retriedRun = manifest.runs.find(entry => entry.run_id === `${day}-${run}`);
+    expect(retriedRun).toMatchObject({ items_planned: 3, items_succeeded: 1, items_failed: 1, items_skipped: 1 });
+    if (!winningRun?.completed_at || !retriedRun?.completed_at) throw new Error("Missing candidate completion times");
+    const winningClusterPaths = clusterRowPaths(winnerReceipt);
+    const settledClusterPaths = clusterRowPaths(finalReceipt);
+    // A race may cross midnight UTC. A historical edition cannot advance live story identity.
+    expect(winningClusterPaths).toHaveLength(winningRun.completed_at.startsWith(day) ? 1 : 0);
+    expect(settledClusterPaths).toHaveLength(retriedRun.completed_at.startsWith(day) ? 1 : 0);
+    const [winningPath] = winningClusterPaths;
+    const [settledPath] = settledClusterPaths;
+    if (winningPath) {
+      expect(blob(root, retried.observed_tip, winningPath)).toEqual(blob(root, winner.observed_tip, winningPath));
+      if (settledPath) {
+        const winningRow = await readClusterRow(winner.observed_tip, winningPath);
+        const finalRow = await readClusterRow(retried.observed_tip, settledPath);
+        const sharedCluster = (row: typeof winningRow) => row.active.clusters.find(cluster =>
+          cluster.keys.some(key => key.canonical_key === shared.url_key));
+        const winnerId = sharedCluster(winningRow)?.cluster_id;
+        if (!winnerId) throw new Error("Winner did not record the shared story's UUID");
+        expect(finalRow.observation_revision).toBe(winningRow.observation_revision + 1);
+        expect(sharedCluster(finalRow)?.cluster_id).toBe(winnerId);
+      }
+    }
+    for (const draft of clusterRowPaths(firstReceipt)) {
+      if (draft === settledPath) {
+        expect(finalReceipt.writes.find(write => write.path === draft)?.sha256)
+          .not.toBe(firstReceipt.writes.find(write => write.path === draft)?.sha256);
+      } else {
+        expect(git(root, "ls-tree", retried.observed_tip, "--", draft)).toBe("");
+      }
+    }
     const finalIds: string[] = finalDay.items.map((item: { item_id: string }) => item.item_id);
     for (const id of [shared.item_id, fresh.item_id]) {
       expect(finalIds.filter(value => value === id)).toHaveLength(1);

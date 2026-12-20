@@ -10,8 +10,7 @@
   },
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "bun test --timeout 30000 --path-ignore-patterns '**/publication-race.test.ts' test",
-    "test:owned": "bun test --timeout 300000 test/publication-race.test.ts"
+    "test": "bun test --timeout 30000 test"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",

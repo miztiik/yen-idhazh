@@ -820,16 +820,29 @@ around the composer; the
 to read on the next scheduled run.
 
 Check the locked Bun cluster implementation, projection, and `assemble-story-day`
-contracts. Then run the real owned story-services and publication-race check
-against a disposable local origin:
+contracts:
 
 ```bash
 bun install --frozen-lockfile --cwd services/top-stories
 bun install --frozen-lockfile --cwd services/cluster-stories
 bun run --cwd services/cluster-stories check
 bun run --cwd services/cluster-stories test
-bun run --cwd services/cluster-stories test:owned
 ```
+
+For the [native publication retry and retained checks](../architecture/publishing/committing.md),
+use a clean, disposable standalone clone with its own `.git`, not a linked
+worktree or the normal checkout. Prepare the real model assets, owned services,
+frontend and site checker as in the
+[Digest Publisher runtime](../../.github/actions/digest-publisher-runtime/action.yml).
+Set `PUBLISHER_ORACLE_CHECKOUT` to that clone's absolute root and run from it:
+
+```bash
+bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts
+```
+
+The cases build a real site against bounded local origins. Retained check-only
+uses synthetic Actions metadata and a real ZIP; it does not call GitHub.
+The test and CI job allowances do not change the production publication deadline.
 
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
 installed, `bun run --cwd tools/council-caller test:owned` also takes a small

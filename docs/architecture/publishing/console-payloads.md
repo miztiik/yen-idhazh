@@ -3,15 +3,16 @@
 **Last Updated**: 2026-12-02
 The operator console reads native records as well as the remaining public
 projections. Each crossing into the site needs a contract (Guardrail #11).
-This page lists the public projections. The machine-readable copy is
-`backend/idhazh/contracts/console_payloads.py`, and it is the one a build reads.
+This page lists the public projections. The build reads the native
+`ConsoleBand` contract from `packages/common-contracts/` and the separate
+source-health view contract from `backend/idhazh/contracts/`.
 
 Every entry has a producer. The band is fetched first; the route rows own
 the migration of their other readers onto native records.
 
 ## The remaining published projections
 
-Every path below is under `frontend/public/`. Every shape is a contract under `backend/idhazh/contracts/`.
+Every path below is under `frontend/public/`.
 
 | Dataset | Reader it replaces | Published to | Schema |
 | --- | --- | --- | --- |
@@ -74,22 +75,14 @@ registry refresh, browser questions, shared addresses and answer copies.
 
 ## The producers
 
-Each dataset has its own module under `backend/idhazh/telemetry/publish/`. None
-of them spells a path, a write rule or a prune of its own: `series.py` owns
-those and every producer obeys the same three rules from the same place.
-
-`stages.assemble.stage_assemble` calls none of them directly. It calls
-`dispatch.publish_all`, and `dispatch.PROJECTIONS` is the one place the order is
-written down - the tuple the dispatcher walks, so a projection listed there runs
-exactly once and one that is not listed never runs. The dispatcher holds routing
-and nothing else: it names each unit and hands over the roots, the month and the
-day the run is publishing, and every projection's body stays in its own module
-(CLAUDE.md section 1a).
+Digest Publisher writes day metrics before preparing the band so the band
+can include the current candidate. The independent Python telemetry republish
+still uses `telemetry.publish.dispatch`; it does not assemble or deliver a digest.
 
 | Producer | Writes | Reads |
 | --- | --- | --- |
-| `console_band.py` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
-| `day_metrics.py` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
+| `prepare-console-band.ts` | `console/band.json` | native run manifests and state day-metrics over the widest window; native feed-health, item-health and host-fingerprint through the ledger door; native summary-quality-evals for checker movement |
+| `build-day-metrics.ts` | `state/day-metrics/<YYYY>/<MM>/<DD>.json` | the publication's day and manifest, with that day's native rows |
 
 The native publication reader for DayMetrics loads only the named UTC day of
 `summary-quality-evals` and `item-health`. It selects an indexed year, month,
