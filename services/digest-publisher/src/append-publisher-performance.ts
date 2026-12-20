@@ -13,6 +13,7 @@ export async function appendPublisherPerformance(input: {
   run: ServerRun;
   signal: AbortSignal;
   allowWrites: boolean;
+  captureOpening?: false;
   files: VerifiedDeliveryBatch["files"];
 }) {
   if (!input.allowWrites || input.signal.aborted || input.files.length === 0) return;
@@ -20,7 +21,8 @@ export async function appendPublisherPerformance(input: {
   const files = input.files.map(({ source_path, target_path, sha256 }) => ({ source_path, target_path, sha256 }));
   await deliverDataOverHttp({
     root, directory, sourceRoot: evidenceRoot, run, signal,
-    permittedPaths: [publisherPerformancePrefix("host-fingerprint", date), publisherPerformancePrefix("task-performance", date)],
+    permittedPaths: input.captureOpening === false ? [publisherPerformancePrefix("task-performance", date)]
+      : [publisherPerformancePrefix("host-fingerprint", date), publisherPerformancePrefix("task-performance", date)],
     verifiedBatch: { base_commit: revision, files },
     files: files.map(({ source_path, target_path }) => ({ source_path, target_path })),
     message: `digest: retain publisher task performance ${date}`,

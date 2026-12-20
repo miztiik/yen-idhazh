@@ -1,5 +1,4 @@
 /** Compose the measured terminal health row for one selected digest item. */
-import { createHash } from "node:crypto";
 import { WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { readDigestSelection } from "@idhazh/common-contracts";
@@ -12,7 +11,7 @@ import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-healt
 import type { ItemHealthRow } from "@idhazh/common-contracts/schemas/item-health-row";
 import { SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
-import { VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
+import { deriveVisualId, VisualDecisionSchema } from "@idhazh/common-contracts/schemas/visual-decision";
 import type { VisualDecision } from "@idhazh/common-contracts/schemas/visual-decision";
 import { measureDigestVisualExtractionHealth } from "@idhazh/visuals";
 import type { DigestVisualExtractionSettings } from "@idhazh/visuals";
@@ -187,9 +186,7 @@ export function buildDigestItemHealthRow(input: DigestItemHealthInput): ItemHeal
     stage = evaluation === undefined ? "summarize" : "publish";
     outcome = "ok";
   }
-  const visualId = visual === undefined ? null : createHash("sha256")
-    .update(["visual-id-v1", visual.item_id, visual.url_key, visual.decided_at].join("\0"), "utf8")
-    .digest("hex");
+  const visualId = visual === undefined ? null : deriveVisualId(visual);
   const label = input.visualCall ?? summary?.call_1 ?? null;
   const summaryCall = summary?.call_2 ?? null;
   const costs = input.observedCalls === undefined ? callCells(label, summaryCall) : callCells(

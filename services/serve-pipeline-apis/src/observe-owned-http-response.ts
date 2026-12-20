@@ -43,7 +43,10 @@ export function timeOwnedHttpResponse(input: {
         missing = "UNUSABLE_RECEIVING_TRACE";
       }
     },
-    finish(outcome: OwnedHttpTiming["outcome"]) {
+    finish(outcome: OwnedHttpTiming["outcome"], observedInterruption = false) {
+      if (evidence === undefined && outcome === "cancelled" && observedInterruption) {
+        evidence = { operation: sent, elapsed_ms: performance.now() - started };
+      }
       if (evidence === undefined) {
         warnUnobservedHttpTiming(input.task, missing);
         return;

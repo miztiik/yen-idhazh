@@ -120,7 +120,7 @@ async function prepareFixture(root: string, snapshots: PublisherBaseSnapshot[]) 
     const sealPath = join(scratch, "seal.json");
     const handoff = {
       version: CORPUS_VERSION, identity: writer, digest_date: day, trigger: "scheduled", source_tip: source,
-      input_root: "backend/var/corpus-input-does-not-exist", input_hashes: { "only.article.json": "a".repeat(64) },
+      input_root: "backend/var/corpus-input-does-not-exist", input_hashes: { "world-01.article.json": "a".repeat(64) },
       scratch_root: scratchRoot, seal_sha256: hashBytes(await readFile(sealPath)),
     };
     await file(repo, CORPUS_HANDOFF_PATH, JSON.stringify(handoff));
@@ -242,6 +242,8 @@ test("rechecks the sealed source on a real moved parent and stages only the dige
     });
     const required = await fixture.prepareRequired(next);
     expect(required.operations).toMatchObject([{ path: digestPath, sha256: hashBytes(Buffer.from("Identical primary digest\n")) }]);
+    expect((await fixture.deliver(next, diagnostic)).status).toBe("landed");
+    expect(git(fixture.origin, "show", `main:${digestPath}`)).toBe("Identical primary digest");
     expect(git(fixture.origin, "rev-parse", `main:${fixture.manifestPath}`))
       .toBe(git(race, "rev-parse", `HEAD:${fixture.manifestPath}`));
   }), gitTestTimeout);

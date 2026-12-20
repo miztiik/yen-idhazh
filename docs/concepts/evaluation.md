@@ -440,7 +440,7 @@ make one. **The verdict here is a person's by choice, not by rule.** `CLAUDE.md`
 section 1a would now let a model grade a published visual; nobody has asked a
 person the question yet, and a person is the instrument that answers it first.
 
-`backend/utilities/review_queue.py` builds one day's tree under
+[`run-digest-review.ts`](../../services/digest-publisher/src/run-digest-review.ts) builds one day's tree under
 `backend/var/review/<date>/`: a contact sheet a reviewer scrolls, a copy of every
 drawing it names, and `queue.json`, the shape the reviewing tools read back.
 
@@ -455,8 +455,9 @@ drawing it names, and `queue.json`, the shape the reviewing tools read back.
 **The split is read off the run's own decisions, never off the published day.**
 A day payload carries `visual: null` for every item without a picture, so from
 it alone a chart the validator refused and a story nobody drafted one for are
-the same absence. Telling those two apart is most of the point, and
-`backend/var/run/<date>/items/*.visual.json` is the only place it can be done.
+the same absence. The review opens only the named decisions for that
+published day: in the planner's assigned worker directories for a scheduled
+run, or under `backend/var/run/<date>/items/` for a local run.
 
 **A rejected row has no picture to show, and that is the contract rather than a
 gap.** `VisualDecision` refuses a spec on an item decided to nothing, so a plan
@@ -481,10 +482,10 @@ package already uses, because it is the same person's evening.
    uploads it as `review`, kept for seven days.
    `gh run download <run-id> --repo <account>/<repo> --pattern review --dir /tmp/review`,
    then open `index.html`.
-2. **A day you ran yourself.** `python backend/utilities/review_queue.py --date <YYYY-MM-DD>`
+2. **A day you ran yourself.** `bun run --no-install services/digest-publisher/src/run-digest-review.ts --date <YYYY-MM-DD>`
    reads the day under `frontend/public/digest/` and the run payloads under
    `backend/var/run/`, which are the defaults, and writes the same tree to the
-   same place.
+   same place. Move the previous private review tree aside before rebuilding it.
 
 **There is no dispatch of its own, and that is the decision this surface owed.**
 A `Content refresh` run is 164 to 184 minutes, and a queued dispatch is
@@ -511,12 +512,10 @@ to exclude.** A build artifact is never on the origin, so a `noindex`, a sitemap
 rule and a feed filter would each be a control over a page that does not exist -
 three things to keep correct that protect nothing.
 
-**It degrades rather than failing.** The job that builds the tree also publishes
-the day, so `--budget-mb` caps every population in proportion and records each
-population's true size beside the number of rows kept. Truncating one
-population's tail would produce an artifact that looks complete and is a biased
-sample, which is worse than a smaller honest one because nobody can see it
-happened.
+The [review budget](../../config/digest-review.json) caps the complete artifact,
+including the queue file. Each population is sampled in proportion and lists its
+seen and kept counts. If even one row per nonempty population cannot fit, the
+utility reports a refusal. Review success or failure cannot change publication.
 
 ### Human labels for published pie and bubble charts
 

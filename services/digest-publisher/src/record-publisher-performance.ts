@@ -21,6 +21,9 @@ import { retainPerformanceReceipt, retainTaskPerformance } from "./retain-publis
 import { appendPublisherPerformance } from "./append-publisher-performance";
 
 export type { PublisherPerformance } from "./collect-publisher-performance";
+export type PublisherPerformanceFiles = {
+  evidenceRoot: string; date: string; files: VerifiedDeliveryBatch["files"];
+};
 
 async function readPublisherPerformanceLimits(root: string) {
   const [machine, probes, delivery] = await Promise.all([
@@ -49,6 +52,8 @@ export async function withPublisherPerformance<T>(input: {
   job: string;
   signal: AbortSignal;
   allowWrites: boolean;
+  captureOpening?: false;
+  onRetained?: (evidence: PublisherPerformanceFiles) => void;
 }, execute: (performance: PublisherPerformance) => Promise<T>): Promise<T> {
   const { root, directory, run, signal } = input;
   const performance = collectPublisherPerformance(signal);
@@ -85,7 +90,7 @@ export async function withPublisherPerformance<T>(input: {
         const sourceRoot = resolve(root, listener.stateRoot);
         let hostUnitId: string | null = null;
         const execution: MachineTelemetryExecution = { ...writer, task_name: "assemble", job: input.job };
-        try {
+        if (input.captureOpening !== false) try {
           const fingerprint = await captureMachineFingerprint({
             configRoot, origin: listener.origin, date, writer: { ...execution, producer: HOST_FINGERPRINT_PRODUCER },
             pid: process.pid, signal: AbortSignal.any([listener.signal, signal]),
@@ -148,7 +153,8 @@ export async function withPublisherPerformance<T>(input: {
   }
 
   try {
-    await appendPublisherPerformance({ ...input, evidenceRoot, date, files });
+    if (input.onRetained !== undefined) input.onRetained({ evidenceRoot, date, files });
+    else await appendPublisherPerformance({ ...input, evidenceRoot, date, files });
   } catch {
     warn("append-only-delivery");
   }

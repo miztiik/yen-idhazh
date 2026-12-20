@@ -1,40 +1,57 @@
 /** Do retry and retained recovery preserve the verified publication base? */
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, stat, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "bun:test";
 import {
-  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, StoryClustersRowContract,
+  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, readDigestSelection, StoryClustersRowContract,
 } from "@idhazh/common-contracts";
+import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import {
   PublicationInventoryDefaults, PublicationInventorySchema,
 } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { RunManifestSchema } from "@idhazh/common-contracts/schemas/run-manifest";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
+import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
+import { CORPUS_SETTINGS_PATH, loadCorpusSettings } from "@idhazh/harvest-corpus/config";
+import { CORPUS_VERSION, CorpusSnapshotSchema } from "@idhazh/harvest-corpus/contracts";
+import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes } from "@idhazh/harvest-corpus/snapshot";
 import { ZipFile } from "yazl";
 import { persistLedger } from "../../../packages/ledger-file-writer/src/index";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
+import { materializePublishedInputs } from "../../../backend/digest-publication/src/materialize-published-inputs";
 import {
   AT, DATE, pipelineInputs, selectedArticle, selection, shard, workerPayloads,
 } from "../../../backend/digest-publication/test/read-worker-fixtures";
 import { collectPublisherPerformance } from "../src/collect-publisher-performance";
+import { readDigestCorpusArticles } from "../src/acquire-digest-corpus-articles";
+import { selectCurrentWorkerArchives } from "../src/download-current-worker-archives";
 import { PublishDigestReceiptSchema } from "../src/declare-publisher-contracts";
 import { executeAdmittedPublisher } from "../src/execute-publisher-command";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 import { admitRestoredDigestInputs, admitRetainedInventory, restoreDigestInputs } from "../src/restore-digest-inputs";
+import { prepareCorpusFromArticles } from "../src/prepare-publisher-corpus";
+import { prepareOptionalDigestCorpus } from "../src/prepare-optional-digest-corpus";
+import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
+import { readDigestIntakeSettings } from "../src/read-digest-intake-settings";
+import { resolvePublishedSiteStateInputs } from "../src/resolve-published-site-state-inputs";
+import { supervisePublisherTask } from "../src/supervise-publisher-task";
+import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, env: { ...process.env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 function blob(cwd: string, revision: string, path: string): Buffer {
-  return execFileSync("git", ["show", `${revision}:${path}`], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+  return execFileSync("git", ["show", `${revision}:${path}`], {
+    cwd, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"],
+  });
 }
 
 async function waitForFile(path: string, signal: AbortSignal) {
@@ -61,7 +78,7 @@ async function zipMembers(members: readonly { name: string; bytes: Uint8Array }[
   return done;
 }
 
-async function exercisePublisher(mode: "race" | "retained") {
+async function exercisePublisher(mode: "race" | "retained" | "operations") {
   const root = resolve(import.meta.dir, "../../..");
   if (process.env.PUBLISHER_ORACLE_CHECKOUT === undefined
     || resolve(process.env.PUBLISHER_ORACLE_CHECKOUT) !== root) {
@@ -93,6 +110,12 @@ async function exercisePublisher(mode: "race" | "retained") {
   const release = join(scratch, "release");
   const oldConfig = process.env.GIT_CONFIG_GLOBAL;
   const oldNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
+  let restoredOrigin: string | undefined;
+  let removeHandoff = false;
+  let fingerprintConfig: Buffer | undefined;
+  let imported: Awaited<ReturnType<typeof materializePublishedInputs>> | undefined;
+  const fingerprintPath = join(root, "config", "host-fingerprints.json");
+  const importedRef = "refs/worktree/publication-input-state";
   const controller = new AbortController();
   let loser: Promise<Awaited<ReturnType<typeof executeAdmittedPublisher>>> | undefined;
   try {
@@ -129,19 +152,38 @@ async function exercisePublisher(mode: "race" | "retained") {
     const packedPath = packed.files[0]!.path;
     const entries = [{ covers: day, rows: 1, bytes: (await stat(join(state, packedPath))).size }];
     const statePaths = [packedPath];
-    for (const period of ["daily", "monthly", "yearly"] as const) {
-      const path = `compact/${registration.prefix.join("/")}/index/${period}.json`;
-      const target = join(state, ...path.split("/"));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, JSON.stringify(CompactIndexSchema.parse({
-        version: COMPACT_INDEX_VERSION, ledger: fixture.name, period,
-        entries: period === "daily" ? entries : [], coverage: [],
-      })));
-      statePaths.push(path);
+    const catalog = parseLedgerCatalog(await Bun.file(join(root, "config", "ledgers.json")).json());
+    const indexed = mode === "operations"
+      ? catalog.entries.filter(ledger => ledger.grain === "raw-and-compact"
+        && (ledger.name === fixture.name || ledger.publish_to_data_explorer))
+      : [catalog.require(fixture.name)];
+    for (const ledger of indexed) {
+      for (const period of ["daily", "monthly", "yearly"] as const) {
+        const path = `compact/${ledger.prefix}/index/${period}.json`;
+        const target = join(state, ...path.split("/"));
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, JSON.stringify(CompactIndexSchema.parse({
+          version: COMPACT_INDEX_VERSION, ledger: ledger.name, period,
+          entries: period === "daily" && ledger.name === fixture.name ? entries : [], coverage: [],
+        })));
+        statePaths.push(path);
+      }
     }
     seedGit("read-tree", "--empty");
     seedGit("read-tree", "--prefix=config/", `${revision}:config`);
     seedGit("update-index", "--add", "--cacheinfo", `100644,${inventoryBlob},frontend/public/publication.json`);
+    const corpusSettings = await loadCorpusSettings(join(root, CORPUS_SETTINGS_PATH));
+    const corpusManifest = `${corpusSettings.dataset_root}/${CORPUS_MANIFEST_NAME}`;
+    if (mode === "operations") {
+      expect(await Bun.file(join(root, CORPUS_HANDOFF_PATH)).exists()).toBe(false);
+      expect(git(root, "for-each-ref", "--count=1", "--format=%(objectname)", importedRef)).toBe("");
+      const named = join(scratch, CORPUS_MANIFEST_NAME);
+      await writeFile(named, JSON.stringify(CorpusSnapshotSchema.parse({
+        version: CORPUS_VERSION, rows: 0, parts: [], rotation_month: null,
+        month_capacity_rows: null, month_refresh_percent: null, opening_rows_remaining: 0, evicted_keys_this_month: [],
+      })));
+      seedGit("update-index", "--add", "--cacheinfo", `100644,${seedGit("hash-object", "-w", named)},${corpusManifest}`);
+    }
     for (const path of statePaths) {
       const blob = seedGit("hash-object", "-w", join(state, ...path.split("/")));
       seedGit("update-index", "--add", "--cacheinfo", `100644,${blob},state/${path}`);
@@ -149,7 +191,7 @@ async function exercisePublisher(mode: "race" | "retained") {
     const seedTree = seedGit("write-tree");
     const seed = seedGit("commit-tree", seedTree, "-p", revision, "-m", "Seed publisher race");
     expect(seedGit("rev-parse", `${seed}:config`)).toBe(seedGit("rev-parse", `${revision}:config`));
-    expect(seedGit("ls-tree", "--name-only", seed)).toBe("config\nfrontend\nstate");
+    expect(seedGit("ls-tree", "--name-only", seed)).toBe(mode === "operations" ? "config\ncorpus\nfrontend\nstate" : "config\nfrontend\nstate");
     expect(seedGit("ls-tree", "--name-only", `${seed}:frontend`)).toBe("public");
     expect(seedGit("ls-tree", "--name-only", `${seed}:frontend/public`)).toBe("publication.json");
     expect(seedGit("ls-tree", "-r", "--name-only", `${seed}:state`)).toBe([...statePaths].sort().join("\n"));
@@ -158,7 +200,13 @@ async function exercisePublisher(mode: "race" | "retained") {
     seedGit("update-ref", "refs/heads/main", seed);
     const config = join(scratch, "gitconfig");
     const switchOrigin = async (target: string) => {
-      await writeFile(config, `[url "${pathToFileURL(target).href}"]\n\tinsteadOf = ${initialOrigin}\n`);
+      if (mode === "operations") {
+        // Owned children must inherit the isolated origin even without this process's environment.
+        restoredOrigin ??= git(root, "config", "--local", "--get", "remote.origin.url");
+        git(root, "remote", "set-url", "origin", pathToFileURL(target).href);
+      }
+      await writeFile(config, "");
+      git(root, "config", "--file", config, `url.${pathToFileURL(target).href}.insteadOf`, initialOrigin);
       const fetch = git(root, "remote", "get-url", "--all", "origin");
       const push = git(root, "remote", "get-url", "--push", "--all", "origin");
       if (fetch !== pathToFileURL(target).href || push !== fetch) {
@@ -171,7 +219,7 @@ async function exercisePublisher(mode: "race" | "retained") {
     const quoted = (value: string) => `'${value.replaceAll("\\", "/").replaceAll("'", "'\\''")}'`;
     const signal = controller.signal;
     const startupControl = { deadline: performance.now() + 180_000, signal };
-    const settings = await loadDigestPublisherSettings({ repository: root, revision, control: startupControl });
+    const settings = await loadDigestPublisherSettings({ repository: root, revision, control: startupControl, listener: true });
     const server = await loadHonoSettings(root, "digest-publisher");
     const app = JSON.parse(await readFile(join(root, "config", "idhazh.json"), "utf8"));
     const model = JSON.parse(await readFile(join(root, "config", ...app.models_file.split("/")), "utf8")).summarizer;
@@ -249,8 +297,111 @@ async function exercisePublisher(mode: "race" | "retained") {
       return {
         prepared, request, settings, control: { ...control, signal },
         performance: collectPublisherPerformance(signal), source: { admission, writer },
+        relativeWorkspace, currentSelection, members,
       };
     };
+    if (mode === "operations") {
+      const catalog = await Bun.file(join(root, "config", "sources.json")).json();
+      const feed = catalog.feeds.find((row: { publisher_id?: string }) => row.publisher_id);
+      if (feed === undefined) throw new Error("Named fixture needs a registered corpus publisher");
+      const id = String(run);
+      const chosen = { ...shared, feed_id: feed.id };
+      const staged = await prepare(id, [chosen]);
+      const { prepared, members, relativeWorkspace, source: { writer } } = staged;
+      const opts = prepared.startup;
+      const selectionDir = join(prepared.workspace, "selection");
+      const workerDir = join(prepared.workspace, "worker-artifacts", "items-0");
+      await mkdir(selectionDir);
+      await mkdir(workerDir, { recursive: true });
+      await writeFile(join(selectionDir, "selected-articles.json"), JSON.stringify(staged.currentSelection));
+      for (const { name, bytes } of members) await writeFile(join(workerDir, name), bytes);
+      const archive = await zipMembers(members);
+      const metadata = { id: 1, name: "items-0", digest: `sha256:${hashBytes(archive)}`,
+        created_at: when, expired: false, workflow_run: { id: run, head_sha: revision } };
+      const jobs = { total_count: 1, entries: [{ name: "work (0)", status: "completed", started_at: when, completed_at: when }] };
+      const intake = await readDigestIntakeSettings({ repository: root, revision, control: staged.control, limits: settings.limits });
+      const provenance = { runId: id, attempt: 1, revision, dispatchCount: 1 };
+      const savedWork = {
+        source: provenance, jobs, selection: readDigestSelection(staged.currentSelection, 1),
+        limits: intake.work, maxInputBytes: corpusSettings.max_input_bytes, signal,
+        readZip: async ({ id: archiveId }: { id: number }) => {
+          if (archiveId !== metadata.id) throw new Error("Unexpected saved worker archive");
+          return archive;
+        },
+      };
+      const previous = { total_count: 1, entries: [{ ...metadata,
+        created_at: new Date(Date.parse(when) - 1000).toISOString().replace(".000Z", "Z") }] };
+      expect(selectCurrentWorkerArchives({ ...provenance, inventory: previous }).size).toBe(1);
+      await expect(readDigestCorpusArticles({ ...savedWork, artifacts: previous })).rejects.toThrow("current Work attempt");
+      const articles = await readDigestCorpusArticles({ ...savedWork, artifacts: { total_count: 1, entries: [metadata] } });
+      expect([...articles.keys()]).toEqual([`${chosen.item_id}.article.json`]);
+      const append = await prepareOptionalDigestCorpus({ root, directory: relativeWorkspace, revision,
+        run: opts.run, signal, allowWrites: true }, operation => prepareCorpusFromArticles({
+        ...operation, root, date: day, trigger: "scheduled", run: opts.run, limits: settings.limits,
+        writer, articles, settings: corpusSettings, control: staged.control, signal,
+      }));
+      removeHandoff = await Bun.file(join(root, CORPUS_HANDOFF_PATH)).exists();
+      expect(removeHandoff).toBe(true);
+      const corpusPerformance = RecordTaskPerformanceResponseSchema.parse(
+        await Bun.file(join(prepared.directory, "corpus-task", "task-performance", "prepare-digest-corpus.json")).json());
+      expect(corpusPerformance).toMatchObject({ status: "written", row: { outcome: "success", task_name: "prepare-digest-corpus" } });
+      // The local oracle keeps the real recorder but does not query host placement.
+      fingerprintConfig = await readFile(fingerprintPath);
+      await writeFile(fingerprintPath, JSON.stringify({ ...JSON.parse(fingerprintConfig.toString("utf8")), metadata_url: null }));
+      const result = await supervisePublisherTask({
+        root, settings, request: { source: "current", mode: "publish" }, signal,
+        startup: { ...opts, current: { selectionPath: `${relativeWorkspace}/selection/selected-articles.json`,
+          artifactRoot: `${relativeWorkspace}/worker-artifacts`, dispatchCount: 1 } },
+      });
+      if (result.status === "refused" || result.observed_tip === null) throw new Error(`Scheduled command did not land: ${JSON.stringify(result)}`);
+      await append();
+      const delivered = result.observed_tip;
+      const tree = CorpusSnapshotSchema.parse(JSON.parse(blob(root, delivered, corpusManifest).toString("utf8")));
+      expect(tree.rows).toBe(1);
+      const newPartPath = `${corpusSettings.dataset_root}/${corpusPartPath(tree.parts[0]!.sha256)}`;
+      expect(hashBytes(blob(root, delivered, newPartPath))).toBe(tree.parts[0]!.sha256);
+      const receipt = PublishDigestReceiptSchema.parse(await Bun.file(join(prepared.directory, "publisher-receipt.json")).json());
+      expect(receipt.writes.find(row => row.path === newPartPath)?.kind).toBe("add");
+      expect(receipt.writes.find(row => row.path === corpusManifest)?.kind).toBe("replace");
+      const corpusRaw = receipt.writes.find(row => row.path.startsWith(`state/raw/${CORPUS_LEDGER}/`));
+      if (!corpusRaw) throw new Error("Corpus part landed without its task receipt");
+      const namedReceipt = join(scratch, basename(corpusRaw.path));
+      await writeFile(namedReceipt, blob(root, delivered, corpusRaw.path));
+      const held = await readLedgerFile(namedReceipt, CORPUS_LEDGER, corpusReceiptContract);
+      expect(held.rows.map(row => row.row.status)).toEqual(["applied"]);
+      const inputs = await resolvePublishedSiteStateInputs({
+        repository: root, observedTip: delivered, scratchParent: prepared.directory, limits: settings.limits, control: staged.control,
+      });
+      imported = await materializePublishedInputs({ repositoryRoot: root, observedTip: delivered, stateInputs: inputs });
+      const before = Buffer.from(blob(root, delivered, dayPath));
+      expect(await readFile(join(root, dayPath))).toEqual(before);
+      const npm = process.platform === "win32" ? [process.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", "npm"]
+        : ["npm"];
+      for (const command of ["build", "bundle-gate"]) {
+        const site = Bun.spawn([...npm, "run", command], { cwd: join(root, "frontend"), stdin: "ignore",
+          stdout: "ignore", stderr: "inherit", env: process.env });
+        expect(await site.exited).toBe(0);
+      }
+      await writeFile(join(workerDir, `${chosen.item_id}.visual.json`), "{");
+      const review = Bun.spawn([process.execPath, "services/digest-publisher/src/run-digest-review.ts",
+        "--date", day, "--workspace", relativeWorkspace, "--dispatch-count", "1"], {
+        cwd: root, stdin: "ignore", stdout: "ignore", stderr: "inherit",
+        env: { ...process.env, GITHUB_JOB: "assemble", GITHUB_SHA: revision, GITHUB_RUN_ID: id, GITHUB_RUN_ATTEMPT: "1" },
+      });
+      expect(await review.exited).toBe(2);
+      const reviewRow = RecordTaskPerformanceResponseSchema.parse(await Bun.file(join(prepared.directory,
+        "review-task", "task-performance", "review-digest-day.json")).json());
+      expect(reviewRow).toMatchObject({ status: "written", row: { outcome: "error", task_name: "review-digest-day" } });
+      const tip = git(root, "--git-dir", bare, "rev-parse", "main");
+      for (const performance of [corpusPerformance, reviewRow]) {
+        if (performance.status !== "written") throw new Error("Optional task did not file a verified receipt");
+        const path = performance.files[0].path;
+        expect(blob(root, tip, `state/${path}`).byteLength).toBeGreaterThan(0);
+      }
+      expect(blob(root, tip, dayPath)).toEqual(before);
+      expect(await readFile(join(root, dayPath))).toEqual(before);
+      return;
+    }
     if (mode === "retained") {
       const retained = await prepare(String(run + 3), [{ ...article(4), editorial_rank: 1 }], true);
       expect(git(root, "ls-remote", "origin", "refs/heads/main").split(/\s+/)[0]).toBe(seed);
@@ -418,9 +569,23 @@ async function exercisePublisher(mode: "race" | "retained") {
     else process.env.GIT_CONFIG_GLOBAL = oldConfig;
     if (oldNoSystem === undefined) delete process.env.GIT_CONFIG_NOSYSTEM;
     else process.env.GIT_CONFIG_NOSYSTEM = oldNoSystem;
+    if (restoredOrigin !== undefined) git(root, "remote", "set-url", "origin", restoredOrigin);
+    if (removeHandoff) await unlink(join(root, CORPUS_HANDOFF_PATH));
+    if (fingerprintConfig !== undefined) await writeFile(fingerprintPath, fingerprintConfig);
+    if (imported !== undefined) {
+      const tracked: string[] = [];
+      for (const path of new Set([...imported.materialized, ...imported.removedStateInputs])) {
+        const target = join(root, ...path.split("/"));
+        if (git(root, "ls-tree", revision, "--", path) !== "") tracked.push(path);
+        else if (await Bun.file(target).exists()) await unlink(target);
+      }
+      if (tracked.length) git(root, "restore", "--source", revision, "--worktree", "--", ...tracked);
+      git(root, "update-ref", "-d", importedRef, imported.observedTip);
+    }
     await rm(scratch, { recursive: true, force: true });
   }
 }
 
 test("retries a losing candidate without losing winner evidence", () => exercisePublisher("race"), 1_800_000);
 test("checks nonempty retained work without publishing", () => exercisePublisher("retained"), 1_800_000);
+test("runs the scheduled native operation chain and isolates a failed review", () => exercisePublisher("operations"), 1_800_000);

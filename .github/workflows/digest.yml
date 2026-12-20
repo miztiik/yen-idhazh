@@ -132,6 +132,15 @@ jobs:
           RUN_CANCELLED: 'false'
         run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
 
+      - name: Retain planner delivery task evidence
+        if: ${{ always() && steps.commit.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: planner-delivery-performance
+          path: ${{ runner.temp }}/feed-ingest-plan/persist-data/
+          retention-days: 7
+          if-no-files-found: ignore
+
       - name: Prepare unconfirmed planner metadata
         id: metadata-recovery
         if: ${{ always() && steps.collect.outputs.run_id != '' && steps.commit.outcome != 'success' }}
@@ -654,46 +663,17 @@ jobs:
           path: ${{ env.PUBLISHER_WORKSPACE }}/selection
           digest-mismatch: error
 
-      - uses: actions/setup-python@v7
-        id: operator_python
-        continue-on-error: true
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-
-      - name: Install optional corpus and review tools
-        id: operator_tools
-        if: steps.operator_python.outcome == 'success'
-        continue-on-error: true
-        run: python -m pip install -e .
-
-      - name: Acquire the optional corpus input attempt
-        id: corpus_input
-        if: steps.operator_tools.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
-        run: >-
-          python backend/utilities/download_digest_items.py
-          --date "$ACCOUNTING_DAY" --execution "$GITHUB_RUN_ID"
-          --commit "$GITHUB_SHA" --trigger "$CORPUS_TRIGGER"
-
-      - name: Prepare the optional corpus update
-        if: steps.corpus_input.outcome == 'success'
-        continue-on-error: true
-        run: python backend/utilities/run_digest_corpus.py
-
       # The owned command checks its candidate, delivers or retries, then imports
       # named files from the observed published tip without moving HEAD or the index.
       - name: Publish and import the confirmed digest
         env:
           GH_TOKEN: ${{ github.token }}
+          CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
         run: >-
           bun run --no-install services/digest-publisher/src/run-digest-publisher.ts
           --source current --mode publish --permit-push --runner ubuntu-latest
           --workspace "$PUBLISHER_WORKSPACE" --dispatch-count "$DISPATCH_COUNT"
+          --corpus-trigger "$CORPUS_TRIGGER"
 
       - name: Rebuild the site against the tree that was pushed
         working-directory: frontend
@@ -704,6 +684,16 @@ jobs:
       - name: Bundle gate - encoder, page ceilings and payload ceilings
         working-directory: frontend
         run: npm run bundle-gate
+
+      # The private review never gates or changes publication.
+      - name: Build the day's review tree
+        if: ${{ always() && !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: >-
+          bun run --no-install services/digest-publisher/src/run-digest-review.ts
+          --date "$ACCOUNTING_DAY" --workspace "$PUBLISHER_WORKSPACE"
+          --dispatch-count "$DISPATCH_COUNT"
 
       - name: Retain Publisher evidence
         if: always()
@@ -716,23 +706,11 @@ jobs:
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-command-result.json
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-receipt.json
             ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/corpus-task/task-performance/
+            ${{ env.PUBLISHER_WORKSPACE }}/review-task/task-performance/
           retention-days: 7
           if-no-files-found: ignore
 
-      # Review downloaded items and charts without gating publication.
-      # Keep failed-day results; a step timeout bounds optional work.
-      - name: Build the day's review tree
-        if: ${{ always() && steps.operator_tools.outcome == 'success' }}
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          python backend/utilities/review_queue.py \
-            --date "$ACCOUNTING_DAY" \
-            --worker-artifacts "$PUBLISHER_WORKSPACE/worker-artifacts" \
-            --dispatch-count "$DISPATCH_COUNT" \
-            --budget-mb 5
-
-          # Retain partial review results even when review generation fails.
       - uses: actions/upload-artifact@v7
         if: always()
         with:

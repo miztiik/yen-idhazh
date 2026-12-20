@@ -24,15 +24,6 @@ BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
 IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
     "corpus-squash-checkpoint": {"version": "2026-12-06", "last_run": "2026-11-29"},
-    "corpus-handoff": {
-        "version": "2026-12-06",
-        "identity": {
-            "run_id": "2026-12-06-1", "attempt": 1, "job": "assemble", "shard": 0,
-            "producer": "digest-corpus", "git_sha": "a" * 40,
-        },
-        "digest_date": "2026-12-06", "trigger": "manual", "source_tip": "a" * 40,
-        "input_root": None, "input_hashes": {}, "scratch_root": "backend/var/corpus-test",
-    },
     "harvest-corpus-run": {
         "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
         "date": "2026-12-06", "digest_date": "2026-12-05",
