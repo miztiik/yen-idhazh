@@ -50,7 +50,7 @@
       "--ubatch-size": 512
     },
     "sha256": "70c112196e0b7023803c9762752e46d29e612a92c83f995bc3ba1ceb07e8fab6",
-    "thinking_close": "\n</think>\n\n",
+    "thinking_close": null,
     "thinking_kwarg": "enable_thinking"
   },
   "version": "2026-09-23"
