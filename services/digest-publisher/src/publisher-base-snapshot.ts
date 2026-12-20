@@ -80,6 +80,8 @@ export class PublisherBaseSnapshot {
 
   listDayEntries(path: string) { return this.git.listDayEntries(path); }
 
+  listNamedDayEntries(paths: readonly string[]) { return this.git.listNamedDayEntries(paths); }
+
   listDayFiles(path: string, suffix: ".json" | ".parquet"): Promise<string[]> {
     return this.git.listDayFiles(path, suffix);
   }

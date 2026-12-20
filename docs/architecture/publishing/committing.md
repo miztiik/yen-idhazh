@@ -380,6 +380,9 @@ and the private console's build-time window. Missing data remains the site
 reader's explicit gap; a missing index on a packed ledger is refused.
 Named blobs are size-checked together before one bounded read that verifies
 each object ID; adding an index does not add a Git process per file.
+Story history batches the exact day directories in its configured window,
+including days with no rows. It verifies their parents and reads only matching
+plain files, without repeating a Git path lookup for each day.
 Scheduled publication and manual vector backfill use the same resolver.
 Before delivery, the first build uses a private overlay: staged outputs take
 precedence, and unchanged inventory files and state windows come from the same

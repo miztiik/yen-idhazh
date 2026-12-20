@@ -44,7 +44,7 @@ test("reads only configured history from the fetched commit, including raw evide
     const registry = JSON.parse(await sourceConfig("ledgers.json"));
     registry.families.find((family: { name: string }) => family.name === "story-clusters").onboarded = "2026-12-09";
     await put("config/ledgers.json", JSON.stringify(registry));
-    await put("config/idhazh.json", JSON.stringify({ collect: { published_window_days: 2 } }));
+    await put("config/idhazh.json", await sourceConfig("idhazh.json"));
     const article = {
       item_id: "world-01", vertical: "world", source_url: "https://example.test/earlier",
       source_id: "example", source_name: "Example", title: "Earlier", summary: "Earlier story",
@@ -54,6 +54,7 @@ test("reads only configured history from the fetched commit, including raw evide
     const earlierPath = "frontend/public/digest/2026/12/09/digest.json";
     await put(earlierPath, JSON.stringify({ date: "2026-12-09", items: [article] }));
     await put("frontend/public/digest/2026/12/07/digest.json", "outside window");
+    await put("state/raw/published/2026/12/11/not-a-ledger-file", "outside the edition");
     const key = deriveUrlKey("https://example.test/already-published");
     const written = await persistLedger({
       ledger: "published",

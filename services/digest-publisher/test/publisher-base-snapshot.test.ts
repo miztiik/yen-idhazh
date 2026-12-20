@@ -28,6 +28,8 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     await writeFile(join(repo, "data", "fragments", "one.json"), "{}");
     await writeFile(join(repo, "data", "fragments", "one.parquet"), "data");
     await writeFile(join(repo, "data", "fragments", "ignored.txt"), "not a fragment");
+    await mkdir(join(repo, "data", "fragments", "nested"));
+    await writeFile(join(repo, "data", "fragments", "nested", "outside.json"), "{}");
     git(repo, "add", "data");
     const unsafeOid = git(repo, "hash-object", "-w", "data/immutable");
     git(repo, "update-index", "--add", "--cacheinfo", `120000,${unsafeOid},data/unsafe/bad.json`);
@@ -54,11 +56,19 @@ test("prepares exact-base operations from a private fetched snapshot and rebuild
     await expect(first.hasDirectory("data/mutable")).rejects.toThrow("not a directory");
     expect(await first.listDayFiles("data/fragments", ".json")).toEqual(["data/fragments/one.json"]);
     expect(await first.listDayFiles("data/fragments", ".parquet")).toEqual(["data/fragments/one.parquet"]);
-    expect(await first.listDayEntries("data/fragments")).toEqual([
-      { path: "data/fragments/ignored.txt", mode: "100644", type: "blob" },
-      { path: "data/fragments/one.json", mode: "100644", type: "blob" },
-      { path: "data/fragments/one.parquet", mode: "100644", type: "blob" },
+    const namedDays = await first.listNamedDayEntries(["data/fragments", "data/missing", "data/unsafe"]);
+    expect([...namedDays]).toEqual([
+      ["data/fragments", [
+        { path: "data/fragments/ignored.txt", mode: "100644", type: "blob" },
+        { path: "data/fragments/nested", mode: "040000", type: "tree" },
+        { path: "data/fragments/one.json", mode: "100644", type: "blob" },
+        { path: "data/fragments/one.parquet", mode: "100644", type: "blob" },
+      ]],
+      ["data/missing", []],
+      ["data/unsafe", [{ path: "data/unsafe/bad.json", mode: "120000", type: "blob" }]],
     ]);
+    await expect(first.listNamedDayEntries(["data/fragments", "data/unsafe/bad.json/child"]))
+      .rejects.toThrow("Non-directory base parent");
     expect(await first.listDayFiles("absent", ".json")).toEqual([]);
     await expect(first.listDayFiles("data/unsafe", ".json")).rejects.toThrow("not a plain file");
     const mixed = await first.readNamed([

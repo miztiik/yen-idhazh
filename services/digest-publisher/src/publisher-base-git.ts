@@ -52,6 +52,36 @@ export function checkNamedCount(paths: readonly string[], limits: PublisherBaseL
   for (const path of paths) namedPath(path);
 }
 
+function* gitPathChunks(paths: Iterable<string>, commit: string): Iterable<string[]> {
+  const overhead = commit.length + 1024;
+  let chunk: string[] = [];
+  let length = overhead;
+  for (const path of paths) {
+    // Quoting can double each input character; keep the whole command below the OS limit.
+    const cost = path.length * 2 + 3;
+    if (overhead + cost >= WINDOWS_COMMAND_LINE_LIMIT) throw new Error("Named Git path exceeds command limit");
+    if (length + cost >= WINDOWS_COMMAND_LINE_LIMIT) {
+      yield chunk;
+      chunk = [];
+      length = overhead;
+    }
+    chunk.push(path);
+    length += cost;
+  }
+  if (chunk.length > 0) yield chunk;
+}
+
+function readTreeEntries(output: Buffer): (BaseEntry & { path: string })[] {
+  if (output.length === 0) return [];
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
+  if (!text.endsWith("\0")) throw new Error("Invalid Git tree listing");
+  return text.slice(0, -1).split("\0").map(line => {
+    const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(line);
+    if (!match) throw new Error("Unexpected Git tree entry");
+    return { mode: match[1]!, type: match[2]!, oid: match[3]!, path: match[4]! };
+  });
+}
+
 export class PublisherBaseGit {
   private constructor(
     readonly repository: string,
@@ -228,37 +258,20 @@ export class PublisherBaseGit {
   }
 
   private async lookup(path: string, kind: "file" | "directory"): Promise<BaseEntry | null> {
-    namedPath(path);
-    const parts = path.split("/");
-    for (let depth = 1; depth <= parts.length; depth++) {
-      const name = parts.slice(0, depth).join("/");
-      const output = (await this.run(["ls-tree", "-z", this.commit, "--", name],
-        Math.max(4096, Buffer.byteLength(name) + 256))).toString("utf8");
-      if (!output) return null;
-      const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([^\0]+)\0$/.exec(output);
-      if (!match || match[4] !== name) throw new Error("Unexpected named Git entry");
-      const entry = { mode: match[1]!, type: match[2]!, oid: match[3]! };
-      if (depth < parts.length && (entry.mode !== "040000" || entry.type !== "tree")) {
-        throw new Error(`Non-directory base parent: ${path}`);
-      }
-      if (depth === parts.length) {
-        if (kind === "file" && (entry.mode !== "100644" || entry.type !== "blob")) {
-          throw new Error(`Base entry is not a plain file: ${path}`);
-        }
-        if (kind === "directory" && (entry.mode !== "040000" || entry.type !== "tree")) {
-          throw new Error(`Base entry is not a directory: ${path}`);
-        }
-        return entry;
-      }
-    }
-    return null;
+    return (await this.namedEntries([path], kind)).get(path) ?? null;
   }
 
   entry(path: string): Promise<BaseEntry | null> {
     return this.lookup(path, "file");
   }
 
-  async entries(paths: readonly string[]): Promise<Map<string, BaseEntry | null>> {
+  entries(paths: readonly string[]): Promise<Map<string, BaseEntry | null>> {
+    return this.namedEntries(paths, "file");
+  }
+
+  private async namedEntries(
+    paths: readonly string[], kind: "file" | "directory",
+  ): Promise<Map<string, BaseEntry | null>> {
     checkNamedCount(paths, this.limits);
     const levels = new Map<number, Set<string>>();
     for (const path of paths) {
@@ -270,36 +283,22 @@ export class PublisherBaseGit {
       }
     }
     const found = new Map<string, BaseEntry>();
-    for (const names of levels.values()) {
-      const pending = [...names];
-      while (pending.length > 0) {
-        const chunk: string[] = [];
-        let length = this.commit.length + 1024;
-        while (pending.length > 0) {
-          const next = pending[0]!;
-          // Quoting can double each input character; keep the whole command below the OS limit.
-          const cost = next.length * 2 + 3;
-          if (length + cost >= WINDOWS_COMMAND_LINE_LIMIT) {
-            if (chunk.length === 0) throw new Error("Named Git path exceeds command limit");
-            break;
-          }
-          chunk.push(pending.shift()!);
-          length += cost;
-        }
+    for (const [depth, names] of levels) {
+      const reachable = depth === 1 ? names : [...names].filter(name => {
+        const parent = found.get(name.slice(0, name.lastIndexOf("/")));
+        return parent?.mode === "040000" && parent.type === "tree";
+      });
+      for (const chunk of gitPathChunks(reachable, this.commit)) {
         const allowed = new Set(chunk);
         const maxBuffer = Math.max(1024, chunk.reduce(
           (sum, path) => sum + Buffer.byteLength(path) + this.commit.length + 20, 0,
         ));
         const output = await this.run(["ls-tree", "-z", this.commit, "--", ...chunk], maxBuffer);
-        if (output.length === 0) continue;
-        const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
-        if (!text.endsWith("\0")) throw new Error("Invalid named Git entries");
-        for (const line of text.slice(0, -1).split("\0")) {
-          const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(line);
-          if (!match || !allowed.has(match[4]!) || found.has(match[4]!)) {
+        for (const { path, ...entry } of readTreeEntries(output)) {
+          if (!allowed.has(path) || found.has(path)) {
             throw new Error("Unexpected named Git entry");
           }
-          found.set(match[4]!, { mode: match[1]!, type: match[2]!, oid: match[3]! });
+          found.set(path, entry);
         }
       }
     }
@@ -315,8 +314,11 @@ export class PublisherBaseGit {
         }
       }
       const entry = missing ? undefined : found.get(path);
-      if (entry && (entry.mode !== "100644" || entry.type !== "blob")) {
+      if (entry && kind === "file" && (entry.mode !== "100644" || entry.type !== "blob")) {
         throw new Error(`Base entry is not a plain file: ${path}`);
+      }
+      if (entry && kind === "directory" && (entry.mode !== "040000" || entry.type !== "tree")) {
+        throw new Error(`Base entry is not a directory: ${path}`);
       }
       result.set(path, entry ?? null);
     }
@@ -331,22 +333,41 @@ export class PublisherBaseGit {
     const directory = await this.lookup(path, "directory");
     if (directory === null) return [];
     const output = await this.run(["ls-tree", "-z", directory.oid], this.limits.maxTotalBytes, this.allowLazyFetch);
-    if (output.length === 0) return [];
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(output);
-    if (!text.endsWith("\0")) throw new Error("Invalid Git directory listing");
-    const entries: { name: string; mode: string; type: string }[] = [];
-    for (const entry of text.slice(0, -1).split("\0")) {
-      const match = /^(100644|100755|120000|040000|160000) (blob|tree|commit) ([a-f0-9]{40}|[a-f0-9]{64})\t([\s\S]+)$/.exec(entry);
-      if (!match || match[4]!.includes("/")) throw new Error("Unexpected Git directory entry");
-      entries.push({ name: match[4]!, mode: match[1]!, type: match[2]! });
+    return readTreeEntries(output).map(({ path: name, mode, type }) => {
+      if (name.includes("/")) throw new Error("Unexpected Git directory entry");
+      return { name, mode, type };
+    });
+  }
+
+  /** List immediate members of explicit directories without a Git walk per date. */
+  async listNamedDayEntries(paths: readonly string[]): Promise<Map<string, PublisherDayEntry[]>> {
+    const result = new Map<string, PublisherDayEntry[]>(paths.map(path => [namedPath(path), []]));
+    if (result.size !== paths.length) throw new Error("Named publisher directories contain duplicates");
+    for (let start = 0; start < paths.length; start += this.limits.maxFiles) {
+      const directories = await this.namedEntries(paths.slice(start, start + this.limits.maxFiles), "directory");
+      const present = [...directories].flatMap(([path, entry]) => entry === null ? [] : [`${path}/`]);
+      for (const chunk of gitPathChunks(present, this.commit)) {
+        const allowed = new Set(chunk.map(path => path.slice(0, -1)));
+        const seen = new Set<string>();
+        const output = await this.run(["ls-tree", "-z", this.commit, "--", ...chunk],
+          this.limits.maxTotalBytes, this.allowLazyFetch);
+        for (const { path, mode, type } of readTreeEntries(output)) {
+          const parent = path.slice(0, path.lastIndexOf("/"));
+          const entries = result.get(parent);
+          if (!allowed.has(parent) || entries === undefined || seen.has(path)) {
+            throw new Error("Unexpected Git directory entry");
+          }
+          if (entries.length >= this.limits.maxFiles) throw new Error("Named publisher paths exceed limits");
+          seen.add(path);
+          entries.push({ path: namedPath(path), mode, type });
+        }
+      }
     }
-    return entries;
+    return result;
   }
 
   async listDayEntries(path: string): Promise<PublisherDayEntry[]> {
-    const entries = await this.listDirectory(path);
-    if (entries.length > this.limits.maxFiles) throw new Error("Named publisher paths exceed limits");
-    return entries.map(entry => ({ path: namedPath(`${path}/${entry.name}`), mode: entry.mode, type: entry.type }));
+    return (await this.listNamedDayEntries([path])).get(path)!;
   }
 
   /** Read only the matching file names directly under one named day directory. */

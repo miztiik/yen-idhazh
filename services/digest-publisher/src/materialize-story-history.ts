@@ -130,29 +130,29 @@ export async function materializeStoryHistory(input: {
         directories.set(directory, names);
       }
     }
+    const rawDirectories = days.map(day => `state/raw/${ledger}/${day.replaceAll("-", "/")}`);
+    const byDirectory = await input.snapshot.listNamedDayEntries([...directories.keys(), ...rawDirectories]);
+    const paths: string[] = [];
     for (const [directory, names] of directories) {
-      const entries = await input.snapshot.listDayEntries(directory);
-      const paths = entries.filter(entry => names.has(entry.path.slice(directory.length + 1))).map(entry => {
+      for (const entry of byDirectory.get(directory)!) {
+        if (!names.has(entry.path.slice(directory.length + 1))) continue;
         if (entry.mode !== "100644" || entry.type !== "blob") {
           throw new Error("Story compact evidence must be a regular file");
         }
-        return entry.path;
-      });
-      await copy(paths);
+        paths.push(entry.path);
+      }
     }
-    for (const day of days) {
-      const directory = `state/raw/${ledger}/${day.replaceAll("-", "/")}`;
-      const entries = await input.snapshot.listDayEntries(directory);
-      const paths = entries.map(entry => {
+    for (const directory of rawDirectories) {
+      for (const entry of byDirectory.get(directory)!) {
         const name = entry.path.slice(directory.length + 1);
         if (entry.mode !== "100644" || entry.type !== "blob"
           || !(ledger === "published" && name === "index.json") && !FileIdNameSchema.safeParse(name).success) {
           throw new Error("Story raw evidence contains an invalid member");
         }
-        return entry.path;
-      });
-      await copy(paths);
+        paths.push(entry.path);
+      }
     }
+    await copy(paths);
   }
 
   await mkdir(baseDir, { mode: 0o700 });
