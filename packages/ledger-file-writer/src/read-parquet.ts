@@ -222,8 +222,7 @@ export async function readLedgerParquet<T extends object>(
       || (envelope.tier === "compact" && identity.covers.startsWith(`${envelope.covers}-`)))) {
       throw new LedgerHistoryReadError("Stored row belongs to another ledger or period");
     }
-    if (envelope.tier === "raw"
-      && !rawRowMatchesWriter(identity, writer, envelope.unit_id, rowFields.includes("run_id"))) {
+    if (envelope.tier === "raw" && !rawRowMatchesWriter(identity, writer, envelope.unit_id)) {
       throw new LedgerHistoryReadError("Raw row identity differs from its writer envelope");
     }
     const storedRow = projectionContract === undefined
