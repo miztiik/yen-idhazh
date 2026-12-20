@@ -11,6 +11,7 @@ import {
   SUMMARY_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX,
 } from "../src/digest-item-members";
 import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
+import { classifyDigestConnectionFailure } from "../src/classify-digest-connection-failure";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
@@ -152,8 +153,13 @@ if (import.meta.main) {
   try {
     const result = await runPrivateShard(process.cwd(), Bun.argv.slice(2), controller.signal);
     if (result !== undefined) console.log(JSON.stringify(result));
-  } catch {
-    console.error(JSON.stringify({ event: "private_digest_shard_failed", cancelled: controller.signal.aborted }));
+  } catch (error) {
+    const cancelled = controller.signal.aborted;
+    console.error(JSON.stringify({
+      event: "private_digest_shard_failed",
+      cancelled,
+      failure_kind: cancelled ? undefined : classifyDigestConnectionFailure(error),
+    }));
     process.exitCode = 1;
   } finally {
     process.off("SIGINT", stop);

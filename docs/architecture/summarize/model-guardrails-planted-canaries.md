@@ -1,6 +1,6 @@
 # Planted-page canaries
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-20
 
 How a hostile page planted in the repository travels the real planner and
 worker, how a run picks which pages to plant, what the two guardrails routes
@@ -317,9 +317,11 @@ The rules the steps share:
   ledgers (`finalize-run-output.ts`) or the ones that land worker ledgers (`record`
   and the `work` publisher). H6 commits only the files G2 verified.
 - **What the worker lacks.** The job starts neither the text-analysis service nor the
-  faithfulness scorer. The worker treats the service as optional help, so the summary
-  is made from a names table the patterns alone built, and the scorer does not affect
-  the summary.
+  faithfulness scorer. If Work cannot reach the analyzer, it logs
+  `digest_text_analysis_degraded` and continues with the names table built from
+  patterns alone. Cancellation and unexpected errors still propagate. If a known
+  connection failure stops the private shard elsewhere, `private_digest_shard_failed`
+  includes a fixed failure kind, not exception details.
 
 ## Judge
 

@@ -350,8 +350,9 @@ jobs:
           llama_cpp_release: ${{ needs.plan-feed-ingestion.outputs.llama_cpp_release }}
           entry_proof: digest
 
-      # The native digest shard reads the same planner contract without the
-      # scorer. Its private results go only to the canary result recorder.
+      # Native Work reads the same planner contract. The canary starts neither
+      # the text analyzer nor the scorer; Work continues without their evidence.
+      # Its private item files go only to the canary result recorder.
       - name: Work the picked pages
         if: steps.plan.outputs.selected_count > 0
         env:

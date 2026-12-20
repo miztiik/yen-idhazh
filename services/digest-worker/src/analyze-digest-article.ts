@@ -5,6 +5,7 @@ import { writeTraceContext } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { OwnedResponseBodyError, readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { z } from "zod";
+import { classifyDigestConnectionFailure } from "./classify-digest-connection-failure";
 
 const SPACY_ANALYZE_PATH = "/api/2026-11-08/run-ner-spacy";
 const SPACY_FEATURES = ["entities", "sentences"] as const;
@@ -248,27 +249,25 @@ export async function analyzeDigestArticle(input: {
   let response: Response;
   const now = input.now ?? (() => performance.now());
   const fetchStarted = now();
-  let fetchMs: number;
   try {
     response = await (input.transport ?? fetch)(request.url, request.init);
-    fetchMs = Math.max(0, now() - fetchStarted);
-    input.onResponse?.(response);
   } catch (error) {
     input.signal.throwIfAborted();
-    const outcome = error instanceof Error && error.name === "TimeoutError"
-      ? "timed_out"
-      : error instanceof TypeError ? "unreachable" : undefined;
-    if (outcome === undefined) throw error;
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
+    if (!timedOut && !(error instanceof TypeError)
+      && classifyDigestConnectionFailure(error) === undefined) throw error;
     return {
       mentions: [],
       sentences: [],
-      outcome,
+      outcome: timedOut ? "timed_out" : "unreachable",
       elapsed_ms: Math.trunc(performance.now() - started),
       http_status: null,
       dropped_mentions: 0,
       dropped_sentences: 0,
     };
   }
+  const fetchMs = Math.max(0, now() - fetchStarted);
+  input.onResponse?.(response);
 
   const elapsedMs = Math.trunc(performance.now() - started);
   if (response.status !== 200) {

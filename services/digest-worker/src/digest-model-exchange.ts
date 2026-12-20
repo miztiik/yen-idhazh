@@ -16,6 +16,7 @@ import type {
 import { VisualsConfigSchema } from "@idhazh/visuals";
 import type { VisualType, VisualsConfig } from "@idhazh/visuals";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
+import { classifyDigestConnectionFailure } from "./classify-digest-connection-failure";
 import {
   digestCandidateBlock,
 } from "./prepare-digest-visual-candidates";
@@ -436,9 +437,7 @@ async function sendCompletionRequest(
         error,
       );
     }
-    const connectionError = error instanceof Error && "code" in error
-      && (error.code === "ECONNRESET" || error.code === "ECONNREFUSED" || error.code === "ConnectionRefused");
-    if (error instanceof TypeError || connectionError) {
+    if (error instanceof TypeError || classifyDigestConnectionFailure(error) !== undefined) {
       throw new DigestModelExchangeError(
         "model_unreachable",
         "Digest model did not answer",
