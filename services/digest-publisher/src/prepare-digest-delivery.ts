@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import { PreparedDeliveryBatchSchema } from "@idhazh/data-delivery";
 import { createPublisherReceipt } from "./create-publisher-receipt";
-import { upsertPublicationStateEntries } from "./deliver-work-receipts";
+import { upsertPublicationStateEntries } from "./upsert-publication-state-entries";
 import { namedPath } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherWrite } from "./publisher-base-snapshot";
 import type { DigestCandidateStaging } from "./stage-digest-candidate";

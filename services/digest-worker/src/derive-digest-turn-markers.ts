@@ -1,6 +1,7 @@
 /** Read the turn envelope from the model's own template before using source text. */
 import { createHash } from "node:crypto";
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import type { ActiveModelRuntime, ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 
 const SYSTEM = "You are a probe.";
@@ -123,11 +124,16 @@ export async function deriveDigestTurnMarkers(input: {
   signal: AbortSignal;
 }): Promise<DigestTurnMarkers> {
   const render = async (messages: { role: string; content: string }[], thinking: boolean) => {
-    const kwargs = { ...input.runtime.chatTemplateKwargs };
-    if (input.runtime.thinkingKey != null) kwargs[input.runtime.thinkingKey] = thinking;
     const result = await input.transport(
       `${input.runtime.baseUrl}/apply-template`,
-      { messages, ...(Object.keys(kwargs).length ? { chat_template_kwargs: kwargs } : {}) },
+      {
+        messages,
+        ...buildReasoningRequestFields({
+          chatTemplateKwargs: input.runtime.chatTemplateKwargs,
+          thinkingKwarg: input.runtime.thinkingKey ?? null,
+          thinking,
+        }),
+      },
       input.runtime.timeoutMs,
       input.signal,
     );

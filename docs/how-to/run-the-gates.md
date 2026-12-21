@@ -705,7 +705,10 @@ is covered by `services/feed-ingest-plan/test/logical-completion.test.ts` and
 the Python-scheduler adapter cases in
 `packages/ledger-file-writer/test/planner-maintenance.test.ts`. The existing
 Python-to-TypeScript binding remains for Python-owned native shapes in
-`backend/tests/contracts/test_native_typescript_bindings.py`.
+`backend/tests/contracts/test_native_typescript_bindings.py`. Python-owned ledger rows
+are bound by `backend/tests/ledger/test_ledger_column_parity.py`, which starts two
+Bun scripts and needs the frozen installs of `packages/common-contracts` and
+`packages/ledger-file-writer`.
 Hosted duration is measured by the CI step, not estimated as a passing gate.
 
 For planner acquisition and maintenance changes, run the common contracts,

@@ -375,3 +375,6 @@ export const ItemHealthRowSchema = z.preprocess(
 });
 
 export type ItemHealthRow = z.infer<typeof ItemHealthRowSchema>;
+export const ItemHealthRowContract = {
+  schema: ItemHealthRowSchema, schemaVersion: ITEM_HEALTH_ROW_VERSION,
+} as const;

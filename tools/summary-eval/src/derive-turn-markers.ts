@@ -1,5 +1,6 @@
 /** How are a model's chat-template turn markers derived from /apply-template and checked against the source-text cleaner? */
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { z } from "zod";
 import { callLocalJsonApi } from "./call-local-http";
 import {
@@ -101,17 +102,6 @@ function sharedSuffix(a: string, b: string): string {
   const limit = Math.min(a.length, b.length);
   while (count < limit && a[a.length - 1 - count] === b[b.length - 1 - count]) count += 1;
   return count === 0 ? "" : a.slice(a.length - count);
-}
-
-export function buildTemplateKwargs(
-  baseKwargs: Readonly<Record<string, unknown>>,
-  thinkingKwarg: string | null,
-  thinking: boolean,
-): Record<string, unknown> {
-  return {
-    ...baseKwargs,
-    ...(thinkingKwarg === null ? {} : { [thinkingKwarg]: thinking }),
-  };
 }
 
 export function deriveTurnMarkersFromRenderings(input: {
@@ -227,10 +217,13 @@ export async function probeServerTurnMarkers(
     messages: readonly { role: string; content: string }[],
     thinking: boolean,
   ): Promise<string> {
-    const kwargs = buildTemplateKwargs(entry.chat_template_kwargs, entry.thinking_kwarg, thinking);
     const body: Record<string, unknown> = {
       messages,
-      ...(Object.keys(kwargs).length > 0 ? { chat_template_kwargs: kwargs } : {}),
+      ...buildReasoningRequestFields({
+        chatTemplateKwargs: entry.chat_template_kwargs,
+        thinkingKwarg: entry.thinking_kwarg,
+        thinking,
+      }),
     };
     const encoded = Buffer.from(JSON.stringify(body), "utf8");
     if (encoded.byteLength > settings.max_generation_request_bytes) {
@@ -292,11 +285,6 @@ export function buildConstrainedSummaryPayload(input: {
       throw new Error(`sampling may not set ${key}`);
     }
   }
-  const kwargs = buildTemplateKwargs(
-    input.markers.chatTemplateKwargs,
-    input.markers.thinkingKwarg,
-    input.markers.thinkingClose !== null,
-  );
   return {
     max_tokens: DEFAULT_MAX_TOKENS,
     ...input.entry.sampling,
@@ -314,7 +302,11 @@ export function buildConstrainedSummaryPayload(input: {
         schema: GENERATED_ANSWER_JSON_SCHEMA,
       },
     },
-    ...(Object.keys(kwargs).length > 0 ? { chat_template_kwargs: kwargs } : {}),
+    ...buildReasoningRequestFields({
+      chatTemplateKwargs: input.markers.chatTemplateKwargs,
+      thinkingKwarg: input.markers.thinkingKwarg,
+      thinking: input.markers.thinkingClose !== null,
+    }),
   };
 }
 
