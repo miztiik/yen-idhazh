@@ -16,6 +16,8 @@ export {
 } from "./safe-persist-data-contract";
 export { commitPreparedBatch, PreparedBatchDeliveryError } from "./safe-persist-data";
 export type { PreparedBatchDeliveryErrorCode } from "./safe-persist-data";
+export { landCompletedMainBatch } from "./land-completed-main-batch";
+export type { MainDeliveryResult } from "./main-delivery-contract";
 export type {
   CommitPreparedBatchInput,
   CommitPreparedBatchResult,

@@ -34,6 +34,8 @@ export async function prepareDigestDelivery(input: {
   console: ConsoleStage;
   corpus?: CorpusStage | null;
   writer: WriterIdentity;
+  /** Work evidence already confirmed on main, by state-relative path to byte count. */
+  landedEvidence?: Readonly<Record<string, number>>;
   signal: AbortSignal;
 }) {
   const { snapshot, candidate, observations, runShards, published, story, topStories, signal } = input;
@@ -63,6 +65,7 @@ export async function prepareDigestDelivery(input: {
     }
     sizes[write.path.slice("state/".length)] = info.size;
   }
+  Object.assign(sizes, input.landedEvidence);
   const path = join(snapshot.outputRoot, ...inventory.path.split("/"));
   const inventoryBytes = upsertPublicationStateEntries(await readFile(path, "utf8"), sizes);
   await writeFile(path, inventoryBytes, { signal });

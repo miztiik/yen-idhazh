@@ -8,6 +8,7 @@ import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import type { WorkDeliveryReceipt, WorkWriteScope } from "./verify-work-receipts";
 
 export const WORK_RECEIPT_ROOTS = { state: "state", performance: "performance" } as const;
+export const WORK_PRODUCER = "services.digest_worker";
 export const VISUAL_ATTEMPT_LEDGER = "visual-design-attempts";
 export const RECORD_LEDGER_NAMES = ["item-health", "summary-quality-evals"] as const;
 export const WORK_TASK_NAMES = [
@@ -21,6 +22,14 @@ export const TRACE_MEMBER = "trace.jsonl";
 const VISUAL_ATTEMPT_PRODUCER = "idhazh.telemetry.visual_attempts";
 const RECORD_PRODUCER = "stages.record";
 const VISUAL_SCOPE = new RegExp(`^${VISUAL_ATTEMPT_LEDGER}:([0-9a-f]{64})$`);
+
+/** The identity a Work shard writes under; Work and Assembly both derive it, so neither takes it from the other. */
+export function workShardWriter(input: { runId: string; attempt: number; revision: string; shard: number }): WriterIdentity {
+  return WriterIdentitySchema.parse({
+    run_id: input.runId, attempt: input.attempt, pipeline_name: "digest", task_name: "work", shard: input.shard,
+    job: "work", producer: WORK_PRODUCER, git_sha: input.revision,
+  });
+}
 
 export function digestVisualAttemptWriter(work: WriterIdentity, visualId: string): WriterIdentity {
   return WriterIdentitySchema.parse({
