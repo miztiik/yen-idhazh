@@ -21,6 +21,7 @@ from idhazh.contracts.host_fingerprint import (
     HostFingerprintRow,
 )
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.story_similarity_threshold_history_row import RETIRED_THRESHOLD_COLUMNS
 from idhazh.ledger import host_storage, keys, paths
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns, load_stored, task_performance_file_columns
@@ -228,7 +229,12 @@ def _check_file(
     expected_names = set(expected.names)
     actual_names = set(actual.names)
     missing = sorted(expected_names - actual_names)
-    extra = sorted(actual_names - expected_names)
+    # Same-day builds share a stamp; older threshold files can still carry retired cells.
+    retired = (
+        set(RETIRED_THRESHOLD_COLUMNS)
+        if ledger is LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY else set()
+    )
+    extra = sorted(actual_names - expected_names - retired)
     if file_stamp == contract_stamp:
         for name in missing:
             faults.append(

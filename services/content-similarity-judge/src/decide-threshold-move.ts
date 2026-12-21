@@ -3,7 +3,7 @@ import type { ThresholdBound, ThresholdSide } from "./declare-similarity-thresho
 import type { ReviewThresholdKnobs } from "./read-similarity-preparation-settings";
 
 type Previous = Pick<ThresholdBound, "gap" | "nights_beyond_ignore_range">;
-type Move = Pick<ThresholdBound, "estimate" | "gap" | "nights_beyond_ignore_range" | "move" | "move_limited_by" | "held_because" | "threshold_after">;
+type Move = Pick<ThresholdBound, "estimate" | "gap" | "nights_beyond_ignore_range" | "move_limited_by" | "held_because" | "threshold_after">;
 
 export function decideThresholdMove(side: ThresholdSide, before: number, estimate: number | null, pairs: number,
   previous: Previous | null, nearestOther: number, rules: ReviewThresholdKnobs): Move {
@@ -16,7 +16,7 @@ export function decideThresholdMove(side: ThresholdSide, before: number, estimat
     : Math.abs(gap) <= rules.ignore_range ? "within_ignore_range"
     : nights < rules.nights_running_required ? "waiting_for_second_night" : "none";
   const base = { estimate, gap, nights_beyond_ignore_range: nights, held_because: held } as const;
-  if (held !== "none" || gap === null) return { ...base, move: 0, move_limited_by: "none", threshold_after: before };
+  if (held !== "none" || gap === null) return { ...base, move_limited_by: "none", threshold_after: before };
   const outward = side === "lower" ? gap < 0 : gap > 0;
   const [step, stepLimit] = Math.abs(gap) > rules.far_gap ? [rules.far_gap_step, "far_gap_step"] as const
     : outward ? [rules.widening_step, "widening_step"] as const : [rules.narrowing_step, "narrowing_step"] as const;
@@ -39,5 +39,5 @@ export function decideThresholdMove(side: ThresholdSide, before: number, estimat
       limit = side === "lower" ? "smallest_gap" : "highest_allowed";
     }
   }
-  return { ...base, move: after - before, move_limited_by: limit, threshold_after: after };
+  return { ...base, move_limited_by: limit, threshold_after: after };
 }

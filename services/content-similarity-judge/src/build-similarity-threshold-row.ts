@@ -63,9 +63,8 @@ export function buildSimilarityThresholdRow(input: {
       columns: {
         threshold_before: before, share_level: share, nights_used: evidence.nights, usable_pairs_used: evidence.scores.length,
         window_first_date: evidence.first, curve_intercept: curve?.intercept ?? null, curve_steepness: curve?.steepness ?? null,
-        pull_centre: pull, pull_spread: null,
+        pull_centre: pull,
         ...decideThresholdMove(side, before, estimate, evidence.scores.length, previous, nearestOther, rules),
-        move: null,
       },
     };
   }

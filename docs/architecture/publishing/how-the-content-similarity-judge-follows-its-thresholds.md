@@ -883,14 +883,15 @@ a night nothing ran from one that ran and lost everything.
   agreement with the judge, not human accuracy or independence from other fitted nights.
   It never changes a draw, a threshold, a published group or a job gate.
 - **Derived figures are checked when the row is read:** `gap` is
-  `estimate - threshold_before` within one millionth. Historical `move` values must
-  equal `threshold_after - threshold_before`; current rows leave `move` empty and
-  validate held decisions from the before and after thresholds instead.
+  `estimate - threshold_before` within one millionth. Held decisions are
+  validated from the before and after thresholds.
 
-Current rows leave the unused tail totals, move deltas, pull spreads, runner timeout
-and decode-clock copies, and merge-floor support empty. Older rows carrying these
-values remain readable and keep their present-value checks. Fits still use the
-configured pull spread; none of these ledger copies is fit input.
+The column table excludes the retired tail totals, move deltas, pull spreads,
+runner timeout and decode-clock copies, and merge-floor support. Both native
+readers remove only those named historical keys before strict validation;
+unrecognized keys still fail. Older stored files remain readable without a
+rewrite. Fits still use the configured pull spread, and runner reports retain
+their own timeout count and decode clocks.
 
 The [Judgement Console](console.md#judgement-draws-the-nightly-judge-record)
 draws the packed sample coverage, selected draw histogram, answers by drawn range,
@@ -927,20 +928,6 @@ old two-learned-threshold check. Its saved `*_threshold_before` values identify 
 historical sampling references, not an Assembly floor. An unlisted file at the
 right address cannot make a new draw valid, and an older draw does not acquire a floor
 from current settings.
-
-Historical `merge_floor_support` counts usable pairs strictly below and at or above the recorded
-floor, within `thresholds.near_threshold_width`. It uses the same bounded adaptive
-selector as the fits, with only the exact attempt's filed batch for the reviewed
-digest and the ordinary ledger read for prior dates in the configured window. The
-newest row per pair wins before filtering. The model, prompt, grammar, scorer, weight
-and policy must match this attempt; split readings and headline overrides do not count,
-but two agreeing UNCLEAR readings do. `first_date` and `nights_used` name the dates
-that actually contributed. With an available comparison and no qualifying pair,
-both counts are zero, `first_date` is null, and no nights contributed. Without an
-exact filed return from which to establish the comparison, the support cell is null.
-Current settlement no longer computes or writes this unused coverage copy.
-These are coverage counts, not a pass threshold, a recommendation or a measure of
-how many groups Assembly got right.
 
 #### From settlement to the next preparation
 
@@ -1449,8 +1436,9 @@ night of the judge being wrong, down or absent changes no published day. The run
 names the line it grouped at.
 
 **Nothing from an earlier design is migrated or read.** The ledgers, the score record and the
-archive that came before the weighted draw are deleted with their folders, and no reader of
-`pair-verdicts` or `threshold-history` carries a shim for their columns. A checkout of an older
+archive that came before the weighted draw are deleted with their folders; the named
+retired-key migration above applies only to the current threshold-history family.
+A checkout of an older
 commit reads the state it wrote, because git keeps the two together.
 
 ## See also

@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { checkBuiltSite, SiteLimitsSchema } from "../src/check-built-site";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { hostCompatibilityBindings, isSupportedHostStamp } from "../src/check-built-site";
+import { RowIdentitySchema } from "@idhazh/common-contracts";
+import { persistLedger } from "@idhazh/ledger-file-writer";
+import { publishedContractForLedger } from "../src/published-ledger-contracts";
+import { z } from "zod";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "../../..");
 const temporaryRoots: string[] = [];
@@ -101,4 +105,60 @@ test("the built-site gate refuses an over-limit configured Pages cap", async () 
     retention: { pages_hard_cap_mb: 1025 },
   }));
   await expect(checkBuiltSite(root, siteTree)).rejects.toThrow("retention.pages_hard_cap_mb");
+});
+
+test("same-day threshold files retain readable retired columns but not misspelled ones", async () => {
+  const root = mkdtempSync(join(tmpdir(), "publication-threshold-retirement-"));
+  temporaryRoots.push(root);
+  const contract = publishedContractForLedger("threshold-history")!;
+  const identity = new Set(Object.keys(RowIdentitySchema.shape).filter(key => key !== "run_id"));
+  const shape: Record<string, z.ZodType> = {};
+  const row: Record<string, unknown> = {};
+  for (const field of contract.fields.filter(field => !identity.has(field.name))) {
+    const scalar = field.type.scalar;
+    const schema = scalar === "string" ? z.string() : scalar === "int64" ? z.int() : z.number();
+    shape[field.name] = field.nullable ? schema.nullable() : schema;
+    row[field.name] = field.nullable ? null : scalar === "string" ? "recorded" : 0;
+  }
+  Object.assign(row, { version: "2026-12-21", date: "2026-12-20", run_id: "2026-12-21-1" });
+  const retired = {
+    above_upper_pairs_available: 2, above_upper_pairs_usable: 1, above_upper_same_story_estimated: 2,
+    below_lower_pairs_available: 2, below_lower_pairs_usable: 1, below_lower_different_story_estimated: 2,
+    lower_move: 0, upper_move: 0, lower_pull_spread: 8, upper_pull_spread: 8,
+    pairs_timed_out: 0, decode_seconds_total: 1, decode_seconds_slowest_runner: 1,
+    merge_floor_support: '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}',
+  };
+  for (const name of Object.keys(retired)) expect(shape).not.toHaveProperty(name);
+  const retiredShape = Object.fromEntries(Object.entries(retired).map(([name, value]) =>
+    [name, (typeof value === "string" ? z.string() : z.number()).nullable()]));
+  for (const generation of ["absent", "null", "populated", "typo"] as const) {
+    const siteTree = join(root, generation);
+    const oldShape = generation === "absent" ? {} : retiredShape;
+    const oldCells = generation === "absent" ? {}
+      : generation === "null" ? Object.fromEntries(Object.keys(retired).map(key => [key, null])) : retired;
+    const typo = generation === "typo" ? { lower_mvoe: z.number() } : {};
+    const result = await persistLedger({
+      ledger: "threshold-history",
+      rowContract: { schemaVersion: contract.schemaVersion, schema: z.strictObject({ ...shape, ...oldShape, ...typo }) },
+      rows: [{ ...row, ...oldCells, ...(generation === "typo" ? { lower_mvoe: 0 } : {}) }],
+      period: { tier: "raw", covers: "2026-12-20" },
+      writerContext: {
+        run_id: "2026-12-21-1", attempt: 1, job: "save_council_results",
+        pipeline_name: null, task_name: null, shard: 0,
+        producer: "tests.threshold-retirement", git_sha: "a".repeat(40),
+      },
+      registryEntry: {
+        name: "threshold-history", family: "content-similarity-judge", lifecycle_status: "active",
+        grain: "raw-and-compact", prefix: ["content-similarity-judge", "threshold-history"],
+      },
+      ledgerSettings: { format: "parquet", compression_raw: "snappy", compression_compact: "zstd" },
+      outputRoot: join(siteTree, "state"),
+    });
+    expect(result.status).toBe("written");
+    if (generation === "typo") {
+      await expect(checkBuiltSite(REPOSITORY_ROOT, siteTree)).rejects.toThrow();
+    } else {
+      await expect(checkBuiltSite(REPOSITORY_ROOT, siteTree)).resolves.toBeUndefined();
+    }
+  }
 });
