@@ -14,7 +14,7 @@ import { verifyHostFingerprintFile } from "@idhazh/host-probes/machine-telemetry
 import { readPrivateRawDay, regularLedgerPath } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration } from "@idhazh/ledger-file-writer";
 import { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "@idhazh/task-performance/api";
-import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/deliver-work-receipts";
+import type { WorkDeliveryReceipt, WorkWriteScope } from "../../digest-publisher/src/verify-work-receipts";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
 import { digestTraceLifecycle, digestTracePaths, readSealedDigestTrace } from "../src/record-digest-trace";
 import { digestVisualAttemptWriter } from "../src/record-digest-visual-attempt";
