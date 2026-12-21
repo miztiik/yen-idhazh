@@ -1,6 +1,6 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
@@ -11,6 +11,15 @@ their own completed work. [Native main delivery](publishing/committing.md#delive
 owns the ordinary Git transaction, so those jobs need both runtimes. The
 Live telemetry orphan-branch writer and Gardener's scheduled history rewrite
 remain separate Python operations.
+
+The judge's `pair-verdicts` and `threshold-history` row validation, column
+metadata and historical admission now belong to TypeScript. Their
+[bridge](contracts/persistence.md#the-door) supplies the Python gardener,
+live-snapshot builder and day-removal code with validated dictionaries and
+native column descriptions. Those lifecycle operations and the physical
+PyArrow renderer remain Python; this does not move `holdout-pairs`.
+Temporary Python judge declarations and drift comparisons remain until their
+remaining contract-only coverage has transferred.
 
 ## How a piece comes in
 

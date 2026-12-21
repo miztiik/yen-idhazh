@@ -1026,8 +1026,11 @@ nothing below 0.88 had been judged.
 Preparation, shard execution and review use the same settings and canary
 declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`;
 neither has a Python mirror. The runner report likewise has one TypeScript
-declaration, with its unchanged `2026-12-10` stamp. This does not transfer
-ownership of the pair-verdict or threshold-history ledger contracts.
+declaration, with its unchanged `2026-12-10` stamp. The two ledger contracts now
+also use shared native declarations, with historical admission through the
+[ledger bridge](../contracts/persistence.md#the-door). Their Python lifecycle
+and physical renderer remain unchanged; temporary mirrors serve only the
+compatibility comparisons.
 
 | Key | Default | What it sets |
 | --- | ---: | --- |

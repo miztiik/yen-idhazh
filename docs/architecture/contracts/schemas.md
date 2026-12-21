@@ -36,8 +36,9 @@ planner configuration, events, requests, private receipts, stage payloads and
 the five planner ledgers. They produce JSON Schema, versions and changelogs on
 demand. Python neither reads planner ledgers nor declares their types. The
 gardener delegates planner file validation and compaction to TypeScript;
-generic compact-index and non-planner ledger contracts retain their Pydantic
-owners.
+generic compact-index contracts retain their Pydantic declarations. The two
+judge ledgers use the native declarations and historical bridge described
+[below](#similarity-reason-compatibility), without planner current-only rules.
 
 The digest worker handoffs for article, summary, evaluation, item health,
 visual decision and pipeline inputs, and the published day, served view and
@@ -633,11 +634,11 @@ The shapes, and where each one lives once written:
 | `SimilarityHoldoutPair` | `similarity-holdout-pair` | one row under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, filed by a person's harvest through the ledger door under the day it was marked and packed under `state/compact/content-similarity-judge/holdout-pairs/` - two addresses, two headlines, and whether they are one story |
 | `CouncilRunRecord` | `council-run-record` | one row of `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, later packed under `state/compact/council-run-records/` - which council step ran for one tenant, how it ended, how long it took, and what it cost. A missing part row against `work_part_count` shows a part that did not report |
 | `SimilarityRunnerRowSchema` (TypeScript) | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
-| `StorySimilarityPairVerdict` | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. TypeScript Similarity settlement files it |
+| `SimilarityPairRowSchema` (TypeScript) | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. TypeScript Similarity settlement files it |
 | `ContentSimilarityScorePool` | `story-similarity-score-pool` | Council preparation files the cluster API's histogram beside the draw. The preparation receipt carries it to settlement for the same digest date, run and attempt. |
 | `ContentSimilarityDrawSampling` | `story-similarity-draw-sampling` | Required `.draw-sampling.json` beside a ready merge-floor draw; absent on legacy draws. Settlement verifies the receipt, original rows and exact attempt before saving it in `threshold-history`. |
 | `JudgeFeedback` | `story-similarity-judge-feedback` | Nullable canonical JSON in `threshold-history`, for reconstructing saved Judge proposals and later checks. Assembly does not read it. |
-| `StorySimilarityThresholdHistoryRow` | `story-similarity-threshold-history-row` | one row of `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/threshold-history/` - one run's reading of both thresholds: for each, the evidence read, the fitted curve, the estimate, the gap and the reason it held, and then the night's counts and rates. It describes a whole run and names no part. TypeScript Similarity settlement files it |
+| `SimilarityThresholdStoredRowSchema` (TypeScript) | `story-similarity-threshold-history-row` | one row of `state/raw/content-similarity-judge/threshold-history/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/threshold-history/` - one run's reading of both thresholds: for each, the evidence read, the fitted curve, the estimate, the gap and the reason it held, and then the night's counts and rates. It describes a whole run and names no part. TypeScript Similarity settlement files it |
 | `RunManifest` | `run-manifest` | `.../<DD>/run.json`, append-only per date |
 | `DigestDay` | `digest-day` | `.../<DD>/digest.json` and each `run-<N>.json` |
 | `SearchIndex` | `search-index` | `frontend/public/assist/index/<YYYY-MM>.json`, with its vectors in a sibling `.bin` |
@@ -1049,9 +1050,7 @@ listings.
 
 ## Similarity reason compatibility
 
-`pair-verdicts` and `threshold-history` still use their production Pydantic
-routes while the shared native declarations and compatibility bridge are
-added reader-first. The native declarations live under
+`pair-verdicts` and `threshold-history` use native declarations under
 `packages/common-contracts/src/similarity-judge/`; service modules reexport
 them and retain CSV parsing and config I/O. The runner report stays
 service-owned. The [ledger bridge](persistence.md#the-door) derives columns
@@ -1059,17 +1058,20 @@ from concrete native Zod objects, with historical preprocessing separate.
 `backend/tests/ledger/test_judge_contract.py` binds the native ordered columns,
 types, stems, versions and settle keys to the Python declarations while both
 exist, and compares compact bytes through the same physical renderer.
-The existing publication projection binding remains until consumer cutover.
+The Python declarations and existing publication projection binding remain
+temporarily as comparison baselines; production publication and Council readers
+already select the native declarations. They are removed only after their
+remaining behavior coverage has moved.
 Their current schema stamp is `2026-12-21`; older stamps remain readable.
 
 Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells
 default to null. Historical files need no rewrite. Known pre-reason CSV headers
 are expanded with empty reason cells at intake; unknown headers still fail.
-The publication projection includes the new nullable text columns.
+The native publication schema includes the nullable text columns.
 
 Current threshold-history declarations omit the unused tail totals, move deltas,
-pull spreads, timeout and decode-clock copies, and merge-floor support. Python's
-`without_retired_keys` helper and the TypeScript reader remove only the explicitly
+pull spreads, timeout and decode-clock copies, and merge-floor support. The
+native reader removes only the explicitly
 named retired keys before strict validation, accepting absent, null and populated
 historical cells while refusing misspelled or other unknown keys. Held decisions
 use the before and after thresholds. The runner report retains its clocks and

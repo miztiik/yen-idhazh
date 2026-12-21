@@ -10,8 +10,8 @@ in `ledger/persist.py` files under `state/raw/` and `state/compact/`. A judge's
 ledgers sit in a second part of the table, whose contracts are imported on
 first use, for the reason beside `_JUDGE_DOOR_SHAPES`.
 
-Where a ledger's file lives is a different question with its own home, which is
-why `paths` imports nothing from here and this module imports nothing from it.
+Native judge declarations supply their own settle keys through the fixed bridge.
+The per-ledger route is separate from the planner family's maintenance route.
 """
 
 from __future__ import annotations
@@ -42,6 +42,10 @@ from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
+from idhazh.ledger.paths import is_judge_ledger
+
+type DoorContract = type[LedgerContract] | JudgeLedgerDeclaration
 
 #: The column the door files a dated row under, read out of the row's own cells.
 #: Named once here because a second spelling of it would file a row under a day
@@ -460,11 +464,15 @@ def _door_shape(ledger: LedgerName) -> _DoorShape:
     return held
 
 
-def door_contract(ledger: LedgerName) -> type[LedgerContract]:
+def door_contract(ledger: LedgerName) -> DoorContract:
     """The contract one row of this door ledger is read by."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger)
     return _door_shape(ledger).model
 
 
 def door_key(ledger: LedgerName) -> tuple[str, ...]:
     """What makes two rows of this door ledger the same record."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger).settle_key
     return _door_shape(ledger).key

@@ -27,6 +27,18 @@ const Request = z.discriminatedUnion("operation", [
   }),
 ]);
 
+export function similarityJudgeLedgerContract(ledger: string) {
+  if (ledger === "pair-verdicts") {
+    return { ledger, schema: SimilarityPairRowSchema, schemaVersion: PAIR_ROW_VERSION,
+      schemaStem: PAIR_ROW_SCHEMA_STEM, settleKey: ["date", "run_id", "work_part_index", "pair_key"] } as const;
+  }
+  if (ledger === "threshold-history") {
+    return { ledger, schema: SimilarityThresholdStoredRowSchema, schemaVersion: THRESHOLD_ROW_VERSION,
+      schemaStem: THRESHOLD_ROW_SCHEMA_STEM, settleKey: ["date", "run_id"] } as const;
+  }
+  return undefined;
+}
+
 export function judgeLedgerContract(value: unknown) {
   const request = Request.parse(value);
   const base = { version: JUDGE_LEDGER_BRIDGE_VERSION, ledger: request.ledger };
@@ -36,13 +48,13 @@ export function judgeLedgerContract(value: unknown) {
       rows: request.rows.map(({ row, context }) => admitSimilarityJudgeRow(request.ledger, row, context)),
     };
   }
-  const pair = request.ledger === "pair-verdicts";
-  const { root, fields } = describeObjectSchema(pair ? SimilarityPairRowSchema : SimilarityThresholdStoredRowSchema);
+  const contract = similarityJudgeLedgerContract(request.ledger)!;
+  const { root, fields } = describeObjectSchema(contract.schema);
   return {
     ...base, operation: request.operation,
-    schema_stem: pair ? PAIR_ROW_SCHEMA_STEM : THRESHOLD_ROW_SCHEMA_STEM,
-    schema_version: pair ? PAIR_ROW_VERSION : THRESHOLD_ROW_VERSION,
+    schema_stem: contract.schemaStem,
+    schema_version: contract.schemaVersion,
     schema: root, columns: fields, file_columns: appendIdentityColumns(fields, request.envelope_version),
-    settle_key: pair ? ["date", "run_id", "work_part_index", "pair_key"] : ["date", "run_id"],
+    settle_key: contract.settleKey,
   };
 }
