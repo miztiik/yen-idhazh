@@ -58,6 +58,15 @@ references or explicit absence. Authentication comes from Actions metadata and
 exact archive and member bytes, not trace IDs. The original selection and
 worker member formats do not change.
 
+Each Work shard also seals a private, current-only `work-receipts-manifest.json`,
+stamped `2026-12-21` in `work-receipts-manifest.schema.ts`: the UTC day, the
+shard's job identity, and one entry per verified file giving its scope name, its
+ledger file id (none for the trace file) and its SHA-256. The manifest has no
+path, permission or instruction. One derivation shared by Work and the Publisher
+(`derive-work-receipt-scopes.ts`) turns an entry plus `config/ledgers.json`, the
+day and the shard identity into the file's directory, writer, target path and
+flat archive member name, so no reader takes a path from the artifact.
+
 For Content refresh, Python reads the planner's selected-articles file through
 a small hand-written copy of its declared shape
 (`backend/idhazh/contracts/selected_articles_file.py`), which names only the

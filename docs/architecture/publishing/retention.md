@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -21,7 +21,7 @@ own the active windows, deletion ceilings and dry-run settings.
 
 Removing a committed file bounds the live tree, not its Git history. Only the
 gardener's `history` job has standing permission to rewrite that history under
-[CLAUDE.md section 8](../../../CLAUDE.md). Once the rewrite removes the old
+[CLAUDE.md section 7](../../../CLAUDE.md). Once the rewrite removes the old
 history, a revert cannot recover the deleted data.
 
 ## Published days and visuals

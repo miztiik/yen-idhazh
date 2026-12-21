@@ -5,10 +5,15 @@ import { z } from "zod";
 import { createPublisherSiteBudgetEvent, PublisherEventSchema } from "./create-publisher-event";
 import { PublisherCorpusDropDiagnosticSchema, PublisherSiteBudgetDiagnosticSchema } from "./declare-publisher-diagnostics";
 
+const WARNING_CODES: ReadonlySet<string> = new Set([
+  "PUBLISHER_SNAPSHOT_CLEANUP_FAILED", "PUBLISHER_SOURCE_CLEANUP_FAILED",
+  "PUBLISHER_WORK_EVIDENCE_REFUSED", "PUBLISHER_WORK_EVIDENCE_NOT_LANDED",
+]);
 const processDiagnostic = z.strictObject({
   code: z.enum([
     "PUBLISHER_BODY_CLEANUP_FAILED", "PUBLISHER_TERMINAL_WRITE_FAILED",
     "PUBLISHER_SNAPSHOT_CLEANUP_FAILED", "PUBLISHER_SOURCE_CLEANUP_FAILED",
+    "PUBLISHER_WORK_EVIDENCE_REFUSED", "PUBLISHER_WORK_EVIDENCE_NOT_LANDED",
   ]),
 });
 const siteFailure = z.strictObject({
@@ -43,8 +48,7 @@ export function decodePublisherDiagnostic(
       kind: "event",
       data: {
         phase: "module_failed", code: data.code,
-        severity: data.code === "PUBLISHER_SNAPSHOT_CLEANUP_FAILED"
-          || data.code === "PUBLISHER_SOURCE_CLEANUP_FAILED" ? "warning" : "error",
+        severity: WARNING_CODES.has(data.code) ? "warning" : "error",
         ...("exit_code" in data ? { exit_code: data.exit_code } : {}),
       },
     };

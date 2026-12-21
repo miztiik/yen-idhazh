@@ -15,7 +15,8 @@ import { classifyDigestConnectionFailure } from "../src/classify-digest-connecti
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { isMissingDigestMember } from "../src/read-digest-sealed-item";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
-import { readWorkDeliveryEvidence, WORK_RECEIPT_ROOTS } from "./read-work-receipts";
+import { readWorkDeliveryEvidence } from "./read-work-receipts";
+import { WORK_RECEIPT_ROOTS } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { readWorkflowDigestShard } from "./read-workflow-digest-shard";
 import { recordDigestShardLaunch } from "./record-digest-shard";
 import { runDigestShardLaunch } from "./run-digest-shard";

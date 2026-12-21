@@ -36,7 +36,7 @@ cannot change which tasks a wake plans.
 
 | Step | Job | Who | What it does |
 | --- | --- | --- | --- |
-| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any |
+| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript; no job calls it yet |
 | 2 | `run-tasks`, one job a shard | `backend/utilities/gardener_publish.py --shard N` | Loads the named declarations and selects fixed UTC periods and compact indexes. Planner paths are listed locally; other families are listed from the commit. It then finds the modules and runs the pre-flight |
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
@@ -65,8 +65,7 @@ not a separate post-checkout Git setup process.
 **Other families keep their existing commit acquisition.**
 `gardener_publish.py` reads, in one `git ls-tree -r -l` over the commit
 with lazy fetching off, the name and size of every file under the folders the
-shard's tasks own or read - and under the folders the complement task sweeps,
-which only the commit can name - and downloads none of them. A file's size is
+shard's tasks own or read, and downloads none of them. A file's size is
 git's where the clone holds the file. For one it never downloaded git prints no
 size, so the shard asks GitHub once for metadata from each such file's immediate
 parent tree at that commit. It matches sizes by blob id. An incomplete reply or
@@ -94,10 +93,7 @@ directly under `state/`, and the runner turns that into
 walked whether the checkout holds it or not, because its names come from the
 commit. A declared folder the commit does not hold yet - a ledger's
 `state/compact/` folder before its first day is packed - is left out and named
-in the task's `task-planned` event, and the task's first write makes it. A complement task's folders come
-from the commit alone, so a folder somebody left in the checkout and never
-committed is not the sweep's to take, and `idhazh gardener run-task`, which
-starts no process and so reads no commit, refuses one by name. A folder a task
+in the task's `task-planned` event, and the task's first write makes it. A folder a task
 reads and does not own is declared under `reads`; asking about a folder it
 neither owns nor reads is refused rather than answered empty, and so is asking
 for every file under a folder no step named, nor a folder above it, rather than
@@ -119,6 +115,21 @@ shard's number and task names, and the `run-tasks` job's name lists them, for
 example `shard 0: compact-feed-health, traces`, so a run's page shows what every
 shard ran without opening a job; the workflow holds that format and never a
 list of tasks.
+
+**The native service.** A third writer of the plan now exists in TypeScript, in
+`services/gardener`, and nothing calls it yet: the plan job still runs
+`gardener_shards.py`, and the Python planners are deleted when the job flips.
+`plan-gardener-shards.ts` deals the same shards, and
+`format-gardener-plan-outputs.ts` prints the same four step-output lines and the
+same one-line payload, byte for byte.
+`backend/tests/gardener/test_plan_typescript_parity.py` holds them to it for the
+committed config and for gardens written to a temp config root, and holds a
+refusal on one side to a refusal on the other. One difference is on purpose:
+`read-gardener-declarations.ts` reads the config and the declarations it names
+through the TypeScript contracts, so it reads every key where the Python script
+reads two, and a declaration that breaks its contract is refused when the wake
+is planned and not later, in its shard. A refusal names the file and the rule
+and never quotes the file.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
@@ -304,9 +315,7 @@ nothing runs. `lifecycle_status: paused` is how a person holds the squash back.
 
 **Every path a task touched must sit inside what it owns.** What it took and
 what it wrote are both checked, on a dry run too, because the check reads the
-selection rather than what was deleted. The complement form owns every folder
-under its roots that no other task owns, whatever that task's status, and that
-no ledger family or ledger root claims. A collection task is checked on what it
+selection rather than what was deleted. A collection task is checked on what it
 wrote alone: what it takes lives on GitHub. The record the shard writes is the
 one write no task owns.
 
@@ -969,10 +978,7 @@ which its task decides on from the dates in the paths. Names now come from one
 file, and from GitHub's trees API, matched by blob id, where it does not; and a
 task fetches the day or month folders it reads before it reads them. Content
 arrives by whole folder, one widening a step, because every reader opens a
-path: reading blobs one at a time through `git cat-file` was rejected. The
-folders the complement task sweeps come from the commit the same way, so no
-folder is added to the checkout for it (the person's answer; Fowler and
-Carmack).
+path: reading blobs one at a time through `git cat-file` was rejected.
 
 **2026-09-30: the commit is built in an index of its own, and pushed whole.**
 `git reset --mixed origin/main` reads the files whose entries it changes: with
