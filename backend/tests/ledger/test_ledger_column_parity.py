@@ -154,6 +154,7 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
              "pipeline_name", "task_name", "shard", "unit_id"),
         )),
     ),
+    ParityEntry(LedgerName("gardener"), "CollectionPruneRowContract"),
 )
 
 #: Raw-and-compact ledgers with no Python row model, because TypeScript owns the row: the five
@@ -164,9 +165,7 @@ OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
 ))
 
 #: Ledgers whose copy is not yet in `common-contracts`; each joins `ENTRIES` when its copy lands.
-NOT_YET_COPIED: Final = frozenset(LedgerName(name) for name in (
-    "gardener",
-))
+NOT_YET_COPIED: Final[frozenset[LedgerName]] = frozenset()
 
 
 def _python_shape(value: ColumnType | LogicalType, nullable: bool) -> Shape:
