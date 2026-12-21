@@ -358,7 +358,7 @@ not use this transaction.
 ### Land Work evidence from Assemble
 
 The digest Assemble command is the one TypeScript caller of this transaction,
-in the scheduled run and in retained recovery. Each Work shard seals its
+in the scheduled run and in both recovery sources. Each Work shard seals its
 completed Record, host, task, trace and
 visual-attempt files as a flat `work-receipts-N` archive: the files plus a
 manifest naming each by scope, file id and SHA-256. Assemble downloads those
@@ -371,7 +371,7 @@ admitted.
 
 Before its first publication snapshot, Assemble lands every admitted shard as
 one add-only batch with the Work deadline and the Work run's commit as the
-source revision. Retained recovery reads `config/ledgers.json` from its own
+source revision. Recovery reads `config/ledgers.json` from its own
 checkout and fetches the Work run's commit by SHA. A path already on `main`
 with identical bytes counts as
 landed, so a file a Work shard committed itself is not an error. A path with

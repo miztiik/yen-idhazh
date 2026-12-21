@@ -37,9 +37,9 @@ Table C - Status Reckoner
 | 1 | Move the shared delivery helpers out of the Work delivery module | - | A | DONE | jubilant-carnival | - | - |
 | 2 | Work seals a receipts manifest | - | A | DONE | jubilant-carnival | - | - |
 | 3 | Assembly lands the current run's Work evidence | 1, 2 | B | DONE | jubilant-carnival | - | - |
-| 4 | The console band reads sealed Work evidence | 3 | C | PENDING | - | - | - |
+| 4 | The console band reads sealed Work evidence | 3 | C | DONE | jubilant-carnival | - | - |
 | 5 | Retained recovery admits Work receipts | 3 | C | DONE | jubilant-carnival | - | - |
-| 5b | Handoff recovery admits Work receipts | 5 | C | PENDING | - | - | - |
+| 5b | Handoff recovery admits Work receipts | 5 | C | DONE | jubilant-carnival | - | - |
 | 6 | Work stops delivering | 3, 5 | D | PENDING | - | - | - |
 | 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
 
@@ -144,9 +144,10 @@ Table I - Rejected alternatives
 - **Scope:** The band materializer takes the admitted Work files as an overlay on its base listing, so check-only, a publish after a refused landing and a publish after a successful landing compose the same band.
 - **Files touched:**
   - `services/digest-publisher/src/materialize-console-inputs.ts`, `services/digest-publisher/src/publisher-base-snapshot.ts` (a method that writes the overlay bytes into the input directory), `services/digest-publisher/src/stage-digest-observations.ts`, `services/digest-publisher/src/prepare-publisher-candidate.ts`, `services/digest-publisher/src/execute-publisher-command.ts`.
-  - `services/digest-publisher/test/materialize-console-inputs.test.ts`.
+  - `services/digest-publisher/src/land-work-evidence.ts` and `services/digest-publisher/src/land-admitted-work-evidence.ts` (the admitted, unrefused files are returned whether or not they landed).
+  - `services/digest-publisher/test/materialize-console-inputs.test.ts`, `services/digest-publisher/test/land-work-evidence.test.ts`.
   - `docs/architecture/publishing/console-payloads.md` (the section on where the band reads from).
-- **Acceptance gates:** Local: type-check `services/digest-publisher`; run the changed-test selection and the race oracle. In `materialize-console-inputs.test.ts`, with in-memory inputs: an overlay file for a `summary-quality-evals` day directory over a base without it appears in the materialized inputs; the same file already in the base leaves the result equal to the no-overlay result; the same path with different bytes is refused; an overlay file outside the directories the band reads is ignored. CI: selected native suites.
+- **Acceptance gates:** Local: type-check `services/digest-publisher`; run the changed-test selection. In `materialize-console-inputs.test.ts`, on the existing real-Git base: an overlay file for a `summary-quality-evals` day directory over a base without it appears in the materialized inputs; the same path with different bytes keeps the base's bytes; an overlay file outside the directories the band reads is ignored. In `land-work-evidence.test.ts`: the returned files are those of the admitted, unrefused shards, including when the landing failed. CI: selected native suites.
 - **Oracle:** The band composed from the overlay over a base lacking the evidence equals the band composed from a base that already holds it. It cannot settle that the band's numbers are right, only that where the evidence lives does not change them.
 
 Table J - Decisions
@@ -154,7 +155,8 @@ Table J - Decisions
 | ID | Decision | Authority |
 | --- | --- | --- |
 | J1 | `materializeConsoleInputs` takes an optional list of admitted files (target path and bytes). The band reads raw ledger days only for `item-health`, `summary-quality-evals` and `host-fingerprint`; for each of those day directories the entries are the base tree's entries plus the overlay files in that directory, and overlay files elsewhere are ignored. The snapshot's named-file materialization silently skips paths absent from git, so the overlay bytes are written into the input directory by a snapshot method instead. The call chain is `prepare-publisher-candidate.ts`, then `stage-digest-observations.ts`, then `materialize-console-inputs.ts`. | Fowler |
-| J2 | The overlay is the same admitted set Row #3 lands, so the band is a function of the base plus sealed inputs whether or not the landing succeeded. | Fowler |
+| J2 | The overlay is the admitted, unrefused set Row #3 lands, so the band is a function of the base plus sealed inputs whether or not the landing succeeded. | Fowler |
+| J3 | The base wins any path it already holds, and the overlay never holds a shard the landing refused. An overlay file that contradicted the base would otherwise fail the candidate, and publication must not depend on evidence (A4 trigger 3). | Fowler |
 
 Table K - Rejected alternatives
 
@@ -194,11 +196,11 @@ Table M - Rejected alternatives
 
 - **Scope:** A handoff recovery admits each shard's receipts through the same admission, using a nullable receipts reference in the Work evidence index.
 - **Files touched:**
-  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts` (the new stamp, one-line changelog entries, the receipts reference).
+  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts` (the new stamp, one-line changelog entries, the receipts reference, both references bound to the Work attempt).
   - `services/digest-worker/src/write-digest-work-index.ts`, `services/digest-publisher/src/read-digest-handoff-actions.ts`, `services/digest-publisher/src/resolve-digest-artifact-inputs.ts`, `services/digest-publisher/src/admit-publisher-source.ts`.
-  - `services/digest-publisher/test/independent-digest-stages.test.ts`.
-  - `docs/reference/github-actions.md` (Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`).
-- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. In `independent-digest-stages.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp is refused; a receipts reference that differs from its terminal job is refused; a receipts archive that fails a check leaves out that shard's evidence and refuses nothing. The version stamp, one-line changelog entry and read rule are updated with the contract. CI: selected native suites.
+  - `packages/common-contracts/test/digest-stage-evidence.schema.test.ts` (new), `services/digest-publisher/test/independent-digest-stages.test.ts`, `services/digest-publisher/test/sealed-work-receipts.ts` (members builder).
+  - `docs/reference/github-actions.md` (Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`), `docs/architecture/publishing/committing.md`.
+- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. In `digest-stage-evidence.schema.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp or without the reference is refused; a receipts reference from another run or attempt, or one that repeats an items archive, is refused. In `independent-digest-stages.test.ts`, on the replay of an independent Plan and Work: the index names each shard's receipts archive (null where a shard has none); the handoff returns them with the Work run's identity and commit; an archive whose bytes differ from its platform digest leaves out that shard's evidence, marks the receipts unavailable and refuses nothing. The version stamp, one-line changelog entries and read rule are updated with the contract. CI: selected native suites.
 - **Oracle:** For one Work attempt, handoff admission yields the same admitted set as the scheduled run. It cannot settle how in-flight handoffs written before the merge behave: they are refused by the new stamp (M1).
 
 ## 4. Switch and retire

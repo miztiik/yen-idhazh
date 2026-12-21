@@ -88,7 +88,7 @@ from __future__ import annotations
 
 from idhazh.contracts.knobs.gardener import TaskKind
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.COMPACTION
 
@@ -106,8 +106,8 @@ def run(context: TaskContext) -> Pass:
     from idhazh.contracts.collection_prune import StopReason
     from idhazh.contracts.file_envelope import Period, WriterIdentity
     from idhazh.contracts.knobs.gardener import CompactionPolicy
+    from idhazh.error_cause import OverBudgetError
     from idhazh.gardener import event_log
-    from idhazh.gardener.file_listing import OverBudgetError
     from idhazh.gardener.tasks import (
         _absent_indexes,
         _compaction_periods,

@@ -27,8 +27,8 @@ from idhazh.contracts.knobs.gardener import GardenerConfig, TaskPolicy
 from idhazh.gardener import registry, runner
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
-from idhazh.gardener.one_at_a_time import Pass
 from idhazh.gardener.period_inputs import paths_for_task, scheduled_range
+from idhazh.prune_pass import Pass
 
 from .._garden import COMMITTED_DECLARATIONS, named_task_modules
 from ._oracle_tree import REMOVALS, RUN_ID, TODAY

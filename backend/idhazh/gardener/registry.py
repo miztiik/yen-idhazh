@@ -31,7 +31,7 @@ from typing import Final
 from idhazh.contracts.knobs.gardener import TaskKind, TaskLifecycleStatus, TaskPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 #: The mandatory names a task module holds; OWNED_LEDGERS optionally declares ledger ownership.
 KIND_NAME: Final = "KIND"

@@ -81,6 +81,8 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Final, Protocol
 
+from idhazh.error_cause import OverBudgetError
+
 #: A git object id as `git ls-tree` prints it: forty lowercase hex digits. A tree
 #: id is put into an API address, so it is checked as an identity first.
 _OBJECT_ID: Final = re.compile(r"^[0-9a-f]{40}$")
@@ -100,25 +102,6 @@ class PathNotNamedError(Exception):
 
     Not a `ValueError`, so a handler that skips bad data cannot skip this defect too.
     """
-
-
-class OverBudgetError(Exception):
-    """A fetch would download more than is left of the shard's download budget.
-
-    Not a `ValueError`: a compaction step refuses a period over a file it cannot
-    read, and a spent budget is not that. The step stops at the period instead,
-    and a later wake, with a whole budget, takes it. `needed` is what the fetch
-    would download, `room` what was left and `budget` the whole, all in bytes.
-    """
-
-    def __init__(self, *, needed: int, room: int, budget: int) -> None:
-        self.needed = needed
-        self.room = room
-        self.budget = budget
-        super().__init__(
-            f"the fetch would download {needed:,} bytes, and {max(room, 0):,} of the "
-            f"shard's {budget:,} are left"
-        )
 
 
 class TreeReader(Protocol):

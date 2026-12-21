@@ -38,10 +38,10 @@ from idhazh.contracts.ledger_index import (
 )
 from idhazh.contracts.shard_landing import ShardLanding
 from idhazh.gardener import event_log, run_summary, runner
-from idhazh.gardener.one_at_a_time import Pass
 from idhazh.gardener.outcome import MEANS, Outcome
 from idhazh.gardener.tasks import compaction
 from idhazh.gardener.tasks._yearly_expiry import expires_at
+from idhazh.prune_pass import Pass
 from idhazh.telemetry.door_prune import take_days
 
 from .._events import events, the_event

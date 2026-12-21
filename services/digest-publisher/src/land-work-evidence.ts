@@ -16,12 +16,18 @@ const COMMITTER_PATH = "config/data-delivery.json";
 const SUCCESS = new Set<MainDeliveryResult["status"]>(["landed", "already-on-main", "no-changes"]);
 
 export type WorkEvidenceOutcome = "none" | "landed" | "refused" | "not-landed";
+export type WorkEvidenceFile = { path: string; bytes: Uint8Array };
 export type WorkEvidenceResult = {
   outcome: WorkEvidenceOutcome;
   /** State-relative path to byte count, for every admitted file confirmed on main. */
   landed: Record<string, number>;
+  /** Every file of every admitted, unrefused shard, landed or not: what the console band may read. */
+  files: WorkEvidenceFile[];
   refused: number[];
 };
+
+const filesOf = (shards: readonly AdmittedWorkShard[]): WorkEvidenceFile[] =>
+  shards.flatMap(shard => shard.files.map(({ path, bytes }) => ({ path, bytes })));
 
 /**
  * Lands the admitted files of every shard as one add-only batch. It never throws for an evidence problem:
@@ -42,9 +48,10 @@ export async function landWorkEvidence(input: {
 }): Promise<WorkEvidenceResult> {
   const { receipts, run, revision } = input.evidence;
   if (receipts.archives.size === 0) {
-    return { outcome: receipts.unavailable ? "not-landed" : "none", landed: {}, refused: [] };
+    return { outcome: receipts.unavailable ? "not-landed" : "none", landed: {}, files: [], refused: [] };
   }
   let sourceRoot: string | undefined;
+  let files: WorkEvidenceFile[] = [];
   try {
     const baseLimits = { maxFiles: 2, maxFileBytes: input.limits.maxFileBytes, maxTotalBytes: input.limits.maxTotalBytes };
     const git = await PublisherBaseGit.fromCheckedOutCommit(
@@ -66,8 +73,9 @@ export async function landWorkEvidence(input: {
     });
     const refused = [...admission.refused];
     let shards: AdmittedWorkShard[] = admission.shards;
+    files = filesOf(shards);
     if (shards.length === 0 || !input.land) {
-      return { outcome: refused.length === 0 ? "none" : "refused", landed: {}, refused };
+      return { outcome: refused.length === 0 ? "none" : "refused", landed: {}, files, refused };
     }
 
     await mkdir(input.scratchParent, { recursive: true });
@@ -96,15 +104,20 @@ export async function landWorkEvidence(input: {
       refused.push(...dropped.map(shard => shard.shard));
       shards = shards.filter(shard => !dropped.includes(shard));
     }
+    files = filesOf(shards);
     if (result === undefined || !SUCCESS.has(result.status)) {
-      return { outcome: shards.length === 0 && refused.length > 0 ? "refused" : "not-landed", landed: {}, refused };
+      return {
+        outcome: shards.length === 0 && refused.length > 0 ? "refused" : "not-landed", landed: {}, files, refused,
+      };
     }
     const landed: Record<string, number> = {};
-    for (const file of shards.flatMap(shard => shard.files)) landed[file.path.slice("state/".length)] = file.bytes.length;
-    return { outcome: refused.length > 0 ? "refused" : receipts.unavailable ? "not-landed" : "landed", landed, refused };
+    for (const file of files) landed[file.path.slice("state/".length)] = file.bytes.length;
+    return {
+      outcome: refused.length > 0 ? "refused" : receipts.unavailable ? "not-landed" : "landed", landed, files, refused,
+    };
   } catch {
     input.control.signal.throwIfAborted();
-    return { outcome: "not-landed", landed: {}, refused: [] };
+    return { outcome: "not-landed", landed: {}, files, refused: [] };
   } finally {
     if (sourceRoot !== undefined) await rm(sourceRoot, { recursive: true, force: true });
   }

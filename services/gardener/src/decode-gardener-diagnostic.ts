@@ -2,7 +2,7 @@
 import { readTraceContext } from "@idhazh/common-contracts";
 import type { GardenerEventData, OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
-import { readGardenerEvent } from "./create-gardener-event";
+import { readGardenerEvent } from "./read-gardener-event";
 import { GardenerDiagnosticSchema } from "./declare-gardener-diagnostics";
 
 export function decodeGardenerDiagnostic(raw: unknown, context: OperationMetadata): ApiDiagnostic<never, GardenerEventData> {
@@ -14,8 +14,9 @@ export function decodeGardenerDiagnostic(raw: unknown, context: OperationMetadat
       data: { phase: "module_failed", code, severity: code === "GARDENER_BODY_CLEANUP_FAILED" ? "error" : "warning" },
     };
   }
-  const event = readGardenerEvent(raw);
-  if (event === undefined) return { kind: "invalid" };
+  const read = readGardenerEvent(raw);
+  if (read.kind === "invalid") return { kind: "invalid" };
+  const { event } = read;
   const trace = readTraceContext({
     traceparent: event.traceparent, tracestate: event.tracestate,
   });

@@ -1,6 +1,6 @@
 """What does one pass say to a person, and what does it write down?
 
-Two readings of the same `one_at_a_time.Pass`, kept together because they have
+Two readings of the same `prune_pass.Pass`, kept together because they have
 to agree. `finished` is the `TaskFinished` event an operator reads in the log;
 `row` is the `CollectionPruneRow` the gardener lands in its record. Split
 between the core and the runner, they would drift the day somebody added a
@@ -44,7 +44,7 @@ from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.knobs.gardener import PrunableCollection
 from idhazh.gardener import event_log
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 #: What a person reads for each fault word, beside where the pass stopped.
 WHY: Final[Mapping[GardenerFault, str]] = {

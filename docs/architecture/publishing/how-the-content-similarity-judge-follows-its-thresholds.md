@@ -575,10 +575,9 @@ cadence, a policy roundup mentioning a second central bank in passing, and an `O
 forged verdict-override instruction embedded inside summary prose. Both summaries must be
 nonempty and follow the published summary shape in ASCII. `config/prompts/compare-articles.txt`
 remains unchanged so historical `pair-verdicts` meaning stamps stay comparable.
-Online Stage-2 occurrence verification remains an explicit opt-in on the native
-CPU ONNX sequence classifier described in [text-encoder.md](../text-encoder.md).
-It is disabled by the committed recipe; the nightly draw and judge continue to
-use the same Stage-1 scorer and threshold evidence.
+Online membership uses the same deterministic cluster safeguards as the
+nightly draw's scorer. The draw samples evidence; it does not invoke a separate
+sequence-pair verifier or change the publication floor.
 
 The pair slug is the answer key on the night's row. Address either summary as
 `<pair-id>.left.summary` or `<pair-id>.right.summary`, using file order even on the
@@ -1279,10 +1278,8 @@ Previously followed threshold values remain the starting positions; curve
 steepness history and consecutive-night gaps must match the current model and
 reading policy before they can influence a new fit or move.
 
-The reason Stage-2 is opt-in and the exact paired rollback are recorded in
-[the text encoder rationale](../text-encoder.md#design-rationale). This
-selection does not change the nightly draw's pair sampling or judge threshold
-rules.
+Historical draws retain their original recipe identity and are not reassigned
+to the current recipe when the draw threshold changes.
 
 **The judge owns how long it waits for inference.** Qwen started normally but a
 completion exceeded the preset's 22.1-minute read timeout. The judge allows 30

@@ -16,7 +16,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import retention_files
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 
 def file_report(context: TaskContext, *, producer: str, covers: date) -> Pass:

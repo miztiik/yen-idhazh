@@ -1,18 +1,20 @@
 /** Does the owner forward only the lines its own child can write, and refuse every other as invalid? */
 import { describe, expect, test } from "bun:test";
 import { createChildContext, createRootContext, GARDENER_EVENT_TYPES } from "@idhazh/common-contracts";
-import { createGardenerEvent, readGardenerEvent } from "../src/create-gardener-event";
+import { createGardenerEvent } from "../src/create-gardener-event";
 import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
+import type { GardenerEventInput } from "../src/declare-gardener-event-sink";
+import { readGardenerEvent } from "../src/read-gardener-event";
 
 const context = createRootContext();
-const TASK_FINISHED = {
+const TASK_FINISHED: GardenerEventInput<"TaskFinished"> = {
   severity: "info", task: "traces", outcome: "done", dry_run: false, seen: 3, selected: 2, taken: [], written: [],
   bytes_freed: 0, stopped_because: "exhausted", recovered: [], next: "Nothing is due.", duration_ms: 5,
 };
 
 // What the owner receives is the text of a line, so every event is sent through JSON as a child would send it.
 const asLine = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
-const finished = () => asLine(createGardenerEvent("TaskFinished", { context: createChildContext(context), data: TASK_FINISHED })) as Record<string, unknown>;
+const finished = () => asLine(createGardenerEvent("TaskFinished", TASK_FINISHED, createChildContext(context))) as Record<string, unknown>;
 
 describe("an event line from the child", () => {
   test("is forwarded unchanged when its type is in the closed table, its data keeps its contract and its trace is the run's", () => {
@@ -41,12 +43,12 @@ describe("an event line from the child", () => {
   });
 
   test("creating an event refuses data that breaks the contract of its type", () => {
-    expect(() => createGardenerEvent("TaskFinished", { context, data: { ...TASK_FINISHED, outcome: "mostly-done" } })).toThrow();
+    expect(() => createGardenerEvent("TaskFinished", { ...TASK_FINISHED, outcome: "mostly-done" } as never, context)).toThrow();
   });
 
   test("reads back as the type the table names for it, and no other type reads at all", () => {
-    expect(readGardenerEvent(finished())?.type).toBe("gardener_task_finished");
-    expect(readGardenerEvent({ ...finished(), type: "task-finished" })).toBeUndefined();
+    expect(readGardenerEvent(finished())).toMatchObject({ kind: "event", event: { type: "gardener_task_finished" } });
+    expect(readGardenerEvent({ ...finished(), type: "task-finished" })).toEqual({ kind: "invalid" });
   });
 });
 

@@ -75,6 +75,23 @@ export type { LedgerDay, NamedDayInput } from "./read-period";
 export { readLedgerParquet } from "./read-parquet";
 export type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
 export { PublishedRowProjectionContract } from "./published-row";
+
+/** Chunked compact period files, their read-back check and the compact index bytes. */
+export { writeCompactLedgerFile } from "./write-compact-ledger-file";
+export type { CompactChunk, WriteCompactLedgerFileInput, WrittenCompactLedgerFile } from "./write-compact-ledger-file";
+export { CompactLedgerWriteError } from "./compact-ledger-write-error";
+export type { CompactLedgerWriteRefusal } from "./compact-ledger-write-error";
+export { verifyCompactLedgerFile } from "./verify-compact-ledger-file";
+export type { CompactFileExpectation } from "./verify-compact-ledger-file";
+export {
+  MAX_ARROW_BYTES_PER_WRITE_CALL, MAX_CELLS_PER_WRITE_CALL, WASM32_MEMORY_BYTES, WASM_BYTES_PER_ARROW_BYTE,
+  WASM_BYTES_PER_CELL,
+} from "./parquet/wasm-write-limits";
+export type { WriteLimits } from "./parquet/wasm-write-limits";
+export { serializeCompactIndex } from "./serialize-compact-index";
+export { CompactIndexError, parseCompactIndex, readCompactIndexFile } from "./read-compact-index";
+export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-index";
+
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
 export { STORED_LEDGER_FILE_REFUSALS, StoredLedgerFileRefused } from "./stored-ledger-file-refused";

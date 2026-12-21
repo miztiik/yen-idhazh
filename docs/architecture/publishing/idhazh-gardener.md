@@ -20,7 +20,7 @@ The gardener runs **tasks**. A task is two things that land together:
   (`dry_run`), and which kind it is;
 - **a module** under `backend/idhazh/gardener/tasks/`, holding exactly two
   names: `KIND`, the kind it serves, and `run`, which takes a `TaskContext` and
-  returns a `Pass`.
+  returns a `Pass` (`backend/idhazh/prune_pass.py`).
 
 `config/gardener/config/idhazh_gardener.json` names the complete task list. For each listed
 task, `registry.discover()` imports only its named module and the shared module
@@ -129,7 +129,12 @@ refusal on one side to a refusal on the other. One difference is on purpose:
 through the TypeScript contracts, so it reads every key where the Python script
 reads two, and a declaration that breaks its contract is refused when the wake
 is planned and not later, in its shard. A refusal names the file and the rule
-and never quotes the file.
+and never quotes the file. The libraries every task and the shard runner stand
+on - when a period is old enough, which folders a task owns, what a task is
+handed, what an error means, the event lines, the file listing with its sparse
+fetch and download budget, the dated-tree walks, the period inputs and the
+one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
+nothing calls them yet.
 
 The planner is served as the `plan-gardener-shards` route of a job-local HTTP
 service ([Gardener API](../../reference/gardener-api.md)). The owner
@@ -402,7 +407,7 @@ Each row also carries `cone_bytes`, what the shard's owned folders weighed, and
 **A row says why its pass stopped, and what it recovered instead of stopping.**
 Every error a task meets is read once for what it means, from its type, status
 code and the closed temporary-refusal header signals on a 403, and never from
-its text (`backend/idhazh/gardener/error_cause.py`). A pass that stopped names
+its text (`backend/idhazh/error_cause.py`). A pass that stopped names
 the cause in `fault`, one closed word declared in
 `backend/idhazh/contracts/gardener_fault.py`, beside `stopped_because` and
 `resume_from`:

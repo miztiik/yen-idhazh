@@ -10,7 +10,8 @@ from pathlib import Path
 
 from idhazh.contracts.knobs.gardener import DaysWindow, TaskKind
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Collection, Member, Pass, Window, take
+from idhazh.gardener.one_at_a_time import Collection, Member, Window, take
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.RETENTION
 
