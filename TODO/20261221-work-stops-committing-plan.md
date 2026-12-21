@@ -40,7 +40,7 @@ Table C - Status Reckoner
 | 4 | The console band reads sealed Work evidence | 3 | C | DONE | jubilant-carnival | - | - |
 | 5 | Retained recovery admits Work receipts | 3 | C | DONE | jubilant-carnival | - | - |
 | 5b | Handoff recovery admits Work receipts | 5 | C | DONE | jubilant-carnival | - | - |
-| 6 | Work stops delivering | 3, 5 | D | PENDING | - | - | - |
+| 6 | Work stops delivering | 3, 5 | D | DONE | jubilant-carnival | - | - |
 | 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
 
 ## 2. Prepare
@@ -211,9 +211,8 @@ Table M - Rejected alternatives
 - **Files touched:**
   - `services/digest-worker/scripts/run-digest-work-job.ts` (the delivery block, the flag, and the imports only delivery uses).
   - `.github/workflows/digest.yml`, `.github/workflows/digest-work.yml` (the flag in both; `permissions: contents: read` on the scheduled `work` job).
-  - `services/digest-worker/test/digest-shard.test.ts`.
-  - `docs/reference/github-actions.md`, `docs/architecture/publishing/committing.md` (the Work-delivery example in the deadline section), `docs/architecture/publishing/publication-inventory.md` (the publisher is now the only writer of the inventory).
-- **Acceptance gates:** Local: type-check `services/digest-worker`; run the changed-test selection. In `digest-shard.test.ts`, with in-memory inputs: the extracted record function on a real shard completes and stages the archive against an origin that rejects every push, so no push is attempted. No test reads a workflow file. CI: selected native suites. Observation, not a gate: after the merge, over the next scheduled runs read `git log` for commits whose subject starts `work:` (expect none after the merge time), confirm each shard's manifest files are on `main` after Assembly, and read the Assemble outcome. When any is wrong, revert this row's commit, which restores delivery because the delivery module is intact, and open a scope change.
+  - `docs/reference/github-actions.md`, `docs/architecture/publishing/committing.md` (the deadline section, the landing paragraph and the Work adapter), `docs/architecture/publishing/publication-inventory.md` (the publisher is now the only writer of the inventory), `docs/architecture/contracts/ledger-registry.md` and `docs/concepts/pipeline-loop.md` (who delivers Work's files).
+- **Acceptance gates:** Local: type-check `services/digest-worker`; run the changed-test selection. No new test: `recordWorkShardEvidence` takes no repository, origin or credential, so a push is impossible by construction, and its existing real-shard case in `digest-shard.test.ts` already shows it completes and stages the archive. No test reads a workflow file. CI: selected native suites. Observation, not a gate: after the merge, over the next scheduled runs read `git log` for commits whose subject starts `work:` (expect none after the merge time), confirm each shard's manifest files are on `main` after Assembly, and read the Assemble outcome. When any is wrong, revert this row's commit, which restores delivery because the delivery module is intact, and open a scope change.
 - **Oracle:** `record` completes with pushes impossible, and the platform enforces it with a read-only token. It cannot settle that no future code adds a Work writer; the read-only token turns that into a loud failure.
 
 Table N - Decisions
