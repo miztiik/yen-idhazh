@@ -1,9 +1,10 @@
 /** Do these Work receipts name only files this job may deliver? */
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { DateStampSchema } from "@idhazh/common-contracts";
 import { WriterIdentitySchema } from "@idhazh/common-contracts/schemas/envelope";
-import { DeliveryPathSchema, DeliveryPermittedPathsSchema } from "@idhazh/data-delivery";
+import { DeliveryPathSchema, DeliveryPermittedPathsSchema, permitsDeliveryTarget } from "@idhazh/data-delivery";
 import { z } from "zod";
 import { namedPath } from "./publisher-base-git";
 
@@ -73,4 +74,16 @@ export function validateReceipts(receipts: readonly WorkDeliveryReceipt[], job: 
     throw new Error("Work output receipts may name state files only");
   }
   return parsed;
+}
+
+/** Every receipt must sit inside exactly one scope that names its own writer. */
+export function checkWorkScopes(receipts: readonly WorkDeliveryReceipt[], scopes: readonly WorkWriteScope[]): void {
+  const byName = new Map(scopes.map(scope => [scope.name, scope]));
+  for (const receipt of receipts) {
+    const scope = byName.get(receipt.scope);
+    if (!scope || !isDeepStrictEqual(receipt.writer, scope.writer) || !permitsDeliveryTarget(receipt.targetPath, scope.paths)
+      || scopes.filter(candidate => permitsDeliveryTarget(receipt.targetPath, candidate.paths)).length !== 1) {
+      throw new Error(`Work output is outside one independent write scope: ${receipt.targetPath}`);
+    }
+  }
 }

@@ -160,6 +160,12 @@ test("the supervisor forwards typed site warnings and cleanup or gate failures w
   expect(decodePublisherDiagnostic({ code: "PUBLISHER_SOURCE_CLEANUP_FAILED" }, context)).toMatchObject({
     kind: "event", data: { severity: "warning", code: "PUBLISHER_SOURCE_CLEANUP_FAILED" },
   });
+  expect(decodePublisherDiagnostic({ code: "PUBLISHER_WORK_EVIDENCE_NOT_LANDED" }, context)).toMatchObject({
+    kind: "event", data: { severity: "warning", code: "PUBLISHER_WORK_EVIDENCE_NOT_LANDED" },
+  });
+  expect(decodePublisherDiagnostic({ code: "PUBLISHER_WORK_EVIDENCE_REFUSED" }, context)).toMatchObject({
+    kind: "event", data: { severity: "warning", code: "PUBLISHER_WORK_EVIDENCE_REFUSED" },
+  });
   expect(decodePublisherDiagnostic({ code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 }, context)).toMatchObject({
     kind: "event", data: { severity: "error", code: "PUBLISHER_SITE_CHECK_FAILED", exit_code: 3 },
   });

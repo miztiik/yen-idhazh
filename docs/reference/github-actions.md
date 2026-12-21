@@ -223,6 +223,15 @@ It verifies and opens only the members assigned to each `items-N` directory,
 using the planner's `dispatch_count`, including empty trailing workers. A
 missing shard does not erase its successful siblings.
 
+Before it builds its candidate, Assemble downloads each `work-receipts-N`
+archive, admits every shard on its own and lands the admitted files as one
+add-only commit on `main`; see
+[landing Work evidence](../architecture/publishing/committing.md#land-work-evidence-from-assemble).
+Publication does not wait on the result. The publish step sets the
+`work_evidence` output (`none`, `landed`, `refused` or `not-landed`), and
+`Fail when Work evidence did not land` marks the job red after the site is
+built and gated when it is `refused` or `not-landed`.
+
 The native command owns the [Publisher listener](api-routing.md#current-digest-publisher-family)
 and supervises its story services and optional search encoder. It runs the
 real named-day and built-site checks before delivery. On confirmed publish,

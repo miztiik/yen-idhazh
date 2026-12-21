@@ -10,6 +10,7 @@ import type { RetryDigestSearch } from "../../../backend/digest-publication/src/
 import { admitPublisherSource } from "./admit-publisher-source";
 import { DIGEST_PUBLISH_VERSION, PublishDigestRequestSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
+import { landCurrentWorkEvidence } from "./land-current-work-evidence";
 import { preparePublisherCandidate } from "./prepare-publisher-candidate";
 import { preparePublisherExecutionConfig, readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
@@ -47,8 +48,10 @@ export async function executeAdmittedPublisher(input: {
   settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>;
   control: import("./publisher-base-git").PublisherBaseControl & { signal: AbortSignal };
   performance: import("./record-publisher-performance").PublisherPerformance;
+  /** Work evidence already confirmed on main, by state-relative path to byte count. */
+  workEvidence?: Readonly<Record<string, number>>;
 }) {
-  const { prepared, request, source, settings, control, performance } = input;
+  const { prepared, request, source, settings, control, performance, workEvidence } = input;
   const { signal } = control;
   const root = prepared.authority.repository;
   const revision = prepared.authority.revision;
@@ -79,6 +82,7 @@ export async function executeAdmittedPublisher(input: {
         source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
         completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
         ...(previousSearch === undefined ? {} : { previousSearch }),
+        ...(workEvidence === undefined ? {} : { landedEvidence: workEvidence }),
       });
       return { snapshot, committer, preparedCandidate };
     } catch (error) {
@@ -189,8 +193,13 @@ export async function executePublisherCommand(input: {
           input.onLinked?.(run.context);
           handoffAdmitted = true;
         }
+        const workEvidence = "workReceipts" in source && source.workReceipts !== undefined
+          ? await landCurrentWorkEvidence({
+            prepared, receipts: source.workReceipts, settings, intake, control,
+          }) : undefined;
         return await executeAdmittedPublisher({
           prepared: { ...prepared, startup: { ...prepared.startup, run } }, request, source, settings, control, performance,
+          ...(workEvidence === undefined ? {} : { workEvidence }),
         });
       } finally {
         const dispose = source.dispose;
