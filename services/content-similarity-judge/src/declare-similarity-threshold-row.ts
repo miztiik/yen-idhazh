@@ -17,9 +17,9 @@ const BoundFields = z.object({
   threshold_before: Score, share_level: Share.gt(0).lt(1),
   nights_used: Count, usable_pairs_used: Count, window_first_date: UtcDay.nullable().default(null),
   curve_intercept: z.number().nullable().default(null), curve_steepness: z.number().positive().nullable().default(null),
-  pull_centre: z.number(), pull_spread: z.number().positive(),
+  pull_centre: z.number(), pull_spread: z.number().positive().nullable().default(null),
   estimate: z.number().nullable().default(null), gap: z.number().nullable().default(null),
-  nights_beyond_ignore_range: Count, move: z.number(), move_limited_by: MoveLimit, held_because: HoldReason,
+  nights_beyond_ignore_range: Count, move: z.number().nullable().default(null), move_limited_by: MoveLimit, held_because: HoldReason,
   threshold_after: Score,
 });
 export type ThresholdBound = z.infer<typeof BoundFields>;
@@ -39,9 +39,9 @@ const ThresholdFields = z.strictObject({
   config_versions: ConfigVersionsText,
   ...prefixBound("lower", BoundFields.shape),
   ...prefixBound("upper", BoundFields.shape),
-  above_upper_pairs_available: Count, above_upper_pairs_usable: Count,
+  above_upper_pairs_available: Count.nullable().default(null), above_upper_pairs_usable: Count.nullable().default(null),
   above_upper_same_story_estimated: Nonnegative.nullable().default(null),
-  below_lower_pairs_available: Count, below_lower_pairs_usable: Count,
+  below_lower_pairs_available: Count.nullable().default(null), below_lower_pairs_usable: Count.nullable().default(null),
   below_lower_different_story_estimated: Nonnegative.nullable().default(null),
   runners_expected: Count, runners_reported: Count,
   pairs_dealt: Count, pairs_valid: Count, pairs_agreed: Count, pairs_unreadable: Count,
@@ -108,7 +108,7 @@ export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
   .refine(row => canaryReasonsMatchAnswers(row.canary_reasons, row.canary_answers),
     "Canary reasons need matching NO or UNCLEAR readings").meta({
     $id: "story-similarity-threshold-history-row.schema.json", version: THRESHOLD_ROW_VERSION,
-    changelog: [{ version: THRESHOLD_ROW_VERSION, change: "Accept nullable canary reasons without changing six-cell answers." }],
+    changelog: [{ version: THRESHOLD_ROW_VERSION, change: "Accept nullable canary reasons and retired diagnostics; retain value checks." }],
   });
 export const SimilarityThresholdRowContract = { schemaVersion: THRESHOLD_ROW_VERSION, schema: SimilarityThresholdRowSchema };
 
@@ -118,9 +118,10 @@ export function thresholdBound(row: SimilarityThresholdRow, side: ThresholdSide)
 }
 function coherentBound(bound: ThresholdBound) {
   const { threshold_before: before, threshold_after: after, move, move_limited_by: limit, held_because: held } = bound;
+  const effectiveMove = move ?? after - before;
   const present = [bound.curve_intercept, bound.curve_steepness, bound.estimate, bound.gap].filter(cell => cell !== null).length;
-  return numericallyEqual(move, after - before)
-    && (held === "none" ? move !== 0 || limit !== "none" : move === 0 && before === after && limit === "none")
+  return (move === null || numericallyEqual(move, after - before))
+    && (held === "none" ? effectiveMove !== 0 || limit !== "none" : effectiveMove === 0 && before === after && limit === "none")
     && (present === 0 || present === 4 && numericallyEqual(bound.gap!, bound.estimate! - before))
     && (held !== "fit_failed" || present === 0)
     && (held === "not_enough_evidence" || held === "fit_failed" || present === 4)
@@ -128,7 +129,9 @@ function coherentBound(bound: ThresholdBound) {
     && (!(present === 0 || held === "within_ignore_range") || bound.nights_beyond_ignore_range === 0)
     && (!(held === "none" || held === "waiting_for_second_night") || bound.nights_beyond_ignore_range >= 1);
 }
-function endTotals(available: number, usable: number, estimated: number | null) {
+function endTotals(available: number | null, usable: number | null, estimated: number | null) {
+  if (available === null && usable === null && estimated === null) return true;
+  if (available === null || usable === null) return false;
   return usable <= available && (estimated === null) === (usable === 0)
     && (estimated === null || estimated <= available + RECOMPUTED_TOLERANCE);
 }

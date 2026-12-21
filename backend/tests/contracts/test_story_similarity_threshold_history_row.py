@@ -229,6 +229,56 @@ def accepted(**changes: Any) -> StorySimilarityThresholdHistoryRow:
     return StorySimilarityThresholdHistoryRow.model_validate(a_night(**changes))
 
 
+@pytest.mark.parametrize("omit", [False, True], ids=["null", "absent"])
+def test_retired_diagnostics_can_all_be_absent(omit: bool) -> None:
+    retired = dict.fromkeys((
+        "above_upper_pairs_available",
+        "above_upper_pairs_usable",
+        "above_upper_same_story_estimated",
+        "below_lower_pairs_available",
+        "below_lower_pairs_usable",
+        "below_lower_different_story_estimated",
+        "lower_move",
+        "upper_move",
+        "lower_pull_spread",
+        "upper_pull_spread",
+        "pairs_timed_out",
+        "decode_seconds_total",
+        "decode_seconds_slowest_runner",
+        "merge_floor_support",
+    ))
+    payload = a_night(**retired)
+    if omit:
+        payload = {name: value for name, value in payload.items() if name not in retired}
+    row = StorySimilarityThresholdHistoryRow.model_validate(payload)
+    assert row.model_dump(include=set(retired)) == retired
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_null_move_uses_threshold_delta_without_weakening_hold_checks(side: str) -> None:
+    moved = accepted(**a_move(side, move=None))
+    clamped = accepted(
+        **a_move(side, move=None, move_limited_by="lowest_allowed", threshold_after=BEFORE[side])
+    )
+    assert getattr(moved, f"{side}_move") is None
+    assert getattr(clamped, f"{side}_move") is None
+    assert "was held" in refused(
+        **on(side, move=None, threshold_after=BEFORE[side] + 0.01)
+    )
+    assert "no move was made" in refused(
+        **on(side, move=None, move_limited_by="widening_step")
+    )
+    assert "the row carries a move" in refused(
+        **a_move(side, move=None, move_limited_by="none", threshold_after=BEFORE[side])
+    )
+    assert "move is" in refused(**a_move(side, move=0.1))
+
+
+@pytest.mark.parametrize("side", SIDES)
+def test_present_retired_pull_spread_remains_positive(side: str) -> None:
+    assert "greater than 0" in refused(**on(side, pull_spread=0))
+
+
 @pytest.mark.parametrize("side", SIDES)
 def test_a_held_threshold_has_not_moved(side: str) -> None:
     """A move, a different threshold after, or a limit on a held bound is a row that lies."""
@@ -345,8 +395,10 @@ def test_the_lower_bound_stays_below_the_upper_one(changes: dict[str, Any]) -> N
         ({"unclear_rate": None}, "unclear_rate is empty exactly when no pair agreed"),
         ({"above_upper_pairs_usable": 413}, "only 412 were available"),
         ({"above_upper_same_story_estimated": None}, "empty exactly when no pair there"),
+        ({"above_upper_pairs_available": None}, "both present unless the whole end is absent"),
         ({"below_lower_different_story_estimated": 1531.0}, "only 1530 pairs were available"),
         ({"below_lower_pairs_usable": 0}, "empty exactly when no pair there"),
+        ({"below_lower_pairs_usable": None}, "both present unless the whole end is absent"),
     ],
 )
 def test_the_night_s_counts_close_and_its_rates_follow_them(
@@ -522,6 +574,17 @@ def test_draw_counts_match_saved_intervals_and_support_requires_draw() -> None:
     zero_support = '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}'
     reading = accepted(**_sample(high=0.67), draw_sampling=draw, merge_floor_support=zero_support)
     assert reading.merge_floor_support == zero_support
+    assert accepted(draw_sampling=draw, merge_floor_support=None).merge_floor_support is None
+    invalid_support = json.loads(zero_support) | {"nights_used": 1}
+    assert "contributing nights" in refused(
+        draw_sampling=draw, merge_floor_support=compact_json(invalid_support).rstrip()
+    )
+    invalid_support |= {
+        "first_date": night["date"], "nights_used": 2, "usable_below": 2,
+    }
+    assert "nights must fit" in refused(
+        draw_sampling=draw, merge_floor_support=compact_json(invalid_support).rstrip()
+    )
     assert reading.upper_threshold_before != 0.937  # The learned bound is not the applied floor.
     assert "declared draw_sampling grid" in refused(**_sample(), draw_sampling=draw)
     assert "declared draw_sampling grid" in refused(

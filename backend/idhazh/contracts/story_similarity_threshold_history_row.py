@@ -287,7 +287,7 @@ class _Reading:
 
     before: float
     after: float
-    move: float
+    move: float | None
     limited_by: ThresholdMoveLimit
     held_because: ThresholdHoldReason
     nights_used: int
@@ -308,13 +308,17 @@ def _the_bound_reads_coherently(side: str, reading: _Reading) -> None:
     clause here is a shape the night's computation cannot produce.
     """
     reason = reading.held_because
-    if abs(reading.move - (reading.after - reading.before)) > RECOMPUTED_TOLERANCE:
+    move = reading.after - reading.before if reading.move is None else reading.move
+    if (
+        reading.move is not None
+        and abs(reading.move - (reading.after - reading.before)) > RECOMPUTED_TOLERANCE
+    ):
         raise ValueError(
             f"the {side} move is {reading.move}, and the threshold went from "
             f"{reading.before} to {reading.after}"
         )
     if reason is not ThresholdHoldReason.NONE:
-        if reading.move != 0.0 or reading.after != reading.before:
+        if move != 0.0 or reading.after != reading.before:
             raise ValueError(
                 f"the {side} threshold was held ({reason.value}), so it stays at "
                 f"{reading.before} and does not move, and this row takes it to {reading.after}"
@@ -324,7 +328,7 @@ def _the_bound_reads_coherently(side: str, reading: _Reading) -> None:
                 f"the {side} threshold was held, so no move was made for "
                 f"{reading.limited_by.value} to cut short"
             )
-    elif reading.move == 0.0 and reading.limited_by is ThresholdMoveLimit.NONE:
+    elif move == 0.0 and reading.limited_by is ThresholdMoveLimit.NONE:
         raise ValueError(
             f"the {side} threshold moved, so the row carries a move, or the limit that cut "
             "the move to nothing"
@@ -374,7 +378,7 @@ def _the_bound_reads_coherently(side: str, reading: _Reading) -> None:
 
 
 def _the_end_totals_follow_its_counts(
-    end: str, available: int, usable: int, estimated: float | None
+    end: str, available: int | None, usable: int | None, estimated: float | None
 ) -> None:
     """A lightly sampled end holds its usable pairs, and its estimate follows from them.
 
@@ -383,6 +387,10 @@ def _the_end_totals_follow_its_counts(
     held. With no usable pair there is nothing to weight, and an empty estimate says so where
     a zero would read as a night that measured everything and found none.
     """
+    if available is None and usable is None and estimated is None:
+        return
+    if available is None or usable is None:
+        raise ValueError(f"the counts {end} are both present unless the whole end is absent")
     if usable > available:
         raise ValueError(f"{usable} pairs {end} were usable, and only {available} were available")
     if (estimated is None) != (usable == 0):
@@ -416,8 +424,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-21",
-            change="Accept nullable canary reasons without changing six-cell answers.",
-            why="Older rows remain readable with absent reasons defaulting to null.",
+            change="Accept nullable canary reasons and retired diagnostics; retain value checks.",
+            why="Absent diagnostics default to null while historical rows remain readable.",
         ),
         ChangelogEntry(
             version="2026-12-11",
@@ -494,13 +502,15 @@ class StorySimilarityThresholdHistoryRow(Contract):
         "lower", "curve_steepness", default=None, gt=0.0
     )
     lower_pull_centre: float = _threshold_column("lower", "pull_centre")
-    lower_pull_spread: float = _threshold_column("lower", "pull_spread", gt=0.0)
+    lower_pull_spread: float | None = _threshold_column(
+        "lower", "pull_spread", default=None, gt=0.0
+    )
     lower_estimate: float | None = _threshold_column("lower", "estimate", default=None)
     lower_gap: float | None = _threshold_column("lower", "gap", default=None)
     lower_nights_beyond_ignore_range: int = _threshold_column(
         "lower", "nights_beyond_ignore_range", ge=0
     )
-    lower_move: float = _threshold_column("lower", "move")
+    lower_move: float | None = _threshold_column("lower", "move", default=None)
     lower_move_limited_by: ThresholdMoveLimit = _threshold_column("lower", "move_limited_by")
     lower_held_because: ThresholdHoldReason = _threshold_column("lower", "held_because")
     lower_threshold_after: float = _threshold_column(
@@ -523,20 +533,23 @@ class StorySimilarityThresholdHistoryRow(Contract):
         "upper", "curve_steepness", default=None, gt=0.0
     )
     upper_pull_centre: float = _threshold_column("upper", "pull_centre")
-    upper_pull_spread: float = _threshold_column("upper", "pull_spread", gt=0.0)
+    upper_pull_spread: float | None = _threshold_column(
+        "upper", "pull_spread", default=None, gt=0.0
+    )
     upper_estimate: float | None = _threshold_column("upper", "estimate", default=None)
     upper_gap: float | None = _threshold_column("upper", "gap", default=None)
     upper_nights_beyond_ignore_range: int = _threshold_column(
         "upper", "nights_beyond_ignore_range", ge=0
     )
-    upper_move: float = _threshold_column("upper", "move")
+    upper_move: float | None = _threshold_column("upper", "move", default=None)
     upper_move_limited_by: ThresholdMoveLimit = _threshold_column("upper", "move_limited_by")
     upper_held_because: ThresholdHoldReason = _threshold_column("upper", "held_because")
     upper_threshold_after: float = _threshold_column(
         "upper", "threshold_after", ge=-1.0, le=1.0
     )
 
-    above_upper_pairs_available: int = Field(
+    above_upper_pairs_available: int | None = Field(
+        default=None,
         ge=0,
         description=(
             "How many pairs of the night the draw found in the single-slice fully similar "
@@ -544,7 +557,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "drew from."
         ),
     )
-    above_upper_pairs_usable: int = Field(
+    above_upper_pairs_usable: int | None = Field(
+        default=None,
         ge=0,
         description="How many of those had two agreeing readings.",
     )
@@ -559,7 +573,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "moves a threshold."
         ),
     )
-    below_lower_pairs_available: int = Field(
+    below_lower_pairs_available: int | None = Field(
+        default=None,
         ge=0,
         description=(
             "How many pairs of the night the draw found in the single-slice fully dissimilar "
@@ -567,7 +582,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "drew from."
         ),
     )
-    below_lower_pairs_usable: int = Field(
+    below_lower_pairs_usable: int | None = Field(
+        default=None,
         ge=0,
         description="How many of those had two agreeing readings.",
     )

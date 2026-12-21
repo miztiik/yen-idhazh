@@ -565,7 +565,7 @@ config file and no clock, and one stage that joins them:
 | Which pairs are evidence? | [`select-threshold-evidence.ts`](../../../services/content-similarity-judge/src/select-threshold-evidence.ts) |
 | Where does the curve through them reach a level? | [`fit-threshold-curve.ts`](../../../services/content-similarity-judge/src/fit-threshold-curve.ts) |
 | What does the gap let the night do? | [`decide-threshold-move.ts`](../../../services/content-similarity-judge/src/decide-threshold-move.ts) |
-| What do the night's lightly sampled ends and runners add up to? | [`reduce-similarity-night.ts`](../../../services/content-similarity-judge/src/reduce-similarity-night.ts) |
+| What do the night's runner funnels and known-answer pairs add up to? | [`reduce-similarity-night.ts`](../../../services/content-similarity-judge/src/reduce-similarity-night.ts) |
 | Which rows does a night read, and what does it file? | [`settle-similarity.ts`](../../../services/content-similarity-judge/src/settle-similarity.ts) |
 
 [`build-similarity-threshold-row.ts`](../../../services/content-similarity-judge/src/build-similarity-threshold-row.ts)
@@ -790,11 +790,10 @@ a night nothing ran from one that ran and lost everything.
 | Part | Columns |
 | --- | --- |
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
-| Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
-| The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers`, `canary_reasons` |
+| Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move_limited_by`, `held_because`, `threshold_after` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `disagreement_rate`, `unclear_rate`, `canary_answers`, `canary_reasons` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
-| Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
+| Draw provenance | `draw_sampling` |
 | Optional Judge advice for a later draw | `judge_feedback` |
 | Agreement at the reporting cutoff | `evaluated_cutoff`, `sample_tp`, `sample_fp`, `sample_fn`, `sample_tn`, `sample_precision`, `sample_recall`, `cutoff_brier_score`, `sample_f0_5` |
 | Agreement at the learned upper bound before review | `upper_cutoff_sample_size`, `upper_cutoff_false_match_share`, `upper_cutoff_brier_score` |
@@ -810,26 +809,14 @@ a night nothing ran from one that ran and lost everything.
   lowest_allowed, highest_allowed and smallest_gap. **`held_because` is one of** none,
   not_enough_evidence, fit_failed, within_ignore_range and waiting_for_second_night. `none`
   means the threshold moved, or that nothing cut the move.
-- **The lightly sampled ends** summarize the two single-slice end buckets outside the
-  straddling thin bands (`fully_similar` above the upper band and `fully_dissimilar`
-  below the lower band). They take their pool, the pairs the draw found there, from the
-  draw file, because an end whose rows were all lost leaves none in `pair-verdicts`. The
-  estimated totals weight each usable pair by one over its sampling chance:
-  `above_upper_same_story_estimated` adds the weights of the YES pairs in `fully_similar`,
-  and `below_lower_different_story_estimated` adds only the weights of the NO pairs in
-  `fully_dissimilar`. Agreed UNCLEAR pairs remain usable but are not different-story
-  evidence. Older saved estimates can include UNCLEAR and are read as saved. Each estimate
-  is empty when no pair there was usable. These totals are an alarm and never move a threshold.
 - **The runner columns are sums over the runners that reported.** A runner that never
   reported is in no sum, so the four endings still add up to `pairs_dealt` on a night that
   lost one, and `runners_reported` against `runners_expected` says it was lost. The two
   rates come from the summed counts and never from averaging the runners' own rates.
   `pairs_abandoned` includes both pairs left unstarted by the shard deadline and pairs
-  that timed out during inference. `pairs_timed_out` counts only the second group;
-  it is a subset of `pairs_abandoned`, not another ending. Settlement sums the split
-  over reporting runners only if all of them recorded it. Older rows and attempts
-  without a reported split leave it empty, not zero. A timed-out pair contributes
-  time, but no verdict row, refusal or rate observation.
+  that timed out during inference. The runner report keeps its timeout count and decode
+  clocks as scratch instrument readings; settlement no longer copies them to this ledger.
+  A timed-out pair contributes time, but no verdict row, refusal or rate observation.
   `canary_answers` holds the known-answer pairs' answers as one compact JSON text keyed by
   pair id, for example `{"same-1":["YES","YES",null,null,812,2]}`: the answer in
   file order, the answer swapped, the two first-token margins, the file-order call's prompt
@@ -895,9 +882,15 @@ a night nothing ran from one that ran and lost everything.
   `no_eligible_pairs` keeps the source and zero pairs but no scores. This measures
   agreement with the judge, not human accuracy or independence from other fitted nights.
   It never changes a draw, a threshold, a published group or a job gate.
-- **Every figure that follows from another is recomputed when the row is read:** `move` is
-  `threshold_after - threshold_before` and `gap` is `estimate - threshold_before`, each
-  within one millionth, so a writer rounds none of them below six decimal places.
+- **Derived figures are checked when the row is read:** `gap` is
+  `estimate - threshold_before` within one millionth. Historical `move` values must
+  equal `threshold_after - threshold_before`; current rows leave `move` empty and
+  validate held decisions from the before and after thresholds instead.
+
+Current rows leave the unused tail totals, move deltas, pull spreads, runner timeout
+and decode-clock copies, and merge-floor support empty. Older rows carrying these
+values remain readable and keep their present-value checks. Fits still use the
+configured pull spread; none of these ledger copies is fit input.
 
 The [Judgement Console](console.md#judgement-draws-the-nightly-judge-record)
 draws the packed sample coverage, selected draw histogram, answers by drawn range,
@@ -935,7 +928,7 @@ historical sampling references, not an Assembly floor. An unlisted file at the
 right address cannot make a new draw valid, and an older draw does not acquire a floor
 from current settings.
 
-`merge_floor_support` counts usable pairs strictly below and at or above the recorded
+Historical `merge_floor_support` counts usable pairs strictly below and at or above the recorded
 floor, within `thresholds.near_threshold_width`. It uses the same bounded adaptive
 selector as the fits, with only the exact attempt's filed batch for the reviewed
 digest and the ordinary ledger read for prior dates in the configured window. The
@@ -945,6 +938,7 @@ but two agreeing UNCLEAR readings do. `first_date` and `nights_used` name the da
 that actually contributed. With an available comparison and no qualifying pair,
 both counts are zero, `first_date` is null, and no nights contributed. Without an
 exact filed return from which to establish the comparison, the support cell is null.
+Current settlement no longer computes or writes this unused coverage copy.
 These are coverage counts, not a pass threshold, a recommendation or a measure of
 how many groups Assembly got right.
 
@@ -1107,10 +1101,9 @@ the selected recipe's `policy.floor_min` at the receipt's build revision. Check 
 upper endpoints against the saved half-width and the number of CSV rows against
 the drawn slice counts. Then read that digest, run and attempt in the
 `state/raw/content-similarity-judge/threshold-history/` ledger partition or its
-packed exact-attempt detail. Compare `draw_sampling`, `slice_outcomes` and
-`merge_floor_support` with the original draw and the returns carried by that attempt's
-shards. If support is missing or zero, check exact filed returns, their meaning
-stamp and the contributing dates before interpreting it. If preparation was refused,
+packed exact-attempt detail. Compare `draw_sampling` and `slice_outcomes`
+with the original draw and the returns carried by that attempt's shards.
+If preparation was refused,
 read the geometry error in the planning job; do not dispatch a writing run to test it.
 
 For the first scheduled attempt built with feedback, also read the saved

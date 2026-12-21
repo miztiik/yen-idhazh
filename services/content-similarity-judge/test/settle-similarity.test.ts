@@ -288,8 +288,9 @@ test("mature bounded history moves thresholds and measures the exact returned co
     await writeFile(join(configRoot, rel), await readFile(join(CONFIG, rel)));
   }
   const settings = await readSimilarityReviewSettings(configRoot);
-  const { judge } = settings, history = new PinnedHistory();
+  const { judge } = settings, history = new PinnedHistory(), oldHistory = new PinnedHistory();
   const settle = await nightlySettlement(configRoot, history);
+  const settleWithOldColumns = await nightlySettlement(configRoot, oldHistory);
   const canaries = Object.fromEntries((await settings.readCanaries()).pairs.map(one => [one.id, one.expected]));
   const scores: Pair[] = [
     [0.651, "NO"], [0.659, "NO"], [0.665, "NO"], [0.675, "YES"], [0.682, "YES"], [0.695, "YES"],
@@ -303,11 +304,30 @@ test("mature bounded history moves thresholds and measures the exact returned co
   const reviews: SimilarityThresholdRow[] = [];
   for (const [i, date] of days.entries()) {
     const cell = asCell(date, `2026-12-05-${101 + i}`, 1, i === 3 ? 2 : 1);
-    const { row, pairRows } = await settle(prepare(cell, scores, i * 100, judge, lower, i === 0 ? judge.thresholds.upper_start : 0.85, {
+    const work = prepare(cell, scores, i * 100, judge, lower, i === 0 ? judge.thresholds.upper_start : 0.85, {
       legacy: i === 0, oldColumns: i === 0, omit: i === 3 ? 6 : undefined,
       repeat: i === 3 ? { index: 13, identity: 213 } : undefined,
       pool: [100 + i, 80 + i * 2, 18, 9 + i], canaries,
-    }));
+    });
+    const { row, pairRows } = await settle(work);
+    expect((await settleWithOldColumns(work)).row).toEqual(row);
+    const oldColumns = {
+      lower_move: row.lower_threshold_after - row.lower_threshold_before,
+      upper_move: row.upper_threshold_after - row.upper_threshold_before,
+      lower_pull_spread: judge.thresholds.pull_spread, upper_pull_spread: judge.thresholds.pull_spread,
+      above_upper_pairs_available: 2, above_upper_pairs_usable: 1, above_upper_same_story_estimated: 2,
+      below_lower_pairs_available: 2, below_lower_pairs_usable: 1, below_lower_different_story_estimated: 2,
+      pairs_timed_out: row.pairs_abandoned, decode_seconds_total: 1, decode_seconds_slowest_runner: 1,
+      merge_floor_support: row.draw_sampling === null ? null : canonicalSimilarityJson({
+        width: jsonFloat(judge.thresholds.near_threshold_width), first_date: row.date, nights_used: 1,
+        usable_below: 1, usable_at_or_above: 1,
+      }, false),
+    };
+    expect(Object.fromEntries(Object.keys(oldColumns).map(key => [key, row[key as keyof SimilarityThresholdRow]])))
+      .toEqual(Object.fromEntries(Object.keys(oldColumns).map(key => [key, null])));
+    oldHistory.add(cell, [{ ledger: "threshold-history", rows: [
+      SimilarityThresholdRowSchema.parse({ ...row, ...oldColumns }),
+    ] }]);
     if (i === 0) {
       expect(pairRows[0]).toMatchObject({
         version: "2026-11-18",
@@ -318,7 +338,10 @@ test("mature bounded history moves thresholds and measures the exact returned co
         stratum_agreed_count: null,
       });
     }
-    if (i === 2) history.pack("threshold-history", date);
+    if (i === 2) {
+      history.pack("threshold-history", date);
+      oldHistory.pack("threshold-history", date);
+    }
     reviews.push(row);
     lower = row.lower_threshold_after;
   }
@@ -334,7 +357,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   // The learned pull starts from config, then uses the median of established prior fits.
   expect(packed.lower_pull_centre).toBe((first.lower_curve_steepness! + moved.lower_curve_steepness!) / 2);
   expect(current).toMatchObject({
-    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_timed_out: 1, pairs_refused: 1, pairs_agreed: 18,
+    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_timed_out: null, pairs_refused: 1, pairs_agreed: 18,
     canary_kappa: 1, score_drift_status: "measured", judge_probability_status: "measured",
     sample_status: "measured", sample_tp: 6, sample_fp: 3, sample_fn: 4, sample_tn: 4,
   });
