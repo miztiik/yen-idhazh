@@ -385,6 +385,9 @@ jobs:
   # The worker timeout comes from run.shard_timeout_minutes in config.
   work:
     needs: plan-feed-ingestion
+    # Work writes nothing to Git: it seals its receipts and Assembly lands them.
+    permissions:
+      contents: read
     # The planner's artifact id is the signal that the day has something to work.
     if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
@@ -455,12 +458,11 @@ jobs:
           if-no-files-found: ignore
 
       # Record consumes only sealed members. It does not need its model or
-      # machine listener, and a failed or cancelled Work step cannot skip it.
-      - name: Record and deliver verified Work evidence
+      # machine listener, and a failed or cancelled Work step cannot skip it. It seals
+      # the shard's receipts for Assembly and writes nothing to Git.
+      - name: Record verified Work evidence
         if: ${{ always() && steps.selected-input.outputs.has_items == 'true' }}
         continue-on-error: true
-        env:
-          WORK_DELIVERY_ALLOWED: ${{ job.status != 'cancelled' }}
         run: exec bun run --no-install services/digest-worker/scripts/run-digest-work-job.ts record
 
       - name: What the server counted

@@ -1,4 +1,4 @@
-/** Own the Actions Work shard from admitted selection through local evidence delivery. */
+/** Own the Actions Work shard from admitted selection through sealed evidence; it writes nothing to Git. */
 import { appendFile, mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,9 +6,7 @@ import { Sha256Schema } from "@idhazh/common-contracts";
 import { loadConfig as loadProbeConfig } from "@idhazh/host-probes/config";
 import { loadTaskPerformanceSettings, resolveTaskMemory } from "@idhazh/task-performance/config";
 import { z } from "zod";
-import { deliverWorkReceipts } from "../../digest-publisher/src/deliver-work-receipts";
 import { loadDigestPublisherSettings } from "../../digest-publisher/src/read-digest-publisher-settings";
-import { SafePersistDataCommitterSchema } from "../../../packages/data-delivery/src/index";
 import { runRecordingTask } from "../../host-probes/src/api/run-recording-task";
 import { runShardMemory } from "../../host-probes/src/diagnostics/shard-memory-cli";
 import { prepareTaskCgroup } from "../../host-probes/src/task-cgroup/own-task-cgroup";
@@ -154,26 +152,12 @@ async function runOwned(layout: Layout, signal: AbortSignal) {
 }
 
 async function record(layout: Layout, signal: AbortSignal) {
-  const { trusted, settings, record } = await bindWork(layout, signal);
-  const { scopes, receipts, recordError } = await recordWorkShardEvidence({
+  const { trusted, record } = await bindWork(layout, signal);
+  const { recordError } = await recordWorkShardEvidence({
     layout, date: trusted.date, writer: trusted.writer, record, warn: warnWork,
     assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === trusted.shard)
       .map(article => article.item_id)),
   });
-  const writesAllowed = z.enum(["true", "false"]).parse(process.env.WORK_DELIVERY_ALLOWED) === "true";
-  if (writesAllowed && trusted.plan !== undefined) throw new Error("Independent Work cannot deliver Git writes");
-  if (receipts.length === 0 || !writesAllowed) {
-    if (recordError) throw recordError.cause;
-    return;
-  }
-  const control = { deadline: performance.now() + settings.run.shard_timeout_minutes * MINUTE_MS, signal };
-  const { limits, retry } = await loadDigestPublisherSettings({ repository: layout.root, revision: trusted.writer.git_sha, control });
-  const result = await deliverWorkReceipts({
-    repository: layout.root, sourceRoot: layout.scratch, scratchParent: layout.scratch, control, limits, retry,
-    committer: SafePersistDataCommitterSchema.parse(await Bun.file(join(layout.configDirectory, "data-delivery.json")).json()),
-    message: `work: ${trusted.date} shard ${trusted.shard}`, job: trusted.writer, date: trusted.date, scopes, receipts,
-  });
-  console.log(JSON.stringify({ event: "digest_work_delivery_completed", result }));
   if (recordError) throw recordError.cause;
 }
 
