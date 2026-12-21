@@ -7,6 +7,7 @@ import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import type { SimilarityStartup } from "./declare-similarity-shard";
 import { SimilarityJudgeSchema } from "./declare-similarity-settings";
 import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
+import type { ExplanationKnobs } from "./declare-similarity-settings";
 export { SimilarityJudgeSchema } from "./declare-similarity-settings";
 
 export const VerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
@@ -58,7 +59,7 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
     || model.sha256 !== startup.model.weights_sha256 || model.declared_for !== model.sha256) {
     throw new PreparedWorkRefused("Similarity model preset differs from the admitted pin");
   }
-  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`);
+  const system = await readSimilaritySystemPrompt(root, `config/${app.prompt_files.compare_articles}`, judge.explanation);
   return {
     judge, model, canaries: canaries.pairs,
     system,
@@ -67,12 +68,24 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
   };
 }
 
-export async function readSimilaritySystemPrompt(root: string, path: string): Promise<string> {
-  const system = decodeUtf8(await readCouncilFile(root, path))
+export async function readSimilaritySystemPrompt(root: string, path: string, explanation?: ExplanationKnobs): Promise<string> {
+  const source = decodeUtf8(await readCouncilFile(root, path))
     .replace(/\r\n?/g, "\n").replace(/\$\$|\$/g, match => {
       if (match === "$$") return "$";
       throw new PreparedWorkRefused("Similarity system prompt references an unset substitution");
     });
+  const sections = source.split("[verdict-only]\n");
+  let system = source;
+  if (sections.length === 2) {
+    const instructions = sections[1]!.split("[explanation]\n");
+    if (instructions.length !== 2 || !instructions.every(text => text.trim())) {
+      throw new PreparedWorkRefused("Similarity prompt output sections differ");
+    }
+    system = sections[0]! + (explanation?.enabled
+      ? instructions[1]!.replaceAll("{max_chars}", String(explanation.max_chars)) : instructions[0]!);
+  } else if (sections.length !== 1 || explanation?.enabled) {
+    throw new PreparedWorkRefused("Similarity prompt requires named output sections");
+  }
   if (!system.trim()) throw new PreparedWorkRefused("Similarity system prompt is empty");
   return system;
 }

@@ -3,6 +3,7 @@ import { SelectedModelSchema } from "@idhazh/common-contracts";
 import { DrawKnobs, GRID_NOISE } from "@idhazh/common-contracts/story-draw/contract";
 import { z } from "zod";
 import { MAX_SCORE_BINS, Score, UtcDay } from "./declare-similarity-preparation";
+import { MAX_REASON_CHARS } from "./declare-similarity-reasons";
 
 const PositiveCount = z.int().positive();
 const Positive = z.number().positive();
@@ -47,6 +48,12 @@ export const ReviewDiagnostics = z.strictObject({
 }).refine(rules => rules.score_baseline_days <= rules.score_baseline_lookback_days
   && rules.score_psi_share_floor < 1 / rules.score_bins);
 
+export const ExplanationSettings = z.strictObject({
+  enabled: z.boolean().default(false),
+  max_chars: z.int().min(1).max(MAX_REASON_CHARS).default(140),
+});
+export type ExplanationKnobs = z.infer<typeof ExplanationSettings>;
+
 export const SimilarityJudgeSchema = z.strictObject({
   version: UtcDay,
   lifecycle_status: z.enum(["active", "paused"]),
@@ -58,6 +65,7 @@ export const SimilarityJudgeSchema = z.strictObject({
   flush_every_pairs: PositiveCount,
   judge_temperature: z.number().min(0).max(2),
   bounded_thinking: z.strictObject({ max_reasoning_tokens: PositiveCount }).nullable().default(null),
+  explanation: ExplanationSettings.prefault({}),
   request_timeout_minutes: Positive.nullable().default(null),
 }).refine(row => row.bounded_thinking === null || row.judge_temperature === 0).meta({
   $id: "content-similarity-judge.schema.json",

@@ -21,6 +21,7 @@ import {
 import { compareText } from "./declare-similarity-preparation";
 import { DEFAULT_CONFIG_DIR, REPO_ROOT } from "./freeze-similarity-evaluation";
 import { decodeUtf8 } from "./read-similarity-config";
+import type { ExplanationKnobs } from "./declare-similarity-settings";
 
 export const DEFAULT_CALLS = 100;
 export const DEFAULT_BUDGET_MINUTES = 185;
@@ -129,9 +130,10 @@ export function readingOfReply(
     order: CallOrder;
     wallMs: number;
     firstTokenMargin?: number | null;
+    explanation?: ExplanationKnobs;
   },
 ): CallReading {
-  const reply = classifyChatReply(rawText);
+  const reply = classifyChatReply(rawText, options.explanation);
   const timed = theReplyWasTimed(reply);
   return {
     index: options.index,
@@ -478,6 +480,7 @@ export async function runMeasureJudgeCallCli(
           pairKey: pair.pair_key,
           order,
           wallMs,
+          explanation: runtime.judge.explanation,
         });
         await appendFile(readingsPath, formatReadingJsonLine(reading), "utf8");
         readings.push(reading);

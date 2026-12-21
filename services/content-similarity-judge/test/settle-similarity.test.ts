@@ -21,7 +21,8 @@ import {
   bisectRight,
   type JudgeDecisionStratum,
 } from "../src/declare-similarity-preparation";
-import { RUNNER_COLUMNS } from "../src/declare-similarity-runner-row";
+import { RUNNER_COLUMNS, SimilarityRunnerRowSchema } from "../src/declare-similarity-runner-row";
+import { runnerColumns } from "../src/reduce-similarity-night";
 import { SIMILARITY_JUDGE_ID } from "../src/declare-similarity-shard";
 import { SimilarityThresholdRowSchema, type SimilarityThresholdRow } from "../src/declare-similarity-threshold-row";
 import { recipeScorer } from "../src/identify-similarity-score";
@@ -44,6 +45,23 @@ type Review = Awaited<ReturnType<typeof readSimilarityReviewSettings>>;
 type Work = Omit<SimilaritySettlementInput, "save">;
 const asCell = (date: string, run_id: string, attempt = 1, shards = 1): Cell =>
   ({ date, run_id, attempt, judge_id: SIMILARITY_JUDGE_ID, git_sha: "0".repeat(40), shard: 0, shards });
+
+test("canary notes follow the retained answer's runner, never a later duplicate", () => {
+  const runner = (index: number, notes: boolean) => SimilarityRunnerRowSchema.parse({
+    date: "2026-12-20", run_id: "2026-12-20-1", work_part_index: index,
+    pairs_dealt: 0, pairs_valid: 0, pairs_agreed: 0, pairs_unreadable: 0, pairs_refused: 0, pairs_abandoned: 0,
+    judge_policy_version: "2026-12-21",
+    canary_answers: JSON.stringify({ "different-1": ["NO", "UNCLEAR", null, null, 10, index] }),
+    canary_reasons: notes ? JSON.stringify({ "different-1": [`Runner ${index}.`, null] }) : null,
+  });
+  const winner = runner(0, true), later = runner(1, true);
+  const merged = runnerColumns([later, winner], 2);
+  expect(merged.canary_answers).toBe(winner.canary_answers);
+  expect(merged.canary_reasons).toBe(winner.canary_reasons);
+  const withoutNotes = runnerColumns([later, runner(0, false)], 2);
+  expect(withoutNotes.canary_reasons).toBeNull();
+  expect(runnerColumns([], 2).canary_reasons).toBeNull();
+});
 
 function rendered(columns: readonly string[], objects: readonly object[]) {
   return stringify([...objects], { header: true, columns: [...columns],

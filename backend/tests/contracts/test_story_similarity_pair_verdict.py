@@ -20,6 +20,7 @@ from support.paths import CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh.contracts.story_similarity_pair_verdict import (
     CHAT_JUDGE_POLICY_VERSION,
+    EXPLANATION_JUDGE_POLICY_VERSION,
     PairBucket,
     StorySimilarityPairVerdict,
 )
@@ -241,13 +242,14 @@ def test_a_pair_whose_reading_was_refused_is_still_a_row() -> None:
     assert row.verdict is None and row.judge_model is not None and not row.readings_agree
 
 
-def test_chat_rows_have_no_native_diagnostics_without_rewriting_historical_rows() -> None:
+@pytest.mark.parametrize("policy", [CHAT_JUDGE_POLICY_VERSION, EXPLANATION_JUDGE_POLICY_VERSION])
+def test_chat_rows_have_no_native_diagnostics_without_rewriting_historical_rows(policy: str) -> None:
     historical = StorySimilarityPairVerdict.model_validate(a_verdict())
     assert historical.first_token_margin is not None
     assert StorySimilarityPairVerdict.from_csv_row(historical.csv_row()) == historical
     chat = historical.model_dump() | {
         "version": StorySimilarityPairVerdict.schema_version(),
-        "judge_policy_version": CHAT_JUDGE_POLICY_VERSION,
+        "judge_policy_version": policy,
         "first_token_margin": None, "first_token_probabilities": None,
     }
     row = StorySimilarityPairVerdict.model_validate(chat)

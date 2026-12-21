@@ -190,6 +190,10 @@ The bounded-thinking policy records one request per order and whether the
 server reported both token counts. A reasoning span no longer implies an
 extra request. Older captures keep their original request counts and are
 read under their recorded policy; the usage flag is absent on those captures.
+Verdict-only chat policy `2026-12-10` and explained chat policy `2026-12-21`
+share the `2026-12-10` capture envelope: one request, a usage flag and no native
+token diagnostics. Reasons remain in the private raw response, not a new
+evaluation field. The different policy stamp preserves request identity.
 
 Readers retain versions and evidence as recorded. Compatible shape-preserving
 documents continue to validate; a breaking shape change requires its read-side
@@ -1075,9 +1079,9 @@ IDs of at most 128 characters, and exactly two notes per ID. This accommodates
 the full bounded set even when every quote or backslash needs JSON escaping.
 These ceilings bound persisted input; they are not tunable decode budgets.
 
-The future `judge.explanation.max_chars` is the smaller operational cap enforced
+The [judge's `explanation.max_chars`](../../concepts/config/content-similarity-judge.md) is the smaller operational cap enforced
 by the request grammar and reply validator, within the format ceiling. No reason
-request or configuration is enabled by these declarations. A separate nullable
+generation is enabled by default. A separate nullable
 column preserves old positional answers; a seventh answer cell would require a
 dual-format reader and change the console boundary.
 
