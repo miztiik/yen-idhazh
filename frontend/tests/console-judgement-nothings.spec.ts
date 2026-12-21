@@ -18,7 +18,6 @@ import { frame, MARGIN } from '../src/lib/charts/frame';
 import { readoutView } from '../src/lib/charts/readout-view';
 import { judgeSliceColumns, judgeSliceEvidence } from '../src/routes/console/judgement/judge-slice-chart';
 import { numberFormat } from './support/number-format';
-import { backendPython } from './support/backend-python';
 
 test('a missing ledger, an unpublished day, a legacy row and no measurement are different', () => {
 	const day = '2026-08-20';
@@ -226,20 +225,11 @@ test('the canary note reader matches the native reason text contract', () => {
 	const candidates = [null, '', 'Different events.', ' ', '<b>literal</b> https://example.test/',
 		'~'.repeat(1024), '~'.repeat(1025), 'line\nbreak', '\u001f', '\u007f', '\u00e9', 42];
 	const repo = resolve('..');
-	const accepted: boolean[] = JSON.parse(execFileSync(backendPython(repo), ['-c', [
-		'import json, sys',
-		'from pydantic import TypeAdapter, ValidationError',
-		'from idhazh.contracts.story_similarity_reasons import ReasonText',
-		'adapter = TypeAdapter(ReasonText)',
-		'results = []',
-		'for value in json.load(sys.stdin):',
-		'    try:',
-		'        adapter.validate_python(value)',
-		'        results.append(True)',
-		'    except ValidationError:',
-		'        results.append(False)',
-		'print(json.dumps(results))'
-	].join('\n')], { cwd: repo, env: { ...process.env, PYTHONPATH: resolve(repo, 'backend') },
+	const accepted: boolean[] = JSON.parse(execFileSync('bun', ['-e', [
+		'import { ReasonText } from "./src/similarity-judge/reasons.ts";',
+		'const values = await Bun.stdin.json();',
+		'console.log(JSON.stringify(values.map(value => ReasonText.safeParse(value).success)));'
+	].join('\n')], { cwd: resolve(repo, 'packages/common-contracts'),
 		input: JSON.stringify(candidates), encoding: 'utf8' }));
 	for (const [index, reason] of candidates.entries()) {
 		const result = judgeCanaries({

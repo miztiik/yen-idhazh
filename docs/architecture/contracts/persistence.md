@@ -95,8 +95,10 @@ unknown keys. Stored invalid or future feedback warns and becomes null;
 new feedback writes remain strict. Draw evidence must match the original
 date, run and attempt. `holdout-pairs` remains on its existing route.
 Native Council and publication readers use the same declarations and historical
-admission. The temporary Python models and publication projections remain only
-for compatibility comparisons, not production schema selection.
+admission. There are no Python row mirrors or hand-kept publication projections
+for these two ledgers. Their native contract tests retain historical admission
+and refusal coverage; Python integration tests retain physical integrity,
+settlement and lifecycle coverage.
 
 The envelope stamped `2026-10-20` also accepts
 `idhazh_typescript.ledger.parquet` as writer provenance. It is valid only for

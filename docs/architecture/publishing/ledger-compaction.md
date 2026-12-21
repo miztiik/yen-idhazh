@@ -204,7 +204,9 @@ digests and identities are checked before historical admission. The Python
 gardener still performs daily, monthly, reopened-month and grouped yearly
 packing with the same PyArrow renderer; live snapshots and day removal use
 the same route. Historical rows remain readable, including older layouts with
-the current date stamp. `holdout-pairs` does not use this bridge.
+the current date stamp. No Python row mirror or second publication projection
+is retained. Native behavioral tests and Python lifecycle tests protect that
+boundary. `holdout-pairs` does not use this bridge.
 
 The four current planner ledgers instead use their declared row identities
 and TypeScript-owned minimal envelope. They never add generic `unit_id`, Git

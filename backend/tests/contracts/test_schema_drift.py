@@ -110,12 +110,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
                 "task_cgroup": None,
                 **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
-        elif contract.__schema_stem__ in (
-            "story-clusters-row",
-            "story-similarity-pair-verdict",
-            "story-similarity-threshold-history-row",
-            "story-similarity-score-pool",
-        ):
+        elif contract.__schema_stem__ == "story-clusters-row":
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
             expected = {
@@ -194,26 +189,6 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         if contract.__schema_stem__ == "eval-row":
             expected = {
                 key: value for key, value in expected.items() if key not in DROPPED_EVAL_CELLS
-            }
-        if contract.__schema_stem__ == "story-similarity-threshold-history-row":
-            expected = {
-                key: value for key, value in expected.items()
-                if key not in {
-                    "above_upper_pairs_available",
-                    "above_upper_pairs_usable",
-                    "above_upper_same_story_estimated",
-                    "below_lower_pairs_available",
-                    "below_lower_pairs_usable",
-                    "below_lower_different_story_estimated",
-                    "lower_move",
-                    "upper_move",
-                    "lower_pull_spread",
-                    "upper_pull_spread",
-                    "pairs_timed_out",
-                    "decode_seconds_total",
-                    "decode_seconds_slowest_runner",
-                    "merge_floor_support",
-                }
             }
         if contract.__schema_stem__ == "label-row":
             expected = {

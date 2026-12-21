@@ -6,7 +6,7 @@ import { canonicalSimilarityJson } from "../src/similarity-judge/canonical-json"
 import { shaText } from "../src/similarity-judge/digests";
 import { SimilarityPairRowSchema } from "../src/similarity-judge/pair-row";
 import {
-  RETIRED_THRESHOLD_COLUMNS, SimilarityThresholdRowSchema, SimilarityThresholdStoredRowSchema,
+  SimilarityThresholdRowSchema, SimilarityThresholdStoredRowSchema,
 } from "../src/similarity-judge/threshold-row";
 
 const context: SimilarityJudgeAdmissionContext = {
@@ -61,20 +61,76 @@ const draw = () => canonicalSimilarityJson({
 }, false);
 
 test("stored admission alone removes the explicit retired threshold columns", () => {
-  for (const cell of [null, 7]) {
-    const retired = Object.fromEntries(RETIRED_THRESHOLD_COLUMNS.map(key => [key, cell]));
+  const populated = {
+    above_upper_pairs_available: 412, above_upper_pairs_usable: 9, above_upper_same_story_estimated: 366.2222,
+    below_lower_pairs_available: 1530, below_lower_pairs_usable: 5, below_lower_different_story_estimated: 1530,
+    lower_move: 0, upper_move: 0, lower_pull_spread: 8, upper_pull_spread: 8, pairs_timed_out: 0,
+    decode_seconds_total: 1503.4, decode_seconds_slowest_runner: 341.9,
+    merge_floor_support: '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}',
+  };
+  for (const retired of [{}, Object.fromEntries(Object.keys(populated).map(key => [key, null])), populated]) {
     const raw = { ...threshold(), ...retired };
+    const original = structuredClone(raw);
     expect(admitSimilarityJudgeRow("threshold-history", raw, context))
       .toEqual(admitSimilarityJudgeRow("threshold-history", threshold(), context));
-    expect(() => admitSimilarityJudgeRow("threshold-history", raw, writeContext)).toThrow();
+    expect(raw).toEqual(original);
     expect(SimilarityThresholdRowSchema.safeParse(raw).success).toBe(true);
-    expect(SimilarityThresholdStoredRowSchema.safeParse(raw).success).toBe(false);
+    if (Object.keys(retired).length) {
+      expect(() => admitSimilarityJudgeRow("threshold-history", raw, writeContext)).toThrow();
+      expect(SimilarityThresholdStoredRowSchema.safeParse(raw).success).toBe(false);
+    }
   }
   for (const mode of ["stored", "write"] as const) {
     expect(() => admitSimilarityJudgeRow("threshold-history", { ...threshold(), lower_pull_spred: null }, { ...context, mode }))
       .toThrow();
     expect(() => admitSimilarityJudgeRow("pair-verdicts", { ...pair(), unknown: null }, { ...context, mode })).toThrow();
   }
+});
+
+test("future feedback digest, proposal run and confirmation attempt are refused on write and ignored on stored reads", async () => {
+  const frozen = await Bun.file(new URL(
+    "../../../tests/fixtures/contracts/story-similarity-judge-feedback/frozen-upper-proposal.json", import.meta.url,
+  )).json();
+  const original = { mode: "stored", date: "2026-11-27", run_id: "2026-11-29-9", attempt: 2 } as const;
+  const variants = ["hold_digest", "proposal_run", "confirmation_attempt"].map(kind => {
+    const payload = structuredClone(frozen);
+    const proposal = payload.upper.proposal;
+    if (kind === "hold_digest") {
+      payload.lower.evidence_attempts = [{ date: "2026-11-28", run_id: original.run_id, attempt: original.attempt }];
+    } else if (kind === "proposal_run") {
+      const later = { date: original.date, run_id: "2026-11-29-10", attempt: 1 };
+      proposal.proposal_attempt = later;
+      proposal.discovery_attempts[proposal.discovery_attempts.length - 1] = later;
+    } else {
+      proposal.discovery_attempts = proposal.discovery_attempts.slice(0, 1);
+      proposal.proposal_attempt = proposal.discovery_attempts[0];
+      proposal.confirmation_attempts = [{ date: original.date, run_id: original.run_id, attempt: 3 }];
+      payload.upper.status = "recommend";
+    }
+    return canonicalSimilarityJson(payload, false);
+  });
+  const row = { ...threshold(), date: original.date, run_id: original.run_id };
+  for (const judge_feedback of variants) {
+    expect(() => admitSimilarityJudgeRow("threshold-history", { ...row, judge_feedback }, { ...original, mode: "write" }))
+      .toThrow();
+  }
+  const source = `
+    import { admitSimilarityJudgeRow } from "../src/similarity-judge/admit-row.ts";
+    for (const judge_feedback of ${JSON.stringify(variants)}) {
+      console.log(JSON.stringify(admitSimilarityJudgeRow("threshold-history",
+        { ...${JSON.stringify(row)}, judge_feedback }, ${JSON.stringify(original)})));
+    }
+  `;
+  const child = Bun.spawnSync([process.execPath, "--eval", source], { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" });
+  expect(child.exitCode).toBe(0);
+  const rows = new TextDecoder().decode(child.stdout).trim().split(/\r?\n/).map(line => JSON.parse(line));
+  expect(rows).toHaveLength(variants.length);
+  expect(rows.every(stored => stored.judge_feedback === null && stored.run_id === original.run_id)).toBe(true);
+  const warnings = new TextDecoder().decode(child.stderr).trim().split(/\r?\n/).map(line => JSON.parse(line));
+  expect(warnings).toEqual(variants.map(() => ({
+    stage: "review-thresholds", reason: "invalid_stored_judge_feedback",
+    date: original.date, run_id: original.run_id, attempt: original.attempt,
+  })));
 });
 
 test("same-day layouts and older rows default absent optional cells and reasons to null", () => {

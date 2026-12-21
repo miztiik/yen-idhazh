@@ -1055,13 +1055,15 @@ listings.
 them and retain CSV parsing and config I/O. The runner report stays
 service-owned. The [ledger bridge](persistence.md#the-door) derives columns
 from concrete native Zod objects, with historical preprocessing separate.
-`backend/tests/ledger/test_judge_contract.py` binds the native ordered columns,
-types, stems, versions and settle keys to the Python declarations while both
-exist, and compares compact bytes through the same physical renderer.
-The Python declarations and existing publication projection binding remain
-temporarily as comparison baselines; production publication and Council readers
-already select the native declarations. They are removed only after their
-remaining behavior coverage has moved.
+Native contract tests cover pair coherence, threshold decisions, diagnostic
+evidence and historical admission. Native panel bindings retain frontend
+field-set and vocabulary checks, including nested JSON diagnostics. The existing
+five named contract fixtures now belong to native tests and remain unchanged.
+`backend/tests/ledger/test_judge_contract.py` retains original-digest and identity
+refusals, whole-row settlement and real daily/monthly/yearly lifecycle checks;
+`test_threshold_history.py` retains mixed historical layouts and contextual
+feedback/draw compaction checks. There are no Python row declarations or
+hand-kept publication column projections for these ledgers.
 Their current schema stamp is `2026-12-21`; older stamps remain readable.
 
 Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells

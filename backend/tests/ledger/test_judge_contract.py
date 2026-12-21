@@ -1,4 +1,4 @@
-"""Does native judge admission preserve the Python owner's columns and compact bytes?"""
+"""Do native judge rows preserve historical evidence, settlement and the full ledger lifecycle?"""
 
 from __future__ import annotations
 
@@ -13,49 +13,39 @@ from support.ledger import seed_native_judge_raw
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT
 
 from idhazh import ledger as door
-from idhazh.contracts.base import Contract, ServerJob
+from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import (
     FileEnvelope,
     Format,
     Period,
-    Tier,
     WriterIdentity,
     envelope_from_metadata,
 )
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
-from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    RETIRED_THRESHOLD_COLUMNS,
-    StorySimilarityThresholdHistoryRow,
-)
 from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.tasks import compaction
 from idhazh.ledger import json_lines, keys, live_snapshot, parquet, published_columns, stored_output
-from idhazh.ledger.arrow_schema import Column, ColumnType, columns_of
+from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.persist import (
-    _rendered,
     file_columns,
     load_registered_stored,
-    load_stored,
     render_period,
 )
-from idhazh.ledger.raw_files import settle_registered_rows, settle_rows
+from idhazh.ledger.raw_files import settle_registered_rows
 
 pytestmark = pytest.mark.contract
 
 CASES = (
     (
         LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS,
-        StorySimilarityPairVerdict,
         "story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
     ),
     (
         LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
-        StorySimilarityThresholdHistoryRow,
         "story-similarity-threshold-history-row/a-night-that-held-both-thresholds.json",
     ),
 )
@@ -63,6 +53,13 @@ CASES = (
 
 def _fixture(name: str) -> dict[str, Any]:
     return dict(json.loads(CONTRACT_FIXTURES_DIR.joinpath(*name.split("/")).read_text("utf-8")))
+
+
+def _admitted(which: LedgerName, name: str) -> dict[str, Any]:
+    raw = _fixture(name)
+    return admit_rows(which, [(raw, JudgeRowContext(
+        mode="stored", date=raw["date"], run_id=raw["run_id"], attempt=1,
+    ))])[0]
 
 
 def test_holdout_still_writes_reads_and_compacts_with_its_python_contract(tmp_path: Path) -> None:
@@ -94,15 +91,11 @@ def test_holdout_still_writes_reads_and_compacts_with_its_python_contract(tmp_pa
 
 
 def replay_compact(
-    inputs: list[Path], ledger: LedgerName, model: type[Contract], state: Path,
+    inputs: list[Path], ledger: LedgerName, state: Path,
 ) -> tuple[bytes, int]:
-    """Compare two owners on named files, using the same settlement and frozen physical renderer."""
+    """Compare production compaction with direct physical rendering of admitted, settled rows."""
     declaration = describe_ledger(ledger)
-    assert declaration.columns == columns_of(model)
-    assert declaration.file_columns == file_columns(model)
     assert declaration.settle_key == keys.door_key(ledger)
-    baseline_files = [load_stored([path], model=model) for path in inputs]
-    baseline_rows = settle_rows(baseline_files, declaration.settle_key)
     admitted_files = [
         load_registered_stored([path], ledger=ledger, model=declaration) for path in inputs
     ]
@@ -111,27 +104,19 @@ def replay_compact(
     for held in native_rows:
         assert isinstance(held.row, dict)
         native_cells.append(held.identity.model_dump(mode="json") | held.row)
-    expected_cells = [
-        row.identity.model_dump(mode="json") | row.row.model_dump(mode="json")
-        for row in baseline_rows
-    ]
-    for expected, actual in zip(expected_cells, native_cells, strict=True):
-        for column in declaration.file_columns:
-            assert actual[column.name] == expected[column.name], f"first differing column: {column.name}"
-    assert json_lines.rows_bytes(native_cells) == json_lines.rows_bytes(expected_cells)
     first = envelope_from_metadata(parquet.read(inputs[0].read_bytes())[0])
     native = render_period(
         state, native_rows, model=declaration, ledger=ledger, period=Period.DAILY,
         covers=first.covers, identity=first.identity, built_from=len(inputs),
         fmt=Format.PARQUET, written_at_ms=first.written_at_ms,
     )
-    # Both owners use the same physical renderer, envelope and configured compression.
-    # Historical input compression need not be the current compact compression.
-    _, baseline = _rendered(
-        expected_cells, model=model, ledger=ledger, tier=Tier.COMPACT, period=Period.DAILY,
-        covers=first.covers, identity=first.identity, built_from=len(inputs),
-        compression=FileEnvelope.from_metadata(parquet.read(native.data)[0]).compression,
-        fmt=Format.PARQUET, written_at_ms=first.written_at_ms,
+    metadata, rendered = parquet.read(native.data)
+    assert rendered == native_cells
+    frozen = FileEnvelope.from_metadata(metadata)
+    assert frozen.content_sha256 == hashlib.sha256(json_lines.rows_bytes(native_cells)).hexdigest()
+    baseline = parquet.render(
+        declaration.file_columns, native_cells, envelope=frozen.as_metadata(),
+        compression=frozen.compression,
     )
     assert FileEnvelope.from_metadata(parquet.read(native.data)[0]).writer_version == parquet.engine_version()
     if native.data != baseline:
@@ -143,20 +128,15 @@ def replay_compact(
     return native.data, len(native_cells)
 
 
-@pytest.mark.parametrize(("ledger", "model", "_name"), CASES)
-def test_native_columns_and_identity_versions_match_python(
-    ledger: LedgerName, model: type[Contract], _name: str,
+@pytest.mark.parametrize(("ledger", "_name"), CASES)
+def test_native_columns_preserve_identity_and_diagnostic_storage(
+    ledger: LedgerName, _name: str,
 ) -> None:
     native = describe_ledger(ledger)
-    assert native.columns == columns_of(model)
-    assert native.file_columns == file_columns(model)
-    assert native.schema_stem == model.__schema_stem__
-    assert native.schema_version == model.schema_version()
+    assert [column.name for column in native.columns] == list(native.json_schema["properties"])
+    assert native.schema_version == "2026-12-21"
     assert native.settle_key == keys.door_key(ledger)
     legacy = describe_ledger(ledger, envelope_version="2026-10-10")
-    assert [column.name for column in legacy.file_columns] == [
-        column.name for column in file_columns(model, envelope_version="2026-10-10")
-    ]
     assert [column.name for column in native.file_columns].count("run_id") == 1
     assert not {"pipeline_name", "task_name"} & {column.name for column in legacy.file_columns}
     assert all(column.type is ColumnType.STRING for column in native.columns if column.name in {
@@ -164,15 +144,16 @@ def test_native_columns_and_identity_versions_match_python(
     })
 
 
-@pytest.mark.parametrize(("ledger", "model", "name"), CASES)
+@pytest.mark.parametrize(("ledger", "name"), CASES)
 def test_native_bridge_reads_old_and_current_files_with_identical_compact_bytes(
-    tmp_path: Path, ledger: LedgerName, model: type[Contract], name: str,
+    tmp_path: Path, ledger: LedgerName, name: str,
 ) -> None:
-    old = model.model_validate(_fixture(name) | {
+    declaration = describe_ledger(ledger)
+    old = _admitted(ledger, name) | {
         "date": "2026-12-21", "run_id": "2026-12-21-1",
-    })
-    payload = old.model_dump(mode="json") | {"version": model.schema_version()}
-    if model is StorySimilarityPairVerdict:
+    }
+    payload = old | {"version": declaration.schema_version}
+    if ledger is LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS:
         payload |= {
             "verdict": "NO", "verdict_swapped": "UNCLEAR", "readings_agree": False,
             "verdict_reason": "Different events.", "verdict_swapped_reason": "Not enough context.",
@@ -182,25 +163,27 @@ def test_native_bridge_reads_old_and_current_files_with_identical_compact_bytes(
             "canary_answers": '{"different-1":["NO","UNCLEAR",null,null,812,0]}',
             "canary_reasons": '{"different-1":["Different events.","Not enough context."]}',
         }
-    current = model.model_validate(payload)
+    [current] = admit_rows(ledger, [(payload, JudgeRowContext(
+        mode="write", date=payload["date"], run_id=payload["run_id"], attempt=2,
+    ))])
     writer = WriterIdentity(
         run_id=payload["run_id"], attempt=1, job="run-tasks", shard=0,
         producer="judge-contract-test", git_sha="a" * 40,
     )
     [first] = seed_native_judge_raw(
-        tmp_path, ledger, [old.model_dump(mode="json")], identity=writer,
+        tmp_path, ledger, [old], identity=writer,
     )
     [second] = seed_native_judge_raw(
-        tmp_path, ledger, [current.model_dump(mode="json")],
+        tmp_path, ledger, [current],
         identity=writer.model_copy(update={"attempt": 2}),
     )
-    latest = current.model_dump(mode="json") | {"config_versions": '{"latest.json":"2026-12-21"}'}
+    latest = current | {"config_versions": '{"latest.json":"2026-12-21"}'}
     [third] = seed_native_judge_raw(
         tmp_path, ledger, [latest], identity=writer.model_copy(update={"attempt": 2}),
     )
     # A different work unit with the same business key loses whole, not field by field.
     [other] = seed_native_judge_raw(
-        tmp_path, ledger, [current.model_dump(mode="json")],
+        tmp_path, ledger, [current],
         identity=writer.model_copy(update={"producer": "judge-contract-test-other", "attempt": 3}),
     )
     # Build the pre-reason physical layout without a second historical row declaration.
@@ -211,20 +194,20 @@ def test_native_bridge_reads_old_and_current_files_with_identical_compact_bytes(
     ]
     metadata[b"content_sha256"] = hashlib.sha256(json_lines.rows_bytes(historical)).hexdigest().encode()
     first.write_bytes(parquet.render(
-        [column for column in file_columns(model) if column.name not in reason_keys],
+        [column for column in declaration.file_columns if column.name not in reason_keys],
         historical, envelope=metadata, compression=FileEnvelope.from_metadata(metadata).compression,
     ))
-    data, count = replay_compact([first, second, third, other], ledger, model, tmp_path)
+    data, count = replay_compact([first, second, third, other], ledger, tmp_path)
     assert count == 1
     _, [kept] = parquet.read(data)
     assert kept["config_versions"] == latest["config_versions"]
     assert kept["attempt"] == 2
 
 
-@pytest.mark.parametrize(("ledger", "model", "_name"), CASES)
+@pytest.mark.parametrize(("ledger", "_name"), CASES)
 @pytest.mark.parametrize("tier", ["daily", "raw"])
 def test_named_historical_files_replay_through_production_native_route(
-    tmp_path: Path, ledger: LedgerName, model: type[Contract], _name: str, tier: str,
+    tmp_path: Path, ledger: LedgerName, _name: str, tier: str,
 ) -> None:
     name = {
         CASES[0][0]: "01a29659-e404-85ed-97b7-b23621391962.parquet",
@@ -233,18 +216,18 @@ def test_named_historical_files_replay_through_production_native_route(
     suffix = "daily/2026/12/18.parquet" if tier == "daily" else f"2026/12/20/{name}"
     root = "compact" if tier == "daily" else "raw"
     source = REPO_ROOT / "state" / root / "content-similarity-judge" / ledger.value / suffix
-    _, count = replay_compact([source], ledger, model, tmp_path)
+    _, count = replay_compact([source], ledger, tmp_path)
     assert count == (150 if ledger is CASES[0][0] else 1)
 
 
-@pytest.mark.parametrize(("which", "model", "name"), CASES)
+@pytest.mark.parametrize(("which", "name"), CASES)
 def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
-    tmp_path: Path, which: LedgerName, model: type[Contract], name: str,
+    tmp_path: Path, which: LedgerName, name: str,
 ) -> None:
     root = tmp_path / "checkout"
     state = root / "state"
     declaration = describe_ledger(which)
-    template = model.model_validate(_fixture(name)).model_dump(mode="json")
+    template = _admitted(which, name)
     expected: dict[str, dict[str, Any]] = {}
     writers: dict[str, WriterIdentity] = {}
     raw: dict[str, Path] = {}
@@ -342,8 +325,8 @@ def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
 def test_production_reader_verifies_original_physical_cells_before_admission(
     tmp_path: Path, damage: str,
 ) -> None:
-    which, model, name = CASES[1]
-    payload = model.model_validate(_fixture(name)).model_dump(mode="json")
+    which, name = CASES[1]
+    payload = _admitted(which, name)
     writer = WriterIdentity(
         run_id=payload["run_id"], attempt=1, job="save-council-results", shard=0,
         producer="tests.judge-integrity", git_sha="a" * 40,
@@ -370,11 +353,11 @@ def test_production_reader_verifies_original_physical_cells_before_admission(
         load_registered_stored([path], ledger=which, model=describe_ledger(which))
 
 
-@pytest.mark.parametrize(("which", "model", "name"), CASES)
+@pytest.mark.parametrize(("which", "name"), CASES)
 def test_native_read_preserves_contract_owned_run_id_beside_filing_identity(
-    tmp_path: Path, which: LedgerName, model: type[Contract], name: str,
+    tmp_path: Path, which: LedgerName, name: str,
 ) -> None:
-    payload = model.model_validate(_fixture(name)).model_dump(mode="json")
+    payload = _admitted(which, name)
     writer = WriterIdentity(
         run_id="2026-12-21-999", attempt=2, job="save-council-results", shard=0,
         producer="tests.judge-business-run", git_sha="a" * 40,
@@ -384,17 +367,17 @@ def test_native_read_preserves_contract_owned_run_id_beside_filing_identity(
     assert held.row == payload
     assert held.identity.run_id == payload["run_id"] != writer.run_id
     assert held.identity.unit_id == str(envelope_from_metadata(parquet.read(path.read_bytes())[0]).unit_id)
-    assert load_stored([path], model=model)[0].row.model_dump(mode="json") == held.row
 
 
 def test_native_bridge_refuses_unknown_keys_but_admits_only_named_retirements() -> None:
-    ledger, model, name = CASES[1]
-    payload = model.model_validate(_fixture(name)).model_dump(mode="json")
+    ledger, name = CASES[1]
+    payload = _admitted(ledger, name)
+    retired = set(_fixture(name)) - set(payload)
     context = JudgeRowContext(mode="stored", date=payload["date"], run_id=payload["run_id"], attempt=1)
     variants = [
         payload,
-        payload | dict.fromkeys(RETIRED_THRESHOLD_COLUMNS),
-        payload | {key: _fixture(name).get(key, 0) for key in RETIRED_THRESHOLD_COLUMNS},
+        payload | dict.fromkeys(retired),
+        payload | {key: _fixture(name)[key] for key in retired},
     ]
     admitted = admit_rows(ledger, [(value, context) for value in variants])
     assert admitted == [payload] * len(variants)
@@ -407,8 +390,8 @@ def test_native_bridge_refuses_unknown_keys_but_admits_only_named_retirements() 
 def test_bridge_logs_ignored_stored_feedback_but_refuses_the_same_new_write(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    ledger, model, name = CASES[1]
-    payload = model.model_validate(_fixture(name)).model_dump(mode="json")
+    ledger, name = CASES[1]
+    payload = _admitted(ledger, name)
     payload["judge_feedback"] = "PRIVATE_INVALID_MODEL_TEXT"
     context = JudgeRowContext(mode="stored", date=payload["date"], run_id=payload["run_id"], attempt=2)
     [stored] = admit_rows(ledger, [(payload, context)])
