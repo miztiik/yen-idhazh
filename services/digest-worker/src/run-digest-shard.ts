@@ -228,9 +228,7 @@ export async function runDigestShard(input: {
   try {
     await writeDigestPipelineInputs(input.itemsDirectory, inputs);
     const work = await prepareDigestShardWork({
-      root: input.root, selection, shard: input.shard, dispatchCount: input.dispatchCount,
-      truncationCapTokens: settings.extract.truncation_cap_tokens,
-      minimumSourceWords: settings.extract.min_source_words,
+      root: input.root, prepared,
       itemsDirectory: input.itemsDirectory, signal: input.signal,
       textAnalysisTransport: input.textAnalysisTransport,
       searchBinding: input.searchBinding,

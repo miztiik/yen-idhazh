@@ -1,5 +1,4 @@
 /** Prepare and save one shard's labelled articles and source-analysis evidence. */
-import { readDigestSelection } from "@idhazh/common-contracts";
 import type { OperationMetadata } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
@@ -9,17 +8,15 @@ import {
 } from "./analyze-digest-article";
 import type { DigestTextAnalysisResult, DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { labelDigestArticles } from "./classify-digest-labels";
-import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
+import type { PreparedDigestArticle } from "./prepare-digest-shard-articles";
 import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { observeDigestTextAnalysis } from "./observe-digest-text-analysis";
 import { createDigestTrace } from "./record-digest-trace";
 import type { createDigestWorkEvents } from "./record-digest-work-events";
 
-type Selection = ReturnType<typeof readDigestSelection>;
-
 export type PreparedDigestWork = {
-  selected: Selection["articles"][number];
+  selected: PreparedDigestArticle["selected"];
   article: Article;
   sourceText: string;
   analysis: DigestTextAnalysisResult;
@@ -35,11 +32,7 @@ function utcNow(): string {
 
 export async function prepareDigestShardWork(input: {
   root: string;
-  selection: Selection;
-  shard: number;
-  dispatchCount: number;
-  truncationCapTokens: number;
-  minimumSourceWords: number;
+  prepared: readonly PreparedDigestArticle[];
   itemsDirectory: string;
   signal: AbortSignal;
   textAnalysisTransport?: DigestTextAnalysisTransport;
@@ -52,7 +45,7 @@ export async function prepareDigestShardWork(input: {
   observations?: ReturnType<typeof measureDigestOperations>;
   trace?: ReturnType<typeof createDigestTrace>;
 }): Promise<PreparedDigestWork[]> {
-  const prepared = prepareDigestShardArticles(input)
+  const prepared = input.prepared
     .map((item, index) => ({ ...item, index }))
     .filter(item => !input.sealedItemIds?.has(item.selected.item_id));
   if (prepared.length === 0) return [];
