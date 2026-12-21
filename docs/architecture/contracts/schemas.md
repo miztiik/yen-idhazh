@@ -1,6 +1,6 @@
 # Contracts and Schemas
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 The persisted-shape subsystem: where the models live, how a schema is obtained from one, the small hand copy the frontend carries, and the tests that stop the two drifting apart. This is the operational home of Guardrail #3 (contracts before logic) and `CLAUDE.md` sections 1a and 10.
 
@@ -16,6 +16,10 @@ backend/idhazh/contracts/*.py <- Pydantic source for native Python payloads.
 packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest handoff and publication shapes.
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
+
+services/content-similarity-judge/src/declare-similarity-*.ts <- Zod source for runner reports, settings and canaries.
+ |
+ +--> z.toJSONSchema() <- computed on demand; no Python declaration of these shapes.
 
 frontend modules <- small hand copies of named payloads, each held in step by tests.
 ```
@@ -156,8 +160,8 @@ transport. This also keeps every newly filed row's stamp equal to its footer.
 
 ## Private judge evaluation documents
 
-`backend/idhazh/contracts/content_similarity_judge_evaluation.py` declares
-`EvaluationSet`, `EvaluationLabels`, `EvaluationRun` and `EvaluationReport`,
+`packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts` declares
+`EvaluationSetSchema`, `EvaluationLabelsSchema`, `EvaluationRunSchema` and `EvaluationReportSchema`,
 initially versioned `2026-11-05`. They are private documents, not production
 ledgers or frontend payloads. Each has one named, minimal schema example;
 empty examples are not annotation evidence or recordings. Nested selection
@@ -175,7 +179,7 @@ Labels bind the canonical set and exact rubric; reports bind the canonical set,
 labels and run, including their recorded versions. Omitted labels are identified
 by the canonical JSON null hash and an explicit `missing_labels` blocker.
 Every report requires `report_settings`, using the native
-`ContentSimilarityEvaluationConfig` for the actual scoring values, including
+`ContentSimilarityEvaluationConfigSchema` from that same module for the actual scoring values, including
 the input ceiling. These values participate in canonical report identity even
 when interval bounds coincide. Readers never reconstruct them from inference
 configuration or current defaults.
@@ -285,13 +289,26 @@ use the original raw or compact-row identity and log and discard only the bad hi
 Malformed or mismatched draw provenance is rejected, not treated as legacy. See the
 [Judge producer and reader boundary](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md#saved-draw-and-feedback).
 
-`StorySimilarityRunnerReport` lives for one run: each runner ships one in its upload and
+`SimilarityRunnerRowSchema` in
+`services/content-similarity-judge/src/declare-similarity-runner-row.ts` lives for one run: each runner ships one in its upload and
 the collecting job reads them to build the night's threshold-history row, so it is in no
 ledger. Its `canary_answers` holds the answers on the known-answer pairs that runner judged,
 and it refuses an answer whose runner is not the report's own work part. A report shipped
 without the column reads as no known-answer pair judged. The
 [judge page](../publishing/how-the-content-similarity-judge-follows-its-thresholds.md) owns
 the meaning of these columns.
+
+The runner schema retains stem `story-similarity-runner-report` and stamp
+`2026-12-10`; its ordered columns drive both the writer and CSV admission.
+The judge settings and canaries are declared once in
+`declare-similarity-settings.ts` and `declare-similarity-canaries.ts` in the
+same service. Preparation, shards and review read those declarations.
+Their JSON Schema ids keep the config file stems; their `version` fields
+remain config revision dates, not new persisted schema stamps.
+Historical runner fixtures and all former Python refusal cases are covered
+by the service's native contract tests. Private evaluation fixtures and
+refusals use the existing common-contracts tests, without a Python mirror.
+The pair and threshold ledger declarations remain Python-owned.
 
 The ledger layer reads a field annotation as a recursive tree: scalar (`string`, `int64`, `float64`, `bool`), list (`list[T]` and `tuple[T, ...]`), or struct (nested Pydantic model). A closed set of unions and wrapped aliases is reduced before the conversion, and unsupported shapes fail with the full nested field path. `backend/idhazh/ledger/arrow_schema.py` is the single entry point; `backend/idhazh/ledger/parquet.py` renders that tree to Arrow; `backend/idhazh/ledger/json_lines.py` stays format-generic and never adds contract-specific branches.
 
@@ -615,7 +632,7 @@ The shapes, and where each one lives once written:
 | `DayMetrics` | `day-metrics` | `state/day-metrics/<YYYY>/<MM>/<DD>.json`, one whole document per published day, rewritten when that day is corrected |
 | `SimilarityHoldoutPair` | `similarity-holdout-pair` | one row under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/`, filed by a person's harvest through the ledger door under the day it was marked and packed under `state/compact/content-similarity-judge/holdout-pairs/` - two addresses, two headlines, and whether they are one story |
 | `CouncilRunRecord` | `council-run-record` | one row of `state/raw/council-run-records/<YYYY>/<MM>/<DD>/`, later packed under `state/compact/council-run-records/` - which council step ran for one tenant, how it ended, how long it took, and what it cost. A missing part row against `work_part_count` shows a part that did not report |
-| `StorySimilarityRunnerReport` | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
+| `SimilarityRunnerRowSchema` (TypeScript) | `story-similarity-runner-report` | one CSV file a judging runner ships in its upload to the collecting job - what that part of the night, `work_part_index`, dealt, validly read, agreed and lost, its two rates and its clocks, and the answers it got on the known-answer pairs it judged (`canary_answers`), which are in none of the counts or clocks. The collecting job reads the runners' reports to build the night's threshold-history row, and nothing files one |
 | `StorySimilarityPairVerdict` | `story-similarity-pair-verdict` | one row of `state/raw/content-similarity-judge/pair-verdicts/<YYYY>/<MM>/<DD>/`, in the raw file the ledger door files under the judged date, packed later under `state/compact/content-similarity-judge/pair-verdicts/` - one pair put to the judge, what it scored, the draw slice that held it, the sampling chance that follows, the two thresholds in force, and what the judge said in both orders; its part is `work_part_index`. The same shape holds the night's draw before a judging unit reads it. TypeScript Similarity settlement files it |
 | `ContentSimilarityScorePool` | `story-similarity-score-pool` | Council preparation files the cluster API's histogram beside the draw. The preparation receipt carries it to settlement for the same digest date, run and attempt. |
 | `ContentSimilarityDrawSampling` | `story-similarity-draw-sampling` | Required `.draw-sampling.json` beside a ready merge-floor draw; absent on legacy draws. Settlement verifies the receipt, original rows and exact attempt before saving it in `threshold-history`. |

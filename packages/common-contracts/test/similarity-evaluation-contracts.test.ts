@@ -43,6 +43,48 @@ import {
 
 const FIXTURES_ROOT = join(import.meta.dir, "../../../tests/fixtures/contracts");
 
+test("retired Python evaluation refusal cases remain enforced by the native authority", async () => {
+  const fixture = async (stem: string) => JSON.parse(await readFile(join(FIXTURES_ROOT, stem, "example.json"), "utf8"));
+  const labels = EvaluationLabelsSchema.parse({
+    version: "2026-11-05", set_sha256: "a".repeat(64), rubric: "A rubric.",
+    rubric_sha256: deriveEvaluationTextDigest("A rubric."), annotations: [],
+  });
+  expect(() => EvaluationLabelsSchema.parse({ ...labels, rubric: "Another rubric." })).toThrow();
+  const annotation = {
+    case_id: "b".repeat(64), input_sha256: "c".repeat(64), reviewer_key: "reviewer-a",
+    role: "primary", origin: "human", verdict: "YES", marked_at: "2026-11-05T00:00:00Z",
+  };
+  expect(() => EvaluationLabelsSchema.parse({
+    ...labels, annotations: [annotation, { ...annotation, role: "independent" }],
+  })).toThrow();
+  const report = await fixture("content-similarity-judge-evaluation-report");
+  const { report_settings: _settings, ...withoutSettings } = report;
+  expect(() => EvaluationReportSchema.parse(withoutSettings)).toThrow();
+  expect(EvaluationReportSchema.shape.report_settings).toBe(ContentSimilarityEvaluationConfigSchema);
+  const reading = {
+    verdict: null, grammar_applied: false, refusal_reason: "missing_emission",
+    prompt_tokens: 1, completion_tokens: 1, elapsed_seconds: 0.1,
+    first_token_margin: null, first_token_window: null, thinking_spans: 0,
+    request_json: ["{}"], raw_response: ['{"content":"YES"}'],
+  };
+  expect(EvaluationReadingSchema.parse(reading).verdict).toBeNull();
+  for (const changed of [
+    { verdict: "NO" }, { refusal_reason: null }, { prompt_tokens: true },
+    { completion_tokens: -1 }, { elapsed_seconds: Infinity },
+    { thinking_spans: 2 }, { request_json: ["null"] },
+  ]) expect(() => EvaluationReadingSchema.parse({ ...reading, ...changed })).toThrow();
+  const run = await fixture("content-similarity-judge-evaluation-run");
+  expect(() => EvaluationRunSchema.parse({ ...run, state: "captured" })).toThrow();
+  for (const changed of [{ state: "measured" }, { blockers: [] }, { streams: report.streams.slice(0, 1) }]) {
+    expect(() => EvaluationReportSchema.parse({ ...report, ...changed })).toThrow();
+  }
+  for (const badCount of [-1, true, 1.5, "1"]) {
+    const invalid = structuredClone(report);
+    invalid.streams[0].case_count = badCount;
+    expect(() => EvaluationReportSchema.parse(invalid)).toThrow();
+  }
+});
+
 test("committed evaluation schema examples round-trip byte-for-byte and reject unknown keys", async () => {
   const cases = [
     ["content-similarity-judge-evaluation-set", EvaluationSetSchema, EVALUATION_SET_VERSION],

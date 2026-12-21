@@ -30,12 +30,6 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.console_band import ConsoleBand
-from idhazh.contracts.content_similarity_judge_evaluation import (
-    EvaluationLabels,
-    EvaluationReport,
-    EvaluationRun,
-    EvaluationSet,
-)
 from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.council_invocation import PreparationReceipt, Selection, ShardFiles
 from idhazh.contracts.council_run_record import CouncilRunRecord
@@ -127,7 +121,6 @@ from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
 from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-from idhazh.contracts.story_similarity_runner_report import StorySimilarityRunnerReport
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.contracts.story_similarity_threshold_history_row import (
     StorySimilarityThresholdHistoryRow,
@@ -183,10 +176,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     DigestView,
     ElementTable,
     EvalRow,
-    EvaluationLabels,
-    EvaluationReport,
-    EvaluationRun,
-    EvaluationSet,
     EvidenceItem,
     FeedHealthRow,
     FeedRetirementRow,
@@ -229,7 +218,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     StoryClustersRow,
     StoryGroupingRow,
     StorySimilarityPairVerdict,
-    StorySimilarityRunnerReport,
     StorySimilarityThresholdHistoryRow,
     Summary,
     TaskPerformanceRow,
@@ -277,10 +265,6 @@ __all__ = [
     "EntityDef",
     "EntityFeed",
     "EvalRow",
-    "EvaluationLabels",
-    "EvaluationReport",
-    "EvaluationRun",
-    "EvaluationSet",
     "EventDef",
     "FeedDef",
     "FileEnvelope",

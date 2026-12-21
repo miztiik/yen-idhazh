@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -234,7 +234,7 @@ A judge ledger is one the council or the similarity judge's code writes: the cou
 
 The council's own record has its door row contract: `CouncilRunRecord` in `backend/idhazh/contracts/council_run_record.py`. It names a step and a part. Its rows cross from one council job to the next in a scratch CSV file, which reads only this current shape; a row already filed keeps the schema stamp it was written under. The TypeScript collector files each judged date through the shared ledger writer in `save_council_results`.
 
-The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `StorySimilarityRunnerReport`, is a scratch file in the run's upload, not a ledger row. Settlement counts the admitted runner reports onto the night's threshold-history row.
+The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `SimilarityRunnerRowSchema` in `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, is a scratch file in the run's upload, not a ledger row. Its TypeScript declaration owns CSV admission and retains the `story-similarity-runner-report` stem and `2026-12-10` stamp. Settlement counts the admitted runner reports onto the night's threshold-history row.
 
 `pair-verdicts` and `threshold-history` keep their row contracts:
 `StorySimilarityPairVerdict` and `StorySimilarityThresholdHistoryRow`.

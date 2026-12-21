@@ -44,7 +44,7 @@ Table C - Status Reckoner
 | 4 | Console shows the canary reason | 1 | C | PENDING | - | - | - |
 | 5 | Stop writing the unread columns | 1 | C | PENDING | - | - | - |
 | 6 | Stop declaring the unread columns | 5 | D | PENDING | - | - | - |
-| 7 | Own the runner report and judge settings in TypeScript | - | A | PENDING | - | - | - |
+| 7 | Own the runner report and judge settings in TypeScript | - | A | DONE | jubilant-umbrella | - | - |
 | 8 | Own the two judge ledgers in TypeScript | 2, 6 | E | PENDING | - | - | - |
 
 ## 2. Row #1 - Contracts accept reasons

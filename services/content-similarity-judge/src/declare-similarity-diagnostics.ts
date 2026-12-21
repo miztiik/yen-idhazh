@@ -7,6 +7,7 @@ import { Count, numericallyEqual, Share } from "./declare-similarity-pair-row";
 import { BucketSchema, JUDGE_DECISION_STRATA, JudgeDecisionStratumSchema, Score, UtcDay } from "./declare-similarity-preparation";
 import { VerdictSchema } from "./read-similarity-config";
 import { MAX_FIT_PAIRS, MAX_SCORE_BASELINE_DAYS, ProbabilityBins } from "./read-similarity-preparation-settings";
+import { MAX_CANARY_PAIRS } from "./declare-similarity-canaries";
 
 export const SampleStatus = z.enum(["measured", "not_filed", "draw_mismatch"]);
 export const DriftStatus = z.enum(["measured", "no_histogram", "empty_pool", "insufficient_baseline"]);
@@ -22,7 +23,7 @@ export const CanaryAnswers = z.record(SlugSchema, z.tuple([
   VerdictSchema.nullable(), VerdictSchema.nullable(), Share.nullable(), Share.nullable(), Count.nullable(), Count,
 ])).refine(answers => Object.keys(answers).length > 0);
 export const CanaryExpectations = z.record(SlugSchema, VerdictSchema).refine(expected =>
-  Object.keys(expected).length >= 1 && Object.keys(expected).length <= 12);
+  Object.keys(expected).length >= 1 && Object.keys(expected).length <= MAX_CANARY_PAIRS);
 export const MergeFloorSupport = z.strictObject({
   width: Score.positive(), first_date: UtcDay.nullable(), nights_used: Count,
   usable_below: Count, usable_at_or_above: Count,
