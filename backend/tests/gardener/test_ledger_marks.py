@@ -7,7 +7,7 @@ packed is worked out from them. `adopt` is the one place a packed file no entry
 names becomes an entry again. Each test writes the indexes and files under
 `tmp_path` as a compaction writes them and reads them through a real
 `FileListing`, or hands `work_out_marks` periods written here as literals;
-nothing reads the committed `state/` (CLAUDE.md section 13).
+nothing reads the committed `state/` (CLAUDE.md section 12).
 """
 
 from __future__ import annotations
@@ -28,11 +28,10 @@ from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.visual_prune import VisualPruneRow
-from idhazh.gardener.error_cause import ManualActionError
+from idhazh.error_cause import ManualActionError, OverBudgetError
 from idhazh.gardener.file_listing import (
     FileListing,
     FileNotFetchedError,
-    OverBudgetError,
     TreeEntry,
 )
 from idhazh.gardener.ledger_marks import adopt, name_marks, read_marks, work_out_marks

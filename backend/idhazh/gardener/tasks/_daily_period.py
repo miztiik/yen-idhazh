@@ -93,8 +93,8 @@ from idhazh.contracts.gardener_events import CompactionStep, StepChoice
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactEntry, EntryState
+from idhazh.error_cause import OverBudgetError
 from idhazh.gardener import ledger_marks, named_trees
-from idhazh.gardener.file_listing import OverBudgetError
 from idhazh.gardener.tasks import _reopened_month
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch, Stop
 from idhazh.ledger.host_storage import HostStorageError

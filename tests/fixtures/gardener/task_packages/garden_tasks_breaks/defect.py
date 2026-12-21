@@ -6,7 +6,7 @@ test can show that no line, summary or command a shard prints repeats it.
 
 from idhazh.contracts.knobs.gardener import TaskKind
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.RETENTION
 

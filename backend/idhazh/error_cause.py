@@ -42,6 +42,12 @@ the two closed temporary-refusal signals above are read. An error's text can
 carry what the pass read, and the record keeps none of it (Guardrail #11).
 Nothing inside a wake asks again: the next wake already does, and nothing yet
 says how often GitHub's API is unavailable.
+
+**The two errors it names are defined here**, `ManualActionError` and
+`OverBudgetError`, so whoever raises one imports it from the module that reads
+it. The module sits in `idhazh` rather than in the gardener, because the ledger
+prune behind `idhazh telemetry prune` reads an error the same way and does not
+depend on the gardener.
 """
 
 from __future__ import annotations
@@ -52,7 +58,6 @@ from http import HTTPStatus
 from typing import Final, assert_never
 
 from idhazh.contracts.gardener_fault import GardenerFault
-from idhazh.gardener.file_listing import OverBudgetError
 
 #: GitHub's answers to a DELETE whose member is already gone. HTTP's own codes,
 #: so they are named here once and no setting may move them.
@@ -106,6 +111,25 @@ class ErrorCause(StrEnum):
 
 class ManualActionError(ValueError):
     """A named refusal whose data or policy needs a person's decision."""
+
+
+class OverBudgetError(Exception):
+    """A fetch would download more than is left of the shard's download budget.
+
+    Not a `ValueError`: a compaction step refuses a period over a file it cannot
+    read, and a spent budget is not that. The step stops at the period instead,
+    and a later wake, with a whole budget, takes it. `needed` is what the fetch
+    would download, `room` what was left and `budget` the whole, all in bytes.
+    """
+
+    def __init__(self, *, needed: int, room: int, budget: int) -> None:
+        self.needed = needed
+        self.room = room
+        self.budget = budget
+        super().__init__(
+            f"the fetch would download {needed:,} bytes, and {max(room, 0):,} of the "
+            f"shard's {budget:,} are left"
+        )
 
 
 def _forbidden_is_api_unavailable(error: urllib.error.HTTPError) -> bool:

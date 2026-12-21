@@ -28,8 +28,8 @@ from idhazh.contracts.knobs.gardener import CollectionTaskPolicy, PrunableCollec
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.gardener import github_collections, registry, report
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass, PruneInterruptedError
 from idhazh.gardener.tasks import collection
+from idhazh.prune_pass import Pass, PruneInterruptedError
 
 from .._garden import named_task_modules
 from .._records import file_a_record

@@ -20,8 +20,9 @@ reported either: the runner has already said why it walks none.
 from __future__ import annotations
 
 from idhazh.contracts.knobs.gardener import TaskKind
+from idhazh.first_kept_day import first_kept_day
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.RETENTION
 
@@ -48,7 +49,7 @@ def run(context: TaskContext) -> Pass:
             "max_deletes_per_run"
         )
     collection = owns[0]
-    first_kept = retention_files.first_kept_day(
+    first_kept = first_kept_day(
         policy.window,
         context.today,
         days_back=lambda days: context.today - timedelta(days=days),
