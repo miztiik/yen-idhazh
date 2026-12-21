@@ -332,14 +332,17 @@ inside the answer about a chart keeps its summary, as [above](#summary-before-vi
 
 ## The shape is not the whole check
 
-After parsing, `to_summary` enforces publishability.
+The worker checks publishability after parsing.
 
+- Native Digest Work checks decoded title and summary lines before whitespace
+  normalization joins them. It removes only trailing standalone assignments
+  that exactly duplicate the validated classification and leave publishable
+  prose. Title assignments, quoted or unquoted classification headings,
+  unmatched or embedded assignments, and metadata-only replies fail as
+  `bad_shape`. Ordinary mentions inside prose and the structured classification
+  stay unchanged.
 - Reject a normalized summary with no letters or digits as `bad_shape`.
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
-- In a classified digest reply, remove and log trailing standalone metadata
-  lines only when their values match the validated classification and prose
-  remains. Refuse other standalone classification assignments in the summary
-  or title as `bad_shape`. Ordinary mentions inside prose are not assignments.
 - For digest replies, measure the normalized summary after classification cleanup
   and reject it as `summary_too_short` if it falls below
   [`summarize.min_summary_chars`](../../concepts/config/summary-length.md#what-summary-length-decides).

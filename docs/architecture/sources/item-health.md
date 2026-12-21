@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -541,6 +541,12 @@ including capacity and infrastructure failures. A signal that can still publish 
 permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
 shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
 drives every code through the census.
+
+A native Digest reply rejected for
+[editorial assignments in reader prose](../summarize/prompt.md#the-shape-is-not-the-whole-check)
+records `stage = 'summarize'` and `code = 'bad_shape'`. Its detail is a fixed
+reason, not the rejected text or label values. Removing an exact duplicate at
+the end of an otherwise valid reply does not fail the item.
 
 To track short digest replies, filter `item-health` on `stage = 'summarize'`,
 `outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
