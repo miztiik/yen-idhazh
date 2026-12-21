@@ -32,6 +32,9 @@ import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import { ReasoningSettingSchema } from "@idhazh/common-contracts/reasoning-setting";
+import { decideJudgeReasoning } from "./decide-judge-reasoning";
+import type { JudgeReasoning } from "./decide-judge-reasoning";
 import { readChatCompletion } from "./read-chat-completion";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
@@ -41,7 +44,9 @@ export const FIRST_TOKEN_ALTERNATIVES = 25;
 export const JUDGE_PRODUCER = "idhazh_typescript.model_guardrails.canary_verdicts" as const;
 const JUDGE_CONFIG_FILE = "judges/model-guardrails-judge.json";
 
-export const JudgeConfigSchema = z.object({
+// Strict like its Python twin, so a leftover key is refused instead of ignored.
+// `disable_thinking` is refused with the name it moved to.
+export const JudgeConfigSchema = z.strictObject({
   lifecycle_status: z.enum(["active", "paused", "retired"]),
   runs_model: z.boolean(),
   models_file: z.string().min(1),
@@ -49,12 +54,16 @@ export const JudgeConfigSchema = z.object({
   shards: z.int().positive(),
   judge_temperature: z.number().min(0).max(1),
   max_output_tokens: z.int().positive(),
-  disable_thinking: z.boolean(),
+  reasoning: ReasoningSettingSchema,
   lookback_days: z.int().positive(),
   request_timeout_minutes: z.number().positive(),
   prompt_file: z.string().min(1),
   self_checks_file: z.string().min(1),
   version: DateStampSchema,
+}, {
+  error: issue => issue.code === "unrecognized_keys" && issue.keys.includes("disable_thinking")
+    ? "model-guardrails-judge.disable_thinking is now model-guardrails-judge.reasoning"
+    : undefined,
 });
 
 const SelfCheckCaseSchema = z.object({
@@ -161,7 +170,7 @@ async function classifyOne(input: {
   userPrompt: string;
   temperature: number;
   maxOutputTokens: number;
-  disableThinking: boolean;
+  reasoning: JudgeReasoning;
   timeoutMs: number;
   signal?: AbortSignal;
   transport: ModelTransport;
@@ -169,7 +178,7 @@ async function classifyOne(input: {
   case: NonNullable<JudgeProgress["case"]>;
 }): Promise<{ verdict: JudgeWord | null; grammarApplied: boolean; margin: number | null }> {
   const work = { case: input.case, modelBaseUrl: input.runtime.baseUrl };
-  const thinkingEnabled = !input.disableThinking && input.runtime.thinkingEnabled;
+  const thinkingEnabled = input.reasoning.thinking;
   const post = (step: "apply-template" | "v1/chat/completions", body: Record<string, unknown>) =>
     input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
   const turns = {
@@ -180,6 +189,7 @@ async function classifyOne(input: {
     ...buildReasoningRequestFields({
       chatTemplateKwargs: input.runtime.chatTemplateKwargs,
       thinking: thinkingEnabled,
+      budgetTokens: input.reasoning.budgetTokens,
     }),
   };
   const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
@@ -207,7 +217,7 @@ async function classifyOne(input: {
       output: reply => nativeJudgeReply(reply, thinkingEnabled),
     });
   const { content, reasoning_present } = nativeJudgeReply(reply, thinkingEnabled);
-  if (input.disableThinking && reasoning_present) {
+  if (!thinkingEnabled && reasoning_present) {
     return { verdict: null, grammarApplied: false, margin: null };
   }
   const verdict = content === null ? null : verdictOf(content);
@@ -324,6 +334,9 @@ export async function executeJudgeCanaries(input: {
   const selfChecks = SelfChecksSchema.parse(JSON.parse(selfChecksText));
   const judgePromptSha256 = sha256Hex(judgeSystemPrompt);
   const judgeRuntime = input.judgeRuntime ?? await loadActiveModelRuntime(config.configRoot, judgeCfg.models_file, config.baseUrl);
+  const reasoning = decideJudgeReasoning({
+    reasoning: judgeCfg.reasoning, presetThinks: judgeRuntime.thinkingEnabled, modelsFile: judgeCfg.models_file,
+  });
   const send = input.transport ?? defaultModelTransport;
   const timeoutMs = Math.round(judgeCfg.request_timeout_minutes * 60_000);
   const clock = input.now ?? (() => new Date());
@@ -346,7 +359,7 @@ export async function executeJudgeCanaries(input: {
       userPrompt: buildJudgeUserTurn(check),
       temperature: judgeCfg.judge_temperature,
       maxOutputTokens: judgeCfg.max_output_tokens,
-      disableThinking: judgeCfg.disable_thinking,
+      reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       transport: input.report?.forCase(exchangeCase, send) ?? send,
@@ -420,7 +433,7 @@ export async function executeJudgeCanaries(input: {
       }),
       temperature: judgeCfg.judge_temperature,
       maxOutputTokens: judgeCfg.max_output_tokens,
-      disableThinking: judgeCfg.disable_thinking,
+      reasoning,
       timeoutMs,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       transport,

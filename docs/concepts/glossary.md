@@ -1,6 +1,6 @@
 # Glossary
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
 The words this project uses for its own machinery, and where each one is defined.
 
@@ -55,6 +55,7 @@ a doc is a fine change to make; moving it into *this* page is not.
 | **planner** | The TypeScript job that fetches, extracts, sanitizes and selects the day's articles and gives each one a worker. It loads no model | [../architecture/sources/feed-plan-runner.md](../architecture/sources/feed-plan-runner.md) |
 | **planner file** | `selected-articles.json`: one run's selection with each article's text and assigned worker. The one hand-off from the planner to the workers and assembly; a workflow artifact, never committed | [../architecture/sources/feed-harvesting.md](../architecture/sources/feed-harvesting.md#the-private-digest-input) |
 | **planted canary** | A hostile page that a digest run fetches through the real planner and summarizes with the real worker, so fetch, extraction, the sanitizer and the model are all tested | [../architecture/summarize/model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md) |
+| **reasoning**, **thinking** | The model's hidden work before its answer, which a stage's `reasoning` setting turns off or on. Not the content-similarity judge's **explanation**, the short note it may write after NO or UNCLEAR | [config/model-file.md](config/model-file.md#a-stages-reasoning-setting); the explanation is in [config/content-similarity-judge.md](config/content-similarity-judge.md) |
 | **run** | One turn of the pipeline. Its UTC schedule is declared in the digest workflow | [pipeline-loop.md](pipeline-loop.md) |
 | **sampling chance** | Usable pairs over available pairs in one slice on one night. A pair's weight is one over it | [../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-sampling-chance) |
 | **scratch config** | A temporary copy of `config/` with the model pointer moved, so pipeline tests can use another model without editing the committed tree | `backend/utilities/candidate_pointer.py` |

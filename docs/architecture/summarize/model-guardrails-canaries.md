@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-21
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -173,9 +173,13 @@ verdicts. The one-record-per-line format is unchanged.
 
 The prepared and standalone judge paths read the declaration at
 `config/judges/model-guardrails-judge.json`. It selects
-`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature,
-thinking disabled, the 4,096-token context override, and no RAM prompt-cache
-storage.
+`models/gemma-4-12b-it-qat-ud-q4-k-xl.json`, zero sampling temperature, a
+[`reasoning`](../../concepts/config/model-file.md#a-stages-reasoning-setting)
+setting of `off`, the 4,096-token context override, and no RAM prompt-cache
+storage. While `reasoning` is `off`, a reply that shows reasoning is refused.
+Both paths refuse `on` against a preset that declares no `thinking_close`
+before any model call, and a file still carrying the retired `disable_thinking`
+flag is refused by name.
 
 The standalone API reads the requested day's committed ledger and handoff, but
 only grades source rows whose `run_id` matches the request `run_id`. It writes
