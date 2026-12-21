@@ -4,6 +4,14 @@ import { isDay } from '../data/slice-shapes';
 import { judgeCompact, judgeCount, judgeNumber, verdictOf, type JudgeReading, type Verdict } from './judge-observations';
 
 const CANARY_SET_CONFIG = 'judges/content-similarity-canaries.json';
+// Persisted reason format ceiling, independent of the current decode budget.
+const MAX_REASON_CHARS = 1024;
+
+function canaryReason(value: unknown, verdict: Verdict | null): string | null {
+	return (verdict === 'NO' || verdict === 'UNCLEAR') && typeof value === 'string'
+		&& value.length > 0 && value.length <= MAX_REASON_CHARS && !/[^\x20-\x7e]/.test(value)
+		? value : null;
+}
 
 export const CANARY_CATEGORIES = [
 	{ expected: 'YES', label: 'Same event' },
@@ -28,6 +36,7 @@ function emptyGroup(): CanaryGroup {
 export function judgeCanaries(cells: Row) {
 	const key = judgeCompact(cells.canary_expectations);
 	const answers = judgeCompact(cells.canary_answers);
+	const reasons = judgeCompact(cells.canary_reasons);
 	const unreadable = cells.canary_answers != null && answers === null;
 	const entries = Object.entries(key ?? {});
 	const keyState = cells.canary_expectations == null ? 'absent'
@@ -42,6 +51,10 @@ export function judgeCanaries(cells: Row) {
 		const answer = filed ? answers[id] : undefined;
 		const original = Array.isArray(answer) ? verdictOf(answer[0]) : null;
 		const reversed = Array.isArray(answer) ? verdictOf(answer[1]) : null;
+		const notes = reasons?.[id];
+		const pair = Array.isArray(notes) && notes.length === 2 ? notes : null;
+		const originalReason = canaryReason(pair?.[0], original);
+		const reversedReason = canaryReason(pair?.[1], reversed);
 		const band: CanaryBand = original !== null && reversed !== null
 			? original === reversed ? original : 'changed'
 			: filed || unreadable ? 'invalid' : 'missing';
@@ -56,7 +69,7 @@ export function judgeCanaries(cells: Row) {
 			group.counts[band]++;
 			if (band === expected) group.matched++;
 		}
-		return { id, expected, original, reversed, band, outcome };
+		return { id, expected, original, reversed, originalReason, reversedReason, band, outcome };
 	});
 	return {
 		items, groups, keyState, setVersion,

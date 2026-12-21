@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { deriveDigestItemId, deriveUrlKey } from "@idhazh/common-contracts";
 import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { deriveSummaryOutputDigest } from "@idhazh/common-contracts/schemas/summary";
 import type { ModelTransport } from "@idhazh/model-guardrails/model-runtime";
 import { readModelHttpError } from "@idhazh/model-guardrails/model-runtime";
 import { extractDigestVisualElements } from "@idhazh/visuals";
@@ -375,6 +376,72 @@ test("a completed Digest summary needs prose and the sent prompt asks for a grou
       "Open with a complete, source-supported sentence that states what happened or what was found",
     ),
   });
+});
+
+async function editorialSummaryReply() {
+  const initial = await createDigestModelExchange(root);
+  const kind = initial.taxonomy.article_kinds.find(entry => entry.opens_stance_gate)!;
+  const axis = initial.taxonomy.stance_axes[0]!;
+  const classification = {
+    article_kind: kind.id,
+    sentiment: initial.taxonomy.sentiments[0]!.id,
+    stances: Object.fromEntries(initial.taxonomy.stance_axes.map(entry => [
+      entry.id, entry === axis ? axis.poles[0]!.id : entry.decline_id,
+    ])),
+  };
+  const title = "Wind output rises";
+  const prose = "Wind output reached a new high.\n\nThe report also records public sentiment: most respondents supported the expansion.";
+  const labelBlock = [
+    `article_kind: ${classification.article_kind}`,
+    `sentiment: ${classification.sentiment}`,
+    `${axis.id}: ${classification.stances[axis.id]}`,
+  ].join("\r\n");
+  return {
+    title, prose, classification, labelBlock,
+    otherSentiment: initial.taxonomy.sentiments[1]!.id,
+    summarize: (fields: Partial<{ title: string; summary: string }>) => buildDigestSummary({
+      article: articleOf(prose),
+      exchange: {
+        ...initial, contextWindowTokens: 32768,
+        transport: countingTransport(async () => modelReply({ title, summary: prose, ...fields, classification })),
+      },
+      attempt: 1, generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
+    }),
+  };
+}
+
+test("exact trailing editorial labels leave the same prose, classification, and digest as an ordinary reply", async () => {
+  const { title, prose, classification, labelBlock, summarize } = await editorialSummaryReply();
+  for (const suffix of ["", `\r\n\r\n${labelBlock}\r\n`]) {
+    const result = await summarize({ summary: prose.replaceAll("\n", "\r\n") + suffix });
+    expect(result.summary).toMatchObject({
+      status: "ok", title, summary: prose, output_digest: deriveSummaryOutputDigest(prose, title),
+      article_kind: classification.article_kind, sentiment: classification.sentiment,
+      raw_stances: classification.stances, stances: classification.stances, stance_gate_open: true,
+    });
+  }
+});
+
+test("editorial assignments that cannot safely be removed fail without recording reply text", async () => {
+  const { prose, classification, labelBlock, otherSentiment, summarize } = await editorialSummaryReply();
+  const cases = [
+    ["unmatched label", { summary: `${prose}\nsentiment: ${otherSentiment}` }],
+    ["heading above exact labels", { summary: `${prose}\nclassification:\n${labelBlock}` }],
+    ["quoted heading above exact labels", { summary: `${prose}\n"classification":\n${labelBlock}` }],
+    ["control-prefixed heading", { summary: `${prose}\n\u001b"classification":\n${labelBlock}` }],
+    ["control-altered label value", { summary: `${prose}\nsentiment: \u001b${classification.sentiment}` }],
+    ["title assignment", { title: `Wind output rises\r\narticle_kind: ${classification.article_kind}` }],
+    ["embedded exact labels", { summary: `${prose}\n${labelBlock}\nThe report includes the full figures.` }],
+    ["metadata alone", { summary: labelBlock }],
+  ] as const;
+  for (const [name, fields] of cases) {
+    const result = await summarize(fields);
+    expect(result.summary, name).toMatchObject({
+      status: "failed", failure_code: "bad_shape", title: null, summary: null,
+      failure_detail: "The title or summary contains classification metadata.",
+      output_digest: deriveSummaryOutputDigest(null),
+    });
+  }
 });
 
 test("missing completion usage warns without changing a valid reply", async () => {

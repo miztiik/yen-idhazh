@@ -1180,8 +1180,12 @@ would unnecessarily make old rows unreadable. The separate JSON column avoids
 a positional-format migration; no extra ledger or join is needed.
 
 Notes remain untrusted display-only text, never fit evidence, prompt input,
-shell arguments, paths or fetch URLs. The console must escape plain text and
-label it "model note, unchecked"; it must not interpret markup or auto-link.
+shell arguments, paths or fetch URLs. The Judgement canary detail shows each
+stored NO or UNCLEAR note under its recorded order, labelled
+"model note, unchecked", as escaped plain text without markup or auto-linking.
+Its existing history query includes the note column; no additional query is
+made. Absent, null or empty note cells leave the answers unchanged. Unreadable
+notes are omitted without hiding valid answers or other usable notes.
 Reason generation and canary-note collection stay off until the setting is
 enabled after the live comparison. Console rendering is independent.
 The collector retains an answer and its notes from the same first retained
