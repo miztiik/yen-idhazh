@@ -9,7 +9,6 @@ from typing import Annotated, Final, Self
 from pydantic import AfterValidator, BaseModel, Field, RootModel, model_validator
 
 from idhazh.contracts.base import DateStamp, Model, RunId, Sha256, Slug
-from idhazh.contracts.knobs.content_similarity_canaries import MAX_CANARY_PAIRS
 from idhazh.contracts.story_similarity_pair_verdict import (
     RECOMPUTED_TOLERANCE,
     DecisionStratum,
@@ -25,6 +24,9 @@ MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 MAX_SCORE_BINS: Final = 200
 MAX_SCORE_BASELINE_DAYS: Final = 90
 MAX_FIT_PAIRS: Final = 1050
+# Bounds historical ledger evidence; the judge's TypeScript canary declaration
+# owns the matching input ceiling.
+MAX_CANARY_PAIRS: Final = 12
 
 DiagnosticCount = Annotated[int, Field(strict=True, ge=0, le=MAX_SAFE_INTEGER)]
 ScoreCutoff = Annotated[float, Field(strict=True, ge=-1.0, le=1.0, allow_inf_nan=False)]

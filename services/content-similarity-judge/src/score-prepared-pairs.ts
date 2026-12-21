@@ -11,11 +11,10 @@ import { DRAW_COLUMNS, readPreparedPairs } from "./read-prepared-pairs";
 import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { loadSimilarityConfig } from "./read-similarity-config";
 import { readSimilaritySummaries } from "./read-similarity-summaries";
-import { RUNNER_COLUMNS } from "./verify-similarity-output";
+import { RUNNER_COLUMNS, RUNNER_VERSION } from "./declare-similarity-runner-row";
 import { IncompletePair, meter, chatPairReader, ChatDeadline } from "./score-chat-pair";
 import type { Meter } from "./score-chat-pair";
 
-const RUNNER_VERSION = "2026-12-10";
 const csv = (columns: string[], rows: object[]) => Buffer.from(stringify(rows, {
   header: true, columns, cast: { boolean: value => value ? "True" : "False" },
 }));

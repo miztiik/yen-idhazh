@@ -7,8 +7,9 @@ import { Count, Nonnegative, RowIdentity, Share, numberCell } from "./declare-si
 import { UtcDay } from "./declare-similarity-preparation";
 import { decodeUtf8 } from "./read-similarity-config";
 
+export const RUNNER_VERSION = "2026-12-10";
 export const SimilarityRunnerRowSchema = z.strictObject({
-  version: RowIdentity.version,
+  version: UtcDay.default(RUNNER_VERSION),
   judge_model: SlugSchema.nullable().default(null),
   judge_temperature: Nonnegative.nullable().default(null),
   thinking_spans: Count.nullable().default(null),
@@ -36,10 +37,21 @@ export const SimilarityRunnerRowSchema = z.strictObject({
         : row.disagreement_rate !== null && Math.abs(row.disagreement_rate - expected)
           <= 1e-9 * Math.max(row.disagreement_rate, expected));
   })
+  .refine(row => row.judge_policy_version !== "2026-12-10" || row.first_token_margin_median === null,
+    "Chat runner reports do not carry native token diagnostics")
   .refine(row => row.canary_answers === null || Object.values(readDiagnostic(row.canary_answers, CanaryAnswers))
-    .every(answer => answer[5] === row.work_part_index));
+    .every(answer => answer[5] === row.work_part_index)).meta({
+      $id: "story-similarity-runner-report.schema.json",
+      version: RUNNER_VERSION,
+      changelog: [
+        { version: "2026-12-10", change: "Validate chat-policy rates while leaving native token diagnostics absent." },
+        { version: "2026-11-30", change: "Include timeouts in abandoned counts and clocks, and report their count." },
+        { version: "2026-11-19", change: "Initial shape: one runner's counts, rates, clocks and known-answer pairs." },
+      ],
+    });
 export type SimilarityRunnerRow = z.infer<typeof SimilarityRunnerRowSchema>;
 export const RUNNER_COLUMNS = Object.keys(SimilarityRunnerRowSchema.shape);
+export const SimilarityRunnerRowContract = { schemaVersion: RUNNER_VERSION, schema: SimilarityRunnerRowSchema };
 const numeric = new Set([
   "judge_temperature", "thinking_spans", "work_part_index", "pairs_dealt", "pairs_valid", "pairs_agreed",
   "pairs_unreadable", "pairs_refused", "pairs_abandoned", "pairs_timed_out", "disagreement_rate", "unclear_rate",

@@ -1,11 +1,13 @@
 /** Read the pinned model and Content Similarity's bounded chat request policy. */
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { SelectedModelSchema, SlugSchema } from "@idhazh/common-contracts";
 import { GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { measureBytes, PreparedWorkRefused, readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { SIMILARITY_JUDGE_ID } from "./declare-similarity-shard";
 import type { SimilarityStartup } from "./declare-similarity-shard";
+import { SimilarityJudgeSchema } from "./declare-similarity-settings";
+import { SimilarityCanariesSchema } from "./declare-similarity-canaries";
+export { SimilarityJudgeSchema } from "./declare-similarity-settings";
 
 export const VerdictSchema = z.enum(["YES", "NO", "UNCLEAR"]);
 const judgeFile = `config/judges/${SIMILARITY_JUDGE_ID}.json`;
@@ -16,28 +18,6 @@ const ClusterRecipeWindowAndDrawSchema = z.object({
   window_hours: z.number().nonnegative(),
   draw: z.object({ pair_budget: z.int().positive() }),
 });
-export const SimilarityJudgeSchema = z.object({
-  version: z.iso.date(),
-  lifecycle_status: z.enum(["active", "paused"]),
-  runs_model: z.literal(true),
-  models_file: SelectedModelSchema.shape.models_file,
-  server_overrides: SelectedModelSchema.shape.server_overrides,
-  draw: z.never().optional(),
-  flush_every_pairs: z.int().positive(),
-  judge_temperature: z.literal(0),
-  request_timeout_minutes: z.number().positive().nullable().default(null),
-  bounded_thinking: z.strictObject({
-    max_reasoning_tokens: z.int().positive(),
-  }),
-}).transform(({ draw: _draw, ...rest }) => rest);
-const SourceSummary = z.object({ summary: z.string() });
-const CanariesSchema = z.object({
-  version: z.iso.date(),
-  pairs: z.array(z.object({
-    id: SlugSchema, left: SourceSummary, right: SourceSummary, expected: VerdictSchema,
-  })).min(3).max(12),
-}).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
-  && new Set(config.pairs.map(pair => pair.expected)).size === VerdictSchema.options.length);
 export const SimilarityAppSchema = z.object({
   model_server: z.object({ base_url: z.url().refine(value => {
     const url = new URL(value);
@@ -56,12 +36,15 @@ export async function loadSimilarityConfig(root: string, startup: SimilarityStar
   const [judgeBase, clusterSettings, canaries, app, roster] = await Promise.all([
     json(judgeFile).then(value => SimilarityJudgeSchema.parse(value)),
     json("config/cluster-stories/settings.json").then(value => ClusterSettingsFileSchema.parse(value)),
-    json("config/judges/content-similarity-canaries.json").then(value => CanariesSchema.parse(value)),
+    json("config/judges/content-similarity-canaries.json").then(value => SimilarityCanariesSchema.parse(value)),
     json("config/idhazh.json").then(value => SimilarityAppSchema.parse(value)),
     json("config/llm_council.json").then(value => z.object({ shards: z.int().positive() }).parse(value)),
   ]);
   const clusterRecipe = ClusterRecipeWindowAndDrawSchema.parse(await json(clusterSettings.recipe_file));
-  const judge = { ...judgeBase, draw: clusterRecipe.draw };
+  if (judgeBase.bounded_thinking === null) {
+    throw new PreparedWorkRefused("Similarity shard requires bounded thinking");
+  }
+  const judge = { ...judgeBase, bounded_thinking: judgeBase.bounded_thinking, draw: clusterRecipe.draw };
   const today = new Date().toISOString().slice(0, 10);
   if (judge.version > today || canaries.version > today || startup.identity.shards !== roster.shards
     || judge.lifecycle_status !== (startup.trial ? "paused" : "active")
@@ -95,5 +78,7 @@ export async function readSimilaritySystemPrompt(root: string, path: string): Pr
 }
 export type LoadedSimilarityConfig = Awaited<ReturnType<typeof loadSimilarityConfig>>;
 export type SimilarityConfig = Omit<LoadedSimilarityConfig, "judge"> & {
-  judge: Omit<LoadedSimilarityConfig["judge"], "draw"> & { draw?: { pair_budget: number } };
+  judge: Omit<LoadedSimilarityConfig["judge"], "draw" | "thresholds" | "diagnostics"> & {
+    draw?: { pair_budget: number };
+  };
 };

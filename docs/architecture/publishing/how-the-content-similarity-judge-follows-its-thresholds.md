@@ -1,6 +1,6 @@
 # How the content-similarity judge follows its thresholds
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-21
 
 Which pairs of stories does the nightly judge read, and what does it do with those
 answers? This page owns the nightly draw, the rows it leaves in `pair-verdicts`, the
@@ -105,7 +105,7 @@ The nightly workflow runs preparation, judging and settlement through the
 - **Judge** ([score-prepared-pairs.ts](../../../services/content-similarity-judge/src/score-prepared-pairs.ts))
   runs on each shard. It judges the known-answer pairs its shard was dealt, reads the rows
   its shard owns, writes the verdict file as it goes, and ships a reading of its own
-  instrument ([`StorySimilarityRunnerReport`](../../../backend/idhazh/contracts/story_similarity_runner_report.py))
+  instrument ([`SimilarityRunnerRowSchema`](../../../services/content-similarity-judge/src/declare-similarity-runner-row.ts))
   with the known-answer answers beside it. A shard that stops on its clock
   leaves the rows it had finished. An inference timeout skips only that pair:
   the log names the shard, digest date and pair key, and the shard tries the next pair
@@ -449,7 +449,7 @@ and it cannot say whether the judge is right on pairs unlike these.
 The pairs live in
 [config/judges/content-similarity-canaries.json](../../../config/judges/content-similarity-canaries.json),
 declared and checked by
-[the canary contract](../../../backend/idhazh/contracts/knobs/content_similarity_canaries.py).
+[the TypeScript canary contract](../../../services/content-similarity-judge/src/declare-similarity-canaries.ts).
 The file holds at most 12 pairs and at least one of each kind, with the summary text copied
 into it so that a published day that retires cannot orphan a pair. It changes only by a
 reviewed edit that bumps its `version`. Nothing refreshes it from the published days, because
@@ -1009,7 +1009,7 @@ lost waits, and the older night can leave the window first.
 The numbers live in
 [config/judges/content-similarity-judge.json](../../../config/judges/content-similarity-judge.json),
 declared and checked by
-[the knobs contract](../../../backend/idhazh/contracts/knobs/content_similarity_judge.py),
+[the TypeScript settings contract](../../../services/content-similarity-judge/src/declare-similarity-settings.ts),
 and changed only by an edit that sets the file's `version` to the UTC date of the
 edit. Edits on the same UTC day share a revision date. The `draw` defaults are labelled
 estimates: a replay of the eight nights from
@@ -1017,6 +1017,12 @@ estimates: a replay of the eight nights from
 nights show how much evidence each threshold needs. The original `thresholds` settings
 beyond the starts came from a simulation over the replayed pools of those nights, when
 nothing below 0.88 had been judged.
+
+Preparation, shard execution and review use the same settings and canary
+declarations. Their JSON Schemas are produced on demand with `z.toJSONSchema`;
+neither has a Python mirror. The runner report likewise has one TypeScript
+declaration, with its unchanged `2026-12-10` stamp. This does not transfer
+ownership of the pair-verdict or threshold-history ledger contracts.
 
 | Key | Default | What it sets |
 | --- | ---: | --- |

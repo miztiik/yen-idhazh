@@ -113,7 +113,6 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
         elif contract.__schema_stem__ in (
             "story-clusters-row",
             "story-similarity-pair-verdict",
-            "story-similarity-runner-report",
             "story-similarity-threshold-history-row",
             "story-similarity-score-pool",
         ):
