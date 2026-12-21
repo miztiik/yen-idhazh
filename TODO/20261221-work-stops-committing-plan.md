@@ -1,0 +1,236 @@
+# Work writes nothing to main; Assembly delivers its evidence
+
+**Last Updated**: 2026-12-21
+**Level**: 5 for Rows #2 and #5 (persisted shapes), 4 for Row #6 (the switch), 3 for Rows #3 and #4, 2 for Rows #1 and #7.
+
+## 0. Operating contract
+
+Table A - Operating contract
+
+| ID | Field | Value |
+| --- | --- | --- |
+| A1 | Why this plan exists | A scheduled Work shard commits its own evidence to `main`, so it holds a write token and contends with every other writer for one branch. Work should seal what it produced and leave delivery to Assembly, so the Digest stages meet only through sealed hand-offs. |
+| A2 | Hard scope - in | The scheduled Content refresh Work job and the evidence it produces: a sealed receipts manifest; Assembly admission and landing for the current run; the console band reading sealed evidence; recovery admission in both modes; removal of Work's Git delivery and write token; deletion of the Work delivery module. |
+| A3 | Hard scope - out | See Table B. |
+| A4 | ESCALATE triggers | (1) Any file path, directory, permission or writer identity taken from artifact text instead of recomputed from `config/ledgers.json` and the authenticated run. (2) A persisted shape beyond or different from the two declared here (Tables F and L), including any new field in the publisher's terminal result. (3) Any change that makes publication depend on evidence landing successfully, or wait on it longer than its `work` deadline. (4) While both paths run (Rows #3 to #5), any `integrity-refused` landing, or a file Work delivered whose path or bytes differ from what its manifest entry derives. (5) After Row #6, a Work job that needs credentials. (6) A new budget or limit key. (7) Row #5 refuses evidence indexes written before it merges (L2); a maintainer accepts that cost before the row starts. |
+| A5 | Chosen strategy | Fowler: two commits per run. Assembly lands the sealed Work evidence first as one add-only batch, then snapshots and publishes its own files. Publication waits on the first commit for at most its `work` deadline and never depends on its success. Work writes nothing to `main`. |
+| A6 | Execution | Autonomous orchestrator per `docs/how-to/execute-a-plan.md`. Parallel N = 1: the rows share the workflow files, publisher intake and living docs, and each later row needs the earlier one on `main`. Fetch current `origin/main` for each new, named worktree and verify the row's predicates on that base. A row is done only once its CI-green PR is merged and its change is on remote `main`. Update only that row in Table C. |
+
+Table B - Out of scope
+
+| ID | What is out | What it costs to leave out | What would bring it in |
+| --- | --- | --- | --- |
+| B1 | The scheduled Plan job's own Git delivery (`services/feed-ingest-plan/scripts/record-planner-delivery.ts`) | Planner commits still reach `main` while a candidate is built, so Plan stays coupled to `main` in the scheduled path. | A count of planner-subject commits in a recent window (`git log --format=%s`) shows they restart candidates; then the same sealed hand-off applies to Plan, in its own plan. |
+| B2 | Warming the story-vector cache before the snapshot, and reusing a prepared publish when none of its inputs changed | The first candidate stays expensive and any commit on `main` during it still restarts it. This plan removes one class of commit, not the cost of a restart. | The observation in Row #6 shows candidates still lost to commits on `main`. The warm-up reopens no ruling; reuse reopens the exact-base rule and is Level 5. |
+| B3 | Fewer files per run (one file per ledger per shard instead of one per row) | The number of files landed per run is unchanged; this plan only moves them from per-shard commits to one landing commit. | A measured need to cut repository growth or landing time. It changes ledger writers and the one-timing-row-per-file rule in Work, so it is Level 5. |
+| B4 | The publisher's own performance commits (`services/digest-publisher/src/append-publisher-performance.ts`) | A few Assembly commits per run remain. | Row #6's observation names them the main remaining commit source. |
+| B5 | Bounds on model time: an in-process shard deadline, aborting a shard after consecutive timeouts, and a tokens-per-call alarm | A repeat of the thinking-on slowdown would again hold most concurrent job slots for hours and publication would again start late. | The next run whose model time exceeds its normal range; a separate plan owned by the model advisor. |
+
+Execute per docs/how-to/execute-a-plan.md: one maintainer carries the plan and delegates a row where delegation pays; keep parallel N = 1 row in flight because the rows share the workflow files, publisher intake and living docs; consult a persona only where two answers would lead to different code; AUTO-merge on green gates; honor the ESCALATE triggers in section 0.
+
+## 1. Status Reckoner
+
+Table C - Status Reckoner
+
+| # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Move the shared delivery helpers out of the Work delivery module | - | A | DONE | jubilant-carnival | - | - |
+| 2 | Work seals a receipts manifest | - | A | PENDING | - | - | - |
+| 3 | Assembly lands the current run's Work evidence | 1, 2 | B | PENDING | - | - | - |
+| 4 | The console band reads sealed Work evidence | 3 | C | PENDING | - | - | - |
+| 5 | Recovery admits Work receipts | 3 | C | PENDING | - | - | - |
+| 6 | Work stops delivering | 3, 5 | D | PENDING | - | - | - |
+| 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
+
+## 2. Prepare
+
+### Row #1 - Move the shared delivery helpers out of the Work delivery module
+
+- **Scope:** Move the pure receipt validators, the private staging writer, the publication-state upsert and the receipt types into modules of their own, changing no behavior, so later rows never import a module scheduled for deletion.
+- **Files touched:**
+  - `services/digest-publisher/src/deliver-work-receipts.ts`, `services/digest-publisher/src/verify-work-receipts.ts` (new), `services/digest-publisher/src/upsert-publication-state-entries.ts` (new).
+  - `services/digest-publisher/src/prepare-digest-delivery.ts` (imports the upsert from the Work delivery module), `services/digest-worker/scripts/read-work-receipts.ts` (imports the receipt types from it).
+  - `services/digest-publisher/test/deliver-work-receipts.test.ts` (import paths only).
+- **Acceptance gates:** Local, per the [gate guide](../docs/how-to/run-the-gates.md): inspect the shared changed-test selection, type-check `services/digest-publisher` and `services/digest-worker`, and run `deliver-work-receipts.test.ts` and `bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts` with no change to their assertions. CI: the selected native suites green on the merge candidate. A search for `upsertPublicationStateEntries` finds one definition.
+- **Oracle:** The existing two-worker race case passes unchanged. It cannot settle that the moved helpers fit Assembly's use; Row #3's cases do.
+
+Table D - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| D1 | Move only what Assembly will reuse: `validateScopes`, `validateReceipts`, `stageOutput`, `upsertPublicationStateEntries`, and the `WorkDeliveryReceipt` and `WorkWriteScope` types. The disk source reader and the delivery loop stay in the delivery module, which only Work's delivery uses and Row #7 deletes. | Fowler |
+
+Table E - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| E1 | Export the helpers from the delivery module and import them from there in Row #3 | Assembly would depend on a module scheduled for deletion, and Row #7 would have to move them under a larger change. | Row #7 becomes a move plus a deletion with Assembly's tests in the same diff. | Fowler |
+
+### Row #2 - Work seals a receipts manifest
+
+- **Scope:** After Record, each Work shard stages one manifest and the files it names, flat in one directory, and uploads only that as its `work-receipts-N` archive; Work still delivers, and one shared derivation yields every path, member name, scope and writer from a manifest entry.
+- **Files touched:**
+  - `packages/common-contracts/src/schemas/work-receipts-manifest.schema.ts` (new), `packages/common-contracts/package.json` (export entry).
+  - `services/digest-publisher/src/derive-work-receipt-scopes.ts` (new; it lives in the Publisher package because the Assemble job installs that package's dependencies and not the worker's, and Work already imports from the Publisher package).
+  - `services/digest-worker/src/record-digest-trace.ts` (`digestTracePaths` and its ledger constant move into the derivation), `services/digest-worker/src/record-digest-visual-attempt.ts` (`digestVisualAttemptWriter` moves into it).
+  - `packages/ledger-file-writer/src/read-private-raw-day.ts`, `packages/ledger-file-writer/src/index.ts` (export the raw file-name rule, a version 8 UUID, now private to the reader).
+  - `services/digest-worker/src/stage-work-receipts-archive.ts` (new), `services/digest-worker/src/record-work-shard-evidence.ts` (new; the body of `record`, extracted so it can be called and tested).
+  - `services/digest-worker/scripts/read-work-receipts.ts` (builds receipts through the shared derivation), `services/digest-worker/scripts/run-digest-work-job.ts` (calls the extracted function).
+  - `.github/workflows/digest.yml`, `.github/workflows/digest-work.yml` (the receipts upload names only the staging directory).
+  - `services/digest-worker/test/digest-shard.test.ts`.
+  - `docs/architecture/contracts/schemas.md`, `docs/reference/github-actions.md`.
+- **Acceptance gates:** Local: type-check `packages/common-contracts`, `packages/ledger-file-writer`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. Extend the real-shard case in `digest-shard.test.ts`, which already calls `readWorkDeliveryEvidence`, through the extracted record function: stage the archive, parse the manifest with the new contract, and for every receipt assert exactly one entry whose derived source path, target path, scope and writer equal the receipt's and whose SHA-256 equals the bytes at its derived member; zip the staging directory with the test's existing archive builder and read it with the real `readRetainedArchive` under the `work` intake limits, expecting exactly the manifest and the named members; assert the archive is staged when delivery is not allowed and not staged when there are no receipts. Use in-memory inputs and no new fixture file. The contract carries a date-stamped version, a one-line changelog entry and the `current_only` read rule. CI: the selected native suites green. Observation, not a gate: the next scheduled run's `work-receipts-N` archive holds the manifest member (list the run's artifacts; do not dispatch).
+- **Oracle:** Every receipt Work would deliver has exactly one manifest entry, deriving from that entry reproduces the receipt's paths, scope and writer, and the staged archive passes the real archive reader. It cannot settle that Assembly accepts the archive; Row #3's cases do.
+
+Table F - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| F1 | One manifest per Work shard, `work-receipts-manifest.json`, at the root of that shard's `work-receipts-N` archive. It holds the accounting day, the shard's job identity (run, attempt, commit, shard) and one entry per file: the scope name, the file id (the ledger file's UUID; none for the trace file, whose path derives from the writer) and the SHA-256. It has no path field, no permission and no instruction. Declared once in `packages/common-contracts` as a native contract. | Fowler |
+| F2 | One derivation, `(ledger catalog, day, shard identity, scope, file id) -> source path in Work's scratch, archive member name, target path, permitted scope, writer`, builds the receipts Work delivers today and lets Row #3 recompute them, so producer and consumer cannot disagree. A ledger file's path is its ledger's day directory plus `<file id>.parquet`, the form `read-private-raw-day.ts` reports for every raw ledger including host fingerprints; the trace's path derives from the writer alone. File ids are checked with the raw file-name rule. The member name is the file id plus its extension for a ledger file and a fixed name for the trace, so no member name contains a separator. | Fowler |
+| F3 | The manifest is built from the same receipts Work's delivery receives, in the same `record` step and before any delivery decision, so a cancelled or non-delivering job still seals what it has. With no receipts nothing is written. | Fowler |
+| F4 | The archive keeps its name `work-receipts-N` and retention, so no artifact name or limit key is added, but its layout changes: Work stages the manifest and the files it names flat in `backend/var/digest-work/sealed-receipts/` and uploads only that directory, because the archive reader refuses any member name with a separator and streams and counts every member. No reader of the old nested layout exists. The cost: private files that were never receipts are no longer retained in this archive. | Fowler |
+
+Table G - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| G1 | No manifest: Assembly re-derives receipts from the files alone | `readWorkDeliveryEvidence` takes Record's completed-file list as an input, so re-deriving needs Assembly to read and verify every ledger file envelope itself, which widens parsing on the trust boundary. | Make Record's verification run from artifact bytes and move every scope derivation into Assembly; it saves one persisted shape and the version change in Row #5. | Fowler |
+| G2 | Put the manifest in `items-N` or `evidence-N` | `items-N` admits only planned member names and is the Work output hand-off; `evidence-N` serves manual review with a different retention. | Loosen the `items-N` member rule, or tie recovery to review retention. | Fowler |
+| G3 | Carry the paths in the manifest and validate them | A path field is artifact text to police; with none, escalation trigger (1) cannot occur. | One validation per path rule (traversal, day, scope directory) and a test for each. | Fowler |
+| G4 | Keep the nested `work-receipts-N` layout and read only the named members | The reader refuses member names with a separator and counts every member against the intake limits whether or not it is kept. | Relax the member-name rule on the trust boundary and count only retained members; the gain is keeping unrelated private files in the archive. | Fowler |
+
+## 3. Deliver at Assembly
+
+### Row #3 - Assembly lands the current run's Work evidence
+
+- **Scope:** In the scheduled run, Assembly admits each shard's receipts archive against the authenticated run, lands the admitted files as an add-only batch before it builds its candidate, and adds inventory entries for the files that landed; Work still delivers, so the two paths must agree.
+- **Files touched:**
+  - `packages/data-delivery/src/index.ts` (export the completed-batch landing function and its input and result types).
+  - `services/digest-publisher/src/admit-work-receipts.ts` (new), `services/digest-publisher/src/land-work-evidence.ts` (new).
+  - `services/digest-publisher/src/download-current-worker-archives.ts`, `services/digest-publisher/src/admit-current-publisher-source.ts`.
+  - `services/digest-publisher/src/execute-publisher-command.ts`, `services/digest-publisher/src/prepare-publisher-candidate.ts` (the landed set reaches `prepareDigestDelivery`), `services/digest-publisher/src/prepare-digest-delivery.ts`.
+  - `services/digest-publisher/src/decode-publisher-diagnostic.ts` (one registered diagnostic code for the outcome).
+  - `.github/workflows/digest.yml` (the publish step gets an `id`; a later step fails the job from its output).
+  - `services/digest-publisher/test/land-work-evidence.test.ts` (new), `services/digest-publisher/test-owned/publisher-race.oracle.ts`.
+  - `docs/architecture/publishing/committing.md` (the order of the two commits, its Design rationale, the completed-output section, which names only Python callers today, and the Work deadline sentence), `docs/architecture/publishing/publication-inventory.md` (the publisher also records state entries for landed Work files), `docs/reference/github-actions.md` (the Assemble job).
+- **Acceptance gates:** Local: type-check `services/digest-publisher`, `packages/data-delivery` and `services/digest-worker`; run the changed-test selection and `bun test --cwd services/digest-publisher ./test-owned/publisher-race.oracle.ts`. New integration cases in `land-work-evidence.test.ts` use a real bare origin from `packages/data-delivery/test/git-fixture.ts` and archives built from real Record output as `digest-shard.test.ts` builds it, with no other fixture file: (a) with Work delivery absent, every dispatched shard's evidence lands as one commit, with the Work run's commit as `source_tip`, and each manifest file is on `main` at its derived path with its bytes; (b) a second run returns `already-on-main`; (c) one altered byte, one manifest identity that differs from the authenticated run, one unregistered scope and one member the manifest does not name each land nothing from that shard while its siblings land; (d) a file whose path already holds different bytes on `main` refuses only its own shard and the siblings land on the second call; (e) inventory entries are added for landed files only and unrelated entries survive; (f) when the landing is refused the candidate still publishes and the outcome reports evidence-not-landed (extend the race oracle). Assert named paths; walk no directory. CI: selected native suites and the race oracle. Observation, not a gate: on the next scheduled runs read the Assemble log's landing status and refused shard list; where Work already delivered a file the landing reports it present; treat any `integrity-refused` under escalation trigger (4).
+- **Oracle:** With Work delivery absent, every manifest file ends on `main` at the path the shared derivation gives, byte for byte, and a tampered shard lands nothing. It cannot settle landing time under a live burst of other pushes; add-only files have no baseline to lose, and the `work` deadline is only observable on a runner.
+
+Table H - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| H1 | In `publish` mode: admit receipts, land them, then build and publish the candidate. The landing runs once before the first candidate is prepared (before the first `candidate()` call in `execute-publisher-command.ts`, which already fetches `main`) and is part of no candidate, so it cannot restart one. `check-only` admits and reports and never lands. | Fowler |
+| H2 | Admission is per shard and all-or-nothing, and trusts nothing the artifact supplies except UUIDs and hashes. Required: the archive matches the platform digest and is read once with the real archive reader; the manifest's identity equals the authenticated run, attempt, commit and shard, and its day equals the planner's day; every entry names a registered scope; every member name, target path, directory and writer is recomputed by the Row #2 derivation; no duplicate (scope, file id); every named member exists and its SHA-256 matches; the archive holds no member the manifest does not name. A failing shard lands nothing and is reported by number; its siblings are unaffected. Each guard answers a different question: transport integrity, run binding, permission to write there, content identity. | Fowler |
+| H3 | All admitted files form one batch of immutable adds, staged privately at their target paths and landed by `landCompletedMainBatch` (`packages/data-delivery/src/land-completed-main-batch.ts`) under the `work` deadline key in `config/push-retry.json`. `source_tip` is the commit the Work files were produced at (the admitted run's commit, fetched by SHA when the checkout is another commit), because the landing refuses an add whose path already exists at `source_tip`. The committer comes from `config/data-delivery.json` read through the Publisher's base reader. `landed`, `already-on-main` and `no-changes` are success. On `integrity-refused`, the shards owning `refusal_paths` are dropped and reported refused, and the rest are landed with one more call; any other status means the evidence did not land. | Fowler |
+| H4 | Publication proceeds whatever the landing returned. The supervised Publisher child appends the outcome (landed, refused shards, or not landed) to the inherited `$GITHUB_OUTPUT` and emits one registered diagnostic code. The publish step gets an `id` and still exits 0, so the site rebuild and bundle gate run; a later step that runs whatever the earlier steps did fails the job when that output says evidence did not land. The Publisher's terminal reply gains no field and no persisted payload is added. | Fowler |
+| H5 | From Row #6 the publisher is the only writer of `publication.json`; until then Work's delivery also writes it and the union rule makes the two agree. The publish batch adds a `state` entry (path relative to `state`, bytes, zero items) for each file the landing confirmed present, unioned with the base's entries; it never removes an entry and never adds one for a file that is not on `main`. No production code reads `state` entries (search for `stateFiles`), so a missed entry changes no page and recovery adds it later. | Fowler |
+| H6 | Receipts share the existing `work` intake limits with `items-N`; no limit key is added. The archive holds only the manifest and the named files, so the shared count and byte totals grow by the evidence files only. | Fowler |
+
+Table I - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| I1 | One commit: put the evidence in the publish batch | Evidence would join every candidate and every restart, and a bad evidence file would block the digest (escalation trigger 3). | One fewer commit per run, and publication coupled to evidence. | Fowler |
+| I2 | One batch per shard so one bad file cannot block its siblings | It brings back one commit per shard, the contention this plan removes; H3's drop-and-retry already keeps one bad file from blocking its siblings. | Count `integrity-refused` over the first weeks of runs; take it if they are common. | Fowler |
+| I3 | Serialise overlapping runs with a workflow concurrency group | The design permits overlapping runs (the feed ledger simplification plan rejects its "Serialized workflow or feed-wave ownership publication" option for that reason); serialising delays or cancels scheduled slots, and one slow model run would block every later publication. | Drop that permission; measure how often runs overlap by comparing publish-commit times with run start times in `git log`. | Fowler |
+
+### Row #4 - The console band reads sealed Work evidence
+
+- **Scope:** The band materializer takes the admitted Work files as an overlay on its base listing, so check-only, a publish after a refused landing and a publish after a successful landing compose the same band.
+- **Files touched:**
+  - `services/digest-publisher/src/materialize-console-inputs.ts`, `services/digest-publisher/src/publisher-base-snapshot.ts` (a method that writes the overlay bytes into the input directory), `services/digest-publisher/src/stage-digest-observations.ts`, `services/digest-publisher/src/prepare-publisher-candidate.ts`, `services/digest-publisher/src/execute-publisher-command.ts`.
+  - `services/digest-publisher/test/materialize-console-inputs.test.ts`.
+  - `docs/architecture/publishing/console-payloads.md` (the section on where the band reads from).
+- **Acceptance gates:** Local: type-check `services/digest-publisher`; run the changed-test selection and the race oracle. In `materialize-console-inputs.test.ts`, with in-memory inputs: an overlay file for a `summary-quality-evals` day directory over a base without it appears in the materialized inputs; the same file already in the base leaves the result equal to the no-overlay result; the same path with different bytes is refused; an overlay file outside the directories the band reads is ignored. CI: selected native suites.
+- **Oracle:** The band composed from the overlay over a base lacking the evidence equals the band composed from a base that already holds it. It cannot settle that the band's numbers are right, only that where the evidence lives does not change them.
+
+Table J - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| J1 | `materializeConsoleInputs` takes an optional list of admitted files (target path and bytes). The band reads raw ledger days only for `item-health`, `summary-quality-evals` and `host-fingerprint`; for each of those day directories the entries are the base tree's entries plus the overlay files in that directory, and overlay files elsewhere are ignored. The snapshot's named-file materialization silently skips paths absent from git, so the overlay bytes are written into the input directory by a snapshot method instead. The call chain is `prepare-publisher-candidate.ts`, then `stage-digest-observations.ts`, then `materialize-console-inputs.ts`. | Fowler |
+| J2 | The overlay is the same admitted set Row #3 lands, so the band is a function of the base plus sealed inputs whether or not the landing succeeded. | Fowler |
+
+Table K - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| K1 | No overlay: the band reads only what is on `main` after the landing | It is less code, but check-only no longer predicts publish and a refused landing silently thins the band until recovery. | Collapse this row with that rationale; the cost is a band that can lag its own run after a bad landing. | Fowler |
+
+### Row #5 - Recovery admits Work receipts
+
+- **Scope:** Retained and handoff recovery admit `work-receipts-N` through the Row #3 admission, so a failed or skipped landing heals within the artifact retention window.
+- **Files touched:**
+  - `services/digest-publisher/src/download-retained-digest.ts`, `services/digest-publisher/src/restore-digest-inputs.ts`, `services/digest-publisher/src/admit-retained-publisher-source.ts`, `services/digest-publisher/src/admit-publisher-source.ts`.
+  - `services/digest-publisher/src/read-digest-handoff-actions.ts`, `services/digest-publisher/src/resolve-digest-artifact-inputs.ts`.
+  - `services/digest-worker/src/write-digest-work-index.ts`.
+  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts`.
+  - `.github/workflows/digest-recovery.yml` (the publish step gets an `id` and the same later step that fails the job when evidence did not land, as Row #3 adds to `digest.yml`).
+  - `services/digest-publisher/test/restore-digest-inputs.test.ts`, `services/digest-publisher/test/independent-digest-stages.test.ts`, `services/digest-publisher/test/publisher-retained-command.test.ts`, `services/digest-publisher/test-owned/publisher-race.oracle.ts`.
+  - `docs/reference/github-actions.md` (Assembly recovery; Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`).
+- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection and the race oracle. In `restore-digest-inputs.test.ts`: a receipts archive is admitted beside `items-N`; an unplanned archive name is still refused; a missing receipts archive is reported and does not refuse the digest. In `independent-digest-stages.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp is refused; a receipts reference that differs from its terminal job is refused. In `publisher-retained-command.test.ts`: one retained publish lands evidence through the same admission. The version stamp, one-line changelog entry and read rule are updated with the contract. CI: selected native suites.
+- **Oracle:** For one Work attempt, current-run, retained and handoff admission yield the same admitted set. It cannot settle how the platform behaves for an expired artifact; a retained run past retention is refused as it is today.
+
+Table L - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| L1 | Retained: the run's artifact inventory selects `work-receipts-N` beside `items-N` for each authenticated `work (N)` job under the same checks (platform digest, run, attempt, commit, created after the run started), and the retained source is fetched by SHA so it can serve as `source_tip` (H3). Refusal of unplanned archives extends to these names only. Unlike the planner and items archives, a receipts archive that fails a check skips that shard's evidence instead of refusing the whole inventory (L4). | Fowler |
+| L2 | Handoff: each shard entry in `work-evidence.json` gains a required, nullable receipts reference (the existing artifact reference shape; null when the shard uploaded none), verified like the items archive against its terminal job. `DIGEST_STAGE_EVIDENCE_VERSION` takes a new date stamp; Plan evidence and Work evidence share it and move together; readers accept only the new stamp. | Fowler |
+| L3 | Both modes feed the Row #3 admission with the identity and the run's commit (as `source_tip`, fetched by SHA) read from the authenticated inventory, never from the archive. `check-only` admits and reports; `publish` lands. | Fowler |
+| L4 | Evidence is never required to recover an edition. A missing, expired or mismatched receipts archive skips that shard's evidence with a structured log and the edition still publishes. A missing archive for a shard that was assigned items is a warning, not a failure, matching today's non-fatal Work record step. | Fowler |
+
+Table M - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| M1 | Accept the previous evidence stamp beside the new one | The contract declares `current_only` so an old stamp is never inferred; a second accepted stamp needs a rule telling "already delivered by Work" from "lost". | A second schema branch and its tests; it only matters for handoffs of Work runs from the retention window around the cutover. | Fowler |
+
+## 4. Switch and retire
+
+### Row #6 - Work stops delivering
+
+- **Scope:** One PR removes Work's Git delivery, its enabling flag and its write token, after recovery can heal a failed landing.
+- **Files touched:**
+  - `services/digest-worker/scripts/run-digest-work-job.ts` (the delivery block, the flag, and the imports only delivery uses).
+  - `.github/workflows/digest.yml`, `.github/workflows/digest-work.yml` (the flag in both; `permissions: contents: read` on the scheduled `work` job).
+  - `services/digest-worker/test/digest-shard.test.ts`.
+  - `docs/reference/github-actions.md`, `docs/architecture/publishing/committing.md` (the Work-delivery example in the deadline section), `docs/architecture/publishing/publication-inventory.md` (the publisher is now the only writer of the inventory).
+- **Acceptance gates:** Local: type-check `services/digest-worker`; run the changed-test selection. In `digest-shard.test.ts`, with in-memory inputs: the extracted record function on a real shard completes and stages the archive against an origin that rejects every push, so no push is attempted. No test reads a workflow file. CI: selected native suites. Observation, not a gate: after the merge, over the next scheduled runs read `git log` for commits whose subject starts `work:` (expect none after the merge time), confirm each shard's manifest files are on `main` after Assembly, and read the Assemble outcome. When any is wrong, revert this row's commit, which restores delivery because the delivery module is intact, and open a scope change.
+- **Oracle:** `record` completes with pushes impossible, and the platform enforces it with a read-only token. It cannot settle that no future code adds a Work writer; the read-only token turns that into a loud failure.
+
+Table N - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| N1 | One PR removes the delivery call and its settings load, `WORK_DELIVERY_ALLOWED` in the script and both workflows, and the `digest_work_delivery_completed` event, and gives the scheduled `work` job `permissions: contents: read`; the step is renamed to say it records and does not deliver. Removing the flag without the token, or the reverse, leaves a state nobody designed. | Fowler |
+| N2 | The delivery module stays until Row #7, so reverting this row restores delivery with one revert. | Fowler |
+| N3 | Starts only after Rows #3 and #5 are on `main`: recovery must be able to heal a failed or skipped landing before Work stops delivering. | Fowler |
+
+Table O - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| O1 | Keep Work delivery as a fallback when Assembly does not run | It keeps the write token and the coupling this plan removes. | Count scheduled runs whose Assemble job was skipped or failed (Actions API); take it if evidence loss exceeds what recovery within the retention window can heal. | Fowler |
+| O2 | Switch shard by shard | It doubles the states under test and buys nothing the single switch does not. | A per-shard flag and a mixed-state oracle. | Fowler |
+
+### Row #7 - Delete the Work delivery module
+
+- **Scope:** Delete the Work delivery module and its test once Row #6 has run on scheduled runs.
+- **Files touched:** `services/digest-publisher/src/deliver-work-receipts.ts`, `services/digest-publisher/test/deliver-work-receipts.test.ts`, `docs/architecture/publishing/committing.md` (the Work adapter section and the Work deadline sentence).
+- **Acceptance gates:** Local: type-check `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. Before the test goes, confirm Row #3's cases cover verification failure, the inventory upsert with unrelated entries preserved, and an idempotent landing. CI: selected native suites. Start only after at least one scheduled run completes after Row #6 with no `work:` commits on `main` and every shard's evidence landed.
+- **Oracle:** A search of the tree for `deliverWorkReceipts`, `deliver-work-receipts`, `WORK_DELIVERY_ALLOWED` and `digest_work_delivery_completed` finds history and nothing else. It says nothing about runtime; Row #6's observation did.
+
+Table P - Decisions
+
+| ID | Decision | Authority |
+| --- | --- | --- |
+| P1 | The two-worker race case is deleted with its subject: concurrent Work commits no longer exist. The cases that guarded the behavior Assembly now owns live in Row #3. | Fowler |
+
+Table Q - Rejected alternatives
+
+| ID | Option | Why rejected | What it would cost to take | Authority |
+| --- | --- | --- | --- | --- |
+| Q1 | Keep the module as an unused fallback | Dead code with a test that keeps a deleted behavior alive. | Maintain tests and a token path nothing calls. | Fowler |

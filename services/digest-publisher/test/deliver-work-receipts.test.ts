@@ -7,7 +7,8 @@ import { expect, test } from "bun:test";
 import { PublicationInventoryDefaults } from "@idhazh/common-contracts/schemas/publication-inventory";
 import { serializeRecordsJson } from "@idhazh/common-contracts/records-json";
 import { WriterIdentitySchema } from "@idhazh/common-contracts/schemas/envelope";
-import { deliverWorkReceipts, upsertPublicationStateEntries } from "../src/deliver-work-receipts";
+import { deliverWorkReceipts } from "../src/deliver-work-receipts";
+import { upsertPublicationStateEntries } from "../src/upsert-publication-state-entries";
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
