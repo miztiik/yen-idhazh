@@ -22,7 +22,7 @@ const FIXTURES = join(import.meta.dir, "../../../tests/fixtures/contracts/story-
 const runner = async (name = "a-runner-that-read-its-pairs") =>
   SimilarityRunnerRowSchema.parse(JSON.parse(await readFile(join(FIXTURES, `${name}.json`), "utf8")));
 const csv = (row: object, columns = RUNNER_COLUMNS) => Buffer.from(stringify([row], { header: true, columns }));
-const policies = ["2026-11-05", "2026-11-30", "2026-12-10"] as const;
+const policies = ["2026-11-05", "2026-11-30", "2026-12-10", "2026-12-21"] as const;
 const current = (policy: string) => ({
   date: "2026-09-19", run_id: "2026-09-19-1", work_part_index: 0,
   pairs_dealt: 4, pairs_valid: 2, pairs_agreed: 1, pairs_unreadable: 0,
@@ -130,7 +130,7 @@ for (const policy of policies) {
       expect(() => SimilarityRunnerRowSchema.parse({ ...payload, disagreement_rate })).toThrow();
     }
     expect(() => SimilarityRunnerRowSchema.parse({ ...payload, unclear_rate: null })).toThrow();
-    if (policy === "2026-12-10") {
+    if (policy === "2026-12-10" || policy === "2026-12-21") {
       expect(() => SimilarityRunnerRowSchema.parse({ ...payload, first_token_margin_median: 0.5 }))
         .toThrow("native token diagnostics");
     }

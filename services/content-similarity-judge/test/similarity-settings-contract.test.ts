@@ -87,6 +87,13 @@ test("committed canaries are ASCII and retain every declared value", async () =>
 test("committed judge settings retain values and reject retired draw ownership and unknown keys", async () => {
   const raw = JSON.parse(await readFile(join(ROOT, "config/judges/content-similarity-judge.json"), "utf8"));
   expect(SimilarityJudgeSchema.parse(raw)).toEqual(raw);
+  const { explanation: _explanation, ...legacy } = raw;
+  expect(SimilarityJudgeSchema.parse(legacy).explanation).toEqual({ enabled: false, max_chars: 140 });
+  expect(SimilarityJudgeSchema.parse({ ...raw, explanation: { enabled: true, max_chars: 1 } }).explanation.max_chars).toBe(1);
+  for (const explanation of [null, { enabled: "true" }, { extra: true }, { max_chars: 0 },
+    { max_chars: 1025 }, { max_chars: 1.5 }]) {
+    expect(() => SimilarityJudgeSchema.parse({ ...raw, explanation })).toThrow();
+  }
   for (const changed of [{ draw: {} }, { typo: 1 }, { judge_temperature: 0.5 },
     { request_timeout_minutes: 0 }, { bounded_thinking: { max_reasoning_tokens: 0 } }]) {
     expect(() => SimilarityJudgeSchema.parse({ ...raw, ...changed })).toThrow();

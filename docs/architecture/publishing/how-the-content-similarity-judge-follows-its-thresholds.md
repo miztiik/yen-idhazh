@@ -371,8 +371,8 @@ ledger ([evaluation.md](../../concepts/evaluation.md)).
 **The judge is handed the two summaries and nothing else.** Not the score, which would hand
 it the number its answers are used to place a threshold against. Not the source names, which
 invite a verdict about publishers rather than about events. Not the publication times, which
-answer the question by proxy. `renderSimilarityUserPrompt` in
-[`score-chat-pair.ts`](../../../services/content-similarity-judge/src/score-chat-pair.ts) is the only place the ask is laid
+answer the question by proxy. `similarityUserTurn` in
+[`derive-similarity-reading.ts`](../../../services/content-similarity-judge/src/derive-similarity-reading.ts) is the only place the ask is laid
 out: a published item and a known-answer pair both pass through the same user-turn builder,
 so no pair has a second way to reach the model, and the digest of the prompt
 describes the layout the model reads. Each summary goes in fenced as untrusted data, like
@@ -393,17 +393,39 @@ The server renders its own template and closes thought when
 `bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
 adds room for the preset's closing frame, the longest formatted verdict object
 and the end token. A strict JSON `response_format` requires an object containing
-only `verdict`, with the three permitted values. The server composes its reasoning
+only `verdict`, with the three permitted values, while explanations are off.
+The server composes its reasoning
 parser with that answer schema. There are no closing
 token IDs, tokenizer proofs, template probes or caller-rendered prompt.
 
 **A reading is valid only with one normally finished assistant answer.**
 Its content must parse as a JSON object with only a `verdict` key whose value
-is exactly YES, NO or UNCLEAR.
+is exactly YES, NO or UNCLEAR while explanations are off.
 Length stops, refusals, multiple choices, missing answers and explanatory prose
 are not verdicts. Reasoning text and chat logprobs cannot supply or repair an
 answer. Both orders still run and keep their costs when the first is refused.
 There is no retry or fallback to the retired native decoder.
+
+**Explanations ship off.** The [settings](../../concepts/config/content-similarity-judge.md)
+enable the same request for drawn and known-answer pairs in both orders. With
+`explanation.enabled: true`, the schema has two branches: YES with only
+`verdict`, or NO/UNCLEAR with `verdict` first and a required `reason` second.
+The prompt asks for a short plain sentence of about twenty words or fewer.
+The grammar's JSON-string length bound enforces `explanation.max_chars`;
+the reader separately checks printable ASCII, nonblank text and that same
+cap. Patterns are not attached to the string schema because the decoder's
+pattern conversion bypasses its native length bound. Invalid, missing,
+oversized, non-ASCII or YES notes refuse the entire reading, never just the
+note. Length-stopped answers are still refused.
+
+The output allowance adds six bytes per permitted reason character, plus the
+formatted reason field, covering the worst-case JSON unicode escape. This is
+a conservative byte-derived token allowance, not a measured decode cost.
+`compare-articles.txt` holds a shared prefix and named verdict-only and
+explanation output sections. Only the enabled branch appends the explanation
+instruction; the disabled branch preserves the previous request bytes and
+prompt and grammar digests. Preparation, execution, offline capture and the
+single-call measuring tool share the selected request policy.
 
 **A refused reading is evidence, not an absent pair.** The runner records each order's verdict
 independently, leaves a refused order null, sets `grammar_applied` and `readings_agree` false
@@ -425,7 +447,9 @@ describes that earlier instrument, not the current caller.
 in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) are
 protocol dates for how a reading becomes evidence, not settings. Judged pair rows and
 the night's row carry it as `judge_policy_version`; a draw row nothing has judged carries
-null. Chat readings use policy `2026-12-10`. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
+null. Verdict-only chat uses policy `2026-12-10`; explained chat uses
+`2026-12-21`, selected only while the flag is on. Enabling also changes the
+prompt and grammar digests. It is one of the six values of the meaning stamp, so a change to it leaves older pairs
 out of the evidence and the window restarts by itself. No prompt edit is used to reset the
 evidence.
 
@@ -1145,7 +1169,7 @@ lacks.
 
 ### Read-compatible model notes
 
-Contracts now accept nullable notes before the judge requests or writes them.
+The default-off request can populate the existing nullable note cells.
 `verdict_reason` and `verdict_swapped_reason` belong to the corresponding NO or
 UNCLEAR reading; YES and missing readings require null. Runner reports and
 `threshold-history` accept `canary_reasons` as canonical compact JSON text:
@@ -1156,7 +1180,7 @@ Old rows default missing notes to null and historical files are not rewritten.
 
 The [reason contract](../contracts/schemas.md#similarity-reason-compatibility)
 defines fixed input safety ceilings and the printable ASCII charset. Its 1,024
-characters per note is not a generation target: the future configurable
+characters per note is not a generation target: the configurable
 `judge.explanation.max_chars` bounds actual decoding and must fit within that
 ceiling. Revalidating historical notes against a changed operational setting
 would unnecessarily make old rows unreadable. The separate JSON column avoids
@@ -1165,8 +1189,11 @@ a positional-format migration; no extra ledger or join is needed.
 Notes remain untrusted display-only text, never fit evidence, prompt input,
 shell arguments, paths or fetch URLs. The console must escape plain text and
 label it "model note, unchecked"; it must not interpret markup or auto-link.
-Reason generation, canary-note collection and console rendering are not enabled
-by this contract change.
+Reason generation and canary-note collection stay off until the setting is
+enabled after the live comparison. Console rendering is independent.
+The collector retains an answer and its notes from the same first retained
+runner in part-index order. A later duplicate cannot replace or backfill
+that runner's missing notes.
 
 The chat route keeps template rendering and thought closure in the server that
 has the model's tokenizer. The caller retains the useful controls: a configured

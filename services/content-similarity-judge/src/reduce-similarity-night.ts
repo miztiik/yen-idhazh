@@ -25,9 +25,11 @@ export function endColumns(draw: readonly SimilarityPairRow[], tonight: readonly
 
 function mergedCanaryAnswers(readings: readonly SimilarityRunnerRow[]) {
   const merged = new Map<string, unknown>(), owners = new Map<string, number>();
+  const reasons = new Map<string, unknown>();
   for (const reading of [...readings].sort((a, b) => a.work_part_index - b.work_part_index)) {
     if (reading.canary_answers === null) continue;
     const entries = canonicalDiagnosticLexemes(reading.canary_answers) as Record<string, unknown>;
+    const notes = reading.canary_reasons === null ? {} : canonicalDiagnosticLexemes(reading.canary_reasons) as Record<string, unknown>;
     for (const [key, answer] of Object.entries(entries)) {
       if (merged.has(key)) {
         console.warn(JSON.stringify({ stage: "review-thresholds", reason: "repeated_canary",
@@ -36,9 +38,13 @@ function mergedCanaryAnswers(readings: readonly SimilarityRunnerRow[]) {
       }
       merged.set(key, answer);
       owners.set(key, reading.work_part_index);
+      if (notes[key] !== undefined) reasons.set(key, notes[key]);
     }
   }
-  return merged.size ? canonicalSimilarityJson(Object.fromEntries(merged), false) : null;
+  return {
+    canary_answers: merged.size ? canonicalSimilarityJson(Object.fromEntries(merged), false) : null,
+    canary_reasons: reasons.size ? canonicalSimilarityJson(Object.fromEntries(reasons), false) : null,
+  };
 }
 
 export function runnerColumns(readings: readonly SimilarityRunnerRow[], expected: number) {
@@ -56,8 +62,7 @@ export function runnerColumns(readings: readonly SimilarityRunnerRow[], expected
     disagreement_rate: valid ? (valid - agreed) / valid : null, unclear_rate: agreed ? unclear / agreed : null,
     decode_seconds_total: seconds.length ? accurateSum(seconds) : null,
     decode_seconds_slowest_runner: seconds.length ? Math.max(...seconds) : null,
-    canary_answers: mergedCanaryAnswers(readings),
-    canary_reasons: null,
+    ...mergedCanaryAnswers(readings),
   };
 }
 

@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   BOUNDED_JUDGE_POLICY_VERSION,
   CHAT_JUDGE_POLICY_VERSION,
+  EXPLANATION_JUDGE_POLICY_VERSION,
   ContentSimilarityEvaluationConfigSchema,
   createSimilarityHoldoutPair,
   deriveEvaluationCaseSha256,
@@ -307,6 +308,20 @@ test("evaluation labels, readings, runs, and reports enforce provenance and poli
     version: CHAT_JUDGE_POLICY_VERSION,
     judge_policy_version: CHAT_JUDGE_POLICY_VERSION,
   }).success).toBe(false);
+
+  for (const policy of [CHAT_JUDGE_POLICY_VERSION, EXPLANATION_JUDGE_POLICY_VERSION]) {
+    const reading = { ...boundedReading, first_token_margin: null, first_token_window: null };
+    const run = { ...historicalBounded, version: EVALUATION_RUN_VERSION, judge_policy_version: policy,
+      cases: [{ ...historicalBounded.cases[0]!, forward: reading }] };
+    expect(EvaluationRunSchema.parse(run).judge_policy_version).toBe(policy);
+    for (const change of [{ usage_reported: undefined }, { first_token_margin: 0.5 },
+      { first_token_window: '[["YES",-0.1]]' },
+      { request_json: ["{}", "{}"], raw_response: ["{}", "{}"] }]) {
+      expect(EvaluationRunSchema.safeParse({ ...run,
+        cases: [{ ...run.cases[0], forward: { ...reading, ...change } }] }).success).toBe(false);
+    }
+    expect(EvaluationRunSchema.safeParse({ ...run, version: BOUNDED_JUDGE_POLICY_VERSION }).success).toBe(false);
+  }
 
   // Legacy split policy omits usage_reported and requires thinking_spans + 1 requests.
   const legacyRun = EvaluationRunSchema.parse({
