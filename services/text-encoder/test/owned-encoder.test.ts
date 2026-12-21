@@ -6,12 +6,14 @@ import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/ap
 import { ENCODE_PATH, EncodeTextsResultSchema, EncoderRefusalSchema, HEALTH_PATH, LEASE_HEADER } from "../src/declare-encoder-contracts";
 import { VERIFY_STORY_PAIRS_PATH, VerifyStoryPairsResultSchema } from "../src/declare-verifier-contracts";
 import { EncoderEventSchema } from "../src/create-encoder-event";
-import { checkoutPath } from "../src/load-encoder-config";
+import { checkoutPath, loadEncoderConfig } from "../src/load-encoder-config";
 import { ENCODER_RECEIPT } from "../src/record-encoder-task";
 import { runTextEncoderTask } from "../src/run-text-encoder-task";
 
 test("owned FP32 model reconciles ordered vectors, admitted work and its terminal receipt", async () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const config = await loadEncoderConfig({ root, requireVerifier: true });
+  expect(config.verifier).toBeNull();
   const variable = join(root, "backend", "var");
   await mkdir(variable, { recursive: true });
   const scratch = await mkdtemp(join(variable, "encoder-test-"));
@@ -89,10 +91,12 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
         });
         expect(verifyResp.status).toBe(200);
         const verifyOut = VerifyStoryPairsResultSchema.parse(await verifyResp.json());
-        expect(verifyOut.status).toBe("ready");
-        expect(verifyOut.verifier?.model_id).toBe("cross-encoder/ms-marco-MiniLM-L6-v2");
-        expect(verifyOut.results[0]).toMatchObject({ status: "completed", event_relation: "same_event" });
-        expect(verifyOut.results[1]).toMatchObject({ status: "completed", event_relation: "different_event" });
+        expect(verifyOut.status).toBe("unavailable");
+        expect(verifyOut.verifier).toBeNull();
+        expect(verifyOut.results.map(value => value.status)).toEqual(["unavailable", "unavailable"]);
+        expect(verifyOut.work).toMatchObject({
+          tokens_in: 0, successful_texts: 0, forwards: 0, skips: 2,
+        });
         return 0;
       });
     expect(exit).toBe(0);
