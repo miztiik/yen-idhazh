@@ -1,8 +1,21 @@
 /** How is one latest completed digest attempt obtained through the authenticated platform client? */
+import type { WorkReceiptArchives } from "./admit-work-receipts";
+import { collectWorkReceipts } from "./collect-work-receipts";
 import { readDigestActionsArtifacts } from "./read-digest-actions-artifacts";
 import type { DigestArchiveLimits } from "./read-digest-actions-artifacts";
-import { admitRetainedInventory, restoreDigestInputs } from "./restore-digest-inputs";
-import type { RetainedInventory } from "./restore-digest-inputs";
+import { admitRetainedInventory, restoreDigestInputs, verifyRetainedArchive } from "./restore-digest-inputs";
+import type { RetainedArtifact, RetainedInventory } from "./restore-digest-inputs";
+
+async function* readReceiptArchives(
+  receipts: ReadonlyMap<number, RetainedArtifact>,
+  readZip: ReturnType<typeof readDigestActionsArtifacts>["readZip"],
+) {
+  for (const [shard, artifact] of receipts) {
+    const bytes = await readZip(artifact);
+    verifyRetainedArchive(artifact, bytes);
+    yield { shard, bytes };
+  }
+}
 
 /** The repository and limits are trusted startup inputs, not artifact content. */
 export async function downloadRetainedDigest(input: {
@@ -11,7 +24,7 @@ export async function downloadRetainedDigest(input: {
   sourceRunId: string;
   limits: DigestArchiveLimits;
   signal: AbortSignal;
-}): Promise<{ inventory: RetainedInventory; archives: ReadonlyMap<string, Uint8Array> }> {
+}): Promise<{ inventory: RetainedInventory; archives: ReadonlyMap<string, Uint8Array>; workReceipts: WorkReceiptArchives }> {
   const { json, list, readZip, runEndpoint: endpoint } = readDigestActionsArtifacts(input);
   const run = await json(endpoint);
   if (run === null || typeof run !== "object" || Array.isArray(run)) throw new Error("Invalid source run");
@@ -34,6 +47,7 @@ export async function downloadRetainedDigest(input: {
   for (const [name, artifact] of named) {
     archives.set(name, await readZip(artifact));
   }
+  const workReceipts = await collectWorkReceipts(readReceiptArchives(inventory.receipts, readZip), input.signal);
   const latest = await json(endpoint);
   if (latest === null || typeof latest !== "object" || Array.isArray(latest)) throw new Error("Invalid source run");
   const check = latest as Record<string, unknown>;
@@ -43,7 +57,7 @@ export async function downloadRetainedDigest(input: {
     || (check.conclusion !== "success" && check.conclusion !== "failure")) {
     throw new Error("Retained source changed during download");
   }
-  return { inventory, archives };
+  return { inventory, archives, workReceipts };
 }
 
 /** Download and stage one authenticated latest attempt; no caller or service is activated here. */
@@ -54,12 +68,13 @@ export async function restoreRetainedDigest(input: {
   limits: DigestArchiveLimits & { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
   signal: AbortSignal;
   destination: string;
-}): ReturnType<typeof restoreDigestInputs> {
-  const { inventory, archives } = await downloadRetainedDigest(input);
+}): Promise<Awaited<ReturnType<typeof restoreDigestInputs>> & { workReceipts: WorkReceiptArchives }> {
+  const { inventory, archives, workReceipts } = await downloadRetainedDigest(input);
   if (input.signal.aborted) throw input.signal.reason;
-  return restoreDigestInputs({
+  const restored = await restoreDigestInputs({
     inventory, archives, destination: input.destination,
     maxExpandedBytes: input.limits.maxExpandedBytes, maxFileBytes: input.limits.maxFileBytes,
     maxMembers: input.limits.maxMembers, signal: input.signal,
   });
+  return { ...restored, workReceipts };
 }

@@ -10,7 +10,7 @@ import type { RetryDigestSearch } from "../../../backend/digest-publication/src/
 import { admitPublisherSource } from "./admit-publisher-source";
 import { DIGEST_PUBLISH_VERSION, PublishDigestRequestSchema, PublishDigestResultSchema } from "./declare-publisher-contracts";
 import type { PublishDigestRequest } from "./declare-publisher-contracts";
-import { landCurrentWorkEvidence } from "./land-current-work-evidence";
+import { landAdmittedWorkEvidence } from "./land-admitted-work-evidence";
 import { preparePublisherCandidate } from "./prepare-publisher-candidate";
 import { preparePublisherExecutionConfig, readPublisherExecutionConfig } from "./prepare-publisher-execution-config";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
@@ -193,9 +193,9 @@ export async function executePublisherCommand(input: {
           input.onLinked?.(run.context);
           handoffAdmitted = true;
         }
-        const workEvidence = "workReceipts" in source && source.workReceipts !== undefined
-          ? await landCurrentWorkEvidence({
-            prepared, receipts: source.workReceipts, settings, intake, control,
+        const workEvidence = "workEvidence" in source && source.workEvidence !== undefined
+          ? await landAdmittedWorkEvidence({
+            prepared, evidence: source.workEvidence, mode: request.mode, settings, intake, control,
           }) : undefined;
         return await executeAdmittedPublisher({
           prepared: { ...prepared, startup: { ...prepared.startup, run } }, request, source, settings, control, performance,

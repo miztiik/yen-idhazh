@@ -48,6 +48,7 @@ jobs:
           umask 077
           mkdir -p "$PUBLISHER_WORKSPACE"
       - name: Recover digest through the normal publication checks
+        id: recover
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
@@ -85,6 +86,15 @@ jobs:
         if: ${{ !inputs.check_only }}
         working-directory: frontend
         run: npm run bundle-gate
+      # Work evidence that was refused or could not land marks the job red only after
+      # the day is published and gated.
+      - name: Fail when Work evidence did not land
+        if: ${{ !cancelled() && contains(fromJSON('["refused","not-landed"]'), steps.recover.outputs.work_evidence) }}
+        env:
+          WORK_EVIDENCE: ${{ steps.recover.outputs.work_evidence }}
+        run: |
+          echo "::error title=Work evidence::Work evidence outcome: ${WORK_EVIDENCE}"
+          exit 1
       - name: Retain recovery evidence
         if: always()
         uses: actions/upload-artifact@v7

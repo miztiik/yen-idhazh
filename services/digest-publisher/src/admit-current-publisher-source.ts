@@ -1,7 +1,7 @@
 /** How does the Publisher admit the trusted current run's separate worker shards? */
 import { admitDigestInput } from "../../../backend/digest-publication/src/admit-digest-input";
-import type { WorkReceiptArchives } from "./admit-work-receipts";
-import { collectCurrentWorkReceipts } from "./collect-current-work-receipts";
+import type { WorkEvidenceSource, WorkReceiptArchives } from "./admit-work-receipts";
+import { collectWorkReceipts } from "./collect-work-receipts";
 import { downloadCurrentWorkerArchives, downloadCurrentWorkReceipts } from "./download-current-worker-archives";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
 import type { readDigestIntakeSettings } from "./read-digest-intake-settings";
@@ -31,7 +31,7 @@ export async function admitCurrentPublisherSource(input: {
       artifactRoot: currentArtifactRoot, selection: currentSelection,
       dispatchCount: startup.current.dispatchCount, limits: input.limits, signal: input.signal,
     });
-    workReceipts = await collectCurrentWorkReceipts(downloadCurrentWorkReceipts(download), input.signal);
+    workReceipts = await collectWorkReceipts(downloadCurrentWorkReceipts(download), input.signal);
   }
   const completedShards = await readCurrentDigestShards({
     artifactRoot: currentArtifactRoot,
@@ -48,5 +48,10 @@ export async function admitCurrentPublisherSource(input: {
     completedShards,
   });
   const writer = authority.authorize({ source: "current", mode: "publish" }, admission);
-  return { admission, writer, ...(workReceipts === undefined ? {} : { workReceipts }) };
+  const workEvidence: WorkEvidenceSource | undefined = workReceipts === undefined ? undefined : {
+    receipts: workReceipts,
+    run: { runId: currentSelection.run_id, attempt: currentSelection.attempt, date: currentSelection.date },
+    revision: startup.revision,
+  };
+  return { admission, writer, ...(workEvidence === undefined ? {} : { workEvidence }) };
 }

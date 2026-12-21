@@ -13,6 +13,13 @@ import type { WorkDeliveryReceipt, WorkWriteScope } from "./verify-work-receipts
 
 /** Digest-verified receipts archives by shard; `unavailable` means the run's receipts could not be fetched. */
 export type WorkReceiptArchives = { archives: ReadonlyMap<number, Uint8Array>; unavailable: boolean };
+/** One Work run's receipts with the authenticated identity they must carry, whichever source admitted them. */
+export type WorkEvidenceSource = {
+  receipts: WorkReceiptArchives;
+  run: { runId: string; attempt: number; date: string };
+  /** The commit the Work run executed: the writers' git_sha and the add-only baseline commit. */
+  revision: string;
+};
 export type AdmittedWorkFile = { path: string; bytes: Uint8Array; sha256: string };
 export type AdmittedWorkShard = { shard: number; files: AdmittedWorkFile[]; scopes: WorkWriteScope[] };
 
