@@ -5,7 +5,7 @@ import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { landCompletedMainBatch, SafePersistDataCommitterSchema } from "@idhazh/data-delivery";
 import type { MainDeliveryResult, PushRetry } from "@idhazh/data-delivery";
 import { admitWorkReceipts } from "./admit-work-receipts";
-import type { AdmittedWorkShard, WorkReceiptArchives } from "./admit-work-receipts";
+import type { AdmittedWorkShard, WorkEvidenceSource } from "./admit-work-receipts";
 import { workShardWriter } from "./derive-work-receipt-scopes";
 import { PublisherBaseGit } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
@@ -29,24 +29,30 @@ export type WorkEvidenceResult = {
  */
 export async function landWorkEvidence(input: {
   repository: string;
-  revision: string;
+  /** The trusted checked-out revision; its config alone decides where evidence may land. */
+  executionRevision: string;
   scratchParent: string;
   control: PublisherBaseControl & { signal: AbortSignal };
   limits: PublisherBaseLimits;
   retry: PushRetry;
   intake: { maxExpandedBytes: number; maxFileBytes: number; maxMembers: number };
-  run: { runId: string; attempt: number; date: string };
-  receipts: WorkReceiptArchives;
+  evidence: WorkEvidenceSource;
+  /** False admits and reports but pushes nothing. */
+  land: boolean;
 }): Promise<WorkEvidenceResult> {
-  const { receipts, run } = input;
+  const { receipts, run, revision } = input.evidence;
   if (receipts.archives.size === 0) {
     return { outcome: receipts.unavailable ? "not-landed" : "none", landed: {}, refused: [] };
   }
   let sourceRoot: string | undefined;
   try {
-    const git = await PublisherBaseGit.fromCheckedOutCommit(input.repository, input.revision, input.control, {
-      maxFiles: 2, maxFileBytes: input.limits.maxFileBytes, maxTotalBytes: input.limits.maxTotalBytes,
-    });
+    const baseLimits = { maxFiles: 2, maxFileBytes: input.limits.maxFileBytes, maxTotalBytes: input.limits.maxTotalBytes };
+    const git = await PublisherBaseGit.fromCheckedOutCommit(
+      input.repository, input.executionRevision, input.control, baseLimits,
+    );
+    if (revision !== input.executionRevision) {
+      await PublisherBaseGit.fromVerifiedSourceRevision(input.repository, revision, input.control, baseLimits);
+    }
     const named = async (path: string) => {
       const entry = await git.entry(path);
       if (entry === null) throw new Error(`Trusted revision has no ${path}`);
@@ -56,11 +62,13 @@ export async function landWorkEvidence(input: {
     const committer = SafePersistDataCommitterSchema.parse(await named(COMMITTER_PATH));
     const admission = await admitWorkReceipts({
       archives: receipts.archives, catalog, date: run.date, limits: input.intake, signal: input.control.signal,
-      writerFor: shard => workShardWriter({ runId: run.runId, attempt: run.attempt, revision: input.revision, shard }),
+      writerFor: shard => workShardWriter({ runId: run.runId, attempt: run.attempt, revision, shard }),
     });
     const refused = [...admission.refused];
     let shards: AdmittedWorkShard[] = admission.shards;
-    if (shards.length === 0) return { outcome: refused.length === 0 ? "none" : "refused", landed: {}, refused };
+    if (shards.length === 0 || !input.land) {
+      return { outcome: refused.length === 0 ? "none" : "refused", landed: {}, refused };
+    }
 
     await mkdir(input.scratchParent, { recursive: true });
     sourceRoot = await mkdtemp(join(input.scratchParent, "work-evidence-"));
@@ -74,7 +82,7 @@ export async function landWorkEvidence(input: {
           delete_permissions: [], committer, retry: input.retry, task_key: "work",
         },
         request: {
-          source_tip: input.revision, message: `digest: record Work evidence ${run.date}`,
+          source_tip: revision, message: `digest: record Work evidence ${run.date}`,
           writes: shards.flatMap(shard => shard.files).map(file => ({
             path: file.path, sha256: file.sha256, immutable: true, baseline: null,
           })),

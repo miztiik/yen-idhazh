@@ -275,6 +275,17 @@ unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
 artifacts keep 7 days, so that is the window.
 
+Retained recovery also takes each shard's `work-receipts-N` archive from the
+same attempt and lands its Work evidence before it publishes, so a landing that
+failed or was skipped in the scheduled run heals within the same 7 days. Those
+archives are optional: one that is missing, expired, duplicated, unplanned or
+fails its digest or run binding is left out and costs only that shard's evidence,
+never the recovery. `check_only` admits the archives and reports a refused shard
+but lands nothing. The recover step's `work_evidence` output (`none`, `landed`,
+`refused` or `not-landed`) fails the job after the build and gates when evidence
+was refused or did not land; see
+[landing Work evidence](../architecture/publishing/committing.md#land-work-evidence-from-assemble).
+
 The workflow prepares the same native runtime as scheduled publication. Its
 `run-digest-publisher.ts` command receives `--source retained`,
 `--source-run-id` and `--mode check-only` or `--mode publish`; only the

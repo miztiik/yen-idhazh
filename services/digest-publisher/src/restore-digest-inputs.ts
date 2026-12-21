@@ -27,6 +27,8 @@ export type RetainedInventory = {
   failedShards: ReadonlySet<number>;
   selection: RetainedArtifact;
   workers: ReadonlyMap<number, RetainedArtifact>;
+  /** Sealed Work receipts by shard; a shard whose archive cannot be trusted is absent. */
+  receipts: ReadonlyMap<number, RetainedArtifact>;
 };
 export type CompleteInventory = { total_count: number; entries: unknown[] };
 
@@ -56,6 +58,36 @@ function complete(inventory: CompleteInventory): unknown[] {
   if (!Number.isSafeInteger(inventory.total_count) || inventory.total_count < 0
     || !Array.isArray(inventory.entries) || inventory.entries.length !== inventory.total_count) return refuse();
   return inventory.entries;
+}
+
+const RECEIPTS_NAME = /^work-receipts-(0|[1-9][0-9]*)$/;
+
+/** Receipts are evidence, not input: an archive that cannot be trusted is left out and never refuses a recovery. */
+function admitReceiptArtifacts(
+  entries: readonly JsonObject[],
+  source: { id: number; revision: string; started: number },
+  shardCount: number,
+): Map<number, RetainedArtifact> {
+  const named = new Map<number, JsonObject[]>();
+  for (const entry of entries) {
+    const shard = Number(RECEIPTS_NAME.exec(entry.name as string)![1]);
+    named.set(shard, [...(named.get(shard) ?? []), entry]);
+  }
+  const admitted = new Map<number, RetainedArtifact>();
+  for (const [shard, [artifact, ...extra]] of named) {
+    if (extra.length > 0 || shard >= shardCount) continue;
+    try {
+      const owner = object(artifact!.workflow_run);
+      const digest = artifact!.digest;
+      if (artifact!.expired !== false || owner.id !== source.id || owner.head_sha !== source.revision
+        || timestamp(artifact!.created_at) < source.started
+        || typeof digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(digest)) continue;
+      admitted.set(shard, { id: positive(artifact!.id), digest });
+    } catch {
+      // An untrusted receipts archive costs only its own shard's evidence.
+    }
+  }
+  return admitted;
 }
 
 /**
@@ -96,10 +128,15 @@ export function admitRetainedInventory(
   const plannerName = `planner-article-text-${id}-${attempt}`;
   let selection: RetainedArtifact | undefined;
   const workers = new Map<number, RetainedArtifact>();
+  const receiptEntries: JsonObject[] = [];
   const artifactIds = new Set<number>();
   for (const value of complete(artifactInventory)) {
     const artifact = object(value);
     if (typeof artifact.name !== "string") return refuse();
+    if (RECEIPTS_NAME.test(artifact.name)) {
+      receiptEntries.push(artifact);
+      continue;
+    }
     const match = /^items-([0-9]+)$/.exec(artifact.name);
     if (artifact.name !== plannerName && match === null) continue;
     const artifactId = positive(artifact.id);
@@ -127,6 +164,7 @@ export function admitRetainedInventory(
     shardCount: outcomes.size,
     failedShards: new Set([...outcomes].filter(([, success]) => !success).map(([shard]) => shard)),
     selection, workers,
+    receipts: admitReceiptArtifacts(receiptEntries, { id, revision, started }, outcomes.size),
   };
 }
 

@@ -1,7 +1,7 @@
 # Work writes nothing to main; Assembly delivers its evidence
 
 **Last Updated**: 2026-12-21
-**Level**: 5 for Rows #2 and #5 (persisted shapes), 4 for Row #6 (the switch), 3 for Rows #3 and #4, 2 for Rows #1 and #7.
+**Level**: 5 for Rows #2 and #5b (persisted shapes), 4 for Row #6 (the switch), 3 for Rows #3, #4 and #5, 2 for Rows #1 and #7.
 
 ## 0. Operating contract
 
@@ -12,7 +12,7 @@ Table A - Operating contract
 | A1 | Why this plan exists | A scheduled Work shard commits its own evidence to `main`, so it holds a write token and contends with every other writer for one branch. Work should seal what it produced and leave delivery to Assembly, so the Digest stages meet only through sealed hand-offs. |
 | A2 | Hard scope - in | The scheduled Content refresh Work job and the evidence it produces: a sealed receipts manifest; Assembly admission and landing for the current run; the console band reading sealed evidence; recovery admission in both modes; removal of Work's Git delivery and write token; deletion of the Work delivery module. |
 | A3 | Hard scope - out | See Table B. |
-| A4 | ESCALATE triggers | (1) Any file path, directory, permission or writer identity taken from artifact text instead of recomputed from `config/ledgers.json` and the authenticated run. (2) A persisted shape beyond or different from the two declared here (Tables F and L), including any new field in the publisher's terminal result. (3) Any change that makes publication depend on evidence landing successfully, or wait on it longer than its `work` deadline. (4) While both paths run (Rows #3 to #5), any `integrity-refused` landing, or a file Work delivered whose path or bytes differ from what its manifest entry derives. (5) After Row #6, a Work job that needs credentials. (6) A new budget or limit key. (7) Row #5 refuses evidence indexes written before it merges (L2); a maintainer accepts that cost before the row starts. |
+| A4 | ESCALATE triggers | (1) Any file path, directory, permission or writer identity taken from artifact text instead of recomputed from `config/ledgers.json` and the authenticated run. (2) A persisted shape beyond or different from the two declared here (Tables F and L), including any new field in the publisher's terminal result. (3) Any change that makes publication depend on evidence landing successfully, or wait on it longer than its `work` deadline. (4) While both paths run (Rows #3 to #5), any `integrity-refused` landing, or a file Work delivered whose path or bytes differ from what its manifest entry derives. (5) After Row #6, a Work job that needs credentials. (6) A new budget or limit key. (7) Row #5b refuses evidence indexes written before it merges (L2); a maintainer accepts that cost before the row starts. |
 | A5 | Chosen strategy | Fowler: two commits per run. Assembly lands the sealed Work evidence first as one add-only batch, then snapshots and publishes its own files. Publication waits on the first commit for at most its `work` deadline and never depends on its success. Work writes nothing to `main`. |
 | A6 | Execution | Autonomous orchestrator per `docs/how-to/execute-a-plan.md`. Parallel N = 1: the rows share the workflow files, publisher intake and living docs, and each later row needs the earlier one on `main`. Fetch current `origin/main` for each new, named worktree and verify the row's predicates on that base. A row is done only once its CI-green PR is merged and its change is on remote `main`. Update only that row in Table C. |
 
@@ -38,7 +38,8 @@ Table C - Status Reckoner
 | 2 | Work seals a receipts manifest | - | A | DONE | jubilant-carnival | - | - |
 | 3 | Assembly lands the current run's Work evidence | 1, 2 | B | DONE | jubilant-carnival | - | - |
 | 4 | The console band reads sealed Work evidence | 3 | C | PENDING | - | - | - |
-| 5 | Recovery admits Work receipts | 3 | C | PENDING | - | - | - |
+| 5 | Retained recovery admits Work receipts | 3 | C | DONE | jubilant-carnival | - | - |
+| 5b | Handoff recovery admits Work receipts | 5 | C | PENDING | - | - | - |
 | 6 | Work stops delivering | 3, 5 | D | PENDING | - | - | - |
 | 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
 
@@ -161,34 +162,44 @@ Table K - Rejected alternatives
 | --- | --- | --- | --- | --- |
 | K1 | No overlay: the band reads only what is on `main` after the landing | It is less code, but check-only no longer predicts publish and a refused landing silently thins the band until recovery. | Collapse this row with that rationale; the cost is a band that can lag its own run after a bad landing. | Fowler |
 
-### Row #5 - Recovery admits Work receipts
+### Row #5 - Retained recovery admits Work receipts
 
-- **Scope:** Retained and handoff recovery admit `work-receipts-N` through the Row #3 admission, so a failed or skipped landing heals within the artifact retention window.
+- **Scope:** Retained recovery admits `work-receipts-N` through the Row #3 admission, so a failed or skipped landing heals within the artifact retention window. The handoff half is Row #5b.
 - **Files touched:**
-  - `services/digest-publisher/src/download-retained-digest.ts`, `services/digest-publisher/src/restore-digest-inputs.ts`, `services/digest-publisher/src/admit-retained-publisher-source.ts`, `services/digest-publisher/src/admit-publisher-source.ts`.
-  - `services/digest-publisher/src/read-digest-handoff-actions.ts`, `services/digest-publisher/src/resolve-digest-artifact-inputs.ts`.
-  - `services/digest-worker/src/write-digest-work-index.ts`.
-  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts`.
-  - `.github/workflows/digest-recovery.yml` (the publish step gets an `id` and the same later step that fails the job when evidence did not land, as Row #3 adds to `digest.yml`).
-  - `services/digest-publisher/test/restore-digest-inputs.test.ts`, `services/digest-publisher/test/independent-digest-stages.test.ts`, `services/digest-publisher/test/publisher-retained-command.test.ts`, `services/digest-publisher/test-owned/publisher-race.oracle.ts`.
-  - `docs/reference/github-actions.md` (Assembly recovery; Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`).
-- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection and the race oracle. In `restore-digest-inputs.test.ts`: a receipts archive is admitted beside `items-N`; an unplanned archive name is still refused; a missing receipts archive is reported and does not refuse the digest. In `independent-digest-stages.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp is refused; a receipts reference that differs from its terminal job is refused. In `publisher-retained-command.test.ts`: one retained publish lands evidence through the same admission. The version stamp, one-line changelog entry and read rule are updated with the contract. CI: selected native suites.
-- **Oracle:** For one Work attempt, current-run, retained and handoff admission yield the same admitted set. It cannot settle how the platform behaves for an expired artifact; a retained run past retention is refused as it is today.
+  - `services/digest-publisher/src/restore-digest-inputs.ts` (the inventory selects trusted receipts archives), `services/digest-publisher/src/download-retained-digest.ts`, `services/digest-publisher/src/admit-retained-publisher-source.ts`.
+  - `services/digest-publisher/src/admit-work-receipts.ts` (`WorkEvidenceSource`), `services/digest-publisher/src/land-work-evidence.ts` (config from the checkout, writer identity and `source_tip` from the Work run's commit, a report-only switch), `services/digest-publisher/src/land-admitted-work-evidence.ts` and `services/digest-publisher/src/collect-work-receipts.ts` (renamed from the current-run names), `services/digest-publisher/src/admit-current-publisher-source.ts`, `services/digest-publisher/src/execute-publisher-command.ts`.
+  - `.github/workflows/digest-recovery.yml` (the recover step gets an `id` and the same later step that fails the job when evidence did not land).
+  - `services/digest-publisher/test/restore-digest-inputs.test.ts`, `services/digest-publisher/test/land-work-evidence.test.ts`.
+  - `docs/reference/github-actions.md` (Assembly recovery), `docs/architecture/publishing/committing.md`.
+- **Acceptance gates:** Local: type-check `services/digest-publisher`; run the changed-test selection. In `restore-digest-inputs.test.ts`: a receipts archive is selected beside `items-N`; an expired, foreign, old, wrong-digest, unplanned, non-canonical or duplicated receipts archive is left out and refuses nothing. In `land-work-evidence.test.ts`, with a real bare origin: a Work run's commit that is not the checkout is the baseline while config comes from the checkout; a report-only run admits, reports a refused shard and pushes nothing. CI: selected native suites.
+- **Oracle:** Retained admission yields the same admitted set the scheduled run admits for the same Work attempt. It cannot settle how the platform behaves for an expired artifact; a retained run past retention is refused as it is today.
 
 Table L - Decisions
 
 | ID | Decision | Authority |
 | --- | --- | --- |
-| L1 | Retained: the run's artifact inventory selects `work-receipts-N` beside `items-N` for each authenticated `work (N)` job under the same checks (platform digest, run, attempt, commit, created after the run started), and the retained source is fetched by SHA so it can serve as `source_tip` (H3). Refusal of unplanned archives extends to these names only. Unlike the planner and items archives, a receipts archive that fails a check skips that shard's evidence instead of refusing the whole inventory (L4). | Fowler |
-| L2 | Handoff: each shard entry in `work-evidence.json` gains a required, nullable receipts reference (the existing artifact reference shape; null when the shard uploaded none), verified like the items archive against its terminal job. `DIGEST_STAGE_EVIDENCE_VERSION` takes a new date stamp; Plan evidence and Work evidence share it and move together; readers accept only the new stamp. | Fowler |
-| L3 | Both modes feed the Row #3 admission with the identity and the run's commit (as `source_tip`, fetched by SHA) read from the authenticated inventory, never from the archive. `check-only` admits and reports; `publish` lands. | Fowler |
-| L4 | Evidence is never required to recover an edition. A missing, expired or mismatched receipts archive skips that shard's evidence with a structured log and the edition still publishes. A missing archive for a shard that was assigned items is a warning, not a failure, matching today's non-fatal Work record step. | Fowler |
+| L1 | Retained: the run's artifact inventory selects `work-receipts-N` beside `items-N` under the same checks (platform digest, run, commit, created after the run started). The Work run's commit is fetched by SHA when it is not the checkout, so it can serve as `source_tip` (H3); config still comes from the checked-out revision. | Fowler |
+| L2 | Handoff: each shard entry in `work-evidence.json` gains a required, nullable receipts reference (the existing artifact reference shape; null when the shard uploaded none), verified like the items archive against its terminal job. `DIGEST_STAGE_EVIDENCE_VERSION` takes a new date stamp; Plan evidence and Work evidence share it and move together; readers accept only the new stamp. This is Row #5b. | Fowler |
+| L3 | Both modes feed the Row #3 admission with the identity read from the authenticated source, never from the archive. `check-only` admits and reports; `publish` lands. | Fowler |
+| L4 | Evidence is never required to recover an edition. A missing, expired, duplicated, unplanned or mismatched receipts archive leaves out that shard's evidence and the edition still publishes, matching today's non-fatal Work record step. This supersedes an earlier wording that refused unplanned names, which would have let an evidence artifact block an edition. | Fowler |
+| L5 | Row #5 ships as two PRs, retained first. Row #6 needs only the retained half: an independent Work execution never delivered, so nothing in the handoff path changes when scheduled Work stops delivering. | Fowler |
 
 Table M - Rejected alternatives
 
 | ID | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
 | M1 | Accept the previous evidence stamp beside the new one | The contract declares `current_only` so an old stamp is never inferred; a second accepted stamp needs a rule telling "already delivered by Work" from "lost". | A second schema branch and its tests; it only matters for handoffs of Work runs from the retention window around the cutover. | Fowler |
+
+### Row #5b - Handoff recovery admits Work receipts
+
+- **Scope:** A handoff recovery admits each shard's receipts through the same admission, using a nullable receipts reference in the Work evidence index.
+- **Files touched:**
+  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts` (the new stamp, one-line changelog entries, the receipts reference).
+  - `services/digest-worker/src/write-digest-work-index.ts`, `services/digest-publisher/src/read-digest-handoff-actions.ts`, `services/digest-publisher/src/resolve-digest-artifact-inputs.ts`, `services/digest-publisher/src/admit-publisher-source.ts`.
+  - `services/digest-publisher/test/independent-digest-stages.test.ts`.
+  - `docs/reference/github-actions.md` (Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`).
+- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. In `independent-digest-stages.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp is refused; a receipts reference that differs from its terminal job is refused; a receipts archive that fails a check leaves out that shard's evidence and refuses nothing. The version stamp, one-line changelog entry and read rule are updated with the contract. CI: selected native suites.
+- **Oracle:** For one Work attempt, handoff admission yields the same admitted set as the scheduled run. It cannot settle how in-flight handoffs written before the merge behave: they are refused by the new stamp (M1).
 
 ## 4. Switch and retire
 

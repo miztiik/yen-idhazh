@@ -43,12 +43,16 @@ async function withSeededRepository(run: (fixture: Fixture) => Promise<void>) {
   }
 }
 
-const land = (fixture: Fixture, receipts: WorkReceiptArchives) => landWorkEvidence({
-  repository: fixture.seed, revision: fixture.revision, scratchParent: join(fixture.root, "scratch"),
+const land = (
+  fixture: Fixture, receipts: WorkReceiptArchives, options: { executionRevision?: string; land?: boolean } = {},
+) => landWorkEvidence({
+  repository: fixture.seed, executionRevision: options.executionRevision ?? fixture.revision,
+  scratchParent: join(fixture.root, "scratch"),
   control: { deadline: performance.now() + 240_000, signal: new AbortController().signal },
   limits: { maxFiles: 64, maxFileBytes: 1024 * 1024, maxTotalBytes: 8 * 1024 * 1024 },
   retry, intake: { maxExpandedBytes: 1024 * 1024, maxFileBytes: 64 * 1024, maxMembers: 64 },
-  run: { ...WORK_RUN, date: WORK_DAY }, receipts,
+  evidence: { receipts, run: { ...WORK_RUN, date: WORK_DAY }, revision: fixture.revision },
+  land: options.land ?? true,
 });
 
 const shards = async (fixture: Fixture, numbers: number[]): Promise<WorkReceiptArchives> => ({
@@ -107,5 +111,33 @@ test("an origin that cannot be reached leaves the evidence not-landed instead of
   await withSeededRepository(async fixture => {
     git(fixture.seed, "remote", "set-url", "origin", join(fixture.root, "missing.git"));
     expect(await land(fixture, await shards(fixture, [0]))).toEqual({ outcome: "not-landed", landed: {}, refused: [] });
+  });
+}, 300_000);
+
+test("a Work run's commit that is not the checkout is the baseline, and config comes from the checkout", async () => {
+  await withSeededRepository(async fixture => {
+    await writeFile(join(fixture.seed, "later.txt"), "a commit after the Work run");
+    git(fixture.seed, "add", "--", "later.txt");
+    git(fixture.seed, "commit", "-m", "later work");
+    git(fixture.seed, "push", "origin", "main");
+    const checkout = git(fixture.seed, "rev-parse", "HEAD");
+
+    const result = await land(fixture, await shards(fixture, [0]), { executionRevision: checkout });
+    expect(result.outcome).toBe("landed");
+    expect(onRemote(fixture, "rev-list", "--count", `${checkout}..main`)).toBe("1");
+    expect(onRemote(fixture, "show", `main:${healthPath(0)}`)).toBe(healthRows(0));
+  });
+}, 300_000);
+
+test("a check admits and reports a refused shard but pushes nothing", async () => {
+  await withSeededRepository(async fixture => {
+    const tampered = await sealedShard({
+      shard: 1, revision: fixture.revision,
+      change: ({ members }) => { members[`${healthFileId(1)}.parquet`] = "tampered"; },
+    });
+    const receipts = await shards(fixture, [0]);
+    const result = await land(fixture, { ...receipts, archives: new Map([...receipts.archives, [1, tampered]]) }, { land: false });
+    expect(result).toEqual({ outcome: "refused", landed: {}, refused: [1] });
+    expect(onRemote(fixture, "rev-list", "--count", `${fixture.revision}..main`)).toBe("0");
   });
 }, 300_000);

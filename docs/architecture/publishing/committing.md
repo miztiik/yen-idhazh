@@ -357,8 +357,9 @@ not use this transaction.
 
 ### Land Work evidence from Assemble
 
-The digest Assemble command is the one TypeScript caller of this transaction.
-Each Work shard seals its completed Record, host, task, trace and
+The digest Assemble command is the one TypeScript caller of this transaction,
+in the scheduled run and in retained recovery. Each Work shard seals its
+completed Record, host, task, trace and
 visual-attempt files as a flat `work-receipts-N` archive: the files plus a
 manifest naming each by scope, file id and SHA-256. Assemble downloads those
 archives with the run's other worker archives and admits one shard at a time.
@@ -370,7 +371,9 @@ admitted.
 
 Before its first publication snapshot, Assemble lands every admitted shard as
 one add-only batch with the Work deadline and the Work run's commit as the
-source revision. A path already on `main` with identical bytes counts as
+source revision. Retained recovery reads `config/ledgers.json` from its own
+checkout and fetches the Work run's commit by SHA. A path already on `main`
+with identical bytes counts as
 landed, so a file a Work shard committed itself is not an error. A path with
 other bytes refuses only the shard that owns it, and the batch is tried once
 more without that shard. The publisher adds a `publication.json` state entry
@@ -379,6 +382,9 @@ only for files confirmed on `main`.
 Publication does not depend on this landing. A refused or unlanded outcome is
 reported as a registered diagnostic and as the `work_evidence` step output, and
 the workflow marks the job red only after the site is published and gated.
+Recovery never needs evidence: a receipts archive that is missing, expired,
+duplicated, unplanned or fails its digest or run binding costs only its own
+shard's evidence. A private check admits and reports but lands nothing.
 
 ### Commit an exact-base batch
 

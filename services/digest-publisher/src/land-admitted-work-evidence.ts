@@ -1,6 +1,6 @@
-/** Which of the current run's Work evidence lands on main before the digest candidate is built? */
+/** Which of one admitted run's Work evidence lands on main before the digest candidate is built? */
 import { join } from "node:path";
-import type { WorkReceiptArchives } from "./admit-work-receipts";
+import type { WorkEvidenceSource } from "./admit-work-receipts";
 import { landWorkEvidence } from "./land-work-evidence";
 import type { PublisherBaseControl } from "./publisher-base-git";
 import type { preparePublisherStartup } from "./prepare-publisher-startup";
@@ -8,23 +8,24 @@ import type { readDigestIntakeSettings } from "./read-digest-intake-settings";
 import type { loadDigestPublisherSettings } from "./read-digest-publisher-settings";
 import { reportWorkEvidenceOutcome } from "./report-work-evidence-outcome";
 
-/** Returns the landed files' sizes by state-relative path; a problem is reported and never stops publication. */
-export async function landCurrentWorkEvidence(input: {
+/**
+ * Returns the landed files' sizes by state-relative path. A private check admits and reports but lands nothing,
+ * and a problem is reported without stopping publication.
+ */
+export async function landAdmittedWorkEvidence(input: {
   prepared: Awaited<ReturnType<typeof preparePublisherStartup>>;
-  receipts: WorkReceiptArchives;
+  evidence: WorkEvidenceSource;
+  mode: "publish" | "check-only";
   settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>;
   intake: Awaited<ReturnType<typeof readDigestIntakeSettings>>;
   control: PublisherBaseControl & { signal: AbortSignal };
 }): Promise<Readonly<Record<string, number>>> {
   const { prepared, settings } = input;
-  const selection = prepared.currentSelection;
-  if (selection === undefined) throw new Error("Work evidence requires the current selection");
   const result = await landWorkEvidence({
-    repository: prepared.authority.repository, revision: prepared.authority.revision,
+    repository: prepared.authority.repository, executionRevision: prepared.authority.revision,
     scratchParent: join(prepared.authority.repository, "backend", "var"),
     control: input.control, limits: settings.limits, retry: settings.retry, intake: input.intake.retained,
-    run: { runId: selection.run_id, attempt: selection.attempt, date: selection.date },
-    receipts: input.receipts,
+    evidence: input.evidence, land: input.mode === "publish",
   });
   await reportWorkEvidenceOutcome(result.outcome);
   return result.landed;
