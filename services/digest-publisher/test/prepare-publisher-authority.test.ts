@@ -14,9 +14,10 @@ import {
 import { admitCurrentPublisherSource } from "../src/admit-current-publisher-source";
 import { admitPublisherSource } from "../src/admit-publisher-source";
 import { admitRetainedPublisherSource } from "../src/admit-retained-publisher-source";
+import { PublisherTaskError } from "../src/capture-publisher-failure";
 import { preparePublisherAuthority } from "../src/prepare-publisher-authority";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
-import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
+import { loadDigestPublisherSettings, publisherCommandBudgetMs } from "../src/read-digest-publisher-settings";
 import { verifyActionsRepository } from "../src/verify-actions-repository";
 
 function git(cwd: string, ...args: string[]) {
@@ -53,6 +54,12 @@ test("derives writer and delivery budget from the trusted execution, not retaine
     const settings = await loadDigestPublisherSettings({ repository, revision, control: startupControl });
     expect(settings.limits).toEqual({ ...limits, maxTotalBytes: 8192 });
     expect(settings.retry.deadline_seconds).toEqual({ default: 10, assemble: 4, work: 9 });
+    expect(publisherCommandBudgetMs(settings)).toBe(4_000);
+    const commandBudget = (deadline_seconds: Record<string, number>) =>
+      publisherCommandBudgetMs({ ...settings, retry: { ...settings.retry, deadline_seconds } });
+    expect(commandBudget({ default: 10, work: 9 })).toBe(10_000);
+    expect(() => commandBudget({})).toThrow(expect.objectContaining({ code: "INPUT" }));
+    expect(() => commandBudget({})).toThrow(PublisherTaskError);
     const execution = { executionId: "18", attempt: 2, job: "assemble" as const, revision, writesAllowed: false };
     const prepare = (held = execution) => preparePublisherAuthority({ repository, execution: held, startupControl, limits });
     await expect(prepare({ ...execution, revision: "b".repeat(revision.length) })).rejects.toThrow("trusted revision");

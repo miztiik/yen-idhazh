@@ -1,6 +1,4 @@
 /** Select one newest meaning-compatible verdict per pair before fitting either threshold. */
-import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
-import { MergeFloorSupport } from "./declare-similarity-diagnostics";
 import type { SimilarityPairRow } from "./declare-similarity-pair-row";
 import { compareText } from "./declare-similarity-preparation";
 import { utcDaysBefore } from "./read-similarity-corpus";
@@ -66,18 +64,4 @@ export function adaptiveEvidence(rows: readonly SimilarityPairRow[], date: strin
     if (evidence.scores.length >= rules.minimum_usable_pairs || span === max) return evidence;
   }
   throw new Error("Similarity evidence window has no allowed size");
-}
-
-export function mergeFloorSupport(window: readonly SimilarityPairRow[], exact: readonly SimilarityPairRow[] | null,
-  date: string, floor: number, rules: ReviewThresholdKnobs) {
-  if (exact === null || exact.length === 0) return null;
-  const stamp = nightMeaning(exact);
-  if (stamp === null || stamp.judge_model === null) return null;
-  const evidence = adaptiveEvidence([...window.filter(row => row.date < date), ...exact], date, floor, rules, stamp);
-  const usable_below = evidence.scores.filter(score => score < floor).length;
-  const support = MergeFloorSupport.parse({
-    width: rules.near_threshold_width, first_date: evidence.first, nights_used: evidence.nights,
-    usable_below, usable_at_or_above: evidence.scores.length - usable_below,
-  });
-  return canonicalSimilarityJson({ ...support, width: jsonFloat(support.width) }, false);
 }

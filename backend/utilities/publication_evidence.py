@@ -83,8 +83,6 @@ def confirmed(
     *,
     source: str,
     permissions: tuple[str, ...],
-    mutable: tuple[str, ...] = (),
-    code_source: str | None = None,
 ) -> dict[str, Write]:
     writes: dict[str, Write] = {}
     git.prime(source, set(hashes))
@@ -92,11 +90,5 @@ def confirmed(
         if not any(contains(scope, path) for scope in permissions):
             raise IntegrityError("completed output exceeds declared authority", (path,))
         safe_file(git.repo, path, exists=True)
-        tip = code_source if code_source and not path.startswith("state/") else source
-        writes[path] = Write(
-            digest,
-            git.entry(tip, path),
-            not any(contains(scope, path) for scope in mutable),
-            baseline_tip=tip,
-        )
+        writes[path] = Write(digest, git.entry(source, path), immutable=True)
     return writes

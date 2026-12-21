@@ -1,10 +1,28 @@
 # What still runs in Python
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 Which parts of the pipeline still need Python, what keeping each one costs, and what would move it to TypeScript.
 
 The [Digest jobs](../concepts/pipeline-loop.md#one-digest-run-job-by-job) use TypeScript for planning, Work, Record and publication, including retry and retained recovery. TypeScript also runs the search encoder and HHEM scorer and calls the separate UniEval and text-analysis services. Table A lists the remaining Python boundaries.
+
+The Python Pages, trial, Live telemetry and Gardener producers still validate
+their own completed work. [Native main delivery](publishing/committing.md#deliver-completed-python-output-to-main)
+owns the ordinary Git transaction, so those jobs need both runtimes. The
+Live telemetry orphan-branch writer and Gardener's scheduled history rewrite
+remain separate Python operations.
+
+The judge's `pair-verdicts` and `threshold-history` row validation, column
+metadata and historical admission now belong to TypeScript. Their
+[bridge](contracts/persistence.md#the-door) supplies the Python gardener,
+live-snapshot builder and day-removal code with validated dictionaries and
+native column descriptions. Those lifecycle operations and the physical
+PyArrow renderer remain Python; this does not move `holdout-pairs`.
+The Python row mirrors, their unused diagnostic helper chain and the two
+hand-kept publication projections are removed. Native tests own row behavior
+and frontend bindings; Python tests still exercise the real lifecycle and
+original physical integrity. The standalone `MergeFloorSupport` type remains
+Python without retaining the retired draw declaration.
 
 ## How a piece comes in
 

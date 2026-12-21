@@ -40,7 +40,7 @@ from typing import Final, NamedTuple
 from idhazh import config, ledger
 from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.choose_searchable_text import is_readable, text_for
-from idhazh.contracts.article import Article, ArticleStatus
+from idhazh.contracts.article import ARTICLE_WRITE_VERSION, Article, ArticleStatus
 from idhazh.contracts.base import (
     Contract,
     ServerJob,
@@ -398,7 +398,7 @@ def article_for(index: int, canary: dict[str, object], measured: _Measured) -> A
     url = str(canary["source_url"])
     cut = was_cut(measured)
     return Article(
-        version=Article.schema_version(),
+        version=ARTICLE_WRITE_VERSION,
         item_id=f"ai-{index + 1:02d}",
         url_key=derive_url_key(url),
         source_url=url,

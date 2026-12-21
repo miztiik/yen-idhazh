@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-20
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -209,9 +209,12 @@ feed-failure attribution. Selection does not read publisher-exposure
 counts or selected-metadata linkage. Curated publisher identity remains
 metadata; current-run diversity counts use feed IDs and canonical website
 keys, as [curation](feed-curation.md#current-score-and-exact-choice) defines.
-Shared item-health files retain their Python format. Native input projection
-ignores `robots_denied`, `robots_unreachable` and `summary_too_short` without rejecting their files;
-other configured same-day earlier failures still exclude an article.
+Plan consumes a projection of `date`, `url_key`, `outcome` and `code` from
+the shared item-health format. The [ledger's raw identity rule](../contracts/persistence.md#the-envelope-inside-the-file)
+applies before projection, so a row remains valid when its source run is not
+the filing run. Plan ignores `robots_denied`, `robots_unreachable` and
+`summary_too_short` without rejecting their files; other configured same-day
+earlier failures still exclude an article.
 
 ## Design rationale
 

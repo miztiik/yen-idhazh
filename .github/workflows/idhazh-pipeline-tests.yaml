@@ -654,6 +654,8 @@ jobs:
           python3 backend/utilities/pipeline_test_ledgers.py check \
             --tree backend/var/trial-ledgers
 
+      - uses: ./.github/actions/publication-runtime
+
       # One collector validates exact artifacts and independently declared case roots.
       - name: Commit the ledgers the test cases wrote
         env:

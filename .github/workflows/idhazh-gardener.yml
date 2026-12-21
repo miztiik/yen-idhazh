@@ -222,6 +222,7 @@ jobs:
             backend
             .github
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/serve-pipeline-apis
             services/host-fingerprints
@@ -239,17 +240,7 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - uses: oven-sh/setup-bun@v2
-        if: contains(join(matrix.task_names, ','), 'compact-feed-ingest-plan-')
-        with:
-          bun-version: '1.3.13'
-
-      - name: Install planner ledger contracts and writer
-        if: contains(join(matrix.task_names, ','), 'compact-feed-ingest-plan-')
-        run: |
-          bun install --frozen-lockfile --cwd packages/common-contracts
-          bun install --frozen-lockfile --cwd packages/ledger-file-writer
-
+      - uses: ./.github/actions/publication-runtime
 
       - name: Prepare machine APIs
         continue-on-error: true
@@ -257,7 +248,7 @@ jobs:
         with:
           pipeline: gardener
           shard: ${{ matrix.shard }}
-          publication_runtime_ready: ${{ contains(join(matrix.task_names, ','), 'compact-feed-ingest-plan-') }}
+          publication_runtime_ready: 'true'
 
       # Runs the shard's tasks, writes its one record and pushes it, trying again
       # on a newer tip when another shard pushed first. It exits with the worst
@@ -488,12 +479,16 @@ jobs:
             backend/utilities
             backend/idhazh
             .github/actions/machine-apis
+            .github/actions/publication-runtime
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
             services/task-performance
+
+      - uses: ./.github/actions/publication-runtime
 
       - name: Prepare the control evidence verifier
         run: |
@@ -507,6 +502,7 @@ jobs:
         uses: ./.github/actions/machine-apis
         with:
           pipeline: gardener
+          publication_runtime_ready: 'true'
 
       - name: Capture the append runner's opening fingerprint
         id: opening

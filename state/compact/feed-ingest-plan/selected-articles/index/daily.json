@@ -11,12 +11,20 @@
     {"covers": "2026-11-15","state": "empty"},
     {"covers": "2026-11-16","state": "empty"},
     {"covers": "2026-11-17","state": "empty"},
-    {"covers": "2026-11-18","state": "empty"}
+    {"covers": "2026-11-18","state": "empty"},
+    {"covers": "2026-11-20","state": "empty"},
+    {"covers": "2026-11-21","state": "empty"},
+    {"covers": "2026-11-22","state": "empty"},
+    {"covers": "2026-11-23","state": "empty"},
+    {"covers": "2026-11-24","state": "empty"},
+    {"covers": "2026-11-25","state": "empty"}
   ],
   "entries": [
     {"bytes": 44191,"covers": "2026-11-05","file_sha256": "c28214ae9af700921c11a93fbb9fc2f4f2f243b06128261250105ff020974698","rows": 200},
     {"bytes": 35681,"covers": "2026-11-08","file_sha256": "c55bc7afcd5c6ae17f6000272167d0be044b664cb4e1dc2954c087d43d1a5311","rows": 100},
-    {"bytes": 30848,"covers": "2026-11-10","file_sha256": "a91a84dd9904d51e711a103cc2243c95fb1d4244dc6d95ac486c830ee0c24e9c","rows": 76}
+    {"bytes": 30848,"covers": "2026-11-10","file_sha256": "a91a84dd9904d51e711a103cc2243c95fb1d4244dc6d95ac486c830ee0c24e9c","rows": 76},
+    {"bytes": 35891,"covers": "2026-11-19","file_sha256": "14fb4ef89065eb913c45fb8b23f55aabe33625f1b360655409013356bb26010c","rows": 100},
+    {"bytes": 36823,"covers": "2026-11-26","file_sha256": "ae402e4e71975364865f73228fc33b5e1750577ddc145d8bef196afebafad1a1","rows": 112}
   ],
   "ledger": "selected-articles",
   "period": "daily",

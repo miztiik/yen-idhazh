@@ -30,30 +30,8 @@ from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
-from idhazh.contracts.story_similarity_diagnostics import (
-    JudgeProbabilityEvidence,
-    JudgeProbabilityStatus,
-    SampleStatus,
-    ScoreDriftBaseline,
-    ScoreDriftSource,
-    ScoreDriftStatus,
-    SliceOutcome,
-    SliceOutcomes,
-)
-from idhazh.contracts.story_similarity_draw_sampling import (
-    ContentSimilarityDrawSampling,
-    DrawAttempt,
-    DrawSlice,
-)
-from idhazh.contracts.story_similarity_pair_verdict import (
-    PairBucket,
-    SameStoryVerdict,
-    StorySimilarityPairVerdict,
-)
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    StorySimilarityThresholdHistoryRow,
-)
 from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS, TaskPerformanceRow
+from idhazh.ledger.judge_contract import describe_ledger
 
 pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
@@ -373,8 +351,8 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
         "summary-quality-evals": EvalRow.csv_columns(),
         # The compact ledger keeps the winning writer's envelope attempt next to the row.
-        "threshold-history": (*StorySimilarityThresholdHistoryRow.model_fields, "attempt"),
-        "pair-verdicts": (*StorySimilarityPairVerdict.model_fields, "attempt"),
+        "threshold-history": (*describe_ledger("threshold-history").json_schema["properties"], "attempt"),
+        "pair-verdicts": (*describe_ledger("pair-verdicts").json_schema["properties"], "attempt"),
     }
 
 
@@ -399,62 +377,6 @@ def test_compact_write_projection_uses_native_fields() -> None:
     assert identity <= set(WriterIdentity.model_fields)
     assert set(compact) == {"envelope_version", "tier", "ledger", "period", "covers", "written_at_ms", "built_from", "writer", *identity}
     assert set(compact) - identity - {"envelope_version"} <= set(FileEnvelope.model_fields)
-
-
-def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    parsed = re.search(r"interface SliceOutcome extends DrawSlice \{(.*?)\n\}", source, re.S)
-    geometry = re.search(r"interface DrawSlice \{(.*?)\n\}", source, re.S)
-    assert parsed is not None
-    assert geometry is not None
-    assert set(re.findall(r"\b(\w+):", geometry[1])) == DrawSlice.model_fields.keys()
-    assert set(re.findall(r"\b(\w+):", parsed[1])) == SliceOutcome.model_fields.keys() - {
-        "available",
-    } - DrawSlice.model_fields.keys()
-    fields = {
-        "judgeSlices": ({"slices"}, SliceOutcomes.model_fields.keys()),
-        "judgeDriftBaseline": (
-            {"sources", "required_days", "date"},
-            (ScoreDriftBaseline.model_fields.keys() - {"share_floor"})
-            | (ScoreDriftSource.model_fields.keys() - {"run_id", "histogram_sha256"}),
-        ),
-        "judgeProbabilityEvidence": (
-            {"source_date", "source_run_id", "pairs", "yes", "bins"},
-            JudgeProbabilityEvidence.model_fields.keys() - {"fit_sha256"},
-        ),
-    }
-    for name, (used, native) in fields.items():
-        assert used == native
-        body = source.split(f"export function {name}(", 1)[1].split("\n}", 1)[0]
-        for field in native:
-            assert re.search(rf"\b{field}\b", body), (name, field)
-
-
-def test_judgement_draw_sampling_reads_native_shape_and_version() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-draw.ts")
-    fields = re.search(r"const \{ ([^}]+) \} = saved;", source)
-    version = re.search(r"const DRAW_SAMPLING_VERSION = '([^']+)';", source)
-    assert fields is not None and version is not None
-    assert set(fields[1].split(", ")) == (
-        ContentSimilarityDrawSampling.model_fields.keys() - DrawAttempt.model_fields.keys()
-    )
-    assert version[1] == ContentSimilarityDrawSampling.schema_version()
-
-
-def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    for name, native in (
-        ("SAMPLE_STATUS", SampleStatus),
-        ("DRIFT_STATUS", ScoreDriftStatus),
-        ("PROBABILITY_STATUS", JudgeProbabilityStatus),
-    ):
-        found = re.search(rf"export const {name} = \{{(.*?)\n\}} as const;", source, re.S)
-        assert found is not None
-        assert set(re.findall(r"^\s*(\w+):", found[1], re.M)) == {entry.value for entry in native}
-    verdicts = re.search(r"const VERDICTS = \[(.*?)\] as const;", source)
-    assert verdicts is not None
-    assert set(re.findall(r"'([^']+)'", verdicts[1])) == {entry.value for entry in SameStoryVerdict}
-    assert ts_literal("frontend/src/lib/console/judge-observations.ts", "PAIR_BUCKETS") == tuple(PairBucket)
 
 
 def explorer_ledgers() -> tuple[str, ...]:

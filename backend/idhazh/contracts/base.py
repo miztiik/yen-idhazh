@@ -782,8 +782,8 @@ class Contract(Model):
     rename of the Python class. The document's `version` defaults to the newest
     changelog entry but accepts an older date-stamp, so a payload written by an
     earlier run still validates and a read-side migration has something to
-    branch on. A contract can require an explicit version when an unstamped
-    input has never been part of its format.
+    branch on. A contract can keep an older default when expanding readers
+    ahead of writers, or require a version when unstamped input never existed.
     """
 
     __schema_stem__: ClassVar[str] = ""
@@ -806,12 +806,16 @@ class Contract(Model):
 
     @model_validator(mode="before")
     @classmethod
-    def _stamp_current_version(cls, data: Any) -> Any:
+    def _stamp_missing_version(cls, data: Any) -> Any:
         if cls.__require_explicit_version__:
             return data
         if isinstance(data, dict) and "version" not in data:
-            return {**data, "version": cls.schema_version()}
+            return {**data, "version": cls._unstamped_version()}
         return data
+
+    @classmethod
+    def _unstamped_version(cls) -> str:
+        return cls.schema_version()
 
     @classmethod
     def schema_version(cls) -> str:
@@ -832,7 +836,7 @@ class Contract(Model):
         schema = cls.model_json_schema()
         if not cls.__require_explicit_version__:
             # The validator supplies the stamp on read, so the schema declares its default.
-            schema["properties"]["version"]["default"] = cls.schema_version()
+            schema["properties"]["version"]["default"] = cls._unstamped_version()
             required = [name for name in schema.get("required", []) if name != "version"]
             if required:
                 schema["required"] = required

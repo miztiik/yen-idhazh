@@ -16,6 +16,12 @@ import { serializeParquet } from "../src/parquet/wasm-serializer";
 import { buildIdentityCells } from "../src/row-identity";
 import { appendIdentityColumns, describeObjectSchema } from "../src/row-schema";
 import { readLedgerDay } from "../src/read-period";
+import { admitSimilarityJudgeRow } from "@idhazh/common-contracts/similarity-judge/admit-row";
+import { SimilarityPairRowSchema } from "@idhazh/common-contracts/similarity-judge/pair-row";
+import { SimilarityThresholdStoredRowSchema } from "@idhazh/common-contracts/similarity-judge/threshold-row";
+import { shaText } from "@idhazh/common-contracts/similarity-judge/digests";
+import { readLedgerFile } from "../src/read-ledger-file";
+import { canonicalSimilarityJson } from "@idhazh/common-contracts/similarity-judge/canonical-json";
 
 const common = z.object({ version: z.string(), date: z.string(), run_id: z.string() });
 const ledgers = {
@@ -29,11 +35,11 @@ const ledgers = {
   },
   "pair-verdicts": {
     family: "content-similarity-judge", version: "2026-11-30",
-    payload: common.extend({ work_part_index: z.int(), pair_key: z.string(), verdict: z.string() }),
+    payload: SimilarityPairRowSchema,
   },
   "threshold-history": {
     family: "content-similarity-judge", version: "2026-11-30",
-    payload: common.extend({ scorer_model: z.string() }),
+    payload: SimilarityThresholdStoredRowSchema,
   },
 } as const;
 type Name = keyof typeof ledgers;
@@ -73,7 +79,28 @@ function writer(run_id: string, attempt: number, legacy = false) {
 
 function stored(name: Name, date: string, run: number, extras: Record<string, unknown>, attempt = 1, legacy = false): Stored {
   const identity = writer(`${date}-${run}`, attempt, legacy);
-  return { identity, row: { date, version: ledgers[name].version, run_id: identity.run_id, ...extras } };
+  const base = { date, version: ledgers[name].version, run_id: identity.run_id };
+  const model = { scorer_model: "encoder", cosine_weight: 1, config_versions: '{"judges/similarity.json":"2026-12-21"}' };
+  const payload = name === "pair-verdicts" ? {
+    ...model, work_part_index: 0, pair_key: shaText("a".repeat(64) + "b".repeat(64)),
+    left_url_key: "a".repeat(64), right_url_key: "b".repeat(64),
+    similarity_score: 0.8, cosine: 0.8, headline: false, bucket: "middle_coarse",
+    slice_low: 0.7, slice_high: 0.9, slice_pairs_available: 2, slice_pairs_judged: 1,
+    lower_threshold_in_force: 0.7, upper_threshold_in_force: 0.9,
+  } : name === "threshold-history" ? {
+    ...model, lower_threshold_before: 0.7, lower_share_level: 0.25, lower_nights_used: 0, lower_usable_pairs_used: 0,
+    lower_pull_centre: 1, lower_nights_beyond_ignore_range: 0,
+    lower_move_limited_by: "none", lower_held_because: "not_enough_evidence", lower_threshold_after: 0.7,
+    upper_threshold_before: 0.9, upper_share_level: 0.9, upper_nights_used: 0, upper_usable_pairs_used: 0,
+    upper_pull_centre: 1, upper_nights_beyond_ignore_range: 0,
+    upper_move_limited_by: "none", upper_held_because: "not_enough_evidence", upper_threshold_after: 0.9,
+    runners_expected: 1, runners_reported: 0, pairs_dealt: 0, pairs_valid: 0, pairs_agreed: 0,
+    pairs_unreadable: 0, pairs_refused: 0, pairs_abandoned: 0,
+  } : {};
+  const value = { ...base, ...payload, ...extras };
+  const row = name === "pair-verdicts" || name === "threshold-history"
+    ? admitSimilarityJudgeRow(name, value, { mode: "write", date, run_id: identity.run_id, attempt }) : value;
+  return { identity, row: row as Stored["row"] };
 }
 
 function unitId(name: Name, covers: string, writer: WriterIdentity) {
@@ -85,7 +112,8 @@ function unitId(name: Name, covers: string, writer: WriterIdentity) {
 
 async function file(
   state: string, name: Name, covers: string, storedRows: Stored[], clock: number,
-  options: { period?: Period; legacy?: boolean; format?: "json"; digest?: string; fileVersion?: string } = {},
+  options: { period?: Period; legacy?: boolean; format?: "json"; digest?: string; fileVersion?: string;
+    payload?: z.ZodType } = {},
 ) {
   const { family, payload, version } = ledgers[name];
   const period = options.period ?? null;
@@ -93,7 +121,7 @@ async function file(
   const unit = unitId(name, covers, identity);
   const fileId = createFileId({ unit, attempt: identity.attempt, writtenAtMs: clock });
   const envelopeVersion = options.legacy ? "2026-10-10" : undefined;
-  const columns = appendIdentityColumns(describeObjectSchema(payload).fields, envelopeVersion);
+  const columns = appendIdentityColumns(describeObjectSchema(options.payload ?? payload).fields, envelopeVersion);
   const rows = storedRows.map(({ identity, row }) => {
     const cells = { ...buildIdentityCells(name, row.date, identity, unitId(name, row.date, identity)), ...row };
     return Object.fromEntries(columns.map(({ name }) => [name, cells[name as keyof typeof cells]]));
@@ -189,7 +217,7 @@ test("chooses yearly, monthly, and daily sources ahead of raw and honors quiet a
   await withState(async (state, read) => {
     const name = "pair-verdicts";
     const pair = (day: string, run: number, part = 0, version = "2026-11-30") =>
-      stored(name, day, run, { work_part_index: part, pair_key: "a".repeat(64), verdict: "same-story", version });
+      stored(name, day, run, { work_part_index: part, version });
     const yearDay = "2026-11-15", monthDay = "2027-02-09", packedDay = "2027-03-04";
     const quiet = "2027-03-05", lost = "2027-03-06", lostInYear = "2026-11-16";
     const first = pair(yearDay, 1, 0, "2026-11-18");
@@ -255,7 +283,7 @@ test("filters unverified raw evidence and refuses to follow a linked day", async
     const name = "pair-verdicts";
     const day = "2026-12-05", linked = "2026-12-06";
     const pair = (run: number) =>
-      stored(name, day, run, { work_part_index: 0, pair_key: "b".repeat(64), verdict: "same-story" });
+      stored(name, day, run, { work_part_index: 0 });
     const valid = await file(state, name, day, [pair(1)], 1);
     await file(state, name, day, [pair(2)], 2, { digest: "0".repeat(64) });
     await file(state, name, day, [pair(3)], 3, { fileVersion: versionAfterCeiling(name) });
@@ -275,7 +303,7 @@ test("a pinned read names the ledger whose own bytes failed and leaves a fault o
     const pinned = (source = localCouncilLedgerSource(state)) => openCouncilLedgerReader(repoRoot, "config", { ...source, pinned: true });
     const failure = (read: Promise<unknown>) => read.then(() => undefined, (error: unknown) => error);
 
-    const pair = stored("pair-verdicts", day, 1, { work_part_index: 0, pair_key: "b".repeat(64), verdict: "same-story" });
+    const pair = stored("pair-verdicts", day, 1, { work_part_index: 0 });
     await file(state, "pair-verdicts", day, [pair], 1, { fileVersion: versionAfterCeiling("pair-verdicts") });
     const ahead = await failure(pinned()("pair-verdicts", [day]));
     expect(ahead).toBeInstanceOf(CouncilLedgerEvidenceRefused);
@@ -292,5 +320,147 @@ test("a pinned read names the ledger whose own bytes failed and leaves a fault o
     const thrown = await failure(pinned(broken)("canary-verdicts", [day]));
     expect(thrown).toBe(tree);
     expect(thrown).not.toBeInstanceOf(CouncilLedgerEvidenceRefused);
+  });
+});
+
+test("native judge readers admit historical and same-day missing nullable cells without projection", async () => {
+  await withState(async (state, read) => {
+    const day = "2026-12-21";
+    let clock = 0;
+    for (const name of ["pair-verdicts", "threshold-history"] as const) {
+      const schema = ledgers[name].payload;
+      const historical = z.strictObject(Object.fromEntries(Object.entries(schema.shape)
+        .filter(([, field]) => !field.safeParse(undefined).success)));
+      for (const version of ["2026-11-18", "2026-12-21"]) {
+        for (const format of [undefined, "json"] as const) {
+          const row = stored(name, day, ++clock, { version });
+          const saved = await file(state, name, day, [row], clock, {
+            fileVersion: version, payload: historical, ...(format ? { format } : {}),
+          });
+          // A projection supplied by a caller must not erase the native evidence.
+          const projected = { schema: common, schemaVersion: "2026-12-21", projectedFields: ["version", "date", "run_id"] };
+          expect((await readLedgerFile(saved.path, name, projected)).rows[0]?.row).toEqual(row.row);
+          const native = await readLedgerDay<object>({
+            ledger: name, day, rawFiles: [saved.path], contract: { schema, schemaVersion: "2026-12-21" },
+          });
+          expect(native.rows[0]?.row).toEqual(row.row);
+        }
+      }
+      const council = await read(name, [day], { rawOnly: true });
+      expect(council.complete).toBe(true);
+      expect(council.rows).toHaveLength(4);
+      expect(council.rows.every(held => held.row.version === "2026-11-18" || held.row.version === "2026-12-21")).toBe(true);
+    }
+  });
+});
+
+test("judge readback verifies retired cells and stored identities before admitting business rows", async () => {
+  await withState(async (state) => {
+    const name = "threshold-history", day = "2026-12-21";
+    const schema = SimilarityThresholdStoredRowSchema;
+    const payload = z.strictObject({ ...schema.shape, lower_move: z.number() });
+    const value = stored(name, day, 1, {});
+    value.row.lower_move = 7;
+    value.row.run_id = `${day}-9`;
+    const saved = await file(state, name, day, [value], 1, { format: "json", payload });
+    const contract = { schema, schemaVersion: "2026-12-21" };
+    const decoded = await readLedgerFile(saved.path, name, contract);
+    expect(decoded.rows[0]?.row).not.toHaveProperty("lower_move");
+    expect(decoded.rows[0]?.identity.run_id).toBe(`${day}-9`);
+    const original = await readFile(saved.path, "utf8");
+    const changed = original.replace('"lower_move":7', '"lower_move":8');
+    expect(changed).not.toBe(original);
+    await writeFile(saved.path, changed);
+    await expect(readLedgerFile(saved.path, name, contract)).rejects.toThrow();
+
+    for (const format of [undefined, "json"] as const) {
+      const invalid = stored(name, day, 2, {});
+      invalid.row.attempt = 3;
+      const wrongIdentity = await file(state, name, day, [invalid], format ? 3 : 2, format ? { format } : {});
+      await expect(readLedgerFile(wrongIdentity.path, name, contract)).rejects.toThrow();
+    }
+  });
+});
+
+test("judge readers refuse unknown cells and chat diagnostics while preserving historical token evidence", async () => {
+  await withState(async state => {
+    const day = "2026-12-21";
+    for (const name of ["pair-verdicts", "threshold-history"] as const) {
+      const value = stored(name, day, 1, {});
+      value.row.unrecognized_diagnostic = null;
+      const payload = z.strictObject({ ...ledgers[name].payload.shape, unrecognized_diagnostic: z.string().nullable() });
+      for (const format of [undefined, "json"] as const) {
+        const saved = await file(state, name, day, [value], format ? 2 : 1, { payload, ...(format ? { format } : {}) });
+        await expect(readLedgerFile(saved.path, name, {
+          schema: common, schemaVersion: "2026-12-21", projectedFields: ["version", "date", "run_id"],
+        })).rejects.toThrow();
+      }
+    }
+    const pair = stored("pair-verdicts", day, 1, {
+      verdict: "NO", verdict_swapped: "NO", readings_agree: true,
+      judge_model: "judge", prompt_digest: "c".repeat(64), grammar_digest: "d".repeat(64),
+      grammar_applied: true, judge_policy_version: "2026-11-30",
+      first_token_margin: 0.25, first_token_probabilities: '{"YES":0.25}', tokens_in: 3, tokens_out: 2,
+    });
+    const contract = { schema: SimilarityPairRowSchema, schemaVersion: "2026-12-21" };
+    for (const format of [undefined, "json"] as const) {
+      const saved = await file(state, "pair-verdicts", day, [pair], format ? 4 : 3, format ? { format } : {});
+      const [held] = (await readLedgerFile(saved.path, "pair-verdicts", contract)).rows;
+      expect(held?.row.first_token_probabilities).toBe('{"YES":0.25}');
+      expect(held?.row.tokens_in).toBe(3);
+      const chat = { ...pair, row: { ...pair.row, judge_policy_version: "2026-12-21" } };
+      const refused = await file(state, "pair-verdicts", day, [chat], format ? 6 : 5, format ? { format } : {});
+      await expect(readLedgerFile(refused.path, "pair-verdicts", contract)).rejects.toThrow();
+    }
+  });
+});
+
+test("threshold admission uses the original compact row attempt and preserves diagnostic strings", async () => {
+  await withState(async state => {
+    const name = "threshold-history", day = "2026-12-21";
+    const value = stored(name, day, 9, {}, 2);
+    const draw = {
+      version: "2026-11-29", date: day, run_id: value.row.run_id, attempt: 2,
+      merge_floor: 0.9, lower_anchor: 0.7, lower_threshold: 0.7, half_width: 0.05, pair_budget: 10,
+      slices: [
+        { bucket: "fully_dissimilar", low: -1, high: 0.65 },
+        { bucket: "lower_thin", low: 0.65, high: 0.75 },
+        { bucket: "middle_coarse", low: 0.75, high: 0.85 },
+        { bucket: "upper_thin", low: 0.85, high: 0.95 },
+        { bucket: "fully_similar", low: 0.95, high: 1 },
+      ],
+    };
+    value.row.draw_sampling = canonicalSimilarityJson(draw, false);
+    value.row.canary_answers = '{"known":["NO","NO",null,null,0,0]}';
+    value.row.canary_reasons = '{"known":["Different event.",null]}';
+    value.row.judge_feedback = "PRIVATE_INVALID_FEEDBACK";
+    const contract = { schema: SimilarityThresholdStoredRowSchema, schemaVersion: "2026-12-21" };
+    expect(() => admitSimilarityJudgeRow(name, value.row, {
+      mode: "write", date: day, run_id: value.row.run_id, attempt: 2,
+    })).toThrow();
+    await index(state, name, "yearly", []);
+    await index(state, name, "monthly", []);
+    for (const format of [undefined, "json"] as const) {
+      const saved = await file(state, name, day, [value], format ? 2 : 1, { period: "daily", ...(format ? { format } : {}) });
+      const original = await readFile(saved.path);
+      const [held] = (await readLedgerFile(saved.path, name, contract)).rows;
+      expect(held?.identity.attempt).toBe(2);
+      expect(held?.row).toMatchObject({
+        draw_sampling: value.row.draw_sampling, config_versions: value.row.config_versions,
+        canary_answers: value.row.canary_answers, canary_reasons: value.row.canary_reasons, judge_feedback: null,
+      });
+      expect(await readFile(saved.path)).toEqual(original);
+      await index(state, name, "daily", [saved.entry]);
+      const council = await openCouncilLedgerReader(repoRoot, "config", state)(name, [day], { packedOnly: true });
+      expect(council.complete).toBe(true);
+      expect(council.rows[0]?.row.draw_sampling).toBe(value.row.draw_sampling);
+      for (const change of [{ attempt: 1 }, { date: "2026-12-20" }, { run_id: `${day}-10` }]) {
+        const wrong = { ...value, row: { ...value.row, judge_feedback: null,
+          draw_sampling: canonicalSimilarityJson({ ...draw, ...change }, false) } };
+        const refused = await file(state, name, day, [wrong], 3, { period: "daily", ...(format ? { format } : {}) });
+        await expect(readLedgerFile(refused.path, name, contract)).rejects.toThrow();
+      }
+      await rm(saved.path);
+    }
   });
 });

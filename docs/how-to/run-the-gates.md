@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-20
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -24,7 +24,8 @@ unstaged edits and untracked files. Use `--base <ref>` for a different base.
 Every selected group prints the path and reason that selected it. Shared
 contracts, config, styles, layouts and dependencies expand coverage. An unknown
 path or an unreadable base selects broader coverage, never an empty pass.
-`scope` checks whitespace and the changed paths under `state/`.
+`scope` checks whitespace and the changed paths under `state/`, then selects the
+jobs that follow.
 Documentation-only changes stop there unless a test reads the document.
 For code changes, `gates` runs the full Python suite, lint and type checks.
 It adds the native Bun suites only when their packages or shared inputs change.
@@ -34,6 +35,8 @@ recorded-input tests without dispatching a content workflow.
 `site` type-checks and builds the real site once, checks the Pages size limit
 and published Parquet columns, and runs one browser smoke against that build.
 It runs frontend logic and tooling tests only when selected.
+`lint-workflows` runs only when a workflow or action file changes, and checks
+that GitHub can read every workflow file ([Workflow-file lint](#workflow-file-lint)).
 
 | Group | What it checks | Preparation |
 | --- | --- | --- |
@@ -194,7 +197,9 @@ does not install frontend packages for it; the selector uses Node's built-ins.
 application jobs. `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
-the standalone Python suite and cross-language wire check on Linux. Dispatch
+the standalone Python suite and cross-language wire check on Linux.
+`workflow_files` selects the workflow-file lint when a path under
+`.github/workflows/` or `.github/actions/` changes. Dispatch
 and unreadable ranges select all these checks. A document named in
 `frontend/scripts/doc-test-inputs.ts` is a test input, not a docs-only edit.
 
@@ -941,6 +946,66 @@ exits, including refusals and no-range notices. The two Python checks in
 grain/suffix and no-union-merge coverage. This section stays on the gate page
 because it defines what the CI gate certifies, not a second test policy.
 
+### Workflow-file lint
+
+The `lint-workflows` job runs actionlint over every file in `.github/workflows/`
+when a workflow or action file changes, and is skipped otherwise
+([how it is selected](../reference/test-selection.md)). A finding fails the job.
+
+**What it certifies.** That GitHub can parse each workflow file: its structure,
+its expressions, and the contexts and functions they use. GitHub refuses a file
+that fails this - for example a status function such as `cancelled()` in a step
+`env` value, where only `if:` allows it - and a refused file starts no scheduled
+or manual run. No other job or test checks that a workflow file parses, so without
+this job CI stays green on a file GitHub will not run. It does not check what a
+script in a `run:` body does, or what a workflow does when it runs.
+
+**Beneficiary and cost.** The beneficiary is catching an unparseable workflow
+file on the pull request instead of after the merge. Only a change that touches
+a workflow or action file pays: one more job, about 2.4 MB downloaded and about
+10 seconds (an estimate), on its own runner beside `gates` and `site`, which
+every such change already runs. It adds a runner, not wall-clock time. The
+binary is third-party code fetched at run time.
+
+**The latest release, not a pin.** Each run downloads the latest release, with
+no version, hash or lock file. The rules the lint checks are GitHub's, and they
+gain contexts, functions and action inputs over time, so a fixed build goes
+stale and starts rejecting syntax GitHub accepts; keeping a pin current is a
+chore nobody sees until a run fails. The cost is that a new release can report a
+finding the last one did not. The job prints the version it ran, and a finding
+names its file and line. The job reads only `.github` and writes nothing. Only
+its download step holds the read-only token; the binary runs in a later step
+without it, so a bad release can change this job's verdict and nothing else.
+
+**A failed download is a warning.** If the release cannot be downloaded - the
+host is unavailable, the request is rate limited, or the release no longer has
+the expected archive - the job writes a warning annotation on the run and
+passes. The lint guards workflow files, and its only outside dependency is a
+third party's release, so failing there would block every pull request that
+touches a workflow or action file for a reason unrelated to the change. The
+price is that while the release cannot be fetched, a broken file can merge
+unlinted. Only the download is excused: an archive that will not unpack, a
+binary that will not run and every finding fail the job.
+
+**No shell or Python checking.** The job passes `-shellcheck= -pyflakes=`, which
+turns off the checkers actionlint would otherwise run over each `run:` body. The
+gate answers one question, whether GitHub can parse the file. A style finding in
+a script is advice and does not stop GitHub parsing it, and a stricter release
+of a checker could fail files nobody changed. The price is the one in
+[Inline shell is not linted](../reference/ci-dispatch-inputs.md#inline-shell-is-not-linted):
+a mistake inside a `run:` body is found only when the step runs.
+
+Run the same check before you push a workflow or action edit, because a file
+GitHub cannot parse starts no run to report the fault. Put an actionlint build
+for your platform on `PATH` (the release address is the
+`ACTIONLINT_RELEASE_REPOSITORY` value in `.github/workflows/ci.yml`) and run this
+from the repository root. It exits 0 when every file is clean and 1 when it
+reports a finding:
+
+```powershell
+actionlint -no-color -shellcheck= -pyflakes=
+```
+
 ## Direct backend checks
 
 **CI is authoritative and it is faster than your machine by between six
@@ -1236,9 +1301,10 @@ which `pytest` above runs.
 `.github/scripts/` on 2026-09-23. That directory now holds only the retained
 TypeScript generation experiment; caller support and tests live under
 `tools/`. No linter reads a workflow's inline shell, because a
-`run:` body is a string inside YAML rather than a file. Tests under
-`backend/tests/workflows/` cover standalone programs and application behavior
-without reading workflow declarations
+`run:` body is a string inside YAML rather than a file, and the
+[workflow-file lint](#workflow-file-lint) leaves its shell checker off. Tests
+under `backend/tests/workflows/` cover standalone programs and application
+behavior without reading workflow declarations
 ([../reference/ci-dispatch-inputs.md](../reference/ci-dispatch-inputs.md#inline-shell-is-not-linted)).
 
 **`ruff format` is not a gate.** `ruff format --check .` reports dozens of files

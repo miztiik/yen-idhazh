@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -28,12 +28,13 @@ Measured 2026-09-17, before the rule was enforced: `idhazh.json` did not name **
 
 ## Where a knob is written up
 
-Eight pages, one question each. Arrive at the one holding your question and stop.
+Each page answers one question. Arrive at the one holding your question and stop.
 
 | Page | The question it answers |
 | --- | --- |
 | this one | What is a knob, what is not one, and what happens to one nothing reads |
 | [config/model-file.md](config/model-file.md) | Which model runs, and what runtime settings and turn markers are declared for those exact bytes |
+| [config/content-similarity-judge.md](config/content-similarity-judge.md) | Which settings bound the story judge's request and optional explanation |
 | [config/appearance.md](config/appearance.md) | What a reader's page and an operator's console are drawn from, and which file owns a key two files name |
 | [config/summary-length.md](config/summary-length.md) | How much of an article is read, whether it is summarized, and what a training candidate must clear |
 | [config/source-lifecycle.md](config/source-lifecycle.md) | Which settings rest, retire or keep out a feed, and what the `collect` settings that remain tune |

@@ -5,8 +5,11 @@ import { z } from "zod";
 import type { LedgerRegistration } from "./ledger-types";
 import { validateRegistration } from "./registration";
 import { regularLedgerPath } from "./regular-ledger-path";
+import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
 
 // Only the stored-format ceiling and settlement key are needed here; callers own the payloads.
+const pair = similarityJudgeLedgerContract("pair-verdicts")!;
+const threshold = similarityJudgeLedgerContract("threshold-history")!;
 const LEDGERS = {
   "canary-runs": {
     family: "model-guardrails", version: CANARY_RUN_VERSION, key: ["run_id", "canary_id"],
@@ -15,10 +18,10 @@ const LEDGERS = {
     family: "model-guardrails", version: CANARY_VERDICT_VERSION, key: ["canary_run_id", "canary_id"],
   },
   "pair-verdicts": {
-    family: "content-similarity-judge", version: "2026-12-11", key: ["run_id", "work_part_index", "pair_key"],
+    family: "content-similarity-judge", version: pair.schemaVersion, key: pair.settleKey,
   },
   "threshold-history": {
-    family: "content-similarity-judge", version: "2026-12-11", key: ["run_id"],
+    family: "content-similarity-judge", version: threshold.schemaVersion, key: threshold.settleKey,
   },
 } as const;
 type CouncilLedgerName = keyof typeof LEDGERS;

@@ -32,7 +32,7 @@ import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { assertNoAmbientProxy, GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
 import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
-import { similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "./derive-similarity-reading";
+import { explanationAnswerBytes, similarityBoundedReading, similarityReadingStamp, similarityUserTurn } from "./derive-similarity-reading";
 import {
   DEFAULT_CONFIG_DIR,
   loadSimilarityEvaluationTuning,
@@ -40,7 +40,8 @@ import {
   resolvePrivateEvaluationOutput,
   validateEvaluationSetInputs,
 } from "./freeze-similarity-evaluation";
-import { readChatVerdict, VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
+import { readChatVerdict, verdictJsonSchema } from "./read-chat-verdict";
+import type { ExplanationKnobs } from "./declare-similarity-settings";
 import {
   decodeUtf8,
   readSimilaritySystemPrompt,
@@ -149,6 +150,7 @@ function serializeJudgeSettingsForDigest(judge: ReviewJudgeKnobs): Record<string
     draw: serializedDraw,
     flush_every_pairs: judge.flush_every_pairs,
     judge_temperature: jsonFloat(judge.judge_temperature),
+    ...(judge.explanation.enabled ? { explanation: judge.explanation } : {}),
     thresholds: {
       far_gap: jsonFloat(thresholds.far_gap),
       far_gap_step: jsonFloat(thresholds.far_gap_step),
@@ -227,12 +229,12 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
   if (!("--ctx-size" in effectiveServer) && !("-c" in effectiveServer)) {
     throw new Error(`config/${modelSource.models_file} declares no --ctx-size`);
   }
-  const system = await readSimilaritySystemPrompt(root, app.prompt_files.compare_articles);
   const judge = reviewSettings.judge;
+  const system = await readSimilaritySystemPrompt(root, app.prompt_files.compare_articles, judge.explanation);
   const grammar = judge.bounded_thinking !== null
-    ? similarityBoundedReading(rawSummarizer, judge.bounded_thinking).grammar
-    : canonicalSimilarityJson(VERDICT_JSON_SCHEMA, false);
-  const stamp = similarityReadingStamp(system, rawSummarizer.id, judge.judge_temperature, grammar);
+    ? similarityBoundedReading(rawSummarizer, judge.bounded_thinking, judge.explanation).grammar
+    : canonicalSimilarityJson(verdictJsonSchema(judge.explanation), false);
+  const stamp = similarityReadingStamp(system, rawSummarizer.id, judge.judge_temperature, grammar, judge.explanation);
 
   const inputs = [
     { path: "config/idhazh.json", bytes: appBytes },
@@ -290,6 +292,7 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
           judge_temperature: 0,
           request_timeout_minutes: judge.request_timeout_minutes,
           bounded_thinking: judge.bounded_thinking,
+          explanation: judge.explanation,
         },
         model: rawSummarizer,
         canaries: [],
@@ -311,7 +314,7 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
       ...sampling,
       temperature: judge.judge_temperature,
       model: rawSummarizer.id,
-      max_tokens: maxTokens,
+      max_tokens: maxTokens + explanationAnswerBytes(judge.explanation),
       n: 1,
       stream: false,
       cache_prompt: !Object.hasOwn(effectiveServer, "--no-cache-prompt"),
@@ -320,7 +323,7 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
         json_schema: {
           name: "similarity_verdict",
           strict: true,
-          schema: VERDICT_JSON_SCHEMA,
+          schema: verdictJsonSchema(judge.explanation),
         },
       },
       stop: [],
@@ -381,7 +384,7 @@ export type ClassifiedChatReply = {
   cachedTokens: number | null;
 };
 
-export function classifyChatReply(rawText: string): ClassifiedChatReply {
+export function classifyChatReply(rawText: string, explanation?: ExplanationKnobs): ClassifiedChatReply {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
@@ -499,7 +502,7 @@ export function classifyChatReply(rawText: string): ClassifiedChatReply {
       cachedTokens: cacheN,
     };
   }
-  const checked = readChatVerdict(parsed);
+  const checked = readChatVerdict(parsed, explanation);
   return {
     verdict: checked.verdict,
     refusalReason: checked.verdict === null ? "invalid_literal" : null,
@@ -621,7 +624,7 @@ export async function captureSingleEvaluationReading(input: {
   const started = performance.now();
   const rawResponse = await input.transport(requestJson, input.signal);
   const elapsedSeconds = (performance.now() - started) / 1000;
-  const classified = classifyChatReply(rawResponse);
+  const classified = classifyChatReply(rawResponse, input.runtime.judge.explanation);
   if (classified.refusalReason !== null) {
     emitEvaluationEvent({
       event: "evaluation-reading-refused",

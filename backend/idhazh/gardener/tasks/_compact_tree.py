@@ -90,7 +90,6 @@ from pathlib import Path
 from typing import NamedTuple, assert_never
 
 from idhazh import atomic_write, day_partition, ledger
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.collection_prune import Recovery, StopReason, stop_for
 from idhazh.contracts.file_envelope import Format, Period
 from idhazh.contracts.gardener_events import (
@@ -107,6 +106,7 @@ from idhazh.gardener import error_cause, event_log, ledger_marks, named_trees
 from idhazh.gardener.error_cause import ErrorCause
 from idhazh.gardener.file_listing import FileListing, OverBudgetError
 from idhazh.ledger import LedgerStoredRow
+from idhazh.ledger.keys import DoorContract
 from idhazh.site_weight import BYTES_PER_MB
 
 #: Each period's index as a pass holds it, by what each entry covers.
@@ -617,12 +617,12 @@ class CompactTree:
         first = ledger.compact_path(self.state_dir, self.ledger, Period.MONTHLY, f"{year}-01")
         return first.parent
 
-    def load[C: LedgerContract](self, path: Path, *, model: type[C]) -> list[LedgerStoredRow]:
+    def load(self, path: Path, *, model: DoorContract) -> list[LedgerStoredRow]:
         """One ledger file's rows beside their identity, read as the pass decides."""
         self.looked.add(path)
         return ledger.load_registered_stored([path], ledger=self.ledger, model=model)
 
-    def read_raw_day[C: LedgerContract](self, day: str, *, most: int, model: type[C]) -> RawDay:
+    def read_raw_day(self, day: str, *, most: int, model: DoorContract) -> RawDay:
         """One day's raw files read for packing, oldest first; nothing about the day is decided.
 
         A file whose envelope or rows this build cannot read is named for the

@@ -812,18 +812,18 @@ def test_a_listing_that_fails_names_its_exception_by_type_and_never_quotes_it(
 def test_a_crash_is_said_by_its_type_and_still_raises(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Origin is gone, so the push loop's first fetch fails: the summary says so, and the error goes on.
-
-    Git's own message names the missing folder; the summary and the event name
-    the exception's type and nothing it said.
-    """
+    """An unreachable origin fails preparation without exposing its address."""
     _, checkout, settings = a_garden(tmp_path, monkeypatch, {AGED: "aged\n"}, BREAKS / "old-days.json")
     git(checkout, "remote", "set-url", "origin", str(tmp_path / "nowhere.git"))
     summary = tmp_path / "summary.md"
 
-    with caplog.at_level(logging.INFO), pytest.raises(RuntimeError, match="nowhere"):
+    with (
+        caplog.at_level(logging.INFO),
+        pytest.raises(RuntimeError, match="Git could not prepare the completed batch") as error,
+    ):
         landed(("old-days",), settings, checkout, monkeypatch, summary)
 
+    assert "nowhere" not in str(error.value)
     page = summary.read_text(encoding="ascii")
     assert page.startswith("### A task or the shard itself failed, and a person reads why (exit 1)\n")
     assert "The shard crashed on `RuntimeError`" in page

@@ -85,7 +85,8 @@ export async function processDigestShardWork(input: {
     const started = performance.now();
     const parked = started - work.ready;
     const address = { item_id: work.article.item_id, item_index: work.index };
-    const outOfTime = input.deadline - started < slowest;
+    const refusedBeforeGeneration = work.summaryAdmission !== undefined && "error" in work.summaryAdmission;
+    const outOfTime = !refusedBeforeGeneration && input.deadline - started < slowest;
     let summary: Summary;
     let visual: Awaited<ReturnType<typeof buildDigestVisualDecision>>["decision"] | undefined;
     let evalRow: Awaited<ReturnType<typeof buildDigestEvalRow>>;
@@ -106,13 +107,14 @@ export async function processDigestShardWork(input: {
         startModelCall: call => input.events?.startCall(address, call, input.signal),
         reportModelCall: (observation, capture) => input.events?.callDone(address, observation, capture),
       };
-      const window = await input.openItemWindow?.(input.signal);
+      const window = refusedBeforeGeneration ? undefined : await input.openItemWindow?.(input.signal);
       let completedModelWork = false;
       const modelStarted = performance.now();
       try {
         const result = await buildDigestSummary({
           article: work.article, exchange, attempt: input.writer.attempt,
           generatedAt: utcNow(), signal: input.signal,
+          admission: work.summaryAdmission,
         });
         let modelElapsed = performance.now() - modelStarted;
         summary = result.summary;

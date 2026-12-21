@@ -267,7 +267,7 @@ jobs:
         run: bun run services/model-guardrails/scripts/run-model-guardrails.ts
 
   # Plants this run's picked hostile pages through the digest's own planner entry and
-  # Python worker, then files one canary-runs row per page. The planner's file stays on
+  # native Work, then files one canary-runs row per page. The planner's file stays on
   # this runner and no artifact is uploaded, so work and assemble never read what this
   # job leaves; only its result rows and its own telemetry are committed.
   # docs/architecture/summarize/model-guardrails-planted-canaries.md.
@@ -576,7 +576,9 @@ jobs:
     # !cancelled() overrides implicit success() without reviving cancelled runs.
     if: ${{ !cancelled() && needs.plan-feed-ingestion.outputs.article_artifact_id != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Twice the `assemble` publication deadline in config/push-retry.json, so setup, the
+    # site rebuild and the gates fit after it. GitHub reads this before any config file.
+    timeout-minutes: 60
     env:
       PUBLISHER_WORKSPACE: backend/var/publication/assemble
       DISPATCH_COUNT: ${{ needs.plan-feed-ingestion.outputs.dispatch_count }}

@@ -124,8 +124,16 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
   sibling jobs still run. Confirm completion through the jobs API, then retrieve
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
-- **A failed job ends in a bare exception type and frame numbers, which reads as a lost message; the crash printer never prints one.**
-  `backend/idhazh/event_lines.py` is text-free by design: it writes exception types and `module:line` only, never a message, path or source line. The tell is `Traceback (most recent call last):`, frames such as `idhazh.stages.assemble:301`, then one bare line such as `ValueError`. Open that line at the run's `headSha`, then read the same job's Install step for the version of whatever the line calls, and reproduce under that version to see the message. **A step no summary needs - search vectors or article tags - no longer ends a job this way.** It drops alone and leaves a `<step> dropped` warning annotation on the run page: the same exception type and `module:line`. Both call the search encoder, so the failure is that process's: read its `search-encoder.lifecycle` and `search-encoder.request` events in the same job log ([text-encoder.md](../../architecture/text-encoder.md#the-search-encoder)).
+- **Historical Python Digest runs may end in a bare exception type and
+  frames such as `idhazh.stages.assemble:301`.** The Python crash printer
+  intentionally omits the message and source line. Read the frame at the
+  run's `headSha` and use the dependency version from that job's Install step
+  when reproducing it.
+- **For current Digest publication, read the native Publisher diagnostics in
+  the `assemble` job.** The `digest_publish_failed` event gives the refusal
+  code. For a failed gate, the forwarded diagnostics name the failing step
+  and exit code, not raw subprocess output
+  ([Publisher API](../api-routing.md#current-digest-publisher-family)).
 - **A CI job fails on files the change did not touch, and a fix stays red after its own cause is gone; both come from tools released since the last green run.** CI installs the newest `mypy`, `ruff`, `pytest` and the rest that `pyproject.toml` allows, so one commit can pass one day and fail the next, and two releases can break two steps. The tell: the errors name untouched files, and the failing job's `Successfully installed` line differs from the last green job's in some package. Diff the two lines, and remember a step that fails hides every step after it (pytest never ran behind a failing mypy):
   ```powershell
   gh api repos/<account/repo>/actions/jobs/<job-id>/logs --allow-escape-sequences | Select-String 'Successfully installed'

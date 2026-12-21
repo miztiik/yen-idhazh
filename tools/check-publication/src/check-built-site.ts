@@ -19,6 +19,7 @@ import {
 import {
   createFileId, createUnitId, decodeParquetTable, initializeParquetWasm, parquetFieldMismatch, parquetHistoricalFieldMismatch,
   readLedgerParquetEnvelope, readVerifiedParquetRows, validatePlannerFiles, writeAtomically,
+  readLedgerParquet, similarityJudgeLedgerContract,
   type LogicalField,
 } from "@idhazh/ledger-file-writer";
 import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
@@ -700,6 +701,12 @@ async function checkPublishedParquet(siteTree: string, repositoryRoot: string): 
     const contract = publishedContractForLedger(ledger);
     if (!contract) throw fail(`No native published-column contract is declared for ledger ${ledger}`);
     for (const file of files) {
+      const judge = similarityJudgeLedgerContract(ledger);
+      if (judge !== undefined) {
+        await readLedgerParquet<object>(file.absolutePath, judge.ledger, judge);
+        checked.push(file.relativePath);
+        continue;
+      }
       const bytes = readFileSync(file.absolutePath);
       const envelope = readLedgerParquetEnvelope(bytes, fail);
       const table = decodeParquetTable(bytes, fail);

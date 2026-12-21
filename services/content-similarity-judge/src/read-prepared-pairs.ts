@@ -26,7 +26,7 @@ export const DRAW_COLUMNS = [
   "slice_pairs_available", "slice_pairs_judged", "slice_pairs_usable", "sampling_chance",
   "lower_threshold_in_force", "upper_threshold_in_force",
   ...STRATUM_DRAW_COLUMNS,
-  "verdict", "verdict_swapped", "readings_agree",
+  "verdict", "verdict_swapped", "readings_agree", "verdict_reason", "verdict_swapped_reason",
   "first_token_margin", "judge_model", "prompt_digest", "grammar_digest", "decode_seconds", "tokens_in",
   "tokens_out", "judge_temperature", "grammar_applied", "first_token_probabilities", "thinking_spans",
   "judge_policy_version", "config_versions",
@@ -51,7 +51,9 @@ export function similaritySlots(cell: CouncilCell, trial: boolean) {
 }
 
 const STRATUM_COLUMN_SET: ReadonlySet<string> = new Set(STRATUM_DRAW_COLUMNS);
-const LEGACY_37_COLUMNS = DRAW_COLUMNS.filter(name => !STRATUM_COLUMN_SET.has(name));
+const REASON_COLUMNS: ReadonlySet<string> = new Set(["verdict_reason", "verdict_swapped_reason"]);
+const PRE_REASON_COLUMNS = DRAW_COLUMNS.filter(name => !REASON_COLUMNS.has(name));
+const LEGACY_37_COLUMNS = PRE_REASON_COLUMNS.filter(name => !STRATUM_COLUMN_SET.has(name));
 const LEGACY_35_COLUMNS = LEGACY_37_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out");
 const EMPTY_STRATUM_CELLS = Object.fromEntries(STRATUM_DRAW_COLUMNS.map(name => [name, ""])) as Record<
   (typeof STRATUM_DRAW_COLUMNS)[number],
@@ -60,12 +62,14 @@ const EMPTY_STRATUM_CELLS = Object.fromEntries(STRATUM_DRAW_COLUMNS.map(name => 
 
 export function readPairCsv(bytes: Buffer, allowLegacy = false): DrawPair[] {
   let header = false;
-  let legacyKind = "none" as "none" | "37" | "35";
+  let legacyKind = "none" as "none" | "pre_reason" | "37" | "35";
   const raw: unknown = parse(decodeUtf8(bytes), { columns(names: string[]) {
     const matches = (expected: readonly string[]) =>
       names.length === expected.length && names.every((name, index) => name === expected[index]);
     if (matches(DRAW_COLUMNS)) {
       legacyKind = "none";
+    } else if (matches(PRE_REASON_COLUMNS)) {
+      legacyKind = "pre_reason";
     } else if (allowLegacy && matches(LEGACY_37_COLUMNS)) {
       legacyKind = "37";
     } else if (allowLegacy && matches(LEGACY_35_COLUMNS)) {
@@ -77,6 +81,9 @@ export function readPairCsv(bytes: Buffer, allowLegacy = false): DrawPair[] {
     return names;
   } });
   if (!header) throw new PreparedWorkRefused("Similarity CSV has no header");
+  if (legacyKind !== "none" && Array.isArray(raw)) {
+    for (const row of raw) Object.assign(row, { verdict_reason: "", verdict_swapped_reason: "" });
+  }
   if (legacyKind === "37" && Array.isArray(raw)) {
     return z.array(TextCells).parse(raw.map(row => ({ ...row, ...EMPTY_STRATUM_CELLS })));
   }

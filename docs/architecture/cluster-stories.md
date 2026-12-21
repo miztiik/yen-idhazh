@@ -169,7 +169,7 @@ origin. The Council check exercises its own draw and generated files.
 When another job moves `main`, the publisher may have to rebuild against
 the new base. Re-encoding unchanged texts on every conflict retry can
 consume the
-[15-minute publication budget](publishing/committing.md#the-deadline-bounds-retries)
+[30-minute publication budget](publishing/committing.md#the-deadline-bounds-retries)
 before a push lands.
 
 `services/cluster-stories/src/cache-story-vectors.ts` maintains a bounded
@@ -239,7 +239,7 @@ per-request deadline, and `requireClusterPlanningFit` adds it once per date to
 the Council planning bound (two dates at 15 minutes need 36.83 minutes of the
 45 allowed). The Digest's slowest measured first call was 505 s, 56 percent of
 the limit, and a full 15-minute first call still fits the assemble job's
-30-minute bound (about 21.5 minutes, an estimate).
+60-minute bound (about 21.5 minutes, an estimate).
 
 Rejected, each for one reason:
 

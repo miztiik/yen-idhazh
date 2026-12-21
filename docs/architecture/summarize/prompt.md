@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -61,7 +61,14 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-The `summarize` block in `config/idhazh.json` supplies soft guides substituted into `config/prompts/write-digest-summary.txt` at render time. By default the prompt asks for at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose word for word. Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says.
+The `summarize` block in `config/idhazh.json` supplies soft guides substituted
+into `config/prompts/write-digest-summary.txt` at render time. The prompt asks
+for a complete opening sentence supported by the source and for prose, not
+placeholders. By default it asks for at most 180 words across 1 to 3 paragraphs
+of 2 to 4 direct sentences each, without padding short sources. A reply that
+passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose
+word for word. Its whitespace is tidied as
+[the next section](#paragraphs-follow-the-models-prose) says.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
@@ -286,6 +293,27 @@ source block. Cached tokens still occupy context; do not omit them. The
 startup summary diagnostic reports headroom at the empty request's full reply
 limit; longer articles may have a smaller reasoning budget.
 
+Native Work renders and counts each actual summary request before sending it.
+The live slot window comes from the shard's single server properties read; a
+missing or invalid window stops startup. With thinking off, the whole prepared
+article is sent unchanged if at least one output token fits. The summary reply
+limit is reduced only when the remaining room is smaller than the configured
+limit. Only when no reply token fits does Work render and count shorter
+paragraph prefixes of the sanitized body, within the extraction word cap.
+It takes the longest intact prefix that leaves room for the configured reply
+limit, before comparing a same-launch resume, assigning labels, analyzing
+the text or saving the Article. That same excerpt goes to the summary, optional
+chart and seen-text score. After preparation, only full-source scoring uses
+the original body.
+If no whole prefix fits, generation does not start and the item records
+`context_exceeded`. If the search hits the earlier of the request and shard
+deadlines, it records `model_timed_out` rather than guessing an excerpt.
+Thinking presets retain their existing admission behavior.
+The item log compares this count with the completion's reported prompt tokens,
+including cached tokens, and warns when the values disagree or usage is absent.
+It records count and generation-call times and signed room. A native HTTP 400
+context refusal records only safe numeric counts, never server text.
+
 The pre-call gate remains an estimate, not a certificate for every request: a measured
 scaffold and word rate, the chart addendum's UTF-8 bytes, and each request's
 response limit. It sizes the summary first, then skips the second request if
@@ -296,21 +324,25 @@ retained production replies and a constructed source-cap input measures those
 requests only; a repeated long source and its historical reply do not establish
 universal fit or present-day planning quality. Capacity diagnostics do not
 change admission, suppress a visual, reduce a response cap or replace existing
-summary-first handling.
+summary-first handling. The exact summary admission above does not change the
+chart request or its guard.
 
 A reply the output budget cuts inside the summary fails as `output_truncated`; one cut
 inside the answer about a chart keeps its summary, as [above](#summary-before-visual). A retry needs a deliberate input change and a configured attempt policy; repeating an identical deterministic request is not recovery.
 
 ## The shape is not the whole check
 
-After parsing, `to_summary` enforces publishability.
+The worker checks publishability after parsing.
 
+- Native Digest Work checks decoded title and summary lines before whitespace
+  normalization joins them. It recognizes keys after turning control characters
+  into spaces, but removes only trailing assignments that match the validated
+  labels without that folding and leave publishable prose. Title assignments,
+  quoted or unquoted classification headings, unmatched or embedded
+  assignments, and metadata-only replies fail as `bad_shape`. Ordinary mentions
+  inside prose and the structured classification stay unchanged.
 - Reject a normalized summary with no letters or digits as `bad_shape`.
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
-- In a classified digest reply, remove and log trailing standalone metadata
-  lines only when their values match the validated classification and prose
-  remains. Refuse other standalone classification assignments in the summary
-  or title as `bad_shape`. Ordinary mentions inside prose are not assignments.
 - For digest replies, measure the normalized summary after classification cleanup
   and reject it as `summary_too_short` if it falls below
   [`summarize.min_summary_chars`](../../concepts/config/summary-length.md#what-summary-length-decides).

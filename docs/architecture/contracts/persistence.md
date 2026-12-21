@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -66,6 +66,39 @@ The paths come back ascending by the day each file covers, never by path string.
 **A raw write into a paused or retired family from a pipeline job writes nothing**, returns an empty list and logs one warning, through `ledger.accepts_new_rows` ([ledger-registry.md](ledger-registry.md)). A `persist_period` write, and a raw write from `migrate`, `run-tasks` or `history` - the members of `MAINTENANCE_JOBS` beside `ServerJob` - are never skipped, because each files rows again that were already recorded.
 
 **`load` is the inverse of `persist` and nothing else.** It reads each file's container from the file's own first bytes, never from its suffix, and validates the envelope against finite provenance pairs. Current writes use the Python Parquet or JSON-lines producer. Historical corrected raw `host-fingerprint` files from `telemetry.silicon` retain their original provenance and remain readable; removing a collector does not rewrite stored bytes. It refuses a mismatched container/writer pair and a file written under a newer shape than this build declares. `load_stored` is the same read with identity cells retained. Host history has its original canonical digest and row identity checked before finite legacy normalization. Neither read removes duplicates.
+
+The production judge contract bridge is
+`backend/idhazh/ledger/judge_contract.py`. `describe_ledger` obtains native
+JSON Schema, ordered scalar columns, envelope-version-specific identity
+columns and settle keys for exactly `pair-verdicts` and `threshold-history`.
+`admit_rows` sends one bounded batch of contract cells and original
+date/run/attempt contexts to a fixed Bun command on stdin. The native
+declarations live in `packages/common-contracts/src/similarity-judge/`;
+`packages/ledger-file-writer/src/judge-ledger-contract-cli.ts` only describes
+and validates, never renders files. Diagnostic JSON remains unchanged text.
+Python restores declared floating-point scalar types after the JSON handoff,
+so its canonical digest does not mistake `1.0` for an integer.
+
+The registered door routes exactly these two ledgers through the bridge.
+`door_contract` returns their native declaration, not a Python row model;
+`load_registered_stored` returns validated dictionaries beside the original
+`RowIdentity`. The Python gardener, live builder, day removal and physical
+PyArrow renderer keep their existing lifecycle. Python raw writes are refused;
+the existing TypeScript service writer still writes them.
+`judge_storage.py` verifies the original full-row digest and file and row
+identities before removing only identity cells and asking for native admission.
+The single physical `run_id` cell belongs to the row contract; the envelope
+retains the filing writer's run. Draw admission uses the physical row's date,
+run and attempt rather than replacing them with the compactor's identity.
+Admission removes only the named retired threshold columns, never arbitrary
+unknown keys. Stored invalid or future feedback warns and becomes null;
+new feedback writes remain strict. Draw evidence must match the original
+date, run and attempt. `holdout-pairs` remains on its existing route.
+Native Council and publication readers use the same declarations and historical
+admission. There are no Python row mirrors or hand-kept publication projections
+for these two ledgers. Their native contract tests retain historical admission
+and refusal coverage; Python integration tests retain physical integrity,
+settlement and lifecycle coverage.
 
 The envelope stamped `2026-10-20` also accepts
 `idhazh_typescript.ledger.parquet` as writer provenance. It is valid only for
@@ -250,7 +283,14 @@ a named read refusal.
 
 **A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each model's before-validator.
 
-The native JSON and Parquet readers preserve this source-run precedence for evaluation and item-health rows, including a retained run filed by a later publisher. The writer-derived file and unit identities, the remaining raw identity cells and the content digest are still checked.
+**Raw row identity follows the stored ledger, not the requested projection.**
+In the shared TypeScript Parquet and legacy JSON-lines readers, `item-health`,
+`summary-quality-evals` and `run-shards` store the source run in the row's
+`run_id`, which can differ from the file writer's run. Other ledgers read
+through this boundary require the raw row's `run_id` to match the writer's.
+Both readers still verify the content digest and the writer-derived file and
+unit IDs. Every raw row must match the envelope's `ledger`, `covers`, `attempt`,
+`job`, `pipeline_name`, `task_name`, `shard` and `unit_id`.
 
 `content_sha256` is taken over the rows as canonical JSON lines whatever the container, so a copy can be proven a copy after a rename.
 

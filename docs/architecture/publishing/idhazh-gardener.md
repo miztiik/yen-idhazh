@@ -588,7 +588,7 @@ none: it never runs as a step on GitHub.
 ## Landing the commit
 
 `backend/utilities/gardener_publish.py` owns shard orchestration, not a push loop.
-It calls the shared `backend/utilities/publish_to_repo.py` with independent
+It calls [native main delivery](committing.md#deliver-completed-python-output-to-main) with independent
 task permissions and exact completed operations. It retains the supplied initial
 identity for planner-containing shards, calls the
 runner, and lands the `Shard` the runner hands back - the record, every path the
@@ -598,13 +598,13 @@ commit in an index file of its own: `main`'s tree read in, each write's new
 content set, each deletion taken out by its name. So a file the checkout never
 downloaded is deleted as easily as one it holds, and the checkout's own index is
 never expanded. It checks what it staged, writes the tree and a commit on top of
-`main` as `miztiik <miztiik@users.noreply.github.com>`, and pushes that commit as
+`main` with the configured publishing identity, and pushes that commit as
 whole objects: a delta against a file the clone lacks could only be computed by
 downloading the file, and with lazy fetching off the push would fail instead.
 Every git call but the one that widens the checkout runs with lazy fetching
 off, so a call that would download a file fails rather than pays for it
-quietly. A failed push waits a random time - up to 1, 2, 4, 8 and then 8 seconds -
-and tries again on the new tip. No wait follows the last attempt. A deletion of
+quietly. A proven rejection can retry on the new tip using the configured
+deadline, backoff and push cap. No wait follows the last attempt. A deletion of
 a file the commit did not list lands nothing, and the shard exits 2: a task
 decided it from something other than the commit.
 Planner replacement/deletion baselines use the original supplied identity,
@@ -629,13 +629,11 @@ above cannot catch it. Nothing lands, not even the record. The shard's
 the shard exits 0; the next wake does the work again on the new `main`. The
 comparison reads trees only, so the clone downloads no file for it.
 
-**When every try failed, `main`'s tip says why.** The publisher fetches `main`
-once more after the last try. If `main` moved after the last try's base, other
-writers are landing: the shard warns on GitHub and exits 0, and the next wake
-does the work again. If it did not move, `main` refused this push, and the shard
-exits 3 and its job is red. The publisher never reads the push's error text,
-because git's words change with versions and languages. A GitHub outage through
-every try reads as a refusal, so it costs one red job.
+**When known rejections exhaust the retry budget, the observed tip says why.**
+If `main` moved after the last attempt's base, the shard warns and exits 0.
+If it did not move, or the push cannot be confirmed, the shard exits 3.
+An accepted candidate that no longer has every exact effect is lost, not a
+new attempt. No unconfirmed push permits another write.
 
 **Each way a shard comes to rest has one word.** Its `shard-published` event
 names it: `landed`, `already-on-main`, `stale`, `lost` or `refused`. The words
@@ -644,9 +642,9 @@ record lands inside the commit, so it cannot say how that commit landed.
 
 **Three checks run over what was staged, before every commit.** Nothing outside
 the shard's writes and deletions is staged. Every write is staged, unless its
-bytes already equal `main`'s, which is a write that already landed. And a
-deletion that staged nothing is an error only while `main` still holds the
-path, because a path already gone is a deletion somebody finished. A write or a
+bytes already equal `main`'s. A deletion already absent confirms idempotence
+only if every original operation is already exact; otherwise it is a changed
+baseline and the shard skips. A write or a
 deletion that names a folder is refused before anything stages. A write a
 `.gitignore` pattern matches is not staged unless `main` already holds it - the
 rule `git add` keeps - so the second check names it.
@@ -677,7 +675,7 @@ The existing shard record and closing host clock still write as before.
 The `plan`, `history` and `publish-fingerprints` runners each take one native
 opening fingerprint when enabled. Their [Host Probes](../../reference/host-probe-api.md)
 measure `plan`, `check-history-eligibility`, and `prepare-control-append`.
-The publisher closes its probe before the shared publisher fetches or pushes;
+The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
 observation, not a not-due decision. `corpus-squash` is profiled only if the
@@ -700,8 +698,12 @@ partial retry keeps the original producer's bytes, identity and attempt.
 An unavailable opening can leave a closed task unlinked. Disabled or paused
 recording, unreached work and profiles that cannot close leave no task file.
 A runner stopped before upload might not deliver even a completed reading.
-No verified files means no commit. The appender cannot replace a different blob,
-delete data, or invoke the rewrite.
+The publication runtime is required, but machine collection remains optional.
+[The native publisher](committing.md#deliver-completed-python-output-to-main)
+appends the verified files on the current `main`, even if the history job
+replaced its ancestry. Each file keeps its producing revision. No verified
+files means no commit. The appender cannot replace a different blob, delete
+data, or invoke the rewrite.
 
 ### Local runs
 

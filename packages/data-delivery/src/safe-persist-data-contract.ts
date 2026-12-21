@@ -29,9 +29,10 @@ export function permitsDeliveryTarget(target: string, scopes: readonly string[])
   return scopes.some(scope => target === scope || target.startsWith(`${scope}/`));
 }
 
-const GitObjectIdSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const GitObjectIdSchema = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
 export const DELIVERY_FILE_MODE = "100644";
-const GitBaselineSchema = z.strictObject({
+export const GitBaselineSchema = z.strictObject({
   mode: z.literal(DELIVERY_FILE_MODE),
   oid: GitObjectIdSchema,
 });
@@ -41,7 +42,7 @@ export const VerifiedDeliveryBatchSchema = z.strictObject({
   files: z.array(z.strictObject({
     source_path: DeliveryPathSchema,
     target_path: DeliveryPathSchema,
-    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    sha256: Sha256Schema,
     replacement_baseline: GitBaselineSchema.nullable().optional(),
   })).min(1),
 }).superRefine((batch, context) => {
@@ -77,14 +78,14 @@ const PreparedAddSchema = z.strictObject({
   kind: z.literal("add"),
   path: DeliveryPathSchema,
   source_path: DeliveryPathSchema,
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sha256: Sha256Schema,
 });
 
 const PreparedReplaceSchema = z.strictObject({
   kind: z.literal("replace"),
   path: DeliveryPathSchema,
   source_path: DeliveryPathSchema,
-  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sha256: Sha256Schema,
   baseline: GitBaselineSchema.nullable(),
 });
 

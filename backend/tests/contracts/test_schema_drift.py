@@ -110,13 +110,7 @@ def test_fixture_round_trips_without_losing_values(path: Path) -> None:
                 "task_cgroup": None,
                 **{LEGACY_SERVING_COLUMNS.get(key, key): cell for key, cell in original.items()},
             }
-        elif contract.__schema_stem__ in (
-            "story-clusters-row",
-            "story-similarity-pair-verdict",
-            "story-similarity-runner-report",
-            "story-similarity-threshold-history-row",
-            "story-similarity-score-pool",
-        ):
+        elif contract.__schema_stem__ == "story-clusters-row":
             expected = original | dict.fromkeys(contract.model_fields.keys() - original.keys())
         elif contract.__schema_stem__ == "item-health-row":
             expected = {
