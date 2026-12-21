@@ -1,6 +1,6 @@
 # How the local cluster API proposes event membership
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 How does a job compute event groups without giving the model ownership of
 published state? One Bun listener serves both guarded membership and the
@@ -54,7 +54,7 @@ cluster's stdin only signals parent lifetime. Article text crosses only in a
 validated request body, not in arguments, URLs or logs. A failed operation or
 forced cleanup stays an error. A request whose caller leaves, or that is still
 running when the listener closes, is cancelled on every route: its encoder
-calls, Stage-2 verification, Top stories call and scoring stop, and it ends in
+Top stories call and scoring stop, and it ends in
 one `failed` event with code `CLIENT_LEFT` (an event code only; nothing is sent
 to a caller that has gone). That is not an encoder failure, so the listener
 stays ready, and shutdown does not wait for the work.
@@ -65,16 +65,15 @@ of each ID. Legacy placements carry a matching vertical prefix; current
 `article-` IDs carry no vertical. Sections and tags do not enter scoring.
 Item and potential-pair limits are checked before encoding. Text, encoder
 batch, response, request, startup, shutdown and candidate-state limits are
-committed settings. Normalized `recipe_sha256` hashes every clustering policy
-knob, `verification` settings, and `allow_undated_same_day` so recipe identity
-moves whenever a membership or verification rule changes. Unusable summaries,
+committed settings. Normalized `recipe_sha256` hashes every clustering policy knob, draw setting
+and `allow_undated_same_day` so recipe identity moves whenever a membership or
+draw rule changes. The current recipe declares `draw_near_floor_min`
+independently; older recipe inputs with `verification.candidate_floor` are
+read only to preserve the same Council draw stratum. Unusable summaries,
 undated earlier-day reports (or undated same-day reports when
 `allow_undated_same_day` is off), out-of-window reports and encoder skips
 remain explicit. Encoder transport or identity failure refuses the operation and
-marks the listener failed; an unconfigured or isolated draw-only Stage-2
-verifier preset returns `"unavailable"` once and short-circuits with zero
-deferral counts, without failing the listener or undoing accepted clusters. The
-service returns no vectors.
+marks the listener failed. The service returns no vectors.
 
 ## One policy, two callers
 
@@ -83,17 +82,12 @@ with the same admitted window, cross-day time and URL vetoes, reduced-headline
 figure checks, and float-vector cosine.
 Headline matching and anchor extraction use pinned Unicode 15.0 rules
 regardless of the runner.
-The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`,
-`verify-ambiguous-joins.ts`) adds clone-deduplicated local `k`-neighbor hubness
+The membership operation (`cluster-story-members.ts`, `evaluate-story-merge.ts`)
+adds clone-deduplicated local `k`-neighbor hubness
 scaling (`adjust-story-hubness.ts`), guarded centroid checks, a same-outlet
 floor margin, asymmetric event-anchor contradiction, backdrop/forum demotion and
 bilateral-counterpart corroboration checks (`extract-event-anchors.ts`,
-`compare-event-anchors.ts`), complete-link raw-cosine diameter bounds, and
-bounded Stage-2 sequence-pair verification (`verification.mode`:
-`"off" | "shadow" | "enforce"`, committed `"off"`). The pinned FP32
-`cross-encoder/ms-marco-MiniLM-L6-v2` verifier remains available when explicitly
-selected in both the recipe and encoder settings, and checks cluster anchors and
-weakest cross-member witnesses.
+`compare-event-anchors.ts`), and complete-link raw-cosine diameter bounds.
 The small stored vectors still serve browser search, not published grouping.
 Pair cosines are bounded at the mathematical endpoints before the draw,
 so rounding cannot make identical vectors fail the response contract.
@@ -121,12 +115,11 @@ assigns membership or edits the publication floor.
 Digest, the TypeScript Top stories payload, leads, watchlist and browser
 search keep their shapes. Old observations stay at their original addresses.
 Membership replies also include defaulted, non-persisted `diagnostics`:
-encoding, clustering and Stage-2 verification timings (`verify_elapsed_ms`),
+encoding and clustering timings,
 `vector_cache_hits`, accepted merge counts by trigger (`headline`,
 `singleton_cosine`, `centroid_guard`, `title_relax`), distinct witness-pair
 veto counts by guard (`merges_vetoed_by_guard`: `anchor`, `same_outlet`,
-`diameter`), Stage-2 verification counts (`merges_verified_same_event`,
-`merges_rejected_different_event`, `merges_deferred_stage2`),
+`diameter`),
 and intrinsic geometry readings over today's admitted full vectors
 (`silhouette_grouped`, `silhouette_all`, `davies_bouldin_index`,
 `calinski_harabasz_index`, `dbcv_index`, `hubness_skewness_k10`).
@@ -134,6 +127,11 @@ and intrinsic geometry readings over today's admitted full vectors
 intrinsic readings alongside extrinsic partition metrics (`b_cubed_precision`,
 `b_cubed_recall`, `b_cubed_f1`, `ceaf_e_f1`, `overlap_pair_f1`,
 `mixed_event_cluster_rate`) for offline and regression checks.
+
+The four historical Stage-2 columns remain required by the `story-clusters`
+row and are still read by older Console views and compaction. New ledger rollups
+write zero to those columns at the compatibility boundary; they are not live
+cluster diagnostics or evidence that a verifier ran.
 
 ## Candidate UUID evidence
 
@@ -203,9 +201,6 @@ independent of their runtimes and model assets.
 An ordinary refused startup is filed once as failed preparation; successful
 cleanup does not repeat it or prevent an independent judge from preparing.
 Cancellation, ownership-integrity and cleanup failures remain fatal.
-
-The reason Stage-2 is opt-in and the exact paired rollback are recorded in
-[the text encoder rationale](text-encoder.md#design-rationale).
 
 ### One draw request, one committed limit
 
