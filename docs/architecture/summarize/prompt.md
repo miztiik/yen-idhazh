@@ -1,6 +1,6 @@
 # The Summarizer Prompt
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 What the model reads and writes, and what the pipeline validates. Prompt
 wording is not a security control: sanitization and validated output shapes
@@ -61,7 +61,14 @@ Keep editorial wording shared across models. Model-specific turn markers and tem
 
 ## A reply is published as the model wrote it
 
-The `summarize` block in `config/idhazh.json` supplies soft guides substituted into `config/prompts/write-digest-summary.txt` at render time. By default the prompt asks for at most 180 words across 1 to 3 paragraphs of 2 to 4 direct sentences each, without padding short sources. A reply that passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose word for word. Its whitespace is tidied as [the next section](#paragraphs-follow-the-models-prose) says.
+The `summarize` block in `config/idhazh.json` supplies soft guides substituted
+into `config/prompts/write-digest-summary.txt` at render time. The prompt asks
+for a complete opening sentence supported by the source and for prose, not
+placeholders. By default it asks for at most 180 words across 1 to 3 paragraphs
+of 2 to 4 direct sentences each, without padding short sources. A reply that
+passes [the content checks](#the-shape-is-not-the-whole-check) keeps its prose
+word for word. Its whitespace is tidied as
+[the next section](#paragraphs-follow-the-models-prose) says.
 
 The decoder's grammar bounds neither field above, so a long reply is neither cut off mid-field nor refused. Only the call's response limit ([below](#the-output-budget)) ends one early. There is no automatic retry.
 
