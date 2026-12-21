@@ -240,8 +240,8 @@ The collector uses one writer identity for the night. Similarity settlement name
 `SimilarityThresholdStoredRowSchema` under
 `packages/common-contracts/src/similarity-judge/`. The registered Python door
 reads their native metadata and admits rows through the fixed
-[ledger bridge](persistence.md#the-door); it does not derive their production
-schemas from the temporary Python mirrors. This is a per-ledger route:
+[ledger bridge](persistence.md#the-door); the native schemas are their only row
+declarations and publication column source. This is a per-ledger route:
 `holdout-pairs` keeps its existing Python declaration and lifecycle.
 A pair verdict names its draw slice, sampling chance and work part; its key is
 `(date, run_id, work_part_index, pair_key)`. A threshold history row describes

@@ -8,10 +8,29 @@ import { hostCompatibilityBindings, isSupportedHostStamp } from "../src/check-bu
 import { RowIdentitySchema } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import { publishedContractForLedger } from "../src/published-ledger-contracts";
-import { SimilarityThresholdStoredRowSchema } from "@idhazh/common-contracts/similarity-judge/threshold-row";
+import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
+import { SimilarityThresholdStoredRowContract, SimilarityThresholdStoredRowSchema } from "@idhazh/common-contracts/similarity-judge/threshold-row";
 import { z } from "zod";
 
 const REPOSITORY_ROOT = join(import.meta.dir, "../../..");
+test("judge publication columns retain native order, versions and nullable reason text", () => {
+  for (const [ledger, native] of [
+    ["pair-verdicts", SimilarityPairRowContract],
+    ["threshold-history", SimilarityThresholdStoredRowContract],
+  ] as const) {
+    const published = publishedContractForLedger(ledger)!;
+    const properties = Object.keys(z.toJSONSchema(native.schema).properties!);
+    expect(published.schemaVersion).toBe(native.schemaVersion);
+    expect(published.fields.slice(0, properties.length).map(field => field.name)).toEqual(properties);
+    for (const name of ["verdict_reason", "verdict_swapped_reason", "canary_reasons"]) {
+      if (!properties.includes(name)) continue;
+      expect(published.fields.find(field => field.name === name)).toMatchObject({
+        nullable: true, type: { kind: "scalar", scalar: "string", nullable: true },
+      });
+    }
+  }
+});
+
 const temporaryRoots: string[] = [];
 
 afterEach(() => {

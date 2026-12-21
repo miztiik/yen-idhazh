@@ -329,7 +329,7 @@ pairs known.
 One row for each drawn pair that returned both readings, filed under the judged date.
 Grammar refusals still return readings; request timeouts do not file a row. Its columns are
 declared in
-[story_similarity_pair_verdict.py](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py).
+[pair-row.ts](../../../packages/common-contracts/src/similarity-judge/pair-row.ts).
 
 | Part | Columns |
 | --- | --- |
@@ -444,7 +444,7 @@ the [old margin measurement](../../reference/benchmarks/what-the-margin-rule-cha
 describes that earlier instrument, not the current caller.
 
 **What an answer means has its own identity, apart from the prompt.** The policy versions
-in [the pair contract](../../../backend/idhazh/contracts/story_similarity_pair_verdict.py) are
+in [native admission](../../../packages/common-contracts/src/similarity-judge/admit-row.ts) are
 protocol dates for how a reading becomes evidence, not settings. Judged pair rows and
 the night's row carry it as `judge_policy_version`; a draw row nothing has judged carries
 null. Verdict-only chat uses policy `2026-12-10`; explained chat uses
@@ -780,7 +780,7 @@ the same Judge support that edge, not that anyone independently verified the eve
 ## What `threshold-history` stores
 
 One row for each run, filed under the judged date and declared in
-[story_similarity_threshold_history_row.py](../../../backend/idhazh/contracts/story_similarity_threshold_history_row.py).
+[threshold-row.ts](../../../packages/common-contracts/src/similarity-judge/threshold-row.ts).
 A night that dealt pairs files a row even when none came back judged: the row says how
 many runners reported and the thresholds hold if the fit found no evidence. A retry
 can still see earlier verdicts in the fit even when it returned none itself. A night
@@ -1029,8 +1029,9 @@ neither has a Python mirror. The runner report likewise has one TypeScript
 declaration, with its unchanged `2026-12-10` stamp. The two ledger contracts now
 also use shared native declarations, with historical admission through the
 [ledger bridge](../contracts/persistence.md#the-door). Their Python lifecycle
-and physical renderer remain unchanged; temporary mirrors serve only the
-compatibility comparisons.
+and physical renderer remain unchanged. The native declarations are the only
+row and publication column source; Python mirrors and their drift comparisons
+are removed after transferring their behavioral coverage.
 
 | Key | Default | What it sets |
 | --- | ---: | --- |

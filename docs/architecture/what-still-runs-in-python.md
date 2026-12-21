@@ -18,8 +18,11 @@ metadata and historical admission now belong to TypeScript. Their
 live-snapshot builder and day-removal code with validated dictionaries and
 native column descriptions. Those lifecycle operations and the physical
 PyArrow renderer remain Python; this does not move `holdout-pairs`.
-Temporary Python judge declarations and drift comparisons remain until their
-remaining contract-only coverage has transferred.
+The Python row mirrors, their unused diagnostic helper chain and the two
+hand-kept publication projections are removed. Native tests own row behavior
+and frontend bindings; Python tests still exercise the real lifecycle and
+original physical integrity. The standalone `MergeFloorSupport` type remains
+Python without retaining the retired draw declaration.
 
 ## How a piece comes in
 
