@@ -4,14 +4,6 @@ import { readFile, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { EncoderIdentitySchema, EncoderPresetSchema, EncoderSettingsSchema, PresetFileSchema } from "./declare-encoder-contracts";
-import {
-  VerifierIdentitySchema,
-  VerifierPresetFileSchema,
-  VerifierPresetSchema,
-  type VerifierIdentity,
-  type VerifierPreset,
-} from "./declare-verifier-contracts";
-import { isMissingPath } from "./verify-encoder-assets";
 
 export function readEncoderOptions(args: string[], task: boolean) {
   const { values, positionals, tokens } = parseArgs({
@@ -56,7 +48,6 @@ export async function loadEncoderConfig(options: {
   settings?: string;
   preset?: string;
   assets?: string;
-  requireVerifier?: boolean;
 }) {
   const root = await realpath(resolve(options.root ?? process.cwd()));
   const settingsFile = await readConfigFile(root, options.settings ?? "config/text-encoder/settings.json", "config/text-encoder");
@@ -72,47 +63,5 @@ export async function loadEncoderConfig(options: {
   });
   const assetPath = checkoutPath(root, options.assets ?? `backend/var/text-encoder/${identity.preset_sha256}`);
   if (!assetPath.startsWith("backend/var/")) throw new Error("Stage encoder assets under backend/var");
-  let verifier: {
-    presetPath: string;
-    preset: VerifierPreset;
-    identity: VerifierIdentity;
-    assetPath: string;
-    assets: string;
-  } | null = null;
-  if (settings.verifier_preset_file !== null) {
-    let verifierFile: Awaited<ReturnType<typeof readConfigFile>> | null = null;
-    try {
-      verifierFile = await readConfigFile(root, settings.verifier_preset_file, "config/text-encoder/presets");
-    } catch (error) {
-      if (options.requireVerifier || !isMissingPath(error)) throw error;
-    }
-    if (verifierFile !== null) {
-      const verifierPresetPath = VerifierPresetFileSchema.parse(verifierFile.name);
-      const verifierPreset = VerifierPresetSchema.parse(JSON.parse(verifierFile.raw.toString("utf8")));
-      if (verifierPreset.max_tokens * 2 > settings.max_verify_work_tokens) {
-        throw new Error("One bidirectional verification pair must fit the verifier work budget");
-      }
-      const verifierIdentity = VerifierIdentitySchema.parse({
-        model_id: verifierPreset.model_id,
-        revision: verifierPreset.revision,
-        runtime: verifierPreset.runtime,
-        head_kind: verifierPreset.head_kind,
-        max_tokens: verifierPreset.max_tokens,
-        preset_sha256: createHash("sha256").update(verifierFile.raw).digest("hex"),
-      });
-      const verifierAssetPath = checkoutPath(root, `backend/var/text-encoder/${verifierIdentity.preset_sha256}`);
-      if (!verifierAssetPath.startsWith("backend/var/")) throw new Error("Stage verifier assets under backend/var");
-      verifier = {
-        presetPath: verifierPresetPath,
-        preset: verifierPreset,
-        identity: verifierIdentity,
-        assetPath: verifierAssetPath,
-        assets: join(root, verifierAssetPath),
-      };
-    }
-  }
-  return {
-    root, settings, settingsPath: settingsFile.name, preset, presetPath, identity,
-    assetPath, assets: join(root, assetPath), verifier,
-  };
+  return { root, settings, settingsPath: settingsFile.name, preset, presetPath, identity, assetPath, assets: join(root, assetPath) };
 }

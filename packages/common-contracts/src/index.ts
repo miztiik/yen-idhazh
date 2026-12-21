@@ -27,7 +27,6 @@ export * from "./schemas/similarity-judge-evaluation.schema";
 export * from "./schemas/story-cluster-identity.schema";
 export * from "./schemas/story-clusters-row.schema";
 export * from "./schemas/story-grouping-row.schema";
-export * from "./schemas/story-event-decision.schema";
 export * from "./schemas/council-worker.schema";
 export * from "./schemas/task-performance.schema";
 export * from "./schemas/feed-health.schema";
