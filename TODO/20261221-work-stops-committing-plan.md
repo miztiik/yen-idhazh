@@ -41,7 +41,7 @@ Table C - Status Reckoner
 | 5 | Retained recovery admits Work receipts | 3 | C | DONE | jubilant-carnival | - | - |
 | 5b | Handoff recovery admits Work receipts | 5 | C | DONE | jubilant-carnival | - | - |
 | 6 | Work stops delivering | 3, 5 | D | DONE | jubilant-carnival | - | - |
-| 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
+| 7 | Delete the Work delivery module | 6 | E | DONE | jubilant-carnival | - | - |
 
 ## 2. Prepare
 
