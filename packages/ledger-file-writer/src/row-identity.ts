@@ -6,7 +6,9 @@ import type { LedgerPeriod } from "./ledger-types";
 
 const RANKED_IDENTITY_CELLS = ["attempt", "unit_id", "pipeline_name", "task_name"] as const;
 // These raw ledger contracts store the run described by the row, not the filing run.
-const SOURCE_RUN_LEDGERS = new Set<RowIdentity["ledger"]>(["summary-quality-evals", "item-health", "run-shards"]);
+const SOURCE_RUN_LEDGERS = new Set<RowIdentity["ledger"]>([
+  "summary-quality-evals", "item-health", "run-shards", "pair-verdicts", "threshold-history",
+]);
 
 export function rawRowMatchesWriter(
   row: RowIdentity, writer: WriterIdentity, unitId: string,

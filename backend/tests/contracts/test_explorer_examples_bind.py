@@ -21,6 +21,7 @@ from idhazh import config
 from idhazh.contracts.file_envelope import RowIdentity
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
 from idhazh.ledger.keys import door_contract
 
 pytestmark = pytest.mark.contract
@@ -43,7 +44,10 @@ def _column_type(prop: dict[str, Any], defs: dict[str, Any]) -> str:
 def _empty_ledger(con: duckdb.DuckDBPyConnection, ledger: LedgerName) -> None:
     columns: dict[str, str] = {}
     for model in (RowIdentity, door_contract(ledger)):
-        schema = model.model_json_schema()
+        schema = (
+            dict(model.json_schema) if isinstance(model, JudgeLedgerDeclaration)
+            else model.model_json_schema()
+        )
         defs = schema.get("$defs", {})
         columns.update(
             (name, _column_type(prop, defs)) for name, prop in schema["properties"].items()

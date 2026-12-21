@@ -236,8 +236,13 @@ The council's own record has its door row contract: `CouncilRunRecord` in `backe
 
 The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `SimilarityRunnerRowSchema` in `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, is a scratch file in the run's upload, not a ledger row. Its TypeScript declaration owns CSV admission and retains the `story-similarity-runner-report` stem and `2026-12-10` stamp. Settlement counts the admitted runner reports onto the night's threshold-history row.
 
-`pair-verdicts` and `threshold-history` keep their row contracts:
-`StorySimilarityPairVerdict` and `StorySimilarityThresholdHistoryRow`.
+`pair-verdicts` and `threshold-history` use `SimilarityPairRowSchema` and
+`SimilarityThresholdStoredRowSchema` under
+`packages/common-contracts/src/similarity-judge/`. The registered Python door
+reads their native metadata and admits rows through the fixed
+[ledger bridge](persistence.md#the-door); it does not derive their production
+schemas from the temporary Python mirrors. This is a per-ledger route:
+`holdout-pairs` keeps its existing Python declaration and lifecycle.
 A pair verdict names its draw slice, sampling chance and work part; its key is
 `(date, run_id, work_part_index, pair_key)`. A threshold history row describes
 the whole run; its key is `(date, run_id)`. Both use the Council run and file

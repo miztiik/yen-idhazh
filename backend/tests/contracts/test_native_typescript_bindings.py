@@ -545,8 +545,13 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
 ) -> None:
     from idhazh.contracts.ledger_name import LedgerName
     from idhazh.contracts.ledgers import LedgersConfig
+    from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
+    from idhazh.contracts.story_similarity_threshold_history_row import (
+        StorySimilarityThresholdHistoryRow,
+    )
     from idhazh.ledger import keys
     from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
     from idhazh.ledger.persist import file_columns
 
     def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
@@ -599,8 +604,13 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
         (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
     )
     assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
+    mirrors = {
+        "pair-verdicts": StorySimilarityPairVerdict,
+        "threshold-history": StorySimilarityThresholdHistoryRow,
+    }
     for name, projection in projections.items():
-        model = keys.door_contract(LedgerName(name))
+        model = mirrors[name] if name in mirrors else keys.door_contract(LedgerName(name))
+        assert not isinstance(model, JudgeLedgerDeclaration)
         assert projection["schemaVersion"] == model.schema_version(), name
         assert projection["fields"] == columns_shape(file_columns(model)), name
 

@@ -81,7 +81,6 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import ledger, month_partition
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
 from idhazh.contracts.gardener_events import CompactionStep, LedgerFaultMet, StepChoice
@@ -93,6 +92,7 @@ from idhazh.gardener import event_log, ledger_marks, named_trees, schedule
 from idhazh.gardener.error_cause import ManualActionError
 from idhazh.gardener.file_listing import OverBudgetError
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch, Stop
+from idhazh.ledger.keys import DoorContract
 from idhazh.ledger.persist import preserves_host_cells
 
 #: The step a month this module refuses is named under.
@@ -262,8 +262,8 @@ def _hold(tree: CompactTree, month: str) -> tuple[Stop, ...]:
     return ()
 
 
-def _close[C: LedgerContract](
-    tree: CompactTree, month: str, *, model: type[C], identity: WriterIdentity
+def _close(
+    tree: CompactTree, month: str, *, model: DoorContract, identity: WriterIdentity
 ) -> tuple[Stop, ...]:
     """Close one month no entry names yet, from its days or from its own file.
 
@@ -377,7 +377,7 @@ def _close[C: LedgerContract](
     return ()
 
 
-def _keep_own[C: LedgerContract](
+def _keep_own(
     tree: CompactTree,
     month: str,
     own: ledger_marks.Adopted,
@@ -387,7 +387,7 @@ def _keep_own[C: LedgerContract](
     gone: list[str],
     lost: list[str],
     set_aside: int,
-    model: type[C],
+    model: DoorContract,
 ) -> tuple[Stop, ...]:
     """Close a month from its own file, which no entry names, or refuse it when its days differ.
 

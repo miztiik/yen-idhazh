@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.file_envelope import (
     FileEnvelope,
     Tier,
@@ -21,10 +20,16 @@ from idhazh.contracts.host_fingerprint import (
     HostFingerprintRow,
 )
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.story_similarity_threshold_history_row import RETIRED_THRESHOLD_COLUMNS
 from idhazh.ledger import host_storage, keys, paths
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
-from idhazh.ledger.persist import file_columns, load_stored, task_performance_file_columns
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
+from idhazh.ledger.keys import DoorContract
+from idhazh.ledger.persist import (
+    file_columns,
+    load_registered_stored,
+    load_stored,
+    task_performance_file_columns,
+)
 
 _STATE_DIR: Final = "state"
 _PARQUET_SUFFIX: Final = ".parquet"
@@ -139,7 +144,7 @@ def _add_history(
 
 
 def _contract_schema(
-    model: type[LedgerContract], *, envelope_version: str | None = None
+    model: DoorContract, *, envelope_version: str | None = None
 ) -> tuple[Any, dict[str, ColumnType | LogicalType]]:
     from idhazh.ledger import parquet
 
@@ -187,7 +192,7 @@ def _check_file(
     path: Path,
     ledger: LedgerName,
     contract_stamp: str,
-    model: type[LedgerContract],
+    model: DoorContract,
 ) -> tuple[FileEnvelope, Any, list[_Fault]]:
     from idhazh.ledger import parquet
 
@@ -214,6 +219,26 @@ def _check_file(
         )
         return envelope, actual, faults
 
+    if isinstance(model, JudgeLedgerDeclaration):
+        try:
+            load_registered_stored([path], ledger=ledger, model=model)
+        except ValueError:
+            faults.append(_Fault(
+                kind="F1", ledger=ledger, path=path, file_stamp=file_stamp,
+                contract_stamp=contract_stamp, column="<judge row>",
+                file_type="<invalid>", contract_type="verified native judge rows",
+                fix="restore the original file or repack verified source rows",
+            ))
+        for name in sorted(set(expected.names) & set(actual.names)):
+            if not expected.field(name).equals(actual.field(name)):
+                faults.append(_Fault(
+                    kind="F2", ledger=ledger, path=path, file_stamp=file_stamp,
+                    contract_stamp=contract_stamp, column=name,
+                    file_type=str(actual.field(name).type),
+                    contract_type=str(expected.field(name).type), fix=_REPACK_FIX,
+                ))
+        return envelope, actual, faults
+
     if host:
         layout = host_storage.layout_for_footer(envelope, actual.names)
         if current_host or (envelope.tier is Tier.COMPACT and layout.legacy_cpu):
@@ -229,12 +254,7 @@ def _check_file(
     expected_names = set(expected.names)
     actual_names = set(actual.names)
     missing = sorted(expected_names - actual_names)
-    # Same-day builds share a stamp; older threshold files can still carry retired cells.
-    retired = (
-        set(RETIRED_THRESHOLD_COLUMNS)
-        if ledger is LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY else set()
-    )
-    extra = sorted(actual_names - expected_names - retired)
+    extra = sorted(actual_names - expected_names)
     if file_stamp == contract_stamp:
         for name in missing:
             faults.append(
@@ -412,7 +432,10 @@ def check(site_tree: Path, published: Sequence[LedgerName]) -> int:
             continue
         contracted_ledgers += 1
         expected, _ = _contract_schema(model)
-        contract_stamp = model.schema_version()
+        contract_stamp = (
+            model.schema_version if isinstance(model, JudgeLedgerDeclaration)
+            else model.schema_version()
+        )
         current = 0
         history: dict[str, _History] = {}
         contracted_files += len(files)

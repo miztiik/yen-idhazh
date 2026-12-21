@@ -40,7 +40,6 @@ from __future__ import annotations
 from typing import Final
 
 from idhazh import ledger
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.gardener_events import CompactionStep
@@ -48,18 +47,19 @@ from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.ledger_index import CompactEntry
 from idhazh.gardener import named_trees
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch, Stop
+from idhazh.ledger.keys import DoorContract
 
 #: The step a month this module will not re-open is named under. Its late raw
 #: files are kept either way.
 _STEP: Final = CompactionStep.REOPEN_MONTHS
 
 
-def reopen[C: LedgerContract](
+def reopen(
     tree: CompactTree,
     month: str,
     *,
     most: int,
-    model: type[C],
+    model: DoorContract,
     key: tuple[str, ...],
     identity: WriterIdentity,
 ) -> tuple[Stop, ...]:
