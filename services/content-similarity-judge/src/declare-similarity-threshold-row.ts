@@ -7,7 +7,8 @@ import {
 } from "./declare-similarity-diagnostics";
 import { JudgeFeedback, evidenceThrough } from "./declare-similarity-history";
 import { ConfigVersionsText, Count, Nonnegative, numericallyEqual, RECOMPUTED_TOLERANCE, RowIdentity, Share } from "./declare-similarity-pair-row";
-import { DRAW_VERSION, DrawSamplingSchema, Score, ScorePoolHistogram, UtcDay, sameAttempt, type DrawAttempt } from "./declare-similarity-preparation";
+import { DrawSamplingSchema, Score, ScorePoolHistogram, UtcDay, sameAttempt, type DrawAttempt } from "./declare-similarity-preparation";
+import { CanaryReasonsText, canaryReasonsMatchAnswers } from "./declare-similarity-reasons";
 
 export type ThresholdSide = "lower" | "upper";
 export const MoveLimit = z.enum(["none", "widening_step", "narrowing_step", "far_gap_step", "lowest_allowed", "highest_allowed", "smallest_gap"]);
@@ -27,9 +28,10 @@ export function prefixBound<K extends ThresholdSide, T extends Record<string, un
   return Object.fromEntries(Object.entries(record).map(([key, value]) => [`${side}_${key}`, value])) as Prefixed<K, T>;
 }
 
-export const THRESHOLD_ROW_VERSION = DRAW_VERSION;
+export const THRESHOLD_ROW_VERSION = "2026-12-21";
 const ThresholdFields = z.strictObject({
   ...RowIdentity,
+  version: UtcDay.refine(day => day <= THRESHOLD_ROW_VERSION),
   scorer_model: SlugSchema,
   cosine_weight: Share,
   judge_model: SlugSchema.nullable().default(null),
@@ -48,6 +50,7 @@ const ThresholdFields = z.strictObject({
   decode_seconds_total: Nonnegative.nullable().default(null),
   decode_seconds_slowest_runner: Nonnegative.nullable().default(null),
   canary_answers: DiagnosticText(CanaryAnswers).nullable().default(null),
+  canary_reasons: CanaryReasonsText.nullable().default(null),
   pairs_drawn: Count.nullable().default(null), pairs_returned: Count.nullable().default(null),
   sample_status: SampleStatus.nullable().default(null),
   slice_outcomes: DiagnosticText(SliceOutcomes).nullable().default(null),
@@ -101,7 +104,12 @@ export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
     && (row.decision_strata_outcomes !== null
       || (row.estimated_false_merge_rate === null && row.estimated_missed_merge_rate === null))
     && sampleMatches(row) && driftMatches(row) && calibrationMatches(row) && canariesMatch(row);
-}, "Threshold decisions and diagnostic evidence must agree with their stored inputs");
+}, "Threshold decisions and diagnostic evidence must agree with their stored inputs")
+  .refine(row => canaryReasonsMatchAnswers(row.canary_reasons, row.canary_answers),
+    "Canary reasons need matching NO or UNCLEAR readings").meta({
+    $id: "story-similarity-threshold-history-row.schema.json", version: THRESHOLD_ROW_VERSION,
+    changelog: [{ version: THRESHOLD_ROW_VERSION, change: "Accept nullable canary reasons without changing six-cell answers." }],
+  });
 export const SimilarityThresholdRowContract = { schemaVersion: THRESHOLD_ROW_VERSION, schema: SimilarityThresholdRowSchema };
 
 export function thresholdBound(row: SimilarityThresholdRow, side: ThresholdSide): ThresholdBound {

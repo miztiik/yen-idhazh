@@ -456,7 +456,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
     ]
   },
   "threshold-history": {
-    schemaVersion: "2026-12-11",
+    schemaVersion: "2026-12-21",
     fields: [
       "version:s",
       "date:s",
@@ -518,6 +518,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "decode_seconds_total:f?",
       "decode_seconds_slowest_runner:f?",
       "canary_answers:s?",
+      "canary_reasons:s?",
       "pairs_drawn:i?",
       "pairs_returned:i?",
       "sample_status:s?",
@@ -776,7 +777,7 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
     ]
   },
   "pair-verdicts": {
-    schemaVersion: "2026-12-11",
+    schemaVersion: "2026-12-21",
     fields: [
       "version:s",
       "date:s",
@@ -808,6 +809,8 @@ const PROJECTIONS: Readonly<Record<string, CompactContract>> = {
       "verdict:s?",
       "verdict_swapped:s?",
       "readings_agree:b",
+      "verdict_reason:s?",
+      "verdict_swapped_reason:s?",
       "first_token_margin:f?",
       "judge_model:s?",
       "prompt_digest:s?",

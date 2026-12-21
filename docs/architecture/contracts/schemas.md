@@ -1047,6 +1047,40 @@ fixture's legacy shape and digest. The compact-only explorer has no frontend
 `RawDayIndex` copy, and the site build no longer writes or stages raw-day
 listings.
 
+## Similarity reason compatibility
+
+`pair-verdicts` and `threshold-history` remain Pydantic-owned with TypeScript
+mirrors and a publication-column binding test. The runner report is owned only
+by `services/content-similarity-judge/src/declare-similarity-runner-row.ts`.
+Their current schema stamp is `2026-12-21`; older stamps remain readable.
+
+Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells
+default to null. Historical files need no rewrite. Known pre-reason CSV headers
+are expanded with empty reason cells at intake; unknown headers still fail.
+The publication projection includes the new nullable text columns.
+
+Reasons are unchecked display-only model text. Each non-null reason needs a
+recorded NO or UNCLEAR in that order. `canary_reasons` is canonical compact JSON
+text mapping an existing canary ID to exactly `[forward_reason, swapped_reason]`;
+each cell may be null. It does not alter the six-cell `canary_answers`.
+
+### Design rationale
+
+Read-time contracts cannot depend on today's decoding configuration: a later
+run must still read a note produced under an earlier operational cap. The fixed
+format ceiling is 1,024 characters per reason, restricted to ASCII U+0020
+through U+007E (space through tilde). Empty text, controls and non-ASCII fail.
+The JSON cell is bounded to 65,536 characters before parsing, at most twelve
+IDs of at most 128 characters, and exactly two notes per ID. This accommodates
+the full bounded set even when every quote or backslash needs JSON escaping.
+These ceilings bound persisted input; they are not tunable decode budgets.
+
+The future `judge.explanation.max_chars` is the smaller operational cap enforced
+by the request grammar and reply validator, within the format ceiling. No reason
+request or configuration is enabled by these declarations. A separate nullable
+column preserves old positional answers; a seventh answer cell would require a
+dual-format reader and change the console boundary.
+
 ## See also
 
 - [determinism.md](determinism.md) - what a run records about its own inputs, and the one alarm built on it.

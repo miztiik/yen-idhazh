@@ -63,7 +63,8 @@ function prepare(
   const version = options.oldColumns ? "2026-11-18" : DRAW_VERSION;
   const stratumSet = new Set<string>(STRATUM_DRAW_COLUMNS);
   const columns = options.oldColumns
-    ? DRAW_COLUMNS.filter(name => name !== "tokens_in" && name !== "tokens_out" && !stratumSet.has(name))
+    ? DRAW_COLUMNS.filter(name => !["tokens_in", "tokens_out", "verdict_reason", "verdict_swapped_reason"].includes(name)
+      && !stratumSet.has(name))
     : DRAW_COLUMNS;
   const draft = [];
   let dealt = 0;

@@ -57,6 +57,7 @@ export function runnerColumns(readings: readonly SimilarityRunnerRow[], expected
     decode_seconds_total: seconds.length ? accurateSum(seconds) : null,
     decode_seconds_slowest_runner: seconds.length ? Math.max(...seconds) : null,
     canary_answers: mergedCanaryAnswers(readings),
+    canary_reasons: null,
   };
 }
 

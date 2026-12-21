@@ -83,6 +83,101 @@ def a_night(**changes: Any) -> dict[str, Any]:
     return payload | changes
 
 
+def test_canary_reasons_leave_old_rows_and_six_cell_answers_readable() -> None:
+    old = StorySimilarityThresholdHistoryRow.model_validate(a_night())
+    assert old.canary_reasons is None
+    answers = '{"different-1":["NO","UNCLEAR",null,null,812,0]}'
+    reasons = '{"different-1":["Different event.","Insufficient detail."]}'
+    row = StorySimilarityThresholdHistoryRow.model_validate(
+        a_night(
+            canary_answers=answers,
+            canary_reasons=reasons,
+        )
+    )
+    assert row.canary_reasons == reasons and row.canary_answers == answers
+    assert len(json.loads(row.canary_answers)["different-1"]) == 6
+    assert StorySimilarityThresholdHistoryRow.schema_version() == "2026-12-21"
+    bounded = json.dumps({"different-1": ["x" * 1024, None]}, separators=(",", ":"))
+    assert (
+        StorySimilarityThresholdHistoryRow.model_validate(
+            a_night(
+                canary_answers=answers,
+                canary_reasons=bounded,
+            )
+        ).canary_reasons
+        == bounded
+    )
+
+
+@pytest.mark.parametrize(
+    "reasons",
+    [
+        "{}",
+        "[]",
+        '{"different-1":["Only one."]}',
+        '{"different-1":[1,null]}',
+        '{"different-1":["line\\nbreak",null]}',
+        '{"different-1":["\\u00e9",null]}',
+        '{"different-1":["\\u007f",null]}',
+        '{"different-1":["' + "x" * 1025 + '",null]}',
+        '{"different-1": ["Not compact.",null]}',
+        '{"different-1":["First.",null],"different-1":["Last.",null]}',
+        '{"different-1":["",null]}',
+        " " * 65537,
+        json.dumps(
+            {f"different-{i}": [None, None] for i in range(13)},
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        json.dumps({"x" * 129: [None, None]}, separators=(",", ":")),
+    ],
+    ids=[
+        "empty",
+        "array",
+        "one-cell",
+        "number",
+        "newline",
+        "unicode",
+        "del",
+        "long-reason",
+        "noncompact",
+        "duplicate",
+        "empty-reason",
+        "long-json",
+        "too-many-ids",
+        "long-id",
+    ],
+)
+def test_canary_reasons_refuse_invalid_shape_and_charset(reasons: str) -> None:
+    with pytest.raises(ValidationError):
+        StorySimilarityThresholdHistoryRow.model_validate(
+            a_night(
+                canary_answers='{"different-1":["NO","NO",null,null,812,0]}',
+                canary_reasons=reasons,
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        None,
+        '{"another-1":["NO","NO",null,null,812,0]}',
+        '{"different-1":["YES","NO",null,null,812,0]}',
+        '{"different-1":[null,"NO",null,null,812,0]}',
+        '{"different-1":["NO","YES",null,null,812,0]}',
+    ],
+)
+def test_canary_reasons_need_matching_non_yes_answers(answers: str | None) -> None:
+    with pytest.raises(ValidationError):
+        StorySimilarityThresholdHistoryRow.model_validate(
+            a_night(
+                canary_answers=answers,
+                canary_reasons='{"different-1":["Different event.","Different event."]}',
+            )
+        )
+
+
 def on(side: str, **changes: Any) -> dict[str, Any]:
     """These per-threshold cells, named for one bound."""
     return {f"{side}_{name}": value for name, value in changes.items()}

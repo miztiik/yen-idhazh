@@ -13,6 +13,10 @@ import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { SimilarityStartupSchema, SimilarityResultSchema } from "../src/declare-similarity-shard";
 import { DRAW_COLUMNS, similaritySlots } from "../src/read-prepared-pairs";
 import { verifySimilarityOutput } from "../src/verify-similarity-output";
+import { MAX_CANARY_REASONS_CHARS, MAX_REASON_CHARS } from "../src/declare-similarity-reasons";
+import { SimilarityPairRowSchema, typedPairRow } from "../src/declare-similarity-pair-row";
+import { SimilarityThresholdRowSchema } from "../src/declare-similarity-threshold-row";
+import { readPairCsv } from "../src/read-prepared-pairs";
 
 const FIXTURES = join(import.meta.dir, "../../../tests/fixtures/contracts/story-similarity-runner-report");
 const runner = async (name = "a-runner-that-read-its-pairs") =>
@@ -24,6 +28,71 @@ const current = (policy: string) => ({
   pairs_dealt: 4, pairs_valid: 2, pairs_agreed: 1, pairs_unreadable: 0,
   pairs_refused: 2, pairs_abandoned: 0, disagreement_rate: 0.5, unclear_rate: 1.0,
   judge_policy_version: policy,
+});
+
+test("old runner cells read null and new canary notes round-trip as one CSV cell", () => {
+  const old = SimilarityRunnerRowSchema.parse(current("2026-12-10"));
+  const oldColumns = RUNNER_COLUMNS.filter(column => column !== "canary_reasons");
+  expect(readSimilarityRunner(csv(old, oldColumns)).canary_reasons).toBeNull();
+  const payload = { ...old, canary_answers: '{"different-1":["NO","UNCLEAR",null,null,812,0]}',
+    canary_reasons: '{"different-1":["Different event, \\"not\\" the same.","Insufficient detail."]}' };
+  expect(readSimilarityRunner(csv(payload))).toEqual(SimilarityRunnerRowSchema.parse(payload));
+  expect(JSON.parse(payload.canary_answers)["different-1"]).toHaveLength(6);
+});
+
+test("runner and threshold notes share strict shape, charset, bounds and answer checks", async () => {
+  const threshold = JSON.parse(await readFile(join(import.meta.dir,
+    "../../../tests/fixtures/contracts/story-similarity-threshold-history-row/a-night-that-held-both-thresholds.json"), "utf8"));
+  expect(SimilarityThresholdRowSchema.parse(threshold).canary_reasons).toBeNull();
+  const runnerPayload = current("2026-12-10");
+  const canary_answers = '{"different-1":["NO","UNCLEAR",null,null,812,0]}';
+  const invalid = ["not-json", "{}", "[]", '{"different-1":["One."]}', '{"different-1":[1,null]}',
+    '{"different-1":["",null]}', '{"different-1":["line\\nbreak",null]}',
+    '{"different-1":["trailing\\n",null]}', '{"different-1":["\\u00e9",null]}',
+    '{"different-1":["\\u007f",null]}', '{"different-1": ["Not compact.",null]}',
+    '{"different-1":["First.",null],"different-1":["Last.",null]}',
+    JSON.stringify({ "different-1": ["x".repeat(MAX_REASON_CHARS + 1), null] }),
+    " ".repeat(MAX_CANARY_REASONS_CHARS + 1),
+    JSON.stringify(Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`different-${i}`, [null, null]]))),
+    JSON.stringify({ ["x".repeat(129)]: [null, null] }),
+  ];
+  for (const [schema, base] of [[SimilarityRunnerRowSchema, runnerPayload],
+    [SimilarityThresholdRowSchema, threshold]] as const) {
+    expect(schema.parse({ ...base, canary_answers, canary_reasons:
+      JSON.stringify({ "different-1": ["x".repeat(MAX_REASON_CHARS), null] }) }).canary_reasons).not.toBeNull();
+    for (const canary_reasons of invalid) {
+      expect(schema.safeParse({ ...base, canary_answers, canary_reasons }).success).toBe(false);
+    }
+    for (const answers of [null, '{"other-1":["NO","NO",null,null,812,0]}',
+      '{"different-1":["YES","NO",null,null,812,0]}', '{"different-1":[null,"NO",null,null,812,0]}',
+      '{"different-1":["NO","YES",null,null,812,0]}']) {
+      expect(() => schema.parse({ ...base, canary_answers: answers,
+        canary_reasons: '{"different-1":["Different event.","Different event."]}' })).toThrow();
+    }
+  }
+});
+
+test("pair reasons validate both orders and old CSV headers read null", async () => {
+  const base = JSON.parse(await readFile(join(import.meta.dir,
+    "../../../tests/fixtures/contracts/story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json"), "utf8"));
+  expect(SimilarityPairRowSchema.parse(base).verdict_reason).toBeNull();
+  const payload = { ...base, verdict: "NO", verdict_swapped: "UNCLEAR", readings_agree: false,
+    verdict_reason: "Different event.", verdict_swapped_reason: "Insufficient detail." };
+  expect(SimilarityPairRowSchema.parse(payload).verdict_swapped_reason).toBe("Insufficient detail.");
+  for (const reason of ["", "x".repeat(MAX_REASON_CHARS + 1), "\t", "\n", "trailing\n", "\u007f", "\u00e9", 1]) {
+    for (const field of ["verdict_reason", "verdict_swapped_reason"]) {
+      expect(() => SimilarityPairRowSchema.parse({ ...payload, [field]: reason })).toThrow();
+    }
+  }
+  for (const verdict of ["YES", null]) {
+    expect(() => SimilarityPairRowSchema.parse({ ...payload, verdict })).toThrow();
+    expect(() => SimilarityPairRowSchema.parse({ ...payload, verdict_swapped: verdict })).toThrow();
+  }
+  const oldColumns = DRAW_COLUMNS.filter(column => !["verdict_reason", "verdict_swapped_reason"].includes(column));
+  const bytes = Buffer.from(stringify([base], { header: true, columns: [...oldColumns],
+    cast: { boolean: (value: boolean) => value ? "True" : "False" } }));
+  const old = typedPairRow(readPairCsv(bytes, true)[0]!);
+  expect([old.verdict_reason, old.verdict_swapped_reason]).toEqual([null, null]);
 });
 
 test("a runner round-trips every cell through the CSV file it ships", async () => {
@@ -165,6 +234,22 @@ test("output verification reads the real prepared files and refuses runner-only 
         expect((await verifySimilarityOutput(root, startup, result)).completedCount).toBe(1);
       } else {
         await expect(verifySimilarityOutput(root, startup, result)).rejects.toThrow();
+      }
+    }
+    const runnerBytes = csv(SimilarityRunnerRowSchema.parse(payload));
+    await write(slots.runner, runnerBytes);
+    for (const [answer, reason] of [["YES", "Different event."], ["NO", "trailing\n"],
+      ["NO", "\u00e9"], ["NO", "x".repeat(MAX_REASON_CHARS + 1)]]) {
+      for (const field of ["verdict_reason", "verdict_swapped_reason"]) {
+        const returned = Buffer.from(stringify([{ ...pair, verdict: answer, verdict_swapped: answer,
+          readings_agree: "True", grammar_applied: "True", judge_model: "fixture-judge", [field]: reason }],
+        { header: true, columns: [...DRAW_COLUMNS] }));
+        await write(slots.verdict, returned);
+        const result = SimilarityResultSchema.parse({ ...startup.identity, outcome: "completed",
+          verdict_file: measureBytes(returned), runner_file: measureBytes(runnerBytes),
+          model_calls: 2, tokens_in: 0, tokens_out: 0, model_seconds: 0,
+          drawn_pairs_per_minute: null, cgroup_nr_throttled: null, cgroup_throttled_usec: null });
+        await expect(verifySimilarityOutput(root, startup, result)).rejects.toThrow("Returned reason");
       }
     }
   } finally { await rm(root, { recursive: true, force: true }); }
