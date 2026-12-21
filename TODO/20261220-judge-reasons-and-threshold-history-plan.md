@@ -125,8 +125,9 @@ Table C - Status Reckoner
   - `config/judges/content-similarity-judge.json`
   - `docs/architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md`
 - **Acceptance gates:**
-  - Observation, not a merge gate: an operator runs the existing single-call measuring tool (`services/content-similarity-judge/src/measure-judge-call-cli.ts`) against the pinned model for the canaries and a drawn-pair sample, both orders, old request twice and new request once, and records verdict flips, extra output tokens and seconds per call by verdict. No workflow is dispatched, and no committed data is written.
-  - Local: the config change validates against the knob contract.
+  - Observation, not a merge gate: the operator-only `judge-reasons-measurement.yml` workflow runs on a stock hosted runner, using the selected runtime release and configured judge weights. It freezes all canaries and a bounded sample from one named prepared draw before predictions, captures both orders with old request twice and new request once, and records flips, refusals, missing readings, completion tokens and wall seconds by baseline verdict. Separate long-answer pressure probes retain raw answers. Results are short-retention artifacts, never committed run data.
+  - Local: the harness type-checks and its focused behavior tests pass; workflow lint checks parsing, never workflow-file content tests.
+  - Delivery: merge the harness first, dispatch it, then record the measured result in a separate documentation change. Do not enable explanations or decide history carry-over as part of the measurement.
 - **Oracle:** Pass means zero canary verdict changes and drawn-pair verdict changes within the difference between the two old-request runs, with the grammar cap holding on a prompt that asks for a long answer. It cannot show that a reason is correct; a person reads a sample of reasons against their verdicts. The sample is small and the noise floor can be wider than a small real shift, so a pass is evidence, not proof.
 - **Decisions:**
 
@@ -139,7 +140,7 @@ Table C - Status Reckoner
 
 | # | Option | Why rejected | What it would cost to take | Authority |
 | --- | --- | --- | --- | --- |
-| 3.a | A new dispatchable workflow to run the comparison | A live run is a side effect a gate cannot repeat. | A workflow and a committed run record; price by one run's runner minutes. | Fowler |
+| 3.a | Running live inference as a merge gate | A live run is a side effect a deterministic gate cannot repeat. The separate manual measurement is not a gate. | The operator-only workflow costs its measured runner minutes; results expire as artifacts. | Fowler |
 | 3.b | A model grading the reasons | Another unaudited model output in the loop. | A second judge and its own evaluation. | Andre |
 
 ## 5. Row #4 - Console shows the canary reason
