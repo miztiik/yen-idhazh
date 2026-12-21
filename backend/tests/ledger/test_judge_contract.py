@@ -13,7 +13,7 @@ from support.ledger import seed_native_judge_raw
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT
 
 from idhazh import ledger as door
-from idhazh.contracts.base import Contract
+from idhazh.contracts.base import Contract, ServerJob
 from idhazh.contracts.file_envelope import (
     FileEnvelope,
     Format,
@@ -107,9 +107,10 @@ def replay_compact(
         load_registered_stored([path], ledger=ledger, model=declaration) for path in inputs
     ]
     native_rows = settle_registered_rows(admitted_files, declaration.settle_key, ledger=ledger)
-    native_cells = [
-        held.identity.model_dump(mode="json") | held.row for held in native_rows
-    ]
+    native_cells = []
+    for held in native_rows:
+        assert isinstance(held.row, dict)
+        native_cells.append(held.identity.model_dump(mode="json") | held.row)
     expected_cells = [
         row.identity.model_dump(mode="json") | row.row.model_dump(mode="json")
         for row in baseline_rows
@@ -283,7 +284,7 @@ def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
     def compact(on: str) -> None:
         result = compaction.run(TaskContext(
             state_dir=state, repo_root=root, today=date.fromisoformat(on), policy=policy,
-            run_id=f"{on}-1", attempt=1, job="run-tasks", shard=0, git_sha="a" * 40,
+            run_id=f"{on}-1", attempt=1, job=ServerJob.RUN_TASKS, shard=0, git_sha="a" * 40,
             owned_folders=tuple(policy.owns), first_ledger_year="2026",
             listing=FileListing.from_disk(
                 root, policy.owns, paths=tuple(root / folder for folder in policy.owns),
@@ -320,10 +321,10 @@ def test_native_rows_survive_live_daily_monthly_reopened_yearly_and_day_removal(
     year = door.compact_path(state, which, Period.YEARLY, "2026", fmt=Format.PARQUET)
     assert year.is_file() and not month.exists()
     assert stored_output.check_compact_period(state, which, Period.YEARLY, "2026")
-    held = door.load_stored_days(
+    selected = door.load_stored_days(
         state, which, ["2026-12-21", "2026-12-31"], model=declaration,
     )
-    assert {row.day: row.row for row in held} == {
+    assert {row.day: row.row for row in selected} == {
         "2026-12-21": late, "2026-12-31": expected["2026-12-31"],
     }
     [holding] = door.find_holding_files(state, which, ["2026-12-21"])

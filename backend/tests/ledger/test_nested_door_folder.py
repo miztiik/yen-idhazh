@@ -153,10 +153,12 @@ def test_a_door_ledger_files_under_its_declared_folder_only(
     """Persist, compact and load through the door using the fixture registry."""
     _, registry = _fixture_registry()
     rows = _rows(model)
+    first = rows[0]
+    assert isinstance(first, StorySimilarityPairVerdict | StorySimilarityThresholdHistoryRow)
 
     written = seed_native_judge_raw(
         tmp_path, which, [row.model_dump(mode="json") for row in rows],
-        identity=_identity().model_copy(update={"run_id": rows[0].run_id}),
+        identity=_identity().model_copy(update={"run_id": first.run_id}),
         registry=registry,
     )
     compact = _compact_one_day(tmp_path, which, model=model, registry=registry)

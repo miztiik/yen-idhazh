@@ -543,6 +543,7 @@ def test_native_summary_input_settings_match_the_python_contracts() -> None:
 def test_python_owned_publication_columns_match_pydantic_contracts(
     typescript_schemas: dict[str, Any],
 ) -> None:
+    from idhazh.contracts.base import Contract
     from idhazh.contracts.ledger_name import LedgerName
     from idhazh.contracts.ledgers import LedgersConfig
     from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
@@ -604,7 +605,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
         (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
     )
     assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
-    mirrors = {
+    mirrors: dict[str, type[Contract]] = {
         "pair-verdicts": StorySimilarityPairVerdict,
         "threshold-history": StorySimilarityThresholdHistoryRow,
     }

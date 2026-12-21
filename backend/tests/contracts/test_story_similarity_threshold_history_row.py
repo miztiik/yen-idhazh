@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
@@ -890,7 +889,7 @@ def test_future_feedback_is_refused_on_write_and_ignored_on_stored_reads(
     assert row_type.model_validate(cells, context=envelope) == row
     (stored,) = ledger.load_stored([raw], model=row_type)
     packed = ledger.persist_period(
-        state, [replace(stored, row=unchecked.model_dump(mode="json"))],
+        state, [ledger.StoredRow(identity=stored.identity, row=unchecked.model_dump(mode="json"))],
         model=describe_ledger(stored.identity.ledger), ledger=stored.identity.ledger,
         period=Period.DAILY, covers=day,
         identity=envelope.identity.model_copy(update={"run_id": "2026-11-30-1"}),
@@ -1015,7 +1014,10 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     assert {held.row.run_id: held for held in packed} == by_run
     bounded = ledger.load_stored_days(state, which, [day], model=describe_ledger(which))
     assert len(bounded) == 2
-    rows = {held.row["run_id"]: held.row for held in bounded}
+    rows = {}
+    for held in bounded:
+        assert isinstance(held.row, dict)
+        rows[held.row["run_id"]] = held.row
     assert rows[first_run] == {
         name: value for name, value in legacy.items() if name not in retired
     } | dict.fromkeys(added)
