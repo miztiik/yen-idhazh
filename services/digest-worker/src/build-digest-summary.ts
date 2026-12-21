@@ -9,7 +9,7 @@ import {
 import { leakedAddress } from "@idhazh/common-contracts/source-text";
 import type { Article } from "@idhazh/common-contracts/schemas/article";
 import type { Summary } from "@idhazh/common-contracts/schemas/summary";
-import type { DigestModelExchange, DigestModelReply } from "./digest-model-exchange";
+import type { DigestModelExchange, DigestModelReply, DigestSummaryAdmission } from "./digest-model-exchange";
 import {
   DigestModelExchangeError,
   requestDigestSummary,
@@ -124,6 +124,7 @@ export async function buildDigestSummary(input: {
   attempt: number;
   generatedAt: string;
   signal: AbortSignal;
+  admission?: DigestSummaryAdmission;
 }): Promise<{ summary: Summary; reply?: DigestModelReply }> {
   const started = performance.now();
   let result: Awaited<ReturnType<typeof requestDigestSummary>>;
@@ -132,6 +133,7 @@ export async function buildDigestSummary(input: {
       exchange: input.exchange,
       article: input.article,
       signal: input.signal,
+      admission: input.admission,
     });
   } catch (error) {
     input.signal.throwIfAborted();

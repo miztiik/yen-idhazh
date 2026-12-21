@@ -8,7 +8,7 @@ import {
 } from "./analyze-digest-article";
 import type { DigestTextAnalysisResult, DigestTextAnalysisTransport } from "./analyze-digest-article";
 import { labelDigestArticles } from "./classify-digest-labels";
-import type { PreparedDigestArticle } from "./prepare-digest-shard-articles";
+import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { writeDigestPreparedArticle } from "./write-digest-item-members";
 import { measureDigestOperations } from "./measure-digest-operations";
 import { observeDigestTextAnalysis } from "./observe-digest-text-analysis";
@@ -16,9 +16,10 @@ import { createDigestTrace } from "./record-digest-trace";
 import type { createDigestWorkEvents } from "./record-digest-work-events";
 
 export type PreparedDigestWork = {
-  selected: PreparedDigestArticle["selected"];
+  selected: FittedDigestArticle["selected"];
   article: Article;
   sourceText: string;
+  summaryAdmission?: FittedDigestArticle["summaryAdmission"];
   analysis: DigestTextAnalysisResult;
   startedAt: string;
   started: number;
@@ -32,7 +33,7 @@ function utcNow(): string {
 
 export async function prepareDigestShardWork(input: {
   root: string;
-  prepared: readonly PreparedDigestArticle[];
+  prepared: readonly FittedDigestArticle[];
   itemsDirectory: string;
   signal: AbortSignal;
   textAnalysisTransport?: DigestTextAnalysisTransport;
@@ -51,12 +52,9 @@ export async function prepareDigestShardWork(input: {
   if (prepared.length === 0) return [];
   const { decisions } = await labelDigestArticles({
     root: input.root,
-    articles: prepared.map(({ selected, fields }) => {
-      if (typeof fields.text !== "string" || !fields.text) {
-        throw new Error("Prepared digest article is missing its source text");
-      }
-      return { item_id: selected.item_id, title: selected.title, text: fields.text };
-    }),
+    articles: prepared.map(({ selected, fields }) => ({
+      item_id: selected.item_id, title: selected.title, text: fields.text,
+    })),
     signal: input.signal,
     bindingValue: input.searchBinding,
     operation: input.operation,
@@ -111,6 +109,7 @@ export async function prepareDigestShardWork(input: {
       selected: item.selected,
       article,
       sourceText: item.sourceText,
+      summaryAdmission: item.summaryAdmission,
       analysis,
       startedAt,
       started,
