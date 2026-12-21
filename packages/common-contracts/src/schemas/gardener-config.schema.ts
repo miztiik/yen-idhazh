@@ -1,0 +1,41 @@
+/** How is one Gardener wake split into shards, and how hard does each shard try to land and to fetch? */
+import { z } from "zod";
+import { DateStampSchema, JobNameSchema, SlugSchema, YearStampSchema, reject } from "./primitives";
+
+export const GARDENER_CONFIG_VERSION = "2026-12-21" as const;
+
+// An estimate, not a measurement of a limit: a shard checks out only code and config, and a task downloads
+// the day or month folders it reads, so this leaves room for a compaction that catches up on several
+// months at once. A month of the eval ledger measured 3.5 MB on 2026-09-30.
+export const DEFAULT_MAX_DOWNLOADED_MB = 128;
+
+// A task name is a slug that also meets the generic task-name spelling, so it starts with a letter.
+const TaskNameSchema = SlugSchema.pipe(JobNameSchema);
+
+export const GardenerConfigSchema = z.strictObject({
+  version: DateStampSchema.describe("The UTC day this file's shape was last changed."),
+  task_names: z.array(TaskNameSchema)
+    .describe("The complete configured task-name list; declaration readers open only these named files."),
+  attempts: z.int().min(1)
+    .describe("How many times one shard may try to push its commit, fetching main again before each try."),
+  shards: z.int().min(1)
+    .describe("The most shards one wake splits its tasks into; fewer run when there are fewer tasks."),
+  max_downloaded_mb: z.int().min(1).default(DEFAULT_MAX_DOWNLOADED_MB)
+    .describe("The most file content one shard may download for its tasks, in megabytes of 1024 * 1024 bytes."),
+  first_ledger_year: YearStampSchema
+    .describe("The UTC year from which a compaction looks for year and month files when an index is absent."),
+}).superRefine((config, ctx) => {
+  // Every shard of one wake pushes to the same branch at once, so the shard that lands last loses a race to
+  // every other shard first: at attempts == shards it has no try left for a push from outside the wake.
+  if (config.attempts <= config.shards) {
+    reject(ctx, "attempts must be above shards: the shard that lands last has no try left for a push from outside the wake", ["attempts"]);
+  }
+  if (new Set(config.task_names).size !== config.task_names.length) {
+    reject(ctx, "task_names repeats a task", ["task_names"]);
+  }
+}).meta({
+  version: GARDENER_CONFIG_VERSION,
+  readCompatibility: "current_only; the config is committed with the code that reads it and read within one run at one commit",
+  changelog: [{ version: GARDENER_CONFIG_VERSION, change: "Declare the native Gardener config." }],
+});
+export type GardenerConfig = z.infer<typeof GardenerConfigSchema>;
