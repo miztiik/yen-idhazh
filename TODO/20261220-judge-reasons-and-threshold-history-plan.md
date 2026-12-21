@@ -39,7 +39,7 @@ Table C - Status Reckoner
 | # | Row title | Depends-on | Parallel-group | Status | Worktree | PR | Subagent |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Contracts accept reasons | 7 | B | DONE | congenial-parakeet | - | - |
-| 2 | Ship the reason request dark | 1 | C | PENDING | - | - | - |
+| 2 | Ship the reason request dark | 1 | C | DONE | symmetrical-tribble | - | - |
 | 3 | Measure the reason and enable it | 2 | D | PENDING | - | - | - |
 | 4 | Console shows the canary reason | 1 | C | DONE | ubiquitous-invention | - | - |
 | 5 | Stop writing the unread columns | 1 | C | PENDING | - | - | - |

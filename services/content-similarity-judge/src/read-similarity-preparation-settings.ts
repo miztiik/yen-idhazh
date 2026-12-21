@@ -63,12 +63,12 @@ export async function readSimilarityPreparationSettings(configRoot: string) {
     async readJudgeStamp() {
       const { compare_articles } = z.object({ prompt_files: SimilarityAppSchema.shape.prompt_files }).parse(appRaw).prompt_files;
       const [system, preset] = await Promise.all([
-        readSimilaritySystemPrompt(configRoot, compare_articles), namedConfig(configRoot, judge.models_file),
+        readSimilaritySystemPrompt(configRoot, compare_articles, judge.explanation), namedConfig(configRoot, judge.models_file),
       ]);
       const model = GuardrailsModelFileSchema.parse(preset).summarizer;
       const grammar = judge.bounded_thinking === null ? undefined
-        : similarityBoundedReading(model, judge.bounded_thinking).grammar;
-      return similarityReadingStamp(system, model.id, judge.judge_temperature, grammar);
+        : similarityBoundedReading(model, judge.bounded_thinking, judge.explanation).grammar;
+      return similarityReadingStamp(system, model.id, judge.judge_temperature, grammar, judge.explanation);
     },
   };
 }

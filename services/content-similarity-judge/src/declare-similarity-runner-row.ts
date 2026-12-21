@@ -1,5 +1,5 @@
 /** What a returned runner can report about its pairs, clocks and known answers. */
-import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { CHAT_JUDGE_POLICY_VERSION, EXPLANATION_JUDGE_POLICY_VERSION, Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import { CanaryAnswers, DiagnosticText, readDiagnostic } from "./declare-similarity-diagnostics";
@@ -7,6 +7,9 @@ import { Count, Nonnegative, RowIdentity, Share, numberCell } from "./declare-si
 import { UtcDay } from "./declare-similarity-preparation";
 import { decodeUtf8 } from "./read-similarity-config";
 import { CanaryReasonsText, canaryReasonsMatchAnswers } from "./declare-similarity-reasons";
+
+const isChatJudgePolicy = (version: string | null) =>
+  version === CHAT_JUDGE_POLICY_VERSION || version === EXPLANATION_JUDGE_POLICY_VERSION;
 
 export const RUNNER_VERSION = "2026-12-21";
 export const SimilarityRunnerRowSchema = z.strictObject({
@@ -32,14 +35,15 @@ export const SimilarityRunnerRowSchema = z.strictObject({
 }).refine(row => row.pairs_dealt === row.pairs_valid + row.pairs_refused + row.pairs_unreadable + row.pairs_abandoned
   && (row.pairs_timed_out ?? 0) <= row.pairs_abandoned && row.pairs_agreed <= row.pairs_valid)
   .refine(row => {
-    if (!["2026-11-05", "2026-11-30", "2026-12-10", "2026-12-11"].includes(row.judge_policy_version ?? "")) return true;
+    if (!isChatJudgePolicy(row.judge_policy_version)
+      && !["2026-11-05", "2026-11-30", "2026-12-11"].includes(row.judge_policy_version ?? "")) return true;
     const expected = row.pairs_valid ? (row.pairs_valid - row.pairs_agreed) / row.pairs_valid : null;
     return (row.unclear_rate === null) === (row.pairs_agreed === 0)
       && (expected === null ? row.disagreement_rate === null
         : row.disagreement_rate !== null && Math.abs(row.disagreement_rate - expected)
           <= 1e-9 * Math.max(row.disagreement_rate, expected));
   })
-  .refine(row => row.judge_policy_version !== "2026-12-10" || row.first_token_margin_median === null,
+  .refine(row => !isChatJudgePolicy(row.judge_policy_version) || row.first_token_margin_median === null,
     "Chat runner reports do not carry native token diagnostics")
   .refine(row => canaryReasonsMatchAnswers(row.canary_reasons, row.canary_answers),
     "Canary reasons need matching NO or UNCLEAR readings")

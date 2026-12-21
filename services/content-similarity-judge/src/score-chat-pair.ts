@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
-import { readChatVerdict, VERDICT_JSON_SCHEMA } from "./read-chat-verdict";
+import { readChatVerdict, verdictJsonSchema } from "./read-chat-verdict";
 import type { SimilarityConfig } from "./read-similarity-config";
 import {
   similarityBoundedReading,
@@ -35,13 +35,13 @@ export class IncompletePair extends Error {
 
 export function similarityChatRequest(config: SimilarityConfig, left: string, right: string) {
   const { judge, model, system } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking);
+  const envelope = similarityBoundedReading(model, judge.bounded_thinking, judge.explanation);
   const { max_tokens: _max, ...sampling } = model.sampling;
   const controls = {
     model: model.id, max_tokens: envelope.limit, n: 1, stream: false,
     cache_prompt: !Object.hasOwn({ ...model.server, ...judge.server_overrides }, "--no-cache-prompt"),
     response_format: { type: "json_schema", json_schema: {
-      name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
+      name: "similarity_verdict", strict: true, schema: verdictJsonSchema(judge.explanation),
     } }, stop: [],
     reasoning_budget_tokens: envelope.budget, reasoning_budget_message: "",
     chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
@@ -56,11 +56,17 @@ export function similarityChatRequest(config: SimilarityConfig, left: string, ri
   return { ...sampling, temperature: judge.judge_temperature, ...controls };
 }
 
-export function chatPairReader(config: SimilarityConfig, deadline: number, signal: AbortSignal) {
+export type SimilarityChatTransport = (
+  request: ReturnType<typeof similarityChatRequest>, timeout: number,
+) => Promise<Record<string, unknown>>;
+
+export function chatPairReader(
+  config: SimilarityConfig, deadline: number, signal: AbortSignal, transport?: SimilarityChatTransport,
+) {
   const { judge, model, system, origin } = config;
-  const envelope = similarityBoundedReading(model, judge.bounded_thinking);
+  const envelope = similarityBoundedReading(model, judge.bounded_thinking, judge.explanation);
   const stamp = {
-    ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar), thinking_spans: 1,
+    ...similarityReadingStamp(system, model.id, judge.judge_temperature, envelope.grammar, judge.explanation), thinking_spans: 1,
   };
   const completionTimeoutMs = (judge.request_timeout_minutes ?? model.request_timeout_minutes) * 60_000;
   const checkTime = () => {
@@ -95,14 +101,14 @@ export function chatPairReader(config: SimilarityConfig, deadline: number, signa
       const started = performance.now();
       spent.calls++;
       try {
-        const reply = await send(similarityChatRequest(config, a, b), completionTimeoutMs);
+        const reply = await (transport ?? send)(similarityChatRequest(config, a, b), completionTimeoutMs);
         const usage = z.object({ prompt_tokens: Count, completion_tokens: Count }).safeParse(reply.usage);
         const sent = usage.success ? usage.data.prompt_tokens : 0;
         const made = usage.success ? usage.data.completion_tokens : 0;
         spent.tokensIn += sent;
         spent.tokensOut += made;
         spent.usage &&= usage.success;
-        return { ...readChatVerdict(reply), sent };
+        return { ...readChatVerdict(reply, judge.explanation), sent };
       } finally {
         const call = (performance.now() - started) / 1000;
         spent.seconds += call;

@@ -31,6 +31,7 @@ export const EVALUATION_REPORT_VERSION = "2026-11-05" as const;
 export const LEGACY_JUDGE_POLICY_VERSION = "2026-11-05" as const;
 export const BOUNDED_JUDGE_POLICY_VERSION = "2026-11-30" as const;
 export const CHAT_JUDGE_POLICY_VERSION = "2026-12-10" as const;
+export const EXPLANATION_JUDGE_POLICY_VERSION = "2026-12-21" as const;
 export const EVALUATION_RUN_ACCEPTED_VERSIONS = [
   EVALUATION_RUN_VERSION,
   BOUNDED_JUDGE_POLICY_VERSION,
@@ -884,7 +885,8 @@ export const EvaluationRunSchema = z.strictObject({
     reject(ctx, "duplicate captured cases", ["cases"]);
   }
   const bounded = run.judge_policy_version === BOUNDED_JUDGE_POLICY_VERSION;
-  const chat = run.judge_policy_version === CHAT_JUDGE_POLICY_VERSION;
+  const chat = run.judge_policy_version === CHAT_JUDGE_POLICY_VERSION
+    || run.judge_policy_version === EXPLANATION_JUDGE_POLICY_VERSION;
   if (chat && run.version < CHAT_JUDGE_POLICY_VERSION) {
     reject(ctx, "chat judging requires the versioned evaluation evidence contract", ["version"]);
   }

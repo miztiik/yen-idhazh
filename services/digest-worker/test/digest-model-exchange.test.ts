@@ -335,6 +335,48 @@ test("summary reply is parsed through the configured model boundary", async () =
   });
 });
 
+test("a completed Digest summary needs prose and the sent prompt asks for a grounded opening", async () => {
+  const initial = await createDigestModelExchange(root);
+  const draft = {
+    title: "Wind output rises",
+    classification: {
+      article_kind: initial.taxonomy.article_kinds[0]!.id,
+      sentiment: initial.taxonomy.sentiments[0]!.id,
+      stances: Object.fromEntries(initial.taxonomy.stance_axes.map(axis => [axis.id, axis.decline_id])),
+    },
+  };
+  let replySummary = "...";
+  let sentMessages: unknown;
+  const exchange = {
+    ...initial, contextWindowTokens: 32768,
+    transport: countingTransport(async (_url, payload) => {
+      sentMessages = payload.messages;
+      return modelReply({ ...draft, summary: replySummary });
+    }),
+  };
+  const input = {
+    exchange,
+    article: articleOf("Wind farms generated 1,200 MW in 2024 against 1,000 MW in 2023. The figures exclude offshore wind."),
+    attempt: 1, generatedAt: "2026-12-18T12:00:00Z", signal: new AbortController().signal,
+  };
+
+  const refused = await buildDigestSummary(input);
+  expect(refused.summary).toMatchObject({
+    status: "failed", failure_code: "bad_shape", summary: null,
+    failure_detail: "The summary has no publishable prose after normalization.",
+  });
+
+  replySummary = "Wind output rose from 1,000 MW in 2023 to 1,200 MW in 2024, excluding offshore wind.";
+  const accepted = await buildDigestSummary(input);
+  expect(accepted.summary).toMatchObject({ status: "ok", summary: replySummary });
+  expect(sentMessages).toContainEqual({
+    role: "system",
+    content: expect.stringContaining(
+      "Open with a complete, source-supported sentence that states what happened or what was found",
+    ),
+  });
+});
+
 test("missing completion usage warns without changing a valid reply", async () => {
   const initial = await createDigestModelExchange(root);
   const warnings: boolean[] = [];

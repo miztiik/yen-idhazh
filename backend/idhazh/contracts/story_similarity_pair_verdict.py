@@ -75,6 +75,7 @@ from idhazh.contracts.story_similarity_reasons import ReasonText
 JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-05"
 BOUNDED_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-30"
 CHAT_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-12-10"
+EXPLANATION_JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-12-21"
 
 #: How far a stored number may sit from the one its own columns give: a score from its two
 #: terms, a slice edge from the score it holds, a chance from its two counts, a gap from its
@@ -788,7 +789,9 @@ class StorySimilarityPairVerdict(Contract):
         a reading it throws away.
         """
         # Older policies keep their original diagnostics and validation semantics.
-        if self.judge_policy_version == CHAT_JUDGE_POLICY_VERSION and (
+        if self.judge_policy_version in {
+            CHAT_JUDGE_POLICY_VERSION, EXPLANATION_JUDGE_POLICY_VERSION,
+        } and (
             self.first_token_margin is not None or self.first_token_probabilities is not None
         ):
             raise ValueError("chat verdicts do not carry native token diagnostics")
