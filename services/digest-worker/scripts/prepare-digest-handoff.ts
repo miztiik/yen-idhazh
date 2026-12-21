@@ -10,9 +10,8 @@ import { PublisherBaseGit } from "../../digest-publisher/src/publisher-base-git"
 import { readDigestActionsArtifacts } from "../../digest-publisher/src/read-digest-actions-artifacts";
 import { digestStageArtifactName } from "../../digest-publisher/src/read-digest-handoff-actions";
 import { readDigestIntakeSettings } from "../../digest-publisher/src/read-digest-intake-settings";
-import { loadDigestPublisherSettings } from "../../digest-publisher/src/read-digest-publisher-settings";
+import { loadDigestPublisherSettings, publisherCommandBudgetMs } from "../../digest-publisher/src/read-digest-publisher-settings";
 import { createDigestHandoffReader } from "../../digest-publisher/src/resolve-digest-artifact-inputs";
-import { publisherCommandBudgetMs } from "../../digest-publisher/src/supervise-publisher-task";
 import { verifyActionsRepository } from "../../digest-publisher/src/verify-actions-repository";
 import { WorkActionsSchema } from "./read-workflow-digest-shard";
 import { writeDigestWorkIndex } from "../src/write-digest-work-index";

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,8 +29,6 @@ class Write:
     sha256: str
     baseline: Entry | None
     immutable: bool = False
-    mode: str = PLAIN_MODE
-    baseline_tip: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,14 +46,12 @@ class PublicationRequest:
     delete_permissions: tuple[str, ...]
     writes: Mapping[str, Write]
     deletions: Mapping[str, Delete] = field(default_factory=dict)
-    preparation_scopes: tuple[str, ...] = ()
-    prepare: Callable[[str, PublicationRequest], PublicationRequest] | None = None
 
     def validate(self, repo: Path) -> None:
         WriterIdentity.model_validate(self.identity.model_dump())
         if not self.message.strip() or not re.fullmatch("[0-9a-f]{40,64}", self.source_tip):
             raise IntegrityError("missing message or resolved source revision")
-        for scope in (*self.write_permissions, *self.delete_permissions, *self.preparation_scopes):
+        for scope in (*self.write_permissions, *self.delete_permissions):
             relative(scope)
             if scope in _BROAD:
                 raise IntegrityError("broad state permission is refused", (scope,))
@@ -63,15 +59,9 @@ class PublicationRequest:
         if both:
             raise IntegrityError("write and delete sets overlap", tuple(sorted(both)))
         for path, write in self.writes.items():
-            if write.baseline_tip is not None and not re.fullmatch(
-                "[0-9a-f]{40,64}", write.baseline_tip
-            ):
-                raise IntegrityError("unresolved write baseline revision", (path,))
             if not any(contains(scope, path) for scope in self.write_permissions):
                 raise IntegrityError("write is outside independent declaration", (path,))
-            if write.mode != PLAIN_MODE or (
-                write.baseline is not None and write.baseline.mode != PLAIN_MODE
-            ):
+            if write.baseline is not None and write.baseline.mode != PLAIN_MODE:
                 raise IntegrityError("mode conversion is refused", (path,))
             target = safe_file(repo, path, exists=True)
             if hashlib.sha256(target.read_bytes()).hexdigest() != write.sha256:

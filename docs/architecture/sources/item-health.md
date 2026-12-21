@@ -1,6 +1,6 @@
 # Item Health
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-21
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
@@ -233,11 +233,10 @@ this file - see [Scaling](#scaling) - and a reader gets figures, never the file.
 
 ## Two word counters, and the one thing they say together
 
-`source_words_before_cap` is how long the extracted body was. `source_words` is
-how long it still was after `extract.truncation_cap_tokens` cut it. Both come
-from the same `Article`, at the same moment, off the same string: `extract`
-reads the page once, counts the whole body into `Article.source_word_count`,
-truncates, and counts what is left into `Article.word_count`.
+`source_words_before_cap` counts the full extracted body. `source_words` counts
+the text retained after the extraction cap or model-context crop. Both counts
+come from the saved `Article`: `source_word_count` counts the full body, and
+`word_count` counts `Article.text`.
 
 So the test for a cut is the comparison and nothing else:
 
@@ -252,9 +251,9 @@ two cut points and any value written down goes wrong silently. It also calls an
 article cut when its body happens to end on the boundary. A comparison between
 two cells on one row has neither failure.
 
-The pre-cap **text** is not kept, here or anywhere. This is a count, and a count
-of our own extraction - the same class of cell as `source_words`, which is why
-the published projection carries it too
+The ledger holds counts, not either body. Native Digest keeps the original
+sanitized body in the retained selection and the excerpt in the saved Article.
+The published projection carries the counts, never the text
 ([../publishing/telemetry-series.md](../publishing/telemetry-series.md)).
 
 The cell is empty on every row a run wrote before 2026-08-28, and empty again on
@@ -278,6 +277,17 @@ this ledger empty.
 **It travels on the artifact the other payloads already travel on.** A shard
 uploads `items-<shard>` rooted at the items directory. Publisher admits the
 named members for that shard against the planner's selection.
+
+A saved Article with `context_cropped: true` keeps a shorter source prefix in
+`text`. Work Record and Publisher check it against the selection and bind the
+Summary's truncation flag and eval's truncation flag, source word counts and
+digest to the saved excerpt. Publication recovery reads those saved bytes.
+Unmarked Articles retain their extraction-only rule. `truncated_at_tokens`
+still records the extraction cap when it cut the text, including when a
+context crop shortened it further. Work keeps the prior Article version and
+omits the marker whenever it does not crop. On a trusted same-launch resume,
+Work checks a saved excerpt against preparation from the original selection,
+not by trying a new crop on the saved bytes.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
@@ -532,6 +542,12 @@ permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
 shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
 drives every code through the census.
 
+A native Digest reply rejected for
+[editorial assignments in reader prose](../summarize/prompt.md#the-shape-is-not-the-whole-check)
+records `stage = 'summarize'` and `code = 'bad_shape'`. Its detail is a fixed
+reason, not the rejected text or label values. Removing an exact duplicate at
+the end of an otherwise valid reply does not fail the item.
+
 To track short digest replies, filter `item-health` on `stage = 'summarize'`,
 `outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
 for feeds, `url_key` for articles, and `date` and `run_id` for runs.
@@ -672,6 +688,12 @@ either.
 `context_exceeded` records the served context window refusing a prompt. The
 article was long, and the window, the truncation cap and the prompt overhead are
 all ours - so it is our budget, not a publisher writing at length.
+Native Work assigns this code when a non-thinking summary has no output room,
+or when the server returns a typed HTTP 400 context refusal. Worker refusal
+detail gives the counted prompt, live slot window and signed remaining room.
+Server refusal detail gives those first two counts and safe server-reported
+counts; unavailable values are named as such. Other HTTP refusals remain
+`model_refused`.
 
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
 one that copied the article instead of summarizing it, and one that carried an

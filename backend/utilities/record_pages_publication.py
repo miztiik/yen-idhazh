@@ -2,8 +2,8 @@
 
 Reads the `decide`, `build`, and `deploy` job outcomes from CLI flags or
 `PAGES_*` environment variables, validates one `PagesPublicationRow`, writes a
-raw Parquet file through the ledger door, and lands it through the shared
-repository publisher with declared permission restricted to
+raw Parquet file through the ledger door, and lands it through native
+delivery with declared permission restricted to
 `state/raw/pages-publications`.
 
 Usage:
@@ -39,9 +39,9 @@ from idhazh.contracts.pages_publication import (
 )
 from idhazh.ledger import staging
 from utilities import publication_evidence
+from utilities.native_publication import PublicationResult, publish_completed_main
 from utilities.publication_git import Repository
 from utilities.publication_request import PublicationRequest
-from utilities.publish_to_repo import PublicationResult, publish
 from utilities.push_retry import DEFAULT_CONFIG, load_retry
 
 #: Checkout root containing `config/` and `state/`.
@@ -268,7 +268,7 @@ def record_pages_publication(
         delete_permissions=(),
         writes=writes,
     )
-    result = publish(
+    result = publish_completed_main(
         request, repo=resolved_root, retry=load_retry(resolved_root / DEFAULT_CONFIG)
     )
     payload = {

@@ -63,6 +63,7 @@ jobs:
       text_encoder: ${{ steps.select.outputs.text_encoder }}
       faithfulness: ${{ steps.select.outputs.faithfulness }}
       unieval: ${{ steps.select.outputs.unieval }}
+      workflow_files: ${{ steps.select.outputs.workflow_files }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -83,6 +84,40 @@ jobs:
           git diff --check HEAD^1 HEAD
           node frontend/scripts/state-csv-guard.ts
           node frontend/scripts/test-scope.ts --ci >> "$GITHUB_OUTPUT"
+
+  lint-workflows:
+    needs: scope
+    if: needs.scope.outputs.workflow_files == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: .github
+
+      # Only the download holds the token; only a failed download skips the lint.
+      - name: Download actionlint
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTIONLINT_RELEASE_REPOSITORY: rhysd/actionlint
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          if ! gh release download --repo "$ACTIONLINT_RELEASE_REPOSITORY" --pattern '*_linux_amd64.tar.gz' --output "$archive"; then
+            echo "::warning title=Workflow files not linted::The actionlint download failed."
+            exit 0
+          fi
+          echo "downloaded=true" >> "$GITHUB_OUTPUT"
+
+      # The binary runs without the token; a finding or any other failure fails the job.
+      - name: Lint every workflow file
+        if: steps.download.outputs.downloaded == 'true'
+        run: |
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -version
+          "$RUNNER_TEMP/actionlint" -no-color -shellcheck= -pyflakes=
 
   # Automatic Pages publication looks for this job by name.
   gates:

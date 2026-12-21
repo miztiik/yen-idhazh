@@ -8,19 +8,16 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from support.ledger import seed_native_judge_raw
 from support.paths import FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh import ledger
-from idhazh.contracts.base import Contract, ServerJob
+from idhazh.contracts.base import ServerJob
 from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
-from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    StorySimilarityThresholdHistoryRow,
-)
-from idhazh.ledger.persist import StoredRow
+from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows
 
 pytestmark = pytest.mark.contract
 
@@ -75,46 +72,44 @@ def _fixture_registry() -> tuple[LedgersConfig, dict[LedgerName, LedgerEntry]]:
     return config, ledger.registry_entries(config)
 
 
-def _rows(model: type[Contract]) -> list[Contract]:
+def _rows(which: LedgerName) -> list[dict[str, object]]:
     paths = {
-        StorySimilarityPairVerdict: (
+        LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: (
             "story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json"
         ),
-        StorySimilarityThresholdHistoryRow: (
+        LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: (
             "story-similarity-threshold-history-row/a-night-that-held-both-thresholds.json"
         ),
     }
-    return [model.from_json(read_text(FIXTURES_DIR / "contracts" / paths[model]))]
+    row = json.loads(read_text(FIXTURES_DIR / "contracts" / paths[which]))
+    return admit_rows(which, [(row, JudgeRowContext(
+        mode="stored", date=row["date"], run_id=row["run_id"], attempt=1,
+    ))])
 
 
-def _row_day(row: Contract) -> str:
-    """The fixture row's UTC day, refused if a future fixture no longer has one."""
-    if isinstance(row, StorySimilarityPairVerdict | StorySimilarityThresholdHistoryRow):
-        return row.date
-    raise TypeError(f"{type(row).__name__} has no string date")
-
-
-def _compact_one_day[C: Contract](
+def _compact_one_day(
     state_dir: Path,
     which: LedgerName,
     *,
-    model: type[C],
     registry: Mapping[LedgerName, LedgerEntry],
 ) -> Path:
-    day = _row_day(_rows(model)[0])
+    day = str(_rows(which)[0]["date"])
     raw = ledger.read_day_files(state_dir, which, day, registry=registry)
-    stored = [ledger.load_stored([held.path], model=model) for held in raw]
-    settled: list[StoredRow[C]] = ledger.settle_rows(stored, KEYS[which])
+    native = ledger.door_contract(which)
+    stored = [
+        ledger.load_registered_stored([held.path], ledger=which, model=native) for held in raw
+    ]
+    settled = ledger.settle_registered_rows(stored, KEYS[which], ledger=which)
     compact = ledger.persist_period(
         state_dir,
         settled,
-        model=model,
+        model=native,
         ledger=which,
         period=Period.DAILY,
         covers=day,
         identity=_identity(),
         built_from=len(raw),
-        fmt=Format.JSON,
+        fmt=Format.PARQUET,
         registry=registry,
     )
     index = CompactIndex.from_period_entries(
@@ -129,48 +124,46 @@ def _compact_one_day[C: Contract](
 
 
 @pytest.mark.parametrize(
-    ("which", "model", "folder"),
+    ("which", "folder"),
     [
         (
             LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS,
-            StorySimilarityPairVerdict,
             "content-similarity-judge/pair-verdicts",
         ),
         (
             LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
-            StorySimilarityThresholdHistoryRow,
             "content-similarity-judge/deep/threshold-history",
         ),
     ],
     ids=["pair-verdicts", "threshold-history"],
 )
 def test_a_door_ledger_files_under_its_declared_folder_only(
-    tmp_path: Path, which: LedgerName, model: type[Contract], folder: str
+    tmp_path: Path, which: LedgerName, folder: str
 ) -> None:
     """Persist, compact and load through the door using the fixture registry."""
     _, registry = _fixture_registry()
-    rows = _rows(model)
+    rows = _rows(which)
+    first = rows[0]
 
-    written = ledger.persist(
-        tmp_path,
-        rows,
-        ledger=which,
-        covers=_row_day(rows[0]),
-        identity=_identity(),
-        fmt=Format.JSON,
+    written = seed_native_judge_raw(
+        tmp_path, which, rows,
+        identity=_identity().model_copy(update={"run_id": first["run_id"]}),
         registry=registry,
     )
-    compact = _compact_one_day(tmp_path, which, model=model, registry=registry)
+    compact = _compact_one_day(tmp_path, which, registry=registry)
     loaded = ledger.load_days(
         tmp_path,
         which,
-        [_row_day(rows[0])],
-        model=model,
+        [str(rows[0]["date"])],
+        model=ledger.door_contract(which),
         registry=registry,
         key=KEYS[which],
     )
 
-    assert [row.to_json() for row in loaded] == [row.to_json() for row in rows]
+    assert loaded == rows
+    assert ledger.load_ledger_rows(
+        tmp_path, which, model=ledger.door_contract(which), registry=registry,
+    ) == loaded
     assert all(
         path.relative_to(tmp_path).as_posix().startswith(f"raw/{folder}/") for path in written
     )

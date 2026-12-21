@@ -279,7 +279,7 @@ each returned story answers its question, and turns the verdicts into a
 precision reading. That reading proposes a floor. The proposal moves in capped
 steps, with the evidence, the estimate, the gap and the reason a night held
 written beside it, the way
-`backend/idhazh/contracts/story_similarity_threshold_history_row.py` does for the
+`packages/common-contracts/src/similarity-judge/threshold-row.ts` does for the
 judge's two thresholds. That contract is the template; do not invent a second one.
 
 **The wall stays.** A judge may not move the floor below the measured noise
@@ -294,7 +294,7 @@ shape already exist.
 
 | id | Path | What it already gives |
 | --- | --- | --- |
-| D1 | `backend/idhazh/contracts/story_similarity_threshold_history_row.py` | A working autotuned-threshold row: the evidence read, the estimate, the gap, the capped move and the reason a night held |
+| D1 | `packages/common-contracts/src/similarity-judge/threshold-row.ts` | A working autotuned-threshold row: the evidence read, the estimate, the gap, the capped move and the reason a night held |
 | D2 | [how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md) | An ignore range, capped steps, limits, and a judge that is already a council tenant |
 | D3 | [llm-council.md](llm-council.md) | The venue, three verbs, tenancy protocol, the 6 h arithmetic |
 | D4 | `backend/idhazh/ledger/filenames.py` | `SEGMENT_NAME`, the one-writer-per-path filename; `idhazh.path_classes` checks it |

@@ -128,7 +128,7 @@ function readingMatchesPolicy(
     : [caseEntry.left, caseEntry.right];
   const expectedRequest = runtime.buildRequest(left.summary, right.summary);
   if (reading.request_json[0] !== JSON.stringify(expectedRequest)) return false;
-  const reply = classifyChatReply(reading.raw_response[0]!);
+  const reply = classifyChatReply(reading.raw_response[0]!, runtime.judge.explanation);
   if (reading.usage_reported !== reply.usageReported) return false;
   return (
     reading.verdict === reply.verdict

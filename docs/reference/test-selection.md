@@ -1,6 +1,6 @@
 # Test Selection
 
-**Last Updated**: 2026-10-11
+**Last Updated**: 2026-12-20
 
 Why a pull request runs only some of the tests, what that choice gives up, and
 what was rejected on the way to it. The commands, the groups and the current
@@ -117,6 +117,15 @@ change to it selects `backend/tests/test_doc_load.py` and no browser. The list
 is closed and lives in `UTILITY_TESTS` in `frontend/scripts/test-scope.ts`. A
 utility that something else reaches, such as the canary day's builder, stays
 off it and falls to full coverage.
+
+**A workflow or action file also selects the workflow-file lint.** `ciAnswer`
+answers `workflow_files` from the changed path alone: true for a path under
+`.github/workflows/` or `.github/actions/`, and for a dispatch or an unreadable
+range, which name `full-ci-run` and `unresolved-change-base` because they cannot
+say which file changed. A selector that cannot say what changed must not skip a
+gate. The tests such a path selects are unchanged; none of them checks that a
+workflow file parses, so the
+[lint](../how-to/run-the-gates.md#workflow-file-lint) is the only check of that.
 
 ## Design rationale
 

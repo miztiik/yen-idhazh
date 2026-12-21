@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from support.ledger import seed_feed_health, seed_item_health
 
 from idhazh import config, day_partition, ledger
-from idhazh.contracts.base import Contract, derive_url_key
+from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import (
     FeedHealthRow,
     FetchOutcome,
@@ -37,6 +37,8 @@ from idhazh.contracts.source_health_view import (
 )
 from idhazh.contracts.sources import FeedDef
 from idhazh.ledger import ledger_files, raw_files
+from idhazh.ledger.keys import DoorContract
+from idhazh.ledger.persist import LedgerStoredRow
 from idhazh.telemetry.publish import source_health
 
 DATE = "2026-08-20"
@@ -1073,7 +1075,7 @@ def test_publish_opens_only_the_files_that_hold_the_selected_dates(
     root = ledger.raw_root(state, LedgerName.ITEM_HEALTH)
     opened: set[str] = set()
     real_envelope = ledger.read_envelope
-    real_rows = ledger.load_stored
+    real_rows = ledger.load_registered_stored
 
     def note(path: Path) -> None:
         if root in path.parents:
@@ -1086,13 +1088,15 @@ def test_publish_opens_only_the_files_that_hold_the_selected_dates(
         note(path)
         return real_envelope(path)
 
-    def rows(paths: Sequence[Path], *, model: type[Contract]) -> list[ledger.StoredRow[Contract]]:
+    def rows(
+        paths: Sequence[Path], *, ledger: LedgerName, model: DoorContract,
+    ) -> list[LedgerStoredRow]:
         for path in paths:
             note(path)
-        return real_rows(paths, model=model)
+        return real_rows(paths, ledger=ledger, model=model)
 
     monkeypatch.setattr(raw_files, "read_envelope", envelope)
-    monkeypatch.setattr(ledger_files, "load_stored", rows)
+    monkeypatch.setattr(ledger_files, "load_registered_stored", rows)
     settings = config.load()
     source_health.publish(
         sources=settings.sources,

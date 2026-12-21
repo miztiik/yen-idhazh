@@ -3,8 +3,8 @@
 A ledger is on the door when its entry in `config/ledgers.json` is
 `raw-and-compact`, and that one switch is what every rule here reads. No ledger
 keeps a CSV path any more. Each registered ledger still owes a compaction and
-the folders its declaration may own. Python's door table holds native row
-shapes only; the planner's TypeScript-owned rows stop at the Python boundary.
+the folders its declaration may own. The door table holds Python row models or
+native judge declarations; planner rows stop at the Python boundary.
 Every test reads the committed registry and declarations under
 `config/gardener/`, never a fixture garden.
 
@@ -26,6 +26,7 @@ from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.ledger import arrow_schema, keys
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
 
 pytestmark = pytest.mark.contract
 
@@ -141,7 +142,10 @@ def test_every_folder_a_declaration_owns_is_one_the_registry_builds() -> None:
 def test_every_door_key_names_fields_its_contract_declares(member: LedgerName) -> None:
     """A key cell the contract lacks settles nothing, and an unmapped field stops the write."""
     model = keys.door_contract(member)
-    schema = model.model_json_schema()
+    schema = (
+        dict(model.json_schema) if isinstance(model, JudgeLedgerDeclaration)
+        else model.model_json_schema()
+    )
     for name in keys.door_key(member):
         node: dict[str, Any] = schema
         for segment in name.split("."):
@@ -149,18 +153,27 @@ def test_every_door_key_names_fields_its_contract_declares(member: LedgerName) -
                 node = schema["$defs"][node["$ref"].removeprefix("#/$defs/")]
             assert segment in node["properties"], (member, name, segment)
             node = node["properties"][segment]
-    fields = (
-        model.model_json_schema(mode="serialization")["properties"]
-        if model.model_config.get("serialize_by_alias") else model.model_fields
-    )
-    assert [column.name for column in arrow_schema.columns_of(model)] == list(fields)
+    if isinstance(model, JudgeLedgerDeclaration):
+        fields = schema["properties"]
+        columns = model.columns
+    else:
+        fields = (
+            model.model_json_schema(mode="serialization")["properties"]
+            if model.model_config.get("serialize_by_alias") else model.model_fields
+        )
+        columns = arrow_schema.columns_of(model)
+    assert [column.name for column in columns] == list(fields)
 
 
 def test_every_door_field_with_an_envelope_name_is_listed() -> None:
     named = set(file_envelope._KEYS)
-    found = {
-        member: frozenset(set(keys.door_contract(member).model_fields) & named)
-        for member in keys.door_table_ledgers()
-    }
+    found = {}
+    for member in keys.door_table_ledgers():
+        model = keys.door_contract(member)
+        fields = (
+            model.json_schema["properties"] if isinstance(model, JudgeLedgerDeclaration)
+            else model.model_fields
+        )
+        found[member] = frozenset(set(fields) & named)
 
     assert found == dict(ENVELOPE_NAMED_FIELDS)

@@ -32,6 +32,7 @@ from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import keys
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
 
 pytestmark = pytest.mark.contract
 
@@ -495,7 +496,7 @@ def test_a_refused_rows_own_value_never_reaches_either_warning(
 
 
 def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_reader() -> None:
-    """Native ledgers have row readers; planner ledgers refuse native reads before lookup."""
+    """Non-planner ledgers have declarations; planner ledgers refuse Python reads before lookup."""
     door = {member for member in LedgerName if ledger.entry(member).grain is Grain.RAW_AND_COMPACT}
     planner = {member for member in door if ledger.paths.is_planner_ledger(member)}
     native = door - planner
@@ -511,7 +512,11 @@ def test_every_ledger_the_registry_files_under_the_two_roots_has_a_key_and_a_rea
     assert planner.isdisjoint(keys.door_table_ledgers())
     for member in native:
         assert ledger.door_key(member), member
-        assert ledger.door_contract(member).__schema_stem__, member
+        contract = ledger.door_contract(member)
+        assert (
+            contract.schema_stem if isinstance(contract, JudgeLedgerDeclaration)
+            else contract.__schema_stem__
+        ), member
     for member in planner:
         with pytest.raises(ValueError, match="history is read by the TypeScript planner"):
             ledger.load_ledger_rows(Path(), member, model=VisualPruneRow)

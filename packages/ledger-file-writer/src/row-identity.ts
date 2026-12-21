@@ -5,14 +5,17 @@ import type { z } from "zod";
 import type { LedgerPeriod } from "./ledger-types";
 
 const RANKED_IDENTITY_CELLS = ["attempt", "unit_id", "pipeline_name", "task_name"] as const;
+// These raw ledger contracts store the run described by the row, not the filing run.
+const SOURCE_RUN_LEDGERS = new Set<RowIdentity["ledger"]>([
+  "summary-quality-evals", "item-health", "run-shards", "pair-verdicts", "threshold-history",
+]);
 
 export function rawRowMatchesWriter(
-  row: RowIdentity, writer: WriterIdentity, unitId: string, contractOwnsRunId: boolean,
+  row: RowIdentity, writer: WriterIdentity, unitId: string,
 ): boolean {
-  const sourceRun = contractOwnsRunId
-    && (row.ledger === "summary-quality-evals" || row.ledger === "item-health" || row.ledger === "run-shards");
+  // Readers verify the row's ledger and period against the envelope before this comparison.
   return row.unit_id === unitId
-    && (sourceRun || row.run_id === writer.run_id)
+    && (SOURCE_RUN_LEDGERS.has(row.ledger) || row.run_id === writer.run_id)
     && row.attempt === writer.attempt && row.job === writer.job
     && row.pipeline_name === writer.pipeline_name && row.task_name === writer.task_name
     && row.shard === writer.shard;

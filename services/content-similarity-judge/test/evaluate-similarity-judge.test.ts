@@ -57,6 +57,7 @@ import {
   type CallReading,
 } from "../src/measure-judge-call-cli";
 import { scoreSimilarityEvaluation } from "../src/score-similarity-evaluation";
+import { readSimilarityPreparationSettings } from "../src/read-similarity-preparation-settings";
 
 const NOW = "2026-11-05T12:00:00Z";
 const RUBRIC = "Software input only: decide whether the two summaries describe the same event.";
@@ -175,6 +176,49 @@ async function withVarScratch<T>(fn: (scratch: string) => Promise<T>): Promise<T
     await rm(scratch, { recursive: true, force: true });
   }
 }
+
+test("explained offline captures use the production request identity and replay their recorded notes without network", async () => {
+  await withVarScratch(async scratch => {
+    const configDir = await createLoopbackConfigDir(scratch, 8080);
+    const judgePath = join(configDir, "judges/content-similarity-judge.json");
+    const judge = JSON.parse(await readFile(judgePath, "utf8"));
+    judge.explanation = { enabled: true, max_chars: 24 };
+    await writeFile(judgePath, JSON.stringify(judge));
+    const runtime = await loadOfflineSimilarityRuntime(configDir);
+    const preparation = await readSimilarityPreparationSettings(configDir);
+    expect(await preparation.readJudgeStamp()).toEqual(runtime.stamp);
+    const selection = EvaluationSelectionSchema.parse({
+      sources: ["day.json"],
+      pairs: [{ left_source: "day.json", right_source: "day.json", left_item_id: "news-00", right_item_id: "news-01",
+        group_id: "event-0", split: "confirmation", stream: "representative" }],
+    });
+    const evaluation = freezeSimilarityEvaluation(selection, {
+      "day.json": Buffer.from(formatEvaluationDigestDayJson(buildDay("2026-11-05", 0))),
+    }, { tuning: ContentSimilarityEvaluationConfigSchema.parse({}) });
+    const raw = chatWireReply('{"verdict":"NO","reason":"Different occurrences."}', 10, 8);
+    const { run } = await captureSimilarityEvaluation({
+      evaluation, split: "confirmation", runtime,
+      host: HostFingerprintRowSchema.parse({ date: "2026-11-05", run_id: "2026-11-05-1", job: "operator", shard: 0 }),
+      gitSha: "b".repeat(40), outputRoot: join(scratch, "explained-run"), now: () => NOW,
+      transport: async request => {
+        expect(request).toContain('"maxLength":24');
+        return raw;
+      },
+      eventSink: () => {},
+    });
+    expect(run.judge_policy_version).toBe("2026-12-21");
+    expect(run.cases[0]!.forward!.verdict).toBe("NO");
+    expect(run.cases[0]!.reverse!.raw_response).toEqual([raw]);
+    const report = scoreSimilarityEvaluation({
+      evaluation, labels: buildLabels(evaluation, ["NO"]), run, runtime,
+      tuning: ContentSimilarityEvaluationConfigSchema.parse({ resamples: 10 }),
+    });
+    expect(report.state).toBe("measured");
+    expect(report.streams[0]!.prediction_counts.NO).toBe(1);
+    expect(readingOfReply(raw, { index: 0, block: BLOCK_SAME_PROMPT, pairKey: "a", order: ORDER_FILE,
+      wallMs: 1, explanation: runtime.judge.explanation }).verdict).toBe("NO");
+  });
+});
 
 test("two-day snapshot freeze -> loopback llama.cpp capture -> score oracle preserves hashes, blinding, and refusal counts", async () => {
   await withVarScratch(async (scratch) => {

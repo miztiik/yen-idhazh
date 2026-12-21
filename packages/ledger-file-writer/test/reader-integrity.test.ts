@@ -41,10 +41,9 @@ test("source-run precedence does not relax ranked writer identity", () => {
     ...buildIdentityCells("summary-quality-evals", "2026-10-21", writer, unitId),
     run_id: "2026-10-21-9",
   });
-  expect(rawRowMatchesWriter(identity, writer, unitId, true)).toBe(true);
-  expect(rawRowMatchesWriter({ ...identity, attempt: 2 }, writer, unitId, true)).toBe(false);
-  expect(rawRowMatchesWriter(identity, writer, unitId, false)).toBe(false);
-  expect(rawRowMatchesWriter({ ...identity, ledger: "published" }, writer, unitId, true)).toBe(false);
+  expect(rawRowMatchesWriter(identity, writer, unitId)).toBe(true);
+  expect(rawRowMatchesWriter({ ...identity, attempt: 2 }, writer, unitId)).toBe(false);
+  expect(rawRowMatchesWriter({ ...identity, ledger: "published" }, writer, unitId)).toBe(false);
 });
 
 test("public schema descriptors and digest verify native raw readback", async () => {

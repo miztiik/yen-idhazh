@@ -10,8 +10,8 @@ in `ledger/persist.py` files under `state/raw/` and `state/compact/`. A judge's
 ledgers sit in a second part of the table, whose contracts are imported on
 first use, for the reason beside `_JUDGE_DOOR_SHAPES`.
 
-Where a ledger's file lives is a different question with its own home, which is
-why `paths` imports nothing from here and this module imports nothing from it.
+Native judge declarations supply their own settle keys through the fixed bridge.
+The per-ledger route is separate from the planner family's maintenance route.
 """
 
 from __future__ import annotations
@@ -42,6 +42,10 @@ from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
+from idhazh.ledger.paths import is_judge_ledger
+
+type DoorContract = type[LedgerContract] | JudgeLedgerDeclaration
 
 #: The column the door files a dated row under, read out of the row's own cells.
 #: Named once here because a second spelling of it would file a row under a day
@@ -116,30 +120,6 @@ COUNTERFACTUAL_SCORE_KEY: Final = ("date", "run_id", "vertical", "url_key")
 #: the reason beside `_JUDGE_DOOR_SHAPES`.
 HOLDOUT_PAIR_KEY: Final = ("left_url", "right_url")
 
-
-#: What makes two pair-verdict rows the same record: one pair, put to the judge by
-#: one part of one council run. `run_id` is in the key because two runs of one
-#: night judge the same pair twice and both readings are facts worth keeping, and
-#: `work_part_index` follows it because a row about one part of the split is keyed
-#: on its part, so two parts of one run never settle into one record.
-#:
-#: The shape these cells name is `idhazh.contracts.story_similarity_pair_verdict`,
-#: and the door table below imports it only when its ledger is asked about, for
-#: the reason beside `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_PAIR_VERDICT_KEY: Final = ("date", "run_id", "work_part_index", "pair_key")
-
-
-#: What makes two threshold-history rows the same record. One run reads both
-#: thresholds for one date once, so a second row under those two cells is a second
-#: attempt at one execution rather than a second answer. Both attempts read the
-#: same pair verdicts and reach the same numbers, so the first row wins and there
-#: is nothing for a preference rule to choose between.
-#:
-#: The shape these cells name is
-#: `idhazh.contracts.story_similarity_threshold_history_row`, and the door table
-#: below imports it only when its ledger is asked about, for the reason beside
-#: `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_THRESHOLD_HISTORY_KEY: Final = ("date", "run_id")
 
 #: One canary run per canary ID per digest execution on a UTC day.
 MODEL_GUARDRAILS_CANARY_RUN_KEY: Final = ("date", "run_id", "canary_id")
@@ -378,22 +358,6 @@ def _similarity_holdout_pair() -> type[Contract]:
     return SimilarityHoldoutPair
 
 
-def _story_similarity_pair_verdict() -> type[Contract]:
-    """The pair verdict's row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-
-    return StorySimilarityPairVerdict
-
-
-def _story_similarity_threshold_history_row() -> type[Contract]:
-    """The night's threshold row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_threshold_history_row import (
-        StorySimilarityThresholdHistoryRow,
-    )
-
-    return StorySimilarityThresholdHistoryRow
-
-
 def _model_guardrails_canary_run_row() -> type[Contract]:
     """The canary run row contract, imported when its ledger is first asked about."""
     from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
@@ -422,14 +386,6 @@ _JUDGE_DOOR_SHAPES: Final[
         HOLDOUT_PAIR_KEY,
         _similarity_holdout_pair,
     ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: (
-        STORY_SIMILARITY_PAIR_VERDICT_KEY,
-        _story_similarity_pair_verdict,
-    ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: (
-        STORY_SIMILARITY_THRESHOLD_HISTORY_KEY,
-        _story_similarity_threshold_history_row,
-    ),
     LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (
         MODEL_GUARDRAILS_CANARY_RUN_KEY,
         _model_guardrails_canary_run_row,
@@ -443,7 +399,9 @@ _JUDGE_DOOR_SHAPES: Final[
 
 def door_table_ledgers() -> frozenset[LedgerName]:
     """Every ledger the door table holds a key and a row contract for."""
-    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES)
+    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES) | frozenset(
+        which for which in LedgerName if is_judge_ledger(which)
+    )
 
 
 def _door_shape(ledger: LedgerName) -> _DoorShape:
@@ -460,11 +418,15 @@ def _door_shape(ledger: LedgerName) -> _DoorShape:
     return held
 
 
-def door_contract(ledger: LedgerName) -> type[LedgerContract]:
+def door_contract(ledger: LedgerName) -> DoorContract:
     """The contract one row of this door ledger is read by."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger)
     return _door_shape(ledger).model
 
 
 def door_key(ledger: LedgerName) -> tuple[str, ...]:
     """What makes two rows of this door ledger the same record."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger).settle_key
     return _door_shape(ledger).key

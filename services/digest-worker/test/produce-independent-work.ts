@@ -26,7 +26,7 @@ let outcome = "success";
 try {
   await runDigestShard({
     ...input.work, signal: controller.signal, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template" }),
+    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
     textAnalysisTransport: async () => Response.json({
       features: [
         { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -39,6 +39,7 @@ try {
         return { prompt: messages.map(message => `<|im_start|>${message.role}\n${message.content}<|im_sep|>`)
           .join("") + "<|im_start|>assistant" };
       }
+      if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
       if (input.interruptOn !== undefined && JSON.stringify(payload).includes(input.interruptOn)) controller.abort(interrupted);
       controller.signal.throwIfAborted();
       return {

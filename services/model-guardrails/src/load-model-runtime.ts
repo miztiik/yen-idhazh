@@ -48,6 +48,77 @@ export const SUMMARY_OUTPUT_SCHEMA = {
 const COMPLETION_DISABLERS = new Set(["grammar", "grammar_lazy", "grammar_triggers", "response_format"]);
 const MAX_RESPONSE_BYTES = 1_048_576;
 
+export class ModelHttpError extends Error {
+  constructor(
+    readonly status: number,
+    url: string,
+    readonly context?: { promptTokens: number | null; windowTokens: number | null },
+  ) {
+    super(`Model server returned HTTP ${status} for ${url}`);
+    this.name = "ModelHttpError";
+  }
+}
+
+export class ModelResponseError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ModelResponseError";
+  }
+}
+
+/** Read only the bounded native context refusal, never its message text. */
+export async function readModelHttpError(response: Response, url: string, signal?: AbortSignal): Promise<ModelHttpError> {
+  if (response.status !== 400 || response.body === null) {
+    await response.body?.cancel();
+    return new ModelHttpError(response.status, url);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        return new ModelHttpError(response.status, url);
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    return new ModelHttpError(response.status, url);
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return new ModelHttpError(response.status, url);
+  }
+  const shape = z.object({
+    error: z.object({
+      type: z.literal("exceed_context_size_error"),
+      n_prompt_tokens: z.unknown().optional(),
+      n_ctx: z.unknown().optional(),
+    }),
+  }).safeParse(parsed);
+  const prompt = shape.success ? z.int().nonnegative().safe().safeParse(shape.data.error.n_prompt_tokens) : undefined;
+  const window = shape.success ? z.int().positive().safe().safeParse(shape.data.error.n_ctx) : undefined;
+  return new ModelHttpError(response.status, url, shape.success ? {
+    promptTokens: prompt?.success ? prompt.data : null,
+    windowTokens: window?.success ? window.data : null,
+  } : undefined);
+}
+
 export type NativeCompletionReply = {
   content: string;
   reasoningContent: string | null;
@@ -123,15 +194,20 @@ export async function defaultModelTransport(
     signal: combined,
   } satisfies RequestInit & { timeout: false; signal: AbortSignal });
   if (!response.ok) {
-    throw new Error(`Model server returned HTTP ${response.status} for ${url}`);
+    throw await readModelHttpError(response, url, combined);
   }
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error(`Model server response exceeded ${MAX_RESPONSE_BYTES} bytes`);
+    throw new ModelResponseError(`Model server response exceeded ${MAX_RESPONSE_BYTES} bytes`);
   }
-  const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  } catch (error) {
+    throw new ModelResponseError("Model server response is not valid UTF-8 JSON", error);
+  }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("Model server response must be a JSON object");
+    throw new ModelResponseError("Model server response must be a JSON object");
   }
   return parsed as Record<string, unknown>;
 }

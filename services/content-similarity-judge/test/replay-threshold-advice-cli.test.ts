@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { COMPACT_INDEX_VERSION, type WriterIdentity } from "@idhazh/common-contracts";
-import { createUnitId, persistCompactLedger, persistLedger } from "@idhazh/ledger-file-writer";
+import { createUnitId, persistCompactLedger, persistLedger, type LedgerRowContract } from "@idhazh/ledger-file-writer";
+import { z } from "zod";
 import { canonicalSimilarityJson, jsonFloat } from "../src/canonical-similarity-json";
 import {
   SimilarityPairRowContract,
@@ -14,7 +15,6 @@ import {
 import { DRAW_VERSION } from "../src/declare-similarity-preparation";
 import {
   prefixBound,
-  SimilarityThresholdRowContract,
   SimilarityThresholdRowSchema,
   type SimilarityThresholdRow,
 } from "../src/declare-similarity-threshold-row";
@@ -114,11 +114,9 @@ function buildHeldThresholdRow(
     curve_intercept: null,
     curve_steepness: null,
     pull_centre: config.thresholds.pull_start_steepness,
-    pull_spread: config.thresholds.pull_spread,
     estimate: null,
     gap: null,
     nights_beyond_ignore_range: 0,
-    move: 0,
     move_limited_by: "none" as const,
     held_because: "not_enough_evidence" as const,
   });
@@ -133,10 +131,6 @@ function buildHeldThresholdRow(
     config_versions: canonicalSimilarityJson({ [JUDGE_FILE]: config.version }, false),
     ...prefixBound("lower", heldBound(0.64, config.thresholds.lower_share_level)),
     ...prefixBound("upper", heldBound(0.92, config.thresholds.upper_share_level)),
-    above_upper_pairs_available: 0,
-    above_upper_pairs_usable: 0,
-    below_lower_pairs_available: 0,
-    below_lower_pairs_usable: 0,
     runners_expected: 1,
     runners_reported: 1,
     pairs_dealt: returnedCount,
@@ -145,7 +139,6 @@ function buildHeldThresholdRow(
     pairs_unreadable: 0,
     pairs_refused: 0,
     pairs_abandoned: 0,
-    pairs_timed_out: 0,
     disagreement_rate: returnedCount > 0 ? 0 : null,
     unclear_rate: returnedCount > 0 ? 0 : null,
     sample_status: "measured",
@@ -179,11 +172,28 @@ async function fileAttemptToState(
   pairs: readonly (readonly [number, "YES" | "NO"])[],
   firstIndex: number,
   config: ReviewJudgeKnobs,
-  options: { compact?: boolean; version?: string } = {},
+  options: { compact?: boolean; version?: string; retired?: "null" | "populated" } = {},
 ) {
   const version = options.version ?? DRAW_VERSION;
   const pairRows = buildPairRows(key, pairs, firstIndex, config, version);
-  const historyRow = buildHeldThresholdRow(key, pairRows, config, version);
+  const currentHistory = buildHeldThresholdRow(key, pairRows, config, version);
+  const retired = {
+    above_upper_pairs_available: 0, above_upper_pairs_usable: 0, above_upper_same_story_estimated: null,
+    below_lower_pairs_available: 0, below_lower_pairs_usable: 0, below_lower_different_story_estimated: null,
+    lower_move: 0, upper_move: 0, lower_pull_spread: config.thresholds.pull_spread, upper_pull_spread: config.thresholds.pull_spread,
+    pairs_timed_out: 0, decode_seconds_total: 1, decode_seconds_slowest_runner: 1,
+    merge_floor_support: '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}',
+  };
+  const historicalShape = Object.fromEntries(Object.keys(retired).map(name =>
+    [name, (name === "merge_floor_support" ? z.string() : z.number()).nullable()]));
+  const historyRow = { ...currentHistory, ...(options.retired === undefined ? {}
+    : options.retired === "null" ? Object.fromEntries(Object.keys(retired).map(name => [name, null])) : retired) };
+  const thresholdContract: LedgerRowContract<Record<string, unknown>> = {
+    schemaVersion: version,
+    // Freeze historical physical columns; only the real reader should normalize them away.
+    schema: options.retired === undefined ? SimilarityThresholdRowSchema
+      : SimilarityThresholdRowSchema.out.safeExtend(historicalShape),
+  };
   const writer: WriterIdentity = {
     run_id: key.run_id,
     attempt: key.attempt,
@@ -260,7 +270,7 @@ async function fileAttemptToState(
     });
     const histOut = await persistCompactLedger({
       ledger: "threshold-history",
-      rowContract: { schemaVersion: version, schema: SimilarityThresholdRowSchema },
+      rowContract: thresholdContract,
       period: { tier: "compact", period: "daily", covers: key.date, builtFrom: 1 },
       rows: [{
         identity: {
@@ -324,7 +334,7 @@ async function fileAttemptToState(
   });
   await persistLedger({
     ledger: "threshold-history",
-    rowContract: { ...SimilarityThresholdRowContract, schemaVersion: version },
+    rowContract: thresholdContract,
     period: { tier: "raw", covers: key.date },
     rows: [historyRow],
     writerContext: writer,
@@ -347,11 +357,15 @@ test("exact replay preserves attempt-1 discovery across same-date retries, compa
     const later = parseReplayAttempt(LATER, "2026-11-29-10", 1);
 
     // Compact day 1 + two raw attempts on day 1/2 under consistent policy stamp.
-    await fileAttemptToState(stateDir, first, UPPER_SCORES, 0, judge, { compact: true, version: "2026-11-30" });
-    await fileAttemptToState(stateDir, retry, [[0.835, "NO"], [0.845, "NO"]], 100, judge, { version: "2026-11-30" });
+    await fileAttemptToState(stateDir, first, UPPER_SCORES, 0, judge, { compact: true, version: "2026-11-30", retired: "populated" });
+    await fileAttemptToState(stateDir, retry, [[0.835, "NO"], [0.845, "NO"]], 100, judge, { version: "2026-11-30", retired: "null" });
     await fileAttemptToState(stateDir, later, [[0.835, "YES"], [0.845, "YES"]], 200, judge, { version: "2026-11-30" });
 
     const saved = await readSavedReviews(stateDir, [first, retry, later]);
+    for (const review of saved) {
+      expect(review.history).not.toHaveProperty("lower_move");
+      expect(review.history).not.toHaveProperty("merge_floor_support");
+    }
     const report = replaySavedReviews(saved, { config: judge, legacyUpperReference: 0.85 });
     const [proposed, retried, confirmed] = report.reviews;
 

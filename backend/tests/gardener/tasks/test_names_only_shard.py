@@ -187,6 +187,7 @@ def test_the_census_summary_in_a_shard_of_its_own_reads_the_census_or_fails(
         names_file.write_bytes(blob(names_origin, names_path))
         full_file.write_bytes(blob(full_origin, full_path))
         model = ledger.door_contract(LedgerName.ITEM_HEALTH_SUMMARY)
+        assert isinstance(model, type)
         assert ledger.load([names_file], model=model) == ledger.load([full_file], model=model)
 
     blind = a_live_garden(tmp_path / "blind-garden", telemetry_aggregate={"reads": []})

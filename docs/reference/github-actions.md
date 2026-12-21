@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-20
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -10,7 +10,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 
 | File | Display name | Automatic trigger | Purpose |
 | --- | --- | --- | --- |
-| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks |
+| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
@@ -300,10 +300,13 @@ the publication schedule or through a manual dispatch.
 branch. Plan uses the normal planner but delivers no ledgers to Git. It uploads
 the original `selected-articles.json` and `selection-evidence.json`. Work
 accepts its exact reference, reads the sealed matrix and controls, and runs
-the same native Work and Record locally. The Work summary names the archive
-holding `work-evidence.json`; it covers every dispatched shard, including
-empty slots and failed shards with partial output. If rerunning Work, rerun
-all jobs: an index cannot combine shards from different attempts.
+the same native Work and Record locally. Plan intake and Work indexing use
+the checked-out `assemble` deadline (or `default`) from `config/push-retry.json`
+without loading the Publisher supervisor or its delivery service. The Work
+summary names the archive holding `work-evidence.json`; it covers every
+dispatched shard, including empty slots and failed shards with partial output.
+If rerunning Work, rerun all jobs: an index cannot combine shards from
+different attempts.
 
 For recovery `handoff`, supply the two exact references and leave `source_run`
 blank. The Publisher admits their authenticated repository, workflow, default
@@ -489,8 +492,12 @@ Every runner names the checked-out commit in its ledger identity, so the commit
 job rejects a result made from a different code version, unless that exact file
 is already committed at its path: the checkout holds the day's earlier
 dispatches, so a later dispatch's artifact carries their files too, and the
-commit job leaves those out. A dispatch whose artifact holds only such files
-commits nothing and succeeds.
+commit job leaves those out. The Python collector checks that new files belong
+to this run and attempt, then passes only those files, their original Git
+evidence and the declared case roots to the
+[shared native Git writer](../architecture/publishing/committing.md#deliver-completed-python-output-to-main).
+Different bytes already at a target on `main` refuse the whole batch.
+A dispatch whose artifact holds only earlier files commits nothing and succeeds.
 The dispatch never writes production ledgers or digest/site payloads. Gardener
 packs its Parquet independently, and Explorer can query that compact data as
 separate trial tables.

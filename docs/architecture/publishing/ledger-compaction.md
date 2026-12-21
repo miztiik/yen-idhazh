@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-21
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -197,6 +197,17 @@ Days go in order, each on its own. For each one the pass reads every raw file of
 the day and settles the rows: one file's rows per work unit - the last file of
 its highest attempt - then the first row of each key. It writes the day's day
 file and no raw listing.
+For exactly `pair-verdicts` and `threshold-history`, row admission, ordered
+columns and settle keys come from their native TypeScript declarations through
+the [judge bridge](../contracts/persistence.md#the-door). Original physical
+digests and identities are checked before historical admission. The Python
+gardener still performs daily, monthly, reopened-month and grouped yearly
+packing with the same PyArrow renderer; live snapshots and day removal use
+the same route. Historical rows remain readable, including older layouts with
+the current date stamp. No Python row mirror or second publication projection
+is retained. Native behavioral tests and Python lifecycle tests protect that
+boundary. `holdout-pairs` does not use this bridge.
+
 The four current planner ledgers instead use their declared row identities
 and TypeScript-owned minimal envelope. They never add generic `unit_id`, Git
 SHA or writer-identity columns. Discovery retains the global earliest URL

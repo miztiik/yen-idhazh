@@ -17,29 +17,20 @@ The invocation required the shared gate lock; it did not isolate the machine
 from other work. At measurement time, the 82-test selection passed in
 478.09 seconds. The full application suite was not run locally. One of the
 two measured test modules has since been removed, so the recorded total cannot
-be reproduced.
+be reproduced. The other module now retains only Python retry-configuration
+checks, not the former push cases.
 
-```powershell
-$env:GIT_CONFIG_COUNT = '0'
-$env:PYTHONPATH = Join-Path (Get-Location) 'backend'
-python backend/utilities/gate_lock.py --require-lock --retry-every 0.25 --timeout 7200 -- python -m pytest -n 0 backend/tests/workflows/test_commit_script.py --durations=25
-```
-
-Use an environment with the project's development dependencies installed.
-The harness reads the committed retry config, writes a private copy with a
-3 ms base step and a 24 ms ceiling, and passes it through `PUSH_RETRY_CONFIG`.
-The seeded test origin commits the same copy as `config/push-retry.json`, so a
-caller that resolves the checkout's own file, such as `publish_inputs`, waits
-the same milliseconds. Git commands, producers and sleeps are real. The deadline-exhaustion case uses
-50 ms in `deadline_seconds.default`; successful retry cases retain the
-production deadline. Deadlines are selected by workflow job id from the
-`deadline_seconds` map, with its `default` entry used for other jobs.
+The historical harness used a 3 ms base step, a 24 ms ceiling and real Git
+origins. The deadline-exhaustion case used 50 ms in
+`deadline_seconds.default`; successful retry cases retained the then-current
+production deadline. These settings describe the measurement, not a current
+test command.
 
 ## Current readings
 
-Table A preserves the historical pytest call phase, in seconds. Rows A1-A6 are
-in the retained `backend/tests/workflows/test_commit_script.py`; A7 came from
-the removed `backend/tests/workflows/test_daily_commit_steps.py`.
+Table A preserves the historical pytest call phase, in seconds. Rows A1-A6
+came from the former Python push suite; A7 came from the former daily commit
+suite.
 
 | Id | Test | User-supplied baseline (s) | After (s) |
 | --- | --- | ---: | ---: |

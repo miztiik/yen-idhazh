@@ -20,9 +20,9 @@ from utilities import (
     pipeline_test_ledgers,
     pipeline_test_publish,
 )
+from utilities.native_publication import PublicationResult, Status
 from utilities.publication_git import Repository
 from utilities.publication_request import IntegrityError
-from utilities.publish_to_repo import PublicationResult, Status
 
 DATE = "2026-10-09"
 EXECUTION = "123"
@@ -108,6 +108,14 @@ def land_first_dispatch(
     return wrote, git(origin, "rev-parse", "main").strip()
 
 
+def assert_published_bytes(origin: Path, runner: Path, wrote: RunnerOutput) -> None:
+    remote = Repository(origin, git_dir=origin)
+    for path in wrote:
+        entry = remote.entry("main", path)
+        assert entry is not None
+        assert remote.blob(entry.oid) == (runner / path).read_bytes()
+
+
 @pytest.mark.parametrize("wrong_execution", [False, True])
 def test_pipeline_collector_checks_executed_raw_identity_and_declared_case(
     tmp_path: Path,
@@ -117,7 +125,7 @@ def test_pipeline_collector_checks_executed_raw_identity_and_declared_case(
     quiet_git(tmp_path, monkeypatch)
     origin, producer = an_origin(tmp_path, SEED)
     case = pipeline_test_ledgers._roots(CONFIG_DIR)[0]
-    write_runner_output(producer, case, EXECUTION)
+    wrote = write_runner_output(producer, case, EXECUTION)
     collector, tree, source = start_commit_job(tmp_path, origin, producer, case, "collector")
     if wrong_execution:
         with pytest.raises(IntegrityError, match="another invocation"):
@@ -126,20 +134,7 @@ def test_pipeline_collector_checks_executed_raw_identity_and_declared_case(
         return
     result = land_artifact(collector, tree, execution=EXECUTION, code_sha=source)
     assert result.status is Status.LANDED, dataclasses.asdict(result)
-    for path in tree.rglob("*"):
-        if path.is_file():
-            name, tier, *tail = path.relative_to(tree).parts
-            if tier == pipeline_test_ledgers.TRACES:
-                relative = ledger.tree_root(
-                    Path("state"),
-                    LedgerName.TRACES,
-                    registry=ledger.overlay_registry(("pipeline-tests", name)),
-                ).joinpath(*tail).as_posix()
-            else:
-                relative = "/".join(("state", tier, "pipeline-tests", name, *tail))
-            entry = Repository(origin, git_dir=origin).entry("main", relative)
-            assert entry is not None
-            assert Repository(origin, git_dir=origin).blob(entry.oid) == path.read_bytes()
+    assert_published_bytes(origin, producer, wrote)
 
 
 def test_pipeline_collector_lands_only_its_own_files_when_the_artifact_carries_an_earlier_dispatch(
@@ -155,6 +150,7 @@ def test_pipeline_collector_lands_only_its_own_files_when_the_artifact_carries_a
     result = land_artifact(collector, tree, execution=LATER_EXECUTION, code_sha=sha)
     assert result.status is Status.LANDED, dataclasses.asdict(result)
     assert set(git(origin, "diff", "--name-only", landed, "main").split()) == set(wrote)
+    assert_published_bytes(origin, second, wrote)
 
 
 def test_pipeline_collector_lands_nothing_when_the_artifact_holds_only_earlier_files(
@@ -194,3 +190,27 @@ def test_pipeline_collector_refuses_a_committed_trace_offered_with_different_byt
     with pytest.raises(IntegrityError, match=refusal):
         land_artifact(collector, tree, execution=execution, code_sha=code_sha)
     assert git(origin, "rev-parse", "main").strip() == landed
+
+
+def test_pipeline_collector_refuses_a_conflict_on_newer_main(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quiet_git(tmp_path, monkeypatch)
+    origin, runner = an_origin(tmp_path, SEED)
+    case = pipeline_test_ledgers._roots(CONFIG_DIR)[0]
+    wrote = write_runner_output(runner, case, EXECUTION)
+    collector, tree, source = start_commit_job(tmp_path, origin, runner, case, "collector")
+    write(runner / wrote.trace, '{"from": "another collector"}\n')
+    git(runner, "add", "--", wrote.trace)
+    git(runner, "commit", "--quiet", "-m", "a competing trial trace")
+    git(runner, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+    moved = git(origin, "rev-parse", "main").strip()
+
+    result = land_artifact(collector, tree, execution=EXECUTION, code_sha=source)
+
+    assert result.status is Status.INTEGRITY_REFUSED, dataclasses.asdict(result)
+    assert result.refusal_paths == (wrote.trace,)
+    assert result.push_count == 0
+    assert git(origin, "rev-parse", "main").strip() == moved
+    assert result.observed_tip == moved
+    assert result.candidate is None and result.base is None

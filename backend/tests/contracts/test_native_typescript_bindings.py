@@ -547,6 +547,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
     from idhazh.contracts.ledgers import LedgersConfig
     from idhazh.ledger import keys
     from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
     from idhazh.ledger.persist import file_columns
 
     def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
@@ -601,6 +602,7 @@ def test_python_owned_publication_columns_match_pydantic_contracts(
     assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
     for name, projection in projections.items():
         model = keys.door_contract(LedgerName(name))
+        assert not isinstance(model, JudgeLedgerDeclaration)
         assert projection["schemaVersion"] == model.schema_version(), name
         assert projection["fields"] == columns_shape(file_columns(model)), name
 

@@ -21,7 +21,13 @@ from typing import Any, Final, Literal, NamedTuple
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
-from idhazh.contracts.article import Article, ArticleStatus, TitleSource, UntrustedLine
+from idhazh.contracts.article import (
+    ARTICLE_WRITE_VERSION,
+    Article,
+    ArticleStatus,
+    TitleSource,
+    UntrustedLine,
+)
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import FailureCode
@@ -121,7 +127,7 @@ def _failed(
     source_form: SourceForm = SourceForm.UNKNOWN,
 ) -> Article:
     return Article(
-        version=Article.schema_version(),
+        version=ARTICLE_WRITE_VERSION,
         item_id=item.item_id,
         url_key=item.url_key,
         canonical_url=item.canonical_url,
@@ -676,7 +682,7 @@ def to_article_with_source(
         title_source = TitleSource.PAGE if title is not None else None
     return Extracted(
         Article(
-            version=Article.schema_version(),
+            version=ARTICLE_WRITE_VERSION,
             item_id=item.item_id,
             url_key=item.url_key,
             canonical_url=item.canonical_url,
