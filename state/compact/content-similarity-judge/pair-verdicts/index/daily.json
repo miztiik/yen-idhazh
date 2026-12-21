@@ -34,7 +34,8 @@
     {"bytes": 39675,"covers": "2026-12-15","rows": 150},
     {"bytes": 39758,"covers": "2026-12-16","rows": 150},
     {"bytes": 40637,"covers": "2026-12-17","rows": 150},
-    {"bytes": 39939,"covers": "2026-12-18","rows": 150}
+    {"bytes": 39939,"covers": "2026-12-18","rows": 150},
+    {"bytes": 40927,"covers": "2026-12-19","rows": 150}
   ],
   "ledger": "pair-verdicts",
   "period": "daily",
