@@ -8,7 +8,7 @@ from typing import Annotated, Final
 
 from pydantic import AfterValidator, StringConstraints
 
-from idhazh.contracts.base import SLUG_PATTERN
+from idhazh.contracts.base import PRINTABLE_LINE_PATTERN, SLUG_PATTERN
 
 # Format safety ceilings, not the operational decode budget.
 MAX_REASON_CHARS: Final = 1024
@@ -18,7 +18,7 @@ MAX_REASON_CANARY_ID_CHARS: Final = 128
 ReasonText = Annotated[
     str,
     StringConstraints(
-        strict=True, min_length=1, max_length=MAX_REASON_CHARS, pattern=r"^[\x20-\x7e]+$"
+        strict=True, min_length=1, max_length=MAX_REASON_CHARS, pattern=PRINTABLE_LINE_PATTERN
     ),
 ]
 
