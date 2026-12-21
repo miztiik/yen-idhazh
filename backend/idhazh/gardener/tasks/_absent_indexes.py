@@ -77,8 +77,8 @@ from idhazh import ledger, month_partition
 from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.gardener_fault import RecoveryNote
 from idhazh.contracts.knobs.gardener import CompactionPolicy
+from idhazh.error_cause import ManualActionError
 from idhazh.gardener import ledger_marks, named_trees, schedule
-from idhazh.gardener.error_cause import ManualActionError
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch
 from idhazh.gardener.tasks._compaction_periods import newest_due
 from idhazh.gardener.tasks._monthly_period import days_of, first_kept_month, shift

@@ -94,7 +94,7 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Final
 
-from idhazh import ledger
+from idhazh import error_cause, ledger
 from idhazh.config import GardenerSettings
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason, stop_for
@@ -109,15 +109,15 @@ from idhazh.contracts.knobs.gardener import (
     TaskPolicy,
 )
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener import error_cause, event_log, ownership, performance, registry, report, shards
+from idhazh.error_cause import ErrorCause, OverBudgetError
+from idhazh.gardener import event_log, ownership, performance, registry, report, shards
 from idhazh.gardener import tasks as shipped_tasks
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.error_cause import ErrorCause
-from idhazh.gardener.file_listing import FileListing, OverBudgetError
-from idhazh.gardener.one_at_a_time import Pass, PruneInterruptedError
+from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.outcome import EXIT_INTEGRITY, EXIT_OK, EXIT_TASK_FAILED, Outcome, Shard
 from idhazh.gardener.period_inputs import paths_for_task, scheduled_range
 from idhazh.ledger import staging
+from idhazh.prune_pass import Pass, PruneInterruptedError
 from idhazh.site_weight import BYTES_PER_MB
 from idhazh.telemetry import native_capture, task_probe
 

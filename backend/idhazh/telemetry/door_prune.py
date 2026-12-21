@@ -60,14 +60,14 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from idhazh import atomic_write, day_partition, ledger
+from idhazh import atomic_write, day_partition, error_cause, ledger
 from idhazh.contracts.collection_prune import StopReason, stop_for
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.gardener_fault import GardenerFault
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener import error_cause, one_at_a_time
 from idhazh.ledger import HeldFile
+from idhazh.prune_pass import Pass, PruneInterruptedError
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +159,7 @@ def take_days(
     ceiling: int,
     dry_run: bool,
     identity: WriterIdentity,
-) -> one_at_a_time.Pass:
+) -> Pass:
     """Take up to `ceiling` days of the range out of this ledger, oldest first; say what changed.
 
     `taken` is every file deleted, or that would be, and `written` every file
@@ -181,9 +181,9 @@ def take_days(
         because: StopReason,
         resume: str | None,
         fault: GardenerFault | None = None,
-    ) -> one_at_a_time.Pass:
+    ) -> Pass:
         """The record of the changes made so far, built in one place for every exit."""
-        return one_at_a_time.Pass(
+        return Pass(
             collection=name.value,
             since=since,
             until=until,
@@ -215,7 +215,7 @@ def take_days(
         except OSError as failure:
             first = min(taken) if taken else None
             fault = error_cause.fault_of(error_cause.classify(failure))
-            raise one_at_a_time.PruneInterruptedError(
+            raise PruneInterruptedError(
                 record(done, stop_for(fault), first, fault)
             ) from failure
         done.append(change)

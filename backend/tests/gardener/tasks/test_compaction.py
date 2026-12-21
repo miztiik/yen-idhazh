@@ -62,9 +62,9 @@ from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import event_log, report, schedule
-from idhazh.gardener.one_at_a_time import Pass
 from idhazh.gardener.tasks import _monthly_period
 from idhazh.ledger import paths
+from idhazh.prune_pass import Pass
 
 from .._events import events, the_event
 from ._health_order import verify_health_order_compaction

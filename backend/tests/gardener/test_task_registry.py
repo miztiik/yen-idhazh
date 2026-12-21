@@ -26,8 +26,8 @@ from support.paths import REPO_ROOT
 from idhazh.contracts.knobs.gardener import TaskKind, TaskLifecycleStatus, TaskPolicy
 from idhazh.gardener import registry, runner
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
 from idhazh.gardener.registry import DiscoveryError, TaskModule
+from idhazh.prune_pass import Pass
 
 from ._garden import (
     FIXTURE_DECLARATIONS,

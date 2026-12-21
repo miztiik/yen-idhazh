@@ -49,10 +49,10 @@ from idhazh.contracts.ledger_index import (
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener import schedule
-from idhazh.gardener.one_at_a_time import Pass
 from idhazh.gardener.tasks import _compaction_periods, _yearly_period
 from idhazh.gardener.tasks._compact_tree import CompactTree
 from idhazh.ledger import StoredRow
+from idhazh.prune_pass import Pass
 
 from .._events import the_event
 from ._marks import marks_on_disk

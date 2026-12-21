@@ -89,7 +89,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, assert_never
 
-from idhazh import atomic_write, day_partition, ledger
+from idhazh import atomic_write, day_partition, error_cause, ledger
 from idhazh.contracts.collection_prune import Recovery, StopReason, stop_for
 from idhazh.contracts.file_envelope import Format, Period
 from idhazh.contracts.gardener_events import (
@@ -102,9 +102,9 @@ from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener import error_cause, event_log, ledger_marks, named_trees
-from idhazh.gardener.error_cause import ErrorCause
-from idhazh.gardener.file_listing import FileListing, OverBudgetError
+from idhazh.error_cause import ErrorCause, OverBudgetError
+from idhazh.gardener import event_log, ledger_marks, named_trees
+from idhazh.gardener.file_listing import FileListing
 from idhazh.ledger import LedgerStoredRow
 from idhazh.ledger.keys import DoorContract
 from idhazh.site_weight import BYTES_PER_MB

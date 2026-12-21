@@ -31,7 +31,7 @@ import uuid
 from idhazh.contracts.knobs.gardener import TaskKind
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 KIND = TaskKind.RETENTION
 OWNED_LEDGERS = (LedgerName.ITEM_HEALTH_SUMMARY,)

@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, assert_never
 
 from idhazh.contracts.knobs.gardener import TaskKind
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Pass
+from idhazh.prune_pass import Pass
 
 if TYPE_CHECKING:
     from idhazh.gardener.github_collections import Api

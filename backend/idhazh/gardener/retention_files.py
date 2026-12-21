@@ -12,10 +12,10 @@ pass it replaced walked the disk and yields only what is old enough, so the
 records stay what they were. A member's size is the listing's, so nothing is
 opened to weigh it.
 
-**A window becomes one day: the oldest one kept.** A month window keeps whole
-calendar months back to `month_partition.oldest_month_kept`; a day window is
-counted the way the ledger's own reader counts it, which the task says; a window
-that keeps for ever takes nothing at all.
+**A window becomes one day: the oldest one kept.** Which day is
+`idhazh.first_kept_day`'s to say, because `idhazh telemetry item` asks the same
+question; a task hands this module the answer. A window that keeps for ever
+takes nothing at all.
 """
 
 from __future__ import annotations
@@ -30,8 +30,9 @@ from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.gardener_events import TaskOutcome
 from idhazh.contracts.knobs.gardener import DaysWindow, ForeverWindow, Window
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Collection, Member, Pass, take
+from idhazh.gardener.one_at_a_time import Collection, Member, take
 from idhazh.gardener.one_at_a_time import Window as Span
+from idhazh.prune_pass import Pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,23 +45,6 @@ class Aged:
 
 def _nothing(_: Path) -> None:
     """What happens after a delete when the tree keeps no folder per day."""
-
-
-def first_kept_day(
-    window: Window, today: date, *, days_back: Callable[[int], date]
-) -> date | None:
-    """The oldest day a window keeps, or None when it keeps every day there will ever be.
-
-    `days_back` is how this task's ledger counts a window of days, because the
-    readers disagree and each prune has always matched its own reader: a day's
-    digest fragments are kept for `today` and the window's days before it, while
-    a trace is kept while it is less than seven days old.
-    """
-    if isinstance(window, ForeverWindow):
-        return None
-    if isinstance(window, DaysWindow):
-        return days_back(window.value)
-    return date.fromisoformat(f"{month_partition.oldest_month_kept(today, window.value)}-01")
 
 
 def first_kept_month(window: Window, today: date) -> str | None:

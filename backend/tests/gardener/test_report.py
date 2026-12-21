@@ -23,7 +23,8 @@ from idhazh.contracts.collection_prune import Recovery, StopReason, stop_for
 from idhazh.contracts.gardener_events import TaskOutcome
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.gardener import report
-from idhazh.gardener.one_at_a_time import Pass, Window
+from idhazh.gardener.one_at_a_time import Window
+from idhazh.prune_pass import Pass
 
 pytestmark = pytest.mark.contract
 

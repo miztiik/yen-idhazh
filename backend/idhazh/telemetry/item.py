@@ -20,7 +20,7 @@ from pydantic import TypeAdapter
 from idhazh import config, ledger
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.gardener.retention_files import first_kept_day
+from idhazh.first_kept_day import first_kept_day
 from idhazh.ledger.filenames import PRE_IDENTITY_TRACE
 from idhazh.telemetry.spans import Span
 from idhazh.telemetry.traces import TRACE_SUFFIX, committed_trace_path

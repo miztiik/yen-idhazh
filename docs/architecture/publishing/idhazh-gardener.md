@@ -20,7 +20,7 @@ The gardener runs **tasks**. A task is two things that land together:
   (`dry_run`), and which kind it is;
 - **a module** under `backend/idhazh/gardener/tasks/`, holding exactly two
   names: `KIND`, the kind it serves, and `run`, which takes a `TaskContext` and
-  returns a `Pass`.
+  returns a `Pass` (`backend/idhazh/prune_pass.py`).
 
 `config/gardener/config/idhazh_gardener.json` names the complete task list. For each listed
 task, `registry.discover()` imports only its named module and the shared module
@@ -390,7 +390,7 @@ Each row also carries `cone_bytes`, what the shard's owned folders weighed, and
 **A row says why its pass stopped, and what it recovered instead of stopping.**
 Every error a task meets is read once for what it means, from its type, status
 code and the closed temporary-refusal header signals on a 403, and never from
-its text (`backend/idhazh/gardener/error_cause.py`). A pass that stopped names
+its text (`backend/idhazh/error_cause.py`). A pass that stopped names
 the cause in `fault`, one closed word declared in
 `backend/idhazh/contracts/gardener_fault.py`, beside `stopped_because` and
 `resume_from`:

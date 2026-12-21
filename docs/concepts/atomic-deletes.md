@@ -1,6 +1,6 @@
 # Atomic deletes
 
-**Last Updated**: 2026-10-08
+**Last Updated**: 2026-12-21
 
 What does "atomic" mean for a delete in this project, and why is a range not one?
 
@@ -31,7 +31,8 @@ same code prunes a retention task's dated files and GitHub's workflow
 artifacts. `idhazh telemetry prune` keeps the same three properties for a ledger
 on the ledger door, where a day is a file to delete or a packed file to rebuild
 without it: each change is whole, a ceiling bounds a pass, and the record names
-the day the next pass starts at.
+the day the next pass starts at. Both walkers hand back the same record,
+[`backend/idhazh/prune_pass.py`](../../backend/idhazh/prune_pass.py).
 
 ## Why a range is not atomic, whatever it does internally
 
@@ -62,7 +63,7 @@ resume point.
 That is the trade, and it is a trade rather than a free win. What buys it is
 that "the tree is exactly as you found it" was never a promise this project
 could keep. The `history` job of `.github/workflows/idhazh-gardener.yml` squashes and force-pushes `main` on a
-schedule ([CLAUDE.md](../../CLAUDE.md) section 8), so a state file deleted here
+schedule ([CLAUDE.md](../../CLAUDE.md) section 7), so a state file deleted here
 stops being recoverable from git history once that prune passes over its range.
 A rollback only ever protected one process against one failure, never the data
 against being gone - and the thing it did reliably cost was a second write path.

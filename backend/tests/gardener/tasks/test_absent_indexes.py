@@ -25,7 +25,8 @@ from idhazh.contracts.file_envelope import Period
 from idhazh.contracts.gardener_fault import RecoveryNote
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
-from idhazh.gardener.file_listing import FileListing, OverBudgetError, TreeEntry
+from idhazh.error_cause import OverBudgetError
+from idhazh.gardener.file_listing import FileListing, TreeEntry
 from idhazh.gardener.tasks import _absent_indexes
 from idhazh.gardener.tasks._compact_tree import CompactTree
 
