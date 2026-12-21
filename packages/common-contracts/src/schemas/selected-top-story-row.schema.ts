@@ -46,3 +46,6 @@ export const InitialSelectedTopStoryRowSchema = HistoricalSelectedTopStoryRowSch
 });
 
 export const SELECTED_TOP_STORY_ROW_VERSION = "2026-12-08";
+export const SelectedTopStoryRowContract = {
+  schemaVersion: SELECTED_TOP_STORY_ROW_VERSION, schema: SelectedTopStoryRowSchema,
+} as const;

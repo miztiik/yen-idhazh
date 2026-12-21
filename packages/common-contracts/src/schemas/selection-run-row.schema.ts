@@ -37,3 +37,6 @@ export const SelectionRunRowSchema = z.strictObject({
 });
 
 export const SELECTION_RUN_ROW_VERSION = "2026-12-05";
+export const SelectionRunRowContract = {
+  schemaVersion: SELECTION_RUN_ROW_VERSION, schema: SelectionRunRowSchema,
+} as const;
