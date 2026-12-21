@@ -401,6 +401,26 @@ def test_compact_write_projection_uses_native_fields() -> None:
     assert set(compact) - identity - {"envelope_version"} <= set(FileEnvelope.model_fields)
 
 
+def test_judge_reason_publication_columns_match_native_order_and_versions() -> None:
+    source = read_text(REPO_ROOT / "tools/check-publication/src/python-owned-ledger-projections.ts")
+    for ledger, model in (
+        ("pair-verdicts", StorySimilarityPairVerdict),
+        ("threshold-history", StorySimilarityThresholdHistoryRow),
+    ):
+        block = re.search(
+            rf'"{ledger}": \{{\s*schemaVersion: "([^"]+)",\s*fields: \[(.*?)\]',
+            source,
+            re.S,
+        )
+        assert block is not None
+        assert block[1] == model.schema_version() == "2026-12-21"
+        fields = tuple(re.findall(r'"([^":]+):[^"]+"', block[2]))
+        assert fields[: len(model.model_fields)] == tuple(model.model_fields)
+        for name in ("verdict_reason", "verdict_swapped_reason", "canary_reasons"):
+            if name in model.model_fields:
+                assert f'"{name}:s?"' in block[2]
+
+
 def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> None:
     source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
     parsed = re.search(r"interface SliceOutcome extends DrawSlice \{(.*?)\n\}", source, re.S)

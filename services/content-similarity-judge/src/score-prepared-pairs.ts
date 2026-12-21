@@ -139,6 +139,7 @@ export async function prepareSimilarityJudge(root: string, input: SimilarityStar
         decode_seconds_total: drawnCost.calls > 0 ? drawnCost.seconds : null,
         decode_seconds_max: drawnCost.calls > 0 ? drawnCost.longest : null,
         canary_answers: canaries.size === 0 ? null : canonicalSimilarityJson(Object.fromEntries(canaries), false),
+        canary_reasons: null,
       };
       const runner = csv([...RUNNER_COLUMNS], [report]);
       const slot = await councilDestination(root, runnerPath);

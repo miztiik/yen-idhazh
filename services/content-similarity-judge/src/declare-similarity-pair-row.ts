@@ -6,7 +6,9 @@ import { BucketSchema, DRAW_VERSION, JudgeDecisionStratumSchema, Score, UtcDay }
 import { readPairCsv, type DrawPair } from "./read-prepared-pairs";
 import { VerdictSchema } from "./read-similarity-config";
 import { shaText } from "./similarity-digests";
+import { ReasonText } from "./declare-similarity-reasons";
 
+export const PAIR_ROW_VERSION = "2026-12-21";
 export const RECOMPUTED_TOLERANCE = 1e-6;
 const UNIT_RANGE_NOISE = 1e-9;
 export const numericallyEqual = (a: number, b: number) => Math.abs(a - b) <= RECOMPUTED_TOLERANCE;
@@ -32,6 +34,7 @@ const nullable = <T extends z.ZodType>(schema: T) => schema.nullable().prefault(
 const PositiveCount = z.int().positive();
 export const SimilarityPairRowSchema = z.strictObject({
   ...RowIdentity,
+  version: UtcDay.refine(day => day <= PAIR_ROW_VERSION),
   work_part_index: Count,
   pair_key: Sha256Schema,
   left_url_key: Sha256Schema,
@@ -59,6 +62,8 @@ export const SimilarityPairRowSchema = z.strictObject({
   verdict: nullable(VerdictSchema),
   verdict_swapped: nullable(VerdictSchema),
   readings_agree: z.boolean().default(false),
+  verdict_reason: nullable(ReasonText),
+  verdict_swapped_reason: nullable(ReasonText),
   first_token_margin: nullable(Share),
   judge_model: nullable(SlugSchema),
   prompt_digest: nullable(Sha256Schema),
@@ -125,9 +130,15 @@ export const SimilarityPairRowSchema = z.strictObject({
           && !row.readings_agree && row.grammar_applied === null
         : hasStamp === stamps.length && row.grammar_applied === valid
           && row.readings_agree === (valid && row.verdict === row.verdict_swapped));
-  }, "The verdict, judge stamp and paired token costs must agree");
+  }, "The verdict, judge stamp and paired token costs must agree")
+  .refine(row => (row.verdict_reason === null || row.verdict === "NO" || row.verdict === "UNCLEAR")
+    && (row.verdict_swapped_reason === null || row.verdict_swapped === "NO" || row.verdict_swapped === "UNCLEAR"),
+  "A reason needs a NO or UNCLEAR reading").meta({
+    $id: "story-similarity-pair-verdict.schema.json", version: PAIR_ROW_VERSION,
+    changelog: [{ version: PAIR_ROW_VERSION, change: "Accept nullable display-only reasons for each non-YES reading." }],
+  });
 export type SimilarityPairRow = z.infer<typeof SimilarityPairRowSchema>;
-export const SimilarityPairRowContract = { schemaVersion: DRAW_VERSION, schema: SimilarityPairRowSchema };
+export const SimilarityPairRowContract = { schemaVersion: PAIR_ROW_VERSION, schema: SimilarityPairRowSchema };
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 export const numberCell = (cell: string | undefined) => cell === undefined || cell === "" ? null
@@ -158,6 +169,7 @@ export function typedPairRow(row: DrawPair): SimilarityPairRow {
     stratum_completed_count: numberCell(row.stratum_completed_count),
     stratum_agreed_count: numberCell(row.stratum_agreed_count),
     verdict: nullableText(row.verdict), verdict_swapped: nullableText(row.verdict_swapped), readings_agree: booleanCell(row.readings_agree),
+    verdict_reason: nullableText(row.verdict_reason), verdict_swapped_reason: nullableText(row.verdict_swapped_reason),
     first_token_margin: numberCell(row.first_token_margin), judge_model: nullableText(row.judge_model),
     prompt_digest: nullableText(row.prompt_digest), grammar_digest: nullableText(row.grammar_digest),
     decode_seconds: numberCell(row.decode_seconds), tokens_in: numberCell(row.tokens_in), tokens_out: numberCell(row.tokens_out),

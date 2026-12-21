@@ -69,6 +69,7 @@ from idhazh.contracts.base import (
     UrlKey,
     derive_text_digest,
 )
+from idhazh.contracts.story_similarity_reasons import ReasonText
 
 # This date identifies emitted-evidence semantics, not an operator setting.
 JUDGE_POLICY_VERSION: Final[DateStamp] = "2026-11-05"
@@ -252,6 +253,11 @@ class StorySimilarityPairVerdict(Contract):
     __schema_stem__: ClassVar[str] = "story-similarity-pair-verdict"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-21",
+            change="Accept nullable display-only reasons for each non-YES reading.",
+            why="Older rows remain readable with absent reasons defaulting to null.",
+        ),
+        ChangelogEntry(
             version="2026-12-11",
             change="Add nullable cluster-decision stratum and stratum sampling counts.",
             why="Stratified draws reconstruct population false-merge and missed-merge rates.",
@@ -268,8 +274,8 @@ class StorySimilarityPairVerdict(Contract):
         ),
         ChangelogEntry(
             version="2026-11-18",
-            change="Initial shape: a judged pair with its draw slice and sampling chance.",
-            why="A pair drawn at a known chance can be weighted back up to the whole night.",
+            change="Earlier changes are in git.",
+            why="The contract history retains earlier shapes.",
         ),
     )
 
@@ -475,6 +481,26 @@ class StorySimilarityPairVerdict(Contract):
             "disagreement is a reading about the judge rather than about the pair."
         ),
     )
+    verdict_reason: ReasonText | None = Field(
+        default=None, description="Unchecked model note for the forward NO or UNCLEAR reading."
+    )
+    verdict_swapped_reason: ReasonText | None = Field(
+        default=None, description="Unchecked model note for the swapped NO or UNCLEAR reading."
+    )
+
+    @model_validator(mode="after")
+    def _reasons_need_non_yes_readings(self) -> Self:
+        for verdict, reason in (
+            (self.verdict, self.verdict_reason),
+            (self.verdict_swapped, self.verdict_swapped_reason),
+        ):
+            if reason is not None and verdict not in (
+                SameStoryVerdict.NO,
+                SameStoryVerdict.UNCLEAR,
+            ):
+                raise ValueError("A reason needs a NO or UNCLEAR reading")
+        return self
+
     first_token_margin: float | None = Field(
         default=None,
         ge=0.0,

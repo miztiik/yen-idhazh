@@ -44,6 +44,8 @@ THE_DRAW: dict[str, Any] = {
     "stratum_agreed_count": None,
     "verdict": None,
     "verdict_swapped": None,
+    "verdict_reason": None,
+    "verdict_swapped_reason": None,
     "readings_agree": False,
     "first_token_margin": None,
     "judge_model": None,
@@ -64,6 +66,51 @@ def a_verdict(**changes: Any) -> dict[str, Any]:
     """The committed judged pair as a payload, with some cells changed."""
     payload: dict[str, Any] = json.loads(read_text(FIXTURE))
     return payload | changes
+
+
+def test_reason_cells_are_optional_and_bounded_non_yes_notes() -> None:
+    old = StorySimilarityPairVerdict.model_validate(a_verdict())
+    assert old.verdict_reason is None and old.verdict_swapped_reason is None
+    row = StorySimilarityPairVerdict.model_validate(
+        a_verdict(
+            verdict="NO",
+            verdict_swapped="UNCLEAR",
+            readings_agree=False,
+            verdict_reason='Different event, "not" the same.',
+            verdict_swapped_reason="Not enough detail.",
+        )
+    )
+    assert row.verdict_reason == 'Different event, "not" the same.'
+    assert row.verdict_swapped_reason == "Not enough detail."
+    assert StorySimilarityPairVerdict.schema_version() == "2026-12-21"
+
+
+@pytest.mark.parametrize(
+    "reason", ["", "x" * 1025, "line\nbreak", "trailing\n", "\t", "\x7f", "\u00e9", 1]
+)
+def test_reason_cells_refuse_invalid_text(reason: object) -> None:
+    with pytest.raises(ValidationError):
+        StorySimilarityPairVerdict.model_validate(
+            a_verdict(
+                verdict="NO",
+                verdict_swapped="NO",
+                readings_agree=True,
+                verdict_reason=reason,
+            )
+        )
+
+
+@pytest.mark.parametrize("verdict", ["YES", None])
+@pytest.mark.parametrize("swapped", [False, True])
+def test_reason_cells_need_a_non_yes_reading(verdict: str | None, swapped: bool) -> None:
+    changes = {
+        "verdict": verdict,
+        "verdict_swapped": verdict,
+        "readings_agree": verdict is not None,
+        "verdict_swapped_reason" if swapped else "verdict_reason": "Not the same event.",
+    }
+    with pytest.raises(ValidationError):
+        StorySimilarityPairVerdict.model_validate(a_verdict(**changes))
 
 
 def refused(**changes: Any) -> str:

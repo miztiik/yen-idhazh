@@ -4,6 +4,7 @@ import type { SimilarityResult, SimilarityStartup } from "./declare-similarity-s
 import { DRAW_COLUMNS, readPairCsv, readPreparedPairs, VERDICT_COLUMNS } from "./read-prepared-pairs";
 import { VerdictSchema } from "./read-similarity-config";
 import { readSimilarityRunner } from "./declare-similarity-runner-row";
+import { ReasonText } from "./declare-similarity-reasons";
 export { RUNNER_COLUMNS } from "./declare-similarity-runner-row";
 
 export async function verifySimilarityOutput(root: string, startup: SimilarityStartup, result: SimilarityResult,
@@ -20,6 +21,11 @@ export async function verifySimilarityOutput(root: string, startup: SimilaritySt
   let valid = 0, agreed = 0;
   const immutable = DRAW_COLUMNS.filter(column => !VERDICT_COLUMNS.includes(column));
   for (const row of got) {
+    for (const [verdict, reason] of [[row.verdict, row.verdict_reason], [row.verdict_swapped, row.verdict_swapped_reason]]) {
+      if (reason !== "" && (!ReasonText.safeParse(reason).success || verdict !== "NO" && verdict !== "UNCLEAR")) {
+        throw new Error("Returned reason needs bounded printable ASCII and a NO or UNCLEAR reading");
+      }
+    }
     const at = rows.findIndex((source, index) => index >= offset && source.pair_key === row.pair_key);
     if (at === -1 || immutable.some(column => row[column] !== rows[at]![column])
       || row.judge_model !== startup.model.model_id || (row.verdict !== "" && !VerdictSchema.safeParse(row.verdict).success)

@@ -338,7 +338,7 @@ declared in
 | The slice | `bucket`, `slice_low`, `slice_high`, `slice_pairs_available`, `slice_pairs_judged`, `slice_pairs_usable`, `sampling_chance` |
 | Raw sampling references | `lower_threshold_in_force`, `upper_threshold_in_force`, unrounded. The latter is the prepared Assembly floor on new draws and the learned upper threshold on legacy draws |
 | Decision stratum | `decision_stratum`, `stratum_eligible_count`, `stratum_sampled_count`, `stratum_sampling_probability` (filled at draw), plus `stratum_completed_count` and `stratum_agreed_count` (filled by the collector); all six are null on legacy draws |
-| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
+| The judge | `verdict`, `verdict_swapped`, `readings_agree`, `verdict_reason`, `verdict_swapped_reason`, `first_token_margin`, `judge_model`, `prompt_digest`, `grammar_digest`, `decode_seconds`, `tokens_in`, `tokens_out`, `judge_temperature`, `grammar_applied`, `first_token_probabilities`, `thinking_spans`, `judge_policy_version` |
 | The tuning | `config_versions`: one JSON text naming each config file the night read and its revision date |
 
 `slice_pairs_judged` is what the draw took and is never recounted: a pair that left no
@@ -768,7 +768,7 @@ a night nothing ran from one that ran and lost everything.
 | Identity and meaning | `date`, `run_id`, `scorer_model`, `cosine_weight`, `judge_model`, `judge_policy_version`, `config_versions` |
 | Each threshold, once for `lower_` and once for `upper_` | `threshold_before`, `share_level`, `nights_used`, `usable_pairs_used`, `window_first_date`, `curve_intercept`, `curve_steepness`, `pull_centre`, `pull_spread`, `estimate`, `gap`, `nights_beyond_ignore_range`, `move`, `move_limited_by`, `held_because`, `threshold_after` |
 | The lightly sampled ends | `above_upper_pairs_available`, `above_upper_pairs_usable`, `above_upper_same_story_estimated`, `below_lower_pairs_available`, `below_lower_pairs_usable`, `below_lower_different_story_estimated` |
-| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers` |
+| The runners | `runners_expected`, `runners_reported`, `pairs_dealt`, `pairs_valid`, `pairs_agreed`, `pairs_unreadable`, `pairs_refused`, `pairs_abandoned`, `pairs_timed_out`, `disagreement_rate`, `unclear_rate`, `decode_seconds_total`, `decode_seconds_slowest_runner`, `canary_answers`, `canary_reasons` |
 | Attempt coverage | `sample_status`, `pairs_drawn`, `pairs_returned`, `slice_outcomes` |
 | Draw provenance and near-floor evidence | `draw_sampling`, `merge_floor_support` |
 | Optional Judge advice for a later draw | `judge_feedback` |
@@ -1142,6 +1142,31 @@ to a wrong known answer, accuracy evidence from people, and a re-run that judges
 lacks.
 
 ## Design rationale
+
+### Read-compatible model notes
+
+Contracts now accept nullable notes before the judge requests or writes them.
+`verdict_reason` and `verdict_swapped_reason` belong to the corresponding NO or
+UNCLEAR reading; YES and missing readings require null. Runner reports and
+`threshold-history` accept `canary_reasons` as canonical compact JSON text:
+`{"different-1":["Different event.",null]}`. Each ID must exist in that row's
+answers, and a non-null note must correspond to a NO or UNCLEAR in the same
+order. The answer remains exactly six cells; neither margin cell is reused.
+Old rows default missing notes to null and historical files are not rewritten.
+
+The [reason contract](../contracts/schemas.md#similarity-reason-compatibility)
+defines fixed input safety ceilings and the printable ASCII charset. Its 1,024
+characters per note is not a generation target: the future configurable
+`judge.explanation.max_chars` bounds actual decoding and must fit within that
+ceiling. Revalidating historical notes against a changed operational setting
+would unnecessarily make old rows unreadable. The separate JSON column avoids
+a positional-format migration; no extra ledger or join is needed.
+
+Notes remain untrusted display-only text, never fit evidence, prompt input,
+shell arguments, paths or fetch URLs. The console must escape plain text and
+label it "model note, unchecked"; it must not interpret markup or auto-link.
+Reason generation, canary-note collection and console rendering are not enabled
+by this contract change.
 
 The chat route keeps template rendering and thought closure in the server that
 has the model's tokenizer. The caller retains the useful controls: a configured

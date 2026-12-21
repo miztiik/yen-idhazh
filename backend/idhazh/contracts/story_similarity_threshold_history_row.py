@@ -88,6 +88,10 @@ from idhazh.contracts.story_similarity_pair_verdict import (
     ScorerModelId,
     canonical_compact_object,
 )
+from idhazh.contracts.story_similarity_reasons import (
+    CanaryReasonsText,
+    canary_reasons_match_answers,
+)
 
 LOG: Final = logging.getLogger("idhazh")
 
@@ -411,6 +415,11 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __schema_stem__: ClassVar[str] = "story-similarity-threshold-history-row"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-21",
+            change="Accept nullable canary reasons without changing six-cell answers.",
+            why="Older rows remain readable with absent reasons defaulting to null.",
+        ),
+        ChangelogEntry(
             version="2026-12-11",
             change="Add nullable decision-strata outcomes and Horvitz-Thompson merge error rates.",
             why="Stratified draws estimate false-merge and missed-merge rates on one row.",
@@ -424,11 +433,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
             version="2026-11-30",
             change="Include timeouts in abandoned counts and clocks, and report their count.",
             why="A timed-out request leaves no verdict but the runner spent time waiting.",
-        ),
-        ChangelogEntry(
-            version="2026-11-29",
-            change="Add nullable draw provenance, merge-floor support and Judge feedback.",
-            why="Draw references must stay separate from the bounds the Judge learned.",
         ),
         ChangelogEntry(
             version="2026-11-18",
@@ -673,6 +677,17 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "that is absent was never judged. Empty when no known-answer pair was judged."
         ),
     )
+    canary_reasons: CanaryReasonsText | None = Field(
+        default=None,
+        description="Compact JSON of unchecked forward and swapped model notes by canary ID.",
+    )
+
+    @model_validator(mode="after")
+    def _reasons_match_canary_readings(self) -> Self:
+        if not canary_reasons_match_answers(self.canary_reasons, self.canary_answers):
+            raise ValueError("Canary reasons need matching NO or UNCLEAR readings")
+        return self
+
     pairs_drawn: DiagnosticCount | None = None
     pairs_returned: DiagnosticCount | None = None
     sample_status: SampleStatus | None = None
