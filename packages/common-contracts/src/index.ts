@@ -63,3 +63,16 @@ export * from "./create-cloud-event";
 export * from "./create-candidate-id";
 export * from "./read-cloud-event";
 export * from "./propagate-trace-context";
+
+// Python-owned ledger rows: the Pydantic model is the authority, and test_ledger_column_parity.py holds each
+// copy to it. Each contract object is `{ schemaVersion, schema }`.
+export * from "./schemas/seen-row.schema";
+export * from "./schemas/feed-retirements-row.schema";
+export * from "./schemas/item-health-summary-row.schema";
+export * from "./schemas/visual-prunes-row.schema";
+export * from "./schemas/counterfactual-scores-row.schema";
+export * from "./schemas/pages-publications-row.schema";
+export * from "./schemas/live-telemetry-runs-row.schema";
+export { ItemHealthRowContract } from "./schemas/item-health-row.schema";
+export { EvalRowContract } from "./schemas/eval-row.schema";
+export { VisualAttemptRowContract } from "./schemas/visual-attempt-row.schema";

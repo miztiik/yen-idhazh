@@ -17,3 +17,6 @@ export const FeedHealthRowSchema = z.strictObject({
   publisher_id: SlugSchema.nullable().default(null),
 });
 export type FeedHealthRow = z.infer<typeof FeedHealthRowSchema>;
+export const FeedHealthRowContract = {
+  schema: FeedHealthRowSchema, schemaVersion: PUBLISHER_IDENTITY_VERSION,
+} as const;

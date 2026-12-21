@@ -105,6 +105,9 @@ export const HostHardwareRowSchema = z.strictObject({
   ...hardwareFields,
 }).superRefine(checkHardware);
 export type HostHardwareRow = z.infer<typeof HostHardwareRowSchema>;
+export const HostHardwareRowContract = {
+  schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION,
+} as const;
 
 export const HostFingerprintRowSchema = z.strictObject({
   version: z.enum(HOST_FINGERPRINT_READ_VERSIONS).default(HOST_FINGERPRINT_VERSION),
@@ -123,6 +126,9 @@ export const HostFingerprintRowSchema = z.strictObject({
   checkHardware(row, ctx);
 });
 export type HostFingerprintRow = z.infer<typeof HostFingerprintRowSchema>;
+export const HostFingerprintRowContract = {
+  schema: HostFingerprintRowSchema, schemaVersion: HOST_FINGERPRINT_VERSION,
+} as const;
 
 const legacyInteger = z.int().nullable().default(null);
 const legacyPositiveInteger = z.int().positive().nullable().default(null);
