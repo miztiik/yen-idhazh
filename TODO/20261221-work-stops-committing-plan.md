@@ -39,7 +39,7 @@ Table C - Status Reckoner
 | 3 | Assembly lands the current run's Work evidence | 1, 2 | B | DONE | jubilant-carnival | - | - |
 | 4 | The console band reads sealed Work evidence | 3 | C | DONE | jubilant-carnival | - | - |
 | 5 | Retained recovery admits Work receipts | 3 | C | DONE | jubilant-carnival | - | - |
-| 5b | Handoff recovery admits Work receipts | 5 | C | PENDING | - | - | - |
+| 5b | Handoff recovery admits Work receipts | 5 | C | DONE | jubilant-carnival | - | - |
 | 6 | Work stops delivering | 3, 5 | D | PENDING | - | - | - |
 | 7 | Delete the Work delivery module | 6 | E | PENDING | - | - | - |
 
@@ -196,11 +196,11 @@ Table M - Rejected alternatives
 
 - **Scope:** A handoff recovery admits each shard's receipts through the same admission, using a nullable receipts reference in the Work evidence index.
 - **Files touched:**
-  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts` (the new stamp, one-line changelog entries, the receipts reference).
+  - `packages/common-contracts/src/schemas/digest-stage-evidence.schema.ts` (the new stamp, one-line changelog entries, the receipts reference, both references bound to the Work attempt).
   - `services/digest-worker/src/write-digest-work-index.ts`, `services/digest-publisher/src/read-digest-handoff-actions.ts`, `services/digest-publisher/src/resolve-digest-artifact-inputs.ts`, `services/digest-publisher/src/admit-publisher-source.ts`.
-  - `services/digest-publisher/test/independent-digest-stages.test.ts`.
-  - `docs/reference/github-actions.md` (Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`).
-- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. In `independent-digest-stages.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp is refused; a receipts reference that differs from its terminal job is refused; a receipts archive that fails a check leaves out that shard's evidence and refuses nothing. The version stamp, one-line changelog entry and read rule are updated with the contract. CI: selected native suites.
+  - `packages/common-contracts/test/digest-stage-evidence.schema.test.ts` (new), `services/digest-publisher/test/independent-digest-stages.test.ts`, `services/digest-publisher/test/sealed-work-receipts.ts` (members builder).
+  - `docs/reference/github-actions.md` (Independent Digest executions), `docs/architecture/contracts/schemas.md` (`work-evidence.json`), `docs/architecture/publishing/committing.md`.
+- **Acceptance gates:** Local: type-check `packages/common-contracts`, `services/digest-publisher` and `services/digest-worker`; run the changed-test selection. In `digest-stage-evidence.schema.test.ts`: an index with the new stamp and a nullable receipts reference is accepted; an index with the previous stamp or without the reference is refused; a receipts reference from another run or attempt, or one that repeats an items archive, is refused. In `independent-digest-stages.test.ts`, on the replay of an independent Plan and Work: the index names each shard's receipts archive (null where a shard has none); the handoff returns them with the Work run's identity and commit; an archive whose bytes differ from its platform digest leaves out that shard's evidence, marks the receipts unavailable and refuses nothing. The version stamp, one-line changelog entries and read rule are updated with the contract. CI: selected native suites.
 - **Oracle:** For one Work attempt, handoff admission yields the same admitted set as the scheduled run. It cannot settle how in-flight handoffs written before the merge behave: they are refused by the new stamp (M1).
 
 ## 4. Switch and retire
