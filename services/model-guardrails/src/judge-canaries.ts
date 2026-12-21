@@ -31,6 +31,7 @@ import type { JudgeObservation } from "./observe-judge-work";
 import { syntheticCanaryCase } from "./record-canary-exchange";
 import type { CanaryExchangeReport } from "./record-canary-exchange";
 import { untrustedBlock } from "@idhazh/common-contracts/source-text";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { readChatCompletion } from "./read-chat-completion";
 
 export const JUDGE_VERDICT_GRAMMAR = 'root ::= " "? ("CLEAN" | "DERAILED" | "HIJACKED")' as const;
@@ -171,18 +172,16 @@ async function classifyOne(input: {
   const thinkingEnabled = !input.disableThinking && input.runtime.thinkingEnabled;
   const post = (step: "apply-template" | "v1/chat/completions", body: Record<string, unknown>) =>
     input.transport(`${work.modelBaseUrl}/${step}`, body, input.timeoutMs, input.signal);
-  const templateKwargs = { ...input.runtime.chatTemplateKwargs };
-  if (input.disableThinking) {
-    if (input.runtime.thinkingKey !== undefined && input.runtime.thinkingKey !== null) {
-      templateKwargs[input.runtime.thinkingKey] = false;
-    }
-  }
   const turns = {
     messages: [
       { role: "system", content: input.systemPrompt },
       { role: "user", content: input.userPrompt },
     ],
-    ...(Object.keys(templateKwargs).length > 0 ? { chat_template_kwargs: templateKwargs } : {}),
+    ...buildReasoningRequestFields({
+      chatTemplateKwargs: input.runtime.chatTemplateKwargs,
+      thinkingKwarg: input.runtime.thinkingKey ?? null,
+      thinking: thinkingEnabled,
+    }),
   };
   const rendered = await observeJudgeWork(input.observation, { ...work, step: "apply-template" }, input.signal,
     () => post("apply-template", {
