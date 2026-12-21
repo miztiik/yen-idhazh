@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { readChatCompletion } from "./read-chat-completion";
 
 const ModelEntrySchema = z.object({
@@ -144,10 +145,11 @@ export async function loadActiveModelRuntime(
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
   }
   const thinkingEnabled = summarizer.thinking_close !== null;
-  const chatTemplateKwargs: Record<string, unknown> = { ...summarizer.chat_template_kwargs };
-  if (summarizer.thinking_kwarg !== null && !(summarizer.thinking_kwarg in chatTemplateKwargs)) {
-    chatTemplateKwargs[summarizer.thinking_kwarg] = thinkingEnabled;
-  }
+  const { chat_template_kwargs: chatTemplateKwargs = {} } = buildReasoningRequestFields({
+    chatTemplateKwargs: summarizer.chat_template_kwargs,
+    thinkingKwarg: summarizer.thinking_kwarg,
+    thinking: thinkingEnabled,
+  });
   const cachePrompt = "--cache-prompt" in summarizer.server && summarizer.server["--cache-prompt"] !== false;
   return {
     modelId: summarizer.id,
