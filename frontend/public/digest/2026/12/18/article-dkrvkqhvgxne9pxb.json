@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Party",
+    "y": "Share of national vote"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-dkrvkqhvgxne9pxb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "AfD projected lead (low)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "AfD projected lead (high)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "CDU result","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-7100-7103","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "28"},
+    {"derived": null,"element_id": "quantity-7107-7110","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "29"},
+    {"derived": null,"element_id": "quantity-6895-6900","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "28.6"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "AfD poll projection","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "AfD poll projection","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "CDU 2025","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AfD vote share versus other parties in 2025 election",
+  "type": "bar",
+  "version": "2026-11-25"
+}

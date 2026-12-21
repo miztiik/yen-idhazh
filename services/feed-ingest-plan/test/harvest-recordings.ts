@@ -1,0 +1,207 @@
+/** Replay only the named offline feed, article and protocol recordings. */
+import { z } from "zod";
+import { createRootContext } from "@idhazh/common-contracts";
+import { loadHarvestInputs } from "../src/harvest-feeds/load-harvest-inputs";
+import type { ConfiguredSource } from "../src/harvest-feeds/load-harvest-inputs";
+import type { HarvestContext } from "../src/harvest-feeds/harvest-types";
+import type { HarvestTransport, TransportRequest, TransportResponse } from "../src/harvest-feeds/transport";
+import { responseEvidence } from "../src/harvest-feeds/impit-transport";
+import { BodyLimitError } from "../src/harvest-feeds/transport";
+import { parseHTML } from "linkedom";
+
+const root = new URL("../../../", import.meta.url);
+const fixtures = new URL("tests/fixtures/feed-ingest-plan/", root);
+const ResponseSchema = z.object({
+  status: z.int().optional(), body: z.string().optional(), fixture: z.enum(["rss", "atom", "article"]).optional(),
+  location: z.string().optional(), error: z.string().optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+});
+const RecordingsSchema = z.object({
+  responses: z.record(z.string(), z.array(ResponseSchema).min(1)),
+});
+export type RecordedResponse = z.infer<typeof ResponseSchema>;
+
+export async function readHeaderRecovery() {
+  const cases = z.array(z.object({ name: z.string(), responses: z.array(ResponseSchema).min(1) }));
+  return z.object({
+    recoveries: cases, permanent_failures: cases, short_content: z.string(),
+    short_redirect: ResponseSchema, primary_timeouts: z.array(ResponseSchema).min(1),
+  }).parse(await Bun.file(new URL("harvest-header-recovery.json", fixtures)).json());
+}
+
+export async function readRecordings() {
+  const [raw, rss, atom, article] = await Promise.all([
+    Bun.file(new URL("harvest-responses.json", fixtures)).json(),
+    Bun.file(new URL("harvest-rss.xml", fixtures)).text(),
+    Bun.file(new URL("harvest-atom.xml", fixtures)).text(),
+    Bun.file(new URL("harvest-article.html", fixtures)).text(),
+  ]);
+  return { ...RecordingsSchema.parse(raw), bodies: { rss, atom, article } };
+}
+export type Recordings = Awaited<ReturnType<typeof readRecordings>>;
+
+export async function readUrlProtocol() {
+  return z.object({
+    normalization: z.array(z.object({ offered: z.string(), canonical_url: z.string() })),
+    distinct: z.array(z.array(z.string()).min(2)),
+    allowed: z.array(z.object({ offered: z.string(), target: z.string(), canonical_url: z.string() })),
+    refused: z.array(z.object({
+      offered: z.string(), failure: z.literal("unsafe-target"), requests: z.array(z.string()),
+    })),
+    media: z.array(z.object({ offered: z.string(), canonical_url: z.string(), excluded: z.boolean() })),
+  }).parse(await Bun.file(new URL("harvest-url-cleanup.json", fixtures)).json());
+}
+
+export async function readContentFilters() {
+  return z.object({
+    density_cases: z.array(z.object({
+      name: z.string(), label_chars: z.int().nonnegative(), markdown_chars: z.int().positive(),
+      density: z.number(), excluded: z.boolean(),
+    })),
+    list_cases: z.array(z.object({
+      name: z.string(), items: z.int().nonnegative(), words: z.int().positive(), excluded: z.boolean(),
+    })),
+    markdown_cases: z.array(z.object({
+      name: z.string(), markdown: z.string(), linked_label_chars: z.int().nonnegative(), list_items: z.int().nonnegative(),
+    })),
+    article_cases: z.array(z.object({
+      path: z.string(), title: z.string(), mode: z.enum(["press", "links", "list", "clean"]),
+      opening: z.string().optional(), reason: z.enum(["PRESS_RELEASE", "LINK_HEAVY"]).nullable(),
+    })),
+    list_prose: z.array(z.string()),
+  }).parse(await Bun.file(new URL("harvest-content-filters.json", fixtures)).json());
+}
+export function contentFilterPage(
+  html: string, entry: Awaited<ReturnType<typeof readContentFilters>>["article_cases"][number], listProse: readonly string[],
+) {
+  const { document } = parseHTML(html);
+  const article = document.querySelector("article");
+  if (article === null) throw new Error("Recorded content filter page requires its actual article");
+  if (entry.mode === "press") {
+    const opening = document.createElement("p");
+    opening.textContent = entry.opening!;
+    article.prepend(opening);
+  } else if (entry.mode === "links") {
+    for (const paragraph of article.querySelectorAll("p")) {
+      const link = document.createElement("a");
+      link.href = "https://references.example/evidence_(recorded)";
+      link.append(...paragraph.childNodes);
+      paragraph.append(link);
+    }
+  } else if (entry.mode === "list") {
+    const list = document.createElement("ul");
+    for (const prose of listProse) {
+      const item = document.createElement("li");
+      item.textContent = prose;
+      list.append(item);
+    }
+    article.replaceChildren(list);
+  }
+  return document.toString();
+}
+
+export class RecordedTransport implements HarvestTransport {
+  readonly requests: TransportRequest[] = [];
+  active = 0;
+  peak = 0;
+  on_request?: (request: TransportRequest) => void;
+  private readonly positions = new Map<string, number>();
+  constructor(readonly recordings: Recordings) {}
+
+  async request(input: TransportRequest): Promise<TransportResponse> {
+    this.requests.push(input);
+    this.on_request?.(input);
+    input.signal.throwIfAborted();
+    const url = input.url.href;
+    const responses = this.recordings.responses[url];
+    if (!responses) throw new Error(`No recorded response for ${url}; network is not permitted`);
+    const index = this.positions.get(url) ?? 0;
+    this.positions.set(url, index + 1);
+    const response = responses[Math.min(index, responses.length - 1)];
+    if (!response) throw new Error("recording contains no response");
+    this.peak = Math.max(this.peak, ++this.active);
+    try {
+      await Bun.sleep(1);
+      if (response.error === "timeout") {
+        await new Promise<never>((_, reject) => {
+          if (input.signal.aborted) reject(input.signal.reason);
+          else input.signal.addEventListener("abort", () => reject(input.signal.reason), { once: true });
+        });
+      }
+      if (response.error) throw Object.assign(new Error("recorded transport failure"), { code: response.error });
+      if (response.status === undefined) throw new Error("recording is missing its observed status");
+      const headers = new Headers(response.headers);
+      input.observe_headers?.(response.status, headers.get("retry-after"));
+      const body = response.fixture ? this.recordings.bodies[response.fixture] : response.body;
+      if (body === undefined) throw new Error("recording is missing its observed body");
+      const bytes = Buffer.byteLength(body);
+      const evidence = responseEvidence(headers, input, bytes);
+      if (bytes > input.max_body_bytes) throw new BodyLimitError(response.status, input.max_body_bytes, bytes, evidence);
+      return { status: response.status, body, location: response.location ?? null, evidence };
+    } finally { this.active--; }
+  }
+}
+
+export function source(patch: Partial<ConfiguredSource> = {}): ConfiguredSource {
+  return {
+    id: "recorded-news", url: "https://news.example/feed.xml", title: "Configured science news",
+    weight: 0.8, tier: 2, status: "active", retired_on: null, added_on: null,
+    retirement_reason: null, publisher_id: null, ...patch,
+  };
+}
+
+export async function inputs(sources: unknown[] = [source()], overrides: {
+  harvest?: Record<string, unknown>; extraction?: Record<string, unknown>;
+  publishers?: unknown;
+} = {}) {
+  const [config, extraction] = await Promise.all([
+    Bun.file(new URL("config/feed-ingest-plan.json", root)).json(),
+    Bun.file(new URL("config/idhazh.json", root)).json(),
+  ]);
+  const pacing = config.harvest.request_pacing;
+  return loadHarvestInputs({
+    config: { ...config, harvest: { ...config.harvest, concurrency: 2, fetch_timeout_ms: 200,
+      request_pacing: { ...pacing, enabled: false }, ...overrides.harvest } },
+    sources: {
+      feeds: sources,
+      ...(overrides.publishers === undefined ? {} : { publishers: overrides.publishers }),
+    },
+    extraction: {
+      ...extraction,
+      extract: { ...extraction.extract, max_retries: 0, backoff_initial_seconds: 0, ...overrides.extraction },
+    },
+  });
+}
+
+export function context(log: HarvestContext["log"] = () => {}): HarvestContext {
+  return {
+    max_future_hours: 6,
+    writer: {
+      run_id: "2026-10-21-700", attempt: 2, job: null, pipeline_name: "feed-ingest-plan",
+      task_name: "harvest-feeds", shard: 0, producer: "tests.harvest", git_sha: "a".repeat(40),
+    },
+    ...createRootContext(),
+    clock: () => new Date("2026-10-21T23:59:59.000Z"), log,
+    observation_clock: () => new Date("2026-10-21T23:59:59.000Z"),
+  };
+}
+
+export async function readSafety() {
+  const raw = await Bun.file(new URL("harvest-safety.json", fixtures)).json();
+  return z.object({
+    unsafe_targets: z.array(z.string()),
+    url_exclusions: z.array(z.object({
+      host: z.string(), path_prefix: z.string(), include_subdomains: z.boolean(),
+    })),
+    url_exclusion_cases: z.array(z.object({
+      name: z.string(), url: z.string(),
+      rules: z.array(z.object({ host: z.string(), path_prefix: z.string(), include_subdomains: z.boolean() })).optional(),
+      expected: z.boolean(),
+    })),
+    invalid_url_exclusions: z.array(z.unknown()),
+    rate_limit_response: ResponseSchema,
+    target_errors: z.array(z.object({
+      error: z.string(), failure: z.enum(["dns", "network"]), error_code: z.string().nullable(),
+    })),
+  }).parse(raw);
+}

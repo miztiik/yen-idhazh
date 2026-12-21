@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Number of necessity-driven self-employed workers"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-0yk447pfebrsskcv",
+  "marks": [
+    {"derived": null,"element_id": "quantity-449-454","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "8100"},
+    {"derived": null,"element_id": "quantity-466-472","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "11900"},
+    {"derived": null,"element_id": "date-458-462","mark_id": "m2","source_text": null,"text": "2025","time": "2025","unit": null,"value": null},
+    {"derived": null,"element_id": "date-476-480","mark_id": "m3","source_text": null,"text": "2026","time": "2026","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Necessity-driven self-employment among Singapore residents, by year",
+  "type": "line",
+  "version": "2026-11-25"
+}

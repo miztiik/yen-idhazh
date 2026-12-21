@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Frontier agent (Turing enterprise Q&A)",
+    "y": "Share of business questions answered correctly"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-74ntprdnq50v3zja",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Genie Ontology (powered by Genie)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Leading frontier agent 1","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Leading frontier agent 2","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-915-918","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "91"},
+    {"derived": null,"element_id": "quantity-1012-1015","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "45"},
+    {"derived": null,"element_id": "quantity-1020-1023","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "58"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Genie Ontology accuracy versus frontier agents in Turing benchmark",
+  "type": "bar",
+  "version": "2026-11-25"
+}

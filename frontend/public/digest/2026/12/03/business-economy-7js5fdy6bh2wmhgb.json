@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Index (points)",
+    "y": "Change in points"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-7js5fdy6bh2wmhgb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "BSE Sensex","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "NSE Nifty","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-341-354","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "point","value": "263.32"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-426-438"],"source_unit": null,"unit": "point","unit_table_version": null,"value": "-21.5","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "21.50 points","text": null,"time": null,"unit": "point","value": "-21.5"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Equity benchmark closing moves on Thursday",
+  "type": "dot",
+  "version": "2026-11-25"
+}

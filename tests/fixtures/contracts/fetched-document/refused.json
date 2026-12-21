@@ -1,0 +1,123 @@
+{
+  "version": "2026-11-05",
+  "fetch_item_type": "feed",
+  "canonical_url": "https://news.example/network-error",
+  "document_id": "7989e01b3e435b87d112762bc910010e86731ba8a35f0f9438bbab2eed73c458",
+  "feed_id": "recorded-news",
+  "candidate_id": null,
+  "body": null,
+  "http_status": null,
+  "failure": "network",
+  "error_code": "ECONNRESET",
+  "body_limit": null,
+  "response_evidence": null,
+  "requested_url": "https://news.example/network-error",
+  "final_attempted_url": "https://news.example/network-error",
+  "failed_url": "https://news.example/network-error",
+  "redirects": [],
+  "pacing_time_ms": 0,
+  "pacing_settings": {
+    "enabled": false,
+    "domain_delay_ms": 1000,
+    "publisher_delay_ms": 1000,
+    "jitter_ms": 500
+  },
+  "attempts": [
+    {
+      "phase": "validation",
+      "sequence": 0,
+      "retry": 0,
+      "duration_ms": 0,
+      "backoff_ms": 0,
+      "retry_total_ms": 0,
+      "http_status": null,
+      "failure": null,
+      "error_code": null,
+      "request_profile": null,
+      "request_url": null,
+      "response_evidence": null,
+      "pacing_wait_ms": 0
+    },
+    {
+      "phase": "target",
+      "sequence": 1,
+      "retry": 0,
+      "duration_ms": 31,
+      "backoff_ms": 0,
+      "retry_total_ms": 0,
+      "http_status": null,
+      "failure": "network",
+      "error_code": "ECONNRESET",
+      "request_profile": "firefox",
+      "request_url": "https://news.example/network-error",
+      "response_evidence": null,
+      "pacing_wait_ms": 0
+    },
+    {
+      "phase": "target",
+      "sequence": 2,
+      "retry": 0,
+      "duration_ms": 17,
+      "backoff_ms": 0,
+      "retry_total_ms": 0,
+      "http_status": null,
+      "failure": "network",
+      "error_code": "ECONNRESET",
+      "request_profile": "chrome",
+      "request_url": "https://news.example/network-error",
+      "response_evidence": null,
+      "pacing_wait_ms": 0
+    }
+  ],
+  "observation": {
+    "traceId": "804feed9b2c1a63b90d16f1ad746fe87",
+    "spanId": "f1608d0155ccca2e",
+    "links": [],
+    "run_id": "2026-10-21-170556219373612857250277716517099863687",
+    "document_id": "7989e01b3e435b87d112762bc910010e86731ba8a35f0f9438bbab2eed73c458",
+    "candidate_id": null,
+    "feed_id": "recorded-news",
+    "occurred_at": "2026-10-21T23:59:59Z",
+    "operation": "fetch"
+  },
+  "attempt_observations": [
+    {
+      "traceId": "804feed9b2c1a63b90d16f1ad746fe87",
+      "spanId": "e4d3cb6abfb9096e",
+      "parentSpanId": "f1608d0155ccca2e",
+      "links": [],
+      "run_id": "2026-10-21-170556219373612857250277716517099863687",
+      "document_id": "7989e01b3e435b87d112762bc910010e86731ba8a35f0f9438bbab2eed73c458",
+      "candidate_id": null,
+      "feed_id": "recorded-news",
+      "occurred_at": "2026-10-21T23:59:59Z",
+      "operation": "attempt"
+    },
+    {
+      "traceId": "804feed9b2c1a63b90d16f1ad746fe87",
+      "spanId": "5e329dc7808d4549",
+      "parentSpanId": "f1608d0155ccca2e",
+      "links": [],
+      "run_id": "2026-10-21-170556219373612857250277716517099863687",
+      "document_id": "7989e01b3e435b87d112762bc910010e86731ba8a35f0f9438bbab2eed73c458",
+      "candidate_id": null,
+      "feed_id": "recorded-news",
+      "occurred_at": "2026-10-21T23:59:59Z",
+      "operation": "attempt"
+    },
+    {
+      "traceId": "804feed9b2c1a63b90d16f1ad746fe87",
+      "spanId": "fcc2f8c3d5d13c53",
+      "parentSpanId": "f1608d0155ccca2e",
+      "links": [],
+      "run_id": "2026-10-21-170556219373612857250277716517099863687",
+      "document_id": "7989e01b3e435b87d112762bc910010e86731ba8a35f0f9438bbab2eed73c458",
+      "candidate_id": null,
+      "feed_id": "recorded-news",
+      "occurred_at": "2026-10-21T23:59:59Z",
+      "operation": "attempt"
+    }
+  ],
+  "body_sha256": null,
+  "entry_ordinal": null
+}

@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Indian export sectors (CEPA)",
+    "y": "Earlier Canadian import duty eliminated (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-fmasr3m10hbv70mv",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Textiles and clothing","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Leather and footwear","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Gems and jewellery","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Furniture and sports goods","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Glass, ceramics and headgear","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Auto parts and transport goods","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1129-1132","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": "quantity-1280-1283","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "20"},
+    {"derived": null,"element_id": "quantity-1413-1417","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "8.5"},
+    {"derived": null,"element_id": "quantity-1529-1532","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "18"},
+    {"derived": null,"element_id": "quantity-1686-1691","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "15.5"},
+    {"derived": null,"element_id": "quantity-1779-1782","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "25"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Tariff cuts by Indian export sector under CEPA",
+  "type": "bar",
+  "version": "2026-11-25"
+}

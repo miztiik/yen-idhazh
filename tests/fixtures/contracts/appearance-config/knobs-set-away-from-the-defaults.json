@@ -1,0 +1,513 @@
+{
+  "assist": {
+    "archive_search_months": 2,
+    "max_tokens": 256,
+    "min_readable_letter_share": 0.5,
+    "model_base_url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2",
+    "model_cdn_origins": [
+      "https://us.aws.cdn.hf.co"
+    ],
+    "model_digests": {
+      "config.json": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7",
+      "onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "tokenizer_config.json": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3"
+    },
+    "model_fetch_deadline_ms": 120000,
+    "model_revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+    "result_limit": 10,
+    "search_min_days": 7,
+    "search_months": 1,
+    "similarity_floor": 0.35
+  },
+  "chart": {
+    "height_px": 220,
+    "hover_readout": true,
+    "palette": "categorical",
+    "readout_max_share": 0.33,
+    "sparkline_height_px": 36,
+    "tick_density": 6,
+    "width_px": 760,
+    "story_geometry": {
+      "row_height_px": 48,
+      "row_padding_share": 0.2,
+      "bar_height_share": 0.5,
+      "axis_band_px": 28,
+      "axis_line_width_px": 1.5,
+      "axis_label_offset_px": 18,
+      "mark_outline_width_px": 1.5,
+      "value_gutter_share": 0.2,
+      "value_gap_px": 10,
+      "bar_corner_radius_px": 4,
+      "dot_radius_px": 5,
+      "dot_category_label_share": 0.25,
+      "slope_header_band_px": 36,
+      "slope_footer_band_px": 30,
+      "slope_min_height_px": 144,
+      "slope_column_share": 0.35,
+      "slope_line_width_px": 2.5,
+      "slope_highlight_line_width_px": 4,
+      "line_min_height_px": 192,
+      "line_axis_margin_left_px": 56,
+      "line_axis_margin_top_px": 32,
+      "line_width_px": 2.5,
+      "scatter_height_px": 240,
+      "bubble_max_radius_share": 0.2,
+      "scatter_margin_left_px": 60,
+      "scatter_margin_right_px": 28,
+      "scatter_margin_top_px": 36,
+      "scatter_margin_bottom_px": 52,
+      "line_series_dash_arrays": [
+        "none",
+        "7 3",
+        "3 4",
+        "9 2 3 2",
+        "2 4",
+        "11 4",
+        "5 2 2 2",
+        "4 1 2 1"
+      ]
+    }
+  },
+  "console": {
+    "absent_hatch_degrees": 30,
+    "bandwidth_min_kinds": 3,
+    "chart_coverage_pct": 5.0,
+    "chart_height": 180,
+    "chart_minutes_target": 6.0,
+    "chart_rule_days": 14,
+    "chart_width": 600,
+    "completeness_grace_days": 2,
+    "context_cut_off_reason": "length",
+    "context_high_percentile": 99.0,
+    "default_window_days": 30,
+    "explorer_bar_spread_share": 0.6,
+    "explorer_cell_max_ch": 41,
+    "explorer_chart_min_rows": 4,
+    "explorer_chart_note_lines": [
+      3,
+      3,
+      2,
+      2
+    ],
+    "explorer_chrome": "console",
+    "explorer_counter_from_share": 1.0,
+    "explorer_editor_lines_shown": [
+      8,
+      11
+    ],
+    "explorer_examples": [
+      {
+        "days": 14,
+        "id": "published-counts",
+        "ledgers": [
+          "published"
+        ],
+        "sql": "SELECT date, count(*) AS rows FROM \"published\" GROUP BY date ORDER BY date DESC",
+        "title": "Count published rows by day"
+      },
+      {
+        "days": 14,
+        "id": "health-by-state",
+        "ledgers": [
+          "item-health"
+        ],
+        "sql": "SELECT status, count(*) AS rows FROM \"item-health\" GROUP BY status ORDER BY rows DESC",
+        "title": "Count item health states"
+      },
+      {
+        "days": 14,
+        "id": "summary-scores",
+        "ledgers": [
+          "summary-quality-evals"
+        ],
+        "sql": "SELECT date, count(*) AS rows FROM \"summary-quality-evals\" GROUP BY date ORDER BY date DESC",
+        "title": "Average summary scores"
+      },
+      {
+        "days": 14,
+        "id": "host-runs",
+        "ledgers": [
+          "host-fingerprint"
+        ],
+        "sql": "SELECT cpu_model, count(*) AS runs FROM \"host-fingerprint\" GROUP BY cpu_model ORDER BY runs DESC",
+        "title": "Runs by machine"
+      },
+      {
+        "days": 14,
+        "id": "all-published",
+        "ledgers": [
+          "published",
+          "item-health"
+        ],
+        "sql": "SELECT 'published' AS ledger, count(*) AS rows FROM \"published\" UNION ALL SELECT 'item-health' AS ledger, count(*) AS rows FROM \"item-health\"",
+        "title": "Rows in each published ledger"
+      }
+    ],
+    "explorer_history_max": 11,
+    "explorer_link_max_bytes": 8193,
+    "explorer_max_fetch_bytes": 67108865,
+    "explorer_max_files": 129,
+    "explorer_max_rows": 1001,
+    "explorer_notice_ms": 5001,
+    "explorer_query_max_chars": 5777,
+    "explorer_rank_max": 31,
+    "explorer_reach_days": 366,
+    "explorer_readout_lines": [
+      5,
+      4,
+      5,
+      4
+    ],
+    "explorer_role_slots_per_line": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "explorer_row_page": 51,
+    "explorer_save_name_max_chars": 41,
+    "explorer_saved_max": 21,
+    "explorer_series_floor_share": 0.1,
+    "explorer_strip_shown": [
+      3,
+      6
+    ],
+    "failure_list_max": 25,
+    "faithfulness_axis_floor_max": 60,
+    "faithfulness_axis_step": 10,
+    "feed_rows": 10,
+    "fleet_dot_max_px": 6,
+    "fleet_min_rows": 160,
+    "fleet_top_kinds": 4,
+    "machine_colour_floor_share": 0.5,
+    "machine_colour_stops": 7,
+    "max_window_days": 366,
+    "min_attempts_for_rate": 5,
+    "min_window_days": 7,
+    "model_disk_reads_marked": 1,
+    "model_disk_reads_named": 1,
+    "processor_lost_pct_marked": 1.0,
+    "processor_lost_pct_named": 10.0,
+    "shimmer_after_ms": 400,
+    "source_rows": 10,
+    "tile_min_px": 8,
+    "timeline_bars": 120,
+    "today_anchor": "right",
+    "window_presets": [
+      7,
+      14,
+      30,
+      90
+    ]
+  },
+  "console_style": {
+    "colors": {
+      "light": {
+        "canvas": "#f3f2ee", "inset": "#eae8e2", "surface": "#fffefb", "raised": "#fffffe",
+        "text": "#262620", "text_secondary": "#635f56", "text_tertiary": "#757065",
+        "rule": "#dbd7cc", "rule_strong": "#b7b0a1", "accent": "#0c756f",
+        "accent_hover": "#095e59", "on_accent": "#fffffe", "focus": "#0c756f",
+        "selected": "#ddeceb", "chart_axis": "#b7b0a1", "chart_grid": "#dbd7cc", "chart_measure": "#496688",
+        "chart_published": "#1a675c",
+        "chart_type_proposed": "#314b87", "chart_stage_extract": "#325181",
+        "chart_failure_fetch": "#246588", "chart_failure_extract": "#606d25",
+        "chart_run_planned": "#777d86", "chart_run_published": "#226257",
+        "chart_run_failed": "#ac4a64", "chart_run_share": "#23476b", "chart_run_warning": "#b87a48",
+        "chart_input_cut_feeds": ["#126e81", "#1746a2", "#9f1853", "#b87a48", "#ac4a64"],
+        "chart_parked_wait": "#9f502e",
+        "chart_hardware_read": "#257b50", "chart_hardware_written": "#a92763",
+        "chart_timing_faster": "#20814e", "chart_timing_slower": "#de482e",
+        "chart_context_limit": "#ba3345",
+        "judge_draw_lower": "#286f67", "judge_draw_middle": "#75779e", "judge_draw_upper": "#b9437a",
+        "judge_baseline_brier": "#9c4b2e", "judge_psi_quiet": "#f8f6f2",
+        "judge_psi_moderate": "#f8efd9", "judge_psi_significant": "#fae8e2",
+        "judge_unclear": "#a76b24", "judge_split": "#88796b",
+        "chart_thermal_ice": "#3b8ddd", "chart_thermal_blue": "#2c70cf",
+        "chart_thermal_violet": "#754fc0", "chart_thermal_yellow": "#dba52d",
+        "operation_written": "#287a58", "operation_partial": "#d6a418", "operation_deferred": "#a66e14", "operation_limit": "#346c8f", "operation_failed": "#c74459", "operation_no_run": "#bd4d26", "chart_crosshair": "#1c6443",
+        "headline_delta_good": "#167a2c", "headline_delta_bad": "#b82222",
+        "categorical": ["#366b9b", "#7e54a1", "#17809a", "#a4437d", "#5a69b0", "#2a749f", "#9a5bac", "#787369"]
+      },
+      "dark": {
+        "canvas": "#1a1a18", "inset": "#161614", "surface": "#232320", "raised": "#2c2c28",
+        "text": "#f1eee6", "text_secondary": "#c2bdb2", "text_tertiary": "#a49d90",
+        "rule": "#3a3a33", "rule_strong": "#575449", "accent": "#6cc8bf",
+        "accent_hover": "#95dad1", "on_accent": "#132823", "focus": "#6cc8bf",
+        "selected": "#273e39", "chart_axis": "#575449", "chart_grid": "#3a3a33", "chart_measure": "#9eb8d4",
+        "chart_published": "#76c9b2",
+        "chart_type_proposed": "#94b2ed", "chart_stage_extract": "#8d9bc9",
+        "chart_failure_fetch": "#83d4ea", "chart_failure_extract": "#c6df6e",
+        "chart_run_planned": "#8c939a", "chart_run_published": "#83c8ae",
+        "chart_run_failed": "#e4778a", "chart_run_share": "#d2e5f4", "chart_run_warning": "#dfb487",
+        "chart_input_cut_feeds": ["#6ac4d3", "#90a8ff", "#ff7eb6", "#dfb487", "#e4778a"],
+        "chart_parked_wait": "#f8ae87",
+        "chart_hardware_read": "#67d292", "chart_hardware_written": "#f18cba",
+        "chart_timing_faster": "#73d091", "chart_timing_slower": "#ed6048",
+        "chart_context_limit": "#f9736c",
+        "judge_draw_lower": "#65bca8", "judge_draw_middle": "#929ac4", "judge_draw_upper": "#ec90be",
+        "judge_baseline_brier": "#eda17e", "judge_psi_quiet": "#282823",
+        "judge_psi_moderate": "#3d3122", "judge_psi_significant": "#3d2b27",
+        "judge_unclear": "#f0b767", "judge_split": "#82796e",
+        "chart_thermal_ice": "#9bceff", "chart_thermal_blue": "#68a5ed",
+        "chart_thermal_violet": "#b291e2", "chart_thermal_yellow": "#ebc748",
+        "operation_written": "#52c99e", "operation_partial": "#ecc33e", "operation_deferred": "#e2aa47", "operation_limit": "#6ab0d8", "operation_failed": "#ed7785", "operation_no_run": "#e67c65", "chart_crosshair": "#5cd6a9",
+        "headline_delta_good": "#40d45a", "headline_delta_bad": "#f5645c",
+        "categorical": ["#8cbde6", "#bfa3e0", "#73c7da", "#e7a2ca", "#a5b2e9", "#84c0dd", "#cfa5e1", "#b1ab9f"]
+      }
+    },
+    "hardware_l3": {
+      "33554432": {"light": "#ad277a", "dark": "#e477c2"}
+    },
+    "typography": {
+      "ui_face": "system-sans", "heading_face": "system-mono", "data_face": "system-mono",
+      "chart_title_face": "system-mono", "chart_description_face": "system-serif",
+      "chart_title": {"size_rem": 1.65, "leading_rem": 2.1, "weight": 650, "tracking_em": -0.015},
+      "chart_description": {"size_rem": 1.1, "leading_rem": 1.4, "weight": 500, "tracking_em": 0.01},
+      "small": {"size_rem": 0.875, "leading_rem": 1.125, "weight": 500, "tracking_em": 0.01},
+      "body": {"size_rem": 1, "leading_rem": 1.5, "weight": 500, "tracking_em": 0.01},
+      "control": {"size_rem": 1, "leading_rem": 1.5, "weight": 600, "tracking_em": 0.01},
+      "subpanel_title": {"size_rem": 1, "leading_rem": 1.35, "weight": 500, "tracking_em": 0},
+      "panel_title": {"size_rem": 1.125, "leading_rem": 1.75, "weight": 500, "tracking_em": 0},
+      "group_title": {"size_rem": 1.375, "leading_rem": 1.75, "weight": 500, "tracking_em": -0.01},
+      "page_title": {"size_rem": 2, "leading_rem": 2.5, "weight": 500, "tracking_em": -0.01},
+      "value": {"size_rem": 2, "leading_rem": 2.5, "weight": 500, "tracking_em": -0.01}
+    },
+    "layout": {
+      "rail_width_rem": 13, "rail_collapsed_width_rem": 3.5, "header_min_height_rem": 4,
+      "rail_padding_rem": 1.25, "rail_gap_rem": 0.75, "content_gap_rem": 1.75,
+      "control_min_height_rem": 3, "control_padding_inline_rem": 1,
+      "control_padding_block_rem": 0.5, "control_gap_rem": 0.75,
+      "panel_padding_rem": 1.25, "panel_gap_rem": 1.25, "group_gap_rem": 1.75, "columns_wide": 1
+    },
+    "radii": {"control_rem": 0.375, "panel_rem": 0.625},
+    "elevation": {
+      "light": {"panel": {"y_px": 2, "blur_px": 3, "alpha": 0.07}, "floating": {"y_px": 7, "blur_px": 17, "alpha": 0.13}},
+      "dark": {"panel": {"y_px": 1, "blur_px": 1, "alpha": 0.01}, "floating": {"y_px": 1, "blur_px": 1, "alpha": 0.01}}
+    },
+    "chart": {"axis_width_px": 1.5, "grid_width_px": 1.5, "line_width_px": 2.5, "grid_opacity": 0.75, "grid_dash_px": [2, 4], "linecap": "square"}
+  },
+  "digest": {
+    "archive_page_size": 25,
+    "archive_recent_days": 7,
+    "archive_top_viewports": 2.5,
+    "archive_window_days": 30,
+    "desk_thin_max": 12,
+    "draw_same_story": true,
+    "filter_min_chars": 2,
+    "filter_settle_ms": 60,
+    "items_per_topic": 3,
+    "lead_also_covered_weight": 0.0,
+    "lead_cluster_floor": 3,
+    "lead_cluster_min_summary_words": 12,
+    "lead_max_yesterday": 1,
+    "lead_multi_outlet_cap": 1.2,
+    "lead_multi_outlet_floor": 4,
+    "lead_multi_outlet_weight": 0.35,
+    "lead_rank_weight": 1.0,
+    "lead_shared_subject_weight": 0.2,
+    "leading_min": 3,
+    "leading_per_desk": 2,
+    "leading_stories": 5,
+    "offline_bytes_kept": 20000000,
+    "offline_days_kept": 14,
+    "offline_retired_through": 0,
+    "offline_version": 1,
+    "payload_slow_ms": 1200,
+    "pill_move_min": 2,
+    "read_mark_days": 7,
+    "repo_url": "https://github.com/miztiik/yen-idhazh",
+    "sections": [
+      "notice",
+      "leads",
+      "topics",
+      "items"
+    ],
+    "shell_seed_items": 15,
+    "show_filter": true,
+    "site_title": "yen-idhazh",
+    "source_mark": true,
+    "tagline": "A daily digest that checks its own work.",
+    "theme_default": "dark",
+    "topic_pills_max": 5,
+    "visual_side": "above"
+  },
+  "frame": {
+    "breakpoints_px": [
+      640,
+      1024,
+      1400
+    ],
+    "console_max_px": 1600,
+    "gutter_max_px": 32,
+    "gutter_min_px": 16,
+    "measure_ch": 68,
+    "reading_max_px": 1280,
+    "zone_aside_rem": 18.0,
+    "zone_mark_rem": 1.75,
+    "zone_rail_rem": 14.0
+  },
+  "icons": {
+    "size_px": 16,
+    "stroke_px": 1.25,
+    "tint_mode": "semantic",
+    "topic_icons_enabled": true
+  },
+  "motion": {
+    "duration_base_ms": 200,
+    "duration_fast_ms": 120,
+    "enabled": true
+  },
+  "reader_palette": {
+    "dark": {
+      "label_ramp": {
+        "bg_chroma": 0.04,
+        "bg_lightness": 0.28,
+        "count": 10,
+        "hue_start_deg": 210.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.2,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.06,
+        "text_lightness": 0.85
+      },
+      "sentiment": {
+        "negative": {
+          "bg": "#3a1d24",
+          "border": "#743040",
+          "text": "#fbb4be"
+        },
+        "neutral": {
+          "bg": "#222938",
+          "border": "#39455c",
+          "text": "#c4cfe0"
+        },
+        "positive": {
+          "bg": "#17342b",
+          "border": "#286650",
+          "text": "#7aecc1"
+        }
+      },
+      "source_ramp": {
+        "bg_chroma": 0.06,
+        "bg_lightness": 0.35,
+        "count": 10,
+        "hue_start_deg": 220.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.6,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.05,
+        "text_lightness": 0.9
+      },
+      "stance_pairs": [
+        {
+          "a": { "bg": "#362b18", "border": "#6d5528", "text": "#f2cc7c" },
+          "b": { "bg": "#183047", "border": "#2a5a85", "text": "#86cafb" }
+        },
+        {
+          "a": { "bg": "#3b231d", "border": "#754132", "text": "#f9ac8c" },
+          "b": { "bg": "#15343b", "border": "#26636e", "text": "#68eedb" }
+        },
+        {
+          "a": { "bg": "#342140", "border": "#643d7b", "text": "#e3b0fc" },
+          "b": { "bg": "#1d2b4e", "border": "#385296", "text": "#9dbeff" }
+        },
+        {
+          "a": { "bg": "#3b2616", "border": "#724826", "text": "#f7b878" },
+          "b": { "bg": "#153242", "border": "#266080", "text": "#73daf5" }
+        },
+        {
+          "a": { "bg": "#29254d", "border": "#504794", "text": "#c2baff" },
+          "b": { "bg": "#3b2033", "border": "#753b63", "text": "#f6a4cf" }
+        }
+      ]
+    },
+    "light": {
+      "label_ramp": {
+        "bg_chroma": 0.03,
+        "bg_lightness": 0.93,
+        "count": 10,
+        "hue_start_deg": 210.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.18,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.07,
+        "text_lightness": 0.34
+      },
+      "sentiment": {
+        "negative": {
+          "bg": "#fce1e6",
+          "border": "#efaab8",
+          "text": "#8e1931"
+        },
+        "neutral": {
+          "bg": "#ebeff5",
+          "border": "#c8d0de",
+          "text": "#3f4a5e"
+        },
+        "positive": {
+          "bg": "#daf2e6",
+          "border": "#94d4b4",
+          "text": "#0d5536"
+        }
+      },
+      "source_ramp": {
+        "bg_chroma": 0.065,
+        "bg_lightness": 0.84,
+        "count": 10,
+        "hue_start_deg": 220.0,
+        "hue_step_deg": 36.0,
+        "min_surface_contrast": 1.6,
+        "min_text_contrast": 5.0,
+        "text_chroma": 0.075,
+        "text_lightness": 0.26
+      },
+      "stance_pairs": [
+        {
+          "a": { "bg": "#f6e8ce", "border": "#dec182", "text": "#654407" },
+          "b": { "bg": "#daecfc", "border": "#99c6f2", "text": "#0d4678" }
+        },
+        {
+          "a": { "bg": "#f8e2d7", "border": "#e7b49c", "text": "#812e12" },
+          "b": { "bg": "#d4f1ee", "border": "#90d3cb", "text": "#0a5252" }
+        },
+        {
+          "a": { "bg": "#eee0f8", "border": "#cea9e8", "text": "#562070" },
+          "b": { "bg": "#dde7fb", "border": "#a6bdf2", "text": "#1b3984" }
+        },
+        {
+          "a": { "bg": "#f9e6d2", "border": "#e8ba8e", "text": "#7a3708" },
+          "b": { "bg": "#d6eff8", "border": "#93cde6", "text": "#094c66" }
+        },
+        {
+          "a": { "bg": "#e6e4fb", "border": "#b9b3f2", "text": "#36298c" },
+          "b": { "bg": "#f8dfed", "border": "#e7abcd", "text": "#7c1c51" }
+        }
+      ]
+    }
+  },
+  "story_comparison_colors": {
+    "dark": {
+      "above_zero": "#70bd94",
+      "below_zero": "#ba5860",
+      "measure": "#ad91ec"
+    },
+    "light": {
+      "above_zero": "#2d6d50",
+      "below_zero": "#9e4150",
+      "measure": "#6642a1"
+    }
+  },
+  "theme": {
+    "display_face_enabled": true,
+    "elevation_enabled": true,
+    "gradient_enabled": true,
+    "movement_bad_dark": "#e3a396",
+    "movement_bad_light": "#96453a",
+    "movement_good_dark": "#7fc9ae",
+    "movement_good_light": "#2f6f5e",
+    "surface_tint_alpha": 0.07
+  },
+  "version": "2026-12-08"
+}

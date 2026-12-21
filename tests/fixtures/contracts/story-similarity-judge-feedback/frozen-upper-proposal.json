@@ -1,0 +1,37 @@
+{
+  "version": "2026-11-29",
+  "meaning_stamp": {
+    "judge_model": "judge",
+    "prompt_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "grammar_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "scorer_model": "scorer",
+    "cosine_weight": 0.8,
+    "judge_policy_version": "2026-11-27"
+  },
+  "judge_temperature": 0.0,
+  "lower": {
+    "status": "hold",
+    "reference": 0.704,
+    "target_yes_share": 0.1,
+    "reason": "reference_not_bracketed",
+    "evidence_attempts": [{ "date": "2026-11-27", "run_id": "2026-11-28-101", "attempt": 2 }],
+    "unresolved_interval": null
+  },
+  "upper": {
+    "status": "checking",
+    "reference": 0.937,
+    "target_yes_share": 0.9,
+    "unresolved_interval": null,
+    "proposal": {
+      "candidate": 0.927,
+      "affected_intervals": [{ "low": 0.927, "high": 0.937 }],
+      "discovery_attempts": [
+        { "date": "2026-11-26", "run_id": "2026-11-27-99", "attempt": 1 },
+        { "date": "2026-11-27", "run_id": "2026-11-28-101", "attempt": 2 }
+      ],
+      "proposal_attempt": { "date": "2026-11-27", "run_id": "2026-11-28-101", "attempt": 2 },
+      "confirmation_attempts": [],
+      "evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  }
+}

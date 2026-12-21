@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Amount in \u20b9 crore",
+    "y": "Demand category"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-hp9qxgcmmr5d2vct",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Drought relief","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Pending grants","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Special drought package","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Bengaluru infrastructure","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Metro Phase 2 cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Peripheral Ring Road","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Suburban rail share","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Upper Bhadra project (\u20b9 crore)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1308-1320","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "220000000000"},
+    {"derived": null,"element_id": "quantity-1507-1519","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "224000000000"},
+    {"derived": null,"element_id": "quantity-1566-1578","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "250000000000"},
+    {"derived": null,"element_id": "quantity-1663-1669","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "26000"},
+    {"derived": null,"element_id": "quantity-1752-1764","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "400000000000"},
+    {"derived": null,"element_id": "quantity-1787-1798","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "30000000000"},
+    {"derived": null,"element_id": "quantity-1880-1891","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": null,"value": "19790000000"},
+    {"derived": null,"element_id": "quantity-1988-1999","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "53000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Karnataka Congress Demands by Category (\u20b9 crore)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

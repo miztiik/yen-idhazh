@@ -1,0 +1,454 @@
+{
+	"machineCounters": {
+		"runs": [
+			{
+				"date": "2026-05-04"
+			},
+			{
+				"date": "2026-05-04"
+			},
+			{
+				"date": "2026-05-03"
+			},
+			{
+				"date": "2026-05-03"
+			},
+			{
+				"date": "2026-05-02"
+			},
+			{
+				"date": "2026-05-02"
+			},
+			{
+				"date": "2026-05-01"
+			},
+			{
+				"date": "2026-05-01"
+			}
+		],
+		"refused": []
+	},
+	"modelWork": [
+		{
+			"kind": "day",
+			"day": {
+				"date": "2026-05-04",
+				"summaries": 24,
+				"readInPart": 0,
+				"readInPartPct": 0,
+				"readInPartOf": 24,
+				"perItemMs": 197845,
+				"perItemCutMs": null,
+				"totalMs": 4455509,
+				"refusedForLength": 2,
+				"failed": 2,
+				"models": [
+					"newer-9b"
+				]
+			}
+		},
+		{
+			"kind": "day",
+			"day": {
+				"date": "2026-05-03",
+				"summaries": 24,
+				"readInPart": 12,
+				"readInPartPct": 50,
+				"readInPartOf": 24,
+				"perItemMs": 224937,
+				"perItemCutMs": 198737.5,
+				"totalMs": 4882116,
+				"refusedForLength": 2,
+				"failed": 2,
+				"models": [
+					"newer-9b"
+				]
+			}
+		},
+		{
+			"kind": "swap",
+			"date": "2026-05-03",
+			"model": "newer-9b"
+		},
+		{
+			"kind": "day",
+			"day": {
+				"date": "2026-05-02",
+				"summaries": 24,
+				"readInPart": 0,
+				"readInPartPct": 0,
+				"readInPartOf": 24,
+				"perItemMs": 200555,
+				"perItemCutMs": null,
+				"totalMs": 4986410,
+				"refusedForLength": 2,
+				"failed": 2,
+				"models": [
+					"older-9b"
+				]
+			}
+		},
+		{
+			"kind": "day",
+			"day": {
+				"date": "2026-05-01",
+				"summaries": 24,
+				"readInPart": 12,
+				"readInPartPct": 50,
+				"readInPartOf": 24,
+				"perItemMs": 198921.5,
+				"perItemCutMs": 170147.5,
+				"totalMs": 4397845,
+				"refusedForLength": 3,
+				"failed": 3,
+				"models": [
+					"older-9b"
+				]
+			}
+		}
+	],
+	"modelByDate": [
+		[
+			"2026-05-01",
+			"older-9b"
+		],
+		[
+			"2026-05-02",
+			"older-9b"
+		],
+		[
+			"2026-05-03",
+			"newer-9b"
+		],
+		[
+			"2026-05-04",
+			"newer-9b"
+		]
+	],
+	"runLengths": [
+		{
+			"runId": "2026-05-01-1",
+			"date": "2026-05-01",
+			"model": "older-9b",
+			"items": 12,
+			"low": 46,
+			"median": 92,
+			"high": 185
+		},
+		{
+			"runId": "2026-05-01-2",
+			"date": "2026-05-01",
+			"model": "older-9b",
+			"items": 12,
+			"low": 47,
+			"median": 130,
+			"high": 193
+		},
+		{
+			"runId": "2026-05-02-1",
+			"date": "2026-05-02",
+			"model": "older-9b",
+			"items": 12,
+			"low": 46,
+			"median": 131,
+			"high": 182
+		},
+		{
+			"runId": "2026-05-02-2",
+			"date": "2026-05-02",
+			"model": "older-9b",
+			"items": 12,
+			"low": 48,
+			"median": 102,
+			"high": 176
+		},
+		{
+			"runId": "2026-05-03-1",
+			"date": "2026-05-03",
+			"model": "newer-9b",
+			"items": 12,
+			"low": 55,
+			"median": 153,
+			"high": 183
+		},
+		{
+			"runId": "2026-05-03-2",
+			"date": "2026-05-03",
+			"model": "newer-9b",
+			"items": 12,
+			"low": 52,
+			"median": 136,
+			"high": 190
+		},
+		{
+			"runId": "2026-05-04-1",
+			"date": "2026-05-04",
+			"model": "newer-9b",
+			"items": 12,
+			"low": 41,
+			"median": 133,
+			"high": 167
+		},
+		{
+			"runId": "2026-05-04-2",
+			"date": "2026-05-04",
+			"model": "newer-9b",
+			"items": 12,
+			"low": 67,
+			"median": 145,
+			"high": 190
+		}
+	],
+	"sourceCuts": {
+		"rows": [
+			{
+				"sourceId": "source-0",
+				"cut": 4,
+				"articles": 14,
+				"lengths": {
+					"min": 645,
+					"median": 1312,
+					"max": 2329
+				}
+			},
+			{
+				"sourceId": "source-1",
+				"cut": 4,
+				"articles": 14,
+				"lengths": {
+					"min": 402,
+					"median": 1031,
+					"max": 2069
+				}
+			},
+			{
+				"sourceId": "source-4",
+				"cut": 4,
+				"articles": 14,
+				"lengths": {
+					"min": 641,
+					"median": 1343,
+					"max": 2377
+				}
+			},
+			{
+				"sourceId": "source-2",
+				"cut": 3,
+				"articles": 14,
+				"lengths": {
+					"min": 437,
+					"median": 1183,
+					"max": 2280
+				}
+			}
+		],
+		"moreSources": 3,
+		"moreCuts": 9,
+		"measured": true,
+		"cost": {
+			"n": 24,
+			"median": 558,
+			"max": 933
+		},
+		"caps": [
+			{
+				"words": 608,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 636,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 732,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 771,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 808,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1178,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1189,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1498,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1503,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1569,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1624,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 1890,
+				"first": "2026-05-01",
+				"last": "2026-05-01"
+			},
+			{
+				"words": 416,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 556,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 700,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 776,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 849,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1023,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1067,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1212,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1339,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1550,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			},
+			{
+				"words": 1816,
+				"first": "2026-05-03",
+				"last": "2026-05-03"
+			}
+		],
+		"days": 6,
+		"articles": 96
+	},
+	"distribution": {
+		"bins": [
+			{
+				"from": 0,
+				"to": 1,
+				"n": 66,
+				"throughPct": 17
+			},
+			{
+				"from": 1,
+				"to": 2,
+				"n": 32,
+				"throughPct": 25
+			},
+			{
+				"from": 2,
+				"to": 4,
+				"n": 33,
+				"throughPct": 33
+			},
+			{
+				"from": 4,
+				"to": 8,
+				"n": 30,
+				"throughPct": 40
+			},
+			{
+				"from": 8,
+				"to": 16,
+				"n": 37,
+				"throughPct": 50
+			},
+			{
+				"from": 16,
+				"to": 32,
+				"n": 30,
+				"throughPct": 57
+			},
+			{
+				"from": 32,
+				"to": 64,
+				"n": 32,
+				"throughPct": 65
+			},
+			{
+				"from": 64,
+				"to": 128,
+				"n": 41,
+				"throughPct": 75
+			},
+			{
+				"from": 128,
+				"to": 256,
+				"n": 41,
+				"throughPct": 86
+			},
+			{
+				"from": 256,
+				"to": 512,
+				"n": 24,
+				"throughPct": 92
+			},
+			{
+				"from": 512,
+				"to": 1024,
+				"n": 27,
+				"throughPct": 98
+			},
+			{
+				"from": 1024,
+				"to": 2048,
+				"n": 7,
+				"throughPct": 100
+			}
+		],
+		"n": 400,
+		"median": 17368,
+		"p95": 721176.1499999991,
+		"slowest": 1209809,
+		"fastest": 310
+	}
+}

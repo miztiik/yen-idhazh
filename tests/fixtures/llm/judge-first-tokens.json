@@ -1,0 +1,58 @@
+{
+  " NO": {
+    "tokens": [
+      {
+        "id": 5486,
+        "piece": " NO"
+      }
+    ]
+  },
+  " UNCLEAR": {
+    "tokens": [
+      {
+        "id": 72691,
+        "piece": " UNC"
+      },
+      {
+        "id": 23196,
+        "piece": "LEAR"
+      }
+    ]
+  },
+  " YES": {
+    "tokens": [
+      {
+        "id": 13677,
+        "piece": " YES"
+      }
+    ]
+  },
+  "NO": {
+    "tokens": [
+      {
+        "id": 8725,
+        "piece": "NO"
+      }
+    ]
+  },
+  "UNCLEAR": {
+    "tokens": [
+      {
+        "id": 12270,
+        "piece": "UNC"
+      },
+      {
+        "id": 23196,
+        "piece": "LEAR"
+      }
+    ]
+  },
+  "YES": {
+    "tokens": [
+      {
+        "id": 13602,
+        "piece": "YES"
+      }
+    ]
+  }
+}

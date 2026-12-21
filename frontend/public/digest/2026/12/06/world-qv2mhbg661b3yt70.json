@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Amount of money (Australian dollars)",
+    "y": "Project funding item"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-qv2mhbg661b3yt70",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$600 million project cost","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$48 million federal grant terminated","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-604-616","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "600000000"},
+    {"derived": null,"element_id": "quantity-1813-1824","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "48000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Funding amounts tied to the Maryvale incinerator project",
+  "type": "dot",
+  "version": "2026-11-25"
+}

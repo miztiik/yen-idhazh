@@ -1,0 +1,29 @@
+/** Known-answer declarations, read identically by preparation, review and shards. */
+import { SlugSchema } from "../schemas/primitives";
+import { SameStoryVerdictSchema as VerdictSchema } from "../schemas/similarity-judge-evaluation.schema";
+import { z } from "zod";
+import { UtcDay } from "./preparation";
+
+export const MAX_CANARY_PAIRS = 12;
+const CanarySide = z.strictObject({
+  summary: z.string().regex(/^[\x21-\x7e]+(?: [\x21-\x7e]+)*(?:\n\n[\x21-\x7e]+(?: [\x21-\x7e]+)*)*$/)
+    .refine(text => !text.endsWith("\n")),
+  date: UtcDay.nullable().default(null),
+  item_id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*-(?:[0-9]{2,}|[0-9a-hjkmnp-tv-z]{16})$/).nullable().default(null),
+}).refine(side => (side.date === null) === (side.item_id === null));
+const answers = { same: "YES", different: "NO", unclear: "UNCLEAR" } as const;
+const ReviewNote = z.string().regex(/^[\x20-\x7e]+$/).nullish();
+const Canary = z.strictObject({
+  id: SlugSchema, kind: z.enum(["same", "different", "unclear"]), expected: VerdictSchema,
+  date: UtcDay.nullish(), origin: z.enum(["published", "synthetic"]).nullish(),
+  labelled_by: z.enum(["agent", "person"]).nullish(), failure_mode: ReviewNote, basis: ReviewNote,
+  left: CanarySide, right: CanarySide,
+}).refine(pair => pair.expected === answers[pair.kind] && (pair.origin == null
+  || (pair.origin === "synthetic") === pair.id.startsWith("synthetic-")
+  && [pair.left, pair.right].every(side => (side.item_id !== null) === (pair.origin === "published"))));
+export const SimilarityCanariesSchema = z.strictObject({
+  version: UtcDay, pairs: z.array(Canary).min(3).max(MAX_CANARY_PAIRS),
+}).refine(config => new Set(config.pairs.map(pair => pair.id)).size === config.pairs.length
+  && new Set(config.pairs.map(pair => pair.kind)).size === Object.keys(answers).length).meta({
+  $id: "content-similarity-canaries.schema.json",
+});

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of release",
+    "y": "Box office earnings"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-avjdzerqp5tqw9cp",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "First Dune (2021)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Dune: Part Two (2024)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3604-3620","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "yuan","value": "268000000"},
+    {"derived": null,"element_id": "quantity-3682-3698","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "yuan","value": "359000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Dune films' China box office by year",
+  "type": "bar",
+  "version": "2026-11-25"
+}

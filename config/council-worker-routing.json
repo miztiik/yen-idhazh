@@ -1,0 +1,7 @@
+{
+  "version": "2026-12-07",
+  "workers": {
+    "model-guardrails-judge": "guardrails-api",
+    "content-similarity-judge": "similarity-api"
+  }
+}

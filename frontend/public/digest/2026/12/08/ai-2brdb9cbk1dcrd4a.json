@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Domain (peak-human benchmark)",
+    "y": "Multiplier of peak-human level"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-2brdb9cbk1dcrd4a",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Political maneuvering (Bill Clinton)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Diplomacy (Henry Kissinger)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Comedy (Dave Chappelle)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Religious leadership (Jesus)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-28634-28638","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "x","value": "1.1"},
+    {"derived": null,"element_id": "quantity-28666-28671","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "x","value": "1.05"},
+    {"derived": null,"element_id": "quantity-28699-28703","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "x","value": "1.2"},
+    {"derived": null,"element_id": "quantity-28744-28749","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "x","value": "1.01"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Estimated human-perspective ceilings for select persuasion domains",
+  "type": "dot",
+  "version": "2026-11-25"
+}

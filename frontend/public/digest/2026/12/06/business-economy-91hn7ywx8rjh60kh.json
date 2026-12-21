@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Ex-showroom price (\u20b9 lakh)",
+    "y": "Motorcycle model"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-91hn7ywx8rjh60kh",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "KLE500 S premium over Himalayan 750","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "KLE500 S launch price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Himalayan 750 starting price","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-71-81","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "181000"},
+    {"derived": null,"element_id": "quantity-189-199","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "670000"},
+    {"derived": null,"element_id": "quantity-318-320","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "4"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "KLE500 S vs Himalayan 750 launch price in India",
+  "type": "bar",
+  "version": "2026-11-25"
+}

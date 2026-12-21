@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Date of valuation or event",
+    "y": "Company valuation"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6zr00t5sq6pa2n8x",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1068-1084","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "yuan","value": "351000000000"},
+    {"derived": null,"element_id": "quantity-814-830","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "yuan","value": "600000000000"},
+    {"derived": null,"element_id": "date-3040-3044","mark_id": "m2","source_text": null,"text": "2027","time": "2027","unit": null,"value": null},
+    {"derived": null,"element_id": "date-3211-3215","mark_id": "m3","source_text": null,"text": "2025","time": "2025","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "DeepSeek valuation growth across funding rounds",
+  "type": "line",
+  "version": "2026-11-25"
+}

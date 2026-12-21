@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of respondents (%)",
+    "y": "Percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-nz6xr7xcnzeqcqqb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Believe cross-cultural exchanges advance humanity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "See cultural diversity as a shared asset","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Compare cultural diversity to biodiversity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "View protecting tradition and innovation equally important","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Say modernization should transform, not discard tradition","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Hold positive view of traditional Chinese culture","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "See China as key force in civilizational dialogue","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1099-1104","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "89.8"},
+    {"derived": null,"element_id": "quantity-2027-2030","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "90"},
+    {"derived": null,"element_id": "quantity-2109-2114","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "85.4"},
+    {"derived": null,"element_id": "quantity-2969-2974","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "88.5"},
+    {"derived": null,"element_id": "quantity-3071-3076","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "87.1"},
+    {"derived": null,"element_id": "quantity-4374-4379","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "82.8"},
+    {"derived": null,"element_id": "quantity-4788-4791","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "70"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "CGTN poll on cultural exchange and heritage values",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Traffic violation",
+    "y": "Fine amount (\u20b9)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-1ws2sm4t4m1p5cz5",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Riding without a helmet","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Driving without a valid license","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Missing pollution certificate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Overspeeding in medium/heavy vehicle","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Handheld phone while driving (first offence)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Driving without insurance (first offence)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2219-2225","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "1000"},
+    {"derived": null,"element_id": "quantity-2361-2367","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000"},
+    {"derived": null,"element_id": "quantity-2597-2604","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000"},
+    {"derived": null,"element_id": "quantity-2534-2540","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "4000"},
+    {"derived": null,"element_id": "quantity-2652-2658","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000"},
+    {"derived": null,"element_id": "quantity-2404-2410","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "2000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Common Rajasthan traffic fines by violation type",
+  "type": "bar",
+  "version": "2026-11-25"
+}

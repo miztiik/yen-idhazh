@@ -1,0 +1,46 @@
+{
+  "feed_id": "recorded-feed",
+  "endpoint_key": "d5ac862b279674275ef140975760a0e49b3a8aa6121d5dcb999e0b8b445417fb",
+  "checked_at": "2026-10-25T10:00:00.123Z",
+  "availability": "eligible",
+  "strikes": 0,
+  "links": [
+    {
+      "traceId": "092a0a501b4106354a29f5e725bf6526",
+      "spanId": "4741a5796b0359d2"
+    }
+  ],
+  "check_result": "valid-feed",
+  "rest_until": null,
+  "first_confirmed_failure_at": null,
+  "failed_recovery_checks": 0,
+  "retired_at": null,
+  "retirement_reason": null,
+  "availability_updated_at": "2026-10-25T10:00:00.123Z",
+  "availability_complete": true,
+  "last_failure_code": null,
+  "status": 200,
+  "reliability": null,
+  "date": "2026-10-25",
+  "feed_reads": 1,
+  "productive_reads": 1,
+  "failed_reads": 0,
+  "article_candidates": 3,
+  "articles_selected": 2,
+  "feed_requests": 2,
+  "article_requests": 4,
+  "counts_complete": true,
+  "rejection_counts": [
+    {
+      "reason_code": "EXTRACT_EMPTY",
+      "count": 1,
+      "subject": "article",
+      "stage": "harvest-feeds",
+      "attribution": "feed"
+    }
+  ],
+  "run_id": "2026-10-25-1234",
+  "attempt": 1,
+  "items": 4,
+  "outcome": "ok"
+}

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Product category (share of world exports)",
+    "y": "Share of global exports, percent"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-6r02vydh644tm2rj",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "China's share of global clothing exports, 2024","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "China's share of global textile exports, 2024","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-7140-7145","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "29.6"},
+    {"derived": null,"element_id": "quantity-7234-7237","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "43"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China's share of global clothing and textile exports in 2024",
+  "type": "bar",
+  "version": "2026-11-25"
+}

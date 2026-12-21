@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "gas volume per day (cubic meters)",
+    "y": "daily gas volume in cubic meters"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-r9pcj39vj5c4af2e",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "consumed by residential/commercial/small-industrial customers (574M)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "total national production (787M)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-448-465","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "cubic","value": "574000000"},
+    {"derived": null,"element_id": "quantity-551-568","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "cubic","value": "787000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Iran's daily gas consumed versus produced",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,93 @@
+name: Vector backfill
+
+# Row #11: the corpus was part empty, so archive search ranked well over the
+# items it could see and could not see most of them. Measured 2026-08-26 over
+# the five closed days: 439 vectors for 1,614 items that had earned one.
+#
+# `build_day` used to replace a day's embeddings block instead of merging it, so
+# a day that ran five times kept the last run's vectors alone. That is fixed
+# forward. Nothing revisits a closed day - a scheduled run only ever appends to
+# the current one - so the days already committed stay wrong until something
+# goes back for them. This is that something.
+#
+# Never scheduled, and it never will be. It is a repair, and a repair that runs
+# on a timer is a repair nobody reads the output of. A person dispatches it,
+# reads what it says it changed, and dispatches it again to commit.
+#
+# It runs here rather than on a developer machine because this is the machine
+# that wrote every other vector in the corpus. Measured 2026-08-26, the gap that
+# argument protects against is real: a Windows re-encode of the day CI had
+# written hours earlier returns a median cosine of 1.000000 with 54 of 80
+# vectors byte-identical, which is close - and 26 of 80 still differ. Vectors a
+# reader ranks against each other should come from one place.
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'UTC days to repair, separated by spaces (YYYY-MM-DD).'
+        type: string
+        required: true
+      commit:
+        description: 'Commit the repaired days. Off reports what would change and commits nothing.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backfill-vectors
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    # A named repair re-encodes a few days through the search encoder, at tens of
+    # milliseconds a text (the parity benchmark page holds the measured figures).
+    # The bound is here for the site build, not the encoder.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the native repair and publication runtime
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+        run: |
+          set -euo pipefail
+          for package in services/serve-pipeline-apis services/text-encoder services/model-guardrails \
+                         backend/digest-publication services/digest-publisher; do
+            bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+          done
+          npm ci --prefix tools/check-publication
+
+      - name: Install the site
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verify and optionally publish named repairs
+        env:
+          DAYS: ${{ inputs.days }}
+          COMMIT_REPAIR: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          read -r -a days <<< "${DAYS//$'\n'/ }"
+          args=()
+          for day in "${days[@]}"; do
+            args+=(--day "$day")
+          done
+          if [[ "$COMMIT_REPAIR" == true ]]; then args+=(--commit); fi
+          bun run --no-install services/digest-publisher/src/run-digest-backfill.ts "${args[@]}"
+
+      # Valid repairs land before the bundle budget is applied to the confirmed build.
+      - name: Bundle gate - encoder, page ceilings and payload ceilings
+        working-directory: frontend
+        run: npm run bundle-gate

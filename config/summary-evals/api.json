@@ -1,0 +1,18 @@
+{
+  "version": "2026-12-17",
+  "listeners": {
+    "unieval": {
+      "host": "127.0.0.1",
+      "port": 3011,
+      "max_body_bytes": 1048576,
+      "body_read_timeout_ms": 5000
+    }
+  },
+  "logging": {
+    "level": "INFO",
+    "max_event_bytes": 4096
+  },
+  "propagate_trace_context": true,
+  "log_directory": "services/summary_evaluator/var/server-logs",
+  "shutdown_timeout_ms": 15000
+}

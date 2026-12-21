@@ -1,0 +1,30 @@
+/** Hardware draws four groups and has no opening verdict. */
+import type { RouteExpect } from './index';
+export const EXPECT: RouteExpect = {
+	layout: null,
+	groups: [
+		{
+			id: 'what-the-machine-was-doing',
+			title: 'What the machine was doing',
+			panels: ['slower-machines', 'platform-mix']
+		},
+		{
+			id: 'where-the-time-went',
+			title: 'Where the time went',
+			panels: ['slower-on-same-work']
+		},
+		{
+			id: 'how-close-to-the-limits',
+			title: 'How close we are to the limits',
+			panels: ['memory-held', 'closest-to-memory', 'context-headroom']
+		},
+		{
+			id: 'what-the-model-spends',
+			title: 'What the model spends',
+			panels: ['article-cost', 'prompt-reuse', 'read-against-written']
+		}
+	],
+	verdict: null,
+	runSquares: false,
+	prerender: true
+};

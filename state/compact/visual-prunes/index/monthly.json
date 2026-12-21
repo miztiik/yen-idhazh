@@ -1,0 +1,10 @@
+{
+  "coverage": [],
+  "entries": [
+    {"bytes": 11828,"covers": "2026-09","rows": 91},
+    {"bytes": 11340,"covers": "2026-10","rows": 37}
+  ],
+  "ledger": "visual-prunes",
+  "period": "monthly",
+  "version": "2026-11-25"
+}

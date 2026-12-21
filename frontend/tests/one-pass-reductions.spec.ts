@@ -1,0 +1,198 @@
+/** The four build reductions that became single passes, and what must hold.
+ *
+ * Four repeated reductions are now single passes over the same input: the config
+ * accessors, the date and run buckets in `model-work`, the run-to-health join in
+ * `machine-counters`, and the per-bin scans in `distribution`.
+ *
+ * **Byte-identical output is the hard requirement** - the change moves no
+ * number on any page - so half of this file compares what the reductions
+ * return against `fixtures/one-pass-golden.json`, captured from the
+ * implementation they replaced. Regenerating that file is an admission that
+ * the output moved and needs the reason written down:
+ *
+ * ```powershell
+ * $env:IDHAZH_WRITE_ONE_PASS_GOLDEN = '1'; npm run test:logic
+ * ```
+ *
+ * The other half counts visits. A reduction that reads the whole input again
+ * for every run, every article or every bin costs more as the input grows, and
+ * the only way to see that from outside is to count the reads and double the
+ * input. The audit measured the run-to-health join precisely: 4 runs over 16
+ * health rows cost 64 checks, 8 over 32 cost 256, and 16 over 64 cost 1,024 -
+ * doubling both dimensions quadrupled the work. Those three cases are below.
+ *
+ * Nothing here reads a committed ledger. A test that walks the archive costs
+ * more every published day (Guardrail #12), and every shape this row is about is
+ * reachable from a built fixture.
+ */
+
+import { expect, test } from '@playwright/test';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { distribution, quantile, type Distribution } from '../src/lib/charts/series';
+import { frameConfig } from '../src/lib/server/config';
+import { modelByDate, modelWork, runLengths, sourceCuts } from '../src/lib/server/model-work';
+import { machineCounters } from '../src/lib/console/machine/counters';
+import {
+	dayOf,
+	healthRows,
+	machineRows,
+	plannedOf,
+	scoreRows,
+	timings,
+	type Sizes
+} from './support/reduction-input';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const GOLDEN = join(HERE, 'fixtures', 'one-pass-golden.json');
+
+/** One ledger big enough that a repeated reduction and a single pass disagree
+ * about the work, and small enough to read in a diff. */
+const PARITY: Sizes = { runs: 8, shards: 4, items: 96 };
+
+const TELEMETRY_DAYS = 6;
+const WINDOW = { start: dayOf(0), end: dayOf(TELEMETRY_DAYS - 1) };
+
+/** Everything the reductions return over one input. */
+function reductions(): Record<string, unknown> {
+	const hosts = machineRows(PARITY);
+	const health = healthRows(PARITY);
+	const scores = scoreRows(PARITY);
+	return {
+		machineCounters: machineCounters(hosts, health, plannedOf(PARITY)),
+		modelWork: modelWork(scores, health),
+		modelByDate: [...modelByDate(scores)],
+		runLengths: runLengths(scores),
+		sourceCuts: sourceCuts(health, { ...WINDOW, days: TELEMETRY_DAYS }, { limit: 4 }),
+		distribution: distribution(timings(400))
+	};
+}
+
+/** A row whose named cell counts every read of itself.
+ *
+ * Key order is preserved, because a fixture that reordered the cells would be
+ * a different input from the one the golden was taken over.
+ */
+function countingRows<T extends Record<string, unknown>>(
+	rows: readonly T[],
+	cell: keyof T & string,
+	onRead: () => void
+): T[] {
+	return rows.map((row) => {
+		const seen = {} as Record<string, unknown>;
+		for (const [key, value] of Object.entries(row)) {
+			if (key === cell) {
+				Object.defineProperty(seen, key, {
+					enumerable: true,
+					configurable: true,
+					get: () => {
+						onRead();
+						return value;
+					}
+				});
+			} else {
+				seen[key] = value;
+			}
+		}
+		return seen as T;
+	});
+}
+
+test.describe('the reductions return what they returned before', () => {
+	test('every one of the four is byte-identical to the golden', () => {
+		const found = `${JSON.stringify(reductions(), null, '\t')}\n`;
+
+		if (process.env.IDHAZH_WRITE_ONE_PASS_GOLDEN) {
+			mkdirSync(dirname(GOLDEN), { recursive: true });
+			writeFileSync(GOLDEN, found, 'utf8');
+		}
+
+		expect(existsSync(GOLDEN), `${GOLDEN} is missing`).toBe(true);
+		expect(found).toBe(readFileSync(GOLDEN, 'utf8'));
+	});
+
+	test('the golden covers a ledger the reductions had something to do', () => {
+		// A golden taken over an input every reduction returned nothing for would
+		// pass whatever the implementation did.
+		const found = reductions();
+		const counters = found.machineCounters as { runs: unknown[]; refused: unknown[] };
+		expect(counters.runs.length).toBe(PARITY.runs);
+		expect(counters.refused).toEqual([]);
+		expect((found.modelWork as unknown[]).length).toBeGreaterThan(0);
+		expect((found.runLengths as unknown[]).length).toBe(PARITY.runs);
+		expect((found.sourceCuts as { rows: unknown[] }).rows.length).toBeGreaterThan(0);
+		expect((found.distribution as Distribution).bins.length).toBeGreaterThan(4);
+	});
+});
+
+test.describe('the run-to-health join visits each row once', () => {
+	/** The three cases the audit measured, doubling both dimensions. */
+	const CASES: Sizes[] = [
+		{ runs: 4, shards: 2, items: 16 },
+		{ runs: 8, shards: 2, items: 32 },
+		{ runs: 16, shards: 2, items: 64 }
+	];
+
+	function visitsFor(sizes: Sizes): number {
+		let visits = 0;
+		const health = countingRows(healthRows(sizes), 'run_id', () => {
+			visits += 1;
+		});
+		const found = machineCounters(machineRows(sizes), health, plannedOf(sizes));
+		// Every run has to be accepted, or a lower count would be the refusal
+		// rather than the reduction.
+		expect(found.refused, `refused runs at ${sizes.runs} runs`).toEqual([]);
+		expect(found.runs.length).toBe(sizes.runs);
+		return visits;
+	}
+
+	test('a run does not scan the whole health ledger', () => {
+		for (const sizes of CASES) {
+			const visits = visitsFor(sizes);
+			expect(
+				visits,
+				`${sizes.runs} runs over ${sizes.items} health rows read run_id ${visits} times; ` +
+					`the join before this row read it ${sizes.runs * sizes.items} times`
+			).toBe(sizes.items);
+		}
+	});
+
+	test('doubling both dimensions doubles the work rather than quadrupling it', () => {
+		const counted = CASES.map(visitsFor);
+		expect(counted[1] / counted[0]).toBe(2);
+		expect(counted[2] / counted[1]).toBe(2);
+	});
+});
+
+test.describe('the histogram bins in one pass over the sorted values', () => {
+	test('every bin holds what a full scan would put in it', () => {
+		const values = timings(400);
+		const found = distribution(values);
+		expect(found).not.toBeNull();
+		const spread = found as Distribution;
+
+		for (const bin of spread.bins) {
+			const scanned = values.filter((ms) => ms / 1000 >= bin.from && ms / 1000 < bin.to).length;
+			expect(bin.n, `the bin from ${bin.from}s to ${bin.to}s`).toBe(scanned);
+		}
+		// The trimmed bars still hold every value, because trimming only drops
+		// empty ones.
+		expect(spread.bins.reduce((total, bin) => total + bin.n, 0)).toBe(values.length);
+
+		// The two rules are taken over the values and never off the bars.
+		const sorted = [...values].sort((a, b) => a - b);
+		expect(spread.median).toBe(quantile(sorted, 0.5));
+		expect(spread.p95).toBe(quantile(sorted, 0.95));
+		expect(spread.n).toBe(values.length);
+	});
+});
+
+test.describe('the config files are read once', () => {
+	test('two calls hand back the same parsed block', () => {
+		// A block the merge passes through by reference. Re-reading the file would
+		// hand back a new array every call.
+		expect(frameConfig().breakpoints_px).toBe(frameConfig().breakpoints_px);
+	});
+});

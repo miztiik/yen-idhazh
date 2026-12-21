@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Annual Product Revenue (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rvkxrv5gvksy26sg",
+  "marks": [
+    {"derived": null,"element_id": "quantity-302-313","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "$","value": "18000000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-5584-5594"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-2000000000","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "$2 billion","text": null,"time": null,"unit": "$","value": "-2000000000"},
+    {"derived": null,"element_id": "date-274-278","mark_id": "m2","source_text": null,"text": "2021","time": "2021","unit": null,"value": null},
+    {"derived": null,"element_id": "date-415-419","mark_id": "m3","source_text": null,"text": "2024","time": "2024","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Moderna Revenue Through the Pandemic Cycle",
+  "type": "line",
+  "version": "2026-11-25"
+}

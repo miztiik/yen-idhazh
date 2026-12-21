@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Amount (USD)",
+    "y": "Number of items"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-356zx1e6q7bmpjmw",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$1m donation to inauguration","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$25m donation to White House ballroom","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "At least $12m in Nvidia shares","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2461-2464","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "1000000"},
+    {"derived": null,"element_id": "quantity-2493-2497","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "25000000"},
+    {"derived": null,"element_id": "quantity-2565-2569","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "12000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Nvidia-Related Financial Ties to Trump Cited by Reich",
+  "type": "bar",
+  "version": "2026-11-25"
+}

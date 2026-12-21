@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Model",
+    "y": "Average business value (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-myptthxbr3r0228z",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "GPT-6.3 Astra, $73,596 avg business value","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Claude Fable 5.2, $12,961 avg business value","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-438-445","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "73596"},
+    {"derived": null,"element_id": "quantity-479-486","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "12961"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "OpenAI GPT-6.3 Astra","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Anthropic Claude Fable 5.2","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Average simulated business value across six runs, Vending-Bench 3",
+  "type": "bar",
+  "version": "2026-11-25"
+}

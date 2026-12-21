@@ -1,0 +1,102 @@
+/** Deterministic model instruments rules over bounded fixtures; no browser, build, or layout matrix. */
+import { expect, test } from '@playwright/test';
+import { DRAWN_BY, UNDRAWN, evalDays, type EvalInput } from '../src/lib/console/eval-instruments';
+import { SCORE_COLUMNS } from '../src/lib/server/ledger-rows';
+const FIXTURE: EvalInput[] = [
+    { date: '2026-04-02', hhem: '0.90', hhem_delta: '0' },
+    { date: '2026-04-02', hhem: '0.80', hhem_delta: '0' },
+    { date: '2026-04-01', hhem: '0.50', hhem_delta: '0.10' },
+    { date: '2026-04-01', hhem: '0.60', hhem_delta: '-0.20' },
+    { date: '2026-04-01', hhem: '0.70', hhem_delta: '0' },
+    { date: '2026-04-01', hhem: '0.90', hhem_delta: '0' },
+    { date: '2026-04-03', hhem: '' },
+    { date: '', hhem: '0.99' },
+    { date: '2026-04-04', hhem: 'n/a' },
+    { date: '2026-04-04', hhem: '0.85' }
+];
+test('every current eval score has exactly one console receiver or an explicit non-measurement role', () => {
+    expect(DRAWN_BY.compression).toBe('summary-length');
+    expect(DRAWN_BY.coherence).toBeUndefined();
+    expect(SCORE_COLUMNS).not.toContain('coherence');
+    for (const id of Object.keys(UNDRAWN)) {
+        expect(DRAWN_BY[id]).toBeUndefined();
+        expect(SCORE_COLUMNS).not.toContain(id);
+    }
+});
+test.describe('the arithmetic', () => {
+    test('a day is reduced by position, and a missing reading never enters as a zero', () => {
+        const days = evalDays(FIXTURE);
+        expect(days.map((day) => day.date)).toEqual([
+            '2026-04-01',
+            '2026-04-02',
+            '2026-04-03',
+            '2026-04-04'
+        ]);
+        const first = days[0];
+        expect(first.matchLow).toBe(60);
+        expect(first.matchMid).toBe(70);
+        expect(first.matchHigh).toBe(90);
+        expect(first.matched).toBe(4);
+        expect(first.widerDiffers).toBe(2);
+        expect(first.widestGap).toBe(20);
+        const blank = days[2];
+        expect(blank.matched).toBe(0);
+        expect(blank.matchMid).toBeNull();
+        const bad = days[3];
+        expect(bad.matched).toBe(1);
+        expect(bad.matchMid).toBe(85);
+    });
+    test('a row with no day is dropped rather than pooled into an empty one', () => {
+        const days = evalDays(FIXTURE);
+        expect(days.some((day) => day.date === '')).toBe(false);
+        // Seven rows carry a reading and a day. The eighth reading, 0.99, sits on the dateless row.
+        expect(days.reduce((sum, day) => sum + day.matched, 0)).toBe(7);
+    });
+    test('THE ORACLE: what the faithfulness panel draws is reduced from rows written here', () => {
+        const days = evalDays([
+            { date: '2026-05-02', hhem: '0.80', hhem_delta: '0.05' },
+            { date: '2026-05-01', hhem: '0.40', hhem_delta: '0' },
+            { date: '2026-05-01', hhem: '0.90', hhem_delta: '-0.10' },
+            { date: '2026-05-01', hhem: '0.70', hhem_delta: '0.20' },
+            { date: '2026-05-03', hhem: '', hhem_delta: '' }
+        ]);
+        expect(days.map((day) => day.date)).toEqual(['2026-05-01', '2026-05-02', '2026-05-03']);
+        expect(days.map((day) => ({
+            date: day.date,
+            matched: day.matched,
+            low: day.matchLow,
+            mid: day.matchMid,
+            high: day.matchHigh,
+            widerDiffers: day.widerDiffers,
+            widestGap: day.widestGap
+        }))).toEqual([
+            {
+                date: '2026-05-01',
+                matched: 3,
+                low: 40,
+                mid: 70,
+                high: 90,
+                widerDiffers: 2,
+                widestGap: 20
+            },
+            {
+                date: '2026-05-02',
+                matched: 1,
+                low: 80,
+                mid: 80,
+                high: 80,
+                widerDiffers: 1,
+                widestGap: 5
+            },
+            {
+                date: '2026-05-03',
+                matched: 0,
+                low: null,
+                mid: null,
+                high: null,
+                widerDiffers: 0,
+                widestGap: 0
+            }
+        ]);
+    });
+});

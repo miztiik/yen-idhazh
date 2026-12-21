@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Expense type (\u00a5 millions)",
+    "y": "Amount spent"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-8xkxxnmf8rz85vr0",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Makeup","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Hairstyling support","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Video filming and editing","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Filming/editing (Oct. 17 charge)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Publicity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1024-1036","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "1210000"},
+    {"derived": null,"element_id": "quantity-1052-1059","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": null,"value": "660000"},
+    {"derived": null,"element_id": "quantity-1102-1112","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "27000000"},
+    {"derived": null,"element_id": "quantity-1190-1203","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "14650000"},
+    {"derived": null,"element_id": "quantity-1369-1379","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "40000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Takaichi's 2025 political fund spending by category",
+  "type": "bar",
+  "version": "2026-11-25"
+}

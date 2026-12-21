@@ -1,0 +1,59 @@
+{
+  "panel_groups": [
+    {
+      "id": "what-the-machine-was-doing",
+      "panels": [
+        "slower-machines",
+        "platform-mix"
+      ],
+      "title": "What the machine was doing"
+    },
+    {
+      "id": "where-the-time-went",
+      "panels": [
+        "slower-on-same-work"
+      ],
+      "title": "Where the time went"
+    },
+    {
+      "id": "how-close-to-the-limits",
+      "panels": [
+        "memory-held",
+        "closest-to-memory",
+        "context-headroom"
+      ],
+      "title": "How close we are to the limits"
+    },
+    {
+      "id": "what-the-model-spends",
+      "panels": [
+        "article-cost",
+        "prompt-reuse",
+        "read-against-written"
+      ],
+      "title": "What the model spends"
+    }
+  ],
+  "judged": [
+    "slower-machines",
+    "platform-mix",
+    "slower-on-same-work",
+    "memory-held",
+    "closest-to-memory",
+    "context-headroom",
+    "article-cost",
+    "prompt-reuse",
+    "read-against-written"
+  ],
+  "knobs": {
+    "slower_machines_min_articles": 10,
+    "slowest_articles_rows": 20,
+    "memory_plot_limit_gib": 16,
+    "memory_bar_gap_share": 0.42,
+    "context_min_values": 2,
+    "read_write_default_metric": 0,
+    "read_write_history_runs": 30,
+    "read_write_min_prior_runs": 10,
+    "read_write_stddev_multiplier": 3
+  }
+}

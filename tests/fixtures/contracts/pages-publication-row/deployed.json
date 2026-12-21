@@ -1,0 +1,17 @@
+{
+  "build_conclusion": "success",
+  "date": "2026-11-29",
+  "decide_conclusion": "success",
+  "decision_reason": "same_as_deployed",
+  "deploy_conclusion": "success",
+  "outcome": "deployed",
+  "publish_decided": true,
+  "recorded_at_utc": "2026-11-29T20:39:52Z",
+  "site_bytes": 4210000,
+  "site_files": 184,
+  "target_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "trigger_event": "schedule",
+  "version": "2026-11-29",
+  "workflow_run_attempt": 1,
+  "workflow_run_id": 46307443146
+}

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Financial investments (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-bnz1f020m6m876fy",
+  "marks": [
+    {"derived": null,"element_id": "quantity-990-992","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "37"},
+    {"derived": null,"element_id": "quantity-1026-1031","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "752.5"},
+    {"derived": null,"element_id": "date-981-985","mark_id": "m2","source_text": null,"text": "1965","time": "1965","unit": null,"value": null},
+    {"derived": null,"element_id": "date-1018-1022","mark_id": "m3","source_text": null,"text": "2026","time": "2026","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Berkshire Financial Investments Over Time",
+  "type": "line",
+  "version": "2026-11-25"
+}

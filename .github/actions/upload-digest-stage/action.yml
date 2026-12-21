@@ -1,0 +1,35 @@
+name: Upload Digest stage evidence
+description: Upload a private ZIP and report the exact reference for the next execution.
+inputs:
+  name:
+    required: true
+    description: Attempt-specific archive name.
+  paths:
+    required: true
+    description: Exact files to retain.
+  retention_days:
+    required: true
+    description: Days to retain the bundle.
+runs:
+  using: composite
+  steps:
+    - id: upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.paths }}
+        retention-days: ${{ inputs.retention_days }}
+        if-no-files-found: error
+    - name: Show the exact artifact reference
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+      run: |
+        set -euo pipefail
+        sha256=${ARTIFACT_DIGEST#sha256:}
+        [[ "$sha256" =~ ^[0-9a-f]{64}$ && "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+        reference=$(jq -cn --arg run_id "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+          --arg artifact_id "$ARTIFACT_ID" --arg archive_sha256 "$sha256" \
+          '{$run_id,$attempt,$artifact_id,$archive_sha256}')
+        printf 'Digest artifact reference:\n\n```json\n%s\n```\n' "$reference" | tee -a "$GITHUB_STEP_SUMMARY"

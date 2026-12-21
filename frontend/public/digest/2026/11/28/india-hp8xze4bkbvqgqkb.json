@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Source occurrence and reading",
+    "y": "Distance from the dargah"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-hp8xze4bkbvqgqkb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Ceremony must take place at least","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Disputed stone pillar situated about","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1890-1899","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "metre","value": "50"},
+    {"derived": null,"element_id": "quantity-3465-3474","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "metre","value": "50"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Distances cited in Thiruparankundram lamp dispute",
+  "type": "bar",
+  "version": "2026-11-25"
+}

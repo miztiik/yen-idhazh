@@ -1,0 +1,213 @@
+name: Feed ingest plan test
+
+on:
+  workflow_dispatch:
+    inputs:
+      # CI checks these form defaults against the committed planner config.
+      article_limit:
+        description: Optional positive article limit; blank uses configuration
+        required: false
+        default: '100'
+        type: string
+      shards:
+        description: Optional positive worker count; blank derives it from the selected articles
+        required: false
+        default: ''
+        type: string
+      global_age_ceiling_hours:
+        description: Optional positive maximum known article age in hours; blank uses configuration
+        required: false
+        default: ''
+        type: string
+      partition_strategy:
+        description: Article distribution; none assigns worker 0 and requires one shard; only partition.enabled=false bypasses assignment
+        required: false
+        default: 'bin-pack'
+        type: choice
+        options:
+          - bin-pack
+          - round-robin
+          - none
+      dump_raw_document_contents:
+        description: Include body-free failed feed and article metadata in a separate diagnostic artifact
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      write_report:
+        description: Write the report file, run summary Markdown and workflow annotations
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  isolated-plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: true
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.mailmap
+            /config/
+            /packages/common-contracts/package.json
+            /packages/common-contracts/bun.lock
+            /packages/common-contracts/src/
+            /packages/data-delivery/package.json
+            /packages/data-delivery/bun.lock
+            /packages/data-delivery/src/
+            /packages/ledger-file-writer/package.json
+            /packages/ledger-file-writer/bun.lock
+            /packages/ledger-file-writer/src/
+            /services/feed-ingest-plan/package.json
+            /services/feed-ingest-plan/bun.lock
+            /services/feed-ingest-plan/src/
+            /services/feed-ingest-plan/scripts/
+            /services/host-fingerprints/package.json
+            /services/host-fingerprints/bun.lock
+            /services/host-fingerprints/src/
+            /services/host-probes/package.json
+            /services/host-probes/bun.lock
+            /services/host-probes/src/
+            /services/task-performance/
+            /services/serve-pipeline-apis/package.json
+            /services/serve-pipeline-apis/bun.lock
+            /services/serve-pipeline-apis/src/
+            /state/raw/feed-ingest-plan/
+            /state/compact/feed-ingest-plan/
+            /state/raw/published/
+            /state/compact/published/
+            /state/raw/item-health/
+            /state/compact/item-health/
+            /frontend/public/publication.json
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+
+      - name: Install declared TypeScript dependencies
+        run: |
+          bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd packages/data-delivery
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
+          bun install --frozen-lockfile --cwd services/host-probes
+          bun install --frozen-lockfile --cwd services/feed-ingest-plan
+
+      # This one step owns the child server, readiness, HTTP client and shutdown.
+      - name: Collect and select articles
+        id: plan
+        env:
+          ARTICLE_LIMIT: ${{ inputs.article_limit }}
+          SHARDS: ${{ inputs.shards }}
+          PARTITION_STRATEGY: ${{ inputs.partition_strategy }}
+          GLOBAL_AGE_CEILING_HOURS: ${{ inputs.global_age_ceiling_hours }}
+          DUMP_RAW_DOCUMENT_CONTENTS: ${{ inputs.dump_raw_document_contents }}
+        run: bun run services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts
+
+      - name: Record workflow cancellation
+        id: cancellation
+        if: ${{ cancelled() }}
+        run: echo "cancelled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Commit ledgers
+        id: commit
+        if: ${{ always() }}
+        env:
+          FINALIZATION_OPERATION: commit-ledgers
+          CURRENT_RUN_FILES: ${{ steps.plan.outputs.current_run_files }}
+          RUN_CANCELLED: ${{ steps.cancellation.outputs.cancelled == 'true' }}
+        run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
+
+      - name: Write run report and annotations
+        id: report
+        if: ${{ always() && inputs.write_report }}
+        env:
+          FINALIZATION_OPERATION: write-report
+          RUN_CANCELLED: ${{ steps.cancellation.outputs.cancelled == 'true' }}
+          RUN_ID: ${{ steps.plan.outputs.run_id }}
+        run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
+
+      - name: Prepare artifacts and list upload files as JSONL
+        id: finalize
+        if: ${{ always() }}
+        env:
+          FINALIZATION_OPERATION: prepare-artifacts
+          RUN_CANCELLED: ${{ steps.cancellation.outputs.cancelled == 'true' }}
+          DUMP_RAW_DOCUMENT_CONTENTS: ${{ inputs.dump_raw_document_contents }}
+          RUN_ID: ${{ steps.plan.outputs.run_id }}
+          REPORT_FILENAME: ${{ steps.report.outputs.report_filename }}
+        run: bun run services/feed-ingest-plan/scripts/finalize-run-output.ts
+
+      - name: Upload run artifacts
+        id: upload
+        if: ${{ always() && steps.finalize.outputs.artifact_directory != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: collect-and-select-articles-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.finalize.outputs.artifact_directory }}
+          include-hidden-files: false
+          if-no-files-found: error
+
+      - name: Upload failed document metadata
+        id: upload-raw-documents
+        if: ${{ always() && inputs.dump_raw_document_contents == 'true' && steps.finalize.outputs.raw_document_contents != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: raw-document-contents-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.finalize.outputs.raw_document_contents }}
+          include-hidden-files: false
+          if-no-files-found: error
+
+      - name: Upload article entities
+        id: upload-article-entities
+        if: ${{ always() && steps.finalize.outputs.article_entities != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: article-entities-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.finalize.outputs.article_entities }}
+          include-hidden-files: false
+          if-no-files-found: error
+
+      - name: Upload server failure logs
+        id: upload-server-logs
+        if: ${{ always() && (failure() || cancelled()) && steps.finalize.outputs.server_logs != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/feed-ingest-plan/${{ steps.finalize.outputs.server_logs }}
+          include-hidden-files: false
+          if-no-files-found: error
+
+      - name: Finish and clean up
+        if: ${{ always() }}
+        env:
+          COLLECTION_OUTCOME: ${{ steps.plan.outcome }}
+          PLANNING_COMPLETE: ${{ steps.plan.outputs.planning_complete }}
+          FINALIZATION_OUTCOME: ${{ steps.finalize.outcome }}
+          COMMIT_OUTCOME: ${{ steps.commit.outcome }}
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+          WRITE_REPORT: ${{ inputs.write_report }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          UPLOAD_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          DUMP_RAW_DOCUMENT_CONTENTS: ${{ inputs.dump_raw_document_contents }}
+          RAW_DOCUMENT_CONTENTS: ${{ steps.finalize.outputs.raw_document_contents }}
+          RUN_ID: ${{ steps.plan.outputs.run_id }}
+          RAW_UPLOAD_OUTCOME: ${{ steps.upload-raw-documents.outcome }}
+          RAW_UPLOAD_ARTIFACT_ID: ${{ steps.upload-raw-documents.outputs.artifact-id }}
+          ARTICLE_ENTITIES: ${{ steps.finalize.outputs.article_entities }}
+          ENTITY_UPLOAD_OUTCOME: ${{ steps.upload-article-entities.outcome }}
+          ENTITY_UPLOAD_ARTIFACT_ID: ${{ steps.upload-article-entities.outputs.artifact-id }}
+          SERVER_LOGS: ${{ steps.finalize.outputs.server_logs }}
+          SERVER_UPLOAD_OUTCOME: ${{ steps.upload-server-logs.outcome }}
+          SERVER_UPLOAD_ARTIFACT_ID: ${{ steps.upload-server-logs.outputs.artifact-id }}
+        run: bun run services/feed-ingest-plan/scripts/finish-run-output.ts

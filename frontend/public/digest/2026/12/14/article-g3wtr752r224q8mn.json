@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category of figure",
+    "y": "Amount or date as stated, billion USD unless noted"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-g3wtr752r224q8mn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$20 billion investment firm size (Premji Invest)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "~$26.2 billion Azim Premji net worth","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "$1.5 billion fifth fund AI investment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-45-56","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "20000000000"},
+    {"derived": null,"element_id": "quantity-1898-1911","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "26200000000"},
+    {"derived": null,"element_id": "quantity-3251-3263","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "1500000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Premji Invest and Azim Premji figures cited in the report",
+  "type": "bar",
+  "version": "2026-11-25"
+}

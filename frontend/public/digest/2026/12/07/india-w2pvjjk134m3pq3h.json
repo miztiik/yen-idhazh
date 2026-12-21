@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Tenor",
+    "y": "MCLR rate (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-w2pvjjk134m3pq3h",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Range: 7.85% to 8.75%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Overnight MCLR","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Three-month MCLR: 8.05%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Six-month MCLR: 8.35%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "One-year MCLR: 8.50%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Two-year MCLR: 8.60%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Three-year MCLR: 8.75%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-493-498","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "7.85"},
+    {"derived": null,"element_id": "quantity-555-560","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "7.85"},
+    {"derived": null,"element_id": "quantity-589-594","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "8.05"},
+    {"derived": null,"element_id": "quantity-618-623","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "8.35"},
+    {"derived": null,"element_id": "quantity-657-662","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "8.5"},
+    {"derived": null,"element_id": "quantity-673-678","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "8.6"},
+    {"derived": null,"element_id": "quantity-693-698","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "8.75"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "HDFC Bank MCLR by tenor (Dec 7, 2026)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

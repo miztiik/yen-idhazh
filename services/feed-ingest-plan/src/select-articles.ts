@@ -1,0 +1,125 @@
+/** Screen the complete parsed input and retain only chosen metadata, text and grouped losses. */
+import { RejectedArticleRowSchema } from "@idhazh/common-contracts";
+import type { DigestExtraction, ParsedFeedBatch, PlannerRejectionCount } from "@idhazh/common-contracts";
+import type { PlanInputs } from "./load-plan-inputs";
+import { screenArticleCandidates } from "./screen-article-candidates/triage-gates";
+import { curateArticles } from "./curate-article-portfolio/editorial-selection";
+import { resolvePlanRequest } from "./api/plan-request";
+import { resolvePlanningInputs } from "./resolve-planning-inputs";
+import { captureHealthRows } from "./read-ledger-history/health-summary";
+import { prepareExecutionHealth } from "./api/feed-health-state-operation";
+import type { RunContext } from "./resolve-run-context";
+import { freshnessCutoff } from "./article-freshness-policy";
+import { foldDiscoveryHistory } from "./read-ledger-history/read-discovered-evidence";
+import { createFeedHealthRow } from "./health-row";
+import { sourceSnapshot } from "./harvest-feeds/load-harvest-inputs";
+import type { RunHistory } from "./read-ledger-history/read-run-history";
+import { capturedExclusions, requireDocumentState } from "./api/document-state";
+import { operationRunContext } from "./api/operation-context";
+
+export async function selectArticles(batch: ParsedFeedBatch, inputs: PlanInputs, selectionStartedAt: string,
+  currentHealth?: Pick<Awaited<ReturnType<typeof prepareExecutionHealth>>, "sources" | "request_report">,
+  context: RunContext = operationRunContext(batch), captured?: RunHistory,
+  captureExtraction?: (urlKey: string, extraction: DigestExtraction) => void) {
+  const request = resolvePlanRequest(batch.request, inputs.harvest.config);
+  const planning = resolvePlanningInputs(inputs, request);
+  const baseline = captured ?? (await requireDocumentState(inputs, operationRunContext(batch))).baseline;
+  const health = currentHealth ?? await prepareExecutionHealth(inputs, selectionStartedAt,
+    { context: operationRunContext(batch), rows: batch.work_rows }, baseline);
+  const exclusions = capturedExclusions(baseline, selectionStartedAt);
+  const discoveryRows = batch.discovered.availability === "available" ? batch.discovered.rows : [];
+  const publishedOn = new Map(exclusions.published_on);
+  const failureCodes = new Map(exclusions.settled_failure_codes);
+  const publishedKeys: Record<string, string> = {};
+  const failureKeys: Record<string, string> = {};
+  for (const candidate of batch.candidates) {
+    const published = exclusions.published_on.get(candidate.url_key);
+    if (published !== undefined) {
+      publishedOn.set(candidate.url_key, published);
+      publishedKeys[candidate.url_key] = candidate.url_key;
+    }
+    const failure = exclusions.settled_failure_codes.get(candidate.url_key);
+    if (failure !== undefined) {
+      failureCodes.set(candidate.url_key, failure);
+      failureKeys[candidate.url_key] = candidate.url_key;
+    }
+  }
+  const screening = await screenArticleCandidates({
+    candidates: batch.candidates, observations: batch.observations,
+    discovered: batch.discovered.availability === "available"
+      ? { availability: "available", rows: foldDiscoveryHistory(discoveryRows) } : batch.discovered, planning,
+    clock_config: inputs.clock_config, run: {
+      now: batch.context.now, run_id: batch.context.run_id, traceId: batch.traceId,
+    },
+    exclusions: {
+      published_window_days: inputs.clock_config.collect.published_window_days,
+      published_on: Object.fromEntries(publishedOn), settled_failure_codes: Object.fromEntries(failureCodes),
+      matched_published_keys: publishedKeys, matched_failure_keys: failureKeys,
+      selected_by_another_run: exclusions.selected_by_another_run,
+    },
+  });
+  const curation = curateArticles({
+    articles: screening.admitted, batch, inputs, health: health.sources, context, selectionStartedAt,
+    ...(captureExtraction === undefined ? {} : { captureExtraction }),
+  });
+  const rejectedArticles = [
+    ...screening.rejections.map(rejection => ({
+      candidate_id: rejection.candidate_id, url_key: rejection.url_key, feed_id: rejection.feed_id,
+      stage: rejection.stage, reason_code: rejection.drop_reason,
+      freshness_cutoff_at: rejection.details.max_age_hours === null ? null
+        : freshnessCutoff(batch.context.now, rejection.details.max_age_hours),
+    })),
+    ...curation.losses.map(loss => ({
+      candidate_id: loss.article.candidate.candidate_id, url_key: loss.article.candidate.url_key,
+      feed_id: loss.article.candidate.feed_id, stage: "curate-article-portfolio",
+      reason_code: loss.reason, freshness_cutoff_at: loss.freshness_cutoff_at,
+    })),
+  ].map(row => RejectedArticleRowSchema.parse({
+    ...row, run_id: context.run_id, attempt: context.writer.attempt, date: context.date,
+  }));
+  const losses: PlannerRejectionCount[] = [...batch.exclusions];
+  for (const rejection of screening.rejections) losses.push({
+    feed_id: rejection.feed_id, subject: "article", stage: "screen-article-candidates",
+    reason_code: rejection.drop_reason, attribution: null, count: 1,
+  });
+  for (const loss of curation.losses) losses.push({
+    feed_id: loss.article.candidate.feed_id, subject: "article", stage: "curate-article-portfolio",
+    reason_code: loss.reason, attribution: null, count: 1,
+  });
+  const grouped = new Map<string, PlannerRejectionCount>();
+  for (const exclusion of losses) {
+    const { count, ...identity } = exclusion;
+    const key = JSON.stringify(identity);
+    const previous = grouped.get(key);
+    if (previous === undefined) grouped.set(key, { ...exclusion });
+    else previous.count += count;
+  }
+  const originalWork = context.run_id === batch.context.run_id && context.writer.attempt === batch.context.writer.attempt;
+  const healthRows = originalWork ? captureHealthRows(batch.work_rows, health.sources) : [];
+  for (const source of inputs.harvest.sources.filter(source => source.status === "active")) {
+    if (!healthRows.some(row => row.feed_id === source.id && row.date === selectionStartedAt.slice(0, 10))) {
+      healthRows.push(createFeedHealthRow(context, sourceSnapshot(source), health.sources.get(source.id), selectionStartedAt));
+    }
+  }
+  for (const candidate of batch.candidates) {
+    let row = healthRows.find(row => row.feed_id === candidate.feed_id && row.date === selectionStartedAt.slice(0, 10));
+    if (row === undefined) {
+      const source = planning.sources.find(source => source.id === candidate.feed_id);
+      if (source === undefined) throw new Error("Selection candidate lacks its configured feed");
+      row = createFeedHealthRow(context, sourceSnapshot(source), health.sources.get(source.id), selectionStartedAt);
+      healthRows.push(row);
+    }
+  }
+  for (const article of curation.articles) {
+    const row = healthRows.find(row => row.feed_id === article.feed_id && row.date === selectionStartedAt.slice(0, 10))!;
+    if (row.articles_selected !== null) row.articles_selected++;
+  }
+  for (const row of healthRows) {
+    if (row.date !== selectionStartedAt.slice(0, 10)) continue;
+    const losses = [...grouped.values()].filter(loss => loss.feed_id === row.feed_id
+      && loss.stage !== "harvest-feeds" && loss.attribution === null);
+    row.rejection_counts.push(...losses.map(({ feed_id: _feed, ...loss }) => loss));
+  }
+  return { articles: curation.articles, rejected_articles: rejectedArticles, health_rows: healthRows,
+    exclusions: [...grouped.values()], request_report: health.request_report };
+}

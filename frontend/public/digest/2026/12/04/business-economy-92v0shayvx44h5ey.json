@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Institution",
+    "y": "Forecast repo rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-92v0shayvx44h5ey",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "SBI peak","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Morgan Stanley terminal rate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-51-53","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "6"},
+    {"derived": null,"element_id": "quantity-78-82","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "6.5"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Repo rate forecasts from SBI and Morgan Stanley",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Project scope",
+    "y": "Total dollar amount ($)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-4nq8ds2qdaane2hb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Resurface Story Bridge asphalt, $14m","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Extend bridge life over 20 years, $3.6bn","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Olympic Games prep work, $1.35bn","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1451-1462","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "14000000"},
+    {"derived": null,"element_id": "quantity-1574-1586","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "3600000000"},
+    {"derived": null,"element_id": "quantity-5792-5805","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "1350000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Costs for Story Bridge resurfacing, restoration and 2032 Games prep work",
+  "type": "dot",
+  "version": "2026-11-25"
+}

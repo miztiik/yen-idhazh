@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric or period",
+    "y": "Amount in Rs crore"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-pd66f2nnqc4smha3",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "FY25-\u201926 net loss","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "FY24-\u201925 profit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "FY25-\u201926 revenue from operations","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "FY24-\u201925 revenue from operations","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Jan-Mar net loss","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Same period last year profit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Quarterly revenue Jan-Mar FY25-\u201926","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Quarterly revenue same period last year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-40-51","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "18000000000"},
+    {"derived": null,"element_id": "quantity-287-295","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "580000000"},
+    {"derived": null,"element_id": "quantity-942-953","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "43170000000"},
+    {"derived": null,"element_id": "quantity-993-1004","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "48840000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1078-1087"],"source_unit": null,"unit": null,"unit_table_version": null,"value": "-7050000000","version": "2026-11-25"},"element_id": null,"mark_id": "m12","source_text": "705 crore","text": null,"time": null,"unit": null,"value": "-7050000000"},
+    {"derived": null,"element_id": "quantity-1154-1163","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "3250000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1227-1238"],"source_unit": null,"unit": null,"unit_table_version": null,"value": "-12740000000","version": "2026-11-25"},"element_id": null,"mark_id": "m14","source_text": "1,274 crore","text": null,"time": null,"unit": null,"value": "-12740000000"},
+    {"derived": null,"element_id": "quantity-1247-1258","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": null,"value": "13610000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "SpiceJet's financial results across periods and metrics",
+  "type": "dot",
+  "version": "2026-11-25"
+}

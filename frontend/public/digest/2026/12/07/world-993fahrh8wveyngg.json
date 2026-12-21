@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Seats held in the 120-seat Knesset",
+    "y": "Number of seats"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "world-993fahrh8wveyngg",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Jewish opposition parties","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Total seats in the Knesset","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Palestinian-led parties","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-8042-8044","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "47"},
+    {"derived": null,"element_id": "quantity-8076-8079","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": null,"value": "120"},
+    {"derived": null,"element_id": "quantity-8131-8133","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": null,"value": "19"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Knesset Opposition Seats by Bloc",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Transaction type",
+    "y": "Per-transaction cash limit (Rs)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-5xbha2hzxb0kxzy9",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "ATM withdrawal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "PoS withdrawal","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1113-1119","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "10000"},
+    {"derived": null,"element_id": "quantity-2698-2703","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "2000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "ATM Cash Withdrawal Limits by Transaction Type",
+  "type": "bar",
+  "version": "2026-11-25"
+}

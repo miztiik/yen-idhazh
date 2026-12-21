@@ -1,0 +1,747 @@
+{
+  "assist": {
+    "archive_search_months": -1,
+    "result_limit": 10,
+    "search_min_days": 7,
+    "search_months": 1,
+    "similarity_floor": 0.35
+  },
+  "chart": {
+    "height_px": 220,
+    "hover_readout": true,
+    "palette": "categorical",
+    "readout_max_share": 1,
+    "sparkline_height_px": 36,
+    "tick_density": 6,
+    "width_px": 760,
+    "story_geometry": {
+      "axis_band_px": 26,
+      "axis_label_offset_px": 16,
+      "axis_line_width_px": 1,
+      "bar_corner_radius_px": 3,
+      "bar_height_share": 0.42,
+      "dot_radius_px": 4,
+      "dot_category_label_share": 0.22,
+      "line_axis_margin_left_px": 48,
+      "line_axis_margin_top_px": 24,
+      "line_min_height_px": 176,
+      "line_width_px": 2,
+      "line_series_dash_arrays": [
+        "none",
+        "8 4",
+        "2 3",
+        "8 2 2 2",
+        "1 3",
+        "12 3",
+        "4 2 1 2",
+        "3 1 1 1"
+      ],
+      "mark_outline_width_px": 1,
+      "row_height_px": 44,
+      "row_padding_share": 0.16,
+      "scatter_height_px": 220,
+      "scatter_margin_left_px": 56,
+      "scatter_margin_right_px": 24,
+      "scatter_margin_top_px": 32,
+      "scatter_margin_bottom_px": 48,
+      "bubble_max_radius_share": 0.25,
+      "slope_column_share": 0.3,
+      "slope_footer_band_px": 28,
+      "slope_header_band_px": 32,
+      "slope_highlight_line_width_px": 3,
+      "slope_line_width_px": 2,
+      "slope_min_height_px": 128,
+      "value_gap_px": 8,
+      "value_gutter_share": 0.16
+    }
+  },
+  "console": {
+    "absent_hatch_degrees": 45,
+    "bandwidth_min_kinds": 3,
+    "chart_coverage_pct": 5.0,
+    "chart_height": 220,
+    "tile_min_px": 6,
+    "chart_minutes_target": 6.0,
+    "chart_rule_days": 14,
+    "chart_width": 760,
+    "completeness_grace_days": 1,
+    "context_cut_off_reason": "length",
+    "context_high_percentile": 99.0,
+    "default_window_days": 14,
+    "failure_list_max": 25,
+    "faithfulness_axis_floor_max": 75,
+    "faithfulness_axis_step": 5,
+    "feed_rows": 10,
+    "fleet_dot_max_px": 8,
+    "fleet_min_rows": 160,
+    "fleet_top_kinds": 4,
+    "machine_colour_floor_share": 0.4,
+    "machine_colour_stops": 5,
+    "max_window_days": 366,
+    "min_attempts_for_rate": 5,
+    "min_window_days": 1,
+    "model_disk_reads_marked": 1,
+    "model_disk_reads_named": 1,
+    "processor_lost_pct_marked": 1.0,
+    "processor_lost_pct_named": 10.0,
+    "shimmer_after_ms": 400,
+    "source_rows": 10,
+    "timeline_bars": 120,
+    "today_anchor": "right",
+    "window_presets": [
+      1,
+      7,
+      14,
+      30,
+      90
+    ],
+    "explorer_bar_spread_share": 0.5,
+    "explorer_chrome": "workbench",
+    "explorer_cell_max_ch": 40,
+    "explorer_counter_from_share": 0.9,
+    "explorer_readout_lines": [
+      4,
+      3,
+      4,
+      3
+    ],
+    "explorer_role_slots_per_line": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "explorer_chart_note_lines": [
+      2,
+      2,
+      1,
+      1
+    ],
+    "explorer_notice_ms": 6000,
+    "explorer_editor_lines_shown": [
+      8,
+      4
+    ],
+    "explorer_examples": [
+      {
+        "id": "throughput-by-machine",
+        "title": "Prompt throughput by machine kind",
+        "ledgers": [
+          "host-fingerprint",
+          "task-performance"
+        ],
+        "days": 14,
+        "sql": "WITH hosts AS (\n  SELECT * FROM \"host-fingerprint\"\n  UNION ALL BY NAME\n  SELECT NULL::BIGINT AS server_prompt_tokens, NULL::DOUBLE AS server_prompt_seconds WHERE FALSE\n), serving AS (\n  SELECT host_unit_id, run_id, attempt, count(*) AS observations,\n         max(\"llamacpp:prompt_tokens_total\") AS tokens, max(\"llamacpp:prompt_seconds_total\") AS seconds\n  FROM \"task-performance\"\n  WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'\n    AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL\n  GROUP BY host_unit_id, run_id, attempt\n), paired AS (\n  SELECT h.cpu_model,\n    CASE WHEN s.observations = 1 THEN s.tokens\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_tokens END AS tokens,\n    CASE WHEN s.observations = 1 THEN s.seconds\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_seconds END AS seconds\n  FROM hosts h LEFT JOIN serving s\n    ON h.unit_id = s.host_unit_id AND h.run_id = s.run_id AND h.attempt = s.attempt\n)\nSELECT cpu_model, sum(tokens) / sum(seconds) AS prompt_tokens_per_second, count(*) AS jobs\nFROM paired WHERE tokens >= 0 AND isfinite(seconds) AND seconds > 0\nGROUP BY cpu_model ORDER BY prompt_tokens_per_second DESC"
+      },
+      {
+        "id": "feeds-gone-quiet",
+        "title": "Feeds with no good fetch in the span",
+        "ledgers": [
+          "feed-health"
+        ],
+        "days": 14,
+        "sql": "SELECT feed_id, count(*) AS checks, max(CAST(checked_at AS TIMESTAMP)) AS latest_recorded_lower_bound_utc FROM \"feed-health\" GROUP BY feed_id HAVING count(*) FILTER (WHERE outcome = 'ok') = 0 ORDER BY checks DESC"
+      },
+      {
+        "id": "why-items-failed",
+        "title": "What failed to summarize, and why",
+        "ledgers": [
+          "item-health"
+        ],
+        "days": 14,
+        "sql": "SELECT stage, code, count(*) AS items FROM \"item-health\" WHERE outcome = 'failed' GROUP BY stage, code ORDER BY items DESC"
+      },
+      {
+        "id": "scored-per-day",
+        "title": "Summaries scored, day by day",
+        "ledgers": [
+          "summary-quality-evals"
+        ],
+        "days": 14,
+        "sql": "SELECT CAST(date AS DATE) AS date, count(*) AS scored FROM \"summary-quality-evals\" GROUP BY date ORDER BY date"
+      }
+    ],
+    "explorer_max_files": 128,
+    "explorer_max_fetch_bytes": 67108864,
+    "explorer_max_rows": 1000,
+    "explorer_query_max_chars": 6855,
+    "explorer_link_max_bytes": 8192,
+    "explorer_reach_days": 365,
+    "explorer_row_page": 50,
+    "explorer_strip_shown": [
+      0,
+      6
+    ],
+    "explorer_chart_min_rows": 3,
+    "explorer_rank_max": 30,
+    "explorer_saved_max": 20,
+    "explorer_history_max": 10,
+    "explorer_save_name_max_chars": 40,
+    "explorer_series_floor_share": 0.05
+  },
+  "console_style": {
+    "colors": {
+      "light": {
+        "canvas": "#eceae4",
+        "inset": "#e4e1d9",
+        "surface": "#fffefa",
+        "raised": "#ffffff",
+        "text": "#25251f",
+        "text_secondary": "#5d5950",
+        "text_tertiary": "#757065",
+        "rule": "#d6d1c5",
+        "rule_strong": "#aca595",
+        "accent": "#276419",
+        "accent_hover": "#1b4612",
+        "on_accent": "#ffffff",
+        "focus": "#8e0152",
+        "selected": "#e6f5d0",
+        "chart_axis": "#b6afa0",
+        "chart_grid": "#dad6cb",
+        "chart_measure": "#086bd1",
+        "chart_published": "#007a64",
+        "chart_type_proposed": "#24539c",
+        "chart_stage_extract": "#263967",
+        "chart_failure_fetch": "#00758f",
+        "chart_failure_extract": "#527b08",
+        "chart_run_planned": "#258e64",
+        "chart_run_published": "#086bd1",
+        "chart_run_failed": "#cd4b59",
+        "chart_run_share": "#193b66",
+        "chart_run_warning": "#c48349",
+        "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
+        "chart_parked_wait": "#a64f2a",
+        "chart_hardware_read": "#23804a",
+        "chart_hardware_written": "#9f1853",
+        "chart_timing_faster": "#25864e",
+        "chart_timing_slower": "#e0523a",
+        "chart_thermal_ice": "#4093e2",
+        "chart_thermal_blue": "#347ada",
+        "chart_thermal_violet": "#7858c5",
+        "chart_thermal_yellow": "#e1b830",
+        "chart_context_limit": "#c33442",
+        "judge_draw_lower": "#267d75",
+        "judge_draw_middle": "#777fad",
+        "judge_draw_upper": "#c35088",
+        "judge_baseline_brier": "#a64f2a",
+        "judge_psi_quiet": "#faf8f4",
+        "judge_psi_moderate": "#f8f1e0",
+        "judge_psi_significant": "#fceee8",
+        "judge_unclear": "#e8ce24",
+        "judge_split": "#78cbee",
+        "operation_written": "#258e64",
+        "operation_partial": "#e2b019",
+        "operation_deferred": "#d97f14",
+        "operation_limit": "#3b769c",
+        "operation_failed": "#dc3626",
+        "operation_no_run": "#c9522b",
+        "chart_crosshair": "#1f6f4a",
+        "headline_delta_good": "#148329",
+        "headline_delta_bad": "#c81e1e",
+        "categorical": [
+          "#126e81",
+          "#1746a2",
+          "#9f1853",
+          "#343a3f",
+          "#2773ad",
+          "#8b538e",
+          "#243d72",
+          "#6a7078"
+        ]
+      },
+      "dark": {
+        "canvas": "#151513",
+        "inset": "#11110f",
+        "surface": "#21211e",
+        "raised": "#2b2b27",
+        "text": "#f0ede5",
+        "text_secondary": "#c1bcb1",
+        "text_tertiary": "#969084",
+        "rule": "#34342e",
+        "rule_strong": "#58554a",
+        "accent": "#b8e186",
+        "accent_hover": "#e6f5d0",
+        "on_accent": "#122722",
+        "focus": "#de77ae",
+        "selected": "#1b4612",
+        "chart_axis": "#565348",
+        "chart_grid": "#393932",
+        "chart_measure": "#6eaeff",
+        "chart_published": "#4dd8b2",
+        "chart_type_proposed": "#8bb8ff",
+        "chart_stage_extract": "#8097d9",
+        "chart_failure_fetch": "#48cae6",
+        "chart_failure_extract": "#b6de4f",
+        "chart_run_planned": "#48c99b",
+        "chart_run_published": "#6eaeff",
+        "chart_run_failed": "#e9697c",
+        "chart_run_share": "#daebff",
+        "chart_run_warning": "#e5b77f",
+        "chart_input_cut_feeds": ["#258eb4", "#086bd1", "#9f1853", "#c48349", "#cd4b59"],
+        "chart_parked_wait": "#f3a579",
+        "chart_hardware_read": "#54cf83",
+        "chart_hardware_written": "#ff7eb6",
+        "chart_timing_faster": "#64cc88",
+        "chart_timing_slower": "#e0523a",
+        "chart_thermal_ice": "#8bcaff",
+        "chart_thermal_blue": "#5599ed",
+        "chart_thermal_violet": "#b098f2",
+        "chart_thermal_yellow": "#f8d659",
+        "chart_context_limit": "#fa6f7a",
+        "judge_draw_lower": "#5cc3b3",
+        "judge_draw_middle": "#8b97c9",
+        "judge_draw_upper": "#e986b8",
+        "judge_baseline_brier": "#f3a579",
+        "judge_psi_quiet": "#262622",
+        "judge_psi_moderate": "#392f20",
+        "judge_psi_significant": "#392924",
+        "judge_unclear": "#ffe252",
+        "judge_split": "#78cbee",
+        "operation_written": "#48c99b",
+        "operation_partial": "#f7ce46",
+        "operation_deferred": "#f2b54b",
+        "operation_limit": "#74b6de",
+        "operation_failed": "#ff5a52",
+        "operation_no_run": "#f0836c",
+        "chart_crosshair": "#48c99b",
+        "headline_delta_good": "#38d954",
+        "headline_delta_bad": "#ff5a52",
+        "categorical": [
+          "#6ac4d3",
+          "#90a8ff",
+          "#ff7eb6",
+          "#dde1e6",
+          "#74bce9",
+          "#d397d9",
+          "#aebfe5",
+          "#a3aab4"
+        ]
+      }
+    },
+    "hardware_l3": {
+      "503316480": { "light": "#cb95e9", "dark": "#cb95e9" },
+      "272629760": { "light": "#3288bd", "dark": "#3288bd" },
+      "50331648": { "light": "#d53e4f", "dark": "#d53e4f" },
+      "33554432": { "light": "#14a485", "dark": "#14a485" }
+    },
+    "typography": {
+      "ui_face": "inter",
+      "heading_face": "inter",
+      "data_face": "inter",
+      "chart_title_face": "inter",
+      "chart_description_face": "inter",
+      "chart_title": {
+        "size_rem": 1.0625,
+        "leading_rem": 1.4,
+        "weight": 400,
+        "tracking_em": -0.01
+      },
+      "chart_description": {
+        "size_rem": 1,
+        "leading_rem": 1.5,
+        "weight": 400,
+        "tracking_em": 0
+      },
+      "small": {
+        "size_rem": 0.75,
+        "leading_rem": 1,
+        "weight": 400,
+        "tracking_em": 0
+      },
+      "body": {
+        "size_rem": 0.875,
+        "leading_rem": 1.25,
+        "weight": 400,
+        "tracking_em": 0
+      },
+      "control": {
+        "size_rem": 0.875,
+        "leading_rem": 1.25,
+        "weight": 500,
+        "tracking_em": 0
+      },
+      "subpanel_title": {
+        "size_rem": 0.9375,
+        "leading_rem": 1.3,
+        "weight": 400,
+        "tracking_em": -0.005
+      },
+      "panel_title": {
+        "size_rem": 1.0625,
+        "leading_rem": 1.4,
+        "weight": 400,
+        "tracking_em": -0.01
+      },
+      "group_title": {
+        "size_rem": 1.25,
+        "leading_rem": 1.6,
+        "weight": 400,
+        "tracking_em": -0.015
+      },
+      "page_title": {
+        "size_rem": 1.75,
+        "leading_rem": 2.15,
+        "weight": 400,
+        "tracking_em": -0.02
+      },
+      "value": {
+        "size_rem": 1.75,
+        "leading_rem": 2,
+        "weight": 600,
+        "tracking_em": -0.02
+      }
+    },
+    "layout": {
+      "rail_width_rem": 12.75,
+      "rail_collapsed_width_rem": 3.35,
+      "header_min_height_rem": 3.25,
+      "rail_padding_rem": 1,
+      "rail_gap_rem": 0.5,
+      "content_gap_rem": 1.5,
+      "control_min_height_rem": 2.75,
+      "control_padding_inline_rem": 0.75,
+      "control_padding_block_rem": 0.25,
+      "control_gap_rem": 0.5,
+      "panel_padding_rem": 1,
+      "panel_gap_rem": 1,
+      "group_gap_rem": 1.5,
+      "columns_wide": 2
+    },
+    "radii": {
+      "control_rem": 0.25,
+      "panel_rem": 0.5
+    },
+    "elevation": {
+      "light": {
+        "panel": {
+          "y_px": 1,
+          "blur_px": 4,
+          "alpha": 0.09
+        },
+        "floating": {
+          "y_px": 8,
+          "blur_px": 20,
+          "alpha": 0.16
+        }
+      },
+      "dark": {
+        "panel": {
+          "y_px": 2,
+          "blur_px": 8,
+          "alpha": 0.42
+        },
+        "floating": {
+          "y_px": 10,
+          "blur_px": 26,
+          "alpha": 0.54
+        }
+      }
+    },
+    "chart": {
+      "axis_width_px": 1,
+      "grid_width_px": 1,
+      "line_width_px": 2,
+      "grid_opacity": 1,
+      "grid_dash_px": null,
+      "linecap": "round"
+    }
+  },
+  "digest": {
+    "archive_page_size": 25,
+    "archive_top_viewports": 1,
+    "archive_recent_days": 14,
+    "archive_window_days": 30,
+    "desk_thin_max": 12,
+    "draw_same_story": true,
+    "filter_min_chars": 2,
+    "filter_settle_ms": 120,
+    "items_per_topic": 3,
+    "lead_also_covered_weight": 0.0,
+    "lead_cluster_floor": 3,
+    "lead_max_yesterday": 1,
+    "lead_rank_weight": 1.0,
+    "lead_shared_subject_weight": 0.2,
+    "leading_min": 3,
+    "leading_per_desk": 2,
+    "leading_stories": 5,
+    "offline_bytes_kept": 20000000,
+    "offline_days_kept": 14,
+    "offline_retired_through": 0,
+    "offline_version": 1,
+    "payload_slow_ms": 1200,
+    "pill_move_min": 2,
+    "read_mark_days": 14,
+    "repo_url": "https://github.com/miztiik/yen-idhazh",
+    "sections": [
+      "notice",
+      "topics",
+      "leads",
+      "items"
+    ],
+    "shell_seed_items": 15,
+    "show_filter": true,
+    "site_title": "Yen Idhazh",
+    "source_mark": true,
+    "tagline": "Daily news summaries, with links to their sources.",
+    "theme_default": "dark",
+    "topic_pills_max": 5,
+    "visual_side": "trailing"
+  },
+  "frame": {
+    "breakpoints_px": [
+      640,
+      1024,
+      1400
+    ],
+    "console_max_px": null,
+    "gutter_max_px": 32,
+    "gutter_min_px": 16,
+    "measure_ch": 68,
+    "reading_max_px": 1280,
+    "zone_aside_rem": 18.0,
+    "zone_mark_rem": 1.75,
+    "zone_rail_rem": 14.0
+  },
+  "icons": {
+    "size_px": 16,
+    "stroke_px": 1.5,
+    "tint_mode": "semantic",
+    "topic_icons_enabled": true
+  },
+  "motion": {
+    "duration_base_ms": 200,
+    "duration_fast_ms": 120,
+    "enabled": true
+  },
+  "reader_palette": {
+    "light": {
+      "sentiment": {
+        "positive": {
+          "bg": "#dff5ea",
+          "text": "#0f5c3a",
+          "border": "#9ed9bc"
+        },
+        "negative": {
+          "bg": "#fde4e8",
+          "text": "#981b35",
+          "border": "#f2b2be"
+        },
+        "neutral": {
+          "bg": "#eef1f6",
+          "text": "#445064",
+          "border": "#cfd6e3"
+        }
+      },
+      "stance_pairs": [
+        {
+          "a": {
+            "bg": "#f8ecd4",
+            "text": "#6e4b08",
+            "border": "#e2c88d"
+          },
+          "b": {
+            "bg": "#dfeffd",
+            "text": "#0f4c81",
+            "border": "#a3cdf5"
+          }
+        },
+        {
+          "a": {
+            "bg": "#fae6dc",
+            "text": "#8c3214",
+            "border": "#ebbca6"
+          },
+          "b": {
+            "bg": "#daf4f1",
+            "text": "#0c5a5a",
+            "border": "#9ad9d2"
+          }
+        },
+        {
+          "a": {
+            "bg": "#f1e4fa",
+            "text": "#5e247a",
+            "border": "#d5b3eb"
+          },
+          "b": {
+            "bg": "#e3ebfc",
+            "text": "#1f3f8f",
+            "border": "#b0c5f5"
+          }
+        },
+        {
+          "a": {
+            "bg": "#fbead8",
+            "text": "#853d09",
+            "border": "#ecc298"
+          },
+          "b": {
+            "bg": "#dcf2fa",
+            "text": "#0b5470",
+            "border": "#9dd4ea"
+          }
+        },
+        {
+          "a": {
+            "bg": "#eae8fc",
+            "text": "#3d2f99",
+            "border": "#c2bdf5"
+          },
+          "b": {
+            "bg": "#fae4f0",
+            "text": "#871f58",
+            "border": "#ebb5d3"
+          }
+        }
+      ],
+      "label_ramp": {
+        "count": 8,
+        "hue_start_deg": 240.0,
+        "hue_step_deg": 45.0,
+        "bg_lightness": 0.94,
+        "bg_chroma": 0.026,
+        "text_lightness": 0.36,
+        "text_chroma": 0.072,
+        "min_text_contrast": 4.5,
+        "min_surface_contrast": 1.15
+      },
+      "source_ramp": {
+        "count": 12,
+        "hue_start_deg": 250.0,
+        "hue_step_deg": 30.0,
+        "bg_lightness": 0.85,
+        "bg_chroma": 0.068,
+        "text_lightness": 0.28,
+        "text_chroma": 0.08,
+        "min_text_contrast": 4.5,
+        "min_surface_contrast": 1.55
+      }
+    },
+    "dark": {
+      "sentiment": {
+        "positive": {
+          "bg": "#153028",
+          "text": "#6ee7b7",
+          "border": "#235c47"
+        },
+        "negative": {
+          "bg": "#361c22",
+          "text": "#fda4af",
+          "border": "#6e2e3b"
+        },
+        "neutral": {
+          "bg": "#202736",
+          "text": "#b8c4d8",
+          "border": "#343f54"
+        }
+      },
+      "stance_pairs": [
+        {
+          "a": {
+            "bg": "#332917",
+            "text": "#f0c674",
+            "border": "#664f25"
+          },
+          "b": {
+            "bg": "#162c42",
+            "text": "#7cc4fa",
+            "border": "#27537d"
+          }
+        },
+        {
+          "a": {
+            "bg": "#38211b",
+            "text": "#f7a482",
+            "border": "#6e3c2e"
+          },
+          "b": {
+            "bg": "#133036",
+            "text": "#5eead4",
+            "border": "#225c66"
+          }
+        },
+        {
+          "a": {
+            "bg": "#311f3b",
+            "text": "#dfa8fa",
+            "border": "#5d3873"
+          },
+          "b": {
+            "bg": "#1b2747",
+            "text": "#93b4ff",
+            "border": "#334b8a"
+          }
+        },
+        {
+          "a": {
+            "bg": "#382414",
+            "text": "#f5b06e",
+            "border": "#6b4322"
+          },
+          "b": {
+            "bg": "#132e3d",
+            "text": "#67d4f2",
+            "border": "#225875"
+          }
+        },
+        {
+          "a": {
+            "bg": "#262247",
+            "text": "#b8b0ff",
+            "border": "#49418a"
+          },
+          "b": {
+            "bg": "#381e30",
+            "text": "#f49ac8",
+            "border": "#6e365c"
+          }
+        }
+      ],
+      "label_ramp": {
+        "count": 8,
+        "hue_start_deg": 240.0,
+        "hue_step_deg": 45.0,
+        "bg_lightness": 0.27,
+        "bg_chroma": 0.036,
+        "text_lightness": 0.83,
+        "text_chroma": 0.062,
+        "min_text_contrast": 4.5,
+        "min_surface_contrast": 1.18
+      },
+      "source_ramp": {
+        "count": 12,
+        "hue_start_deg": 250.0,
+        "hue_step_deg": 30.0,
+        "bg_lightness": 0.34,
+        "bg_chroma": 0.065,
+        "text_lightness": 0.89,
+        "text_chroma": 0.045,
+        "min_text_contrast": 4.5,
+        "min_surface_contrast": 1.55
+      }
+    }
+  },
+  "story_comparison_colors": {
+    "dark": {
+      "above_zero": "#64bb88",
+      "below_zero": "#bb4e5a",
+      "measure": "#a56eff"
+    },
+    "light": {
+      "above_zero": "#206e49",
+      "below_zero": "#a02b43",
+      "measure": "#6929c4"
+    }
+  },
+  "theme": {
+    "display_face_enabled": true,
+    "elevation_enabled": true,
+    "gradient_enabled": true,
+    "movement_bad_dark": "#e3a396",
+    "movement_bad_light": "#96453a",
+    "movement_good_dark": "#7fc9ae",
+    "movement_good_light": "#2f6f5e",
+    "surface_tint_alpha": 0.07
+  },
+  "version": "2026-12-15"
+}

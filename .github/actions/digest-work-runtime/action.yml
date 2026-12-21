@@ -1,0 +1,16 @@
+name: Native Digest Work runtime
+description: Install the locked shard and publication receipt packages after machine APIs.
+runs:
+  using: composite
+  steps:
+    - name: Install native Digest Work
+      shell: bash
+      env:
+        ONNXRUNTIME_NODE_INSTALL: skip
+      run: |
+        set -euo pipefail
+        for package in packages/data-delivery backend/visuals services/faithfulness-scorer \
+                       services/text-encoder services/model-guardrails backend/digest-publication \
+                       services/digest-publisher services/digest-worker; do
+          bun install --frozen-lockfile --ignore-scripts --cwd "$package"
+        done

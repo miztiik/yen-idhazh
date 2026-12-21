@@ -1,0 +1,26 @@
+{
+  "annotations": [],
+  "caption": null,
+  "confidence": 0.91,
+  "declared_whole_element_id": null,
+  "decision": "none",
+  "element_ids": [],
+  "encodings": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "labels": [],
+  "plan_version": "2026-09-09",
+  "purpose": null,
+  "title": null,
+  "type": null,
+  "version": "2026-10-26T09:41",
+  "why": "One figure and no second one to set it against, so a chart would say less than the sentence."
+}

@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Market and comparison type",
+    "y": "Percentage change (seasonally adjusted)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-41q83e0xk6pwjqg7",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "National sales year-over-year Nov.","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Sales vs. 10-year average Nov.","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "GTA sales year-over-year Nov.","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "GTA condo prices vs. peak","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "GTA condo prices year-over-year Nov.","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "GTA home prices vs. peak","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "GTA home prices year-over-year Nov.","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Vancouver condo prices vs. peak","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-222-226"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-8.3","version": "2026-11-25"},"element_id": null,"mark_id": "m8","source_text": "8.3%","text": null,"time": null,"unit": "%","value": "-8.3"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-272-277"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-16.5","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "16.5%","text": null,"time": null,"unit": "%","value": "-16.5"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1015-1019"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-9.9","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "9.9%","text": null,"time": null,"unit": "%","value": "-9.9"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1221-1224"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-27","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "27%","text": null,"time": null,"unit": "%","value": "-27"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1260-1264"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-7.2","version": "2026-11-25"},"element_id": null,"mark_id": "m12","source_text": "7.2%","text": null,"time": null,"unit": "%","value": "-7.2"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1501-1504"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-26","version": "2026-11-25"},"element_id": null,"mark_id": "m13","source_text": "26%","text": null,"time": null,"unit": "%","value": "-26"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1543-1547"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-4.9","version": "2026-11-25"},"element_id": null,"mark_id": "m14","source_text": "4.9%","text": null,"time": null,"unit": "%","value": "-4.9"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1677-1682"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-13.1","version": "2026-11-25"},"element_id": null,"mark_id": "m15","source_text": "13.1%","text": null,"time": null,"unit": "%","value": "-13.1"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Canadian home price changes versus peaks and year-ago levels, November 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

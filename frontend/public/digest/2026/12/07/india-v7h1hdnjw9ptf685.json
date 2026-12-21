@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Meal type",
+    "y": "Price in rupees"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-v7h1hdnjw9ptf685",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Morning tea (Chair Car)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Breakfast (Chair Car)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Breakfast (Executive Class)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Lunch (Chair Car)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Lunch (Executive Class)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Hi-tea (Chair Car)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Hi-tea (Executive Class)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2072-2074","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": null,"value": "15"},
+    {"derived": null,"element_id": "quantity-2114-2117","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": null,"value": "104"},
+    {"derived": null,"element_id": "quantity-2150-2153","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": null,"value": "139"},
+    {"derived": null,"element_id": "quantity-2243-2246","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": null,"value": "240"},
+    {"derived": null,"element_id": "quantity-2280-2283","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": null,"value": "260"},
+    {"derived": null,"element_id": "quantity-2341-2343","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": null,"value": "48"},
+    {"derived": null,"element_id": "quantity-2369-2371","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": null,"value": "89"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Vande Bharat onboard meal tariffs by type and class",
+  "type": "bar",
+  "version": "2026-11-25"
+}

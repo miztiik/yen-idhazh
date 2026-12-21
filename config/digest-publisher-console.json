@@ -1,0 +1,6 @@
+{
+  "version": "2026-12-19",
+  "feed_history_required_days": 31,
+  "decline_rate_floor": 0.0,
+  "decline_rate_ceiling": 1.0
+}

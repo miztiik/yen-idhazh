@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category or measure",
+    "y": "Amount, percentage or share count"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-15zakv3hcnkq3e62",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Maximum penalty for Myntra","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Dummy company share capital","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Amount Myntra received in 2010-15","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Myntra annual revenue to March","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-124-136","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "535000000"},
+    {"derived": null,"element_id": "quantity-1736-1742","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "1000"},
+    {"derived": null,"element_id": "quantity-2721-2733","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "178000000"},
+    {"derived": null,"element_id": "quantity-3285-3297","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "565000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Key figures in India's e-commerce probe of Myntra and investors",
+  "type": "bar",
+  "version": "2026-11-25"
+}

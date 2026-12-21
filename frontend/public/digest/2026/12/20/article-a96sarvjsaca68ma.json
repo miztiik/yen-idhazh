@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Estimated cost per order (USD)",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-a96sarvjsaca68ma",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Amazon lobbying spend","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Amazon's disputed claim","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Supporters' study estimate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3139-3150","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "10000000"},
+    {"derived": null,"element_id": "quantity-3364-3366","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "5"},
+    {"derived": null,"element_id": "quantity-3512-3517","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "0.15"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Cost estimates for the NYC delivery bill",
+  "type": "dot",
+  "version": "2026-11-25"
+}

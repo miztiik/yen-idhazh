@@ -1,0 +1,4 @@
+{
+  "pair-verdicts": "content-similarity-judge/pair-verdicts",
+  "threshold-history": "content-similarity-judge/deep/threshold-history"
+}

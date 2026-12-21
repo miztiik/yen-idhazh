@@ -1,0 +1,11 @@
+{
+  "coverage": [
+    {"covers": "2026-10","state": "empty"}
+  ],
+  "entries": [
+    {"bytes": 35103,"covers": "2026-09","rows": 200}
+  ],
+  "ledger": "holdout-pairs",
+  "period": "monthly",
+  "version": "2026-11-25"
+}

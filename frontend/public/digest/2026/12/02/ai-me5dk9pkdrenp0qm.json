@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Share of Europeans (%)",
+    "y": "Percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-me5dk9pkdrenp0qm",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "'73% to 87%' oppose training data use","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "'52% to 72%' distrust firms","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-11171-11174","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "73"},
+    {"derived": null,"element_id": "quantity-11378-11381","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "52"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "European Views on AI Training Data (Study Range)",
+  "type": "dot",
+  "version": "2026-11-25"
+}

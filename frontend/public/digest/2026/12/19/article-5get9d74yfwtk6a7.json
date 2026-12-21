@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Share of Indians (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5get9d74yfwtk6a7",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2282-2295","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "57.7"},
+    {"derived": null,"element_id": "quantity-2307-2320","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "16.1"},
+    {"derived": null,"element_id": "date-2299-2303","mark_id": "m2","source_text": null,"text": "2011","time": "2011","unit": null,"value": null},
+    {"derived": null,"element_id": "date-2324-2328","mark_id": "m3","source_text": null,"text": "2023","time": "2023","unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Poverty below income lines fell over time",
+  "type": "line",
+  "version": "2026-11-25"
+}

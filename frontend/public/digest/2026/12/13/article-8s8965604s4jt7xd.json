@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Category of festive food and drink (\u00a3m reduction)",
+    "y": "Reduction in December spending, \u00a3 million"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-8s8965604s4jt7xd",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Alcohol","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Chocolate, confectionery and desserts","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Meat (incl. Christmas turkey)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Other categories","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Total festive food sales cut","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1265-1271"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-21200000","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "\u00a321.2m","text": null,"time": null,"unit": "\u00a3","value": "-21200000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1387-1393"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-15800000","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "\u00a315.8m","text": null,"time": null,"unit": "\u00a3","value": "-15800000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1496-1502"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-15100000","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "\u00a315.1m","text": null,"time": null,"unit": "\u00a3","value": "-15100000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1525-1531"],"source_unit": null,"unit": "\u00a3","unit_table_version": null,"value": "-97900000","version": "2026-11-25"},"element_id": null,"mark_id": "m8","source_text": "\u00a397.9m","text": null,"time": null,"unit": "\u00a3","value": "-97900000"},
+    {"derived": null,"element_id": "quantity-568-573","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "100000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Estimated festive spending cuts by GLP-1 users (Baringa)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

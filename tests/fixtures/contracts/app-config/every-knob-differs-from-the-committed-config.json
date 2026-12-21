@@ -1,0 +1,428 @@
+{
+  "assemble": {
+    "top_stories_api": {
+      "enabled": false,
+      "max_response_bytes": 262144,
+      "request_timeout_seconds": 5.0
+    }
+  },
+  "assist": {
+    "archive_search_months": 2,
+    "max_tokens": 320,
+    "min_readable_letter_share": 0.6,
+    "model_base_url": "https://hf.example.test/other/encoder",
+    "model_cdn_origins": [
+      "https://cdn.example.test"
+    ],
+    "model_digests": {
+      "weights.bin": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "model_fetch_deadline_ms": 90000,
+    "model_revision": "0123456789abcdef0123456789abcdef01234567",
+    "result_limit": 8,
+    "search_min_days": 14,
+    "search_months": 3,
+    "similarity_floor": 0.4
+  },
+  "classification_encoding": null,
+  "collect": {
+    "availability_strikes_before_rest": 3,
+    "max_future_hours": 6.0,
+    "published_window_days": 365,
+    "reliability_floor": 0.6,
+    "reliability_window_days": 45,
+    "seen_window_days": 90,
+    "settled_failure_codes": [
+      "robots_denied",
+      "robots_unreachable",
+      "blocked_address",
+      "http_client_error",
+      "paywalled",
+      "no_text",
+      "not_prose",
+      "boilerplate",
+      "too_short",
+      "unsupported_form"
+    ],
+    "source_quality_auto_retire": true,
+    "source_quality_dwell_days": 21,
+    "source_yield_alarm_min_decisions": 20,
+    "source_yield_alarm_point": 0.4,
+    "source_yield_min_complete_days": 45,
+    "vertical_feed_floors": {
+      "ai": 34,
+      "business-economy": 20,
+      "energy": 20,
+      "india": 20,
+      "world": 20
+    }
+  },
+  "console": {
+    "absent_hatch_degrees": 30,
+    "bandwidth_min_kinds": 4,
+    "chart_coverage_pct": 5.0,
+    "chart_height": 160,
+    "chart_minutes_target": 6.0,
+    "chart_rule_days": 14,
+    "chart_width": 520,
+    "completeness_grace_days": 2,
+    "context_cut_off_reason": "max_tokens",
+    "context_high_percentile": 95.0,
+    "default_window_days": 21,
+    "explorer_bar_spread_share": 0.6,
+    "explorer_cell_max_ch": 41,
+    "explorer_chart_min_rows": 4,
+    "explorer_chart_note_lines": [
+      3,
+      3,
+      2,
+      2
+    ],
+    "explorer_chrome": "console",
+    "explorer_counter_from_share": 1.0,
+    "explorer_editor_lines_shown": [
+      8,
+      11
+    ],
+    "explorer_examples": [
+      {
+        "days": 14,
+        "id": "published-counts",
+        "ledgers": [
+          "published"
+        ],
+        "sql": "SELECT date, count(*) AS rows FROM \"published\" GROUP BY date ORDER BY date DESC",
+        "title": "Count published rows by day"
+      },
+      {
+        "days": 14,
+        "id": "health-by-state",
+        "ledgers": [
+          "item-health"
+        ],
+        "sql": "SELECT status, count(*) AS rows FROM \"item-health\" GROUP BY status ORDER BY rows DESC",
+        "title": "Count item health states"
+      },
+      {
+        "days": 14,
+        "id": "summary-scores",
+        "ledgers": [
+          "summary-quality-evals"
+        ],
+        "sql": "SELECT date, count(*) AS rows FROM \"summary-quality-evals\" GROUP BY date ORDER BY date DESC",
+        "title": "Average summary scores"
+      },
+      {
+        "days": 14,
+        "id": "host-runs",
+        "ledgers": [
+          "host-fingerprint"
+        ],
+        "sql": "SELECT cpu_model, count(*) AS runs FROM \"host-fingerprint\" GROUP BY cpu_model ORDER BY runs DESC",
+        "title": "Runs by machine"
+      },
+      {
+        "days": 14,
+        "id": "all-published",
+        "ledgers": [
+          "published",
+          "item-health"
+        ],
+        "sql": "SELECT 'published' AS ledger, count(*) AS rows FROM \"published\" UNION ALL SELECT 'item-health' AS ledger, count(*) AS rows FROM \"item-health\"",
+        "title": "Rows in each published ledger"
+      }
+    ],
+    "explorer_history_max": 11,
+    "explorer_link_max_bytes": 8193,
+    "explorer_max_fetch_bytes": 67108865,
+    "explorer_max_files": 129,
+    "explorer_max_rows": 1001,
+    "explorer_notice_ms": 5001,
+    "explorer_query_max_chars": 5777,
+    "explorer_rank_max": 31,
+    "explorer_reach_days": 366,
+    "explorer_readout_lines": [
+      5,
+      4,
+      5,
+      4
+    ],
+    "explorer_role_slots_per_line": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "explorer_row_page": 51,
+    "explorer_save_name_max_chars": 41,
+    "explorer_saved_max": 21,
+    "explorer_series_floor_share": 0.1,
+    "explorer_strip_shown": [
+      3,
+      6
+    ],
+    "failure_list_max": 10,
+    "faithfulness_axis_floor_max": 60,
+    "faithfulness_axis_step": 10,
+    "feed_rows": 6,
+    "fleet_dot_max_px": 6,
+    "fleet_min_rows": 80,
+    "fleet_top_kinds": 2,
+    "machine_colour_floor_share": 0.5,
+    "machine_colour_stops": 4,
+    "max_window_days": 180,
+    "min_attempts_for_rate": 3,
+    "min_window_days": 7,
+    "model_disk_reads_marked": 3,
+    "model_disk_reads_named": 9,
+    "processor_lost_pct_marked": 2.0,
+    "processor_lost_pct_named": 25.0,
+    "shimmer_after_ms": 400,
+    "source_rows": 4,
+    "tile_min_px": 10,
+    "timeline_bars": 60,
+    "today_anchor": "centre",
+    "window_presets": [
+      7,
+      21,
+      60,
+      180
+    ]
+  },
+  "drift": {
+    "extractiveness_rise": 0.2,
+    "min_domain_rows": 8,
+    "min_window_rows": 12,
+    "month_over_month_pct": 8.0,
+    "quarterly_refresh_fraction": 0.25,
+    "source_word_count_drop": 0.45,
+    "year_over_year_pct": 4.0
+  },
+  "elements": {
+    "label_kinds": {
+      "EVENT": "not_quantity",
+      "GPE": "entity",
+      "PERSON": "place"
+    },
+    "max_per_article": 64
+  },
+  "evaluation": {
+    "band_high_min": 0.85,
+    "band_medium_min": 0.55,
+    "chunk_overlap_words": 120,
+    "chunk_words": 800,
+    "label_draw_per_decile": 6,
+    "label_min_run_days": 10,
+    "labellers": [],
+    "max_window_response_bytes": 512,
+    "spot_checks_per_week": 15
+  },
+  "extract": {
+    "backoff_initial_seconds": 2.0,
+    "backoff_multiplier": 3.0,
+    "boilerplate_ratio_max": 0.35,
+    "corroboration_min_words": 150,
+    "corroboration_ratio_max": 2.5,
+    "max_body_bytes": 1000000,
+    "max_retries": 2,
+    "min_source_words": 60,
+    "paywall_markers": [
+      "isaccessibleforfree\":false",
+      "isaccessibleforfree\": false",
+      "subscribe to continue reading",
+      "register or subscribe to continue"
+    ],
+    "prose_line_count_min": 12,
+    "prose_line_ratio_min": 0.5,
+    "prose_sentence_min": 3,
+    "prose_sentence_words_min": 8,
+    "reject_boilerplate": false,
+    "reject_contaminated": true,
+    "reject_not_prose": false,
+    "reject_too_short": false,
+    "request_timeout_seconds": 15.0,
+    "truncation_cap_tokens": 4000,
+    "user_agent": "yen-idhazh-test/1.0 (+https://example.org/contact)"
+  },
+  "ledger": {
+    "archive_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/main",
+    "compression_compact": "snappy",
+    "compression_raw": "zstd",
+    "engine_extension_repository": "https://mirror.example/duckdb",
+    "format": "json",
+    "live_base_url": "https://live.example.test/telemetry",
+    "live_branch": "staging-telemetry",
+    "live_max_tail_days": 14
+  },
+  "lens_weights": {
+    "counterfactual_multiplier": 1.6,
+    "counterfactual_refused_per_desk": 5,
+    "window_days": 7
+  },
+  "logging": {
+    "capture_prompts": false,
+    "capture_replies": false,
+    "item_lines": false,
+    "level": "DEBUG",
+    "stage_lines": false,
+    "waiting_heartbeat_seconds": 5
+  },
+  "model_server": {
+    "base_url": "http://10.0.0.5:9001"
+  },
+  "models_file": "models/qwen3-8b-q4km.json",
+  "observability": {
+    "cost_currency": "EUR",
+    "cost_input_per_million": 1.5,
+    "cost_output_per_million": 7.5,
+    "evaluation_enabled": false,
+    "host_fingerprint": false,
+    "host_fingerprint_bandwidth_cache_multiple": 3,
+    "host_fingerprint_bandwidth_floor_mib": 256,
+    "host_fingerprint_bandwidth_jobs": [
+      "work"
+    ],
+    "host_fingerprint_frequency_enabled": true,
+    "host_fingerprint_placement_enabled": false,
+    "memory_profiling_enabled": false,
+    "sample_rate": 0.25,
+    "tracing_enabled": true
+  },
+  "page_weight": {
+    "ceilings_bytes": {
+      "/404": 2048,
+      "/archive/": 1500000,
+      "/console/": 150000
+    },
+    "cold_console_load_bytes": 900000,
+    "payload_ceilings_bytes": {
+      "console/band.json": 4096
+    }
+  },
+  "placement": {
+    "freshness_decay_at_scale": 0.25,
+    "freshness_offset_hours": 3.0,
+    "freshness_scale_hours": 12.0,
+    "head_items": 24,
+    "head_no_repeat": 12,
+    "max_desk_in_head": 7
+  },
+  "reference_dataset": {
+    "article_words_min": 90,
+    "domains_per_split_min": 15,
+    "request_delay_seconds": 2.5,
+    "rows_per_domain_max": 5,
+    "rows_per_split_min": 150
+  },
+  "retention": {
+    "image_months": 12,
+    "pages_hard_cap_mb": 900,
+    "site_budget_mb": 600
+  },
+  "run": {
+    "shard_timeout_minutes": 90,
+    "shard_wrap_up_minutes": 7,
+    "success_floor_pct": 80,
+    "trial_case_dirname": "a-case-nobody-runs",
+    "trial_state_dirname": "a-trial-nobody-runs"
+  },
+  "similarity": {
+    "holdout_reach_days": 365
+  },
+  "summarize": {
+    "max_paragraphs": 2,
+    "max_sentences_per_paragraph": 5,
+    "max_title_words": 12,
+    "max_verbatim_words": 15,
+    "min_sentences_per_paragraph": 3,
+    "min_summary_chars": 42,
+    "target_max_words": 140
+  },
+  "text_analysis": {
+    "base_url": "http://localhost:3999",
+    "language": "zh",
+    "max_response_bytes": 4194304,
+    "request_timeout_seconds": 30.0
+  },
+  "ui": {
+    "archive_page_size": 40,
+    "archive_recent_days": 14,
+    "archive_top_viewports": 2.5,
+    "archive_window_days": 21,
+    "desk_thin_max": 12,
+    "draw_same_story": true,
+    "filter_min_chars": 3,
+    "filter_settle_ms": 200,
+    "items_per_topic": 5,
+    "lead_also_covered_weight": 0.05,
+    "lead_cluster_floor": 2,
+    "lead_cluster_min_summary_words": 12,
+    "lead_max_yesterday": 0,
+    "lead_multi_outlet_cap": 1.2,
+    "lead_multi_outlet_floor": 4,
+    "lead_multi_outlet_weight": 0.35,
+    "lead_rank_weight": 0.8,
+    "lead_shared_subject_weight": 0.15,
+    "leading_min": 2,
+    "leading_per_desk": 1,
+    "leading_stories": 4,
+    "offline_bytes_kept": 8000000,
+    "offline_days_kept": 14,
+    "offline_retired_through": 0,
+    "offline_version": 1,
+    "payload_slow_ms": 900,
+    "pill_move_min": 3,
+    "read_mark_days": 3,
+    "repo_url": "https://github.com/miztiik/yen-idhazh",
+    "sections": [
+      "notice",
+      "leads",
+      "topics",
+      "items"
+    ],
+    "shell_seed_items": 7,
+    "show_filter": true,
+    "site_title": "yen-idhazh",
+    "source_mark": true,
+    "tagline": "A daily digest that checks its own work.",
+    "theme_default": "dark",
+    "topic_pills_max": 6,
+    "visual_side": "above"
+  },
+  "version": "2026-08-26T10:10",
+  "visuals": {
+    "asset_base_url": "",
+    "downgrade_enabled": true,
+    "downgrade_floor_percentiles": [
+      25,
+      60,
+      90
+    ],
+    "downgrade_lookback_days": 60,
+    "downgrade_max_samples_per_type": 32,
+    "enabled_kinds": [],
+    "enabled_types": [
+      "dot",
+      "bar"
+    ],
+    "evidence_max_chars": 1600,
+    "evidence_max_readings": 12,
+    "histogram_bins": 4,
+    "lead_words": 120,
+    "max_chart_points": 8,
+    "max_diagram_steps": 6,
+    "max_facts": 16,
+    "max_label_characters": 48,
+    "max_output_tokens": 400,
+    "max_pie_parts": 4,
+    "min_chart_points": 3,
+    "min_diagram_steps": 3,
+    "number_format": {
+      "locale": "de-DE",
+      "si_prefix_from": 10000,
+      "significant_digits": 5
+    },
+    "request_timeout_minutes": 1.5,
+    "type_selection_enabled": false
+  }
+}

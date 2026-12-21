@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Sector of the S&P 500",
+    "y": "Percentage decline"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-7bxpth1gfakx9cz6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Materials fell 3.9%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Industrials fell 3.6%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Information technology shed 3.8%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Consumer staples and energy fell 1.6% each","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1500-1504","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "3.9"},
+    {"derived": null,"element_id": "quantity-1546-1550","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "3.6"},
+    {"derived": null,"element_id": "quantity-1580-1584","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "3.8"},
+    {"derived": null,"element_id": "quantity-1705-1709","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "1.6"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "S&P 500 Sector Declines on Thursday Selloff",
+  "type": "bar",
+  "version": "2026-11-25"
+}

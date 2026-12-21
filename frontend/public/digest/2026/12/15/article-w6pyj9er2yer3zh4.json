@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Country",
+    "y": "Average monthly spend on food and non-alcoholic beverages"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-w6pyj9er2yer3zh4",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "EU average per person","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Switzerland (highest)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Turkey (lowest)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-343-347","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "238"},
+    {"derived": null,"element_id": "quantity-708-712","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "348"},
+    {"derived": null,"element_id": "quantity-731-735","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "150"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Monthly food spending per person by country (euros)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

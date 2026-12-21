@@ -1,0 +1,22 @@
+name: Prepare owned story services
+description: Install the frozen CPU runtime and verify the selected recipe's pinned assets.
+outputs:
+  preset:
+    description: The verified checkout-relative encoder preset selected by the cluster recipe.
+    value: ${{ steps.prepare.outputs.preset }}
+runs:
+  using: composite
+  steps:
+    - id: prepare
+      shell: bash
+      env:
+        ONNXRUNTIME_NODE_INSTALL: skip
+      run: |
+        set -euo pipefail
+        bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+        bun install --frozen-lockfile --cwd services/top-stories
+        bun install --frozen-lockfile --cwd services/text-encoder
+        bun install --frozen-lockfile --cwd services/cluster-stories
+        preset="$(bun run --no-install services/cluster-stories/src/select-encoder-preset.ts)"
+        bun run services/text-encoder/scripts/prepare-assets.ts --preset "$preset"
+        printf 'preset=%s\n' "$preset" >> "$GITHUB_OUTPUT"

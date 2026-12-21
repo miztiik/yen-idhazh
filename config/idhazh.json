@@ -1,0 +1,438 @@
+{
+  "assemble": {
+    "top_stories_api": {
+      "enabled": true,
+      "max_response_bytes": 1048576,
+      "request_timeout_seconds": 10.0
+    }
+  },
+  "assist": {
+    "max_tokens": 256,
+    "min_readable_letter_share": 0.5,
+    "model_base_url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2",
+    "model_cdn_origins": [
+      "https://us.aws.cdn.hf.co"
+    ],
+    "model_digests": {
+      "config.json": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7",
+      "onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "tokenizer_config.json": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3"
+    },
+    "model_fetch_deadline_ms": 120000,
+    "model_revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+    "result_limit": 10,
+    "search_min_days": 7,
+    "search_months": 1,
+    "similarity_floor": 0.35
+  },
+  "classification_encoding": {
+    "asset_directory": "frontend/static/assist/models/all-minilm-l6-v2-quantized/2026-08-22",
+    "comparison_groups": [
+      {
+        "ambiguity_margin": 0.05,
+        "destination": "desk",
+        "entries_key": "sections",
+        "id": "verticals",
+        "id_field": "id",
+        "match": {
+          "status": "active"
+        },
+        "minimum_similarity": 0.2,
+        "source": "config/taxonomy.json",
+        "text_fields": [
+          "display_name",
+          "definition"
+        ]
+      },
+      {
+        "ambiguity_margin": null,
+        "destination": "lenses",
+        "entries_key": "tags",
+        "id": "lenses",
+        "id_field": "id",
+        "match": {
+          "status": "active"
+        },
+        "minimum_similarity": 0.84,
+        "source": "config/taxonomy.json",
+        "text_fields": [
+          "display_name",
+          "definition"
+        ]
+      },
+      {
+        "ambiguity_margin": null,
+        "destination": "events",
+        "entries_key": "events",
+        "id": "events",
+        "id_field": "id",
+        "match": {
+          "status": "active"
+        },
+        "minimum_similarity": 0.25,
+        "source": "config/taxonomy.json",
+        "text_fields": [
+          "display_name",
+          "definition"
+        ]
+      },
+      {
+        "ambiguity_margin": 0.05,
+        "destination": "entities",
+        "entries_key": "entities",
+        "id": "organizations",
+        "id_field": "id",
+        "match": {
+          "kind": "organisation",
+          "status": "active"
+        },
+        "minimum_similarity": 0.2,
+        "source": "config/watchlist.json",
+        "text_fields": [
+          "display_name",
+          "aliases"
+        ]
+      }
+    ],
+    "dimensions": 384,
+    "max_tokens": 256,
+    "model_digests": {
+      "config.json": "7135149f7cffa1a573466c6e4d8423ed73b62fd2332c575bf738a0d033f70df7",
+      "onnx/model_quantized.onnx": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "tokenizer.json": "da0e79933b9ed51798a3ae27893d3c5fa4a201126cef75586296df9b4d2c62a0",
+      "tokenizer_config.json": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3"
+    },
+    "model_file": "onnx/model_quantized.onnx",
+    "model_id": "all-minilm-l6-v2-quantized",
+    "model_revision": "751bff37182d3f1213fa05d7196b954e230abad9",
+    "normalization": "l2",
+    "pooling": "attention-mask-mean",
+    "tokenizer_file": "tokenizer.json"
+  },
+  "collect": {
+    "availability_strikes_before_rest": 5,
+    "max_future_hours": 6.0,
+    "published_window_days": 730,
+    "reliability_floor": 0.5,
+    "reliability_window_days": 30,
+    "seen_window_days": 90,
+    "settled_failure_codes": [
+      "not_attempted",
+      "blocked_address",
+      "http_client_error",
+      "http_rate_limited",
+      "http_server_error",
+      "network_error",
+      "no_text",
+      "no_title",
+      "too_short",
+      "not_prose",
+      "boilerplate",
+      "contaminated",
+      "paywalled",
+      "unsupported_form",
+      "model_unreachable",
+      "model_refused",
+      "model_timed_out",
+      "context_exceeded",
+      "output_truncated",
+      "labels_truncated",
+      "bad_shape",
+      "length_out_of_range",
+      "copied_source",
+      "leaked_address",
+      "shard_out_of_time",
+      "unknown"
+    ],
+    "source_quality_auto_retire": false,
+    "source_quality_dwell_days": 14,
+    "source_yield_alarm_min_decisions": 30,
+    "source_yield_alarm_point": 0.5,
+    "source_yield_min_complete_days": 30
+  },
+  "console": {
+    "default_window_days": 14,
+    "failure_list_max": 25,
+    "feed_rows": 10,
+    "max_window_days": 366,
+    "min_attempts_for_rate": 5,
+    "min_window_days": 1,
+    "source_rows": 10,
+    "today_anchor": "right"
+  },
+  "drift": {
+    "min_domain_rows": 20,
+    "min_window_rows": 20,
+    "month_over_month_pct": 10.0,
+    "quarterly_refresh_fraction": 0.5,
+    "source_word_count_drop": 0.4,
+    "year_over_year_pct": 5.0
+  },
+  "elements": {
+    "label_kinds": {
+      "DATE": "not_quantity",
+      "EVENT": "entity",
+      "FAC": "place",
+      "GPE": "place",
+      "LOC": "place",
+      "NORP": "entity",
+      "ORDINAL": "not_quantity",
+      "ORG": "entity",
+      "PERSON": "entity",
+      "PRODUCT": "entity",
+      "TIME": "not_quantity"
+    },
+    "max_per_article": 256
+  },
+  "evaluation": {
+    "band_high_min": 0.8,
+    "band_medium_min": 0.5,
+    "chunk_overlap_words": 150,
+    "chunk_words": 900,
+    "label_draw_per_decile": 6,
+    "label_min_run_days": 10,
+    "labellers": [
+      "miztiik"
+    ],
+    "max_window_response_bytes": 1024,
+    "spot_checks_per_week": 10
+  },
+  "extract": {
+    "backoff_initial_seconds": 1.0,
+    "backoff_multiplier": 2.0,
+    "boilerplate_ratio_max": 0.4,
+    "corroboration_min_words": 100,
+    "corroboration_ratio_max": 2.0,
+    "max_body_bytes": 5242880,
+    "max_retries": 3,
+    "min_source_words": 60,
+    "paywall_markers": [
+      "isaccessibleforfree\":false",
+      "isaccessibleforfree\": false",
+      "subscribe to continue reading",
+      "register or subscribe to continue"
+    ],
+    "prose_line_count_min": 12,
+    "prose_line_ratio_min": 0.5,
+    "prose_sentence_min": 3,
+    "prose_sentence_words_min": 8,
+    "reject_boilerplate": false,
+    "reject_contaminated": false,
+    "reject_not_prose": false,
+    "reject_too_short": true,
+    "request_timeout_seconds": 20.0,
+    "truncation_cap_tokens": 20000,
+    "user_agent": "yen-idhazh/1.0 (+https://github.com/miztiik/yen-idhazh)"
+  },
+  "ledger": {
+    "archive_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/main",
+    "compression_compact": "zstd",
+    "compression_raw": "snappy",
+    "engine_extension_repository": "https://extensions.duckdb.org",
+    "format": "parquet",
+    "live_base_url": "https://raw.githubusercontent.com/miztiik/yen-idhazh/live-telemetry",
+    "live_branch": "live-telemetry",
+    "live_max_tail_days": 7
+  },
+  "lens_weights": {
+    "counterfactual_multiplier": 1.25,
+    "counterfactual_refused_per_desk": 20,
+    "window_days": 30
+  },
+  "logging": {
+    "capture_prompts": true,
+    "capture_replies": true,
+    "item_lines": true,
+    "level": "INFO",
+    "stage_lines": true,
+    "waiting_heartbeat_seconds": 30
+  },
+  "model_server": {
+    "base_url": "http://127.0.0.1:8080"
+  },
+  "models_file": "models/ornith-1.5-9b-q4km.json",
+  "observability": {
+    "cost_currency": "USD",
+    "cost_input_per_million": 0.2,
+    "cost_output_per_million": 0.6,
+    "evaluation_enabled": true,
+    "host_fingerprint": true,
+    "host_fingerprint_bandwidth_cache_multiple": 2,
+    "host_fingerprint_bandwidth_floor_mib": 512,
+    "host_fingerprint_bandwidth_jobs": [],
+    "host_fingerprint_frequency_enabled": false,
+    "host_fingerprint_placement_enabled": true,
+    "memory_profiling_enabled": true,
+    "sample_rate": 1.0,
+    "tracing_enabled": true
+  },
+  "page_weight": {
+    "ceilings_bytes": {
+      "/404": 4400
+    },
+    "cold_console_load_bytes": 2300000,
+    "payload_ceilings_bytes": {
+      "config/ledgers.json": 4600,
+      "console/band.json": 2000,
+      "state/compact/content-similarity-judge/holdout-pairs/index/": 2200,
+      "state/compact/content-similarity-judge/pair-verdicts/index/": 2200,
+      "state/compact/content-similarity-judge/threshold-history/index/": 2200,
+      "state/compact/council-run-records/index/": 2088,
+      "state/compact/counterfactual-scores/index/": 2200,
+      "state/compact/feed-health/index/": 2200,
+      "state/compact/feed-ingest-plan/discovered-articles/index/": 8000,
+      "state/compact/feed-ingest-plan/feed-health-state/index/": 8000,
+      "state/compact/feed-ingest-plan/plan-runs/index/": 8000,
+      "state/compact/feed-ingest-plan/rejected-articles/index/": 8000,
+      "state/compact/feed-ingest-plan/selected-articles/index/": 8000,
+      "state/compact/feed-retirements/index/": 2200,
+      "state/compact/gardener/index/": 2064,
+      "state/compact/harvest-corpus-runs/index/": 2200,
+      "state/compact/host-fingerprint/index/": 2200,
+      "state/compact/item-health-summary/index/": 2200,
+      "state/compact/item-health/index/": 2200,
+      "state/compact/live-telemetry-runs/index/": 2200,
+      "state/compact/model-guardrails/canary-runs/index/": 2200,
+      "state/compact/model-guardrails/canary-verdicts/index/": 2200,
+      "state/compact/pages-publications/index/": 2200,
+      "state/compact/published/index/": 2200,
+      "state/compact/run-shards/index/": 2200,
+      "state/compact/seen/index/": 2200,
+      "state/compact/story-clusters/index/": 2200,
+      "state/compact/story-grouping/index/": 2200,
+      "state/compact/summary-quality-evals/index/": 2200,
+      "state/compact/task-performance/index/": 2200,
+      "state/compact/top-stories/selected-top-stories/index/": 2200,
+      "state/compact/top-stories/selection-runs/index/": 2200,
+      "state/compact/visual-design-attempts/index/": 2200,
+      "state/compact/visual-prunes/index/": 2200
+    }
+  },
+  "placement": {
+    "freshness_decay_at_scale": 0.5,
+    "freshness_offset_hours": 6.0,
+    "freshness_scale_hours": 24.0,
+    "head_items": 20,
+    "head_no_repeat": 10,
+    "max_desk_in_head": 5
+  },
+  "prompt_files": {
+    "classify_digest_editorial": "prompts/classify/digest-editorial.txt",
+    "compare_articles": "prompts/compare-articles.txt",
+    "plan_visual": "prompts/plan-visual.txt",
+    "summarize_article": "prompts/generate-summary.txt",
+    "write_digest_summary": "prompts/write-digest-summary.txt"
+  },
+  "reference_dataset": {
+    "article_words_min": 120,
+    "domains_per_split_min": 20,
+    "request_delay_seconds": 1.0,
+    "rows_per_domain_max": 7,
+    "rows_per_split_min": 200
+  },
+  "retention": {
+    "image_months": 13,
+    "pages_hard_cap_mb": 1024,
+    "site_budget_mb": 800
+  },
+  "run": {
+    "shard_timeout_minutes": 200,
+    "shard_wrap_up_minutes": 12,
+    "success_floor_pct": 70,
+    "trial_case_dirname": null,
+    "trial_state_dirname": null
+  },
+  "similarity": {
+    "holdout_reach_days": 730
+  },
+  "summarize": {
+    "max_paragraphs": 3,
+    "max_sentences_per_paragraph": 4,
+    "max_title_words": 15,
+    "max_verbatim_words": 20,
+    "min_sentences_per_paragraph": 2,
+    "min_summary_chars": 60,
+    "target_max_words": 180
+  },
+  "text_analysis": {
+    "base_url": "http://127.0.0.1:3020",
+    "language": "en",
+    "max_response_bytes": 8388608,
+    "request_timeout_seconds": 15.0
+  },
+  "ui": {
+    "archive_page_size": 25,
+    "lead_also_covered_weight": 0.0,
+    "lead_cluster_floor": 3,
+    "lead_cluster_min_summary_words": 10,
+    "lead_max_yesterday": 1,
+    "lead_multi_outlet_cap": 1.5,
+    "lead_multi_outlet_floor": 3,
+    "lead_multi_outlet_weight": 0.5,
+    "lead_rank_weight": 1.0,
+    "lead_shared_subject_weight": 0.2,
+    "leading_min": 3,
+    "leading_per_desk": 2,
+    "leading_stories": 5,
+    "read_mark_days": 14,
+    "repo_url": "https://github.com/miztiik/yen-idhazh",
+    "sections": [
+      "notice",
+      "topics",
+      "leads",
+      "items"
+    ],
+    "show_filter": true,
+    "site_title": "Yen Idhazh",
+    "source_mark": true,
+    "tagline": "Daily news summaries, with links to their sources.",
+    "theme_default": "dark"
+  },
+  "version": "2026-12-19",
+  "visuals": {
+    "asset_base_url": "",
+    "downgrade_enabled": false,
+    "downgrade_floor_percentiles": [
+      50,
+      75
+    ],
+    "downgrade_lookback_days": 30,
+    "downgrade_max_samples_per_type": 256,
+    "enabled_kinds": [
+      "chart"
+    ],
+    "enabled_types": [
+      "bar",
+      "dot",
+      "line",
+      "scatter",
+      "bubble",
+      "slope",
+      "stacked_bar",
+      "pie",
+      "histogram"
+    ],
+    "evidence_max_chars": 3200,
+    "evidence_max_readings": 24,
+    "histogram_bins": 3,
+    "lead_words": 150,
+    "max_chart_points": 8,
+    "max_diagram_steps": 6,
+    "max_facts": 16,
+    "max_label_characters": 40,
+    "max_output_tokens": 400,
+    "max_pie_parts": 5,
+    "min_chart_points": 2,
+    "min_diagram_steps": 3,
+    "number_format": {
+      "locale": "en-GB",
+      "si_prefix_from": 1000,
+      "significant_digits": 3
+    },
+    "request_timeout_minutes": 2.0,
+    "type_selection_enabled": true
+  }
+}

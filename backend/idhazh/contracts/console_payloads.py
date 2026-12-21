@@ -1,0 +1,97 @@
+"""Every dataset the console fetches, and what may not cross with it.
+
+The console reads ten datasets. Two were already published, one had a
+projection, and the other nine were read out of `state/` at build time and
+inlined - so the list of what the console needs lived nowhere, and a producer, a
+consumer and a gate each had to work it out again. This module is that list, as
+code rather than as prose, so a dataset added without a schema fails at import
+instead of at review.
+
+**It is an index and never a shape.** Nothing here is persisted and nothing here
+is a `Contract`; the shapes live in the modules named beside each entry. What
+this module owns is the pairing - dataset, published schema, forbidden cells -
+and the import-time proof that no forbidden cell is on the shape it names.
+
+`docs/architecture/publishing/console-payloads.md` is the page a person reads;
+this is the copy a build reads.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final
+
+from idhazh.contracts import (
+    console_band,
+)
+from idhazh.contracts.base import Contract
+from idhazh.contracts.source_health_view import SourceHealthView
+
+
+@dataclass(frozen=True)
+class ConsolePayload:
+    """One dataset the console fetches."""
+
+    #: The reader in `frontend/src/lib/server/` this replaces, so a person can
+    #: find the code that used to do it at build time.
+    reader: str
+    #: Where the pipeline writes the fetchable payload, relative to the repo.
+    published_to: str
+    #: The shape, which owns the schema stem and the version stamp.
+    contract: type[Contract]
+    #: Cells on the source ledger that may never reach a browser. Empty is a
+    #: real answer for a shape that is not a projection of a wider row, and the
+    #: contract's own module says why in each case.
+    forbidden: frozenset[str]
+    #: Why this dataset crosses at all, in one line.
+    why: str
+
+
+#: The remaining public projections, in the order a cold load needs them.
+#:
+#: The band is fetched first. Native ledger indexes own the route's date reach.
+CONSOLE_PAYLOADS: Final[tuple[ConsolePayload, ...]] = (
+    ConsolePayload(
+        reader="console-shell.ts consoleShell()",
+        published_to="frontend/public/console/band.json",
+        contract=console_band.ConsoleBand,
+        forbidden=console_band.FORBIDDEN_COLUMNS,
+        why=(
+            "The one thing an operator reads first: did it work, what is worst, how "
+            "much room is left."
+        ),
+    ),
+    ConsolePayload(
+        reader="payload.ts sourceHealthView()",
+        published_to="frontend/public/source-health.json",
+        contract=SourceHealthView,
+        forbidden=frozenset(),
+        why=(
+            "The source census, already published. It is on this list because a list "
+            "that omitted what is already done would read as a list of what is left, "
+            "and the next reader would have to work out which."
+        ),
+    ),
+)
+
+
+def payloads_by_stem() -> dict[str, ConsolePayload]:
+    """One entry per schema file, so a caller can ask what a stem is for.
+
+    Datasets outnumber schemas - two answer off the telemetry shard -
+    so the first entry for a stem wins and
+    the rest are the same shape read for another dataset.
+    """
+    found: dict[str, ConsolePayload] = {}
+    for payload in CONSOLE_PAYLOADS:
+        found.setdefault(payload.contract.__schema_stem__, payload)
+    return found
+
+
+for _entry in CONSOLE_PAYLOADS:
+    _crossed = _entry.forbidden & set(_entry.contract.model_fields)
+    if _crossed:
+        raise AssertionError(
+            f"{_entry.reader} publishes {_entry.contract.__name__} carrying a cell a "
+            f"reader may never receive: {sorted(_crossed)}"
+        )

@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Lender group",
+    "y": "Change in share price, % (early trading)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-hjzt0rb1yk40v7wy",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Lloyds Banking Group","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Close Brothers","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-12196-12200"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.7","version": "2026-11-25"},"element_id": null,"mark_id": "m2","source_text": "1.7%","text": null,"time": null,"unit": "%","value": "-1.7"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-12235-12239"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-2.2","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "2.2%","text": null,"time": null,"unit": "%","value": "-2.2"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "a","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "b","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Share-price moves after FCA abandons motor finance scheme",
+  "type": "bar",
+  "version": "2026-11-25"
+}

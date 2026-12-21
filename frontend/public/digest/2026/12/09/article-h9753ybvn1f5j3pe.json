@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Battery chemistry type",
+    "y": "Energy density advantage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-h9753ybvn1f5j3pe",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "LMR vs LFP","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "LMR vs earth-abundant options","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3125-3128","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "33"},
+    {"derived": null,"element_id": "quantity-3809-3812","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "30"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "GM's LMR Battery Energy Density vs. LFP and Earth-Abundant Options",
+  "type": "bar",
+  "version": "2026-11-25"
+}

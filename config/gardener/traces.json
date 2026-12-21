@@ -1,0 +1,14 @@
+{
+  "dry_run": false,
+  "kind": "retention",
+  "lifecycle_status": "active",
+  "lookback": 90,
+  "max_deletes_per_run": 500,
+  "owns": [
+    "state/traces"
+  ],
+  "window": {
+    "unit": "days",
+    "value": 7
+  }
+}

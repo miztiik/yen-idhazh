@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Period",
+    "y": "Smuggled gold seized (kg)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-wynb3am5wjtmraj1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "387 kg, Apr\u2013Sep 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "316 kg, all of 2025-26","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "1,319 kg in 2023-24","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "1,073 kg in 2024-25","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-322-328","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "kg","value": "387"},
+    {"derived": null,"element_id": "quantity-405-411","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "kg","value": "316"},
+    {"derived": null,"element_id": "quantity-1178-1186","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "kg","value": "1319"},
+    {"derived": null,"element_id": "quantity-1216-1224","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "kg","value": "1073"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gold seized by India's DRI, by period",
+  "type": "bar",
+  "version": "2026-11-25"
+}

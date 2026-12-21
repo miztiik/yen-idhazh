@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Mandala Pooja day at Sabarimala",
+    "y": "Maximum online bookings allowed"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-g65etpqaddxrkmpc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "30,000","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "35,000","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2845-2851","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "30000"},
+    {"derived": null,"element_id": "quantity-2871-2877","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "35000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Online Booking Caps Rise Over Two Mandala Pooja Days",
+  "type": "bar",
+  "version": "2026-11-25"
+}

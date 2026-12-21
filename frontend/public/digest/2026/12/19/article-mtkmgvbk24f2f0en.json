@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Exports year-on-year growth %",
+    "y": "Percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mtkmgvbk24f2f0en",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Actual YoY exports growth","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Forecast YoY exports growth","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-35-40","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "75.4"},
+    {"derived": null,"element_id": "quantity-204-209","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "69.8"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Malaysia November exports growth beat forecast",
+  "type": "bar",
+  "version": "2026-11-25"
+}

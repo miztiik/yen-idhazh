@@ -1,0 +1,685 @@
+{
+  "addresses_considered": 10242,
+  "bands": {
+    "high": 148,
+    "low": 24,
+    "medium": 38
+  },
+  "date": "2026-09-22",
+  "determinism_violations": 0,
+  "extraction": {
+    "chartable": 177,
+    "chartable_charted": 0,
+    "chartable_published": 96,
+    "elements_found": 5035,
+    "items": 370,
+    "narrative": 35,
+    "span_integrity_pass": 370,
+    "unclassified": 158
+  },
+  "extraction_suspect": 0,
+  "instruments": [
+    {
+      "column": "compression",
+      "stat": {
+        "count": 356,
+        "maximum": 1.2698412698412698,
+        "minimum": 0.02850467289719626,
+        "p25": 0.11647254575707154,
+        "p50": 0.17246175243393602,
+        "p75": 0.27241379310344827,
+        "total": 83.35899710763776
+      }
+    },
+    {
+      "column": "coverage",
+      "stat": {
+        "count": 356,
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "p25": 0.5,
+        "p50": 0.6666666666666666,
+        "p75": 0.8333333333333334,
+        "total": 227.52529063929993
+      }
+    },
+    {
+      "column": "evidential_density",
+      "stat": {
+        "count": 356,
+        "maximum": 0.025839793281653745,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.003048780487804878,
+        "total": 0.8343300833143386
+      }
+    },
+    {
+      "column": "extractiveness",
+      "stat": {
+        "count": 356,
+        "maximum": 0.953125,
+        "minimum": 0.0,
+        "p25": 0.1076923076923077,
+        "p50": 0.17543859649122806,
+        "p75": 0.2891566265060241,
+        "total": 75.22341780123742
+      }
+    },
+    {
+      "column": "hhem",
+      "stat": {
+        "count": 356,
+        "maximum": 0.9899116158485413,
+        "minimum": 0.013669893145561218,
+        "p25": 0.9090368151664734,
+        "p50": 0.9443884491920471,
+        "p75": 0.9635054469108582,
+        "total": 314.5326362494379
+      }
+    },
+    {
+      "column": "hhem_delta",
+      "stat": {
+        "count": 356,
+        "maximum": 0.0,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0,
+        "total": 0.0
+      }
+    },
+    {
+      "column": "hhem_full",
+      "stat": {
+        "count": 356,
+        "maximum": 0.9899116158485413,
+        "minimum": 0.013669893145561218,
+        "p25": 0.9090368151664734,
+        "p50": 0.9443884491920471,
+        "p75": 0.9635054469108582,
+        "total": 314.5326362494379
+      }
+    },
+    {
+      "column": "new_fact_rate",
+      "stat": {
+        "count": 356,
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "p25": 1.0,
+        "p50": 1.0,
+        "p75": 1.0,
+        "total": 319.5
+      }
+    },
+    {
+      "column": "score_ms",
+      "stat": {
+        "count": 356,
+        "maximum": 14517.0,
+        "minimum": 111.0,
+        "p25": 613.0,
+        "p50": 1079.0,
+        "p75": 2464.0,
+        "total": 789401.0
+      }
+    },
+    {
+      "column": "self_repetition",
+      "stat": {
+        "count": 356,
+        "maximum": 0.013157894736842146,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0,
+        "p75": 0.0,
+        "total": 0.05893605521099998
+      }
+    },
+    {
+      "column": "source_seen_word_count",
+      "stat": {
+        "count": 356,
+        "maximum": 2707.0,
+        "minimum": 39.0,
+        "p25": 291.0,
+        "p50": 464.0,
+        "p75": 754.0,
+        "total": 215129.0
+      }
+    },
+    {
+      "column": "source_word_count",
+      "stat": {
+        "count": 356,
+        "maximum": 2707.0,
+        "minimum": 39.0,
+        "p25": 291.0,
+        "p50": 464.0,
+        "p75": 754.0,
+        "total": 215129.0
+      }
+    },
+    {
+      "column": "speculative_density",
+      "stat": {
+        "count": 356,
+        "maximum": 0.0375,
+        "minimum": 0.0,
+        "p25": 0.0,
+        "p50": 0.0035335689045936395,
+        "p75": 0.006920415224913495,
+        "total": 1.7600023622928183
+      }
+    },
+    {
+      "column": "summary_word_count",
+      "stat": {
+        "count": 356,
+        "maximum": 151.0,
+        "minimum": 41.0,
+        "p25": 70.0,
+        "p50": 79.0,
+        "p75": 93.0,
+        "total": 29428.0
+      }
+    },
+    {
+      "column": "verbatim_run",
+      "stat": {
+        "count": 356,
+        "maximum": 0.6716417910447762,
+        "minimum": 0.0125,
+        "p25": 0.07692307692307693,
+        "p50": 0.09900990099009901,
+        "p75": 0.14285714285714285,
+        "total": 42.386253464244696
+      }
+    }
+  ],
+  "items_failed": 38,
+  "items_planned": 320,
+  "items_published": 210,
+  "items_truncated": 0,
+  "label_similarity": {
+    "encoder_ref": "all-minilm-l6-v2-quantized/2026-08-22",
+    "nearest": {
+      "count": 210,
+      "maximum": 0.5166752781215151,
+      "minimum": -0.024404736578276163,
+      "p25": 0.15494992773913002,
+      "p50": 0.2093667318462551,
+      "p75": 0.2761340493780722,
+      "total": 46.46433224078568
+    },
+    "taxonomy_digest": "364e4557f4b0c60cc3b4dc8c9a8c4a33eb5312b785fe732e92e0592031765edc"
+  },
+  "model_id": "qwen3-5-9b-q4-k-m",
+  "reasons": {
+    "faithfulness": 24,
+    "hedge_dropped": 21,
+    "lead_missing": 9,
+    "not_scored": 0,
+    "unattributed": 0,
+    "unsupported_number": 8
+  },
+  "revision": 4,
+  "runs": 4,
+  "sources": [
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "abc-au-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "amazon-science",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "anadolu-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "balkangreen",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "bbc-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "bbc-tech",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 5,
+      "source_id": "bbc-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "bleepingcomputer",
+      "truncated": 0
+    },
+    {
+      "doubted": 4,
+      "published": 5,
+      "source_id": "business-today-in",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "carbon-brief",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 4,
+      "source_id": "cgtn-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 3,
+      "published": 4,
+      "source_id": "cgtn-china",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "cgtn-tech",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "cleantechnica",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 6,
+      "source_id": "cna-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 4,
+      "source_id": "cna-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 6,
+      "source_id": "deccan-chronicle",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "dna-india",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "dw-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 5,
+      "published": 6,
+      "source_id": "economic-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "electrek",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "elpais-en",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "energy-storage",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "et-default",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 6,
+      "source_id": "euronews",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "fastcompany-tech",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "fed-speeches",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 6,
+      "source_id": "free-press-journal",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "frontline",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "greentech",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "guardian-ai",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "guardian-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "guardian-world",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 6,
+      "source_id": "hindustan-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "huggingface-blog",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 6,
+      "source_id": "india-today",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "japan-times",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "liberty-street",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 5,
+      "source_id": "livemint",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "marktechpost",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "mit-tech-review-ai",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 3,
+      "source_id": "modern-power",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "mongabay-india",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "nber-new",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "nvidia-newsroom",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 3,
+      "source_id": "nvidia-technical-blog",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "oilprice",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "oreilly-radar",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "power-magazine",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "pv-magazine",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 2,
+      "source_id": "pytorch-blog",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 3,
+      "source_id": "quartz",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 5,
+      "source_id": "semafor",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 1,
+      "source_id": "solar-quarter",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 6,
+      "source_id": "straitstimes-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 1,
+      "source_id": "straitstimes-opinion",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 4,
+      "source_id": "techcrunch-ai",
+      "truncated": 0
+    },
+    {
+      "doubted": 3,
+      "published": 4,
+      "source_id": "techpolicy-ai",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 4,
+      "source_id": "the-federal",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 6,
+      "source_id": "the-hindu-national",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 6,
+      "source_id": "thehindu-all",
+      "truncated": 0
+    },
+    {
+      "doubted": 1,
+      "published": 3,
+      "source_id": "thehindu-biz",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 6,
+      "source_id": "thehindu-business",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 4,
+      "source_id": "thehindu-intl",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 5,
+      "source_id": "toi-india",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 6,
+      "source_id": "toi-top",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 2,
+      "source_id": "voxdev",
+      "truncated": 0
+    },
+    {
+      "doubted": 0,
+      "published": 2,
+      "source_id": "world-nuclear-news",
+      "truncated": 0
+    },
+    {
+      "doubted": 2,
+      "published": 4,
+      "source_id": "yahoo-finance",
+      "truncated": 0
+    }
+  ],
+  "sources_present": 69,
+  "stage_timing": [
+    {
+      "max_ms": 42269,
+      "p50_ms": 551,
+      "p90_ms": 1726,
+      "stage": "fetch",
+      "sum_ms": 389479,
+      "timed": 400
+    },
+    {
+      "max_ms": 280,
+      "p50_ms": 47,
+      "p90_ms": 104,
+      "stage": "extract",
+      "sum_ms": 23659,
+      "timed": 400
+    },
+    {
+      "max_ms": 1338957,
+      "p50_ms": 491552,
+      "p90_ms": 895941,
+      "stage": "summarize",
+      "sum_ms": 193920537,
+      "timed": 364
+    }
+  ],
+  "summaries_scored": 210,
+  "throughput": {
+    "cached_tokens": 2171744,
+    "decode_ms": 106442346,
+    "input_tokens": 2931194,
+    "items": 357,
+    "output_tokens": 482048,
+    "prefill_ms": 78155681
+  },
+  "version": "2026-09-14T01:30",
+  "visuals_rendered": 0
+}

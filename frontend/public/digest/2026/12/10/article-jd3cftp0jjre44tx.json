@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Financial figure (USD billions)",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jd3cftp0jjre44tx",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$8.3 billion record profit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$8.05 billion dividends","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2972-2984","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "$","value": "8300000000"},
+    {"derived": null,"element_id": "quantity-3005-3018","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "8050000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Trafigura's Record Profit and Dividends",
+  "type": "bar",
+  "version": "2026-11-25"
+}

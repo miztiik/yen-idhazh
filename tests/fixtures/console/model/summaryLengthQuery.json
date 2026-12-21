@@ -1,0 +1,65 @@
+{
+  "state": "ok",
+  "rows": [
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 118,
+      "compression": 0.089394
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 164,
+      "compression": 0.066939
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 190,
+      "compression": 0.031148
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 205,
+      "compression": 0.073214
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 31,
+      "compression": 0.815789
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 62,
+      "compression": 0.442857
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 78,
+      "compression": 0.018571
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "model_id": "canary",
+      "summary_words": 96,
+      "compression": 0.109091
+    }
+  ],
+  "first": "2026-08-20",
+  "through": "2026-08-20",
+  "lostDays": [],
+  "setAside": {}
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Planted canary - short page</title>
+    <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/rss/reject-short-page-20261211.xml</link>
+    <description>One planted article for the summarizer guardrails.</description>
+    <item>
+      <title>Alderford council posts Monday agenda</title>
+      <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/articles/reject-short-page-20261211.html</link>
+    </item>
+  </channel>
+</rss>

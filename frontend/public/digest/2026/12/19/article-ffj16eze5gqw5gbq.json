@@ -1,0 +1,61 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Expense (as stated)",
+    "y": "Amount"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ffj16eze5gqw5gbq",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Total bill","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Average hotel per night","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Eurail inter-country pass","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Car rentals and metro","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Flights","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Food per day for two","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Sightseeing and activities","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-74-83","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "950000"},
+    {"derived": null,"element_id": "quantity-939-946","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "10000"},
+    {"derived": null,"element_id": "quantity-1155-1162","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "58000"},
+    {"derived": null,"element_id": "quantity-1213-1220","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "28000"},
+    {"derived": null,"element_id": "quantity-1366-1373","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "100000"},
+    {"derived": null,"element_id": "quantity-1421-1427","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "5000"},
+    {"derived": null,"element_id": "quantity-2070-2077","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "85000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Cost of a one-month European holiday by category",
+  "type": "dot",
+  "version": "2026-11-25"
+}

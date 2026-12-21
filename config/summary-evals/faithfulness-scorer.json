@@ -1,0 +1,29 @@
+{
+  "version": "2026-12-17",
+  "checkpoint": "vectara/hallucination_evaluation_model",
+  "conversion": "FamiliarTools/HHEM-2.1-Open-onnx",
+  "foundation": "google/flan-t5-base",
+  "max_artifact_bytes": 500000000,
+  "max_tokenizer_bytes": 5000000,
+  "metadata_timeout_seconds": 180,
+  "execution": {
+    "threads": 2,
+    "max_request_bytes": 1048576,
+    "body_read_timeout_ms": 5000,
+    "request_timeout_ms": 120000
+  },
+  "queue": {
+    "capacity": 8,
+    "wait_timeout_ms": 60000,
+    "retry_after_seconds": 2
+  },
+  "scoring": {
+    "chunk_words": 5000,
+    "chunk_overlap_words": 500,
+    "max_windows_per_comparison": 256
+  },
+  "response": {
+    "hhem_full": false,
+    "include_window_details": false
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Country",
+    "y": "Share planning to start (within three years)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ynjaphe8pbfek0y1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Germany 42%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "France 41%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "UK 36%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2331-2334","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "42"},
+    {"derived": null,"element_id": "quantity-2347-2350","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "41"},
+    {"derived": null,"element_id": "quantity-2365-2368","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "36"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Gen Z plans to start business, by country",
+  "type": "bar",
+  "version": "2026-11-25"
+}

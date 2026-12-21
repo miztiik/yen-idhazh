@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Amount (USD)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-ae5crwds85qx86q6",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$3 billion raised","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "$78 billion valuation","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "~$900 million run-rate (prior)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "over $1.4 billion run-rate","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-70-80","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "3000000000"},
+    {"derived": null,"element_id": "quantity-86-97","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "78000000000"},
+    {"derived": null,"element_id": "quantity-631-643","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "900000000"},
+    {"derived": null,"element_id": "quantity-652-664","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "1400000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Cognition's valuation and revenue run-rate growth",
+  "type": "bar",
+  "version": "2026-11-25"
+}

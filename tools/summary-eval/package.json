@@ -1,0 +1,27 @@
+{
+  "name": "@idhazh/summary-eval",
+  "version": "2026.12.17",
+  "private": true,
+  "type": "module",
+  "description": "Prepare native generation and evaluation assets, supervise llama-server, faithfulness-scorer, UniEval and host probes, score saved summaries, and render escaped Markdown reports.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test",
+    "run-phase": "bun run src/run-summary-eval.ts",
+    "report": "bun run src/run-summary-report.ts",
+    "score-saved": "bun run src/run-score-saved.ts",
+    "export-saved": "bun run src/export-saved-summaries.ts"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
+    "@idhazh/host-probes": "file:../../services/host-probes",
+    "@idhazh/select-runtime-release": "file:../select-runtime-release",
+    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

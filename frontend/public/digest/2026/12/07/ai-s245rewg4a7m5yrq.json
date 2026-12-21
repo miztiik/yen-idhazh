@@ -1,0 +1,64 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Percentage of questions answered correctly (%)",
+    "y": "AI chatbot"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-s245rewg4a7m5yrq",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Falcon-Emirati (institute)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Small institute Arabic chatbot","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Allam (small Saudi)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Qwen (Alibaba, ~10x size)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Llama (Meta, ~10x size)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4460-4463","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "85"},
+    {"derived": null,"element_id": "quantity-3627-3630","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "82"},
+    {"derived": null,"element_id": "quantity-3693-3696","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "77"},
+    {"derived": null,"element_id": "quantity-3778-3781","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "75"},
+    {"derived": null,"element_id": "quantity-3786-3789","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "70"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m10","source_text": null,"text": "Institute-built small Arabic chatbot","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m11","source_text": null,"text": "Institute-built small Arabic chatbot","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m12","source_text": null,"text": "Other regional models","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m13","source_text": null,"text": "Large international models","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m14","source_text": null,"text": "Large international models","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chatbots' scores on Emirati cultural benchmark Alyah",
+  "type": "bar",
+  "version": "2026-11-25"
+}

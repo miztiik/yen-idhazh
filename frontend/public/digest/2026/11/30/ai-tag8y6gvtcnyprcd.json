@@ -1,0 +1,50 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Share % more concerned than excited"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": [
+      "m4",
+      "m5"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-tag8y6gvtcnyprcd",
+  "marks": [
+    {"derived": null,"element_id": "quantity-4162-4165","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "37"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-4303-4306"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-52","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "52%","text": null,"time": null,"unit": "%","value": "-52"},
+    {"derived": null,"element_id": "quantity-4419-4422","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "40"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-4524-4527"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-55","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "55%","text": null,"time": null,"unit": "%","value": "-55"},
+    {"derived": null,"element_id": "date-4121-4125","mark_id": "m4","source_text": null,"text": "2021","time": "2021","unit": null,"value": null},
+    {"derived": null,"element_id": "date-4272-4276","mark_id": "m5","source_text": null,"text": "2026","time": "2026","unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "All Americans ages 18+","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Americans ages 18-34","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Americans More Concerned Than Excited About AI by Year and Age Group",
+  "type": "slope",
+  "version": "2026-11-25"
+}

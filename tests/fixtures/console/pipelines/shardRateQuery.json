@@ -1,0 +1,769 @@
+{
+  "state": "ok",
+  "rows": [
+    {
+      "date": "2026-08-10",
+      "run_id": "2026-08-10-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-1",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-17",
+      "run_id": "2026-08-17-2",
+      "attempt": 1,
+      "machine_shard": null,
+      "shard_item_count": null,
+      "item_started_at": null,
+      "item_ended_at": null,
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-18",
+      "run_id": "2026-08-18-1",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-18T06:00:00Z",
+      "item_ended_at": "2026-08-18T06:00:01Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-18",
+      "run_id": "2026-08-18-1",
+      "attempt": 1,
+      "machine_shard": 1,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-18T06:00:03Z",
+      "item_ended_at": "2026-08-18T06:00:04Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-18",
+      "run_id": "2026-08-18-1",
+      "attempt": 1,
+      "machine_shard": 1,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-18T06:00:06Z",
+      "item_ended_at": "2026-08-18T06:00:07Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-19T06:00:00Z",
+      "item_ended_at": "2026-08-19T06:00:02Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-19T06:00:04Z",
+      "item_ended_at": "2026-08-19T06:00:06Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-19",
+      "run_id": "2026-08-19-1",
+      "attempt": 1,
+      "machine_shard": 1,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-19T06:00:03Z",
+      "item_ended_at": "2026-08-19T06:00:05Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:00Z",
+      "item_ended_at": "2026-08-20T06:00:02Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-1",
+      "attempt": 1,
+      "machine_shard": 1,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:03Z",
+      "item_ended_at": "2026-08-20T06:00:05Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:00Z",
+      "item_ended_at": "2026-08-20T06:00:02Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:04Z",
+      "item_ended_at": "2026-08-20T06:00:05Z",
+      "outcome": "ok"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "attempt": 1,
+      "machine_shard": 0,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:07Z",
+      "item_ended_at": "2026-08-20T06:00:08Z",
+      "outcome": "failed"
+    },
+    {
+      "date": "2026-08-20",
+      "run_id": "2026-08-20-2",
+      "attempt": 1,
+      "machine_shard": 1,
+      "shard_item_count": null,
+      "item_started_at": "2026-08-20T06:00:03Z",
+      "item_ended_at": "2026-08-20T06:00:09Z",
+      "outcome": "ok"
+    }
+  ],
+  "first": "2026-08-07",
+  "through": "2026-08-20",
+  "lostDays": [],
+  "setAside": {}
+}

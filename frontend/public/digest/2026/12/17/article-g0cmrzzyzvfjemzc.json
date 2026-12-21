@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Amount (billion USD)",
+    "y": "Value"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-g0cmrzzyzvfjemzc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$53 billion total federal farm payments","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "~$27 billion ad hoc Trump administration aid this year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Projected $20 billion subsidy drop next year","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-543-554","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "53000000000"},
+    {"derived": null,"element_id": "quantity-4903-4914","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "27000000000"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-6090-6101"],"source_unit": null,"unit": "$","unit_table_version": null,"value": "-20000000000","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "$20 billion","text": null,"time": null,"unit": "$","value": "-20000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Federal Farm Payments and Projected Decline",
+  "type": "dot",
+  "version": "2026-11-25"
+}

@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year",
+    "y": "Percentage"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-26yb88brbywsbzkn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Outside boundaries, 2010","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Outside boundaries, 2020","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Inside boundaries, 2010","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Inside boundaries, 2020","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1310-1313","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "29"},
+    {"derived": null,"element_id": "quantity-1325-1328","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": "quantity-1388-1391","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "71"},
+    {"derived": null,"element_id": "quantity-1395-1398","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "68"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Share of India's urban growth outside town limits",
+  "type": "dot",
+  "version": "2026-11-25"
+}

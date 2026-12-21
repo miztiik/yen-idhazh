@@ -1,0 +1,617 @@
+{
+  "state": "ok",
+  "rows": [
+    {
+      "date": "2026-08-10",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-17",
+      "item_started_at": null,
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-18",
+      "item_started_at": "2026-08-18T06:00:00Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-18",
+      "item_started_at": "2026-08-18T06:00:03Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-18",
+      "item_started_at": "2026-08-18T06:00:06Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-19",
+      "item_started_at": "2026-08-19T06:00:00Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-19",
+      "item_started_at": "2026-08-19T06:00:03Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-19",
+      "item_started_at": "2026-08-19T06:00:04Z",
+      "summary_input_tokens": 900,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:00Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:00Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:03Z",
+      "summary_input_tokens": 900,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:03Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:04Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": null,
+      "n_parallel": null,
+      "truncation_cap_tokens": null
+    },
+    {
+      "date": "2026-08-20",
+      "item_started_at": "2026-08-20T06:00:07Z",
+      "summary_input_tokens": null,
+      "n_ctx_configured": 32768,
+      "n_parallel": 1,
+      "truncation_cap_tokens": null
+    }
+  ],
+  "first": "2026-08-07",
+  "through": "2026-08-20",
+  "lostDays": [],
+  "setAside": {}
+}

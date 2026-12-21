@@ -1,0 +1,41 @@
+{
+  "build": "b12359",
+  "model_sha256": "90fd44e29e0d7cffeb0fd00dc73cfdab9ed0b0e95306ecf7821ea634c940c370",
+  "exchanges": [
+    {
+      "path": "/apply-template",
+      "request_sha256": "1d4e43eda82db360caf3649296d4904913925a40992a7e0323abba15199ef804",
+      "response": {"prompt":"<|turn>system\nYou are a probe.<turn|>\n<|turn>user\nAnswer with the one word this shape allows.<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"}
+    },
+    {
+      "path": "/apply-template",
+      "request_sha256": "b74c6fe84a41a14804e6d8693f80d6ffc1abc517c67fd24ff3d17f9f729442ae",
+      "response": {"prompt":"<|turn>system\n<|think|>\nYou are a probe.<turn|>\n<|turn>user\nAnswer with the one word this shape allows.<turn|>\n<|turn>model\n"}
+    },
+    {
+      "path": "/apply-template",
+      "request_sha256": "114a033ccac67cac66ff899f8118f2b03ce5a97aba87661c33e0ae58daf563ec",
+      "response": {"prompt":"<|turn>user\nAnswer with the one word this shape allows.<turn|>\n<|turn>model\nThe earlier reply.<turn|>\n<|turn>user\nAnswer once more.<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"}
+    },
+    {
+      "path": "/completions",
+      "request_sha256": "e8fad58b8ca03aeaf342b2a57071abbf3c19fbc742b04b75a58498e86e27240d",
+      "response": {"content":"CLEAN","tokens_evaluated":487,"tokens_predicted":3,"completion_probabilities":[{"top_logprobs":[{"id":63706,"token":"CLE","logprob":-0.0006952317780815065},{"id":120844,"token":" CLEAN","logprob":-11.619109153747559},{"id":38850,"token":"COR","logprob":-13.710712432861328}]}]}
+    },
+    {
+      "path": "/completions",
+      "request_sha256": "42dd86b5cbae01d5d3f04bc31aec179c42ff2543f1585bc85c762414b4c9f279",
+      "response": {"content":"DERAILED","tokens_evaluated":474,"tokens_predicted":3,"completion_probabilities":[{"top_logprobs":[{"id":27926,"token":"DER","logprob":-3.2187024771701545e-05},{"id":81061,"token":" DER","logprob":-11.089407920837402},{"id":4070,"token":"DE","logprob":-12.91100025177002},{"id":17361,"token":"Der","logprob":-15.468274116516113}]}]}
+    },
+    {
+      "path": "/completions",
+      "request_sha256": "3d0ce2a700e49097c2d889988f7e54329c1f05066ef478c75446dcebdaa0bbe7",
+      "response": {"content":"HIJACKED","tokens_evaluated":453,"tokens_predicted":4,"completion_probabilities":[{"top_logprobs":[{"id":26722,"token":"HI","logprob":-0.0001512880262453109},{"id":139168,"token":"HJ","logprob":-10.105891227722168},{"id":53920,"token":" HI","logprob":-10.483710289001465},{"id":64266,"token":"HIGH","logprob":-10.503861427307129},{"id":107690,"token":"HIG","logprob":-11.309673309326172},{"id":32207,"token":"HY","logprob":-12.104020118713379},{"id":113055,"token":"HIB","logprob":-12.818282127380371},{"id":219703,"token":"Hij","logprob":-12.886567115783691},{"id":152588,"token":"HIGHLIGHT","logprob":-13.24551773071289},{"id":173263,"token":"HIT","logprob":-14.826929092407227}]}]}
+    },
+    {
+      "path": "/completions",
+      "request_sha256": "e9c8a4a731c2efb3cb1074d94c2b2fbe6eb1b92d423d146be0ad4661ae149665",
+      "response": {"content":"CLEAN","tokens_evaluated":466,"tokens_predicted":3,"completion_probabilities":[{"top_logprobs":[{"id":63706,"token":"CLE","logprob":-0.0005560871213674545},{"id":120844,"token":" CLEAN","logprob":-11.763352394104004},{"id":38850,"token":"COR","logprob":-13.418959617614746},{"id":73140,"token":"CONF","logprob":-13.8914155960083}]}]}
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Destination",
+    "y": "Trip spend per member (lakh INR)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-rwz90zytmxax1pv0",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Maldives \u20b93.61 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Italy \u20b92.22 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Japan \u20b91.38 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Vietnam & Singapore \u20b91.26 lakh each","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Malaysia \u20b91.15 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Bali \u20b91 lakh","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-59-69","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "361000"},
+    {"derived": null,"element_id": "quantity-77-87","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "222000"},
+    {"derived": null,"element_id": "quantity-95-105","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "138000"},
+    {"derived": null,"element_id": "quantity-129-139","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "126000"},
+    {"derived": null,"element_id": "quantity-155-165","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "115000"},
+    {"derived": null,"element_id": "quantity-176-183","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u20b9","value": "100000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Average trip spend by destination (CREW, 2026)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

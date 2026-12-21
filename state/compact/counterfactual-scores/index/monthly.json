@@ -1,0 +1,10 @@
+{
+  "coverage": [],
+  "entries": [
+    {"bytes": 577552,"covers": "2026-09","rows": 13568},
+    {"bytes": 1321588,"covers": "2026-10","rows": 35110}
+  ],
+  "ledger": "counterfactual-scores",
+  "period": "monthly",
+  "version": "2026-11-25"
+}

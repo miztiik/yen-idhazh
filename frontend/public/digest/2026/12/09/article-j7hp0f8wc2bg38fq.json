@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Penalty type or reporting period",
+    "y": "Amount in Singapore dollars"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-j7hp0f8wc2bg38fq",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Record total penalties and compositions (18 months to June 30, 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Composition penalties on nine institutions in the money-laundering case","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Civil penalties for insider trading by three individuals","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Financial penalties and compositions in the prior period","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Civil penalties in the prior period","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-488-501","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "29300000"},
+    {"derived": null,"element_id": "quantity-673-687","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "27450000"},
+    {"derived": null,"element_id": "quantity-919-927","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "307000"},
+    {"derived": null,"element_id": "quantity-1025-1037","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "4400000"},
+    {"derived": null,"element_id": "quantity-1083-1096","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "7160000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "MAS penalties by category and period",
+  "type": "bar",
+  "version": "2026-11-25"
+}

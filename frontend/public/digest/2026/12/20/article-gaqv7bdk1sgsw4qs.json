@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "City",
+    "y": "Property crimes per 100,000 residents"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-gaqv7bdk1sgsw4qs",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "636 crimes per 100,000 residents in November and December","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "1,018 crimes per 100,000 residents in November and December","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3879-3891","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "property","value": "636"},
+    {"derived": null,"element_id": "quantity-2288-2302","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "property","value": "1018"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Porch-pirate theft by U.S. city",
+  "type": "bar",
+  "version": "2026-11-25"
+}

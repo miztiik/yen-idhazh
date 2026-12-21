@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Crimes per lakh women",
+    "y": "Region"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "india-xy6wrr4v2zr99xjb",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Delhi: 130.7 per lakh women","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "National average: 64.6 per lakh women","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1707-1712","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "130.7"},
+    {"derived": null,"element_id": "quantity-1765-1769","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": null,"value": "64.6"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Crime rate against women in Delhi vs national average",
+  "type": "dot",
+  "version": "2026-11-25"
+}

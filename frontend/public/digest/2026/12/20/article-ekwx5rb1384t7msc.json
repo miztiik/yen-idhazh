@@ -1,0 +1,51 @@
+{
+  "axis_titles": {
+    "size": "Relative number of carriers reported per group",
+    "x": "Year-on-year change in fuel expenses (%)",
+    "y": "Year-on-year change in profits (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [
+      "m4",
+      "m5"
+    ],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ekwx5rb1384t7msc",
+  "marks": [
+    {"derived": null,"element_id": "quantity-3612-3615","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "21"},
+    {"derived": null,"element_id": "quantity-4546-4549","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "%","value": "62"},
+    {"derived": null,"element_id": "quantity-3604-3607","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "12"},
+    {"derived": null,"element_id": "quantity-4571-4574","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "80"},
+    {"derived": null,"element_id": "quantity-1841-1844","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "35"},
+    {"derived": null,"element_id": "quantity-1891-1894","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Lufthansa, IAG, Air France-KLM, Ryanair fuel costs and profits (Jan\u2013Sep 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Jet fuel share of airline costs and Middle East supply share","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Fuel cost and profit impact on European airlines",
+  "type": "bubble",
+  "version": "2026-11-25"
+}

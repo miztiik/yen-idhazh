@@ -1,0 +1,502 @@
+name: LLM-COUNCIL
+
+# The council, once a night, on its own clock. It asks every tenant registered
+# active in `judge_names` in `config/llm_council.json` to pick its work for the day, fans out over one job a
+# tenant a shard, and settles what came back.
+#
+# **Council, not judges, and the name is about where this goes** (maintainer,
+# 2026-09-18). Today the units shard a list and never confer, so on today's
+# shape `judges` would be the more literal word. What is coming is not one
+# question: autotune argues a case and needs something to adjudicate it - a
+# judge, a jury or a plain heuristic - and some of those paths will put a person
+# in the loop. One roof for all of them, named for the room rather than for the
+# one job being done in it this month.
+#
+# **The venue names no tenant.** Every verb below is the council's own and every
+# ledger it commits is named by the tenants themselves, so a repository with no
+# judge in it runs this file end to end and judges nothing.
+#
+# Judging runs separately from digest.yml to split model work over its own
+# runners. See docs/architecture/publishing/llm-council.md for the budget.
+
+on:
+  schedule:
+    # The final digest slot is declared in digest.yml. If it has the same
+    # 40-70-minute start delay and 164-184-minute runtime measured on
+    # 2026-08-23/24 (ubuntu-latest, n=3) for the old 18:20 slot, it may finish
+    # between 23:44 and 00:34 UTC. The council run can therefore overlap its
+    # publish. Both push to `main` and the settle's commit call already handles
+    # that; what the overlap costs is a queued cache restore, never a failed run.
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'One required digest date (YYYY-MM-DD, UTC).'
+        required: true
+        type: string
+      judges:
+        description: 'One or more judge names from config/llm_council.json as JSON (["name"]). Active: publish as scheduled. Paused: download only, no commits. Retired: refused. Download council-results-<run_id>.'
+        required: true
+        type: string
+
+concurrency:
+  group: llm-council
+  cancel-in-progress: false
+
+env:
+  COUNCIL_RETAIN_REPORT_EVIDENCE: 'true'
+
+jobs:
+  job_bounds:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      planning_timeout_minutes: ${{ steps.bounds.outputs.planning_timeout_minutes }}
+      collection_timeout_minutes: ${{ steps.bounds.outputs.collection_timeout_minutes }}
+      run_id: ${{ steps.identity.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/council-runtime
+
+      - id: identity
+        name: Mint the name this night files its rows under
+        run: bun run --no-install tools/council-caller/src/plan-council-run.ts run-identity >> "$GITHUB_OUTPUT"
+
+
+      - name: Prepare machine APIs
+        continue-on-error: true
+        uses: ./.github/actions/machine-apis
+        with:
+          pipeline: council
+          machine_runtime_ready: 'true'
+
+      - name: Capture the bounds runner
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        env:
+          COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
+
+      - id: bounds
+        name: Read the planning and collection bounds
+        env:
+          COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          exec bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- \
+            bun run --no-install tools/council-caller/src/read-council-job-inputs.ts bounds >> "$GITHUB_OUTPUT"
+
+      - name: Bind the bounds runner observation to this attempt
+        if: always() && env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        env:
+          COUNCIL_RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
+
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: council-bounds-${{ steps.identity.outputs.run_id }}-${{ github.run_attempt }}
+          path: backend/var/council/outgoing/job_bounds
+          if-no-files-found: warn
+          retention-days: 3
+
+  draw:
+    needs: job_bounds
+    env:
+      COUNCIL_EVENT_FILE: backend/var/council/outgoing/planner/events/planner.jsonl
+      COUNCIL_RUN_ID: ${{ needs.job_bounds.outputs.run_id }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.job_bounds.outputs.planning_timeout_minutes) }}
+    outputs:
+      date: ${{ steps.plan.outputs.date }}
+      selection: ${{ steps.plan.outputs.selection }}
+      run_id: ${{ needs.job_bounds.outputs.run_id }}
+      preparation_finished: ${{ steps.prepare.outputs.preparation_finished }}
+      matrix: ${{ steps.fanout.outputs.matrix }}
+      max_parallel: ${{ steps.fanout.outputs.max_parallel }}
+      dates: ${{ steps.fanout.outputs.dates }}
+      committed_paths: ${{ steps.fanout.outputs.committed_paths }}
+      shard_timeout_minutes: ${{ steps.bounds.outputs.shard_timeout_minutes }}
+      llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/council-runtime
+
+      - name: Prepare machine APIs
+        continue-on-error: true
+        uses: ./.github/actions/machine-apis
+        with:
+          pipeline: council
+          machine_runtime_ready: 'true'
+
+      - name: Capture the draw runner
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
+
+      # The identity binds the selection before any preparation is authorized.
+      # Scheduled judges choose dates inside the offered window and budgets.
+      - id: plan
+        name: Say which dates tonight judges
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_DATE: ${{ inputs.date }}
+          DISPATCH_JUDGES: ${{ inputs.judges }}
+          COUNCIL_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/council-caller/src/plan-council-run.ts night-plan \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # Model-free selections need no release lookup. Model cells share this
+      # exact archive selection, including on a failed-job retry.
+      - id: runtime
+        name: Say which llama.cpp build this run installs
+        if: join(fromJSON(steps.plan.outputs.selection).judges.*.model.models_file, '') != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # How long one unit may take, read from the one file that says so. A job
+      # OUTPUT because `timeout-minutes` resolves from `needs` before the job's
+      # first step, and `steps` is not readable there.
+      #
+      # Asserted to be a bare positive whole number at the one point that writes
+      # it. `timeout-minutes` takes whatever it is handed, so a value Actions
+      # cannot read as a number leaves the unit with no bound at all and the run
+      # finds out at the 6 h ceiling, where GitHub kills it with nothing
+      # written.
+      - id: bounds
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/council-caller/src/read-council-job-inputs.ts shard-bound \
+            >> "$GITHUB_OUTPUT"
+
+      - id: story_services
+        name: Prepare the native cluster service and pinned encoder
+        if: contains(fromJSON(steps.plan.outputs.selection).judges.*.tenant, 'content-similarity-judge')
+        continue-on-error: true
+        uses: ./.github/actions/prepare-story-services
+
+      # The local caller visits the entire selection, retaining independent preparations
+      # after ordinary failures. A tenant's own failure, including a failed shutdown of
+      # its helper process, is an ordinary failure. Only a fully visited batch emits the marker.
+      - id: prepare
+        name: Pick the work for each date
+        env:
+          COUNCIL_SELECTION: ${{ steps.plan.outputs.selection }}
+          COUNCIL_COMMIT: ${{ github.sha }}
+          IDHAZH_COUNCIL_ENCODER_READY: ${{ steps.story_services.outcome == 'success' && steps.story_services.outputs.preset != '' }}
+        run: |
+          set -euo pipefail
+          command=(bun run --no-install tools/council-caller/src/plan-council-run.ts prepare)
+          if [[ "${IDHAZH_MACHINE_APIS_READY:-}" == true ]]; then
+            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
+          else
+            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
+          fi
+          "${command[@]}" | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      # What tonight fans out to, asked of ready receipts rather than computed
+      # here. A cell is flat - tenant, date, shard, shards and runs_model -
+      # because a per-tenant width is not a third axis: a cross product
+      # would hand every tenant the widest tenant's width and pay a weights
+      # restore for work that runs no model.
+      #
+      # `max_parallel` is the cell count under the platform's own ceiling, never
+      # the shard width. Bound to the width, two tenants over two dates would
+      # run sixteen cells in four waves and finish across two other schedules.
+      - id: fanout
+        if: always() && !cancelled() && steps.prepare.outputs.preparation_finished == 'true'
+        name: Say what tonight fans out to and what it will commit
+        env:
+          COUNCIL_SELECTION: ${{ steps.plan.outputs.selection }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/council-caller/src/plan-council-run.ts matrix \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
+
+      - name: Bind planner evidence to this attempt
+        if: always()
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
+
+      # Only declared prepared files, manifests, platform records and planner
+      # events leave this job. Incoming bytes never share canonical scratch.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: council-selection-${{ steps.plan.outputs.date }}
+          path: backend/var/council/outgoing/planner
+          if-no-files-found: warn
+          # Three nights, so what a night wrote is still reachable while the
+          # plan can still name that night's date. One day expired before the
+          # next scheduled run even started, which threw away the work of a run
+          # that died between judging and committing.
+          retention-days: 3
+
+  judge:
+    env:
+      COUNCIL_SELECTION: ${{ needs.draw.outputs.selection }}
+      COUNCIL_RUN_ID: ${{ needs.draw.outputs.run_id }}
+      COUNCIL_TENANT: ${{ matrix.tenant }}
+      COUNCIL_DATE: ${{ matrix.date }}
+      COUNCIL_SHARD: ${{ matrix.shard }}
+      COUNCIL_SHARDS: ${{ matrix.shards }}
+      COUNCIL_RUNS_MODEL: ${{ matrix.runs_model }}
+      LLAMA_CPP_BUILD: ${{ needs.draw.outputs.llama_cpp_build }}
+      LLAMA_CPP_RELEASE: ${{ needs.draw.outputs.llama_cpp_release }}
+      COUNCIL_EVENT_FILE: backend/var/council/outgoing/shard-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}/events/${{ matrix.tenant }}/${{ matrix.date }}/${{ matrix.shard }}.jsonl
+    permissions:
+      contents: read
+      actions: read
+    needs: [job_bounds, draw]
+    # Ordinary preparation failures keep draw red without suppressing ready
+    # siblings. Cancellation or an unfinished batch authorizes no dispatch.
+    if: always() && !cancelled() && needs.draw.outputs.preparation_finished == 'true' && needs.draw.outputs.matrix != '' && needs.draw.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.draw.outputs.shard_timeout_minutes) }}
+    strategy:
+      # A unit that runs out of clock costs its own work for that day and
+      # nothing else. The settle still runs, still appends every row the other
+      # units produced, and a partial day is not counted into a record.
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.draw.outputs.max_parallel) }}
+      matrix:
+        # A flat list of cells, so a tenant's own shard width travels on the
+        # cell that uses it. `include` with no base keys is one job per entry.
+        include: ${{ fromJSON(needs.draw.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/council-runtime
+
+      - name: Prepare machine APIs
+        continue-on-error: true
+        uses: ./.github/actions/machine-apis
+        with:
+          date: ${{ matrix.date }}
+          pipeline: council
+          shard: ${{ matrix.shard }}
+          machine_runtime_ready: 'true'
+
+      - name: Capture this judging runner
+        if: env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
+
+      # Preserve each artifact directory until its identity, ownership and
+      # declared bytes have been checked, before paying for model setup.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: council-selection-*
+          merge-multiple: false
+          path: backend/var/council/incoming
+          # Passed rather than inherited. This job's permissions block names
+          # what this credential may do, and an artifact read is one of them.
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: verified
+        name: Verify this unit's prepared work and model selection
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          bun run --no-install tools/council-caller/src/plan-council-run.ts verify-work >> "$GITHUB_OUTPUT"
+
+      - id: model
+        name: Describe the admitted model's cache key
+        if: steps.verified.outputs.models_file != ''
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+        run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts describe >> "$GITHUB_OUTPUT"
+
+      - id: weights
+        name: Cache weights and runtime
+        if: steps.model.outputs.cache_key != ''
+        uses: actions/cache@v6
+        with:
+          path: |
+            backend/models
+            backend/bin
+          key: ${{ steps.model.outputs.cache_key }}
+
+      - name: Fetch and verify the selected archive and pinned weights
+        if: steps.model.outputs.cache_key != ''
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+          COUNCIL_MODEL_CACHE_HIT: ${{ steps.weights.outputs.cache-hit }}
+        run: bun run --no-install tools/council-caller/src/prepare-council-model-assets.ts fetch
+
+      # One cell is one tenant, so the in-process deadline the verb computes is
+      # about this tenant's span and nobody else's. Two tenants in one job would
+      # each be handed the whole span the venue meant for one of them.
+      - id: work
+        name: Run this unit of the tenant's work
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          exec bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- \
+            bun run --no-install tools/council-caller/src/run-owned-council-shard.ts
+
+      - name: Bind this shard's evidence to its cell and attempt
+        if: always()
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/seal-council-report.ts
+
+      # The unit commits nothing, and an artifact is the only way its rows get
+      # across. Every checkout here names no ref, so each job is pinned to the
+      # commit the run was triggered at: a row pushed at 22:40 is invisible to
+      # the collecting job, which checked out at 22:00 and decides whether every
+      # unit reported by counting what it downloaded. One settle is one push.
+      #
+      # `always()`, because the exposure was never the collecting job dying - it
+      # is a unit dying. A unit that stopped on its own clock, or was killed on
+      # the platform's, has still done every piece of work it reached, and
+      # without this that work goes in the bin however much of the bound it
+      # cost. Only this cell's declared outgoing bundle is uploaded.
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: council-metrics-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}
+          path: backend/var/council/outgoing/shard-${{ matrix.tenant }}-${{ matrix.date }}-${{ matrix.shard }}
+          if-no-files-found: warn
+          # The same three nights the selection keeps, and for the same reason:
+          # a unit's verdicts outlive the run that produced them.
+          retention-days: 3
+
+  save_council_results:
+    permissions:
+      contents: write
+      actions: read
+    needs: [job_bounds, draw, judge]
+    # A unit that died still leaves the others' work worth keeping, and a date
+    # still owes whatever its tenants settle. A failed bounds job planned
+    # nothing and cannot supply a valid total deadline for collection.
+    if: always() && needs.job_bounds.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.job_bounds.outputs.collection_timeout_minutes) }}
+    env:
+      COUNCIL_SELECTION: ${{ needs.draw.outputs.selection }}
+      COUNCIL_RUN_ID: ${{ needs.job_bounds.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: |
+            config
+            .github
+            backend/idhazh/llm
+            packages/common-contracts
+            packages/data-delivery
+            packages/ledger-file-writer
+            services/serve-pipeline-apis
+            services/data-delivery
+            services/host-fingerprints
+            services/host-probes
+            services/model-guardrails
+            services/content-similarity-judge
+            services/task-performance
+            tools/council-caller
+
+      - name: Keep collection sparse and disable implicit downloads
+        run: |
+          git config index.sparse true
+          echo "GIT_NO_LAZY_FETCH=1" >> "$GITHUB_ENV"
+
+      - id: collector_caller
+        name: Install the locked Council collector and verified delivery client
+        uses: ./.github/actions/council-runtime
+
+      - name: Prepare machine APIs
+        continue-on-error: true
+        uses: ./.github/actions/machine-apis
+        with:
+          pipeline: council
+          machine_runtime_ready: 'true'
+
+      - name: Capture the settlement runner
+        if: steps.collector_caller.outcome == 'success' && env.IDHAZH_MACHINE_APIS_READY == 'true'
+        continue-on-error: true
+        run: bun run --no-install tools/council-caller/src/run-council-machine-task.ts capture
+
+      # Keep unvalidated artifacts separate. The collector imports only named
+      # expected bundles, including planner records and no-work bookkeeping.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: council-*
+          merge-multiple: false
+          path: backend/var/council/incoming
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # One job looping the dates rather than one job a date. Two jobs of one
+      # run pushing `main` would race each other, and the workflow-level
+      # `concurrency` group does not serialise jobs inside a run.
+      - id: collector
+        name: Settle and publish every completed tenant output
+        if: always()
+        env:
+          COUNCIL_COMMIT: ${{ github.sha }}
+          COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
+          COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
+          COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
+          COUNCIL_PLANNED_DATE: ${{ needs.draw.outputs.date }}
+          COUNCIL_EVENT_FILE: backend/var/council/outgoing/collector/events/collector.jsonl
+          COLLECTOR_CALLER: ${{ steps.collector_caller.outcome }}
+        run: |
+          set -euo pipefail
+          if [[ "$COLLECTOR_CALLER" != success ]]; then
+            echo '::error title=Council collection::The locked collector did not install'
+            exit 1
+          fi
+          command=(bun run --no-install tools/council-caller/src/collect-council-results.ts)
+          if [[ "${IDHAZH_MACHINE_APIS_READY:-}" == true ]]; then
+            command=(bun run --no-install tools/council-caller/src/run-council-machine-task.ts run -- "${command[@]}")
+          else
+            unset IDHAZH_MACHINE_API_ORIGIN IDHAZH_MACHINE_API_STATE_ROOT
+          fi
+          if [[ ! -e "$COUNCIL_EVENT_FILE" && ! -L "$COUNCIL_EVENT_FILE" ]]; then
+            printf 'event_file_owned=true\n' >> "$GITHUB_OUTPUT" \
+              || echo '::warning title=Council reporting::Could not record ownership of the collector event file'
+          else
+            unset COUNCIL_EVENT_FILE
+            echo '::warning title=Council reporting::Collector event file already exists and will not be used'
+          fi
+          unset GITHUB_STEP_SUMMARY
+          exec "${command[@]}"
+
+      - name: Write the Council report from saved evidence
+        if: always()
+        continue-on-error: true
+        env:
+          COUNCIL_PLANNED_DATE: ${{ needs.draw.outputs.date }}
+          COUNCIL_MATRIX: ${{ needs.draw.outputs.matrix }}
+          COUNCIL_UNITS_RESULT: ${{ needs.judge.result }}
+          COUNCIL_PLANNING_RESULT: ${{ needs.draw.result }}
+          COUNCIL_COLLECTOR_OUTCOME: ${{ steps.collector.outcome }}
+          COUNCIL_COLLECTOR_EXIT: ${{ steps.collector.outputs.exit_code }}
+          COUNCIL_COLLECTOR_FILE_OWNED: ${{ steps.collector.outputs.event_file_owned }}
+        run: bun run --no-install tools/council-caller/src/write-council-report.ts
+
+      # Settlement writes paused judges' trial state after the unit downloads.
+      # Keep it, and active publication receipts, even when collection fails.
+      - name: Upload final council results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: council-results-${{ needs.job_bounds.outputs.run_id }}
+          path: backend/var/council
+          if-no-files-found: warn
+          retention-days: 3

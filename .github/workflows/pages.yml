@@ -1,0 +1,210 @@
+name: Pages publication
+
+# Publishes the static bundle. It builds from committed data only - nothing here
+# fetches, and nothing here runs a model (Guardrail #1).
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_run:
+    workflows:
+      - Content refresh
+      - CI
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Concurrency is declared per job below rather than here, because the two jobs
+# want opposite answers and one group for the whole run cannot tell them apart.
+# It is not a knob either: GitHub resolves `concurrency` before a job starts, so
+# nothing has read a config file yet, and there is no value a knob could hold
+# that makes cancelling a live deploy right (Guardrail #6).
+
+jobs:
+  # An automatic run may reuse already deployed code, or code verified by CI.
+  # Generated data can advance without starting CI. Manual publication remains
+  # available from the default branch. Every publish builds the triggering run's
+  # default-branch commit.
+  decide:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+        (
+          github.event.workflow_run.name == 'Content refresh' ||
+          (
+            github.event.workflow_run.name == 'CI' &&
+            (
+              github.event.workflow_run.event == 'push' ||
+              github.event.workflow_run.event == 'workflow_dispatch'
+            )
+          )
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      deployments: read
+    outputs:
+      ref: ${{ steps.rule.outputs.ref }}
+      publish: ${{ steps.rule.outputs.publish }}
+      reason: ${{ steps.rule.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+
+      - id: verify
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 backend/utilities/pages_ci_evidence.py >> "$GITHUB_OUTPUT"
+
+      - id: rule
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CONCLUSION: ${{ steps.verify.outputs.conclusion }}
+          CHECKED: ${{ steps.verify.outputs.checked }}
+          DEPLOYED: ${{ steps.verify.outputs.deployed }}
+          TIP: ${{ github.sha }}
+          DISPATCHED_REF: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python3 backend/utilities/publish_decision.py >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      site_bytes: ${{ steps.size.outputs.site_bytes }}
+      site_files: ${{ steps.size.outputs.site_files }}
+    # A newer build supersedes an older one. Publishing is last-write-wins, so an
+    # older bundle that finishes is discarded the moment the newer one deploys,
+    # and finishing it bought nothing. Cancelling it cannot strand a deployment:
+    # `deploy` needs this job, a cancelled job satisfies no `needs`, and a run
+    # whose build stopped early uploaded no artifact for a deploy to take.
+    concurrency:
+      group: pages-build
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.decide.outputs.ref }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install the backend for native build validation
+        run: pip install -e .
+
+      - name: Build
+        working-directory: frontend
+        env:
+          # The repository name is the Pages sub-path, so every asset URL needs
+          # it. Getting this wrong is the single most common Pages failure.
+          BASE_PATH: /${{ github.event.repository.name }}
+        run: npm run build
+
+      - id: size
+        name: Report published size
+        working-directory: frontend
+        run: |
+          site_bytes=$(du -sb build | cut -f1)
+          site_files=$(find build -type f | wc -l)
+          echo "site bytes: ${site_bytes}"
+          echo "site files: ${site_files}"
+          echo "site_bytes=${site_bytes}" >> "$GITHUB_OUTPUT"
+          echo "site_files=${site_files}" >> "$GITHUB_OUTPUT"
+
+      # enablement turns Pages on for a repo that has never published. Without
+      # it the first ever deploy fails with a bare "Not Found", which reads like
+      # a broken workflow rather than an unset repository switch.
+      - uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: frontend/build
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One deploy at a time, and never cancel one in flight: a half-replaced site
+    # is worse than an old one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # Records every run outcome (deployed, decide-skipped, cancelled, or failed)
+  # into state/raw/pages-publications/ via native delivery using GITHUB_TOKEN.
+  record:
+    needs: [decide, build, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 1
+
+      - uses: ./.github/actions/publication-runtime
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install Python package
+        run: pip install -e .
+
+      - name: Record Pages publication run
+        env:
+          PAGES_WORKFLOW_RUN_ID: ${{ github.run_id }}
+          PAGES_WORKFLOW_RUN_ATTEMPT: ${{ github.run_attempt }}
+          PAGES_TRIGGER_EVENT: ${{ github.event_name }}
+          PAGES_TARGET_SHA: ${{ needs.decide.outputs.ref || github.sha }}
+          PAGES_PUBLISH_DECIDED: ${{ needs.decide.outputs.publish }}
+          PAGES_DECISION_REASON: ${{ needs.decide.outputs.reason }}
+          PAGES_DECIDE_RESULT: ${{ needs.decide.result }}
+          PAGES_BUILD_RESULT: ${{ needs.build.result }}
+          PAGES_DEPLOY_RESULT: ${{ needs.deploy.result }}
+          PAGES_SITE_BYTES: ${{ needs.build.outputs.site_bytes }}
+          PAGES_SITE_FILES: ${{ needs.build.outputs.site_files }}
+        run: python backend/utilities/record_pages_publication.py

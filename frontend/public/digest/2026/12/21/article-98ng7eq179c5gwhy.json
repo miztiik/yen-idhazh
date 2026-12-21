@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Survey Respondents (%)",
+    "y": "Expectation"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-98ng7eq179c5gwhy",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "AI boosts GDP","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "AI spending adds inflation","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "AI lifts productivity (now)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "AI lifts productivity (July)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "AI is in a Dotcom-like bubble","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Risk of equity/investment drop","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-4757-4760","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "85"},
+    {"derived": null,"element_id": "quantity-4858-4861","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "78"},
+    {"derived": null,"element_id": "quantity-4925-4928","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "44"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-5005-5008"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-67","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "67%","text": null,"time": null,"unit": "%","value": "-67"},
+    {"derived": null,"element_id": "quantity-5060-5063","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "58"},
+    {"derived": null,"element_id": "quantity-5190-5193","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "61"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "SIFMA Economist Council Survey Expectations",
+  "type": "bar",
+  "version": "2026-11-25"
+}

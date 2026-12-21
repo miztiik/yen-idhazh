@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Real GDP growth",
+    "y": "Share of counties or average growth"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "business-economy-29dvef4167evq9cg",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Nationally, 2.3%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Median county, 1.5%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Esmeralda County, NV, fastest at 127.2%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Haskell County, KS, sharpest decline -32.4%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Top 10% most-populous counties averaged 2.1%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Bottom 10% least-populous counties averaged 4.5%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Warren County, MO, fastest in St. Louis metro at 13.9%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Jersey County, IL contracted -0.2%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-379-383","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "2.3"},
+    {"derived": null,"element_id": "quantity-434-438","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "1.5"},
+    {"derived": null,"element_id": "quantity-518-524","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "%","value": "127.2"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-592-598"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-32.4","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "-32.4%","text": null,"time": null,"unit": "%","value": "-32.4"},
+    {"derived": null,"element_id": "quantity-612-615","mark_id": "m12","source_text": null,"text": null,"time": null,"unit": "%","value": "10"},
+    {"derived": null,"element_id": "quantity-660-664","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "2.1"},
+    {"derived": null,"element_id": "quantity-833-838","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "13.9"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-908-913"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.2","version": "2026-11-25"},"element_id": null,"mark_id": "m15","source_text": "-0.2%","text": null,"time": null,"unit": "%","value": "-0.2"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "County-Level Real GDP Growth, 2025",
+  "type": "dot",
+  "version": "2026-11-25"
+}

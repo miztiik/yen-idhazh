@@ -1,0 +1,34 @@
+{
+  "enabled": false,
+  "removal_condition": "Remove the enablement flag when the planner is approved for production use.",
+  "dump_raw_document_contents": false,
+  "diagnostics": {
+    "failure": {
+      "max_stack_chars": 16384,
+      "max_causes": 3
+    },
+    "named_entities": {
+      "max_entities": 256,
+      "max_entity_chars": 160
+    }
+  },
+  "listener": {
+    "hostname": "127.0.0.1",
+    "port": 8787,
+    "idle_timeout_seconds": 30,
+    "max_body_bytes": 2000000,
+    "max_stage_batches": 128,
+    "parser_concurrency": 10
+  },
+  "inputs": {
+    "planning": "config/feed-ingest-plan.json",
+    "sources": "config/sources.json",
+    "extraction": "config/idhazh.json",
+    "registrations": "config/ledgers.json",
+    "output_root": "state",
+    "artifact_root": "backend/var/feed-ingest-plan",
+    "selected_articles_publish_timeout_hours": 4,
+    "health_period_limit": 32,
+    "feed_health_input_gap": false
+  }
+}

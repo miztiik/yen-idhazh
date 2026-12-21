@@ -1,0 +1,53 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Module category or delivery period",
+    "y": "Price per watt, USD (FOB China)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m5",
+      "m6",
+      "m7",
+      "m8",
+      "m9"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-n44mkh3ngnpywhfa",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "$0.109/W mainstream TOPCon module price, unchanged on the week","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Q1 2027 forward loading price for mainstream modules","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Q2 through Q4 2027 forward loading price for mainstream modules","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "$0.110/W high-efficiency TOPCon module price, heard around this level","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "$0.110/W back-contact module price, low-to-mid range","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-413-419","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "0.109"},
+    {"derived": null,"element_id": "quantity-573-579","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "$","value": "0.109"},
+    {"derived": null,"element_id": "quantity-608-614","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "$","value": "0.107"},
+    {"derived": null,"element_id": "quantity-724-730","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "$","value": "0.11"},
+    {"derived": null,"element_id": "quantity-800-806","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "$","value": "0.11"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China TOPCon solar module FOB prices by type and quarter",
+  "type": "bar",
+  "version": "2026-11-25"
+}

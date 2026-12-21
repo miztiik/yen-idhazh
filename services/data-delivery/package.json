@@ -1,0 +1,31 @@
+{
+  "name": "@idhazh/data-delivery-api",
+  "version": "2026.12.06",
+  "private": true,
+  "type": "module",
+  "description": "Standardized loopback HTTP data-delivery service for atomic Git publication of verified files. Hono, Zod, shared contracts, data-delivery, and serve-pipeline-apis host and validate the API; no published-site bytes.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./paths": "./src/declare-api-paths.ts",
+    "./contracts": "./src/declare-delivery-contracts.ts",
+    "./config": "./src/load-delivery-service-config.ts",
+    "./app": "./src/create-delivery-app.ts",
+    "./diagnostic": "./src/create-delivery-event.ts",
+    "./client": "./src/deliver-data-client.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/data-delivery": "file:../../packages/data-delivery",
+    "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
+    "hono": "^4.10.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

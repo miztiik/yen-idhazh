@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Change in index level or share price",
+    "y": "Percentage change"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "ai-svq8p6b0km4cdxet",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Nasdaq Composite Index fell more than 2% in morning trading","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "S&P 500 was down 1.2%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Nvidia shares fell nearly 9%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "AMD was down more than 9%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Intel was down more than 7%","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Coreweave and Nebius were down about 12%","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-221-223"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-2","version": "2026-11-25"},"element_id": null,"mark_id": "m6","source_text": "2%","text": null,"time": null,"unit": "%","value": "-2"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-268-272"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.2","version": "2026-11-25"},"element_id": null,"mark_id": "m7","source_text": "1.2%","text": null,"time": null,"unit": "%","value": "-1.2"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-300-302"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-9","version": "2026-11-25"},"element_id": null,"mark_id": "m8","source_text": "9%","text": null,"time": null,"unit": "%","value": "-9"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-993-995"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-9","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "9%","text": null,"time": null,"unit": "%","value": "-9"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1021-1023"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-7","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "7%","text": null,"time": null,"unit": "%","value": "-7"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1149-1152"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-12","version": "2026-11-25"},"element_id": null,"mark_id": "m11","source_text": "12%","text": null,"time": null,"unit": "%","value": "-12"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "US tech and market moves on a down day",
+  "type": "dot",
+  "version": "2026-11-25"
+}

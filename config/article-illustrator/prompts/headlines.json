@@ -1,0 +1,85 @@
+{
+  "version": "2026-12-07",
+  "changelog": [
+    { "version": "2026-12-07", "change": "Declare the ten headline-only scenes for the illustration trial." }
+  ],
+  "source": {
+    "day": "2026-12-07",
+    "version": "2026-12-03",
+    "revision": "bb88f810c014e3e93e18071e6fba9b70175aa57a",
+    "sha256": "1710e6cd7a4451fdde0a925b28396af631af721f90b7ac6762444472bcb8c1d1"
+  },
+  "template": "Full-color single-panel editorial illustration. {{scene}} Choose a palette that fits the scene. No lettering or logos.",
+  "entries": [
+    {
+      "id": "b1",
+      "item_id": "energy-y6m7ahbm19f2h1re",
+      "headline": "GM patent uses brake heat to warm EV cabins in cold weather",
+      "treatment": "illustration",
+      "scene": "Show a patent concept sketch of an electric car in winter, cut away to show heat flowing from a brake disc toward the cabin."
+    },
+    {
+      "id": "b2",
+      "item_id": "india-w2pvjjk134m3pq3h",
+      "headline": "Home loan rate hike after RBI raises repo rate",
+      "treatment": "illustration",
+      "scene": "A rising interest-rate dial pulls a lever that lifts a stack of mortgage-payment coins beside a house."
+    },
+    {
+      "id": "b3",
+      "item_id": "india-6bkh4asjxrcg5fme",
+      "headline": "Indian cities clean up only when VIPs visit",
+      "treatment": "policy-satire",
+      "scene": "Show an imagined policy cartoon: a spotless ceremonial route runs past a littered side street."
+    },
+    {
+      "id": "b4",
+      "item_id": "world-f3zdmx3sxzntx3tb",
+      "headline": "13,000 runners dress as Santa for Liverpool's Christmas fun run",
+      "treatment": "illustration",
+      "scene": "Show a crowd of Santa-costumed runners; one holds up a slipping beard midstride."
+    },
+    {
+      "id": "b5",
+      "item_id": "india-26p6fsybc7nkbmvn",
+      "headline": "India plans salt tax, warning labels to curb rising non-communicable diseases",
+      "treatment": "illustration",
+      "scene": "Show a salt shaker, coins, and an unbranded packet with a warning symbol sitting on a draft policy folder."
+    },
+    {
+      "id": "b6",
+      "item_id": "energy-4f2aa8m7wyhgefdy",
+      "headline": "Einride unveils Level 4 autonomous snow tank for remote deliveries",
+      "treatment": "illustration",
+      "scene": "Show a conceptual driverless tracked delivery vehicle carrying parcels along a snowy trail."
+    },
+    {
+      "id": "b7",
+      "item_id": "world-y1217mdf8wfpdjqh",
+      "headline": "Modular integrated construction could make homes as easy to build as cars",
+      "treatment": "illustration",
+      "scene": "Show a prefabricated room and a car body moving along parallel assembly lines as a visual analogy."
+    },
+    {
+      "id": "b8",
+      "item_id": "world-egathc5n0yvmdj5t",
+      "headline": "Harry Potter publisher gets initial \u20ac8.6m payout from Anthropic in record copyright settlement",
+      "treatment": "illustration",
+      "scene": "Show a plain book and a server on opposite pans of a justice scale, with coins beside the book."
+    },
+    {
+      "id": "b9",
+      "item_id": "business-economy-qp2p86ghwxqeyrv3",
+      "headline": "Satya Nadella says matching AI to task value beats chasing giant models",
+      "treatment": "illustration",
+      "scene": "Show a small wrench fitting a bolt while an oversized wrench beside it cannot grip it."
+    },
+    {
+      "id": "b10",
+      "item_id": "india-v7h1hdnjw9ptf685",
+      "headline": "Indian Railways makes meals compulsory on 39 Vande Bharat trains for two years",
+      "treatment": "policy-satire",
+      "scene": "Show an imagined train passenger opening the tray table to find dinner already waiting."
+    }
+  ]
+}

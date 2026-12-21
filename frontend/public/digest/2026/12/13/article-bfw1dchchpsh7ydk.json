@@ -1,0 +1,65 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Airport",
+    "y": "Average on-time performance (%)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m8",
+      "m9",
+      "m10",
+      "m11",
+      "m12",
+      "m13",
+      "m14",
+      "m15"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bfw1dchchpsh7ydk",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Mumbai (10-month average)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Chennai","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "CSMIA, January 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "CSMIA, August 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "CSMIA, October 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Hyderabad","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Bengaluru","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "Delhi (Oct 2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-682-688","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "%","value": "73.65"},
+    {"derived": null,"element_id": "quantity-779-785","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "%","value": "93.45"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1136-1141"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-46.2","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "46.2%","text": null,"time": null,"unit": "%","value": "-46.2"},
+    {"derived": null,"element_id": "quantity-1182-1187","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "86.1"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1221-1226"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-74.1","version": "2026-11-25"},"element_id": null,"mark_id": "m12","source_text": "74.1%","text": null,"time": null,"unit": "%","value": "-74.1"},
+    {"derived": null,"element_id": "quantity-1295-1301","mark_id": "m13","source_text": null,"text": null,"time": null,"unit": "%","value": "87.78"},
+    {"derived": null,"element_id": "quantity-1318-1324","mark_id": "m14","source_text": null,"text": null,"time": null,"unit": "%","value": "87.73"},
+    {"derived": null,"element_id": "quantity-1411-1417","mark_id": "m15","source_text": null,"text": null,"time": null,"unit": "%","value": "78.61"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "On-Time Performance Across India's Major Airports (First 10 Months of 2026)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

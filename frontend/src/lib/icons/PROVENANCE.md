@@ -1,0 +1,77 @@
+# Icon provenance
+
+**Last Updated**: 2026-12-09
+
+## Source
+
+[Lucide](https://lucide.dev), version `0.544.0` of `lucide-static`, downloaded 2026-08-29.
+
+## Licence
+
+The upstream SVGs use ISC. Lucide is a fork of Feather Icons. The licence text
+ships with the upstream package and permits use, copying and modification with
+the copyright notice retained.
+
+```
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of
+Feather (MIT). All other copyright (c) for Lucide are held by Lucide Contributors
+2022.
+```
+
+## What is committed
+
+Console destinations use `summaries` from `file-text`, `judgement` from `scale`,
+and `voices` from `messages-square` (paired speech bubbles), unmodified from
+the same upstream version.
+
+The explorer's three further chart choices use unmodified Lucide 0.544.0 sources:
+`shape-side-by-side` from Lucide `align-start-vertical`, SHA-256 is `c5263b3a6c487881926ca3e54bc99d6f6078c3e5ed747b436919a3b15ea7a97a`;
+`shape-days` from Lucide `calendar-check`, SHA-256 is `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`;
+`shape-flow` from Lucide `split`, SHA-256 is `ff1bca7cff2e92d35251d641fe1e36eb5c0393f5a96e0878bfd8d633ba4cdd84`.
+
+Only icons in use are committed under `svg/`. Data explorer added `query-run` from Lucide `play`, `list-refresh` from `refresh-cw`, `sort-ascending` from `arrow-up`, `sort-descending` from `arrow-down`, `copy` from `copy`, `saved` from `bookmark`, `forget` from `x`, `history` from `history`, `share-link` from `link`, `shape-series` from `chart-line`, `shape-ranked` from `chart-bar`, `shape-distribution` from `chart-column`, `shape-scatter` from `chart-scatter` and `docs` from `book-open`. The upstream
+package is NOT a dependency: it was installed once to extract these files and
+removed. Data explorer density added `ledgers` from Lucide `database`,
+`query-editor` from `square-terminal` and `column-list` from `columns-3`.
+The Data explorer's column pills added `choice-list` from Lucide `chevron-down`,
+the mark at a pill's end that says the pill opens a list; the unmodified file's
+SHA-256 is `547c967aba14e42e708e9635cac3cd98282b513e89ac18d87d0c07db3e2748da`.
+Measured 2026-10-08: 35 files, 4,251 B of marks, against the 40 KB budget in the rows
+that added them.
+
+Each vendored file keeps its upstream geometry, 24-unit box and `currentColor`
+stroke. The filename is a semantic id this project chose - `topic-ai`, not
+`cpu` - because the page names what a mark means, never what it looks like.
+
+The reading page's return control uses `go-top` from Lucide
+`chevron-up`, unmodified from the same upstream version.
+The shared footer uses `previous-edition` from `chevron-left`, `archive` from
+`calendar-check` (SHA-256 `397142a6dac44158ef3dee0c575c2a81527c416a1222d87ee2ec870c96a3d110`),
+and `source-code` from `code-xml` in the same version.
+The Pipelines destination uses `workflow` from Lucide `workflow` (ISC / Feather MIT, unmodified from v0.544.0) and the Operations destination uses `activity` from Lucide `activity` (ISC / Feather MIT, unmodified from v0.544.0). Operations sub-tabs use `zap` from Lucide `zap` (Pages & Live, unmodified from v0.544.0), `layers` from Lucide `layers` (Corpus, unmodified from v0.544.0), `council`, and `gardener-compact`.
+The `council` glyph is original project artwork with no upstream source. Its
+three figures identify the Council panel and use the same box and stroke as the
+rest of the set.
+The `gardener-compact` glyph is original project artwork with no upstream
+source. It draws horizontal inward compaction around a centre rule using open
+non-touching chevrons with no filled triangles, inside the same 24-unit box and
+`currentColor` stroke.
+Console controls and disclosure buttons add five Lucide 0.544.0 icons:
+`info` from Lucide `info` (unmodified), `theme-light` from Lucide `sun`
+(unmodified), `panel-left-close` from Lucide `panel-left-close` (unmodified),
+`panel-left-open` from Lucide `panel-left-open` (unmodified), and `pin` from
+Lucide `pin` rotated 45 degrees around `(12, 12)` inside the shared 24-unit
+viewBox with a lighter outline handle (`stroke-width="1.5"`) and visibly
+heavier needle (`stroke-width="2.8"`) with zero fill.
+
+## How a new icon is added
+
+1. Place the source SVG in `svg/<semantic-id>.svg`, keep upstream files
+   unmodified, and record the source here. Add the semantic id to
+   `manifest.json`: the named list is the generator's input, so a source file
+   alone does not include an icon in the site.
+2. Run `npm run build:icons` to regenerate `generated.ts` and sort the manifest.
+   Never hand-edit `generated.ts`.
+3. Use the generated `IconId` type for icon selections. The console destination
+   map enforces it, and `icons.spec.ts` checks that every destination renders
+   SVG geometry rather than an empty icon.

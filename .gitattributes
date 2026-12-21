@@ -1,0 +1,107 @@
+# Unknown future file types still need a deterministic default. Git detects
+# whether the content is text; text uses LF and binary content stays untouched.
+* text=auto eol=lf
+
+# Human-edited tunables. A config file whose bytes shift with the checkout would
+# change the hash the run manifest records for it.
+config/*.json text eol=lf
+
+# No ledger under `state/` is CSV, and no path takes a union merge driver. A
+# union settled two appends to one shared file, and a lost push race used to
+# stack them - a job's checkout is pinned to the commit that triggered its run,
+# so a second attempt appended rows the first had already pushed, and the union
+# kept both. Every ledger now gives each writer a file of its own, so there is
+# nothing for a union to settle. `*.csv text eol=lf` near the bottom of this
+# file still pins the CSV files that are left: test fixtures and the published
+# month copies.
+
+# Clean article parts are addressed by their exact LF bytes. A merge may not
+# splice two snapshots or change a part whose digest names its content.
+corpus/*/active/*.jsonl text eol=lf -merge
+corpus/*/corpus.meta.json text eol=lf -merge
+corpus/*/corpus-squash.meta.json text eol=lf -merge
+
+# Test fixtures are byte-exact inputs. A golden summary, a canary payload, or a
+# captured page is compared against a fresh pipeline run, so any end-of-line
+# conversion would fail the comparison on whichever machine has the other
+# core.autocrlf setting.
+tests/fixtures/** text eol=lf
+
+# Recorded process output, kept exactly as the process wrote it. `llama-server
+# --help` pads its continuation lines, so the whitespace gate rejects the
+# capture - and stripping those spaces would make the file a report of what the
+# binary printed rather than the bytes it printed. A recording that has been
+# tidied is no longer evidence, and evidence is the only reason to commit one.
+tests/fixtures/runtime/*.txt -whitespace
+
+# Source files are edited on Windows and Linux. Keep diffs about code, not line
+# endings.
+*.py text eol=lf
+*.ts text eol=lf
+*.svelte text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Prose is reviewed line by line. A checkout must not rewrite the document.
+*.md text eol=lf
+
+# The prompts are fingerprint inputs: `fingerprint.build_inputs` hashes the
+# prompt string, so their bytes are part of the determinism stamp. Python's
+# `read_text` folds CRLF to LF before that hash, which is why a CRLF copy has
+# never broken a fingerprint - but an unpinned file still shows as modified on
+# a fresh Linux checkout, and a dirty tree is what aborts the publish push.
+*.txt text eol=lf
+
+# The rest of the authored surface. Every one of these was unpinned until a
+# CRLF blob in a single doc aborted a rebase and discarded a whole day's
+# digest; pinning the file type is cheaper than finding the next one.
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.ipynb text eol=lf
+*.toml text eol=lf
+*.svg text eol=lf
+*.csv text eol=lf
+.editorconfig text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Shell a workflow step runs. A CRLF blob here is not a diff nuisance, it is a
+# broken job: the runner's bash reads the carriage return as part of the shebang
+# and as part of every command.
+*.sh text eol=lf
+
+# Published digest payloads. Their sha256 is recorded in the run manifest and
+# re-verified, so the stored bytes and the checked-out bytes must agree.
+frontend/public/**/*.json text eol=lf
+frontend/public/**/*.md text eol=lf
+
+# The month search index's vector sibling: raw int8 laid end to end, not text.
+# An end-of-line conversion here would rewrite bytes inside a vector, and every
+# offset after it, and each one would still decode without complaint.
+frontend/public/assist/index/*.bin binary
+
+# Downloaded, not authored: never diff or eol-convert these.
+*.woff2 binary
+*.gguf binary
+*.png binary
+*.webp binary
+*.onnx binary
+*.wasm binary
+
+# The two roots the ledger door files under. Every data file there has one
+# writer and is written once, and every index is rewritten whole by one
+# writer, so a text merge of any of them could only splice two writers'
+# bytes into a file neither wrote: `-merge` stops the push and asks.
+# Path-anchored, so a generic name elsewhere in the repository cannot match.
+# `*.parquet binary` is last so it wins over `tests/fixtures/** text` above - a
+# parquet fixture converted as text would be a file no reader can open.
+state/**/*.parquet                -merge
+state/compact/**/index/*.json      -merge
+*.parquet                         binary
+
+# These approved captures are pinned by their original bytes, including CRLF.
+corpus/story-dataset-1/articles.jsonl binary
+corpus/story-dataset-1/approved-examples.json binary
