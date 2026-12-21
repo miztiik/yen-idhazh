@@ -1,6 +1,6 @@
 # Run the Gates
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 Set up a machine, then run every check `CLAUDE.md` section 9 asks for before a
 merge. This page owns the project's actual gate commands; the neutral PR
 lifecycle that calls for them is
@@ -197,7 +197,10 @@ does not install frontend packages for it; the selector uses Node's built-ins.
 application jobs. `bun` selects the native packages for changes to their
 code, configuration, contracts, recorded fixtures or workflow wiring.
 `logic` and `tooling` select the corresponding frontend tests. `unieval` runs
-the standalone Python suite and cross-language wire check on Linux.
+the standalone Python suite and cross-language wire check on Linux. `gardener`
+runs the Gardener package's check and tests, and its Python parity test, in a job
+of their own, for changes to `services/gardener/`, the shared contracts and
+`config/gardener/`.
 `workflow_files` selects the workflow-file lint when a path under
 `.github/workflows/` or `.github/actions/` changes. Dispatch
 and unreadable ranges select all these checks. A document named in
@@ -469,6 +472,26 @@ CI installs the harvester before backend binding checks and runs its
 native suite with the normal selected Bun gate. The
 [API reference](../reference/harvest-corpus-api.md) owns formats, bounds,
 scratch evidence and the publication boundary.
+
+For the Gardener planner (`services/gardener`), install the contracts and the
+package (using `--linker=isolated` on Windows if file copying is blocked), check
+and test it, then hold it to the Python planner it replaces. The parity test
+starts the TypeScript planner with `bun`, so the package must be installed before
+pytest runs; the `gates` job installs it for that reason, while the package's own
+check and tests run in the `gardener` job:
+
+```powershell
+bun install --frozen-lockfile --cwd .\packages\common-contracts
+bun install --frozen-lockfile --cwd .\services\gardener
+bun run --cwd .\services\gardener check
+bun run --cwd .\services\gardener test
+.\.venv\Scripts\python.exe -m pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py
+```
+
+The suite reads the committed `config/gardener/` and builds every other input in
+a temp folder, and no check reaches the network. The
+[Gardener architecture](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)
+owns what the planner decides.
 
 Maintainer ruling, 2026-10-21: remaining feed-planner development and tests do not
 invoke Python or introduce Python tests/helpers. Its isolated workflow does
