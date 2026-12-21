@@ -56,6 +56,8 @@ export async function preparePublisherCandidate(input: {
   firstCandidate: boolean;
   previousSearch?: RetryDigestSearch;
   landedEvidence?: Readonly<Record<string, number>>;
+  /** Admitted Work files the console band reads even when they are not on the base. */
+  workFiles?: readonly { path: string; bytes: Uint8Array }[];
   corpus: ReturnType<typeof createDigestCorpusStager>;
   performance: PublisherPerformance;
   limits: PublisherBaseLimits;
@@ -139,6 +141,7 @@ export async function preparePublisherCandidate(input: {
     admission: admission.workers, writer, settings: observationsConfig.settings,
     extraction: observationsConfig.extraction, healthRegistration: observationsConfig.healthRegistration,
     evaluationRegistration: observationsConfig.evaluationRegistration, signal: control.signal,
+    ...(input.workFiles === undefined ? {} : { workFiles: input.workFiles }),
   });
   const candidateBase = { ...base, scoreRows: observations.scoreRows.rows, healthRows: observations.healthRows.rows };
   const policy = projectTopStoriesPolicy(JSON.parse(await readFile(join(configRoot, "idhazh.json"), "utf8")));

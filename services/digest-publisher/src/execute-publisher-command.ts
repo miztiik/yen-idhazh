@@ -48,8 +48,11 @@ export async function executeAdmittedPublisher(input: {
   settings: Awaited<ReturnType<typeof loadDigestPublisherSettings>>;
   control: import("./publisher-base-git").PublisherBaseControl & { signal: AbortSignal };
   performance: import("./record-publisher-performance").PublisherPerformance;
-  /** Work evidence already confirmed on main, by state-relative path to byte count. */
-  workEvidence?: Readonly<Record<string, number>>;
+  /** Work evidence the landing confirmed (by state-relative path to byte count) and the admitted files the band may read. */
+  workEvidence?: {
+    landed: Readonly<Record<string, number>>;
+    files: readonly { path: string; bytes: Uint8Array }[];
+  };
 }) {
   const { prepared, request, source, settings, control, performance, workEvidence } = input;
   const { signal } = control;
@@ -82,7 +85,7 @@ export async function executeAdmittedPublisher(input: {
         source: request.source, mode: request.mode, assemblySettings, recordSettings, registrations,
         completedAt, firstCandidate: failures === 0, corpus, performance, limits: settings.limits, control,
         ...(previousSearch === undefined ? {} : { previousSearch }),
-        ...(workEvidence === undefined ? {} : { landedEvidence: workEvidence }),
+        ...(workEvidence === undefined ? {} : { landedEvidence: workEvidence.landed, workFiles: workEvidence.files }),
       });
       return { snapshot, committer, preparedCandidate };
     } catch (error) {

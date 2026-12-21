@@ -64,9 +64,11 @@ const shards = async (fixture: Fixture, numbers: number[]): Promise<WorkReceiptA
 
 test("no receipts is none, and receipts that could not be fetched are not-landed", async () => {
   const unused: Fixture = { root: "unused", remote: "unused", seed: "unused", revision: "a".repeat(40) };
-  expect(await land(unused, { archives: new Map(), unavailable: false })).toEqual({ outcome: "none", landed: {}, refused: [] });
+  expect(await land(unused, { archives: new Map(), unavailable: false })).toEqual({
+    outcome: "none", landed: {}, files: [], refused: [],
+  });
   expect(await land(unused, { archives: new Map(), unavailable: true })).toEqual({
-    outcome: "not-landed", landed: {}, refused: [],
+    outcome: "not-landed", landed: {}, files: [], refused: [],
   });
 });
 
@@ -102,6 +104,7 @@ test("a path already on main with other bytes refuses only its shard", async () 
     expect(result.outcome).toBe("refused");
     expect(result.refused).toEqual([1]);
     expect(Object.keys(result.landed).sort()).toEqual([relative(healthPath(0)), relative(tracePath(0))].sort());
+    expect(result.files.map(file => file.path).sort()).toEqual([healthPath(0), tracePath(0)].sort());
     expect(onRemote(fixture, "show", `main:${healthPath(0)}`)).toBe(healthRows(0));
     expect(() => onRemote(fixture, "cat-file", "-e", `main:${tracePath(1)}`)).toThrow();
   });
@@ -110,7 +113,9 @@ test("a path already on main with other bytes refuses only its shard", async () 
 test("an origin that cannot be reached leaves the evidence not-landed instead of throwing", async () => {
   await withSeededRepository(async fixture => {
     git(fixture.seed, "remote", "set-url", "origin", join(fixture.root, "missing.git"));
-    expect(await land(fixture, await shards(fixture, [0]))).toEqual({ outcome: "not-landed", landed: {}, refused: [] });
+    const result = await land(fixture, await shards(fixture, [0]));
+    expect(result).toMatchObject({ outcome: "not-landed", landed: {}, refused: [] });
+    expect(result.files.map(file => file.path).sort()).toEqual([healthPath(0), tracePath(0)].sort());
   });
 }, 300_000);
 
@@ -137,7 +142,8 @@ test("a check admits and reports a refused shard but pushes nothing", async () =
     });
     const receipts = await shards(fixture, [0]);
     const result = await land(fixture, { ...receipts, archives: new Map([...receipts.archives, [1, tampered]]) }, { land: false });
-    expect(result).toEqual({ outcome: "refused", landed: {}, refused: [1] });
+    expect(result).toMatchObject({ outcome: "refused", landed: {}, refused: [1] });
+    expect(result.files.map(file => file.path).sort()).toEqual([healthPath(0), tracePath(0)].sort());
     expect(onRemote(fixture, "rev-list", "--count", `${fixture.revision}..main`)).toBe("0");
   });
 }, 300_000);

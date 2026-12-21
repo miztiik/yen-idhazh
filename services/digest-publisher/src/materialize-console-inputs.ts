@@ -52,6 +52,8 @@ export async function materializeConsoleInputs(input: {
   candidateManifest?: unknown;
   /** The changed candidate's manifest will be staged after observation rows are read. */
   candidateDayPending?: boolean;
+  /** Admitted Work files that may not be on the base yet; only raw day directories the band reads take them. */
+  workFiles?: readonly { path: string; bytes: Uint8Array }[];
 }) {
   const today = day(input.today);
   if (!Number.isSafeInteger(input.windowDays) || input.windowDays < 1) throw new Error("Invalid console window");
@@ -186,7 +188,18 @@ export async function materializeConsoleInputs(input: {
       else warnings.push({ ledger, kind: "raw", date, path: directory.replace(/^state\//, "") });
     }
   }
+  // The base wins any path it already holds, so a sealed file never contradicts what is committed.
+  const candidates = (input.workFiles ?? []).filter(file => rawDirectories.has(file.path.slice(0, file.path.lastIndexOf("/"))));
+  const held = new Set<string>();
+  for (const batch of batches(candidates.map(file => file.path))) {
+    for (const [path, entry] of await input.snapshot.git.entries(batch)) if (entry !== null) held.add(path);
+  }
+  const workOverlay = candidates.filter(file => !held.has(file.path));
   const selectedPaths = [...paths].sort();
   await input.snapshot.materializeNamed(selectedPaths);
-  return { baseCommit: input.snapshot.baseCommit, anchor, first, selectedPaths, warnings };
+  await input.snapshot.materializeFiles(workOverlay);
+  return {
+    baseCommit: input.snapshot.baseCommit, anchor, first, selectedPaths, warnings,
+    overlayPaths: workOverlay.map(file => file.path).sort(),
+  };
 }
