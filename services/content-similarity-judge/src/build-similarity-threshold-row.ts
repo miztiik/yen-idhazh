@@ -9,7 +9,7 @@ import {
 import { fitThresholdCurve, scoreAt, thresholdPull } from "./fit-threshold-curve";
 import { upperFitText } from "./measure-similarity-probability";
 import { GRID_NOISE, type ReviewJudgeKnobs } from "./read-similarity-preparation-settings";
-import { endColumns, runnerColumns } from "./reduce-similarity-night";
+import { runnerColumns } from "./reduce-similarity-night";
 import { adaptiveEvidence, byDate, lookbackDays, newestPairs, nightMeaning } from "./select-threshold-evidence";
 
 export function buildSimilarityThresholdRow(input: {
@@ -63,8 +63,9 @@ export function buildSimilarityThresholdRow(input: {
       columns: {
         threshold_before: before, share_level: share, nights_used: evidence.nights, usable_pairs_used: evidence.scores.length,
         window_first_date: evidence.first, curve_intercept: curve?.intercept ?? null, curve_steepness: curve?.steepness ?? null,
-        pull_centre: pull, pull_spread: rules.pull_spread,
+        pull_centre: pull, pull_spread: null,
         ...decideThresholdMove(side, before, estimate, evidence.scores.length, previous, nearestOther, rules),
+        move: null,
       },
     };
   }
@@ -79,6 +80,6 @@ export function buildSimilarityThresholdRow(input: {
     judge_model: stamp?.judge_model ?? null, judge_policy_version: stamp?.judge_policy_version ?? null, config_versions: input.versions,
     ...prefixBound("lower", low.columns), ...prefixBound("upper", high.columns),
     upper_fit_evidence: upperFitText(high.evidence, stamp, high.columns.curve_intercept !== null, config.diagnostics.fit_pair_limit, date, runId),
-    ...endColumns(draw, tonight), ...runnerColumns(input.readings, input.shards),
+    ...runnerColumns(input.readings, input.shards),
   });
 }

@@ -42,7 +42,7 @@ Table C - Status Reckoner
 | 2 | Ship the reason request dark | 1 | C | DONE | symmetrical-tribble | - | - |
 | 3 | Measure the reason and enable it | 2 | D | PENDING | - | - | - |
 | 4 | Console shows the canary reason | 1 | C | PENDING | - | - | - |
-| 5 | Stop writing the unread columns | 1 | C | PENDING | - | - | - |
+| 5 | Stop writing the unread columns | 1 | C | DONE | improved-waffle | - | - |
 | 6 | Stop declaring the unread columns | 5 | D | PENDING | - | - | - |
 | 7 | Own the runner report and judge settings in TypeScript | - | A | DONE | jubilant-umbrella | - | - |
 | 8 | Own the two judge ledgers in TypeScript | 2, 6 | E | PENDING | - | - | - |
