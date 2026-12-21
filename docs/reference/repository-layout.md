@@ -1,6 +1,6 @@
 # Repository Layout
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-21
 
 Every top-level directory, what it holds, who writes it, and whether a reader
 ever sees it. Read this before adding a directory, or when deciding where a new
@@ -50,6 +50,7 @@ question, and the four answers do not mix.
 | `services/faithfulness-scorer/` | Job-local TypeScript ONNX faithfulness API serving both the digest scorer (`2026-12-16`) and standalone document evaluation (`2026-12-17`) on `127.0.0.1:8797`. Model checks use `config/summary-evals/faithfulness-scorer.json` and write only run-local evidence. [Scorer architecture](../architecture/evaluation/digest-faithfulness.md) | a person | no |
 | `services/cluster-stories/` | Native TypeScript event-clustering producer and consumer for Digest assembly, conflict rebuilds, Recovery, Canary projection and nightly Judge draws, with run-local vector caching and UUID state resolution; [cluster architecture](../architecture/cluster-stories.md) | a person | no |
 | `services/content-similarity-judge/` | Native TypeScript Council similarity judge, threshold-advice fitter, offline freeze/capture/score evaluator, saved-attempt threshold replay and holdout-sheet CLI; [judge architecture](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md) | a person | no |
+| `services/gardener/` | Native TypeScript Gardener (`@idhazh/gardener`). So far the pure shard planner and the reader of the task declarations the config names, held to the Python planner by `backend/tests/gardener/test_plan_typescript_parity.py`; the job-local HTTP service, the task engines and the history rewrite arrive row by row, and no workflow calls it yet; [gardener architecture](../architecture/publishing/idhazh-gardener.md) | a person | no |
 | `services/summary_evaluator/` | Installed Python UniEval evaluator (`python -m summary_evaluator --routes unieval` on `127.0.0.1:3011`) with `serve_http/`, `shared/` and `unieval/` children under `src/summary_evaluator/`; one locked distribution with an owned CPU worker and a locked path dependency on `services/local_api_host/`. Previous `api.json` readers (`2026-11-08` and `2026-11-07`) live with the serving contracts. Service cases stay in `tests/` and `tests/summary_evaluator_cases/`; settings live in `config/summary-evals/`; recorded UniEval fixtures retain their provenance | a person | no |
 | `services/text_analysis/` | Container for independent provider projects. New files belong in provider subdirectories, never directly at this root; GLiNER additions go under `services/text_analysis/gliner/`. | a person | no |
 | `services/text_analysis/spacy/` | Complete installed Python multilingual spaCy feature API, its manifest/lock, process-pool/model runtime, tests and model preparation script. The parent `services/text_analysis/` is a container with no loose spaCy project files. Production settings live in `config/text-analysis/`; the API writes only HTTP responses and stderr CloudEvents. [API architecture](../architecture/text-analysis/text-analysis-api.md) | a person | no |

@@ -17,9 +17,9 @@ import { shouldScoreDigestRun } from "../src/build-digest-eval-row";
 import { readDigestWorkSettings } from "../src/run-digest-shard";
 import { captureWorkModel, closeAndRecordWorkModel, RuntimeOutcomeSchema, warnWork } from "./close-work-model";
 import { prepareWorkVisualInput, readWorkVisualSettings, WORK_VISUAL_HISTORY_FILE } from "./prepare-work-visual-input";
-import { readWorkDeliveryEvidence, WORK_RECEIPT_ROOTS } from "./read-work-receipts";
+import { WORK_RECEIPT_ROOTS } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { readWorkflowDigestShard } from "./read-workflow-digest-shard";
-import { recordDigestShardLaunch } from "./record-digest-shard";
+import { recordWorkShardEvidence } from "./record-work-shard-evidence";
 import { runDigestShardLaunch } from "./run-digest-shard";
 
 const JOB_PATH = "backend/var/digest-work";
@@ -155,20 +155,8 @@ async function runOwned(layout: Layout, signal: AbortSignal) {
 
 async function record(layout: Layout, signal: AbortSignal) {
   const { trusted, settings, record } = await bindWork(layout, signal);
-  let recordFiles: Awaited<ReturnType<typeof recordDigestShardLaunch>>["completed_files"] = [];
-  let recordError: { cause: unknown } | undefined;
-  try {
-    const recorded = await recordDigestShardLaunch(record);
-    recordFiles = recorded.completed_files;
-    console.log(JSON.stringify({ event: "digest_shard_recorded", status: recorded.status,
-      items_planned: recorded.items_planned, items_recorded: recorded.items_recorded,
-      eval_rows_recorded: recorded.eval_rows_recorded }));
-  } catch (error) {
-    warnWork("sealed_record_refused");
-    recordError = { cause: error };
-  }
-  const { scopes, receipts } = await readWorkDeliveryEvidence({
-    ...layout, date: trusted.date, writer: trusted.writer, recordFiles, warn: warnWork,
+  const { scopes, receipts, recordError } = await recordWorkShardEvidence({
+    layout, date: trusted.date, writer: trusted.writer, record, warn: warnWork,
     assignedItemIds: new Set(trusted.selection.articles.filter(article => article.worker_assignment === trusted.shard)
       .map(article => article.item_id)),
   });

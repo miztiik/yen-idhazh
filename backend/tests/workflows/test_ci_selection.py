@@ -48,7 +48,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
         (
@@ -57,7 +57,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "false", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
         (
@@ -66,7 +66,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
         (
@@ -75,7 +75,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "true", "tooling": "false",
                 "text_encoder": "true", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
         (
@@ -84,7 +84,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "true", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "true",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
         (
@@ -93,7 +93,16 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "true", "bun": "false", "logic": "true", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "true",
+                "gardener": "false", "workflow_files": "true",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/gardener/src/plan-gardener-shards.ts"],
+            {
+                "code": "true", "bun": "false", "logic": "false", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "workflow_files": "false",
             },
         ),
         (
@@ -102,7 +111,7 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             {
                 "code": "false", "bun": "false", "logic": "false", "tooling": "false",
                 "text_encoder": "false", "faithfulness": "false", "unieval": "false",
-                "workflow_files": "false",
+                "gardener": "false", "workflow_files": "false",
             },
         ),
     ],

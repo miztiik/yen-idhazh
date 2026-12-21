@@ -36,6 +36,7 @@ export type CiAnswer = {
 	text_encoder: boolean;
 	faithfulness: boolean;
 	unieval: boolean;
+	gardener: boolean;
 	workflow_files: boolean;
 };
 
@@ -91,6 +92,15 @@ const UNIEVAL_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
+// The Gardener's own job: its package, the contracts and committed declarations it reads, and this file.
+const GARDENER_TEST_INPUTS = [
+	/^services\/gardener\//,
+	/^packages\/common-contracts\//,
+	/^config\/gardener\//,
+	/^\.github\/workflows\/ci\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
 // A dispatch or an unreadable range cannot say which file changed, so it lints too.
 const WORKFLOW_FILE_INPUTS = [
 	/^\.github\/(?:workflows|actions)\//,
@@ -107,6 +117,7 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path))),
 		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
 		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path))),
+		gardener: reasons.some(({ path }) => GARDENER_TEST_INPUTS.some((input) => input.test(path))),
 		workflow_files: reasons.some(({ path }) => WORKFLOW_FILE_INPUTS.some((input) => input.test(path)))
 	};
 }
@@ -209,7 +220,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
-		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
+		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
 			|| path === '.github/workflows/llm-council.yml'
@@ -222,7 +233,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;
-			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges';
+			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Gardener planner against its Python twin';
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);

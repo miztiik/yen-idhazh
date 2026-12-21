@@ -55,6 +55,7 @@ export async function preparePublisherCandidate(input: {
   completedAt: string;
   firstCandidate: boolean;
   previousSearch?: RetryDigestSearch;
+  landedEvidence?: Readonly<Record<string, number>>;
   corpus: ReturnType<typeof createDigestCorpusStager>;
   performance: PublisherPerformance;
   limits: PublisherBaseLimits;
@@ -207,6 +208,7 @@ export async function preparePublisherCandidate(input: {
     const delivery = await prepareDigestDelivery({
       snapshot, candidate: staged, observations, runShards, published, story, topStories,
       console, corpus, writer, signal,
+      ...(input.landedEvidence === undefined ? {} : { landedEvidence: input.landedEvidence }),
     });
     if (input.firstCandidate) {
       const roots = await materializeCandidateSiteInputs({

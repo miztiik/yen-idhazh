@@ -120,3 +120,6 @@ export const EvalRowSchema = z.preprocess(
 });
 
 export type EvalRow = z.infer<typeof EvalRowSchema>;
+export const EvalRowContract = {
+  schema: EvalRowSchema, schemaVersion: EVAL_ROW_VERSION,
+} as const;

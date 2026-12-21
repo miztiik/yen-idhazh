@@ -58,6 +58,15 @@ references or explicit absence. Authentication comes from Actions metadata and
 exact archive and member bytes, not trace IDs. The original selection and
 worker member formats do not change.
 
+Each Work shard also seals a private, current-only `work-receipts-manifest.json`,
+stamped `2026-12-21` in `work-receipts-manifest.schema.ts`: the UTC day, the
+shard's job identity, and one entry per verified file giving its scope name, its
+ledger file id (none for the trace file) and its SHA-256. The manifest has no
+path, permission or instruction. One derivation shared by Work and the Publisher
+(`derive-work-receipt-scopes.ts`) turns an entry plus `config/ledgers.json`, the
+day and the shard identity into the file's directory, writer, target path and
+flat archive member name, so no reader takes a path from the artifact.
+
 For Content refresh, Python reads the planner's selected-articles file through
 a small hand-written copy of its declared shape
 (`backend/idhazh/contracts/selected_articles_file.py`), which names only the
@@ -491,6 +500,44 @@ for the pairing rule. Values are finite and nonnegative, percentages are at
 most 100, and counts are exact safe integers. Unknown measurements are null,
 not zero. No process details, text or individual samples are filed.
 
+### Python-owned ledger rows
+
+**Python stays the authority for these rows. A Zod file is a hand copy of its Pydantic model, and named tests fail when the two drift.** TypeScript code that reads or rewrites a ledger file validates each row with the copy, so a copy that lists a column differently, or accepts a row the model refuses, would change stored data without a word. A ledger with both a Pydantic model and a copy in `packages/common-contracts` is held by the tests below. The planner ledgers have no Python model, and `pair-verdicts` and `threshold-history` take their columns from a TypeScript declaration ([persistence.md](persistence.md)).
+
+Seven ledgers gained their first copy, one file each under `packages/common-contracts/src/schemas/`:
+
+| Ledger | File | Pydantic model and stamp |
+| --- | --- | --- |
+| `seen` | `seen-row.schema.ts` | `SeenRow`, `2026-08-31` |
+| `feed-retirements` | `feed-retirements-row.schema.ts` | `FeedRetirementRow`, `2026-09-17` |
+| `item-health-summary` | `item-health-summary-row.schema.ts` | `ItemHealthSummaryRow`, `2026-09-27` |
+| `visual-prunes` | `visual-prunes-row.schema.ts` | `VisualPruneRow`, `2026-10-03T16:19` |
+| `counterfactual-scores` | `counterfactual-scores-row.schema.ts` | `CounterfactualScoreRow`, `2026-09-14T11:00` |
+| `pages-publications` | `pages-publications-row.schema.ts` | `PagesPublicationRow`, `2026-11-29` |
+| `live-telemetry-runs` | `live-telemetry-runs-row.schema.ts` | `LiveTelemetryRunRow`, `2026-11-29` |
+
+Each file exports `<Name>RowSchema`, `<NAME>_ROW_VERSION` and `<Name>RowContract`, which is `{ schemaVersion, schema }`, the shape `LedgerRowContract` in `packages/ledger-file-writer` takes. The copies follow one set of rules:
+
+- **Strict.** An unknown key is refused, as the model refuses it.
+- **Same columns.** A Python `int` is `z.int()` and a Python `float` is `z.number()`, so the writer derives int64 and float64 as Python does. Fields sit in the model's order, because that order is the physical column order of the file.
+- **Same stamp.** `.meta({ version, changelog })` is copied from the model's stamp and changelog lines, and a copy is never restamped on its own. A row with no `version` takes the current stamp, as the model's base class does.
+- **Same rules.** Every vocabulary, pattern, range and cross-field rule of the model is ported. None of the seven models renames or drops a retired cell, so none of the copies needs a `z.preprocess`.
+
+The copies that already existed gained the same contract object beside their schema, with no change to the schema or its stamp: `FeedHealthRowContract`, `ItemHealthRowContract`, `EvalRowContract`, `VisualAttemptRowContract`, `HostHardwareRowContract`, `HostFingerprintRowContract` and `PublishedRowContract`. `PublishedRowSchema` is a plain `z.object`, so it strips an unknown key and needs a stamp, where the model refuses the key and supplies the stamp. `StrictPublishedRowSchema` and `StrictPublishedRowContract` copy the model exactly and are the ones for code that rewrites rows; the readers of the loose schema are unchanged.
+
+| Test | What it holds |
+| --- | --- |
+| `backend/tests/ledger/test_ledger_column_parity.py` | For each ledger in its `ENTRIES` table, the columns the TypeScript writer derives equal `file_columns`: names, order, logical type and nullability. The stamp is the model's. For each new copy, the changelog, the JSON Schema shape and every row of one shared accept/reject case table agree between Pydantic and Zod, because a cross-field rule cannot be seen in a JSON Schema. Every registered raw-and-compact ledger must be an entry, be named TypeScript-owned, or be named not yet copied |
+| `packages/common-contracts/test/ledger-row-contracts.test.ts` | The same case table, stamp, changelog and field order, checked in TypeScript alone so the TypeScript gate needs no Python. The table is `packages/common-contracts/test/ledger-row-cases.ts`, which the Python test also reads |
+| `packages/common-contracts/test/ledger-row-fixtures.test.ts` | The named examples the Python tests record under `tests/fixtures/contracts/`, some under an older stamp, parse through the copies with every cell and their own stamp kept |
+| `tools/check-publication/test/python-owned-projection-pins.test.ts` | The hand-written column projections the site gate reads for Python-written files list the same columns, in the same order, as the copies |
+
+Adding a ledger to the parity test is one `ParityEntry`; a copy with rules of its own also adds a block to `ledger-row-cases.ts`. A difference between a copy's columns and Python's is declared in its entry with the reason, and the test fails both when a new difference appears and when a declared one is fixed. The projection list in `python-owned-ledger-projections.ts` stays hand-written: the Python binding test compares it with `file_columns`, and deriving it from the copies would make that test fail on the difference below until the writer can spell it.
+
+**One column pair differs today.** `feed-retirements` keeps `evidence_run_ids` and `evidence_dates` as flat string lists. Python's list is Arrow's default, whose items may be null; the list the writer derives from `z.array(z.string())` has non-null items. The writer would file a differently typed column than Python does, and its strict reader refuses Python's. The parity test and the projection pin both name this difference.
+
+**The copies are stricter than Pydantic's default mode, and the shared case table holds no case that depends on it.** Pydantic accepts `"5"` for an `int` and `1` for a `bool`; Zod refuses both. Pydantic accepts `NaN` and infinity in a `float` its bounds allow, as `counterfactual-scores` has; `z.number()` refuses them. A Pydantic pattern's `\d` matches any Unicode decimal digit; a copy's matches ASCII digits only. Python 3.14's `datetime.fromisoformat` accepts hour 24 in `recorded_at_utc`, which Python 3.12 and the copy refuse. Rows read back from typed Parquet that an ASCII-spelling producer wrote never reach any of these.
+
 ### Planner-owned rows
 
 The current planner family has five strict native payloads:
@@ -572,6 +619,12 @@ Named tests in `backend/tests/contracts/`, each proving a specific binding.
 | `test_chart_evidence_binding.py` | `ChartEvidence` in `frontend/src/lib/chart-evidence.ts` has the shared model's exact fields and numeric/null types; the visual decision, run manifest and public run-day embed the same model, and the existing manifest reader exposes it |
 
 `test_no_generated_layer.py` refuses the generated trees coming back one file at a time.
+
+### Gardener contracts
+
+The Gardener's config, task declarations, plan and event payloads are Zod contracts in `packages/common-contracts/src/schemas/`: `gardener-config`, `gardener-task`, `gardener-plan`, `gardener-fault`, `gardener-event-vocabulary` and four `gardener-*-events` files, with the closed table of event `type` strings in `src/declare-gardener-event-types.ts`. They are stamped `2026-12-21` and read only at the commit that wrote them. An event's data is the Python field set plus `severity`: the `event`, `at` and `level` keys of a Python line become the CloudEvents `type`, `time` and `severity`, and a field with no value is `null` in the data where a Python line leaves it out. A cross-field rule that reads another config file - overlapping folders, reader floors, the console and picture windows - is not part of a declaration's contract; the loader applies it.
+
+Python stays the authority for the three shapes that outlive a run: `CollectionPruneRow` (`collection-prune-row.schema.ts`), `CorpusSquashCheckpoint` (`corpus-squash-checkpoint.schema.ts`) and `PublicationReceipt` (`publication-receipt.schema.ts`). Their Zod files are hand copies that keep the Pydantic stamp and changelog, and `backend/tests/contracts/test_gardener_typescript_bindings.py` holds them to the models: field order, nullability, defaults, vocabularies, the physical Parquet columns of the row, and one accept-or-refuse case table run through both validators. The same table also runs the config, task declarations and plan until the Python Gardener is deleted, and from then on they are tested in TypeScript alone. The copies are stricter than Pydantic in two declared places: a receipt with no stamp or another stamp is refused, and so is any lax coercion, such as a numeric string or a boolean for a count.
 
 ## What is still hand-written elsewhere
 
