@@ -21,7 +21,7 @@ import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { defaultModelTransport } from "@idhazh/model-guardrails/model-runtime";
-import { ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { ARTICLE_VERSION, ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
@@ -1256,6 +1256,29 @@ test("Record files sealed rows and leaves an interrupted unsealed item untouched
     await Bun.file(join(recording.itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists(),
   ).toBe(false);
   expect(recording.first.item_id).not.toBe(recording.interrupted.item_id);
+});
+
+test("Record accepts a sealed context crop and leaves the saved excerpt untouched", async () => {
+  const recording = await writeRecording(await temporaryRoot());
+  const prefix = join(recording.itemsDirectory, recording.first.item_id);
+  const text = "Wind power increased from 20 MW to 40 MW";
+  const articleBytes = JSON.stringify({
+    ...articleOf(recording.first), version: ARTICLE_VERSION, context_cropped: true,
+    text, word_count: 9, source_word_count: 12, truncated: true,
+  });
+  await Promise.all([
+    writeFile(`${prefix}.article.json`, articleBytes),
+    writeFile(`${prefix}.summary.json`, JSON.stringify({ ...summaryOf(recording.first), source_truncated: true })),
+    writeFile(`${prefix}.eval.json`, JSON.stringify({
+      ...evalOf(recording.first), truncation_flagged: true, source_words: 9, source_words_before_cap: 12,
+      source_digest: createHash("sha256").update(text).digest("hex"),
+    })),
+  ]);
+
+  expect(await recordDigestShard(recordInput(recording))).toMatchObject({
+    status: "written", items_recorded: 1, eval_rows_recorded: 1,
+  });
+  expect(await readFile(`${prefix}.article.json`, "utf8")).toBe(articleBytes);
 });
 
 test("native commands accept trusted launch files and report bounded results", async () => {

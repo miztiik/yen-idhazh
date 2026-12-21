@@ -9,6 +9,7 @@ status mapping and the timing cells that older rows carry - is tested beside it.
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -183,6 +184,9 @@ def test_a_real_page_becomes_an_ok_payload() -> None:
     assert article.word_count > 0
     assert article.extractor_version == EXTRACTOR_VERSION
     assert article.url_key == derive_url_key(CANONICAL)
+    payload = json.loads(article.to_json())
+    assert payload["version"] == "2026-12-08"
+    assert "context_cropped" not in payload
 
 
 @pytest.mark.parametrize(
@@ -206,6 +210,7 @@ def test_every_failure_is_a_state_of_the_payload(
     )
     assert article.status is expected
     assert article.failure_detail == "recorded reason"
+    assert article.version == "2026-12-08"
 
 
 def test_a_headline_of_one_character_is_enough_to_publish() -> None:
