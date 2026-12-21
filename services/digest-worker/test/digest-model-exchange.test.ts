@@ -428,6 +428,8 @@ test("editorial assignments that cannot safely be removed fail without recording
     ["unmatched label", { summary: `${prose}\nsentiment: ${otherSentiment}` }],
     ["heading above exact labels", { summary: `${prose}\nclassification:\n${labelBlock}` }],
     ["quoted heading above exact labels", { summary: `${prose}\n"classification":\n${labelBlock}` }],
+    ["control-prefixed heading", { summary: `${prose}\n\u001b"classification":\n${labelBlock}` }],
+    ["control-altered label value", { summary: `${prose}\nsentiment: \u001b${classification.sentiment}` }],
     ["title assignment", { title: `Wind output rises\r\narticle_kind: ${classification.article_kind}` }],
     ["embedded exact labels", { summary: `${prose}\n${labelBlock}\nThe report includes the full figures.` }],
     ["metadata alone", { summary: labelBlock }],

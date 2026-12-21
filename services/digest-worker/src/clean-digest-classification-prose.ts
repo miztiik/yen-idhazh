@@ -1,4 +1,6 @@
 /** Keep editorial assignments out of a decoded Digest title and summary. */
+import { normalizeSummaryProse } from "@idhazh/common-contracts/schemas/summary";
+
 const PROSE_LINE = /[^\n\r\v\f\x1c-\x1e\u0085\u2028\u2029]+/gu;
 const EDITORIAL_HEADINGS = new Set(["classification", "stances"]);
 
@@ -6,7 +8,9 @@ function metadataAssignment(line: string, keys: ReadonlySet<string>) {
   const colon = line.indexOf(":");
   if (colon < 0) return null;
   const key = line.slice(0, colon).trim();
-  if (!keys.has(key.replace(/^["']+|["']+$/gu, ""))) return null;
+  const visibleKey = normalizeSummaryProse(key).replace(/^["']+|["']+$/gu, "");
+  if (!keys.has(visibleKey)) return null;
+  // Use the original assignment to decide whether it is safe to remove.
   return { key, value: line.slice(colon + 1).trim() };
 }
 

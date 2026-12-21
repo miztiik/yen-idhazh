@@ -335,12 +335,12 @@ inside the answer about a chart keeps its summary, as [above](#summary-before-vi
 The worker checks publishability after parsing.
 
 - Native Digest Work checks decoded title and summary lines before whitespace
-  normalization joins them. It removes only trailing standalone assignments
-  that exactly duplicate the validated classification and leave publishable
-  prose. Title assignments, quoted or unquoted classification headings,
-  unmatched or embedded assignments, and metadata-only replies fail as
-  `bad_shape`. Ordinary mentions inside prose and the structured classification
-  stay unchanged.
+  normalization joins them. It recognizes keys after turning control characters
+  into spaces, but removes only trailing assignments that match the validated
+  labels without that folding and leave publishable prose. Title assignments,
+  quoted or unquoted classification headings, unmatched or embedded
+  assignments, and metadata-only replies fail as `bad_shape`. Ordinary mentions
+  inside prose and the structured classification stay unchanged.
 - Reject a normalized summary with no letters or digits as `bad_shape`.
 - Reject a summary containing an address or the sanitizer's link marker with `leaked_address`. Reuse the sanitizer's definition instead of adding another URL pattern.
 - For digest replies, measure the normalized summary after classification cleanup
