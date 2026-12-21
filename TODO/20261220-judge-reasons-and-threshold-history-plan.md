@@ -40,7 +40,7 @@ Table C - Status Reckoner
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Contracts accept reasons | 7 | B | DONE | congenial-parakeet | - | - |
 | 2 | Ship the reason request dark | 1 | C | DONE | symmetrical-tribble | - | - |
-| 3 | Measure the reason and enable it | 2 | D | PENDING | - | - | - |
+| 3 | Measure the reason and enable it | 2 | D | IN-FLIGHT - measured-but-not-enabled | studious-guacamole | - | - |
 | 4 | Console shows the canary reason | 1 | C | DONE | ubiquitous-invention | - | - |
 | 5 | Stop writing the unread columns | 1 | C | DONE | improved-waffle | - | - |
 | 6 | Stop declaring the unread columns | 5 | D | DONE | reimagined-funicular | - | - |

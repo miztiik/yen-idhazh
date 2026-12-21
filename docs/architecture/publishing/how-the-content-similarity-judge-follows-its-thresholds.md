@@ -461,6 +461,85 @@ still sets the verdict temperature. The same model reads known-answer and drawn
 pairs and is recorded as `judge_model`. Give different weights distinct model
 IDs so their evidence is not pooled. See [model selection and rollback](../../concepts/config/model-file.md#council-selects-its-own-preset).
 
+### Reason measurement - 21Dec2026 UTC
+
+**Measured, not enabled: verdict stability failed.** In
+[measurement run 50763484348, attempt 1](../../../../../actions/runs/50763484348/attempts/1),
+the two verdict-only repeats agreed on every ordered reading. Adding reasons
+changed four of 24 canary readings against each repeat (target: zero), and
+four of 23 common-valid drawn readings against each repeat (repeat noise:
+zero of 23). The full drawn baseline also had zero changes in 24 readings.
+One of 24 new drawn readings was refused; all baseline readings and all 24
+new canary readings were valid. Canary key agreement rose from 13/24 to
+14/24, but that small gain does not pass the stability requirement or
+establish accuracy on real pairs.
+
+The operator-only `judge-reasons-measurement.yml` workflow captured 148 calls:
+12 committed canaries and 12 actual drawn pairs, both summary orders, old
+request twice then new once (144 comparisons), plus four pressure probes.
+There were no transport failures or missing readings. The draw came from
+[Council run 50704352404, attempt 1](../../../../../actions/runs/50704352404/attempts/1),
+digest `2026-12-20`, preparation artifact `17398166464`. Before predictions,
+selection took the first 12 pair ids by ascending SHA-256 of the id.
+Summaries were frozen from the published files for 18/19/20Dec2026 at source
+commit `4244a94a1013aaffd6b7132566e6f84578958ddb`, not today's files.
+The measurement ran main commit `fb410ef784a761439d2475c161f658baf3581f24`.
+Its three-day artifact `judge-reasons-measurement-50763484348-1` holds inputs,
+raw readings, summary, source and runtime receipts, and full identities in
+`conditions.md`; raw run data is not committed.
+
+Conditions: `qwen3-8-9b-q5-k-m-distill`, Q5_K_M, runtime `b13563`, on an
+EPYC 7763 hosted runner with four logical CPUs and 15.61 GiB RAM,
+`ubuntu26` image `20261214.36.1`. Temperature was zero, thought budget 128,
+context 16,384 and cache RAM zero; policies were `2026-12-10` (old) and
+`2026-12-21` (new). Capture took 156m50s against its 240-minute clock;
+the whole job took 159m22s.
+
+Table A - Paired-valid mean costs, grouped by the old verdict. Wall cells
+show the old mean and the new-minus-old increase in seconds. Completion
+tokens include thought and answer; both old repeats had identical counts.
+
+| ID | Input / old verdict | Valid triples | Old 1 wall (new delta) | Old 2 wall (new delta) | Old completion tokens (new delta) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A1 | Canary / YES | 7 | 60.28 (+5.03) | 41.93 (+23.38) | 143.00 (+10.86) |
+| A2 | Canary / NO | 17 | 60.78 (+11.15) | 41.45 (+30.49) | 142.82 (+28.24) |
+| A3 | Drawn / YES | 2 | 74.90 (+10.53) | 41.04 (+44.39) | 143.00 (+27.50) |
+| A4 | Drawn / NO | 21 | 79.15 (+10.18) | 40.58 (+48.74) | 142.90 (+25.95) |
+
+Fixed old/old/new ordering makes wall deltas cache-biased, not pure added
+decode cost: old repeats emitted identical token counts but the second
+was 18.35-38.57 seconds faster on these grouped means. No call answered UNCLEAR,
+even the UNCLEAR-labelled pressure case, which answered NO; UNCLEAR cost
+and its cap path were not exercised.
+
+All four pressure probes stopped normally, verdict first, with nonblank
+printable-ASCII reasons of 121/126/140/140 characters against the 140-character
+cap. This does not prove native length enforcement by the composed grammar.
+The refused drawn NO had a 140-character reason containing three Chinese
+characters: the parser rejected non-ASCII, not excess length. Normal stops,
+capped replies and parser rejection do not settle the native cap requirement.
+Observed NO notes included "First describes earnings results; Second describes
+an enforcement lawsuit filed after the report." and "Different entities awarded
+different capacities at different locations with differing tariffs and
+commissioning dates." These are unchecked model notes, not human truth;
+there is no UNCLEAR example.
+
+For budget context, the source Council run's eight `task-performance` Parquet
+rows measured 22.88-55.43 task minutes on mixed EPYC and Xeon hosts, each with
+four logical CPUs and 15.61 GiB RAM. Its 330-minute shard window admitted
+305 judging minutes after 13 preamble and 12 wrap-up minutes; the slowest
+baseline left 249.57 minutes. At 150 drawn pairs plus 12 canaries across eight
+shards, the busiest shard has 21 pairs / 42 calls. **Illustrative estimate:**
+applying the largest observed valid new-minus-old-2 increase, 67.01 seconds,
+to all 42 calls adds 46.91 minutes: 102.34 total against 305 admitted.
+This is not a measured enabled shard or a guarantee for the slowest future
+runner. Stability failed; a budget overrun was not demonstrated.
+
+`judge.explanation.enabled` remains false. Threshold-history compatibility
+across the new policy remains undecided. The measurement does not complete
+enablement; the row remains IN-FLIGHT pending that decision and the unresolved
+native grammar-cap evidence.
+
 ## The known-answer pairs
 
 The judge is checked against pairs whose right answer was decided before it saw them,
