@@ -78,7 +78,6 @@ export interface DerivedTurnMarkers {
   readonly systemPlacement: "own_turn" | "fold_into_first_user";
   readonly systemJoiner: string;
   readonly thinkingClose: string | null;
-  readonly thinkingKwarg: string | null;
   readonly chatTemplateKwargs: Readonly<Record<string, unknown>>;
 }
 
@@ -110,7 +109,6 @@ export function deriveTurnMarkersFromRenderings(input: {
   thinking: string;
   history: string;
   thinkingClose: string | null;
-  thinkingKwarg: string | null;
   chatTemplateKwargs?: Readonly<Record<string, unknown>>;
 }): DerivedTurnMarkers {
   const userOpeningAt = findSingleOccurrence(input.history, PROBE_USER);
@@ -197,7 +195,6 @@ export function deriveTurnMarkersFromRenderings(input: {
     systemPlacement,
     systemJoiner,
     thinkingClose: input.thinkingClose,
-    thinkingKwarg: input.thinkingKwarg,
     chatTemplateKwargs: { ...(input.chatTemplateKwargs ?? {}) },
   };
 }
@@ -221,7 +218,6 @@ export async function probeServerTurnMarkers(
       messages,
       ...buildReasoningRequestFields({
         chatTemplateKwargs: entry.chat_template_kwargs,
-        thinkingKwarg: entry.thinking_kwarg,
         thinking,
       }),
     };
@@ -247,7 +243,7 @@ export async function probeServerTurnMarkers(
   }
 
   const plain = await renderConversation(twoTurns, false);
-  const thinking = entry.thinking_kwarg !== null ? await renderConversation(twoTurns, true) : plain;
+  const thinking = await renderConversation(twoTurns, true);
   const history = await renderConversation(
     [
       { role: "user", content: PROBE_USER },
@@ -263,7 +259,6 @@ export async function probeServerTurnMarkers(
       thinking,
       history,
       thinkingClose: entry.thinking_close,
-      thinkingKwarg: entry.thinking_kwarg,
       chatTemplateKwargs: entry.chat_template_kwargs,
     });
   } catch {
@@ -304,7 +299,6 @@ export function buildConstrainedSummaryPayload(input: {
     },
     ...buildReasoningRequestFields({
       chatTemplateKwargs: input.markers.chatTemplateKwargs,
-      thinkingKwarg: input.markers.thinkingKwarg,
       thinking: input.markers.thinkingClose !== null,
     }),
   };

@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -10,7 +10,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 
 | File | Display name | Automatic trigger | Purpose |
 | --- | --- | --- | --- |
-| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
+| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
@@ -196,7 +196,11 @@ close. Record reads the sealed item files after that listener stops. The flat
 Work records visual attempts when the decision is made, even if later scoring
 never settles the item. Verified Record, visual-attempt, machine and trace bytes
 may update the inventory on an exact base; a cancelled job retains available
-receipt files without starting a push.
+receipt files without starting a push. Whether or not it delivers, each shard
+stages those verified files and a manifest naming them by scope, file id and
+SHA-256, flat in one directory, and uploads that directory as `work-receipts-N`
+for 7 days. The manifest carries no path; see
+[schemas](../architecture/contracts/schemas.md).
 The canary and trial Work commands never deliver production receipts. Read the
 wiring on a run: the
 step `Prepare work APIs` names `search-encoder` (and `faithfulness` when
@@ -218,6 +222,15 @@ and digests from the authenticated current run, not download filenames.
 It verifies and opens only the members assigned to each `items-N` directory,
 using the planner's `dispatch_count`, including empty trailing workers. A
 missing shard does not erase its successful siblings.
+
+Before it builds its candidate, Assemble downloads each `work-receipts-N`
+archive, admits every shard on its own and lands the admitted files as one
+add-only commit on `main`; see
+[landing Work evidence](../architecture/publishing/committing.md#land-work-evidence-from-assemble).
+Publication does not wait on the result. The publish step sets the
+`work_evidence` output (`none`, `landed`, `refused` or `not-landed`), and
+`Fail when Work evidence did not land` marks the job red after the site is
+built and gated when it is `refused` or `not-landed`.
 
 The native command owns the [Publisher listener](api-routing.md#current-digest-publisher-family)
 and supervises its story services and optional search encoder. It runs the
@@ -262,6 +275,17 @@ unfinished items honestly. A source run whose artifacts expired, or that ran
 before the planner uploaded its file, cannot be completed this way; the items
 artifacts keep 7 days, so that is the window.
 
+Retained recovery also takes each shard's `work-receipts-N` archive from the
+same attempt and lands its Work evidence before it publishes, so a landing that
+failed or was skipped in the scheduled run heals within the same 7 days. Those
+archives are optional: one that is missing, expired, duplicated, unplanned or
+fails its digest or run binding is left out and costs only that shard's evidence,
+never the recovery. `check_only` admits the archives and reports a refused shard
+but lands nothing. The recover step's `work_evidence` output (`none`, `landed`,
+`refused` or `not-landed`) fails the job after the build and gates when evidence
+was refused or did not land; see
+[landing Work evidence](../architecture/publishing/committing.md#land-work-evidence-from-assemble).
+
 The workflow prepares the same native runtime as scheduled publication. Its
 `run-digest-publisher.ts` command receives `--source retained`,
 `--source-run-id` and `--mode check-only` or `--mode publish`; only the
@@ -300,7 +324,9 @@ the publication schedule or through a manual dispatch.
 branch. Plan uses the normal planner but delivers no ledgers to Git. It uploads
 the original `selected-articles.json` and `selection-evidence.json`. Work
 accepts its exact reference, reads the sealed matrix and controls, and runs
-the same native Work and Record locally. Plan intake and Work indexing use
+the same native Work and Record locally, and stages the same sealed receipts
+archive as the scheduled job (`work-receipts-N-<run>-<attempt>`) without
+delivering it. Plan intake and Work indexing use
 the checked-out `assemble` deadline (or `default`) from `config/push-retry.json`
 without loading the Publisher supervisor or its delivery service. The Work
 summary names the archive holding `work-evidence.json`; it covers every

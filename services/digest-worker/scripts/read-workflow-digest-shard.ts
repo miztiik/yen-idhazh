@@ -4,11 +4,12 @@ import { execFile } from "node:child_process";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { CommitShaSchema, DateStampSchema, readDigestSelection, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { CommitShaSchema, DateStampSchema, readDigestSelection } from "@idhazh/common-contracts";
 import {
   DigestArtifactReferenceSchema, DigestSelectionEvidenceSchema, SELECTION_EVIDENCE_FILE,
 } from "@idhazh/common-contracts/schemas/digest-stage-evidence";
 import { z } from "zod";
+import { workShardWriter } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { decodeDigestWorkSelection } from "../src/read-digest-work-selection";
 
 const exec = promisify(execFile);
@@ -56,10 +57,9 @@ export async function readWorkflowDigestShard(input: {
     throw new Error("Work selection is not a regular file");
   }
   const raw = await readFile(input.selectedArticlesPath, { signal: input.signal });
-  const writer = WriterIdentitySchema.parse({
-    run_id: `${controls.date}-${actions.GITHUB_RUN_ID}`, attempt: actions.GITHUB_RUN_ATTEMPT,
-    pipeline_name: "digest", task_name: "work", shard: controls.shard, job: "work",
-    producer: "services.digest_worker", git_sha: actions.GITHUB_SHA,
+  const writer = workShardWriter({
+    runId: `${controls.date}-${actions.GITHUB_RUN_ID}`, attempt: actions.GITHUB_RUN_ATTEMPT,
+    revision: actions.GITHUB_SHA, shard: controls.shard,
   });
   const plan = input.actions.WORK_PLAN_REFERENCE === undefined ? undefined : DigestSelectionEvidenceSchema.parse(
     JSON.parse(await readFile(join(dirname(input.selectedArticlesPath), SELECTION_EVIDENCE_FILE), "utf8")),

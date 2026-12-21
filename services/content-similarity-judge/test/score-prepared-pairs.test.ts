@@ -92,7 +92,7 @@ test("chat owns the template and closes configured thought with answer room in e
       name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
     } }, temperature: 0, stream: false, n: 1,
     reasoning_budget_tokens: judge.bounded_thinking.max_reasoning_tokens, reasoning_budget_message: "",
-    chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
+    chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
   });
   expect(forward.max_tokens).toBeGreaterThanOrEqual(forward.reasoning_budget_tokens
     + Buffer.byteLength(model.thinking_close!) + Buffer.byteLength('{\n  "verdict": "UNCLEAR"\n}') + 1);
@@ -136,7 +136,7 @@ test("disabled output sections preserve the baseline wire bytes and digests, whi
     response_format: { type: "json_schema", json_schema: {
       name: "similarity_verdict", strict: true, schema: VERDICT_JSON_SCHEMA,
     } }, stop: [], reasoning_budget_tokens: judge.bounded_thinking.max_reasoning_tokens, reasoning_budget_message: "",
-    chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
+    chat_template_kwargs: { ...model.chat_template_kwargs, enable_thinking: true },
     messages: [{ role: "system", content: system }, { role: "user", content: similarityUserTurn("Left", "Right") }],
   };
   expect(JSON.stringify(baseline)).toBe(JSON.stringify(expected));

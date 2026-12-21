@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-21
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -11,7 +11,7 @@ preset in their own settings. What a knob is, and what is not one, is
 
 ## `config/models/<name>.json` - one file per model, and a pointer
 
-Everything that is a fact about one set of weights lives in one file of its own: the repository, the revision, the digest, the flags its server is started with, the sampling values that go in a request body, how long one request may wait, and the two turn-envelope strings no template can answer. `config/idhazh.json` carries `models_file` and nothing else about the model.
+Everything that is a fact about one set of weights lives in one file of its own: the repository, the revision, the digest, the flags its server is started with, the sampling values that go in a request body, how long one request may wait, and the one turn-envelope string no template can answer. `config/idhazh.json` carries `models_file` and nothing else about the model.
 
 **The swap is that one line, and so is the revert.** Point `models_file` at another committed file and the run opens another model; point it back and the previous model's settings are still in its file. Before 2026-09-14 a swap was eleven lines edited in place in the file every other knob lives in, and a revert had to reconstruct the previous model's settings out of a diff.
 
@@ -78,14 +78,12 @@ Council runner. Model identity remains in the verdict history.
 Maintainer approval, 2026-10-24: a valid compatible model file must
 work without a source, schema, fixture or model-list edit. The selected entry
 owns server flags, sampling, template variables and optional inline reasoning
-delimiters. `thinking_kwarg` must explicitly name a switch or be null. Null
-does not forbid reasoning: a template can always reason without a switch.
-`chat_template_kwargs` passes additional variables unchanged; it cannot repeat
-the reasoning switch. A response uses the runtime's `reasoning_content`
-channel first. Only an explicit `reasoning_delimiters` pair enables legacy
-inline handling; null selects no inline parser. `thinking_close` also declares
-whether to enable reasoning. The chat runtime closes reasoning and constrains
-the answer within the same request.
+delimiters. `chat_template_kwargs` passes additional variables unchanged; it
+cannot repeat the reasoning switch. A response uses the runtime's
+`reasoning_content` channel first. Only an explicit `reasoning_delimiters` pair
+enables legacy inline handling; null selects no inline parser. `thinking_close`
+also declares whether to enable reasoning. The chat runtime closes reasoning and
+constrains the answer within the same request.
 
 This removes source defaults, not runtime compatibility checks. Missing files,
 invalid settings, an unreadable template or a decoder that ignores the output
@@ -101,6 +99,24 @@ The second alternative was one file holding every model, keyed by name, with the
 The alternative was to add the ten missing keys to the table. It was rejected because the table is the cost: it would be paid ten more times now and again for every parameter llama.cpp, vLLM or Ollama adds on their own schedules, while buying nothing a schema does not already give. A translation table across those three runtimes was rejected for the same reason one level up - a per-key map maintained against three projects that each change their parameters without telling us.
 
 What the splat may not do is reach a decode control. `response_format`, `json_schema` and `grammar` are how an injection is stopped from changing the shape of a reply, so each route refuses a sampling key that re-spells or disables its own control, and the set of refused keys is declared beside the control rather than in one list somebody has to remember. The refusal runs when the config loads as well as when a body is built, so an operator reads a message about the file they just edited rather than one about a request body, four hundred seconds into a run.
+
+**The reasoning switch is llama-server's own key, so no model file names it.**
+The server reads `chat_template_kwargs.enable_thinking` as a boolean, its
+`--reasoning on|off` flag sets that same key, and it passes `enable_thinking` to
+every chat template it renders. Every request therefore sets `enable_thinking`
+to whether the entry declares `thinking_close`. The key is one named constant per
+language, `THINKING_SWITCH_KEY` in `backend/idhazh/contracts/knobs/models.py`
+and in `packages/common-contracts/src/build-reasoning-request-fields.ts`, and
+`services/summary-generator/test/model-runtime.test.ts` holds the two equal. A
+file still carrying `thinking_kwarg` is refused by name, and
+`chat_template_kwargs` cannot repeat `enable_thinking`, so the switch has one
+owner. A model whose template reads a differently named variable sets it in
+`chat_template_kwargs`; every request still carries `enable_thinking`, which that
+template ignores, and the model runs only at the setting written there.
+
+The alternative was a per-model declaration of the switch's name. It was
+rejected because it was a hand copy of runtime behaviour held in two languages,
+and every committed model wrote the same key.
 
 **An output limit is not a shape control.** Chat requests use
 `sampling.max_tokens` or the chat default of 8,192 output tokens when it is
@@ -345,15 +361,16 @@ whose weights have no recorded digest.
 
 ### The turn envelope sits on the entry too, and obeys the same rule
 
-Eight strings decide where a turn opens and closes, how a reply begins, and how
+Seven strings decide where a turn opens and closes, how a reply begins, and how
 this model is asked to reason. They
 lived in `backend/idhazh/prompts/turn_markers.json` until 2026-09-13 - one
 global file with no model key, in a package this project writes, holding a fact
 about somebody else's weights. A model whose turns differ was a source edit, and
 a swap that left them behind raised nothing. Six of them are now read off the
-running model's own template and typed nowhere, and the two that cannot
-be - `models.<role>.thinking_close` and `models.<role>.thinking_kwarg` - sit on
-the entry, where `declared_for` pins them to its `sha256`.
+running model's own template and typed nowhere, and the one that cannot
+be - `models.<role>.thinking_close` - sits on the entry, where `declared_for`
+pins it to its `sha256`. The variable that switches reasoning is not one of
+them: it is llama-server's own `enable_thinking`, the same for every model.
 
 | Marker | What it is | Where it comes from |
 | --- | --- | --- |
@@ -364,7 +381,6 @@ the entry, where `declared_for` pins them to its `sha256`.
 | `system_role` | whether this model gives the system block a turn of its own or folds it into the first user turn | the template |
 | `system_joiner` | what separates the two blocks where it folds | the template |
 | `thinking_close` | what the model writes when it stops reasoning | the entry |
-| `thinking_kwarg` | the template variable that turns reasoning on | the entry |
 
 **A template the derivation cannot read refuses the run before item work**, and
 that is what replaced the rule that the four strings were required and had no

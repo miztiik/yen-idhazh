@@ -193,6 +193,14 @@ format. The public-import integrity test reads an actual native Parquet file
 and reproduces its footer digest. The bounded planner reader and its completion
 proof limits are described in [feed-partitioning.md](../sources/feed-partitioning.md).
 
+For a ledger whose row Python owns, the columns those two exports derive from
+its TypeScript copy are held equal to the Python door's `file_columns`, in name,
+order, logical type and nullability, by
+`backend/tests/ledger/test_ledger_column_parity.py`
+([what holds the copy in step](schemas.md#python-owned-ledger-rows)).
+
+**`readStoredLedgerFile` answers which validated rows one committed file holds, whatever layout it was written in.** It decodes the file by its own column names, proves the canonical row digest, recomputes `unit_id` and `file_id` from the envelope, checks that the path and the envelope name the same tier, period and day, and returns every row beside its `RowIdentity`. A ledger declares what its history means once, as a `LedgerAdmission` (`packages/ledger-file-writer/src/declare-ledger-admission.ts`): the current contract first and then every accepted older one, an optional by-name migration that lists the retired columns it renames or drops, and whether a hybrid row keeps its recorded `version`. A compact file is stamped with the build's schema version while each row keeps the version it was written under, so a hybrid row is an older `version` cell beside a newer file stamp, and the reader returns it unchanged. A column that is not an identity cell, not declared by a contract and not named by the migration is refused, so a rewrite never drops a cell silently. A file is also refused for a row identity or raw writer that disagrees with the envelope, an integer past 2^53 - 1 or a non-finite float (a digest cannot reproduce them), a JSON-lines container, and a planner ledger. Each refusal is one closed `StoredLedgerFileRefused.reason`, and none repeats a cell or a message from the file ([Guardrail #11](../../../CLAUDE.md)). `src/admission/` holds the seven ledgers whose current contract alone cannot read their history: `council-run-records`, `host-fingerprint` and `task-performance`, and, through the migration their own schemas already carry, `item-health`, `summary-quality-evals`, `visual-design-attempts` and `story-clusters`. A host row comes back as its original validated cells, so a legacy row stays legacy and a repack keeps every original cell; `normalizeLegacyHostFingerprintRow` gives the normalized view Python's `load_stored` returns. `backend/tests/ledger/test_stored_row_reader_typescript.py` compares the reader with `load_stored` on files Python wrote.
+
 ## Planner files without generic identities
 
 The registered planner ledgers use the TypeScript-owned `PlannerFileEnvelope`

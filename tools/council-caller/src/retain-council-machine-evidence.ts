@@ -2,8 +2,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import {
-  HOST_HARDWARE_VERSION, HostHardwareRowSchema, Sha256Schema,
-  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts, WriterIdentitySchema,
+  HOST_HARDWARE_VERSION, HostHardwareRowSchema, PUBLICATION_RECEIPT_VERSION, PublicationReceiptSchema,
+  ReadTaskPerformanceRowSchema, TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type { StoredTaskPerformanceRow, WriterIdentity } from "@idhazh/common-contracts";
 import { verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
@@ -11,11 +11,6 @@ import type { LedgerRegistration, LedgerRowContract, PersistedLedgerFile } from 
 import { councilDestination, measureBytes, readCouncilFile } from "@idhazh/model-guardrails/prepared-files";
 import { readCouncilJson } from "./load-council-cell";
 
-const PublicationReceiptSchema = z.strictObject({
-  version: z.literal("2026-10-09"),
-  identity: WriterIdentitySchema,
-  writes: z.record(z.string(), Sha256Schema),
-});
 const RegistrySchema = z.object({ families: z.array(z.object({
   name: z.string(), lifecycle_status: z.enum(["active", "paused", "retired"]),
   ledgers: z.array(z.object({ name: z.string(), grain: z.string(), prefix: z.array(z.string()).nullable() })),
@@ -135,7 +130,7 @@ export async function retainCouncilMachineFile(input: EvidenceScope & {
   const path = `state/${input.file.receipt.path}`;
   const receiptPathInStore = `${input.store}/${machineReceiptPath(input, input.ledger)}`;
   const receipt = PublicationReceiptSchema.parse({
-    version: "2026-10-09", identity: input.writer, writes: { [path]: measureBytes(input.file.bytes).sha256 },
+    version: PUBLICATION_RECEIPT_VERSION, identity: input.writer, writes: { [path]: measureBytes(input.file.bytes).sha256 },
   });
   const prior = await readReceipt(input.root, receiptPathInStore);
   if (prior !== undefined && !isDeepStrictEqual(prior, receipt)) {

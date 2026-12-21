@@ -2,17 +2,16 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { FileIdNameSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  FileIdNameSchema, SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
+  SelectedTopStoryRowSchema, SelectionRunRowSchema, WriterIdentitySchema,
+} from "@idhazh/common-contracts";
 import { persistLedger } from "../../../packages/ledger-file-writer/src/persist-ledger";
 import { readLedgerFile } from "../../../packages/ledger-file-writer/src/read-ledger-file";
 import type { LedgerRegistration, LedgerSettings } from "../../../packages/ledger-file-writer/src/ledger-types";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import { projectTopStoriesObservations } from "../../../backend/digest-publication/src/project-top-stories-observations";
 import { settleTopStoriesObservations } from "../../../backend/digest-publication/src/settle-top-stories-observations";
-import {
-  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
-  SelectedTopStoryRowSchema, SelectionRunRowSchema,
-} from "../../../backend/digest-publication/src/top-stories-ledger-rows";
 import { checkControl } from "./publisher-base-git";
 import type { PublisherBaseControl } from "./publisher-base-git";
 import { materializeTopStoriesHistory } from "./materialize-top-stories-history";

@@ -9,8 +9,8 @@ import { VisualAttemptRowSchema, VISUAL_ATTEMPT_ROW_VERSION } from "@idhazh/comm
 import type { VisualAttemptRow } from "@idhazh/common-contracts/schemas/visual-attempt-row";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings } from "@idhazh/ledger-file-writer";
+import { digestVisualAttemptWriter } from "../../digest-publisher/src/derive-work-receipt-scopes";
 
-const VISUAL_ATTEMPT_PRODUCER = "idhazh.telemetry.visual_attempts";
 const familyOf: Record<NonNullable<VisualDecision["planned_type"]>, VisualAttemptRow["family"]> = {
   bar: "chart", dot: "chart", line: "chart", area: "chart", scatter: "chart",
   bubble: "chart", slope: "chart", stacked_bar: "chart", pie: "chart",
@@ -18,13 +18,6 @@ const familyOf: Record<NonNullable<VisualDecision["planned_type"]>, VisualAttemp
   comparison: "infographic", callout: "infographic", quotecard: "infographic",
   whowhat: "infographic", keyfacts: "infographic",
 };
-
-export function digestVisualAttemptWriter(work: WriterIdentity, visualId: string): WriterIdentity {
-  return WriterIdentitySchema.parse({
-    ...work, pipeline_name: null, task_name: null, job: "work",
-    producer: `${VISUAL_ATTEMPT_PRODUCER}:${visualId}`,
-  });
-}
 
 export function projectDigestVisualAttempt(input: {
   date: string;

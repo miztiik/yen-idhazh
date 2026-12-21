@@ -1215,11 +1215,11 @@ def test_visual_chat_preserves_the_budget_and_template_options(
         model_id="test-model",
         server=a_server(),
         sampling={} if max_tokens is None else {"max_tokens": max_tokens},
-        markers=a_markers(thinking_close="</think>", thinking_kwarg="reasoning"),
+        markers=a_markers(thinking_close="</think>"),
         candidates=candidates_for(table, WIND_TEXT),
     )
     assert body["max_tokens"] == (DEFAULT_MAX_TOKENS if max_tokens is None else max_tokens)
-    assert body["chat_template_kwargs"] == {"reasoning": True}
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
     assert body["response_format"]["json_schema"]["strict"] is True
     assert not {"prompt", "json_schema", "n_predict"} & body.keys()
 
@@ -1491,13 +1491,12 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
     answer_tokens = 500
     written_tokens = 600
     context_tokens = dag.prompt_tokens(article_ok.token_count) + 2 * answer_tokens
-    markers = a_markers(thinking_close="</think>", thinking_kwarg="reasoning")
+    markers = a_markers(thinking_close="</think>")
     thinking = entry.model_copy(update={
         "server": a_server(**{"--ctx-size": context_tokens}),
         "sampling": {"max_tokens": answer_tokens},
         "request_timeout_minutes": 1.0,
         "thinking_close": markers.thinking_close,
-        "thinking_kwarg": markers.thinking_kwarg,
         "chat_template_kwargs": dict(markers.chat_template_kwargs),
         "reasoning_delimiters": markers.reasoning_delimiters,
     })
@@ -1525,7 +1524,7 @@ def test_digest_thinks_and_answers_in_one_request_without_saving_thought(
 
     assert server.paths == ["/v1/chat/completions"]
     request, = server.sent
-    assert request["chat_template_kwargs"]["reasoning"] is True
+    assert request["chat_template_kwargs"]["enable_thinking"] is True
     assert 0 < request["reasoning_budget_tokens"] < answer_tokens
     assert response_tokens(request) - request["reasoning_budget_tokens"] >= answer_tokens
     assert result.summary.status is SummaryStatus.OK

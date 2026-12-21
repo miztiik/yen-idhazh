@@ -28,7 +28,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from idhazh.contracts.base import derive_text_digest
 from idhazh.contracts.knobs.model_server import resolve_base_url
-from idhazh.contracts.knobs.models import CompanionFile, ModelEntry
+from idhazh.contracts.knobs.models import THINKING_SWITCH_KEY, CompanionFile, ModelEntry
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server_flags import SETTING_KEYS as SETTING_KEYS
 from idhazh.llm.server_flags import interpret_server_flags
@@ -128,10 +128,9 @@ class TurnMarkers:
 
     Six of these are read off the model's own rendering at server start, so this
     project's render IS the template's render rather than a copy of it that can
-    drift. The two that cannot be read off a rendering come from the entry: a
+    drift. The one that cannot be read off a rendering comes from the entry: a
     generation prompt never contains the marker the model writes to close its
-    reasoning, and a template cannot hand back the name of a variable nobody
-    sent it (`docs/architecture/summarize/model-boundary.md`).
+    reasoning (`docs/architecture/summarize/model-boundary.md`).
     """
 
     turn_opening: Template
@@ -147,18 +146,12 @@ class TurnMarkers:
     #: reasoning is wanted. Rendered completions use it as a stop marker;
     #: chat lets the runtime close reasoning from its own template.
     thinking_close: str | None
-    #: The template variable that turns this model's reasoning on and off, sent
-    #: as the one key of `chat_template_kwargs`. `None` is a template that reads
-    #: no keywords, and then a request carries none.
-    thinking_kwarg: str | None = None
     chat_template_kwargs: Mapping[str, Any] = dataclass_field(default_factory=dict)
     reasoning_delimiters: tuple[str, str] | None = None
 
     def template_kwargs(self) -> dict[str, Any]:
         """The same selected template variables used to derive these markers."""
-        return template_kwargs(
-            self.chat_template_kwargs, keyword=self.thinking_kwarg, thinking=self.thinks
-        )
+        return template_kwargs(self.chat_template_kwargs, thinking=self.thinks)
 
     def turn(self, role: str, content: str) -> str:
         """One whole turn. `substitute` rather than `safe_substitute`: a renamed
@@ -217,9 +210,6 @@ def turn_markers_digest(markers: TurnMarkers) -> str:
     openings differently would be refused at server start, so the pair is always
     one marker with a role in it - and digesting both says so rather than
     assuming it.
-
-    `thinking_kwarg` is out. It is a name in somebody else's template that no
-    published word is decoded under.
     """
     return derive_text_digest(
         "\n".join(
@@ -485,11 +475,11 @@ def request_payload(
     `response_format` is the control that survives an injection: text inside the
     user turn can change the words, and cannot change the shape.
 
-    `markers` is handed in and has no default here. Both the keyword that turns
-    reasoning on and the marker that declares it wanted are variables in
-    somebody else's chat template, so they belong to the weights - a default in
-    this signature would be a project constant sent to every model, which is
-    what this argument replaced.
+    `markers` is handed in and has no default here. The marker that declares
+    reasoning wanted is a string in somebody else's chat template, so it belongs
+    to the weights - a default in this signature would be a project constant
+    sent to every model, which is what this argument replaced. The switch it
+    sets is llama-server's own `enable_thinking`.
 
     The runtime renders the template and enforces the schema after reasoning.
     Optional history sits between the system turn and the new user turn; callers
@@ -511,8 +501,7 @@ def request_payload(
             "json_schema": {"name": schema_name, "strict": True, "schema": output_schema},
         },
     }
-    if kwargs := markers.template_kwargs():
-        payload["chat_template_kwargs"] = kwargs
+    payload["chat_template_kwargs"] = markers.template_kwargs()
     if cache_prompt is not None:
         payload["cache_prompt"] = cache_prompt
     if reasoning_budget_tokens is not None:
@@ -998,34 +987,34 @@ def _ask(url: str, payload: Mapping[str, Any] | None, *, timeout: float) -> Any:
         ) from unreachable
 
 
-def template_kwargs(
-    values: Mapping[str, Any], *, keyword: str | None, thinking: bool
-) -> dict[str, Any]:
-    """Combine selected template inputs with the entry's explicit reasoning switch."""
-    return dict(values) | ({keyword: thinking} if keyword is not None else {})
+def template_kwargs(values: Mapping[str, Any], *, thinking: bool) -> dict[str, Any]:
+    """The entry's template variables with llama-server's own reasoning switch set.
+
+    The switch is applied last, so it wins over a same-named value in `values`;
+    a `ModelEntry` never carries one.
+    """
+    return dict(values) | {THINKING_SWITCH_KEY: thinking}
 
 
 def _rendered_by_the_server(
     endpoint: str,
     conversation: list[dict[str, str]],
     *,
-    keyword: str | None,
     thinking: bool,
     timeout: float,
     template_values: Mapping[str, Any],
 ) -> str:
     """One rendering the model's own template made, asked for as a real call asks.
 
-    The keyword comes from the entry rather than from a literal here. It is a
-    name in somebody else's Jinja source, so spelling it in this file would send
-    one model's variable to every model.
+    The switch is llama-server's own `enable_thinking`, which it passes to every
+    template it renders, so every model is asked the same way and no model's
+    variable name is spelled here.
     """
-    kwargs = template_kwargs(template_values, keyword=keyword, thinking=thinking)
     body = _ask(
         apply_template_url(endpoint),
         {
             "messages": conversation,
-            **({"chat_template_kwargs": kwargs} if kwargs else {}),
+            "chat_template_kwargs": template_kwargs(template_values, thinking=thinking),
         },
         timeout=timeout,
     )
@@ -1173,7 +1162,6 @@ def turn_markers_from_renderings(
     thinking: str,
     history: str,
     thinking_close: str | None,
-    thinking_kwarg: str | None,
     chat_template_kwargs: Mapping[str, Any] | None = None,
     reasoning_delimiters: tuple[str, str] | None = None,
 ) -> TurnMarkers:
@@ -1276,7 +1264,6 @@ def turn_markers_from_renderings(
         system_role=placement,
         system_joiner=joiner,
         thinking_close=thinking_close,
-        thinking_kwarg=thinking_kwarg,
         chat_template_kwargs=dict(chat_template_kwargs or {}),
         reasoning_delimiters=reasoning_delimiters,
     )
@@ -1302,10 +1289,10 @@ def derive_turn_markers(
     nowhere. A file of them would be a second copy of somebody else's template
     that a model swap can leave behind, which is what they were until now.
 
-    Two facts a rendering cannot return come from the entry beside the weights:
+    One fact a rendering cannot return comes from the entry beside the weights:
     the marker this model writes to CLOSE a reasoning block, which a generation
-    prompt never contains, and the name of the template variable that turns
-    reasoning on, which is an input to the render rather than an output of it.
+    prompt never contains. The reasoning switch is llama-server's own
+    `enable_thinking`, sent with every render, so the entry names no variable.
     """
     held = _DERIVED.get(key := (endpoint, entry.model_dump_json()))
     if held is not None:
@@ -1317,7 +1304,6 @@ def derive_turn_markers(
     plain = _rendered_by_the_server(
         endpoint,
         two_turns,
-        keyword=entry.thinking_kwarg,
         thinking=False,
         timeout=timeout,
         template_values=entry.chat_template_kwargs,
@@ -1325,19 +1311,12 @@ def derive_turn_markers(
     derived = turn_markers_from_renderings(
         model_id=entry.id,
         plain=plain,
-        # A template that reads no keyword renders one way whatever it is asked,
-        # so the second call would repeat the first.
-        thinking=(
-            _rendered_by_the_server(
-                endpoint,
-                two_turns,
-                keyword=entry.thinking_kwarg,
-                thinking=True,
-                timeout=timeout,
-                template_values=entry.chat_template_kwargs,
-            )
-            if entry.thinking_kwarg is not None
-            else plain
+        thinking=_rendered_by_the_server(
+            endpoint,
+            two_turns,
+            thinking=True,
+            timeout=timeout,
+            template_values=entry.chat_template_kwargs,
         ),
         history=_rendered_by_the_server(
             endpoint,
@@ -1346,13 +1325,11 @@ def derive_turn_markers(
                 {"role": "assistant", "content": PROBE_REPLY},
                 {"role": "user", "content": PROBE_FOLLOW_UP},
             ],
-            keyword=entry.thinking_kwarg,
             thinking=False,
             timeout=timeout,
             template_values=entry.chat_template_kwargs,
         ),
         thinking_close=entry.thinking_close,
-        thinking_kwarg=entry.thinking_kwarg,
         chat_template_kwargs=entry.chat_template_kwargs,
         reasoning_delimiters=entry.reasoning_delimiters,
     )

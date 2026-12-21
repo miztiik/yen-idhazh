@@ -376,7 +376,7 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/discover.py'], true, false, false, false, false],
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
-		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true],
+		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true],
 		[['config/hono-server.json'], true, true, false, false, true, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
@@ -390,12 +390,45 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, workflow_files }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, workflow_files }, paths.join(', '));
+	}
+});
+
+test('the Gardener package and what it reads select its own job', () => {
+	for (const path of [
+		'services/gardener/src/plan-gardener-shards.ts', 'services/gardener/bun.lock',
+		'config/gardener/traces.json', 'config/gardener/config/idhazh_gardener.json',
+		'packages/common-contracts/src/schemas/gardener-plan.schema.ts',
+		'frontend/scripts/test-scope.ts', '.github/workflows/ci.yml', 'full-ci-run', 'unresolved-change-base'
+	]) {
+		for (const separator of ['/', '\\']) {
+			assert.equal(ciAnswer([path.replaceAll('/', separator)]).gardener, true, path);
+		}
+	}
+	for (const path of [
+		'docs/a.md', 'backend/idhazh/discover.py', 'config/hono-server.json',
+		'services/top-stories/src/select-top-stories.ts', '.github/workflows/idhazh-gardener.yml'
+	]) {
+		assert.equal(ciAnswer([path]).gardener, false, path);
+	}
+});
+
+test('the Gardener package selects the whole backend suite, which holds the test that runs its planner', () => {
+	for (const separator of ['/', '\\']) {
+		const path = 'services/gardener/src/plan-gardener-shards.ts'.replaceAll('/', separator);
+		const selected = selectPaths([path]);
+		assert.deepEqual(selected.groups, ['backend'], path);
+		assert.equal(selected.backendFiles, null, path);
+		assert.match(selected.reasons[0].reason, /the Gardener planner against its Python twin/, path);
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		// Its own job checks and tests the package, so the Bun gate of the other packages is not selected for it.
+		assert.equal(answer.bun, false, path);
 	}
 });
 

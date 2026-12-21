@@ -9,7 +9,6 @@ export const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url
 export type ModelRecordingEntry = Record<string, unknown> & {
   id: string;
   arch: string;
-  thinking_kwarg?: string | null;
   thinking_close: string | null;
   chat_template_kwargs: Record<string, unknown>;
   reasoning_delimiters: [string, string] | null;

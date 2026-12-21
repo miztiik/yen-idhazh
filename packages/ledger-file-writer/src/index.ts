@@ -91,3 +91,17 @@ export type { WriteLimits } from "./parquet/wasm-write-limits";
 export { serializeCompactIndex } from "./serialize-compact-index";
 export { CompactIndexError, parseCompactIndex, readCompactIndexFile } from "./read-compact-index";
 export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-index";
+
+export { readStoredLedgerFile } from "./read-stored-ledger-file";
+export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { STORED_LEDGER_FILE_REFUSALS, StoredLedgerFileRefused } from "./stored-ledger-file-refused";
+export type { StoredLedgerFileRefusal } from "./stored-ledger-file-refused";
+export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./declare-ledger-admission";
+export { COUNCIL_RUN_RECORD_WRITTEN_VERSIONS, councilRunRecordsAdmission } from "./admission/council-run-records";
+export { hostFingerprintAdmission } from "./admission/host-fingerprint";
+export type { StoredHostRow } from "./admission/host-fingerprint";
+export { itemHealthAdmission } from "./admission/item-health";
+export { storyClustersAdmission } from "./admission/story-clusters";
+export { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals";
+export { taskPerformanceAdmission } from "./admission/task-performance";
+export { visualDesignAttemptsAdmission } from "./admission/visual-design-attempts";

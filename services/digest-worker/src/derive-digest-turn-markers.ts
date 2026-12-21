@@ -130,7 +130,6 @@ export async function deriveDigestTurnMarkers(input: {
         messages,
         ...buildReasoningRequestFields({
           chatTemplateKwargs: input.runtime.chatTemplateKwargs,
-          thinkingKwarg: input.runtime.thinkingKey ?? null,
           thinking,
         }),
       },
@@ -144,7 +143,7 @@ export async function deriveDigestTurnMarkers(input: {
   };
   const turns = [{ role: "system", content: SYSTEM }, { role: "user", content: USER }];
   const plain = await render(turns, false);
-  const thinking = input.runtime.thinkingKey == null ? plain : await render(turns, true);
+  const thinking = await render(turns, true);
   const history = await render([
     { role: "user", content: USER },
     { role: "assistant", content: REPLY },

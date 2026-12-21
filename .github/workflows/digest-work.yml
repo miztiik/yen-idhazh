@@ -107,9 +107,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: work-receipts-${{ matrix.worker_assignment }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            backend/var/digest-work/performance/
-            backend/var/digest-work/state/
+          path: backend/var/digest-work/sealed-receipts/
           retention-days: 7
           if-no-files-found: ignore
 

@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { COMPACT_INDEX_VERSION, CompactIndexSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  COMPACT_INDEX_VERSION, CompactIndexSchema, WriterIdentitySchema, corpusReceiptContract,
+} from "@idhazh/common-contracts";
 import { commitPreparedBatch } from "@idhazh/data-delivery";
 import { CORPUS_SETTINGS_PATH, CorpusSettingsSchema } from "@idhazh/harvest-corpus/config";
 import { CORPUS_VERSION, CorpusRowSchema } from "@idhazh/harvest-corpus/contracts";
@@ -13,7 +15,7 @@ import { persistLedger, readLedgerDay } from "@idhazh/ledger-file-writer";
 import { prepareCorpusUpdate, encodePart } from "../../harvest-corpus/src/prepare-corpus-update";
 import { writeCorpusParts, writeCorpusSeal } from "../../harvest-corpus/src/write-corpus-parts";
 import { createPublisherReceipt } from "../src/create-publisher-receipt";
-import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
+import { CORPUS_LEDGER } from "../src/digest-corpus-receipt-row";
 import { PublisherBaseSnapshot } from "../src/publisher-base-snapshot";
 import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
 import { createDigestCorpusStager } from "../src/stage-digest-corpus";

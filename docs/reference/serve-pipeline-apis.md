@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-18
+**Last Updated**: 2026-12-21
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -21,7 +21,7 @@ Table A - Listener settings
 
 | Id | Field | Default and meaning |
 | --- | --- | --- |
-| A1 | `version` | `2026-12-19` renames the Top stories listener and adds the digest publisher. Maps dated `2026-12-17`, `2026-12-16`, `2026-12-08`, `2026-12-07` and `2026-12-06` retain their original groups; unchanged groups remain readable but neither new group can start from an older map. `assembly` is not a runtime alias. |
+| A1 | `version` | `2026-12-21` adds the job-local gardener. Maps dated `2026-12-19` (which renamed the Top stories listener and added the digest publisher), `2026-12-17`, `2026-12-16`, `2026-12-08`, `2026-12-07` and `2026-12-06` retain their original groups; unchanged groups remain readable, but a group added by a later map cannot start from an older one, and an older map that names it is refused. `assembly` is not a runtime alias. |
 | A2 | `listeners.<group>.hostname` | `127.0.0.1`; only this loopback address and `::1` are accepted. |
 | A3 | `listeners.planning.port` | `8787`; retains the planning address. An occupied port fails startup without adopting or stopping its listener. |
 | A4 | `listeners.machine.port` | `8788`; separates machine operations from the former planning listener. |
@@ -38,6 +38,7 @@ Table A - Listener settings
 | A15 | `listeners.faithfulness-scorer` | Port `8797`; the job-local faithfulness scorer declares its own model-loading (`180000` ms) and drain (`150000` ms) deadlines in the listener override. |
 | A16 | `listeners.search-encoder.port` | `8798`; the search-vector encoder's own job-local listener. It has no supervision override, so the shared waits apply. Its [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) waits the readiness wait for a ready process, the shutdown wait for it to drain, and gives its command the forced-exit wait to leave after a stop signal. |
 | A17 | `listeners.digest-publisher` | Port `8799`; the owned Publisher gets 60 seconds to close instead of the shared 10. The extra window lets it retain cancellation evidence and drain the machine listener, without extending the publication retry budget. |
+| A18 | `listeners.gardener.port` | `8800`; the Gardener's own job-local listener. It has no supervision override, so the shared waits apply. |
 
 The native loader requires an explicit group and validates the exhaustive map
 before selecting its address. Missing or unknown groups and duplicate
@@ -96,6 +97,7 @@ Table B - Route groups
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
 | B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
 | B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
+| B12 | `gardener` | The job-local Gardener: its owner starts one child per workflow job, and the role it starts with decides which routes that child serves. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

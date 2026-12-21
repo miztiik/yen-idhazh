@@ -1,25 +1,11 @@
 /** Which manifest counts need a new immutable run-shards ledger file? */
-import {
-  DateStampSchema, FileEnvelopeSchema, PositiveCountSchema, RunIdSchema,
-} from "@idhazh/common-contracts";
-import type { WriterIdentity } from "@idhazh/common-contracts";
+import { RUN_SHARDS_ROW_VERSION, runShardsContract } from "@idhazh/common-contracts";
+import type { RunShardsRow, WriterIdentity } from "@idhazh/common-contracts";
 import { createFileId, createUnitId, persistLedger } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings, ReadLedgerFile } from "@idhazh/ledger-file-writer";
-import { z } from "zod";
 import type { RunManifest } from "../../../packages/common-contracts/src/schemas/digest-run-manifest.schema";
 
-const version = "2026-10-11";
 const ledger = "run-shards";
-const StoredRunShards = z.strictObject({
-  version: z.literal(version),
-  date: DateStampSchema,
-  run_id: RunIdSchema,
-  shards: PositiveCountSchema.nullable(),
-  written_at_ms: FileEnvelopeSchema.shape.written_at_ms,
-  file_id: FileEnvelopeSchema.shape.file_id,
-});
-type RunShardsRow = z.infer<typeof StoredRunShards>;
-export const runShardsContract = { schema: StoredRunShards, schemaVersion: version };
 
 function isLater(row: RunShardsRow, previous: RunShardsRow): boolean {
   if ((row.shards === null) !== (previous.shards === null)) return row.shards !== null;
@@ -61,7 +47,7 @@ export async function recordDigestRunShards(input: {
   });
   const fileId = createFileId({ unit, attempt: writer.attempt, writtenAtMs });
   const rows: RunShardsRow[] = changed.map(run => ({
-    version, date: manifest.date, run_id: run.run_id, shards: run.shards,
+    version: RUN_SHARDS_ROW_VERSION, date: manifest.date, run_id: run.run_id, shards: run.shards,
     written_at_ms: writtenAtMs, file_id: fileId,
   }));
   const result = await persistLedger({
