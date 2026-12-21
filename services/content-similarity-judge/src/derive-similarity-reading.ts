@@ -17,7 +17,7 @@ export function similarityBoundedReading(
   explanation?: ExplanationKnobs,
 ) {
   const { max_reasoning_tokens: budget } = tuning;
-  if (model.thinking_close === null || model.reasoning_delimiters === null || model.thinking_kwarg === null) {
+  if (model.thinking_close === null || model.reasoning_delimiters === null) {
     throw new Error("Similarity requires the selected thinking preset");
   }
   const [, close] = model.reasoning_delimiters;

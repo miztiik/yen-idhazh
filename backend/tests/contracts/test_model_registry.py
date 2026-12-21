@@ -54,7 +54,6 @@ def test_swapping_the_model_is_one_line_and_reverting_is_the_same_line(tmp_path:
         "revision": "f" * 40,
         "sha256": "1" * 64,
         "hf_base_repo": None,
-        "thinking_kwarg": "reason_now",
         "thinking_close": None,
         "chat_template_kwargs": {"answer_style": "plain"},
         "reasoning_delimiters": ["<reason>", "</reason>"],
@@ -73,7 +72,6 @@ def test_swapping_the_model_is_one_line_and_reverting_is_the_same_line(tmp_path:
     assert swapped.models.summarizer.sha256 == "1" * 64
     entry = swapped.models.summarizer
     markers = a_markers(
-        thinking_kwarg=entry.thinking_kwarg,
         thinking_close=entry.thinking_close,
         chat_template_kwargs=entry.chat_template_kwargs,
         reasoning_delimiters=entry.reasoning_delimiters,
@@ -88,7 +86,7 @@ def test_swapping_the_model_is_one_line_and_reverting_is_the_same_line(tmp_path:
     )
     assert request["model"] == entry.id
     assert request["top_k"] == 7
-    assert request["chat_template_kwargs"] == {"answer_style": "plain", "reason_now": False}
+    assert request["chat_template_kwargs"] == {"answer_style": "plain", "enable_thinking": False}
     argv = server_argv(
         binary=Path("llama-server"),
         weights=Path(entry.file),
@@ -116,52 +114,51 @@ def point_at(root: Path, models_file: str) -> None:
     )
 
 
-def test_a_template_can_reason_without_a_switch() -> None:
-    declared = ModelsConfig.model_validate(
-        entry_with(thinking_kwarg=None, thinking_close="</reason>")
-    )
+@pytest.mark.parametrize("carried", ["enable_thinking", None, ""])
+def test_a_model_file_still_carrying_thinking_kwarg_is_refused_by_name(carried: str | None) -> None:
+    """The switch is llama-server's own `enable_thinking`, so no file names one any more.
 
-    assert declared.summarizer.thinks
-    assert declared.summarizer.thinking_kwarg is None
+    Whatever the key holds is refused by name: a real old file carried
+    `enable_thinking`, and `null` used to mean "no switch".
+    """
+    with pytest.raises(ValidationError) as raised:
+        ModelsConfig.model_validate(entry_with(thinking_kwarg=carried))
 
-
-def test_the_reasoning_keyword_must_be_explicit_even_when_it_is_null() -> None:
-    payload = entry_with()
-    del payload["summarizer"]["thinking_kwarg"]
-    with pytest.raises(ValidationError, match="thinking_kwarg"):
-        ModelsConfig.model_validate(payload)
+    message = str(raised.value)
+    assert "models.<role>.thinking_kwarg is gone and nothing replaces it" in message
+    assert "Extra inputs" not in message
 
 
 def test_the_reasoning_switch_cannot_be_overridden_by_extra_template_variables() -> None:
-    with pytest.raises(ValidationError, match="chat_template_kwargs repeats thinking_kwarg"):
-        ModelsConfig.model_validate(
-            entry_with(thinking_kwarg="reason", chat_template_kwargs={"reason": False})
-        )
+    with pytest.raises(ValidationError, match="chat_template_kwargs repeats 'enable_thinking'"):
+        ModelsConfig.model_validate(entry_with(chat_template_kwargs={"enable_thinking": False}))
 
 
-def test_a_template_that_reads_no_keyword_loads_with_reasoning_off() -> None:
-    """The bite proof. Null is a legal declaration, not a broken entry."""
-    silent = ModelsConfig.model_validate(entry_with(thinking_kwarg=None, thinking_close=None))
-
-    assert silent.summarizer.thinking_kwarg is None
-    assert silent.summarizer.thinks is False
-
-
-def test_the_closing_marker_is_the_whole_declaration_that_reasoning_is_wanted() -> None:
+@pytest.mark.parametrize("thinking_close", [None, "</think>"])
+def test_the_closing_marker_is_the_whole_declaration_that_reasoning_is_wanted(
+    thinking_close: str | None,
+) -> None:
     """One place, so there is no flag to disagree with it.
 
     `thinks` is read all over the pipeline - the render, the budget, the chat
-    keyword and three refusals - and every one of them reads this field. A
+    switch and three refusals - and every one of them reads this field. A
     second switch beside it was retired for that reason.
     """
-    quiet = ModelsConfig.model_validate(entry_with(thinking_close=None))
-    loud = ModelsConfig.model_validate(
-        entry_with(thinking_close="</think>", thinking_kwarg="reasoning")
+    entry = ModelsConfig.model_validate(entry_with(thinking_close=thinking_close)).summarizer
+    request = request_payload(
+        model_id=entry.id,
+        system="Instructions",
+        user="Article",
+        output_schema={"type": "object"},
+        sampling=entry.sampling,
+        markers=a_markers(
+            thinking_close=entry.thinking_close, chat_template_kwargs=entry.chat_template_kwargs
+        ),
     )
 
-    assert quiet.summarizer.thinks is False
-    assert loud.summarizer.thinks is True
-    assert loud.summarizer.thinking_close == "</think>"
+    assert entry.thinking_close == thinking_close
+    assert entry.thinks is (thinking_close is not None)
+    assert request["chat_template_kwargs"] == {"enable_thinking": thinking_close is not None}
 
 
 def test_a_config_that_still_spells_the_old_settings_block_is_refused_by_name() -> None:
@@ -246,14 +243,6 @@ def test_an_entry_that_dumps_and_reloads_is_not_refused_for_its_own_shape() -> N
     payload["summarizer"]["inference"] = {}
 
     assert ModelsConfig.model_validate(payload).summarizer.inference == {}
-
-
-def test_an_entry_preserves_its_declared_reasoning_keyword() -> None:
-    declared = ModelsConfig.model_validate(
-        entry_with(thinking_kwarg="reasoning", thinking_close=None)
-    )
-
-    assert declared.summarizer.thinking_kwarg == "reasoning"
 
 
 def changed_lines(before: str, after: str) -> int:

@@ -541,9 +541,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: work-receipts-${{ matrix.worker_assignment }}
-          path: |
-            backend/var/digest-work/performance/
-            backend/var/digest-work/state/
+          path: backend/var/digest-work/sealed-receipts/
           retention-days: 7
           if-no-files-found: ignore
 
@@ -602,7 +600,10 @@ jobs:
 
       # The owned command checks its candidate, delivers or retries, then imports
       # named files from the observed published tip without moving HEAD or the index.
+      # It first lands the Work shards' sealed receipts on main, then reports the
+      # outcome as `work_evidence`; publication never waits on that outcome.
       - name: Publish and import the confirmed digest
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           CORPUS_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || 'manual' }}
@@ -621,6 +622,16 @@ jobs:
       - name: Bundle gate - encoder, page ceilings and payload ceilings
         working-directory: frontend
         run: npm run bundle-gate
+
+      # Work evidence that was refused or could not land marks the job red only after
+      # the day is published and gated.
+      - name: Fail when Work evidence did not land
+        if: ${{ !cancelled() && contains(fromJSON('["refused","not-landed"]'), steps.publish.outputs.work_evidence) }}
+        env:
+          WORK_EVIDENCE: ${{ steps.publish.outputs.work_evidence }}
+        run: |
+          echo "::error title=Work evidence::Work evidence outcome: ${WORK_EVIDENCE}"
+          exit 1
 
       # The private review never gates or changes publication.
       - name: Build the day's review tree

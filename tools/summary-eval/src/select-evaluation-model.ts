@@ -45,7 +45,6 @@ export const SummarizerEntrySchema = z.object({
   server: z.record(FlagSchema, z.union([z.string(), z.number(), z.boolean(), z.null()])),
   companion_files: z.array(CompanionAssetSchema).default([]),
   chat_template_kwargs: z.record(z.string(), z.unknown()).default({}),
-  thinking_kwarg: z.string().min(1).nullable().default(null),
   thinking_close: z.string().min(1).nullable().default(null),
   reasoning_delimiters: z.tuple([z.string().min(1), z.string().min(1)]).nullable().default(null),
 });

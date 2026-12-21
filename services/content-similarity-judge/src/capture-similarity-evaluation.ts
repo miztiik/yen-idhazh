@@ -28,6 +28,7 @@ import {
   type ReadingRefusalReason,
   type SameStoryVerdict,
 } from "@idhazh/common-contracts";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { assertNoAmbientProxy, GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
@@ -80,7 +81,6 @@ const FullModelPresetSchema = z.object({
     request_timeout_minutes: GuardrailsModelFileSchema.shape.summarizer.shape.request_timeout_minutes,
     sampling: GuardrailsModelFileSchema.shape.summarizer.shape.sampling,
     chat_template_kwargs: GuardrailsModelFileSchema.shape.summarizer.shape.chat_template_kwargs,
-    thinking_kwarg: GuardrailsModelFileSchema.shape.summarizer.shape.thinking_kwarg,
     thinking_close: GuardrailsModelFileSchema.shape.summarizer.shape.thinking_close,
     reasoning_delimiters: GuardrailsModelFileSchema.shape.summarizer.shape.reasoning_delimiters,
   }),
@@ -306,10 +306,6 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
     const maxTokens = typeof configuredMax === "number" && Number.isInteger(configuredMax) && configuredMax > 0
       ? configuredMax
       : DEFAULT_MAX_TOKENS;
-    const chatTemplateKwargs: Record<string, unknown> = { ...rawSummarizer.chat_template_kwargs };
-    if (rawSummarizer.thinking_kwarg !== null) {
-      chatTemplateKwargs[rawSummarizer.thinking_kwarg] = thinks;
-    }
     return {
       ...sampling,
       temperature: judge.judge_temperature,
@@ -327,7 +323,10 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
         },
       },
       stop: [],
-      ...(Object.keys(chatTemplateKwargs).length > 0 ? { chat_template_kwargs: chatTemplateKwargs } : {}),
+      ...buildReasoningRequestFields({
+        chatTemplateKwargs: rawSummarizer.chat_template_kwargs,
+        thinking: thinks,
+      }),
       messages: [
         { role: "system", content: system },
         { role: "user", content: similarityUserTurn(leftSummary, rightSummary) },

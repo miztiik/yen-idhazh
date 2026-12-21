@@ -124,6 +124,23 @@ test("keeps corrupt and lost evidence and refuses an undiscovered legacy feed tr
     expect(feed.warnings).toContainEqual({ kind: "index-missing", path: "compact/feed-health/index/yearly.json" });
     expect(feed.warnings.some(warning => warning.kind === "compact")).toBe(true);
 
+    const overlaid = await create();
+    const sealed = "state/raw/summary-quality-evals/2026/03/29/work-shard.parquet";
+    const unread = "state/raw/task-performance/2026/03/29/work-shard.parquet";
+    const withOverlay = await materializeConsoleInputs({
+      snapshot: overlaid, digestRoot: "digest", configRoot, today: date, windowDays: 1, candidateManifest: manifest,
+      workFiles: [
+        { path: sealed, bytes: Buffer.from("sealed evidence") },
+        { path: raw, bytes: Buffer.from("other bytes for a path the base holds") },
+        { path: unread, bytes: Buffer.from("a directory the band does not read") },
+      ],
+    });
+    expect(withOverlay.overlayPaths).toEqual([sealed]);
+    expect(withOverlay.selectedPaths).toEqual(result.selectedPaths);
+    expect(await readFile(join(overlaid.inputRoot, ...sealed.split("/")), "utf8")).toBe("sealed evidence");
+    expect(await readFile(join(overlaid.inputRoot, ...raw.split("/")), "utf8")).toBe("not a ledger file");
+    await expect(readFile(join(overlaid.inputRoot, ...unread.split("/")))).rejects.toThrow();
+
     const newDay = await create();
     const pending = await materializeConsoleInputs({
       snapshot: newDay, digestRoot: "digest", configRoot, today: "2026-04-02",

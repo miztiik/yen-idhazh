@@ -1,5 +1,6 @@
 /** Read both orders of one pair through server-managed bounded-reasoning chat. */
 import { z } from "zod";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { assertNoAmbientProxy } from "@idhazh/model-guardrails/model-runtime";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { readChatVerdict, verdictJsonSchema } from "./read-chat-verdict";
@@ -43,8 +44,11 @@ export function similarityChatRequest(config: SimilarityConfig, left: string, ri
     response_format: { type: "json_schema", json_schema: {
       name: "similarity_verdict", strict: true, schema: verdictJsonSchema(judge.explanation),
     } }, stop: [],
-    reasoning_budget_tokens: envelope.budget, reasoning_budget_message: "",
-    chat_template_kwargs: { ...model.chat_template_kwargs, [model.thinking_kwarg!]: true },
+    ...buildReasoningRequestFields({
+      chatTemplateKwargs: model.chat_template_kwargs,
+      thinking: true,
+      budgetTokens: envelope.budget,
+    }),
     messages: [
       { role: "system", content: system },
       { role: "user", content: similarityUserTurn(left, right) },

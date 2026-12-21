@@ -152,6 +152,13 @@ TypeScript one. Two things about where it reads from:
   its own plan-date manifest before the band runs, so that date is the anchor
   and two spans include the farthest permitted predecessor. It no longer
   derives publication input windows from the deleted public-copy knobs.
+- **The day's sealed Work evidence is read whether or not it has landed.** The
+  publisher lays the admitted Work files over the base's raw day listing for
+  `item-health`, `summary-quality-evals` and `host-fingerprint` and reads the
+  union, so a private check, a publish after a refused landing and a publish
+  after a successful one compose the same band. The base wins any path it
+  already holds, files outside those directories are ignored, and a file the
+  landing refused is not part of the overlay.
 - **The feed trouble comes from the feed-health ledger through `discover.settled`,
  `discover.streak` and `discover.resting`** - the reducers the pipeline itself
  rested a feed by. A page running its own copy is how a console starts

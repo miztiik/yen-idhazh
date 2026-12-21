@@ -237,41 +237,6 @@ def test_the_declared_closing_marker_is_what_asks_the_template_to_think() -> Non
     assert payload["chat_template_kwargs"] == {"enable_thinking": True}
 
 
-def test_a_template_that_reads_no_keyword_is_sent_none() -> None:
-    """Decision 3, first half: null means no template keywords at all.
-
-    Not a keyword with a null value, and not a keyword named `null` - the key is
-    absent from the body. A template that reads no variables would answer a name
-    it does not know by ignoring it, so sending one would look like a request and
-    be a no-op nothing could see.
-    """
-    payload = request_payload(
-        model_id="m",
-        system="s",
-        user="u",
-        output_schema={},
-        sampling=a_sampling(),
-        markers=a_markers(thinking_kwarg=None),
-    )
-    assert "chat_template_kwargs" not in payload
-
-
-def test_the_keyword_the_request_carries_is_the_one_the_entry_names() -> None:
-    """Built, not the committed entry: the name is a model fact and a swap moves it.
-
-    The entry declares no closing marker, so the keyword is sent off.
-    """
-    payload = request_payload(
-        model_id="m",
-        system="s",
-        user="u",
-        output_schema={},
-        sampling=a_sampling(),
-        markers=a_markers(thinking_kwarg="reasoning"),
-    )
-    assert payload["chat_template_kwargs"] == {"reasoning": False}
-
-
 def test_the_output_shape_is_enforced_by_the_decoder() -> None:
     """Decision 2: an injection can change the words; it cannot change the shape."""
     payload = request_payload(
@@ -1475,7 +1440,6 @@ class TestTheServerSettlesTheEntry:
         )).summarizer
         markers = a_markers(
             thinking_close=entry.thinking_close,
-            thinking_kwarg=entry.thinking_kwarg,
             chat_template_kwargs=entry.chat_template_kwargs,
             reasoning_delimiters=entry.reasoning_delimiters,
         )

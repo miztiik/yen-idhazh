@@ -1,6 +1,6 @@
 # When two items are one story, and the line that decides it
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-20
 
 Which reports share a card, and which are only linked across days? The
 [cluster API](../cluster-stories.md) compares complete headlines and published
@@ -17,14 +17,10 @@ flowchart TD
   ELIGIBLE -->|"Yes"| HEADLINE{"All cross-pairs match by reduced headline?"}
   HEADLINE -->|"Yes"| MERGE["Merge the strongest valid join first"]
   HEADLINE -->|"No"| STAGE1{"Stage-1 CSLS floor, title check,<br/>centroid and median pass?"}
-  STAGE1 -->|"No"| GREY{"Stage-2 enforce rescue in<br/>[candidate_floor, floor_min)?"}
+  STAGE1 -->|"No"| APART
   STAGE1 -->|"Yes"| GUARDS{"Same-outlet margin, event-anchor checks,<br/>and pairwise diameter bounds pass?"}
   GUARDS -->|"No"| APART
-  GUARDS -->|"Yes"| STAGE2{"Auto-accepted >= auto_accept_ceiling,<br/>or Stage-2 witness check passes?"}
-  STAGE2 -->|"No"| APART
-  STAGE2 -->|"Yes"| MERGE
-  GREY -->|"Yes"| MERGE
-  GREY -->|"No"| APART
+  GUARDS -->|"Yes"| MERGE
   MERGE --> PAIR
 
   classDef stage fill:#f8fafc,stroke:#64748b,stroke-width:1.5px,color:#161e2e;
@@ -33,12 +29,12 @@ flowchart TD
   classDef no fill:#fef2f2,stroke:#991b1b,stroke-width:1.5px,color:#7f1d1d;
 
   class START,PAIR stage;
-  class ELIGIBLE,HEADLINE,STAGE1,GUARDS,STAGE2,GREY decision;
+  class ELIGIBLE,HEADLINE,STAGE1,GUARDS decision;
   class MERGE yes;
   class APART no;
 
-  linkStyle 3,4,7,9,11,12 stroke:#15803d,stroke-width:1.5px;
-  linkStyle 2,6,8,10,13 stroke:#dc2626,stroke-width:1.5px;
+  linkStyle 2,3,6,8 stroke:#15803d,stroke-width:1.5px;
+  linkStyle 4,5,7 stroke:#dc2626,stroke-width:1.5px;
 ```
 
 ## The score and the figure veto
@@ -106,11 +102,13 @@ headline must clear three deterministic event-compatibility guards in order:
 The strongest permitted join goes first. After a join, the policy recomputes
 the centers and checks proposed joins against every member again.
 
-When `verification.mode` is `"enforce"` (committed default) or `"shadow"`,
-`verify-ambiguous-joins.ts` runs a bounded two-wave Stage-2 sequence-pair pass
-through `/api/2026-12-11/verify-story-pairs` (`max_verified_pairs`,
+When `verification.mode` is `"shadow"` or `"enforce"`, `verify-ambiguous-joins.ts`
+runs a bounded two-wave Stage-2 sequence-pair pass through
+`/api/2026-12-11/verify-story-pairs` (`max_verified_pairs`,
 `max_verify_ms`) over headlines and contiguous opening summary sentences (`<= 2`
-sentences, `<= 750` characters). Wave 1 audits non-headline baseline joins below
+sentences, `<= 750` characters). The committed default is `"off"`: both
+Stage-2 waves are skipped and Stage-1 plus deterministic guards decide
+membership. Wave 1 audits non-headline baseline joins below
 `verification.auto_accept_ceiling` across both proposed clusters' anchors and
 their lowest-cosine cross-member witness; Wave 2 checks guard-clean grey-zone
 candidates in `[verification.candidate_floor, policy.floor_min)`. In `"shadow"`
@@ -214,11 +212,12 @@ cosines at `0.8762` (reaching `1.0000` guarded `b_cubed_f1` from `0.4810`
 unguarded), whereas `"task: clustering | query: "` raised
 `hubness_skewness_k10` to `0.8904` (`+0.8212`) and pushed distinct solar
 tenders to `0.9340` cosine by grouping broad topics rather than single events.
-Verifying both cluster anchors and the lowest-cosine cross-member witness in
-Stage-2 blocks roundup articles from bridging distinct occurrences, and rolling
-out `verification.mode: "shadow"` first measures runner latency and recall
-before enforcement alters published cards. A false join hides a different
-report behind an anchor; a missed join leaves both cards visible.
+Stage-2 previously vetoed some close joins and rescued others below the
+Stage-1 floor. Shadow logging and enforce behavior remain available as optional
+modes. The reason verification is opt-in and the exact paired rollback are in
+[the text encoder rationale](../text-encoder.md#design-rationale). A false join
+hides a different report behind an anchor; a missed join leaves both cards
+visible.
 
 ## See also
 

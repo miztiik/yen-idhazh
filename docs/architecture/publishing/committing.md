@@ -355,6 +355,37 @@ transport also reports a failure.
 The separate Live telemetry snapshot branch and Gardener history rewrite do
 not use this transaction.
 
+### Land Work evidence from Assemble
+
+The digest Assemble command is the one TypeScript caller of this transaction,
+in the scheduled run and in retained recovery. Each Work shard seals its
+completed Record, host, task, trace and
+visual-attempt files as a flat `work-receipts-N` archive: the files plus a
+manifest naming each by scope, file id and SHA-256. Assemble downloads those
+archives with the run's other worker archives and admits one shard at a time.
+It recomputes every directory, writer, target path and member name from
+`config/ledgers.json`, the day and the authenticated run, so an archive cannot
+name a path. A changed byte, an unnamed member, another shard's writer or day,
+or a scope no Work shard owns refuses that shard alone; its siblings are still
+admitted.
+
+Before its first publication snapshot, Assemble lands every admitted shard as
+one add-only batch with the Work deadline and the Work run's commit as the
+source revision. Retained recovery reads `config/ledgers.json` from its own
+checkout and fetches the Work run's commit by SHA. A path already on `main`
+with identical bytes counts as
+landed, so a file a Work shard committed itself is not an error. A path with
+other bytes refuses only the shard that owns it, and the batch is tried once
+more without that shard. The publisher adds a `publication.json` state entry
+only for files confirmed on `main`.
+
+Publication does not depend on this landing. A refused or unlanded outcome is
+reported as a registered diagnostic and as the `work_evidence` step output, and
+the workflow marks the job red only after the site is published and gated.
+Recovery never needs evidence: a receipts archive that is missing, expired,
+duplicated, unplanned or fails its digest or run binding costs only its own
+shard's evidence. A private check admits and reports but lands nothing.
+
 ### Commit an exact-base batch
 
 `commitPreparedBatch` accepts a caller-prepared `base_commit` and named
@@ -402,7 +433,8 @@ completion again for the candidate it rebuilds after a base move. It does not
 re-date accepted run fragments or change the admitted source provenance.
 Both native callers read `config/digest-publisher.json` from their verified
 checkout for the named-file count, per-file byte limit and total read budget.
-Work uses the existing `config/push-retry.json` Work deadline and backoff.
+Work's own delivery and Assemble's Work evidence landing use the existing
+`config/push-retry.json` Work deadline and backoff.
 Only a confirmed base move retries, with jitter so competing shards do not
 replay together; an unconfirmed push is not replayed.
 The native named-day gate bounds its input and the actual frontend projector
@@ -629,6 +661,14 @@ rebasing a checkout, staging a directory, or resolving text conflicts. Those
 approaches could discard foreign work or publish bytes no producer confirmed.
 The completed-batch policy cannot widen the exact-base transaction or replay
 producer work when a push is uncertain.
+
+Work evidence is landed by Assemble, once per run, because shards that each
+push to `main` move the base under every other shard and under the publication
+candidate, and every move forces a rebuild. One add-only batch before the first
+snapshot moves `main` once, and the candidate is then built on it. The landing
+stays a separate commit from the publication batch so that a refused or
+unconfirmed evidence file never blocks the day: the edition is the product, and
+the evidence is its record.
 
 ## See also
 

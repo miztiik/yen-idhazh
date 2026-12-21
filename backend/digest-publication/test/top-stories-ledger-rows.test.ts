@@ -1,12 +1,11 @@
 /** Do the storage projections retain the Python-owned physical layouts? */
 import { expect, test } from "bun:test";
-import { FILE_ENVELOPE_VERSION } from "@idhazh/common-contracts";
+import {
+  FILE_ENVELOPE_VERSION, SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
+  SelectedTopStoryRowSchema, SelectionRunRowSchema,
+} from "@idhazh/common-contracts";
 import { appendIdentityColumns, describeObjectSchema } from "@idhazh/ledger-file-writer";
 import { PythonOwnedLedgerProjections } from "../../../tools/check-publication/src/python-owned-ledger-projections";
-import {
-  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
-  SelectedTopStoryRowSchema, SelectionRunRowSchema,
-} from "../src/top-stories-ledger-rows";
 
 function storedColumns(fields: readonly {
   name: string; nullable: boolean; type: { kind: string; scalar?: string };

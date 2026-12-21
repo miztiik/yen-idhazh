@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-21
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -8,6 +8,12 @@ Two inputs, both under `config/`: the gardener's own knobs in
 `config/gardener/<task>.json`. How the gardener runs is
 [../../architecture/publishing/idhazh-gardener.md](../../architecture/publishing/idhazh-gardener.md);
 what a knob is at all is [../config.md](../config.md).
+
+`GardenerConfigSchema` and `TaskPolicySchema`
+(`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
+`gardener-task.schema.ts`) declare both inputs in TypeScript and admit what the
+tables below say; [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
+says how they are held to the Python models until those are deleted.
 
 ## `config/gardener/config/idhazh_gardener.json`
 
@@ -43,8 +49,8 @@ Every declaration carries these keys, whatever its kind:
 | `lookback` | a count, optional | Extra earlier periods a scheduled pass checks beyond the period that just expired. Defaults to 7 days or 2 months; the pass reports only the periods it names. A compaction has no scheduled window, so for it this is only how many months before the month of its newest due day a first pass looks back for its oldest raw day; raw days older than that stay raw ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#a-day)) |
 | `dry_run` | `bool`, no default | True reports what a live pass would take and takes nothing |
 | `max_deletes_per_run` | a count, or `null` | The most one pass deletes. `null` is no ceiling and `0` is a survey. A collection pruned through GitHub's API spends a request a delete, so `null` there can use up the token's hourly allowance on one backlog |
-| `owns` or `owns_everything_else_under` | a list of folders | Exactly one of the two. `owns` names repository-relative folders; the second is the complement: every folder under its roots that no other task owns and no ledger family claims |
-| `reads` | a list of folders, default `[]` | Folders the task reads and does not own. Their file names are listed for it from the commit, whichever shard it lands in, and it may fetch and open their files; it never writes or deletes there. A task that asks about a folder it neither owns nor reads is refused rather than answered empty. A folder it owns, or one inside or around one, is refused here, and the complement task declares none |
+| `owns` | a list of folders, no default | The repository-relative folders the task may delete or write under, never a file. No key owns whatever no other task claims, and a declaration that spells one is refused as an unknown key |
+| `reads` | a list of folders, default `[]` | Folders the task reads and does not own. Their file names are listed for it from the commit, whichever shard it lands in, and it may fetch and open their files; it never writes or deletes there. A task that asks about a folder it neither owns nor reads is refused rather than answered empty. A folder it owns, or one inside or around one, is refused here |
 | `appends_to` | a list of ledger names, default `[]` | The ledgers a task files a report of its own into, through the ledger door: one new raw file under the wake's day, on a dry run too, because a report is what a dry run is for. Appending is not owning: the door mints each file's name, so it can overwrite nothing, and the runner refuses a report anywhere else before anything is staged |
 
 Each kind adds its own keys, and a key on the wrong kind is refused by name:
@@ -231,7 +237,6 @@ names the file an operator edits and the rule it broke.
 | --- | --- |
 | A file whose name is not lower-case words joined by hyphens | The name is the task |
 | Two tasks that own one folder, or a folder inside the other's, whatever their status | Both would delete in it. A retired task keeps its claim |
-| More than one task using the complement form | Each would claim what the other claims |
 | An owned entry that is a file | A shard lists the files under each folder a task owns, so a file would list nothing |
 | The declaration that governs `seen`, `counterfactual-scores`, `published` or `holdout-pairs` keeping less than the days `collect.seen_window_days`, `lens_weights.window_days`, `collect.published_window_days` or `similarity.holdout_reach_days` reads back: its retention task while the ledger is on CSV, its compaction once it moves | A reader still opens those days. `collect.published_window_days` and `similarity.holdout_reach_days` are 730, or two years. A negative value reads every day and is refused under enabled finite pruning. A ledger no declaration governs is deleted by nothing, so it meets every floor |
 | `telemetry-aggregate` with no series, a series that is not one of its trees, or one of its trees with no series | A tree with no window is a tree nothing bounds |
@@ -339,7 +344,7 @@ a compaction has one, and the loader refuses a declaration that leaves a key out
 by its name, as `CLAUDE.md` Guardrail #3 asks of a configuration file. Keeping
 the defaults and writing only the keys that differ would leave the numbers out
 of the file again. The keys every kind shares to say what a task owns and
-reads, `owns` or its complement form, `reads` and `appends_to`, follow the
+reads, `owns`, `reads` and `appends_to`, follow the
 shared rules above, because none of them is a number a pass runs with.
 
 ## See also

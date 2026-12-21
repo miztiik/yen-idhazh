@@ -1,7 +1,7 @@
 /** Which prior Top stories observations survive attempts and match this candidate? */
 import { isDeepStrictEqual } from "node:util";
+import { SelectedTopStoryRowSchema, SelectionRunRowSchema } from "@idhazh/common-contracts";
 import type { ReadLedgerFile } from "@idhazh/ledger-file-writer";
-import { SelectedTopStoryRowSchema, SelectionRunRowSchema } from "./top-stories-ledger-rows";
 import type { projectTopStoriesObservations } from "./project-top-stories-observations";
 
 type Observations = ReturnType<typeof projectTopStoriesObservations>;

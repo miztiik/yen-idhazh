@@ -361,7 +361,7 @@ function sha256(value: string): string {
 function compareRuntime(left: ActiveModelRuntime, right: ActiveModelRuntime): void {
   const fields: (keyof ActiveModelRuntime)[] = [
     "modelId", "modelSha256", "baseUrl", "timeoutMs", "sampling",
-    "chatTemplateKwargs", "thinkingEnabled", "thinkingKey", "reasoningDelimiters",
+    "chatTemplateKwargs", "thinkingEnabled", "reasoningDelimiters",
   ];
   for (const field of fields) {
     if (serializeDigestWorkerJson(left[field]) !== serializeDigestWorkerJson(right[field])) {

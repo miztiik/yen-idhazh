@@ -1,5 +1,6 @@
 /** How are a model's chat-template turn markers derived from /apply-template and checked against the source-text cleaner? */
 import { explainSurvivingTurnMarker } from "@idhazh/common-contracts/source-text";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { z } from "zod";
 import { callLocalJsonApi } from "./call-local-http";
 import {
@@ -77,7 +78,6 @@ export interface DerivedTurnMarkers {
   readonly systemPlacement: "own_turn" | "fold_into_first_user";
   readonly systemJoiner: string;
   readonly thinkingClose: string | null;
-  readonly thinkingKwarg: string | null;
   readonly chatTemplateKwargs: Readonly<Record<string, unknown>>;
 }
 
@@ -103,24 +103,12 @@ function sharedSuffix(a: string, b: string): string {
   return count === 0 ? "" : a.slice(a.length - count);
 }
 
-export function buildTemplateKwargs(
-  baseKwargs: Readonly<Record<string, unknown>>,
-  thinkingKwarg: string | null,
-  thinking: boolean,
-): Record<string, unknown> {
-  return {
-    ...baseKwargs,
-    ...(thinkingKwarg === null ? {} : { [thinkingKwarg]: thinking }),
-  };
-}
-
 export function deriveTurnMarkersFromRenderings(input: {
   modelId: string;
   plain: string;
   thinking: string;
   history: string;
   thinkingClose: string | null;
-  thinkingKwarg: string | null;
   chatTemplateKwargs?: Readonly<Record<string, unknown>>;
 }): DerivedTurnMarkers {
   const userOpeningAt = findSingleOccurrence(input.history, PROBE_USER);
@@ -207,7 +195,6 @@ export function deriveTurnMarkersFromRenderings(input: {
     systemPlacement,
     systemJoiner,
     thinkingClose: input.thinkingClose,
-    thinkingKwarg: input.thinkingKwarg,
     chatTemplateKwargs: { ...(input.chatTemplateKwargs ?? {}) },
   };
 }
@@ -227,10 +214,12 @@ export async function probeServerTurnMarkers(
     messages: readonly { role: string; content: string }[],
     thinking: boolean,
   ): Promise<string> {
-    const kwargs = buildTemplateKwargs(entry.chat_template_kwargs, entry.thinking_kwarg, thinking);
     const body: Record<string, unknown> = {
       messages,
-      ...(Object.keys(kwargs).length > 0 ? { chat_template_kwargs: kwargs } : {}),
+      ...buildReasoningRequestFields({
+        chatTemplateKwargs: entry.chat_template_kwargs,
+        thinking,
+      }),
     };
     const encoded = Buffer.from(JSON.stringify(body), "utf8");
     if (encoded.byteLength > settings.max_generation_request_bytes) {
@@ -254,7 +243,7 @@ export async function probeServerTurnMarkers(
   }
 
   const plain = await renderConversation(twoTurns, false);
-  const thinking = entry.thinking_kwarg !== null ? await renderConversation(twoTurns, true) : plain;
+  const thinking = await renderConversation(twoTurns, true);
   const history = await renderConversation(
     [
       { role: "user", content: PROBE_USER },
@@ -270,7 +259,6 @@ export async function probeServerTurnMarkers(
       thinking,
       history,
       thinkingClose: entry.thinking_close,
-      thinkingKwarg: entry.thinking_kwarg,
       chatTemplateKwargs: entry.chat_template_kwargs,
     });
   } catch {
@@ -292,11 +280,6 @@ export function buildConstrainedSummaryPayload(input: {
       throw new Error(`sampling may not set ${key}`);
     }
   }
-  const kwargs = buildTemplateKwargs(
-    input.markers.chatTemplateKwargs,
-    input.markers.thinkingKwarg,
-    input.markers.thinkingClose !== null,
-  );
   return {
     max_tokens: DEFAULT_MAX_TOKENS,
     ...input.entry.sampling,
@@ -314,7 +297,10 @@ export function buildConstrainedSummaryPayload(input: {
         schema: GENERATED_ANSWER_JSON_SCHEMA,
       },
     },
-    ...(Object.keys(kwargs).length > 0 ? { chat_template_kwargs: kwargs } : {}),
+    ...buildReasoningRequestFields({
+      chatTemplateKwargs: input.markers.chatTemplateKwargs,
+      thinking: input.markers.thinkingClose !== null,
+    }),
   };
 }
 

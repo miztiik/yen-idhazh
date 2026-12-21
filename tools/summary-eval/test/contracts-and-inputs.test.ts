@@ -160,7 +160,6 @@ describe("turn marker derivation and completion decoding", () => {
       thinking,
       history,
       thinkingClose: null,
-      thinkingKwarg: "enable_thinking",
     });
     expect(markers.systemPlacement).toBe("own_turn");
     expect(markers.turnClosing).toBe("<|im_end|>\n");
@@ -173,7 +172,6 @@ describe("turn marker derivation and completion decoding", () => {
         thinking: `ROLE_system: ${PROBE_SYSTEM}\nEND_TURN\nROLE_user: ${PROBE_USER}\nEND_TURN\nREPLY: `,
         history: `ROLE_user: ${PROBE_USER}\nEND_TURN\nREPLY: ${PROBE_REPLY}\nEND_TURN\nROLE_user: ${PROBE_FOLLOW_UP}\nEND_TURN\nREPLY: `,
         thinkingClose: null,
-        thinkingKwarg: null,
       }),
     ).toThrow();
 

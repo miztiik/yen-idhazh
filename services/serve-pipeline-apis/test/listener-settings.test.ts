@@ -1,11 +1,14 @@
 /** Do declared listeners and saved identities stay isolated without inventing old observations? */
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ApiReadySchema } from "../src/api-startup";
 import type { ApiReady } from "../src/api-startup";
 import { createApiApp, serveApiApp } from "../src/create-api-app";
-import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, selectHonoSettings } from "../src/load-settings";
-import { createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
+import {
+  apiOrigin, HonoServerConfigSchema, HONO_SETTINGS_VERSION, loadHonoSettings, selectHonoSettings,
+} from "../src/load-settings";
+import { ApiGroupSchema, createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
 import type { CurrentServerEvidence } from "../src/server-evidence";
 
 const configuration = {
@@ -23,6 +26,7 @@ const configuration = {
       supervision: { readiness_timeout_ms: 180000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 10000 } },
     "faithfulness-scorer": { hostname: "127.0.0.1", port: 8797 },
     "search-encoder": { hostname: "127.0.0.1", port: 8798 },
+    gardener: { hostname: "127.0.0.1", port: 8800 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -66,9 +70,10 @@ test("collisions and incomplete listener maps fail before process startup", () =
 });
 
 test("every older map still serves its own groups and cannot name a group added later", () => {
+  const { gardener, ...publisherListeners } = configuration.listeners;
   const { "similarity-judge": similarity, "text-encoder": encoder,
     "faithfulness-scorer": scorer, "search-encoder": search,
-    "top-stories": topStories, "digest-publisher": publisher, ...unchanged } = configuration.listeners;
+    "top-stories": topStories, "digest-publisher": publisher, ...unchanged } = publisherListeners;
   const listeners = { ...unchanged, assembly: topStories };
   const previous = { ...configuration, version: "2026-12-06", listeners };
   const similarityMap = { ...configuration, version: "2026-12-07",
@@ -85,6 +90,7 @@ test("every older map still serves its own groups and cannot name a group added 
     listeners: { ...encoderMap.listeners, "faithfulness-scorer": scorer } };
   const searchMap = { ...configuration, version: "2026-12-17",
     listeners: { ...faithfulnessMap.listeners, "search-encoder": search } };
+  const publisherMap = { ...configuration, version: "2026-12-19", listeners: publisherListeners };
   for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
     expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
     for (const group of ["top-stories", "digest-publisher"] as const) {
@@ -101,8 +107,25 @@ test("every older map still serves its own groups and cannot name a group added 
       ...older, listeners: { ...older.listeners, "search-encoder": search },
     }).success, older.version).toBe(false);
   }
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap]) {
+    expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
+    for (const group of ApiGroupSchema.options) {
+      const label = `${older.version} ${group}`;
+      if (group in older.listeners) {
+        expect(selectHonoSettings(older, group), label).toEqual(selectHonoSettings(configuration, group));
+        continue;
+      }
+      expect(() => selectHonoSettings(older, group), label).toThrow("not configured");
+      expect(HonoServerConfigSchema.safeParse({
+        ...older, listeners: { ...older.listeners, [group]: { hostname: "127.0.0.1", port: 18999 } },
+      }).success, label).toBe(false);
+    }
+  }
+  expect(HonoServerConfigSchema.safeParse({
+    ...publisherMap, listeners: { ...publisherMap.listeners, gardener },
+  }).success).toBe(false);
   const { supervision, ...unsupervised } = encoder;
-  for (const map of [configuration, searchMap, faithfulnessMap, encoderMap]) {
+  for (const map of [configuration, publisherMap, searchMap, faithfulnessMap, encoderMap]) {
     expect(HonoServerConfigSchema.safeParse({
       ...map, listeners: { ...map.listeners, "text-encoder": unsupervised },
     }).success, map.version).toBe(false);
@@ -111,6 +134,10 @@ test("every older map still serves its own groups and cannot name a group added 
   expect(selectHonoSettings(configuration, "faithfulness-scorer").port).toBe(scorer.port);
   expect(selectHonoSettings(configuration, "search-encoder")).toEqual({
     hostname: search.hostname, port: search.port,
+    idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
+  });
+  expect(selectHonoSettings(configuration, "gardener")).toEqual({
+    hostname: gardener.hostname, port: gardener.port,
     idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
   });
   expect(selectHonoSettings(configuration, "digest-publisher").port).toBe(8799);
@@ -124,13 +151,20 @@ test("every older map still serves its own groups and cannot name a group added 
   }).success).toBe(false);
 });
 
+test("the committed listener map gives every declared group its own address", async () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const origins = new Set<string>();
+  for (const group of ApiGroupSchema.options) origins.add(apiOrigin(await loadHonoSettings(root, group)));
+  expect(origins.size).toBe(ApiGroupSchema.options.length);
+});
+
 test("readiness identifies one selected native module rather than a combined or foreign application", () => {
   const identity: ApiReady = {
     event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: 1234, port: 8787,
     group: "planning", modules: ["planning"], enabled: true,
   };
   expect(ApiReadySchema.parse(identity)).toEqual(identity);
-  for (const group of ["top-stories", "digest-publisher"]) {
+  for (const group of ["top-stories", "digest-publisher", "gardener"]) {
     expect(ApiReadySchema.safeParse({ ...identity, group, modules: [group] }).success).toBe(true);
   }
   expect(ApiReadySchema.safeParse({ ...identity, group: "assembly", modules: ["assembly"] }).success).toBe(false);

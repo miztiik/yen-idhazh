@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { readChatCompletion } from "./read-chat-completion";
 
 const ModelEntrySchema = z.object({
@@ -13,7 +14,6 @@ const ModelEntrySchema = z.object({
   sampling: z.record(z.string(), z.unknown()),
   server: z.record(z.string(), z.unknown()),
   chat_template_kwargs: z.record(z.string(), z.unknown()).default({}),
-  thinking_kwarg: z.string().min(1).nullable().default(null),
   thinking_close: z.string().min(1).nullable().default(null),
   reasoning_delimiters: z.tuple([z.string().min(1), z.string().min(1)]).nullable().default(null),
 });
@@ -31,7 +31,6 @@ export type ActiveModelRuntime = {
   cachePrompt: boolean;
   chatTemplateKwargs: Record<string, unknown>;
   thinkingEnabled: boolean;
-  thinkingKey?: string | null;
   reasoningDelimiters: readonly [string, string] | null;
 };
 
@@ -144,10 +143,10 @@ export async function loadActiveModelRuntime(
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
   }
   const thinkingEnabled = summarizer.thinking_close !== null;
-  const chatTemplateKwargs: Record<string, unknown> = { ...summarizer.chat_template_kwargs };
-  if (summarizer.thinking_kwarg !== null && !(summarizer.thinking_kwarg in chatTemplateKwargs)) {
-    chatTemplateKwargs[summarizer.thinking_kwarg] = thinkingEnabled;
-  }
+  const { chat_template_kwargs: chatTemplateKwargs } = buildReasoningRequestFields({
+    chatTemplateKwargs: summarizer.chat_template_kwargs,
+    thinking: thinkingEnabled,
+  });
   const cachePrompt = "--cache-prompt" in summarizer.server && summarizer.server["--cache-prompt"] !== false;
   return {
     modelId: summarizer.id,
@@ -158,7 +157,6 @@ export async function loadActiveModelRuntime(
     cachePrompt,
     chatTemplateKwargs,
     thinkingEnabled,
-    thinkingKey: summarizer.thinking_kwarg,
     reasoningDelimiters: summarizer.reasoning_delimiters,
   };
 }

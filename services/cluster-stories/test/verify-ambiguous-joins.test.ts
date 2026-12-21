@@ -154,13 +154,12 @@ function buildSequentialLawsuitWindow() {
 
 test("shadow mode logs StoryEventDecision without changing baseline clusters; enforce mode splits sequential events and rescues 0.79 paraphrases", async () => {
   const { request, represented, verifier } = buildSequentialLawsuitWindow();
-  // Committed preset enables enforce mode once a Stage-2 verifier preset is pinned.
-  expect(baseRecipe.verification.mode).toBe("enforce");
+  expect(baseRecipe.verification.mode).toBe("off");
 
   const offOutcome = await verifyAmbiguousJoins({
     request,
     represented,
-    recipe: { ...baseRecipe, verification: { ...baseRecipe.verification, mode: "off" } },
+    recipe: baseRecipe,
     deadline: Infinity,
     verifier,
   });

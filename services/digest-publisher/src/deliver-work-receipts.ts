@@ -1,6 +1,6 @@
 /** How can verified Work files publish without rerunning Work or trusting a stale inventory? */
 import { createHash } from "node:crypto";
-import { lstat, mkdir, open, realpath, writeFile } from "node:fs/promises";
+import { lstat, open, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
@@ -9,60 +9,19 @@ import {
 } from "@idhazh/data-delivery";
 import type { PushRetry } from "@idhazh/data-delivery";
 import { DateStampSchema } from "@idhazh/common-contracts";
-import { PublicationEntryInputSchema } from "../../../packages/common-contracts/src/schemas/publication-input.schema";
-import { serializeInventory, validateInventory } from "../../../backend/digest-publication/src/record-digest-inventory";
 import { WriterIdentitySchema } from "@idhazh/common-contracts/schemas/envelope";
-import { z } from "zod";
-import {
-  DeliveryPathSchema, DeliveryPermittedPathsSchema,
-} from "@idhazh/data-delivery";
+import type { z } from "zod";
 import { checkControl, checkNamedCount, namedPath } from "./publisher-base-git";
 import type { PublisherBaseControl, PublisherBaseLimits } from "./publisher-base-git";
 import { PublisherBaseSnapshot } from "./publisher-base-snapshot";
 import type { PublisherPermissions } from "./publisher-base-snapshot";
+import { upsertPublicationStateEntries } from "./upsert-publication-state-entries";
+import { stageOutput, validateReceipts, validateScopes } from "./verify-work-receipts";
+import type { WorkDeliveryReceipt, WorkWriteScope } from "./verify-work-receipts";
 
 const INVENTORY_PATH = "frontend/public/publication.json";
-const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
-const WorkFileSchema = z.strictObject({
-  sourcePath: DeliveryPathSchema,
-  targetPath: DeliveryPathSchema,
-  fileSha256: Sha256Schema,
-  scope: z.string().trim().min(1),
-  writer: WriterIdentitySchema,
-  date: DateStampSchema,
-  shard: z.number().int().nonnegative(),
-});
-
-export type WorkDeliveryReceipt = z.infer<typeof WorkFileSchema>;
-export type WorkWriteScope = {
-  name: string;
-  paths: readonly string[];
-  writer: z.infer<typeof WriterIdentitySchema>;
-};
 
 type VerifiedSource = { sourcePath: string; fileSha256: string };
-
-/** Rebuilds the native inventory from a fetched base and exact state-file byte counts. */
-export function upsertPublicationStateEntries(
-  inventoryText: string,
-  stateByteCounts: Readonly<Record<string, number>>,
-): Buffer {
-  const inventory = validateInventory(JSON.parse(inventoryText));
-  const entries = new Map(
-    (inventory.entries ?? []).map(entry => [`${entry.root}\0${entry.path}`, entry] as const),
-  );
-  for (const [path, bytes] of Object.entries(stateByteCounts)) {
-    const entry = PublicationEntryInputSchema.parse({ root: "state", path, bytes, items: 0 });
-    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error(`Invalid state byte count for ${path}`);
-    entries.set(`state\0${entry.path}`, entry);
-  }
-  const updated = validateInventory({
-    ...inventory,
-    entries: [...entries.values()].sort((left, right) =>
-      left.root < right.root ? -1 : left.root > right.root ? 1 : left.path < right.path ? -1 : left.path > right.path ? 1 : 0),
-  });
-  return Buffer.from(serializeInventory(updated));
-}
 
 function isWithin(root: string, target: string): boolean {
   const path = relative(root, target);
@@ -112,56 +71,6 @@ async function readVerifiedSource(input: {
   } finally {
     await file.close();
   }
-}
-
-async function stageOutput(root: string, path: string, bytes: Buffer): Promise<void> {
-  const target = join(root, ...namedPath(path).split("/"));
-  const parents = path.split("/").slice(0, -1);
-  let parent = root;
-  for (const part of parents) {
-    parent = join(parent, part);
-    try { await mkdir(parent, { mode: 0o700 }); } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    const info = await lstat(parent);
-    if (info.isSymbolicLink() || !info.isDirectory()) throw new Error("Work output parent is not a directory");
-  }
-  await writeFile(target, bytes, { flag: "wx", mode: 0o600 });
-}
-
-function validateScopes(scopes: readonly WorkWriteScope[], job: z.infer<typeof WriterIdentitySchema>): WorkWriteScope[] {
-  if (scopes.length === 0 || new Set(scopes.map(scope => scope.name)).size !== scopes.length) {
-    throw new Error("Work write scopes must be named and unique");
-  }
-  return scopes.map(scope => {
-    if (!scope.name.trim()) throw new Error("Work write scope name is empty");
-    const paths = DeliveryPermittedPathsSchema.parse([...scope.paths]);
-    if (paths.some(path => path === "state" || !path.startsWith("state/"))) {
-      throw new Error(`Work scope ${scope.name} must name state paths only`);
-    }
-    const writer = WriterIdentitySchema.parse(scope.writer);
-    if (writer.run_id !== job.run_id || writer.attempt !== job.attempt
-      || writer.git_sha !== job.git_sha || writer.shard !== job.shard) {
-      throw new Error(`Work scope ${scope.name} writer disagrees with trusted job identity`);
-    }
-    return { name: scope.name, paths, writer };
-  });
-}
-
-function validateReceipts(receipts: readonly WorkDeliveryReceipt[], job: z.infer<typeof WriterIdentitySchema>, date: string) {
-  if (receipts.length === 0) throw new Error("At least one completed Work receipt is required");
-  const parsed = receipts.map(receipt => WorkFileSchema.parse(receipt));
-  if (parsed.some(receipt => receipt.date !== date || receipt.shard !== job.shard
-    || receipt.writer.shard !== receipt.shard)) {
-    throw new Error("Work receipt date or shard disagrees with its trusted job");
-  }
-  if (new Set(parsed.map(file => file.targetPath)).size !== parsed.length) {
-    throw new Error("Work receipts contain duplicate output targets");
-  }
-  if (parsed.some(file => !file.targetPath.startsWith("state/"))) {
-    throw new Error("Work output receipts may name state files only");
-  }
-  return parsed;
 }
 
 async function verifySources(input: {

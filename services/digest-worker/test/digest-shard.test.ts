@@ -49,7 +49,12 @@ import { readWorkDeliveryEvidence } from "../scripts/read-work-receipts";
 import { readWorkflowDigestShard } from "../scripts/read-workflow-digest-shard";
 import { recordDigestShardLaunch } from "../scripts/record-digest-shard";
 import { readRetainedWorkVisualAttempts, retainWorkVisualAttempt } from "../scripts/retain-work-visual-attempts";
-import { digestTracePaths } from "../src/record-digest-trace";
+import { digestTracePaths, deriveWorkReceipt } from "../../digest-publisher/src/derive-work-receipt-scopes";
+import { isPlainArchiveMemberName } from "../../digest-publisher/src/read-retained-archive";
+import { stageWorkReceiptsArchive } from "../src/stage-work-receipts-archive";
+import {
+  WORK_RECEIPTS_MANIFEST_FILE, WorkReceiptsManifestSchema,
+} from "@idhazh/common-contracts/schemas/work-receipts-manifest";
 import { createDigestWorkEvents } from "../src/record-digest-work-events";
 import { verifyDigestRecordFiles } from "../src/prepare-digest-record-delivery";
 import type { DigestRecordCompletedFile } from "../src/prepare-digest-record-delivery";
@@ -823,6 +828,30 @@ test("Work cancellation resumes only verified same-launch context crops", async 
   expect(evidence.scopes.find(scope => scope.name === "item-health")?.paths).toEqual(["state/raw/item-health/2026/12/18"]);
   expect(evidence.scopes.find(scope => scope.name === "work")?.paths).toEqual([workReceipt.targetPath]);
   expect(warnings).toEqual([]);
+  const ledgerCatalog = parseLedgerCatalog(await Bun.file(join(configRoot, "ledgers.json")).json());
+  const sealed = await stageWorkReceiptsArchive({
+    catalog: ledgerCatalog, date: "2026-12-18", writer, receipts: evidence.receipts,
+    roots: { state: sealedRoot, performance: launch.performanceDirectory }, directory: join(root, "sealed-receipts"),
+  });
+  expect(sealed.members.every(isPlainArchiveMemberName)).toBe(true);
+  const manifest = WorkReceiptsManifestSchema.parse(
+    await Bun.file(join(sealed.directory, WORK_RECEIPTS_MANIFEST_FILE)).json(),
+  );
+  expect(manifest.files.map(file => file.scope).sort()).toEqual(evidence.receipts.map(receipt => receipt.scope).sort());
+  for (const receipt of evidence.receipts) {
+    const entry = manifest.files.find(file => file.scope === receipt.scope);
+    if (!entry) throw new Error(`No manifest entry for ${receipt.scope}`);
+    const derived = deriveWorkReceipt({
+      catalog: ledgerCatalog, date: manifest.date, writer: manifest.writer,
+      entry: { scope: entry.scope, fileId: entry.file_id },
+    });
+    expect({ ...derived.receipt, fileSha256: entry.sha256 }).toEqual(receipt);
+    const observedScope = evidence.scopes.find(scope => scope.name === receipt.scope);
+    if (!observedScope) throw new Error(`No scope for ${receipt.scope}`);
+    expect(derived.scope).toEqual(observedScope);
+    expect(createHash("sha256").update(await readFile(join(sealed.directory, derived.member))).digest("hex"))
+      .toBe(entry.sha256);
+  }
   const trace = join(launch.performanceDirectory, ...digestTracePaths(writer).source_path.split("/"));
   const traceBytes = await readFile(trace);
   await writeFile(trace, `${traceBytes.toString("utf8")}{`);

@@ -1,5 +1,6 @@
 /** How does a prepared Council judge score one bounded chat reply before its deadline? */
 import { z } from "zod";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { readCouncilFile, measureBytes, PreparedWorkRefused } from "./read-prepared-canary-shard";
 import { GUARDRAILS_JUDGE_ID } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
@@ -101,10 +102,10 @@ export function createPreparedScorer(input: {
     throw new Error("Selected sampling attempts to override a native judge control");
   }
 
-  const templateKwargs = { ...model.chat_template_kwargs };
-  if (model.thinking_kwarg !== null) {
-    templateKwargs[model.thinking_kwarg] = thinkingEnabled;
-  }
+  const reasoningFields = buildReasoningRequestFields({
+    chatTemplateKwargs: model.chat_template_kwargs,
+    thinking: thinkingEnabled,
+  });
   return {
     checkTime,
     async classify(user: string) {
@@ -112,7 +113,7 @@ export function createPreparedScorer(input: {
       const response = readChatCompletion(await send({
         ...sampling, temperature: judge.judge_temperature, ...controls,
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
-        ...(Object.keys(templateKwargs).length === 0 ? {} : { chat_template_kwargs: templateKwargs }),
+        ...reasoningFields,
       }));
       const seconds = (now() - started) / 1_000;
       let content = response.content;

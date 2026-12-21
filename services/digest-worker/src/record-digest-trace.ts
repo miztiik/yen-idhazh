@@ -9,6 +9,7 @@ import { parseLedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { regularLedgerPath, writeAtomically } from "@idhazh/ledger-file-writer";
 import { z } from "zod";
+import { digestTracePaths, TRACE_LEDGER } from "../../digest-publisher/src/derive-work-receipt-scopes";
 import { isMissingDigestMember } from "./read-digest-sealed-item";
 
 const Token = z.string().max(64).regex(/^[a-z0-9][a-z0-9._:+-]*$/u);
@@ -31,7 +32,6 @@ const Span = z.strictObject({
 });
 const TRACE_RECEIPT_PATH = "trace-receipt.json";
 const TRACE_RECEIPT_VERSION = "2026-12-19";
-const TRACE_LEDGER = "traces";
 const TraceReceiptSchema = z.strictObject({
   version: z.literal(TRACE_RECEIPT_VERSION),
   writer: WriterIdentitySchema,
@@ -65,15 +65,6 @@ export async function readDigestTracingEnabled(configDirectory: string, enabled:
     console.error(JSON.stringify({ event: "digest_trace_unavailable", stage: "registry" }));
   }
   return false;
-}
-
-export function digestTracePaths(writerInput: WriterIdentity) {
-  const writer = WriterIdentitySchema.parse(writerInput);
-  if (writer.job !== "work") throw new Error("Digest trace requires a Work writer");
-  const [year, month, day] = writer.run_id.split("-");
-  const name = `${writer.run_id}-${writer.attempt}-${writer.job}-${String(writer.shard).padStart(2, "0")}.jsonl`;
-  const source_path = `${TRACE_LEDGER}/${year}/${month}/${day}/${name}`;
-  return { source_path, target_path: `state/${source_path}` };
 }
 
 type TraceFiles = { writer: WriterIdentity; directory: string; assignedItemIds?: ReadonlySet<string> };
