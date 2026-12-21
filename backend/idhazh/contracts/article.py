@@ -48,7 +48,6 @@ UNTRUSTED_LINE_MAX: Final = 500
 UntrustedLine = Annotated[str, StringConstraints(min_length=1, max_length=UNTRUSTED_LINE_MAX)]
 CURRENT_ARTICLE_LABEL_FIELDS = frozenset({"section_id", "tags"})
 LEGACY_ARTICLE_LABEL_FIELDS = frozenset({"vertical", "desk", "secondary_desk", "lenses"})
-ARTICLE_CONTEXT_CROP_VERSION: Final = "2026-12-20"
 ARTICLE_WRITE_VERSION: Final = "2026-12-08"
 
 
@@ -82,12 +81,12 @@ class Article(Contract):
     __schema_stem__: ClassVar[str] = "article"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version=ARTICLE_CONTEXT_CROP_VERSION,
+            version="2026-12-20",
             change="Accept a marked context crop without changing unmarked Article writes.",
             why="Readers can validate the saved excerpt before Work starts writing it.",
         ),
         ChangelogEntry(
-            version=ARTICLE_WRITE_VERSION,
+            version="2026-12-08",
             change="Read current section and tag decisions without legacy feed labels.",
             why="Prepared articles can leave feed labels, offered URL and carrier count unknown.",
         ),
@@ -303,7 +302,7 @@ class Article(Contract):
         ):
             raise ValueError("article failure_code must belong to fetch or extract")
         if self.context_cropped and (
-            self.version != ARTICLE_CONTEXT_CROP_VERSION
+            self.version != self.schema_version()
             or self.status is not ArticleStatus.OK
             or self.source_word_count is None
             or not 0 < self.word_count < self.source_word_count
