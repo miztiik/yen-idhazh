@@ -121,6 +121,47 @@ compactor identity only in the envelope. The package validates and renders all
 files before its first atomic write. Empty raw input writes nothing; an empty
 compact period still writes a typed Parquet file.
 
+A compact period can also be written one row group a chunk, without holding
+every row at once. `writeCompactLedgerFile` takes the inputs of a compact
+`persistLedger` call, but its rows arrive as chunks: a month's rows for a year
+pack, a day's for a month pack, a source file's for a day pack. The caller
+chooses the chunks and the writer never does. Each non-empty chunk is validated
+as `persistLedger` validates a compact row, folded into one SHA-256 that ends
+equal to `digestRows` over every row, and built into one Arrow batch, so the
+writer keeps Arrow batches and never a copy of the period's rows. One
+parquet-wasm call writes the batches and
+closes a row group after each (`setMaxRowGroupBytes(1)`, an engine behaviour a
+test pins). The boundaries and per-group `date` statistics are those of
+`render_grouped_period`, so a reader that filters on a date skips the other
+chunks. An empty period is a typed file with every column and no row group. The
+footer is the one `persistLedger` writes. The file is written beside its
+target, read back one row group at a time (footer, group sizes, row count,
+columns and digest) and renamed into place only when that agrees, so a refused
+read-back leaves the old file.
+
+A call is refused by name (`write-too-large`) before the engine runs out of
+memory. wasm32 addresses 4 GiB and a write measured 2.0 to 2.2 times its Arrow
+bytes, so a call is limited to 1.95 GB of Arrow data and, as an earlier and
+coarser check, 104.8 million cells. Both limits are constants in
+`parquet/wasm-write-limits.ts` beside their measurements, and a caller may only
+lower them. A caller with a file-size line, such as a host's large-file warning,
+passes `maxFileBytes`: a larger file is refused (`file-too-large`) before
+anything is written, so an earlier file at that path survives. The Arrow
+batches and the final write still grow with the rows of the whole period; what
+one chunk holds does not. JavaScriptCore starts a
+collection from how much the JS heap has grown and does not weigh decoded rows
+or typed arrays, so the writer and its read-back collect garbage between
+chunks. A pinned `nowMs` gives byte-identical files in two fresh processes. Two
+writes in one process differ only in the order of the footer's keys, because
+the engine builds them from a hash map whose seed advances with every map it
+has built.
+
+`serializeCompactIndex` and `parseCompactIndex` write and read a compact index.
+The text is byte-identical to `CompactIndex.to_json()` for the same index, which
+`backend/tests/ledger/test_chunked_compact_writer_typescript.py` holds, so a
+pass that changes no entry rewrites no index. `parseCompactIndex` refuses a
+version it does not read before it reads anything else.
+
 The same package exposes the bounded native day and Parquet readers. Day reads
 prefer yearly, monthly and daily compact indexes before raw files, and verify
 file identities and row digests. The published-row projection schema lives in
@@ -405,6 +446,8 @@ Every job installs the same set, so whichever job saves `setup-python`'s pip cac
 ## Design rationale
 
 **pyarrow, with duckdb named as the swap.** pyarrow is the reference implementation, so everything else reads what it writes, and its column interface maps onto a contract's fields. duckdb installs smaller but writes through SQL and brings a query engine where a writer is wanted. polars cost 186.7 MiB and 32.1 s for a dataframe surface nothing here uses; fastparquet took 123.2 s to install because it compiles against numpy. The one-import rule is what keeps the choice cheap to reverse. Measured 2026-09-24.
+
+**The chunked compact writer writes its whole table in one call, not as a stream.** `transformParquetStream` takes batches one at a time and would keep one chunk resident, but the footer's key-value metadata, which carries the content digest, is fixed in the writer properties before the first row group is written. Streaming therefore needs the digest first: a second pass over every source row, or a patch of the digest in the finished footer. Neither is built. The one-call write keeps memory proportional to the period's Arrow data and refuses a period past wasm32's 4 GiB; a ledger whose year of Arrow data passes that limit is the case that needs the streaming design.
 
 **The state root is an argument, not a module global.** Every ledger verb already takes one, and `common.STATE_ROOT` is what a trial run and the test suite redirect. A door that wrote relative to the working directory would write the real tree from a test, and a second global root would be a second redirect to keep in step.
 
