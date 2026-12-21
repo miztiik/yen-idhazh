@@ -92,3 +92,10 @@ export * from "./schemas/live-telemetry-runs-row.schema";
 export { ItemHealthRowContract } from "./schemas/item-health-row.schema";
 export { EvalRowContract } from "./schemas/eval-row.schema";
 export { VisualAttemptRowContract } from "./schemas/visual-attempt-row.schema";
+
+// Ledger row contracts the ledger writer and the Gardener read; they live here so neither depends on a service.
+export * from "./schemas/run-shards-row.schema";
+export * from "./schemas/selected-top-story-row.schema";
+export * from "./schemas/selection-run-row.schema";
+export * from "./schemas/corpus-vocabulary.schema";
+export * from "./schemas/harvest-corpus-run-row.schema";

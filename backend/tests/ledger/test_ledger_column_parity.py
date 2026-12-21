@@ -128,6 +128,32 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
     ParityEntry(LedgerName("canary-runs"), "CanaryRunRowContract"),
     ParityEntry(LedgerName("canary-verdicts"), "CanaryVerdictRowContract"),
     ParityEntry(LedgerName("holdout-pairs"), "SimilarityHoldoutPairContract"),
+    ParityEntry(
+        LedgerName("run-shards"), "runShardsContract",
+        differences=ColumnDifferences(order=OrderDifference(
+            "run-shards stores written_at_ms and file_id as cells of its row contract, so the "
+            "TypeScript writer places them before the identity columns; the Python door appends "
+            "them after. Readers address columns by name",
+            ("version", "date", "run_id", "shards", "written_at_ms", "file_id", "ledger", "covers",
+             "attempt", "job", "pipeline_name", "task_name", "shard", "unit_id"),
+        )),
+    ),
+    ParityEntry(LedgerName("selected-top-stories"), "SelectedTopStoryRowContract"),
+    ParityEntry(LedgerName("selection-runs"), "SelectionRunRowContract"),
+    ParityEntry(
+        LedgerName("harvest-corpus-runs"), "corpusReceiptContract",
+        differences=ColumnDifferences(order=OrderDifference(
+            "the TypeScript receipt keeps the producer's observation cells in order and appends date "
+            "last; the Python model places date after attempt. Readers address columns by name",
+            ("version", "run_id", "attempt", "digest_date", "trigger", "observed_at_utc", "status",
+             "input_coverage", "fault_reason", "rows_before", "rows_after", "new_rows", "evicted_rows",
+             "newest_captured_at", "stored_bytes", "rotation_month", "capacity_rows",
+             "monthly_refresh_percent", "month_target_rows", "month_replaced_after", "observed_items",
+             "eligible_articles", "invalid_items", "fetch_failed_items", "extract_failed_items",
+             "quality_rejected_items", "truncated_candidates", "date", "ledger", "covers", "job",
+             "pipeline_name", "task_name", "shard", "unit_id"),
+        )),
+    ),
     ParityEntry(LedgerName("gardener"), "CollectionPruneRowContract"),
 )
 
@@ -139,9 +165,7 @@ OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
 ))
 
 #: Ledgers whose copy is not yet in `common-contracts`; each joins `ENTRIES` when its copy lands.
-NOT_YET_COPIED: Final = frozenset(LedgerName(name) for name in (
-    "run-shards", "selected-top-stories", "selection-runs", "harvest-corpus-runs",
-))
+NOT_YET_COPIED: Final[frozenset[LedgerName]] = frozenset()
 
 
 def _python_shape(value: ColumnType | LogicalType, nullable: bool) -> Shape:

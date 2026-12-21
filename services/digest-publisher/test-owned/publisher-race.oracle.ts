@@ -7,7 +7,8 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test } from "bun:test";
 import {
-  COMPACT_INDEX_VERSION, CompactIndexSchema, createRootContext, readDigestSelection, StoryClustersRowContract,
+  COMPACT_INDEX_VERSION, CompactIndexSchema, corpusReceiptContract, createRootContext, readDigestSelection,
+  StoryClustersRowContract,
 } from "@idhazh/common-contracts";
 import { parseLedgerCatalog } from "../../../packages/common-contracts/src/ledger-catalog";
 import {
@@ -42,7 +43,7 @@ import { CORPUS_HANDOFF_PATH } from "../src/read-digest-corpus-handoff";
 import { readDigestIntakeSettings } from "../src/read-digest-intake-settings";
 import { resolvePublishedSiteStateInputs } from "../src/resolve-published-site-state-inputs";
 import { supervisePublisherTask } from "../src/supervise-publisher-task";
-import { CORPUS_LEDGER, corpusReceiptContract } from "../src/digest-corpus-receipt-row";
+import { CORPUS_LEDGER } from "../src/digest-corpus-receipt-row";
 
 function git(cwd: string, ...args: string[]) {
   return execFileSync("git", args, { cwd, env: { ...process.env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

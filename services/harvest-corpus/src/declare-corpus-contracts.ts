@@ -1,11 +1,14 @@
 /** Python-owned corpus storage copies and private operator-only API controls. */
 import { z } from "zod";
 import {
-  AccountingDaySchema, CountSchema, PositiveCountSchema, RecordedInstantSchema, Sha256Schema as SharedSha256Schema,
+  AccountingDaySchema, CORPUS_VERSION, CorpusFaultReasonSchema, CountSchema, PositiveCountSchema,
+  RecordedInstantSchema, Sha256Schema as SharedSha256Schema,
 } from "@idhazh/common-contracts";
+import type { CorpusFaultReason } from "@idhazh/common-contracts";
 import { ApiHostStartupSchema, PrivatePathSchema } from "@idhazh/serve-pipeline-apis/startup";
 
-export const CORPUS_VERSION = "2026-12-06" as const;
+// The stamp lives in common-contracts; corpus callers keep importing it beside these contracts.
+export { CORPUS_VERSION };
 const metadata = {
   version: CORPUS_VERSION,
   readCompatibility: "initial_format; preserve historical files; incompatible changes require a read-side migration",
@@ -22,11 +25,6 @@ const PercentSchema = z.int().min(0).max(100);
 const Sha256Schema = SharedSha256Schema.length(64);
 const GitShaSchema = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
   .refine(value => value === value.trim(), "Git revision must match exactly");
-export const CorpusFaultReasonSchema = z.enum([
-  "missing_input", "invalid_input", "input_limit", "invalid_snapshot", "snapshot_limit",
-  "timeout", "interrupted", "write_failed", "internal",
-]);
-export type CorpusFaultReason = z.infer<typeof CorpusFaultReasonSchema>;
 
 export class CorpusFault extends Error {
   readonly code: CorpusFaultReason;
