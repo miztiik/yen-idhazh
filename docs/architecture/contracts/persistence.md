@@ -67,7 +67,7 @@ The paths come back ascending by the day each file covers, never by path string.
 
 **`load` is the inverse of `persist` and nothing else.** It reads each file's container from the file's own first bytes, never from its suffix, and validates the envelope against finite provenance pairs. Current writes use the Python Parquet or JSON-lines producer. Historical corrected raw `host-fingerprint` files from `telemetry.silicon` retain their original provenance and remain readable; removing a collector does not rewrite stored bytes. It refuses a mismatched container/writer pair and a file written under a newer shape than this build declares. `load_stored` is the same read with identity cells retained. Host history has its original canonical digest and row identity checked before finite legacy normalization. Neither read removes duplicates.
 
-The additive judge contract bridge is
+The production judge contract bridge is
 `backend/idhazh/ledger/judge_contract.py`. `describe_ledger` obtains native
 JSON Schema, ordered scalar columns, envelope-version-specific identity
 columns and settle keys for exactly `pair-verdicts` and `threshold-history`.
@@ -79,14 +79,24 @@ and validates, never renders files. Diagnostic JSON remains unchanged text.
 Python restores declared floating-point scalar types after the JSON handoff,
 so its canonical digest does not mistake `1.0` for an integer.
 
-This bridge is not yet a production route: existing Python row models,
-gardener, physical PyArrow renderer and service writer schema behavior remain
-unchanged. A stored caller must verify the original file digest and row
-identity before removing only identity cells and asking for native admission.
+The registered door routes exactly these two ledgers through the bridge.
+`door_contract` returns their native declaration, not a Python row model;
+`load_registered_stored` returns validated dictionaries beside the original
+`RowIdentity`. The Python gardener, live builder, day removal and physical
+PyArrow renderer keep their existing lifecycle. Python raw writes are refused;
+the existing TypeScript service writer still writes them.
+`judge_storage.py` verifies the original full-row digest and file and row
+identities before removing only identity cells and asking for native admission.
+The single physical `run_id` cell belongs to the row contract; the envelope
+retains the filing writer's run. Draw admission uses the physical row's date,
+run and attempt rather than replacing them with the compactor's identity.
 Admission removes only the named retired threshold columns, never arbitrary
 unknown keys. Stored invalid or future feedback warns and becomes null;
 new feedback writes remain strict. Draw evidence must match the original
 date, run and attempt. `holdout-pairs` remains on its existing route.
+Native Council and publication readers use the same declarations and historical
+admission. The temporary Python models and publication projections remain only
+for compatibility comparisons, not production schema selection.
 
 The envelope stamped `2026-10-20` also accepts
 `idhazh_typescript.ledger.parquet` as writer provenance. It is valid only for

@@ -2,19 +2,27 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
-from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
 from pydantic import ValidationError, create_model
+from support.ledger import seed_native_judge_raw
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ChangelogEntry, Contract, ServerJob, compact_json
-from idhazh.contracts.file_envelope import Compression, Format, Period, WriterIdentity
+from idhazh.contracts.file_envelope import (
+    Compression,
+    Format,
+    Period,
+    RowIdentity,
+    Tier,
+    WriterIdentity,
+)
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_diagnostics import (
@@ -36,10 +44,11 @@ from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.period_inputs import paths_for_task
 from idhazh.gardener.tasks import compaction
-from idhazh.ledger import parquet, published_columns
+from idhazh.ledger import json_lines, parquet, published_columns
 from idhazh.ledger.arrow_schema import Column, ColumnType
+from idhazh.ledger.judge_contract import JudgeRowContext, admit_rows, describe_ledger
 from idhazh.ledger.parquet import read_footer_schema
-from idhazh.ledger.persist import file_columns
+from idhazh.ledger.persist import _rendered, _unit, file_columns
 
 pytestmark = pytest.mark.contract
 
@@ -760,21 +769,32 @@ class _LegacyHistoryShape(Contract):
 
 
 def _file_history(state: Path, row: Contract, *, day: str, run_id: str, attempt: int) -> Path:
-    (path,) = ledger.persist(
-        state,
-        [row],
-        ledger=LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
-        covers=day,
-        identity=WriterIdentity(
-            run_id=run_id,
-            attempt=attempt,
-            job=ServerJob.SAVE_COUNCIL_RESULTS,
-            shard=0,
-            producer="tests.threshold_history",
-            git_sha="a" * 40,
-        ),
-        fmt=Format.PARQUET,
+    which = LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY
+    identity = WriterIdentity(
+        run_id=run_id, attempt=attempt, job=ServerJob.SAVE_COUNCIL_RESULTS,
+        shard=0, producer="tests.threshold_history", git_sha="a" * 40,
     )
+    if isinstance(row, StorySimilarityThresholdHistoryRow):
+        admitted = admit_rows(which, [(
+            row.model_dump(mode="json"),
+            JudgeRowContext(mode="write", date=day, run_id=run_id, attempt=attempt),
+        )])
+        [path] = seed_native_judge_raw(state, which, admitted, identity=identity)
+        return path
+    # Construct the authentic pre-diagnostics physical layout for reader compatibility.
+    original = RowIdentity(
+        ledger=which, covers=day, run_id=run_id, attempt=attempt, job=identity.job, shard=0,
+        unit_id=str(_unit(which, day, identity)),
+    )
+    name, data = _rendered(
+        [original.model_dump(mode="json") | row.model_dump(mode="json")],
+        model=type(row), ledger=which, covers=day, identity=identity, tier=Tier.RAW,
+        period=None, built_from=None, fmt=Format.PARQUET, compression=Compression.SNAPPY,
+        written_at_ms=1795000000000,
+    )
+    path = ledger.raw_path(state, which, day, name, fmt=Format.PARQUET)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
     return path
 
 
@@ -861,7 +881,7 @@ def test_future_feedback_is_refused_on_write_and_ignored_on_stored_reads(
             row_type.model_validate(cells)
     # A caller cannot use an unchecked copy to write feedback past the writer's attempt.
     unchecked = row.model_copy(update={"judge_feedback": hint})
-    with pytest.raises(ValueError, match="judge_feedback"):
+    with pytest.raises(ValueError, match="native judge contract refused"):
         _file_history(state, unchecked, day=day, run_id=run_id, attempt=attempt)
 
     raw = _file_history(state, row, day=day, run_id=run_id, attempt=attempt)
@@ -869,7 +889,8 @@ def test_future_feedback_is_refused_on_write_and_ignored_on_stored_reads(
     assert row_type.model_validate(cells, context=envelope) == row
     (stored,) = ledger.load_stored([raw], model=row_type)
     packed = ledger.persist_period(
-        state, [replace(stored, row=unchecked)], model=row_type, ledger=stored.identity.ledger,
+        state, [ledger.StoredRow(identity=stored.identity, row=unchecked.model_dump(mode="json"))],
+        model=describe_ledger(stored.identity.ledger), ledger=stored.identity.ledger,
         period=Period.DAILY, covers=day,
         identity=envelope.identity.model_copy(update={"run_id": "2026-11-30-1"}),
         built_from=1, fmt=Format.PARQUET,
@@ -947,6 +968,9 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
         Column(name=name, type=scalar_type[type(value)], nullable=True)
         for name, value in old_cells.items()
     )
+    metadata[b"content_sha256"] = hashlib.sha256(
+        json_lines.rows_bytes([cells | old_cells for cells in physical_rows])
+    ).hexdigest().encode()
     new_path.write_bytes(parquet.render(
         (*file_columns(row_type), *old_columns),
         [cells | old_cells for cells in physical_rows],
@@ -988,9 +1012,12 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     packed = ledger.load_stored([compact], model=row_type)
     assert len(packed) == 2
     assert {held.row.run_id: held for held in packed} == by_run
-    bounded = ledger.load_days(state, which, [day], model=row_type)
+    bounded = ledger.load_stored_days(state, which, [day], model=describe_ledger(which))
     assert len(bounded) == 2
-    rows = {row.run_id: row.model_dump(mode="json") for row in bounded}
+    rows = {}
+    for held in bounded:
+        assert isinstance(held.row, dict)
+        rows[held.row["run_id"]] = held.row
     assert rows[first_run] == {
         name: value for name, value in legacy.items() if name not in retired
     } | dict.fromkeys(added)

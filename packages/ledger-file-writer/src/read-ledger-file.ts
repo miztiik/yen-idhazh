@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { RowIdentitySchema, SchemaVersionSchema } from "@idhazh/common-contracts";
 import type { RowIdentity } from "@idhazh/common-contracts";
-import type { LedgerRowContract } from "./ledger-types";
+import type { LedgerRowContract, StoredLedgerRow } from "./ledger-types";
 import { LedgerFileDecodeError, LedgerHistoryReadError } from "./ledger-history-error";
 import { readLedgerParquet } from "./read-parquet";
 import type { LedgerRowProjectionContract, ReadLedgerFile } from "./read-parquet";
@@ -13,6 +13,8 @@ import { appendIdentityColumns, describeObjectSchema } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
 import { rawRowMatchesWriter } from "./row-identity";
+import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
+import { readSimilarityJudgeRows } from "./read-similarity-judge-rows";
 
 export async function readLedgerFile<T extends object>(
   path: string, ledger: RowIdentity["ledger"],
@@ -42,6 +44,24 @@ async function readFileContainer<T extends object>(
     throw new LedgerHistoryReadError("Ledger JSON cannot be verified", { cause: error });
   }
   const { envelope } = decoded;
+  if (envelope.ledger !== ledger) throw new LedgerHistoryReadError("Ledger JSON belongs to another ledger");
+  const writer = envelope.identity;
+  const unit = createUnitId({
+    ledger, covers: envelope.covers, runId: writer.run_id, job: writer.job,
+    pipelineName: writer.pipeline_name, taskName: writer.task_name,
+    shard: writer.shard, producer: writer.producer,
+  });
+  if (unit !== envelope.unit_id || createFileId({
+    unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms,
+  }) !== envelope.file_id) throw new LedgerHistoryReadError("Ledger JSON file or unit identity differs from its writer");
+  if (envelope.tier === "raw" && ![`${envelope.file_id}.json`, `${envelope.file_id}.parquet`].includes(basename(path))) {
+    throw new LedgerHistoryReadError("Raw ledger JSON filename differs from its envelope");
+  }
+  const judge = similarityJudgeLedgerContract(ledger);
+  if (judge !== undefined) {
+    const rows = readSimilarityJudgeRows(decoded.rows, envelope, judge) as StoredLedgerRow<T>[];
+    return { envelope, rows, bytes: bytes.byteLength, file_sha256: createHash("sha256").update(bytes).digest("hex") };
+  }
   const contracts = Array.isArray(expected) ? expected : [expected];
   const matching = contracts.filter(candidate => {
     if (Array.isArray(expected) && candidate.schemaVersion !== envelope.row_schema_version) return false;
@@ -57,21 +77,8 @@ async function readFileContainer<T extends object>(
   const contract = matching[0];
   const projection = "projectedFields" in contract ? contract : undefined;
   const version = SchemaVersionSchema.parse(envelope.row_schema_version);
-  if (envelope.ledger !== ledger || (projection === undefined
-    ? version !== contract.schemaVersion : version > contract.schemaVersion)) {
-    throw new LedgerHistoryReadError("Ledger JSON belongs to another ledger or schema version");
-  }
-  const writer = envelope.identity;
-  const unit = createUnitId({
-    ledger, covers: envelope.covers, runId: writer.run_id, job: writer.job,
-    pipelineName: writer.pipeline_name, taskName: writer.task_name,
-    shard: writer.shard, producer: writer.producer,
-  });
-  if (unit !== envelope.unit_id || createFileId({
-    unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms,
-  }) !== envelope.file_id) throw new LedgerHistoryReadError("Ledger JSON file or unit identity differs from its writer");
-  if (envelope.tier === "raw" && ![`${envelope.file_id}.json`, `${envelope.file_id}.parquet`].includes(basename(path))) {
-    throw new LedgerHistoryReadError("Raw ledger JSON filename differs from its envelope");
+  if (projection === undefined ? version !== contract.schemaVersion : version > contract.schemaVersion) {
+    throw new LedgerHistoryReadError("Ledger JSON belongs to another schema version");
   }
   const rowFields = Object.keys(describeObjectSchema(contract.schema).root.properties as Record<string, unknown>);
   const rows = decoded.rows.map(record => {

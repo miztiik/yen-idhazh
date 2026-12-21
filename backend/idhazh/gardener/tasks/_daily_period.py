@@ -87,7 +87,6 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import ledger
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.gardener_events import CompactionStep, StepChoice
@@ -99,6 +98,7 @@ from idhazh.gardener.file_listing import OverBudgetError
 from idhazh.gardener.tasks import _reopened_month
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch, Stop
 from idhazh.ledger.host_storage import HostStorageError
+from idhazh.ledger.keys import DoorContract
 
 #: The step a day this module refuses is named under.
 _STEP: Final = CompactionStep.PACK_DAYS
@@ -154,12 +154,12 @@ def _days_from(first: str, last: str) -> list[str]:
     return [(start + timedelta(days=step)).isoformat() for step in range((end - start).days + 1)]
 
 
-def _take[C: LedgerContract](
+def _take(
     tree: CompactTree,
     policy: CompactionPolicy,
     day: str,
     *,
-    model: type[C],
+    model: DoorContract,
     key: tuple[str, ...],
     identity: WriterIdentity,
 ) -> Stop | None:
@@ -259,13 +259,13 @@ def _advance(tree: CompactTree, day: str) -> None:
         tree.daily_through = day
 
 
-def _record[C: LedgerContract](
+def _record(
     tree: CompactTree,
     day: str,
     settled: list[ledger.LedgerStoredRow],
     existing: Path | None,
     *,
-    model: type[C],
+    model: DoorContract,
     identity: WriterIdentity,
     built_from: int,
     set_aside: int,
