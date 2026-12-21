@@ -216,6 +216,7 @@ def bindings() -> dict[str, Any]:
     assert bun, "Install Bun to run the corpus native binding gate"
     script = """
 import { z } from 'zod';
+import { CorpusFaultReasonSchema } from '@idhazh/common-contracts';
 import * as corpus from './src/declare-corpus-contracts.ts';
 import { SavedArticleSchema, SavedArticleFieldsSchema } from './src/read-saved-articles.ts';
 import { CorpusSettingsSchema, loadCorpusSettings } from './src/load-corpus-settings.ts';
@@ -238,7 +239,7 @@ output.dataset_roots = cases.dataset_roots.map(dataset_root =>
 );
 output.request = [{}, {max_items:1}, {max_items:0}, {path:'private'}, {max_items:1.5}]
   .map(value => corpus.HarvestCorpusRequestSchema.safeParse(value).success);
-output.faults = corpus.CorpusFaultReasonSchema.options.map(code => {
+output.faults = CorpusFaultReasonSchema.options.map(code => {
   const fault = new corpus.CorpusFault(code);
   return {code:fault.code, message:fault.message, isError:fault instanceof Error};
 });

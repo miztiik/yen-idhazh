@@ -2,7 +2,7 @@
 import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { AccountingDaySchema, FileIdNameSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { AccountingDaySchema, FileIdNameSchema, WriterIdentitySchema, corpusReceiptContract } from "@idhazh/common-contracts";
 import type { WriterIdentity } from "@idhazh/common-contracts";
 import type { PreparedDeliveryBatch } from "@idhazh/data-delivery";
 import { admitDigestCorpus } from "@idhazh/digest-publication/corpus-admission";
@@ -13,7 +13,7 @@ import { CORPUS_MANIFEST_NAME, corpusPartPath, hashBytes, readBoundedFile, verif
 import { persistLedger, readLedgerDay } from "@idhazh/ledger-file-writer";
 import { PublisherCorpusDropDiagnosticSchema } from "./declare-publisher-diagnostics";
 import type { PublisherCorpusDropCode } from "./declare-publisher-diagnostics";
-import { CORPUS_LEDGER, corpusReceiptContract, corpusReceiptRow } from "./digest-corpus-receipt-row";
+import { CORPUS_LEDGER, corpusReceiptRow } from "./digest-corpus-receipt-row";
 import { checkControl, namedPath, PublisherBaseGit } from "./publisher-base-git";
 import type { BaseEntry, PublisherBaseControl } from "./publisher-base-git";
 import type { PublisherBaseSnapshot, PublisherPermissions, PublisherWrite } from "./publisher-base-snapshot";

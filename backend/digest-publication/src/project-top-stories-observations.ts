@@ -1,16 +1,15 @@
 /** How do verified Top stories results become candidate-bound ledger rows? */
 import { createHash } from "node:crypto";
-import { WriterIdentitySchema } from "@idhazh/common-contracts";
+import {
+  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
+  SelectedTopStoryRowSchema, SelectionRunRowSchema, WriterIdentitySchema,
+} from "@idhazh/common-contracts";
 import { pythonFloat } from "@idhazh/common-contracts/python-float";
 import { DigestDaySchema } from "../../../packages/common-contracts/src/schemas/digest-day.schema";
 import {
   SelectTopStoriesResponseSchema, TopStoriesPolicySchema,
 } from "../../../services/cluster-stories/src/declare-top-stories-client-contracts";
 import { serializeDigestDay } from "./serialize-digest-artifacts";
-import {
-  SELECTED_TOP_STORY_ROW_VERSION, SELECTION_RUN_ROW_VERSION,
-  SelectedTopStoryRowSchema, SelectionRunRowSchema,
-} from "./top-stories-ledger-rows";
 
 type Policy = ReturnType<typeof TopStoriesPolicySchema.parse>;
 const FLOAT_POLICY_KEYS: ReadonlySet<keyof Policy> = new Set([
