@@ -37,7 +37,6 @@ def select_model(root: Path) -> Path:
         models=entry_with(
             id="a-model-without-a-recording",
             thinking_close=None,
-            thinking_kwarg="reasoning",
         ),
     )
     config_dir = root / "config"
@@ -92,7 +91,7 @@ def test_helpers_reread_settings_and_do_not_share_mutable_copies(tmp_path: Path)
 
 @pytest.mark.parametrize("rendering", ["plain", "thinking", "history"])
 def test_template_response_uses_explicit_turns(rendering: str) -> None:
-    markers = a_markers(thinking_close="</think>", thinking_kwarg="reasoning")
+    markers = a_markers(thinking_close="</think>")
     body: dict[str, object] = {
         "messages": [
             {"role": "system", "content": PROBE_SYSTEM},
@@ -102,7 +101,7 @@ def test_template_response_uses_explicit_turns(rendering: str) -> None:
     expected = markers.turn("system", PROBE_SYSTEM) + markers.turn("user", PROBE_USER)
     expected += markers.reply_opening
     if rendering == "thinking":
-        body["chat_template_kwargs"] = {"reasoning": True}
+        body["chat_template_kwargs"] = {"enable_thinking": True}
         expected = markers.conversation(system=PROBE_SYSTEM, user=PROBE_USER)
         expected += markers.reply_opening_thinking
     if rendering == "history":
@@ -123,7 +122,7 @@ def test_template_response_uses_explicit_turns(rendering: str) -> None:
 def test_local_endpoint_derives_explicit_markers_and_keeps_reply_order(tmp_path: Path) -> None:
     config_dir = select_model(tmp_path)
     entry = config.load(config_dir).models.summarizer
-    markers = a_markers(thinking_kwarg=entry.thinking_kwarg)
+    markers = a_markers()
     messages = {"messages": [{"role": "user", "content": "Answer once."}]}
     replies = tuple(
         (FIXTURES_DIR / "completions" / "rendered" / name).read_bytes()
@@ -173,10 +172,9 @@ def test_digest_startup_reuses_the_live_template_and_still_checks_chat(
     chat_bound: bool,
 ) -> None:
     settings = config.load(CONFIG_DIR)
-    markers = a_markers(thinking_close="</think>", thinking_kwarg="reasoning")
+    markers = a_markers(thinking_close="</think>")
     entry = settings.models.summarizer.model_copy(update={
         "thinking_close": markers.thinking_close,
-        "thinking_kwarg": markers.thinking_kwarg,
     })
     settings = dataclasses.replace(
         settings, models=settings.models.model_copy(update={"summarizer": entry}),

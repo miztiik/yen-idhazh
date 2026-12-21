@@ -104,7 +104,6 @@ export function createPreparedScorer(input: {
 
   const reasoningFields = buildReasoningRequestFields({
     chatTemplateKwargs: model.chat_template_kwargs,
-    thinkingKwarg: model.thinking_kwarg,
     thinking: thinkingEnabled,
   });
   return {

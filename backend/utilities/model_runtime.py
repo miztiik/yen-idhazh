@@ -709,12 +709,11 @@ def describe_request(config_root: Path) -> None:
 
     settings = config.load(config_root)
     entry = settings.models.summarizer
-    body: dict[str, object] = {"model": entry.id, "stream": False}
-    kwargs = template_kwargs(
-        entry.chat_template_kwargs, keyword=entry.thinking_kwarg, thinking=entry.thinks
-    )
-    if kwargs:
-        body["chat_template_kwargs"] = kwargs
+    body: dict[str, object] = {
+        "model": entry.id,
+        "stream": False,
+        "chat_template_kwargs": template_kwargs(entry.chat_template_kwargs, thinking=entry.thinks),
+    }
     request = with_sampling(
         body,
         {"max_tokens": DEFAULT_MAX_TOKENS, **entry.sampling},

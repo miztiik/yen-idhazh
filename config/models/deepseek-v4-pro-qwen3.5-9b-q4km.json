@@ -52,9 +52,8 @@
     },
     "sha256": "ac5d620cfed58673d911c32b0beceaf05d98886657f8e48232ef5752c2d97170",
     "thinking_close": "\n</think>\n\n",
-    "thinking_kwarg": "enable_thinking",
     "chat_template_kwargs": {},
     "reasoning_delimiters": ["<think>", "</think>"]
   },
-  "version": "2026-10-25"
+  "version": "2026-12-21"
 }

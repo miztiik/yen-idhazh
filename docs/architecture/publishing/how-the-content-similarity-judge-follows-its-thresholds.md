@@ -388,7 +388,8 @@ a coin toss wearing a number. The row is still filed with both verdicts, so a di
 a fact somebody can count: the night's `disagreement_rate` does.
 
 **Bounded thinking uses one `/v1/chat/completions` request per order.**
-The caller supplies system and user messages and the preset's thinking keyword.
+The caller supplies system and user messages, the preset's own template variables
+and llama-server's `enable_thinking` set on.
 The server renders its own template and closes thought when
 `bounded_thinking.max_reasoning_tokens` is reached. The total output allowance
 adds room for the preset's closing frame, the longest formatted verdict object

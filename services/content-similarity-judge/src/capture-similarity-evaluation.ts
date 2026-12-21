@@ -81,7 +81,6 @@ const FullModelPresetSchema = z.object({
     request_timeout_minutes: GuardrailsModelFileSchema.shape.summarizer.shape.request_timeout_minutes,
     sampling: GuardrailsModelFileSchema.shape.summarizer.shape.sampling,
     chat_template_kwargs: GuardrailsModelFileSchema.shape.summarizer.shape.chat_template_kwargs,
-    thinking_kwarg: GuardrailsModelFileSchema.shape.summarizer.shape.thinking_kwarg,
     thinking_close: GuardrailsModelFileSchema.shape.summarizer.shape.thinking_close,
     reasoning_delimiters: GuardrailsModelFileSchema.shape.summarizer.shape.reasoning_delimiters,
   }),
@@ -326,7 +325,6 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
       stop: [],
       ...buildReasoningRequestFields({
         chatTemplateKwargs: rawSummarizer.chat_template_kwargs,
-        thinkingKwarg: rawSummarizer.thinking_kwarg,
         thinking: thinks,
       }),
       messages: [

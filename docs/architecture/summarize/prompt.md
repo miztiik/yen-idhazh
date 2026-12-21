@@ -244,7 +244,8 @@ owns those meanings and the anchoring rules.
 ### What is in the prompt bytes, and who wrote each part
 
 The running template supplies the structural turn markers. The active model
-entry supplies the thinking marker and template keyword. Preserve required
+entry supplies the thinking marker; the switch that asks for reasoning is
+llama-server's own `enable_thinking`, the same for every model. Preserve required
 whitespace when reconstructing prompts, and check the derived envelope before
 processing items.
 
@@ -363,7 +364,7 @@ a protocol change does not establish a quality gain.
 
 ## Model compatibility is mechanical
 
-Derive template keyword names and turn structure from the model declaration. Do not rely on an instruction inserted into article text to change reasoning mode.
+Derive turn structure from the model's own template and its thinking marker from its declaration; the reasoning switch is llama-server's `enable_thinking` for every model. Do not rely on an instruction inserted into article text to change reasoning mode.
 
 Re-tokenize the complete rendered requests for a candidate model. Recorded incumbent fixtures prove parser behavior, not another model's template, context fit or live responses.
 
