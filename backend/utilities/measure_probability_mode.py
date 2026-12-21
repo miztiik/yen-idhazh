@@ -152,8 +152,7 @@ def _body(
         "stream": False,
         "cache_prompt": True,
     }
-    if kwargs := markers.template_kwargs():
-        payload["chat_template_kwargs"] = kwargs
+    payload["chat_template_kwargs"] = markers.template_kwargs()
     if constrained:
         if markers.thinks:
             payload["response_format"] = {

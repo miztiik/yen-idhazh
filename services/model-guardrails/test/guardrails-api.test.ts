@@ -50,7 +50,6 @@ const runtime: ActiveModelRuntime = {
   cachePrompt: true,
   chatTemplateKwargs: { enable_thinking: false },
   thinkingEnabled: false,
-  thinkingKey: "enable_thinking",
   reasoningDelimiters: ["<think>", "</think>"],
 };
 async function loadSingleCanaryConfig() {

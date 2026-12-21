@@ -29,7 +29,6 @@ def a_markers(**overrides: Any) -> TurnMarkers:
             system_role=SystemPlacement.OWN_TURN,
             system_joiner="",
             thinking_close=None,
-            thinking_kwarg="enable_thinking",
         ),
         **overrides,
     )

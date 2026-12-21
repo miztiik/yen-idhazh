@@ -46,7 +46,6 @@ export function similarityChatRequest(config: SimilarityConfig, left: string, ri
     } }, stop: [],
     ...buildReasoningRequestFields({
       chatTemplateKwargs: model.chat_template_kwargs,
-      thinkingKwarg: model.thinking_kwarg,
       thinking: true,
       budgetTokens: envelope.budget,
     }),

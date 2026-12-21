@@ -179,7 +179,6 @@ async function classifyOne(input: {
     ],
     ...buildReasoningRequestFields({
       chatTemplateKwargs: input.runtime.chatTemplateKwargs,
-      thinkingKwarg: input.runtime.thinkingKey ?? null,
       thinking: thinkingEnabled,
     }),
   };

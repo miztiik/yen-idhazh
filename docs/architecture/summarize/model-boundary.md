@@ -1,6 +1,6 @@
 # The model boundary
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-21
 
 How the summarizer stays generic while the model behind it changes. This page
 owns the shape of the boundary - what crosses it, which side each fact lives
@@ -79,8 +79,8 @@ design.
 | How a turn opens and closes | Envelope, per model | Different between model families; nothing this project wrote decides it |
 | How an assistant reply opens | Envelope, per model | A generation prompt ends with more than a role header, and what it ends with is the model's |
 | Whether a system role exists, and where its text goes when it does not | Envelope, per model | A turn topology. The bytes do not change; their address does. `turns.system_role` is a closed choice of two, and `turns.system_joiner` is what separates the two blocks when they share a turn |
-| Which template keyword toggles reasoning | Envelope, per model | `thinking_kwarg` explicitly names the switch or is null. `thinking_close` declares that reasoning is wanted; the chat runtime uses its own template to close it |
-| Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs |
+| Whether reasoning is wanted | Envelope, per model | `thinking_close` declares it, and every request sets llama-server's `enable_thinking` to match. That key is the server's own and the same for every model, so no file names it; the chat runtime uses its own template to close the reasoning |
+| Additional template variables | Envelope, per model | `chat_template_kwargs` is sent unchanged during derivation and chat requests, so the template that was checked is the template that runs. A template that names its switch differently sets that variable here, and then runs only at the setting written; it cannot repeat `enable_thinking` |
 | Legacy inline reasoning delimiters | Envelope, per model | `reasoning_delimiters` is an explicit nullable pair. No parser chooses syntax from a model name |
 | The window, the batch sizes, the budgets | Envelope, per model | Measured against those weights, and pinned to their digest |
 | **Which architecture the weights carry** | Envelope, per model | `arch` is the `general.architecture` key written inside the GGUF - `qwen35` for the configured weights, `gemma4` for a Gemma 4 entry. Required with no default: an entry that inherits the incumbent's architecture is claiming something nobody checked. Case 4 reads the key back out of the file the server was pointed at, a few kilobytes of header rather than a second download, and refuses when the two disagree - the one case where the digest, the alias and the filename all agree and only the words get worse |
@@ -160,9 +160,9 @@ Fowler, 2026-09-13.
 **The same split is why the recorded shape carries no markers at all.** A run
 written before 2026-09-14 carries no envelope, so a field required there would
 stop today's build reading yesterday's run. Since 2026-09-21 there is nothing to
-require either way: six of the eight markers are read off the model's own
-template at server start and written nowhere, and the two that cannot be -
-`thinking_close` and `thinking_kwarg` - sit on the entry under the one
+require either way: six of the seven markers are read off the model's own
+template at server start and written nowhere, and the one that cannot be -
+`thinking_close` - sits on the entry under the one
 `declared_for` pin, where somebody can act on the refusal.
 
 The envelope reached the entry on 2026-09-13. Before that it was one global
@@ -354,7 +354,7 @@ native conversion/initialization and peak memory are separate costs from prompt-
 capacity, and none is measured on this page.
 
 **Tests describe behavior, not the selected model.** Generic tests supply
-explicit turn markers, reasoning keywords and server flags. A new valid model
+explicit turn markers, a reasoning marker and server flags. A new valid model
 filename needs no fixture entry.
 Recorded protocol responses keep the runtime and weights provenance captured
 with them; current production settings must not change their inputs. Runtime
