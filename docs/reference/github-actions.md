@@ -1,6 +1,6 @@
 # GitHub Actions Workflows
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 Which workflows run, when they run, and what they may publish.
 The [workflow declarations](../../.github/workflows/) are authoritative.
@@ -10,7 +10,7 @@ All schedules and run dates are UTC. Every workflow supports manual dispatch.
 
 | File | Display name | Automatic trigger | Purpose |
 | --- | --- | --- | --- |
-| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
+| `ci.yml` | `CI` | Pull request; push to `main` | Backend, native TypeScript, site and browser checks, the [Gardener planner's own job](../how-to/run-the-gates.md#independent-typescript-packages-and-services), and the [workflow-file lint](../how-to/run-the-gates.md#workflow-file-lint) when a workflow or action file changes |
 | `digest.yml` | `Content refresh` | Scheduled in UTC; see [workflow](../../.github/workflows/digest.yml) | Digest and production state |
 | `llm-council.yml` | `LLM-COUNCIL` | Scheduled in UTC; see [workflow](../../.github/workflows/llm-council.yml) | Model judges' verdicts |
 | `pages.yml` | `Pages publication` | Scheduled; successful `Content refresh` or `CI` on `main`; manual dispatch; see [workflow](../../.github/workflows/pages.yml) | Static site and `state/raw/pages-publications/` run record (every run, including skips and failures) |
