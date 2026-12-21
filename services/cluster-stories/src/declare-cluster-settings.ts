@@ -31,9 +31,9 @@ const DEFAULT_DEMOTED_ANCHOR_TITLE_PREFIXES = Object.freeze([
 ]);
 
 const recipeStamp = {
-  version: z.enum(["2026-12-15", "2026-12-11"]),
+  version: z.enum(["2026-12-20", "2026-12-15", "2026-12-11"]),
   changelog: z.array(z.strictObject({
-    version: z.enum(["2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
+    version: z.enum(["2026-12-20", "2026-12-15", "2026-12-11", "2026-12-08", "2026-12-06"]), change: z.string().min(1),
   })).min(1).max(5).refine(entries =>
     entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
 };
