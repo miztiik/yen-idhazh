@@ -65,8 +65,7 @@ not a separate post-checkout Git setup process.
 **Other families keep their existing commit acquisition.**
 `gardener_publish.py` reads, in one `git ls-tree -r -l` over the commit
 with lazy fetching off, the name and size of every file under the folders the
-shard's tasks own or read - and under the folders the complement task sweeps,
-which only the commit can name - and downloads none of them. A file's size is
+shard's tasks own or read, and downloads none of them. A file's size is
 git's where the clone holds the file. For one it never downloaded git prints no
 size, so the shard asks GitHub once for metadata from each such file's immediate
 parent tree at that commit. It matches sizes by blob id. An incomplete reply or
@@ -94,10 +93,7 @@ directly under `state/`, and the runner turns that into
 walked whether the checkout holds it or not, because its names come from the
 commit. A declared folder the commit does not hold yet - a ledger's
 `state/compact/` folder before its first day is packed - is left out and named
-in the task's `task-planned` event, and the task's first write makes it. A complement task's folders come
-from the commit alone, so a folder somebody left in the checkout and never
-committed is not the sweep's to take, and `idhazh gardener run-task`, which
-starts no process and so reads no commit, refuses one by name. A folder a task
+in the task's `task-planned` event, and the task's first write makes it. A folder a task
 reads and does not own is declared under `reads`; asking about a folder it
 neither owns nor reads is refused rather than answered empty, and so is asking
 for every file under a folder no step named, nor a folder above it, rather than
@@ -319,9 +315,7 @@ nothing runs. `lifecycle_status: paused` is how a person holds the squash back.
 
 **Every path a task touched must sit inside what it owns.** What it took and
 what it wrote are both checked, on a dry run too, because the check reads the
-selection rather than what was deleted. The complement form owns every folder
-under its roots that no other task owns, whatever that task's status, and that
-no ledger family or ledger root claims. A collection task is checked on what it
+selection rather than what was deleted. A collection task is checked on what it
 wrote alone: what it takes lives on GitHub. The record the shard writes is the
 one write no task owns.
 
@@ -984,10 +978,7 @@ which its task decides on from the dates in the paths. Names now come from one
 file, and from GitHub's trees API, matched by blob id, where it does not; and a
 task fetches the day or month folders it reads before it reads them. Content
 arrives by whole folder, one widening a step, because every reader opens a
-path: reading blobs one at a time through `git cat-file` was rejected. The
-folders the complement task sweeps come from the commit the same way, so no
-folder is added to the checkout for it (the person's answer; Fowler and
-Carmack).
+path: reading blobs one at a time through `git cat-file` was rejected.
 
 **2026-09-30: the commit is built in an index of its own, and pushed whole.**
 `git reset --mixed origin/main` reads the files whose entries it changes: with
