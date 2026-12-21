@@ -28,6 +28,7 @@ import {
   type ReadingRefusalReason,
   type SameStoryVerdict,
 } from "@idhazh/common-contracts";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { assertNoAmbientProxy, GuardrailsModelFileSchema } from "@idhazh/model-guardrails/model-runtime";
 import { readCouncilFile } from "@idhazh/serve-pipeline-apis/council-files";
@@ -306,10 +307,6 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
     const maxTokens = typeof configuredMax === "number" && Number.isInteger(configuredMax) && configuredMax > 0
       ? configuredMax
       : DEFAULT_MAX_TOKENS;
-    const chatTemplateKwargs: Record<string, unknown> = { ...rawSummarizer.chat_template_kwargs };
-    if (rawSummarizer.thinking_kwarg !== null) {
-      chatTemplateKwargs[rawSummarizer.thinking_kwarg] = thinks;
-    }
     return {
       ...sampling,
       temperature: judge.judge_temperature,
@@ -327,7 +324,11 @@ export async function loadOfflineSimilarityRuntime(configDir = DEFAULT_CONFIG_DI
         },
       },
       stop: [],
-      ...(Object.keys(chatTemplateKwargs).length > 0 ? { chat_template_kwargs: chatTemplateKwargs } : {}),
+      ...buildReasoningRequestFields({
+        chatTemplateKwargs: rawSummarizer.chat_template_kwargs,
+        thinkingKwarg: rawSummarizer.thinking_kwarg,
+        thinking: thinks,
+      }),
       messages: [
         { role: "system", content: system },
         { role: "user", content: similarityUserTurn(leftSummary, rightSummary) },
