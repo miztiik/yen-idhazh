@@ -17,9 +17,9 @@ packages/common-contracts/src/schemas/*.ts <- Zod source for planner and digest 
  |
  +--> z.toJSONSchema() <- computed on demand; no Python planner copy exists.
 
-services/content-similarity-judge/src/declare-similarity-*.ts <- Zod source for runner reports, settings and canaries.
+packages/common-contracts/src/similarity-judge/*.ts <- shared judge row, settings and canary declarations.
  |
- +--> z.toJSONSchema() <- computed on demand; no Python declaration of these shapes.
+ +--> services/content-similarity-judge/src/declare-similarity-*.ts <- adapters; runner report stays service-owned.
 
 frontend modules <- small hand copies of named payloads, each held in step by tests.
 ```
@@ -1049,9 +1049,17 @@ listings.
 
 ## Similarity reason compatibility
 
-`pair-verdicts` and `threshold-history` remain Pydantic-owned with TypeScript
-mirrors and a publication-column binding test. The runner report is owned only
-by `services/content-similarity-judge/src/declare-similarity-runner-row.ts`.
+`pair-verdicts` and `threshold-history` still use their production Pydantic
+routes while the shared native declarations and compatibility bridge are
+added reader-first. The native declarations live under
+`packages/common-contracts/src/similarity-judge/`; service modules reexport
+them and retain CSV parsing and config I/O. The runner report stays
+service-owned. The [ledger bridge](persistence.md#the-door) derives columns
+from concrete native Zod objects, with historical preprocessing separate.
+`backend/tests/ledger/test_judge_contract.py` binds the native ordered columns,
+types, stems, versions and settle keys to the Python declarations while both
+exist, and compares compact bytes through the same physical renderer.
+The existing publication projection binding remains until consumer cutover.
 Their current schema stamp is `2026-12-21`; older stamps remain readable.
 
 Missing `verdict_reason`, `verdict_swapped_reason` and `canary_reasons` cells

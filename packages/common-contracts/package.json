@@ -54,6 +54,7 @@
     "./faithfulness/settings": "./src/schemas/faithfulness-settings.schema.ts",
     "./similarity-judge/pair-row": "./src/similarity-judge/pair-row.ts",
     "./similarity-judge/threshold-row": "./src/similarity-judge/threshold-row.ts",
+    "./similarity-judge/admit-row": "./src/similarity-judge/admit-row.ts",
     "./similarity-judge/preparation": "./src/similarity-judge/preparation.ts",
     "./similarity-judge/canonical-json": "./src/similarity-judge/canonical-json.ts",
     "./similarity-judge/reasons": "./src/similarity-judge/reasons.ts",
