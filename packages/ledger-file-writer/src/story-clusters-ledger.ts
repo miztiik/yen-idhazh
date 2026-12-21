@@ -24,8 +24,7 @@ import { isMaintenanceJob } from "./registration";
 import { buildIdentityCells } from "./row-identity";
 import { appendIdentityColumns } from "./row-schema";
 import { readVerifiedLedgerJson } from "./read-verified-ledger-json";
-import { createFileId } from "./uuid/file-id";
-import { createUnitId } from "./uuid/unit-id";
+import { findEnvelopeMismatch } from "./find-envelope-mismatch";
 
 export class StoryClustersLedgerError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -268,26 +267,8 @@ export async function decodeVerifiedLedgerContainer<T>(
 
   const raw = expected.period === null;
   const writer = envelope.identity;
-  const unit = createUnitId({
-    ledger,
-    covers: expected.covers,
-    runId: writer.run_id,
-    job: writer.job,
-    pipelineName: writer.pipeline_name,
-    taskName: writer.task_name,
-    shard: writer.shard,
-    producer: writer.producer,
-  });
-  const fileId = createFileId({ unit, attempt: writer.attempt, writtenAtMs: envelope.written_at_ms });
   if (
-    envelope.ledger !== ledger
-    || envelope.covers !== expected.covers
-    || envelope.period !== expected.period
-    || envelope.tier !== (raw ? "raw" : "compact")
-    || envelope.row_schema_version > expected.maxSchemaVersion
-    || envelope.unit_id !== unit
-    || envelope.file_id !== fileId
-    || (raw && expected.fileId !== undefined && envelope.file_id !== expected.fileId)
+    findEnvelopeMismatch(envelope, { ledger, ...expected }) !== undefined
     || (ledger === "story-clusters" && (records.length === 0 || (raw && records.length !== 1)))
   ) {
     fail(`${ledger}: file envelope cannot be read or disagrees with its registered location`);
