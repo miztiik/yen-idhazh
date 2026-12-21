@@ -103,21 +103,29 @@ export const HonoServerConfigSchema = z.discriminatedUnion("version", [
   ],
 });
 
+type HonoServerConfig = z.infer<typeof HonoServerConfigSchema>;
+type ConfiguredAddress = z.infer<typeof ConfiguredAddressSchema>;
+
+// Each map version serves only the groups it declared; a version missing from this table fails to compile.
+const GROUPS_BY_MAP_VERSION = {
+  [HONO_SETTINGS_VERSION]: ApiGroupSchema,
+  [SEARCH_SETTINGS_VERSION]: HistoricalApiGroupSchema,
+  [FAITHFULNESS_SETTINGS_VERSION]: FaithfulnessApiGroupSchema,
+  [ENCODER_SETTINGS_VERSION]: EncoderApiGroupSchema,
+  [SIMILARITY_SETTINGS_VERSION]: SimilarityApiGroupSchema,
+  [CORPUS_SETTINGS_VERSION]: CorpusApiGroupSchema,
+} satisfies Record<HonoServerConfig["version"], z.ZodType<string>>;
+
 export function selectHonoSettings(input: unknown, group: ApiGroup): HonoServerSettings {
   const selected = ApiGroupSchema.parse(group);
   const config = HonoServerConfigSchema.parse(input);
-  if (!(selected in config.listeners)) throw new Error("The selected API listener is not configured");
-  const address = config.version === HONO_SETTINGS_VERSION ? config.listeners[selected]
-    : config.version === SEARCH_SETTINGS_VERSION ? config.listeners[HistoricalApiGroupSchema.parse(selected)]
-      : config.version === FAITHFULNESS_SETTINGS_VERSION
-      ? config.listeners[FaithfulnessApiGroupSchema.parse(selected)]
-      : config.version === ENCODER_SETTINGS_VERSION ? config.listeners[EncoderApiGroupSchema.parse(selected)]
-        : config.version === SIMILARITY_SETTINGS_VERSION ? config.listeners[SimilarityApiGroupSchema.parse(selected)]
-        : config.listeners[CorpusApiGroupSchema.parse(selected)];
-  const override = "supervision" in address ? address.supervision : undefined;
+  const declared = GROUPS_BY_MAP_VERSION[config.version].safeParse(selected);
+  const listeners: Readonly<Record<string, ConfiguredAddress | undefined>> = config.listeners;
+  const address = declared.success ? listeners[declared.data] : undefined;
+  if (address === undefined) throw new Error("The selected API listener is not configured");
   return HonoServerSettingsSchema.parse({
     hostname: address.hostname, port: address.port, idle_timeout_seconds: config.idle_timeout_seconds,
-    supervision: override ?? config.supervision,
+    supervision: address.supervision ?? config.supervision,
   });
 }
 
