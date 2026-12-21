@@ -14,6 +14,8 @@ import { digestItemStartCells } from "./build-digest-item-health-row";
 import type { DigestItemHealthMeasurements } from "./build-digest-item-health-row";
 import { buildDigestPipelineInputs } from "./build-digest-pipeline-inputs";
 import { createDigestModelExchange } from "./digest-model-exchange";
+import { fitDigestSummaryArticle } from "./fit-digest-summary-article";
+import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { prepareDigestShardArticles } from "./prepare-digest-shard-articles";
 import { prepareDigestShardWork } from "./prepare-digest-shard-work";
 import { prepareDigestVisualAttemptRecorder } from "./prepare-digest-visual-attempt-recorder";
@@ -115,12 +117,12 @@ export async function runDigestShard(input: {
   }
   const configDirectory = input.configDirectory ?? join(input.root, "config");
   const settings = await readDigestWorkSettings(configDirectory);
-  const prepared = prepareDigestShardArticles({
+  const extracted = prepareDigestShardArticles({
     selection, shard: input.shard, dispatchCount: input.dispatchCount,
     truncationCapTokens: settings.extract.truncation_cap_tokens,
     minimumSourceWords: settings.extract.min_source_words,
   });
-  if (prepared.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
+  if (extracted.length === 0) return { planned: 0, completed: 0, abandoned: 0 };
   const deadline = started + Math.max(
     (plan?.controls.shard_timeout_minutes ?? settings.run.shard_timeout_minutes) - settings.run.shard_wrap_up_minutes, 0,
   ) * 60_000;
@@ -131,7 +133,7 @@ export async function runDigestShard(input: {
   const publishedMarks = await readDigestVisualHistory({
     root: input.root, visualHistoryPath: input.visualHistoryPath, on: selection.date, visuals: exchange.visuals,
   });
-  const articles = prepared.map(item => ArticleSchema.parse({
+  const articles = extracted.map(item => ArticleSchema.parse({
     ...item.fields, section_id: null, tags: [],
   }));
   let runtimeFacts: DigestItemHealthMeasurements | undefined;
@@ -150,6 +152,10 @@ export async function runDigestShard(input: {
       }
     },
   });
+  const prepared: FittedDigestArticle[] = [];
+  for (const item of extracted) {
+    prepared.push(await fitDigestSummaryArticle({ item, exchange, shardDeadline: deadline, signal: input.signal }));
+  }
   const resumed = await resumeDigestShard({
     itemsDirectory: input.itemsDirectory, selection, writer, prepared, inputs,
     trustedScope: input.resumeTrustedScope === true,

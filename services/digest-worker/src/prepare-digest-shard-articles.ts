@@ -3,16 +3,14 @@ import { readDigestSelection } from "@idhazh/common-contracts";
 import { TOKENS_PER_WORD_AT_THE_CUT, wordsAtTokenCap } from "@idhazh/common-contracts/words-at-token-cap";
 
 type Selection = ReturnType<typeof readDigestSelection>;
-type SelectedArticle = Selection["articles"][number];
+export type PreparedDigestArticle = ReturnType<typeof prepareDigestShardArticles>[number];
 
-export type PreparedDigestArticle = {
-  selected: SelectedArticle;
-  fields: Record<string, unknown>;
-  sourceText: string;
-};
-
-function splitWords(text: string): string[] {
+export function splitDigestSourceWords(text: string): string[] {
   return text.split(/[\p{White_Space}\u001c-\u001f]+/u).filter(Boolean);
+}
+
+export function estimateDigestSourceTokens(words: number): number {
+  return Math.trunc(words * TOKENS_PER_WORD_AT_THE_CUT);
 }
 
 export function prepareDigestShardArticles(input: {
@@ -21,7 +19,7 @@ export function prepareDigestShardArticles(input: {
   dispatchCount: number;
   truncationCapTokens: number;
   minimumSourceWords: number;
-}): PreparedDigestArticle[] {
+}) {
   const { selection, shard, dispatchCount, truncationCapTokens, minimumSourceWords } = input;
   if (
     !Number.isSafeInteger(dispatchCount)
@@ -44,7 +42,7 @@ export function prepareDigestShardArticles(input: {
     .filter(article => article.worker_assignment === shard)
     .map((selected) => {
       const sourceText = selected.article_text;
-      const sourceWords = splitWords(sourceText);
+      const sourceWords = splitDigestSourceWords(sourceText);
       if (sourceWords.length === 0) {
         throw new Error("Selected digest article has no usable source text");
       }
@@ -69,7 +67,7 @@ export function prepareDigestShardArticles(input: {
           text,
           word_count: words.length,
           source_word_count: sourceWords.length,
-          token_count: Math.trunc(words.length * TOKENS_PER_WORD_AT_THE_CUT),
+          token_count: estimateDigestSourceTokens(words.length),
           brief: sourceWords.length < minimumSourceWords,
           truncated,
           truncated_at_tokens: truncated ? truncationCapTokens : null,

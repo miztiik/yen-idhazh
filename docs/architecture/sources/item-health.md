@@ -284,8 +284,10 @@ Summary's truncation flag and eval's truncation flag, source word counts and
 digest to the saved excerpt. Publication recovery reads those saved bytes.
 Unmarked Articles retain their extraction-only rule. `truncated_at_tokens`
 still records the extraction cap when it cut the text, including when a
-context crop shortened it further. Until Work writes crops it keeps the prior
-Article version and omits the marker.
+context crop shortened it further. Work keeps the prior Article version and
+omits the marker whenever it does not crop. On a trusted same-launch resume,
+Work checks a saved excerpt against preparation from the original selection,
+not by trying a new crop on the saved bytes.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
 of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard

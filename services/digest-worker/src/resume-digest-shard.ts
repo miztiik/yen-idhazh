@@ -14,7 +14,7 @@ import {
   ARTICLE_MEMBER_SUFFIX, EVAL_MEMBER_SUFFIX, HEALTH_MEMBER_SUFFIX, PIPELINE_INPUTS_FILENAME,
   SUMMARY_MEMBER_SUFFIX, VISUAL_MEMBER_SUFFIX,
 } from "./digest-item-members";
-import type { PreparedDigestArticle } from "./prepare-digest-shard-articles";
+import type { FittedDigestArticle } from "./fit-digest-summary-article";
 import { parseDigestMember, readOptionalDigestMember, readRequiredDigestMember, readSealedDigestItem } from "./read-digest-sealed-item";
 import { serializeDigestWorkerJson } from "./serialize-digest-worker-json";
 
@@ -22,7 +22,7 @@ export async function resumeDigestShard(input: {
   itemsDirectory: string;
   selection: ReturnType<typeof readDigestSelection>;
   writer: WriterIdentity;
-  prepared: PreparedDigestArticle[];
+  prepared: readonly FittedDigestArticle[];
   inputs: PipelineInputs;
   trustedScope: boolean;
   onSealed?: (health: ItemHealthRow) => void;

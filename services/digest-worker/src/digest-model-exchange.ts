@@ -574,7 +574,7 @@ export function digestModelReplyLimit(exchange: DigestModelExchange): number {
 
 export function buildDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: z.infer<typeof ArticleSchema>;
+  article: Pick<Article, "title" | "text">;
 }) {
   const schema = summaryReplySchema(input.exchange.taxonomy);
   return payloadFor(
@@ -586,12 +586,11 @@ export function buildDigestSummaryRequest(input: {
   );
 }
 
-export async function requestDigestSummary(input: {
+export async function countDigestSummaryRequest(input: {
   exchange: DigestModelExchange;
-  article: z.infer<typeof ArticleSchema>;
+  article: Pick<Article, "title" | "text">;
   signal: AbortSignal;
-}): Promise<{ reply: DigestModelReply; draft: unknown }> {
-  const schema = summaryReplySchema(input.exchange.taxonomy);
+}) {
   const window = input.exchange.contextWindowTokens;
   if (!Number.isSafeInteger(window) || window === undefined || window <= 0) {
     throw new Error("Digest summary requires the live model slot context");
@@ -606,21 +605,39 @@ export async function requestDigestSummary(input: {
   } catch (error) {
     throwDigestTransportFailure(error, input.signal, { window });
   }
-  const count = { tokens, window, elapsedMs: Math.trunc(performance.now() - started) };
   input.signal.throwIfAborted();
+  return { payload, count: { tokens, window, elapsedMs: Math.trunc(performance.now() - started) } };
+}
+
+export type DigestSummaryAdmission = Awaited<ReturnType<typeof countDigestSummaryRequest>>
+  | { error: DigestModelExchangeError };
+
+export function refuseDigestSummaryWithoutRoom(
+  { tokens, window }: { tokens: number; window: number }, detail?: string,
+): DigestModelExchangeError {
+  const reason = `refuser=worker; counted_prompt_tokens=${tokens}; window_tokens=${window}; room_tokens=${window - tokens}`;
+  return new DigestModelExchangeError("context_exceeded", detail === undefined ? reason : `${reason}; ${detail}`);
+}
+
+export async function requestDigestSummary(input: {
+  exchange: DigestModelExchange;
+  article: z.infer<typeof ArticleSchema>;
+  signal: AbortSignal;
+  admission?: DigestSummaryAdmission;
+}): Promise<{ reply: DigestModelReply; draft: unknown }> {
+  input.signal.throwIfAborted();
+  const admission = input.admission ?? await countDigestSummaryRequest(input);
+  if ("error" in admission) throw admission.error;
+  const { count, payload } = admission;
+  const { window, tokens } = count;
   const room = window - tokens;
-  if (!input.exchange.runtime.thinkingEnabled) {
-    if (room <= 0) {
-      throw new DigestModelExchangeError(
-        "context_exceeded",
-        `refuser=worker; counted_prompt_tokens=${tokens}; window_tokens=${window}; room_tokens=${room}`,
-      );
-    }
-    if (room < payload.max_tokens) payload.max_tokens = room;
+  const thinking = input.exchange.runtime.thinkingEnabled;
+  if (!thinking && room <= 0) {
+    throw refuseDigestSummaryWithoutRoom(count);
   }
   const reply = await sendCompletion(
     input.exchange,
-    payload,
+    !thinking && room < payload.max_tokens ? { ...payload, max_tokens: room } : payload,
     input.signal,
     input.article,
     "summary",
@@ -653,7 +670,7 @@ export async function requestDigestSummary(input: {
     );
   }
   try {
-    return { reply, draft: schema.parse(decoded) };
+    return { reply, draft: summaryReplySchema(input.exchange.taxonomy).parse(decoded) };
   } catch (error) {
     throw new DigestModelExchangeError(
       "bad_shape",

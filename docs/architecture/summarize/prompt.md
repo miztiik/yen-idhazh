@@ -291,7 +291,16 @@ The live slot window comes from the shard's single server properties read; a
 missing or invalid window stops startup. With thinking off, the whole prepared
 article is sent unchanged if at least one output token fits. The summary reply
 limit is reduced only when the remaining room is smaller than the configured
-limit; no remaining room is refused as `context_exceeded` before generation.
+limit. Only when no reply token fits does Work render and count shorter
+paragraph prefixes of the sanitized body, within the extraction word cap.
+It takes the longest intact prefix that leaves room for the configured reply
+limit, before comparing a same-launch resume, assigning labels, analyzing
+the text or saving the Article. That same excerpt goes to the summary, optional
+chart and seen-text score. After preparation, only full-source scoring uses
+the original body.
+If no whole prefix fits, generation does not start and the item records
+`context_exceeded`. If the search hits the earlier of the request and shard
+deadlines, it records `model_timed_out` rather than guessing an excerpt.
 Thinking presets retain their existing admission behavior.
 The item log compares this count with the completion's reported prompt tokens,
 including cached tokens, and warns when the values disagree or usage is absent.

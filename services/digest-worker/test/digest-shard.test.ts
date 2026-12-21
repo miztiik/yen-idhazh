@@ -21,7 +21,7 @@ import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { loadConfig } from "@idhazh/host-probes/config";
 import { START_ITEM_WINDOW_PATH, START_TASK_PROFILE_PATH } from "@idhazh/host-probes/api";
 import { defaultModelTransport } from "@idhazh/model-guardrails/model-runtime";
-import { ARTICLE_VERSION, ArticleSchema } from "@idhazh/common-contracts/schemas/article";
+import { ARTICLE_VERSION, ARTICLE_WRITE_VERSION, ArticleSchema } from "@idhazh/common-contracts/schemas/article";
 import { deriveSummaryOutputDigest, SummarySchema } from "@idhazh/common-contracts/schemas/summary";
 import { ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { EvalRowSchema } from "@idhazh/common-contracts/schemas/eval-row";
@@ -33,6 +33,8 @@ import { readCurrentDigestShards } from "../../digest-publisher/src/read-current
 import { countDigestShard } from "../../feed-ingest-plan/scripts/count-digest-shard";
 import { recordDigestShard } from "../src/record-digest-shard";
 import { createDigestModelExchange, requestDigestSummary } from "../src/digest-model-exchange";
+import { fitDigestSummaryArticle } from "../src/fit-digest-summary-article";
+import { prepareDigestShardArticles } from "../src/prepare-digest-shard-articles";
 import { processDigestShardWork } from "../src/process-digest-shard-work";
 import { runDigestShard } from "../src/run-digest-shard";
 import { createDigestMachine } from "../src/record-digest-performance";
@@ -448,12 +450,14 @@ test("native Work prepares and records a selected article using recorded service
   expect(traceText).not.toContain(selected.article_text);
   const retainedArticle = await Bun.file(join(itemsDirectory, `${selected.item_id}.article.json`)).json();
   expect(retainedArticle).toMatchObject({
+    version: ARTICLE_WRITE_VERSION,
     item_id: selected.item_id, url_key: selected.url_key, canonical_url: selected.canonical_url,
     text: selected.article_text, source_word_count: selected.article_text.split(/\s+/u).length,
     extractor_version: selected.extractor_version, sanitizer_version: selected.sanitizer_version,
     section_id: null, tags: ["chips"],
   });
   expect(retainedArticle).not.toHaveProperty("vertical");
+  expect(retainedArticle).not.toHaveProperty("context_cropped");
   const retainedSummary = SummarySchema.parse(await Bun.file(join(itemsDirectory, `${selected.item_id}.summary.json`)).json());
   expect(retainedSummary).toMatchObject({ item_id: selected.item_id, url_key: selected.url_key, status: "ok" });
   const inputs = await Bun.file(join(itemsDirectory, "inputs.json")).json();
@@ -612,9 +616,15 @@ test("model work takes the shortest sources first and keeps selection order for 
   expect(lines.join("")).not.toContain(work[0]!.article.canonical_url);
 });
 
-test("Work cancellation resumes only verified same-launch members", async () => {
+test("Work cancellation resumes only verified same-launch context crops", async () => {
   const root = await temporaryRoot();
   const recording = await writeRecording(root);
+  const excerpt = recording.first.article_text;
+  const caveat = "The report did not audit the figures.";
+  const fullText = `${excerpt}\n\n${caveat}`;
+  const selection = readDigestSelection(await Bun.file(recording.selectedArticlesPath).json(), 1);
+  for (const article of selection.articles) article.article_text = fullText;
+  await writeFile(recording.selectedArticlesPath, JSON.stringify(selection));
   const itemsDirectory = join(root, "new-items");
   const repo = resolve(import.meta.dir, "../../../");
   const initial = await createDigestModelExchange(repo);
@@ -687,6 +697,7 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const retainVisual = retainWorkVisualAttempt(join(root, "performance"));
   let cancelAfterVisual = true;
   let calls = 0;
+  const slotContext = 32768;
   const launch = {
     root: repo, selectedArticlesPath: recording.selectedArticlesPath, itemsDirectory,
     performanceDirectory: join(root, "performance"),
@@ -697,11 +708,12 @@ test("Work cancellation resumes only verified same-launch members", async () => 
     },
     dispatchCount: 1, shard: 0, writer: recordInput(recording).writer,
     faithfulness: false, searchBinding: null,
-    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: 32768 } }),
-    textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string> }) => {
+    readModelProps: async () => ({ chat_template: "recorded model template", default_generation_settings: { n_ctx: slotContext } }),
+    textAnalysisTransport: async (_url: URL, init: { headers: Record<string, string>; body: string }) => {
       if (!profileStarted) analysisBeforeProfile = true;
       const request = readTraceContext(init.headers);
       if (request === undefined) throw new Error("Missing Work request context");
+      expect(JSON.parse(init.body).text).toBe(excerpt);
       return Response.json({
         features: [
           { feature: "entities", status: "complete", data: { mentions: [] } },
@@ -716,7 +728,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
           `<|im_start|>${message.role}\n${message.content}<|im_sep|>`
         ).join("") + "<|im_start|>assistant" };
       }
-      if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+      if (url.endsWith("/tokenize")) {
+        return { tokens: Array(String(payload.content).includes(caveat) ? slotContext : 90).fill(1) };
+      }
+      expect(recordedTemplate(payload).prompt).toContain(excerpt);
+      expect(recordedTemplate(payload).prompt).not.toContain(caveat);
       calls += 1;
       if (!cancelAfterVisual && calls === 2) throw new Error("Recorded model exchange failed");
       return {
@@ -767,7 +783,11 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   const originalTaskTime = (await stat(taskPath)).mtimeMs;
   await rm(join(recording.stateRoot, ...written.files[0].path.split("/")));
   expect(await Bun.file(join(itemsDirectory, `${recording.first.item_id}.health.json`)).exists()).toBe(true);
-  expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.article.json`)).exists()).toBe(true);
+  for (const article of selection.articles) {
+    expect(await Bun.file(join(itemsDirectory, `${article.item_id}.article.json`)).json()).toMatchObject({
+      version: ARTICLE_VERSION, context_cropped: true, text: excerpt, truncated: true, truncated_at_tokens: null,
+    });
+  }
   expect(await Bun.file(join(itemsDirectory, `${recording.interrupted.item_id}.health.json`)).exists()).toBe(false);
   const recorded = await recordDigestShardLaunch({
     ...recordInput(recording), configDirectory: configRoot, itemsDirectory, stateRoot: sealedRoot,
@@ -857,8 +877,8 @@ test("Work cancellation resumes only verified same-launch members", async () => 
   await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
   await expect(runDigestShard({
     ...launch, signal: new AbortController().signal, resumeTrustedScope: true,
-  })).rejects.toThrow("selected input");
-  selected.articles[0].article_text = recording.first.article_text;
+  })).rejects.toThrow("selected source prefix and word counts");
+  selected.articles[0].article_text = fullText;
   await writeFile(recording.selectedArticlesPath, JSON.stringify(selected));
   const secondRoot = join(root, "second-listener-state");
   let secondPosts = 0;
@@ -957,17 +977,13 @@ test("Work retains wind decisions before scoring and seals items without optiona
       await Promise.all([mkdir(evidenceDirectory), mkdir(captureDirectory)]);
     }
     const rawSelection = await Bun.file(recording.selectedArticlesPath).json();
-    const text = "Wind output reached 1,000 MW in 2023. It reached 1,200 MW in 2024. It reached 900 MW in 2025.";
-    const fullText = `${text} The report also described grid expansion.`;
+    const text = "Wind output reached 1,000 MW in 2023.\n\nIt reached 1,200 MW in 2024.\n\nIt reached 900 MW in 2025.";
+    const fullText = `${text}\n\nThe report also described grid expansion.`;
     rawSelection.articles[0].article_text = fullText;
     await writeFile(recording.selectedArticlesPath, JSON.stringify(rawSelection));
     const selection = readDigestSelection(rawSelection, 1);
     const selected = selection.articles[0]!;
     const words = text.split(/\s+/u).length;
-    const article = ArticleSchema.parse({
-      ...articleOf(recording.first), text, word_count: words,
-      source_word_count: fullText.split(/\s+/u).length, truncated: true, truncated_at_tokens: 30,
-    });
     const initial = await createDigestModelExchange(resolve(import.meta.dir, "../../../"));
     const visuals = VisualsConfigSchema.parse({ ...initial.visuals, min_chart_points: 3 });
     const sentences = text.split(/(?<=\.)\s+/u).map(sentence => {
@@ -975,7 +991,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
       return { text: sentence, start_char: start, end_char: start + Array.from(sentence).length };
     });
     const table = extractDigestVisualElements({
-      item_id: article.item_id, canonical_url: article.canonical_url, text, mentions: [],
+      item_id: selected.item_id, canonical_url: selected.canonical_url, text, mentions: [],
       label_kinds: initial.elements.label_kinds, max_per_article: initial.elements.max_per_article,
     });
     const candidates = prepareDigestVisualCandidates({ table, text, sentences, visuals });
@@ -992,18 +1008,29 @@ test("Work retains wind decisions before scoring and seals items without optiona
     let calls = 0;
     let summaryMessages: { role: string; content: string }[] = [];
     let visualMessages: { role: string; content: string }[] = [];
-    const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: "1024" } });
+    const replyLimit = 1024;
+    const fittingPromptTokens = 90;
+    const contextWindowTokens = replyLimit + fittingPromptTokens;
+    const inputs = PipelineInputsSchema.parse({ ...pipelineInputs(), sampling: { max_tokens: String(replyLimit) } });
+    const countedPrompts: string[] = [];
     const exchange = {
-      ...initial, visuals, contextWindowTokens: 32768,
-      runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: Number(inputs.sampling.max_tokens) } },
+      ...initial, visuals, contextWindowTokens,
+      runtime: { ...initial.runtime, sampling: { ...initial.runtime.sampling, max_tokens: replyLimit } },
       onModelCall: createDigestCaptureWriter({
         directory: captureDirectory, markers: captureMarkers, keepPrompt: true, keepReply: true,
       }),
       transport: async (url: string, payload: Record<string, unknown>) => {
         if (url.endsWith("/apply-template")) return recordedTemplate(payload);
-        if (url.endsWith("/tokenize")) return { tokens: Array(90).fill(1) };
+        if (url.endsWith("/tokenize")) {
+          const prompt = String(payload.content);
+          countedPrompts.push(prompt);
+          return { tokens: Array(prompt.includes("The report also") ? contextWindowTokens : fittingPromptTokens).fill(1) };
+        }
         calls += 1;
-        if (calls === 1) summaryMessages = payload.messages as typeof summaryMessages;
+        if (calls === 1) {
+          summaryMessages = payload.messages as typeof summaryMessages;
+          expect(payload.max_tokens).toBe(replyLimit);
+        }
         if (calls === 2) visualMessages = payload.messages as typeof visualMessages;
         const reply = calls === 1 ? {
           title: "Wind output rises",
@@ -1018,7 +1045,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
           choices: [calls === 2 && outcome === "chart"
             ? { finish_reason: "length", message: { content: `${JSON.stringify(reply).slice(0, -1)},"model_reason":"Unfinished` } }
             : { finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
-          usage: { prompt_tokens: 90, completion_tokens: 42 },
+          usage: { prompt_tokens: fittingPromptTokens, completion_tokens: 42 },
         };
       },
     };
@@ -1030,13 +1057,20 @@ test("Work retains wind decisions before scoring and seals items without optiona
       onCompleted: file => { completed.push(file); },
     });
     const controller = new AbortController();
+    const [extracted] = prepareDigestShardArticles({
+      selection, shard: 0, dispatchCount: 1, truncationCapTokens: 30, minimumSourceWords: 1,
+    });
+    const fitted = await fitDigestSummaryArticle({
+      item: extracted!, exchange, shardDeadline: performance.now() + 60_000, signal: controller.signal,
+    });
+    const article = ArticleSchema.parse({ ...fitted.fields, section_id: null, tags: [] });
     await writeDigestPipelineInputs(itemsDirectory, inputs);
     await writeDigestPreparedArticle(itemsDirectory, article);
     const processing = processDigestShardWork({
       selection, writer: recordInput(recording).writer, itemsDirectory, exchange, evidenceDirectory, recordVisual,
       contextTokens: inputs.n_ctx,
       work: [{
-        selected, article, sourceText: fullText, index: 0,
+        selected, article, sourceText: fitted.sourceText, summaryAdmission: fitted.summaryAdmission, index: 0,
         startedAt: "2026-12-18T12:00:00Z", started: performance.now(), ready: performance.now(),
         analysis: {
           mentions: [], sentences, outcome: "ok", elapsed_ms: 0, http_status: 200,
@@ -1060,6 +1094,18 @@ test("Work retains wind decisions before scoring and seals items without optiona
     });
     if (outcome === "cancel") await expect(processing).rejects.toThrow();
     else await processing;
+    const savedArticle = await Bun.file(join(itemsDirectory, `${article.item_id}.article.json`)).json();
+    expect(savedArticle).toMatchObject({
+      text, version: ARTICLE_VERSION, context_cropped: true, truncated: true, truncated_at_tokens: 30,
+      word_count: words, source_word_count: fullText.split(/\s+/u).length,
+    });
+    expect(countedPrompts).toHaveLength(2);
+    expect(countedPrompts[0]).toContain("The report also");
+    expect(countedPrompts[1]).toBe(recordedTemplate({ messages: summaryMessages }).prompt);
+    expect(summaryMessages[1]!.content).toContain(text);
+    expect(summaryMessages[1]!.content).not.toContain("grid expansion");
+    expect(await Bun.file(join(itemsDirectory, `${article.item_id}.summary.json`)).json())
+      .toMatchObject({ status: "ok", source_truncated: true });
     if (outcome === "telemetry-unavailable") {
       expect(completed).toHaveLength(0);
       expect(await recordDigestShard({ ...recordInput(recording), itemsDirectory })).toMatchObject({
@@ -1094,7 +1140,11 @@ test("Work retains wind decisions before scoring and seals items without optiona
     expect(visualCapture.prompt).not.toContain("Wind output increased over two years");
     expect(visualCapture.cost.kind).toBe("visual_plan");
     const evalRow = await Bun.file(join(itemsDirectory, `${article.item_id}.eval.json`)).json();
-    expect(evalRow).toMatchObject({ hhem: 0.9, hhem_full: 0.8 });
+    expect(evalRow).toMatchObject({
+      hhem: 0.9, hhem_full: 0.8, truncation_flagged: true,
+      source_words: words, source_words_before_cap: fullText.split(/\s+/u).length,
+      source_digest: createHash("sha256").update(text, "utf8").digest("hex"),
+    });
     expect(evalRow).not.toHaveProperty("coherence");
     const evidenceName = createHash("sha256")
       .update([evalRow.url_key, evalRow.output_digest, evalRow.scorer_version].join("|")).digest("hex");
@@ -1141,6 +1191,7 @@ test("Work retains wind decisions before scoring and seals items without optiona
       expect(assembled).toMatchObject({ itemsPlanned: 2, itemsPublished: 1, itemsFailed: 1 });
       expect(assembled.day?.items[0]).toMatchObject({
         item_id: article.item_id, visual: { data_path: decision.data_path },
+        reader_note: expect.stringContaining("We could only read the first "),
       });
       expect(assembled.chartWrites).toEqual([{ path: decision.data_path, bytes: new TextEncoder().encode(decision.spec) }]);
     } else {
