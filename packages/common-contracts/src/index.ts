@@ -64,6 +64,22 @@ export * from "./create-candidate-id";
 export * from "./read-cloud-event";
 export * from "./propagate-trace-context";
 
+// --- The Gardener's contracts: config, task declarations, plan, events, and the three persisted shapes ---
+export * from "./schemas/gardener-config.schema";
+export * from "./schemas/gardener-task.schema";
+export * from "./schemas/gardener-plan.schema";
+export * from "./schemas/gardener-fault.schema";
+export * from "./schemas/gardener-event-vocabulary.schema";
+export * from "./schemas/collection-prune-row.schema";
+export * from "./schemas/gardener-task-events.schema";
+export * from "./schemas/gardener-shard-events.schema";
+export * from "./schemas/gardener-collection-events.schema";
+export * from "./schemas/gardener-compaction-events.schema";
+export * from "./declare-gardener-event-types";
+export * from "./schemas/corpus-squash-checkpoint.schema";
+export * from "./schemas/publication-receipt.schema";
+export * from "./escape-workflow-command";
+
 // Python-owned ledger rows: the Pydantic model is the authority, and test_ledger_column_parity.py holds each
 // copy to it. Each contract object is `{ schemaVersion, schema }`.
 export * from "./schemas/seen-row.schema";

@@ -128,6 +128,7 @@ ENTRIES: Final[tuple[ParityEntry, ...]] = (
     ParityEntry(LedgerName("canary-runs"), "CanaryRunRowContract"),
     ParityEntry(LedgerName("canary-verdicts"), "CanaryVerdictRowContract"),
     ParityEntry(LedgerName("holdout-pairs"), "SimilarityHoldoutPairContract"),
+    ParityEntry(LedgerName("gardener"), "CollectionPruneRowContract"),
 )
 
 #: Raw-and-compact ledgers with no Python row model, because TypeScript owns the row: the five
@@ -139,7 +140,7 @@ OWNED_IN_TYPESCRIPT: Final = frozenset(LedgerName(name) for name in (
 
 #: Ledgers whose copy is not yet in `common-contracts`; each joins `ENTRIES` when its copy lands.
 NOT_YET_COPIED: Final = frozenset(LedgerName(name) for name in (
-    "gardener", "run-shards", "selected-top-stories", "selection-runs", "harvest-corpus-runs",
+    "run-shards", "selected-top-stories", "selection-runs", "harvest-corpus-runs",
 ))
 
 

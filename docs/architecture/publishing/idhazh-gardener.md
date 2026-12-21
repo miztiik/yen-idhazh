@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-21
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -436,6 +436,13 @@ field with no value is left out. JSON escapes every character outside ASCII and
 every line break, so one event is always one line, and no text inside it can
 start a line that GitHub reads as a workflow command. A test reads the event off
 the log record (`event_log.payload`), never its text.
+
+The same events are also declared for TypeScript as CloudEvents data in
+`packages/common-contracts/src/schemas/gardener-*-events.schema.ts`: the
+CloudEvents `type` is `gardener_` and the event's name in snake case
+(`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
+`level`. Nothing writes those events yet, so the Python lines described here are
+what a wake logs ([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
 `idhazh/crash_trace.py` and `idhazh/event_lines.py`. Their import-time code
