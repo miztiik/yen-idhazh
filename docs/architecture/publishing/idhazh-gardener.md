@@ -129,7 +129,12 @@ refusal on one side to a refusal on the other. One difference is on purpose:
 through the TypeScript contracts, so it reads every key where the Python script
 reads two, and a declaration that breaks its contract is refused when the wake
 is planned and not later, in its shard. A refusal names the file and the rule
-and never quotes the file.
+and never quotes the file. The libraries every task and the shard runner stand
+on - when a period is old enough, which folders a task owns, what a task is
+handed, what an error means, the event lines, the file listing with its sparse
+fetch and download budget, the dated-tree walks, the period inputs and the
+one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
+nothing calls them yet.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
