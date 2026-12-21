@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { ENCODE_PATH, EncodeTextsResultSchema, EncoderRefusalSchema, HEALTH_PATH, LEASE_HEADER } from "../src/declare-encoder-contracts";
-import { VERIFY_STORY_PAIRS_PATH, VerifyStoryPairsResultSchema } from "../src/declare-verifier-contracts";
 import { EncoderEventSchema } from "../src/create-encoder-event";
 import { checkoutPath, loadEncoderConfig } from "../src/load-encoder-config";
 import { ENCODER_RECEIPT } from "../src/record-encoder-task";
@@ -12,8 +11,7 @@ import { runTextEncoderTask } from "../src/run-text-encoder-task";
 
 test("owned FP32 model reconciles ordered vectors, admitted work and its terminal receipt", async () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const config = await loadEncoderConfig({ root, requireVerifier: true });
-  expect(config.verifier).toBeNull();
+  await loadEncoderConfig({ root });
   const variable = join(root, "backend", "var");
   await mkdir(variable, { recursive: true });
   const scratch = await mkdtemp(join(variable, "encoder-test-"));
@@ -68,35 +66,12 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
         expect(result.results[3]).toMatchObject({ status: "skipped", code: "TOKEN_LIMIT" });
         expect(result.results[3]!.tokens_in).toBeGreaterThan(binding.encoder.max_tokens);
 
-        const verifyResp = await fetch(`${origin}${VERIFY_STORY_PAIRS_PATH}`, {
+        const retiredVerifier = await fetch(`${origin}/api/2026-12-11/verify-story-pairs`, {
           method: "POST",
           headers,
-          signal: AbortSignal.timeout(binding.request_timeout_ms),
-          body: JSON.stringify({
-            pairs: [
-              {
-                left_title: "Serbia mourns as deadly blast at explosives factory kills at least 13",
-                left_summary: "An explosion ripped through the Prva Iskra munitions plant near Belgrade on Saturday.",
-                right_title: "Serbian munitions factory blast kills 11, injures over 1,700",
-                right_summary: "Emergency crews searched the Prva Iskra explosives plant near Belgrade after Saturday's blast.",
-              },
-              {
-                left_title: "Trump gutting DOJ antitrust as CIA shares China AI secrets",
-                left_summary: "Officials briefed US model labs on foreign intelligence while antitrust leadership changed.",
-                right_title: "Nvidia halts China shipments of four AI chips",
-                right_summary: "Nvidia paused shipments of its L20 and RTX Pro chips to Chinese distributors.",
-              },
-            ],
-          }),
         });
-        expect(verifyResp.status).toBe(200);
-        const verifyOut = VerifyStoryPairsResultSchema.parse(await verifyResp.json());
-        expect(verifyOut.status).toBe("unavailable");
-        expect(verifyOut.verifier).toBeNull();
-        expect(verifyOut.results.map(value => value.status)).toEqual(["unavailable", "unavailable"]);
-        expect(verifyOut.work).toMatchObject({
-          tokens_in: 0, successful_texts: 0, forwards: 0, skips: 2,
-        });
+        expect(retiredVerifier.status).toBe(404);
+        expect(EncoderRefusalSchema.parse(await retiredVerifier.json()).code).toBe("NOT_FOUND");
         return 0;
       });
     expect(exit).toBe(0);

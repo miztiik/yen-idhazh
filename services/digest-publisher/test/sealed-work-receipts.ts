@@ -23,10 +23,31 @@ export async function sealedShard(input: {
   revision: string;
   change?: (parts: SealedParts) => void;
 }): Promise<Uint8Array> {
+  const zip = new ZipFile();
+  const chunks: Buffer[] = [];
+  zip.outputStream.on("data", chunk => chunks.push(Buffer.from(chunk)));
+  const finished = new Promise<Buffer>((resolve, reject) => {
+    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
+    zip.outputStream.on("error", reject);
+  });
+  for (const { name, bytes } of sealedMembers(input)) zip.addBuffer(Buffer.from(bytes), name, { compress: false });
+  zip.end();
+  return finished;
+}
+
+/** The flat members of one shard's sealed receipts archive: its manifest and every file the manifest names. */
+export function sealedMembers(input: {
+  shard: number;
+  revision: string;
+  run?: { runId: string; attempt: number };
+  date?: string;
+  change?: (parts: SealedParts) => void;
+}): { name: string; bytes: Uint8Array }[] {
   const { shard } = input;
   const parts: SealedParts = {
     manifest: {
-      version: WORK_RECEIPTS_MANIFEST_VERSION, date: WORK_DAY, writer: workShardWriter({ ...WORK_RUN, revision: input.revision, shard }),
+      version: WORK_RECEIPTS_MANIFEST_VERSION, date: input.date ?? WORK_DAY,
+      writer: workShardWriter({ ...(input.run ?? WORK_RUN), revision: input.revision, shard }),
       files: [
         { scope: "item-health", file_id: healthFileId(shard), sha256: sha256(healthRows(shard)) },
         { scope: "traces", file_id: null, sha256: sha256(traceLines(shard)) },
@@ -35,15 +56,6 @@ export async function sealedShard(input: {
     members: { [`${healthFileId(shard)}.parquet`]: healthRows(shard), "trace.jsonl": traceLines(shard) },
   };
   input.change?.(parts);
-  const zip = new ZipFile();
-  const chunks: Buffer[] = [];
-  zip.outputStream.on("data", chunk => chunks.push(Buffer.from(chunk)));
-  const finished = new Promise<Buffer>((resolve, reject) => {
-    zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
-    zip.outputStream.on("error", reject);
-  });
   const members = { ...parts.members, [WORK_RECEIPTS_MANIFEST_FILE]: JSON.stringify(parts.manifest) };
-  for (const [name, text] of Object.entries(members)) zip.addBuffer(Buffer.from(text), name, { compress: false });
-  zip.end();
-  return finished;
+  return Object.entries(members).map(([name, text]) => ({ name, bytes: Buffer.from(text) }));
 }

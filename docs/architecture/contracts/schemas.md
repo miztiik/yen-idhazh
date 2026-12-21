@@ -49,12 +49,16 @@ their separate owners; their fields are bound to the corresponding handoffs.
 This changes neither the saved wire shapes nor historical read rules.
 
 Independent Digest runs add two private, current-only Zod contracts, stamped
-`2026-12-20` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
+`2026-12-21` in `digest-stage-evidence.schema.ts`. The Plan sealer writes
 `selection-evidence.json`: selection SHA-256, dispatch count, UTC day, resolved
 Work controls and actual Plan writer and trace. The Work finalizer writes
 `work-evidence.json`: the exact Plan reference and selection SHA-256, its own
-writer and linked trace, and an ordered list of shard outcomes and archive
-references or explicit absence. Authentication comes from Actions metadata and
+writer and linked trace, and an ordered list of shard outcomes, each with its
+items archive reference and its sealed receipts archive reference, or explicit
+absence of either. The receipts reference is bound to the same Work attempt
+and terminal job as the items archive; an unbound or ambiguous receipts archive
+is recorded as absent, because receipts are evidence and never gate an edition.
+Authentication comes from Actions metadata and
 exact archive and member bytes, not trace IDs. The original selection and
 worker member formats do not change.
 

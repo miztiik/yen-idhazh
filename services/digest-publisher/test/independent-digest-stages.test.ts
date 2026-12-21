@@ -28,10 +28,11 @@ import {
 } from "../src/declare-publisher-contracts";
 import { preparePublisherStartup } from "../src/prepare-publisher-startup";
 import {
-  digestShardArtifactName, digestStageArtifactName, type DigestHandoffActions,
+  digestReceiptsArtifactName, digestShardArtifactName, digestStageArtifactName, type DigestHandoffActions,
 } from "../src/read-digest-handoff-actions";
 import { loadDigestPublisherSettings } from "../src/read-digest-publisher-settings";
 import { createDigestHandoffReader, DigestPlanMismatch } from "../src/resolve-digest-artifact-inputs";
+import { sealedMembers } from "./sealed-work-receipts";
 
 const ROOT = resolve(import.meta.dir, "../../..");
 const repository = "test/digest";
@@ -191,6 +192,9 @@ async function independentInputs(root: string, directory: string, revision: stri
     await store.upload(work, digestShardArtifactName(work, shard), await Promise.all(named.map(async name => ({
       name, bytes: await readFile(join(itemsDirectory, name)),
     }))));
+    await store.upload(work, digestReceiptsArtifactName(work, shard), sealedMembers({
+      shard, revision, run: { runId: workRunId, attempt: work.attempt }, date: DATE,
+    }));
     shardJobs.push(store.job(work, `work (${shard})`, outcome));
   }
   shardJobs.push(store.job(work, "work (2)", "success"));
@@ -208,6 +212,20 @@ async function independentInputs(root: string, directory: string, revision: stri
     failedItemIds: [selected[2]!.item_id] });
   expect(matched.admission.workers.items.map(item => item.health?.run_id ?? null)).toEqual([workRunId, workRunId, null]);
   expect(matched.links).toEqual([...index.trace.links, { traceId: index.trace.traceId, spanId: index.trace.spanId }]);
+  expect(index.shards.map(shard => shard.receipts !== null)).toEqual([true, true, false]);
+  expect(matched.workEvidence).toMatchObject({
+    run: { runId: workRunId, attempt: work.attempt, date: DATE }, revision,
+    receipts: { unavailable: false },
+  });
+  expect([...matched.workEvidence.receipts.archives.keys()]).toEqual([0, 1]);
+  const receiptsFile = join(archiveDirectory, `${index.shards[1]!.receipts!.artifact_id}.zip`);
+  const sealedReceipts = await readFile(receiptsFile);
+  await writeFile(receiptsFile, Buffer.from("not the sealed archive"));
+  const degraded = await reader().readHandoff({ plan: planRef, work: workRef });
+  expect([...degraded.workEvidence.receipts.archives.keys()]).toEqual([0]);
+  expect(degraded.workEvidence.receipts.unavailable).toBe(true);
+  expect(degraded.admission.workers.failedItemIds).toEqual(matched.admission.workers.failedItemIds);
+  await writeFile(receiptsFile, sealedReceipts);
   store.zipReads.clear();
   await expect(reader().readHandoff({ plan: replacement, work: workRef })).rejects.toBeInstanceOf(DigestPlanMismatch);
   expect([...store.zipReads]).toEqual([replacement.artifact_id, workRef.artifact_id]);

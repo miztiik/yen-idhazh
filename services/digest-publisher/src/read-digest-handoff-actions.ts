@@ -39,6 +39,10 @@ export function digestShardArtifactName(ref: AttemptReference, shard: number) {
   return `items-${shard}-${ref.run_id}-${ref.attempt}`;
 }
 
+export function digestReceiptsArtifactName(ref: AttemptReference, shard: number) {
+  return `work-receipts-${shard}-${ref.run_id}-${ref.attempt}`;
+}
+
 export function createDigestHandoffActions(input: {
   actions: DigestHandoffActions;
   repository: string;

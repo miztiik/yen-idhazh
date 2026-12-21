@@ -9,7 +9,6 @@ import { emitEncoderEvent } from "./create-encoder-event";
 import { ENCODER_GROUP, ENCODER_VERSION } from "./declare-encoder-contracts";
 import { loadEncoderConfig } from "./load-encoder-config";
 import { loadEncoderModel } from "./load-encoder-model";
-import { loadVerifierModel } from "./load-verifier-model";
 import { encoderFailurePolicy, EncoderStartupSchema, EncoderTaskError, readEncoderApiIdentity } from "./read-encoder-startup";
 import { EncoderAssetError } from "./verify-encoder-assets";
 
@@ -37,42 +36,17 @@ export function serveTextEncoder() {
           if (config.settings.logging.level === "DEBUG") lifecycle("verifying-assets");
           signal.throwIfAborted();
           const model = await loadEncoderModel(config.preset, config.assets);
-          let verifierModel = null;
-          try {
-            if (config.verifier !== null) {
-              signal.throwIfAborted();
-              try {
-                verifierModel = await loadVerifierModel(
-                  config.verifier.preset,
-                  config.verifier.identity,
-                  config.verifier.assets,
-                );
-              } catch (verifierError) {
-                if (!(verifierError instanceof EncoderAssetError) || verifierError.code !== "ASSETS_MISSING") {
-                  throw verifierError;
-                }
-              }
-            }
-          } catch (error) {
-            try { await model.close(); }
-            catch (cleanup) { throw new AggregateError([error, cleanup], "Encoder startup cleanup failed"); }
-            throw error;
-          }
           const identity = readEncoderApiIdentity(startup, process.pid);
           let app;
           try {
             signal.throwIfAborted();
             app = createApiApp({ identity, create: () => createEncoderApp({
               settings: config.settings, encoder: config.identity, lease: startup.lease, context, model,
-              verifierModel,
               host: new URL(apiOrigin(serverSettings)).host,
             }) });
           } catch (error) {
-            const results = await Promise.allSettled([model.close(), verifierModel?.close()]);
-            const cleanupErrors = results.flatMap(res => res.status === "rejected" ? [res.reason] : []);
-            if (cleanupErrors.length > 0) {
-              throw new AggregateError([error, ...cleanupErrors], "Encoder startup cleanup failed");
-            }
+            try { await model.close(); }
+            catch (cleanup) { throw new AggregateError([error, cleanup], "Encoder startup cleanup failed"); }
             throw error;
           }
           const server = await serveApiApp(serverSettings, app);
