@@ -1,11 +1,13 @@
 """Do the Python and the TypeScript shard planners print the same bytes for the same config and dispatch?
 
 Temporary. The plan job still runs `backend/utilities/gardener_shards.py`. `services/gardener` holds the
-TypeScript planner that replaces it, and nothing calls that yet, so until the job flips this test is what
-says the replacement answers as the original does: for the committed config and for several gardens written
-to a temp config root, the four step-output lines and the one-line payload match byte for byte, and a
-refusal on one side is a refusal of the same kind on the other. Delete this file, and the harness it runs,
-`services/gardener/test/print-gardener-plans.ts`, with `gardener_shards.py` when the job flips.
+TypeScript planner that replaces it and the owner that serves it, and nothing calls either yet, so until the job
+flips this test is what says the replacement answers as the original does. For the committed config and for
+several gardens written to a temp config root, the four step-output lines and the one-line payload match byte
+for byte, and a refusal on one side is a refusal of the same kind on the other. The owner CLI the plan job will
+run, started over a real child, prints those same lines to its stdout, or ends with the code for the same kind
+of refusal. Delete this file, and the harness it runs, `services/gardener/test/print-gardener-plans.ts`, with
+`gardener_shards.py` when the job flips.
 
 The script reads two keys of a declaration and the TypeScript planner reads every key through the
 contracts, so a declaration the contracts refuse is planned by one and refused by the other. Every
@@ -15,9 +17,11 @@ declaration below is a real committed one, so both read it.
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import socket
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 from typing import Any, Final
@@ -31,7 +35,10 @@ pytestmark = pytest.mark.contract
 
 SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-gardener-plans.ts"
+OWNER: Final = SERVICE / "src" / "run-gardener-plan.ts"
 DISPATCH: Final = "workflow_dispatch"
+#: The code the owner ends with for each kind of refusal the Python planner makes.
+OWNER_REFUSAL: Final = {"dispatch": "INPUT", "declaration": "CONFIG_REFUSED"}
 #: The real committed declaration each kind of task below starts from.
 BASES: Final = {
     "retention": "traces",
@@ -272,3 +279,103 @@ def test_the_agreed_plans_are_not_empty_where_they_should_run_tasks(
     assert typescript_plans["no task named at all"]["payload"] == (
         '{"any_active_task":false,"matrix":{"include":[]},"shard_count":0,"shards":[]}'
     )
+
+
+def free_port() -> int:
+    """A loopback port nothing listens on now, so no case depends on the committed address being free."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def write_owner_settings(root: Path) -> None:
+    """The listener map and the service settings the owner reads under `root/config`: the committed files, on a free port."""
+    listeners = json.loads((CONFIG_DIR / "hono-server.json").read_text(encoding="utf-8"))
+    listeners["listeners"]["gardener"]["port"] = free_port()
+    # A loaded machine can take longer than the committed wait to start a process.
+    listeners["supervision"]["readiness_timeout_ms"] = 120_000
+    (root / "config").mkdir(exist_ok=True)
+    (root / "config" / "hono-server.json").write_text(json.dumps(listeners), encoding="ascii", newline="\n")
+    shutil.copyfile(CONFIG_DIR / "gardener-service.json", root / "config" / "gardener-service.json")
+
+
+def copy_committed_declarations(root: Path) -> None:
+    """The committed Gardener config and every declaration it names: a named list, never a folder walk."""
+    source = CONFIG_DIR / "gardener"
+    target = root / "config" / "gardener"
+    (target / "config").mkdir(parents=True)
+    shutil.copyfile(source / "config" / "idhazh_gardener.json", target / "config" / "idhazh_gardener.json")
+    knobs = json.loads((source / "config" / "idhazh_gardener.json").read_text(encoding="utf-8"))
+    for name in knobs["task_names"]:
+        shutil.copyfile(source / f"{name}.json", target / f"{name}.json")
+
+
+def write_owner_case(
+    root: Path, key: str, *, tasks: dict[str, dict[str, Any]] | None = None,
+    names: list[str] | None = None, event: str | None = None,
+) -> tuple[Path, Case]:
+    """A checkout root for the owner to run in, and the case the Python planner decides over the same files.
+
+    Without `tasks` the root holds copies of the committed declarations, so what the owner reads is what is committed.
+    """
+    case = write_case(root, key, tasks=tasks, names=names, event=event)
+    checkout = root / key
+    if tasks is None:
+        copy_committed_declarations(checkout)
+        case = replace(case, config_root=checkout / "config")
+    write_owner_settings(checkout)
+    return checkout, case
+
+
+@pytest.fixture(scope="module")
+def owner_cases(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[Path, Case]]:
+    root = tmp_path_factory.mktemp("owner-parity")
+    return {
+        "the committed config, scheduled": write_owner_case(root, "o1"),
+        "the committed config, a telemetry proof": write_owner_case(
+            root, "o2", event=build_event_text(telemetry_proof="true", force="false"),
+        ),
+        "a forced proof": write_owner_case(
+            root, "o3", event=build_event_text(telemetry_proof="true", force="true"),
+        ),
+        "a named declaration that is missing": write_owner_case(
+            root, "o4", tasks={"seen": read_declaration("retention")}, names=["seen", "traces"],
+        ),
+    }
+
+
+def run_owner(checkout: Path, case: Case) -> subprocess.CompletedProcess[bytes]:
+    """The owner CLI the plan job will run, with only the variables the case names set for it."""
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the Gardener owner parity gate"
+    assert (SERVICE / "node_modules").is_dir(), (
+        "Install the Gardener service first: bun install --frozen-lockfile --cwd services/gardener"
+    )
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GITHUB_")}
+    env |= {
+        "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567", "GITHUB_RUN_ID": "17", "GITHUB_RUN_ATTEMPT": "1",
+    }
+    if case.event_name is not None:
+        env["GITHUB_EVENT_NAME"] = case.event_name
+    if case.event_path is not None:
+        env["GITHUB_EVENT_PATH"] = str(case.event_path)
+    return subprocess.run(
+        [bun, "--no-install", "run", str(OWNER)], cwd=checkout, env=env, capture_output=True, check=False, timeout=300,
+    )
+
+
+def test_the_owner_prints_the_bytes_the_python_planner_prints_or_ends_with_the_code_for_its_refusal(
+    owner_cases: dict[str, tuple[Path, Case]],
+) -> None:
+    for name, (checkout, case) in owner_cases.items():
+        said = plan_with_python(case)
+        owner = run_owner(checkout, case)
+        stderr = owner.stderr.decode("utf-8", errors="replace")
+        if said["refusal"] is None:
+            assert owner.returncode == 0, f"the owner failed: {name}: {stderr}"
+            # The workflow appends this to its step outputs, so these four lines are all it may print.
+            assert owner.stdout == ("\n".join(said["outputs"]) + "\n").encode("ascii"), f"the owner disagrees: {name}"
+        else:
+            assert owner.returncode == 2, f"the owner did not refuse: {name}: {stderr}"
+            assert owner.stdout == b"", f"a refused owner printed step outputs: {name}"
+            assert stderr.splitlines()[-1] == OWNER_REFUSAL[said["refusal"]], f"the owner refused differently: {name}"

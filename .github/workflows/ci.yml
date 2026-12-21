@@ -324,6 +324,7 @@ jobs:
             config
             packages/common-contracts
             services/gardener
+            services/serve-pipeline-apis
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.3.13'
@@ -338,7 +339,8 @@ jobs:
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test
-      # The plan job still runs the Python planner, so the TypeScript one is held to its bytes.
+      # The plan job still runs the Python planner, so the TypeScript planner, and the owner that serves it, are
+      # held to its bytes.
       - name: Hold the TypeScript planner to the Python planner
         run: |
           pip install -e ".[dev]"
