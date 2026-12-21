@@ -152,6 +152,12 @@ format. The public-import integrity test reads an actual native Parquet file
 and reproduces its footer digest. The bounded planner reader and its completion
 proof limits are described in [feed-partitioning.md](../sources/feed-partitioning.md).
 
+For a ledger whose row Python owns, the columns those two exports derive from
+its TypeScript copy are held equal to the Python door's `file_columns`, in name,
+order, logical type and nullability, by
+`backend/tests/ledger/test_ledger_column_parity.py`
+([what holds the copy in step](schemas.md#python-owned-ledger-rows)).
+
 ## Planner files without generic identities
 
 The registered planner ledgers use the TypeScript-owned `PlannerFileEnvelope`
