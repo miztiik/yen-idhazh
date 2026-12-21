@@ -3,10 +3,10 @@ import { SlugSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import {
   CanaryAnswers, CanaryExpectations, DecisionStrataOutcomes, DiagnosticText, DriftStatus, JudgeProbabilityEvidence,
-  MergeFloorSupport, ProbabilityStatus, readDiagnostic, returnedFromSlice, SampleStatus, ScoreDriftBaseline, SliceOutcomes, UpperFitEvidence,
+  ProbabilityStatus, readDiagnostic, returnedFromSlice, SampleStatus, ScoreDriftBaseline, SliceOutcomes, UpperFitEvidence,
 } from "./declare-similarity-diagnostics";
 import { JudgeFeedback, evidenceThrough } from "./declare-similarity-history";
-import { ConfigVersionsText, Count, Nonnegative, numericallyEqual, RECOMPUTED_TOLERANCE, RowIdentity, Share } from "./declare-similarity-pair-row";
+import { ConfigVersionsText, Count, Nonnegative, numericallyEqual, RowIdentity, Share } from "./declare-similarity-pair-row";
 import { DrawSamplingSchema, Score, ScorePoolHistogram, UtcDay, sameAttempt, type DrawAttempt } from "./declare-similarity-preparation";
 import { CanaryReasonsText, canaryReasonsMatchAnswers } from "./declare-similarity-reasons";
 
@@ -17,9 +17,9 @@ const BoundFields = z.object({
   threshold_before: Score, share_level: Share.gt(0).lt(1),
   nights_used: Count, usable_pairs_used: Count, window_first_date: UtcDay.nullable().default(null),
   curve_intercept: z.number().nullable().default(null), curve_steepness: z.number().positive().nullable().default(null),
-  pull_centre: z.number(), pull_spread: z.number().positive().nullable().default(null),
+  pull_centre: z.number(),
   estimate: z.number().nullable().default(null), gap: z.number().nullable().default(null),
-  nights_beyond_ignore_range: Count, move: z.number().nullable().default(null), move_limited_by: MoveLimit, held_because: HoldReason,
+  nights_beyond_ignore_range: Count, move_limited_by: MoveLimit, held_because: HoldReason,
   threshold_after: Score,
 });
 export type ThresholdBound = z.infer<typeof BoundFields>;
@@ -29,6 +29,17 @@ export function prefixBound<K extends ThresholdSide, T extends Record<string, un
 }
 
 export const THRESHOLD_ROW_VERSION = "2026-12-21";
+/** Historical ledger copies only; runner timeout and decode instruments remain live. */
+const RETIRED_THRESHOLD_COLUMNS: readonly string[] = [
+  "above_upper_pairs_available", "above_upper_pairs_usable", "above_upper_same_story_estimated",
+  "below_lower_pairs_available", "below_lower_pairs_usable", "below_lower_different_story_estimated",
+  "lower_move", "upper_move", "lower_pull_spread", "upper_pull_spread",
+  "pairs_timed_out", "decode_seconds_total", "decode_seconds_slowest_runner", "merge_floor_support",
+];
+function withoutRetiredThresholdColumns(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).filter(([key]) => !RETIRED_THRESHOLD_COLUMNS.includes(key)));
+}
 const ThresholdFields = z.strictObject({
   ...RowIdentity,
   version: UtcDay.refine(day => day <= THRESHOLD_ROW_VERSION),
@@ -39,23 +50,16 @@ const ThresholdFields = z.strictObject({
   config_versions: ConfigVersionsText,
   ...prefixBound("lower", BoundFields.shape),
   ...prefixBound("upper", BoundFields.shape),
-  above_upper_pairs_available: Count.nullable().default(null), above_upper_pairs_usable: Count.nullable().default(null),
-  above_upper_same_story_estimated: Nonnegative.nullable().default(null),
-  below_lower_pairs_available: Count.nullable().default(null), below_lower_pairs_usable: Count.nullable().default(null),
-  below_lower_different_story_estimated: Nonnegative.nullable().default(null),
   runners_expected: Count, runners_reported: Count,
   pairs_dealt: Count, pairs_valid: Count, pairs_agreed: Count, pairs_unreadable: Count,
-  pairs_refused: Count, pairs_abandoned: Count, pairs_timed_out: Count.nullable().default(null),
+  pairs_refused: Count, pairs_abandoned: Count,
   disagreement_rate: Share.nullable().default(null), unclear_rate: Share.nullable().default(null),
-  decode_seconds_total: Nonnegative.nullable().default(null),
-  decode_seconds_slowest_runner: Nonnegative.nullable().default(null),
   canary_answers: DiagnosticText(CanaryAnswers).nullable().default(null),
   canary_reasons: CanaryReasonsText.nullable().default(null),
   pairs_drawn: Count.nullable().default(null), pairs_returned: Count.nullable().default(null),
   sample_status: SampleStatus.nullable().default(null),
   slice_outcomes: DiagnosticText(SliceOutcomes).nullable().default(null),
   draw_sampling: DiagnosticText(DrawSamplingSchema).nullable().default(null),
-  merge_floor_support: DiagnosticText(MergeFloorSupport).nullable().default(null),
   judge_feedback: DiagnosticText(JudgeFeedback).nullable().default(null),
   evaluated_cutoff: Score.nullable().default(null),
   sample_tp: Count.nullable().default(null), sample_fp: Count.nullable().default(null),
@@ -90,14 +94,12 @@ const ThresholdFields = z.strictObject({
   estimated_missed_merge_rate: Share.nullable().default(null),
 });
 export type SimilarityThresholdRow = z.infer<typeof ThresholdFields>;
-export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
+export const SimilarityThresholdRowSchema = z.preprocess(withoutRetiredThresholdColumns, ThresholdFields.refine(row => {
   return row.lower_threshold_before < row.upper_threshold_before && row.lower_threshold_after < row.upper_threshold_after
     && row.lower_share_level < row.upper_share_level && coherentBound(thresholdBound(row, "lower"))
     && coherentBound(thresholdBound(row, "upper"))
-    && endTotals(row.above_upper_pairs_available, row.above_upper_pairs_usable, row.above_upper_same_story_estimated)
-    && endTotals(row.below_lower_pairs_available, row.below_lower_pairs_usable, row.below_lower_different_story_estimated)
     && row.pairs_dealt === row.pairs_valid + row.pairs_refused + row.pairs_unreadable + row.pairs_abandoned
-    && (row.pairs_timed_out ?? 0) <= row.pairs_abandoned && row.pairs_agreed <= row.pairs_valid
+    && row.pairs_agreed <= row.pairs_valid
     && row.runners_reported <= row.runners_expected && (row.unclear_rate === null) === (row.pairs_agreed === 0)
     && (row.pairs_valid === 0 ? row.disagreement_rate === null : row.disagreement_rate !== null
       && numericallyEqual(row.disagreement_rate, (row.pairs_valid - row.pairs_agreed) / row.pairs_valid))
@@ -106,9 +108,10 @@ export const SimilarityThresholdRowSchema = ThresholdFields.refine(row => {
     && sampleMatches(row) && driftMatches(row) && calibrationMatches(row) && canariesMatch(row);
 }, "Threshold decisions and diagnostic evidence must agree with their stored inputs")
   .refine(row => canaryReasonsMatchAnswers(row.canary_reasons, row.canary_answers),
-    "Canary reasons need matching NO or UNCLEAR readings").meta({
+    "Canary reasons need matching NO or UNCLEAR readings")).meta({
     $id: "story-similarity-threshold-history-row.schema.json", version: THRESHOLD_ROW_VERSION,
-    changelog: [{ version: THRESHOLD_ROW_VERSION, change: "Accept nullable canary reasons and retired diagnostics; retain value checks." }],
+    changelog: [{ version: THRESHOLD_ROW_VERSION, change: "Add canary reasons and drop named retired diagnostics on read." }],
+    readCompatibility: "Drop only named retired columns; unknown keys remain errors and absent diagnostics default to null.",
   });
 export const SimilarityThresholdRowContract = { schemaVersion: THRESHOLD_ROW_VERSION, schema: SimilarityThresholdRowSchema };
 
@@ -117,11 +120,10 @@ export function thresholdBound(row: SimilarityThresholdRow, side: ThresholdSide)
     [key, row[`${side}_${key}` as `${ThresholdSide}_${keyof ThresholdBound}`]])) as ThresholdBound;
 }
 function coherentBound(bound: ThresholdBound) {
-  const { threshold_before: before, threshold_after: after, move, move_limited_by: limit, held_because: held } = bound;
-  const effectiveMove = move ?? after - before;
+  const { threshold_before: before, threshold_after: after, move_limited_by: limit, held_because: held } = bound;
+  const move = after - before;
   const present = [bound.curve_intercept, bound.curve_steepness, bound.estimate, bound.gap].filter(cell => cell !== null).length;
-  return (move === null || numericallyEqual(move, after - before))
-    && (held === "none" ? effectiveMove !== 0 || limit !== "none" : effectiveMove === 0 && before === after && limit === "none")
+  return (held === "none" ? move !== 0 || limit !== "none" : move === 0 && limit === "none")
     && (present === 0 || present === 4 && numericallyEqual(bound.gap!, bound.estimate! - before))
     && (held !== "fit_failed" || present === 0)
     && (held === "not_enough_evidence" || held === "fit_failed" || present === 4)
@@ -129,21 +131,9 @@ function coherentBound(bound: ThresholdBound) {
     && (!(present === 0 || held === "within_ignore_range") || bound.nights_beyond_ignore_range === 0)
     && (!(held === "none" || held === "waiting_for_second_night") || bound.nights_beyond_ignore_range >= 1);
 }
-function endTotals(available: number | null, usable: number | null, estimated: number | null) {
-  if (available === null && usable === null && estimated === null) return true;
-  if (available === null || usable === null) return false;
-  return usable <= available && (estimated === null) === (usable === 0)
-    && (estimated === null || estimated <= available + RECOMPUTED_TOLERANCE);
-}
 function sampleMatches(row: SimilarityThresholdRow) {
   const draw = row.draw_sampling === null ? null : readDiagnostic(row.draw_sampling, DrawSamplingSchema);
   if (draw !== null && (draw.date !== row.date || draw.run_id !== row.run_id || (row.pairs_drawn ?? 0) > draw.pair_budget)) return false;
-  if (row.merge_floor_support !== null) {
-    if (draw === null) return false;
-    const support = readDiagnostic(row.merge_floor_support, MergeFloorSupport);
-    if (support.first_date !== null && support.nights_used > 1
-      + (Date.parse(row.date) - Date.parse(support.first_date)) / (24 * 60 * 60 * 1000)) return false;
-  }
   const { sample_tp: tp, sample_fp: fp, sample_fn: fn, sample_tn: tn, upper_cutoff_sample_size: upperSize } = row;
   const atRecall90 = [row.sample_precision_at_recall_90, row.sample_recall_90_cutoff, row.sample_recall_at_recall_90_cutoff];
   if (row.sample_status !== "measured") return (row.pairs_drawn === null || row.sample_status !== null)

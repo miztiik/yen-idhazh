@@ -14,7 +14,7 @@ from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, read_text
 
 from idhazh import ledger
 from idhazh.contracts.base import ChangelogEntry, Contract, ServerJob, compact_json
-from idhazh.contracts.file_envelope import Format, Period, WriterIdentity
+from idhazh.contracts.file_envelope import Compression, Format, Period, WriterIdentity
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.story_similarity_diagnostics import (
@@ -27,6 +27,7 @@ from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDra
 from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
 from idhazh.contracts.story_similarity_threshold_history_row import (
+    RETIRED_THRESHOLD_COLUMNS,
     StorySimilarityThresholdHistoryRow,
     ThresholdHoldReason,
     ThresholdMoveLimit,
@@ -35,7 +36,10 @@ from idhazh.gardener.context import TaskContext
 from idhazh.gardener.file_listing import FileListing
 from idhazh.gardener.period_inputs import paths_for_task
 from idhazh.gardener.tasks import compaction
+from idhazh.ledger import parquet, published_columns
+from idhazh.ledger.arrow_schema import Column, ColumnType
 from idhazh.ledger.parquet import read_footer_schema
+from idhazh.ledger.persist import file_columns
 
 pytestmark = pytest.mark.contract
 
@@ -56,12 +60,6 @@ HELD_FOR = {"lower": "within_ignore_range", "upper": "waiting_for_second_night"}
 NOTHING_JUDGED: dict[str, Any] = {
     "judge_model": None,
     "judge_policy_version": None,
-    "above_upper_pairs_available": 0,
-    "above_upper_pairs_usable": 0,
-    "above_upper_same_story_estimated": None,
-    "below_lower_pairs_available": 0,
-    "below_lower_pairs_usable": 0,
-    "below_lower_different_story_estimated": None,
     "runners_reported": 0,
     "pairs_dealt": 0,
     "pairs_valid": 0,
@@ -71,8 +69,6 @@ NOTHING_JUDGED: dict[str, Any] = {
     "pairs_abandoned": 0,
     "disagreement_rate": None,
     "unclear_rate": None,
-    "decode_seconds_total": None,
-    "decode_seconds_slowest_runner": None,
     "canary_answers": None,
 }
 
@@ -196,7 +192,6 @@ def without_a_fit(side: str) -> dict[str, Any]:
         gap=None,
         nights_beyond_ignore_range=0,
         held_because="not_enough_evidence",
-        move=0.0,
         move_limited_by="none",
     )
 
@@ -212,7 +207,6 @@ def a_move(side: str, **changes: Any) -> dict[str, Any]:
         nights_beyond_ignore_range=2,
         held_because="none",
         move_limited_by="narrowing_step",
-        move=sign * 0.005,
         threshold_after=round(before + sign * 0.005, 3),
     )
     return moved | on(side, **changes)
@@ -229,54 +223,37 @@ def accepted(**changes: Any) -> StorySimilarityThresholdHistoryRow:
     return StorySimilarityThresholdHistoryRow.model_validate(a_night(**changes))
 
 
-@pytest.mark.parametrize("omit", [False, True], ids=["null", "absent"])
-def test_retired_diagnostics_can_all_be_absent(omit: bool) -> None:
-    retired = dict.fromkeys((
-        "above_upper_pairs_available",
-        "above_upper_pairs_usable",
-        "above_upper_same_story_estimated",
-        "below_lower_pairs_available",
-        "below_lower_pairs_usable",
-        "below_lower_different_story_estimated",
-        "lower_move",
-        "upper_move",
-        "lower_pull_spread",
-        "upper_pull_spread",
-        "pairs_timed_out",
-        "decode_seconds_total",
-        "decode_seconds_slowest_runner",
-        "merge_floor_support",
-    ))
-    payload = a_night(**retired)
-    if omit:
-        payload = {name: value for name, value in payload.items() if name not in retired}
+@pytest.mark.parametrize("generation", ["absent", "null", "populated"])
+def test_retired_diagnostics_drop_only_named_columns(generation: str) -> None:
+    # Keep the independent list: omitting a name from the migration must fail this test.
+    retired = {
+        "above_upper_pairs_available": 412,
+        "above_upper_pairs_usable": 9,
+        "above_upper_same_story_estimated": 366.2222,
+        "below_lower_pairs_available": 1530,
+        "below_lower_pairs_usable": 5,
+        "below_lower_different_story_estimated": 1530.0,
+        "lower_move": 0.0,
+        "upper_move": 0.0,
+        "lower_pull_spread": 8.0,
+        "upper_pull_spread": 8.0,
+        "pairs_timed_out": 0,
+        "decode_seconds_total": 1503.4,
+        "decode_seconds_slowest_runner": 341.9,
+        "merge_floor_support": '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}',
+    }
+    current = {name: value for name, value in a_night().items() if name not in retired}
+    payload = current | (
+        {} if generation == "absent" else dict.fromkeys(retired) if generation == "null" else retired
+    )
+    original = payload.copy()
     row = StorySimilarityThresholdHistoryRow.model_validate(payload)
-    assert row.model_dump(include=set(retired)) == retired
-
-
-@pytest.mark.parametrize("side", SIDES)
-def test_null_move_uses_threshold_delta_without_weakening_hold_checks(side: str) -> None:
-    moved = accepted(**a_move(side, move=None))
-    clamped = accepted(
-        **a_move(side, move=None, move_limited_by="lowest_allowed", threshold_after=BEFORE[side])
-    )
-    assert getattr(moved, f"{side}_move") is None
-    assert getattr(clamped, f"{side}_move") is None
-    assert "was held" in refused(
-        **on(side, move=None, threshold_after=BEFORE[side] + 0.01)
-    )
-    assert "no move was made" in refused(
-        **on(side, move=None, move_limited_by="widening_step")
-    )
-    assert "the row carries a move" in refused(
-        **a_move(side, move=None, move_limited_by="none", threshold_after=BEFORE[side])
-    )
-    assert "move is" in refused(**a_move(side, move=0.1))
-
-
-@pytest.mark.parametrize("side", SIDES)
-def test_present_retired_pull_spread_remains_positive(side: str) -> None:
-    assert "greater than 0" in refused(**on(side, pull_spread=0))
+    assert row == StorySimilarityThresholdHistoryRow.model_validate(current)
+    assert not set(retired).intersection(row.model_dump())
+    assert not set(retired).intersection(row.json_schema()["properties"])
+    assert payload == original
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        StorySimilarityThresholdHistoryRow.model_validate(payload | {"lower_mvoe": 0.0})
 
 
 @pytest.mark.parametrize("side", SIDES)
@@ -284,8 +261,7 @@ def test_a_held_threshold_has_not_moved(side: str) -> None:
     """A move, a different threshold after, or a limit on a held bound is a row that lies."""
     before = BEFORE[side]
     refusals = {
-        f"was held ({HELD_FOR[side]})": on(side, move=0.01, threshold_after=before + 0.01),
-        "move is 0.0, and the threshold went from": on(side, threshold_after=before + 0.01),
+        f"was held ({HELD_FOR[side]})": on(side, threshold_after=before + 0.01),
         "no move was made": on(side, move_limited_by="widening_step"),
     }
 
@@ -299,13 +275,15 @@ def test_a_threshold_that_moved_shows_its_move_or_the_limit_that_cut_it_to_nothi
 ) -> None:
     moved = accepted(**a_move(side))
     clamped = accepted(
-        **a_move(side, move=0.0, move_limited_by="lowest_allowed", threshold_after=BEFORE[side])
+        **a_move(side, move_limited_by="lowest_allowed", threshold_after=BEFORE[side])
     )
 
     assert getattr(moved, f"{side}_held_because") is ThresholdHoldReason.NONE
+    assert getattr(moved, f"{side}_threshold_after") != BEFORE[side]
     assert getattr(clamped, f"{side}_move_limited_by") is ThresholdMoveLimit.LOWEST_ALLOWED
+    assert getattr(clamped, f"{side}_threshold_after") == BEFORE[side]
     assert "the row carries a move" in refused(
-        **a_move(side, move=0.0, move_limited_by="none", threshold_after=BEFORE[side])
+        **a_move(side, move_limited_by="none", threshold_after=BEFORE[side])
     )
 
 
@@ -393,12 +371,6 @@ def test_the_lower_bound_stays_below_the_upper_one(changes: dict[str, Any]) -> N
         ({"runners_reported": 6}, "6 runners reported of 5 expected"),
         ({"disagreement_rate": 0.5}, "disagreement_rate is the share of valid pairs"),
         ({"unclear_rate": None}, "unclear_rate is empty exactly when no pair agreed"),
-        ({"above_upper_pairs_usable": 413}, "only 412 were available"),
-        ({"above_upper_same_story_estimated": None}, "empty exactly when no pair there"),
-        ({"above_upper_pairs_available": None}, "both present unless the whole end is absent"),
-        ({"below_lower_different_story_estimated": 1531.0}, "only 1530 pairs were available"),
-        ({"below_lower_pairs_usable": 0}, "empty exactly when no pair there"),
-        ({"below_lower_pairs_usable": None}, "both present unless the whole end is absent"),
     ],
 )
 def test_the_night_s_counts_close_and_its_rates_follow_them(
@@ -568,29 +540,15 @@ def _saved_draw(day: str, run_id: str, attempt: int) -> str:
     ))
 
 
-def test_draw_counts_match_saved_intervals_and_support_requires_draw() -> None:
+def test_draw_counts_match_saved_intervals() -> None:
     night = a_night()
     draw = _saved_draw(night["date"], night["run_id"], 2)
-    zero_support = '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}'
-    reading = accepted(**_sample(high=0.67), draw_sampling=draw, merge_floor_support=zero_support)
-    assert reading.merge_floor_support == zero_support
-    assert accepted(draw_sampling=draw, merge_floor_support=None).merge_floor_support is None
-    invalid_support = json.loads(zero_support) | {"nights_used": 1}
-    assert "contributing nights" in refused(
-        draw_sampling=draw, merge_floor_support=compact_json(invalid_support).rstrip()
-    )
-    invalid_support |= {
-        "first_date": night["date"], "nights_used": 2, "usable_below": 2,
-    }
-    assert "nights must fit" in refused(
-        draw_sampling=draw, merge_floor_support=compact_json(invalid_support).rstrip()
-    )
+    reading = accepted(**_sample(high=0.67), draw_sampling=draw)
     assert reading.upper_threshold_before != 0.937  # The learned bound is not the applied floor.
     assert "declared draw_sampling grid" in refused(**_sample(), draw_sampling=draw)
     assert "declared draw_sampling grid" in refused(
         **_sample(high=0.67, bucket="lower_thin"), draw_sampling=draw
     )
-    assert "requires matching draw_sampling" in refused(merge_floor_support=zero_support)
     assert "date and run_id must match" in refused(
         draw_sampling=_saved_draw(night["date"], f'{night["date"]}-100', 2)
     )
@@ -933,6 +891,12 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
         for name, field in row_type.model_fields.items()
         if name in legacy
     }
+    # Freeze the old physical columns instead of deriving the retired shape from today's model.
+    old_fields |= {
+        name: (type(value), ...)
+        for name, value in legacy.items()
+        if name in RETIRED_THRESHOLD_COLUMNS
+    }
     old_shape = create_model("PreDiagnosticsHistory", __base__=_LegacyHistoryShape, **old_fields)
     old_path = _file_history(
         state, old_shape.model_validate(legacy), day=day, run_id=first_run, attempt=1
@@ -961,11 +925,51 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     })
     new_path = _file_history(state, populated, day=day, run_id=second_run, attempt=2)
     _, new_schema = read_footer_schema(new_path)
+    retired = set(RETIRED_THRESHOLD_COLUMNS)
     assert set(new_schema.names) - set(old_schema.names) == added
-    assert all(new_schema.field(name) == old_schema.field(name) for name in old_schema.names)
+    assert set(old_schema.names) - set(new_schema.names) == retired.intersection(legacy)
+    assert all(
+        new_schema.field(name) == old_schema.field(name)
+        for name in set(old_schema.names) - retired
+    )
     assert all(new_schema.field(name).nullable for name in added)
     assert set(readings) <= set(new_schema.names)
     assert all(str(new_schema.field(name).type) == "string" for name in readings)
+    # The null-writing build used today's stamp too. Retired populated columns must
+    # remain readable before compaction, including through the publication check.
+    metadata, physical_rows = parquet.read(new_path.read_bytes())
+    old_cells = {name: legacy[name] for name in retired.intersection(legacy)} | {
+        "pairs_timed_out": 1,
+        "merge_floor_support": '{"first_date":null,"nights_used":0,"usable_at_or_above":0,"usable_below":0,"width":0.03}',
+    }
+    scalar_type = {str: ColumnType.STRING, int: ColumnType.INT64, float: ColumnType.FLOAT64}
+    old_columns = tuple(
+        Column(name=name, type=scalar_type[type(value)], nullable=True)
+        for name, value in old_cells.items()
+    )
+    new_path.write_bytes(parquet.render(
+        (*file_columns(row_type), *old_columns),
+        [cells | old_cells for cells in physical_rows],
+        envelope=metadata,
+        compression=Compression.SNAPPY,
+    ))
+    assert published_columns.check(tmp_path, [which]) == 0
+    # The publication exception must not hide an undeclared column with a similar name.
+    new_path.write_bytes(parquet.render(
+        (*file_columns(row_type), *old_columns, Column("lower_mvoe", ColumnType.FLOAT64, True)),
+        [cells | old_cells | {"lower_mvoe": 0.0} for cells in physical_rows],
+        envelope=metadata,
+        compression=Compression.SNAPPY,
+    ))
+    assert published_columns.check(tmp_path, [which]) == 1
+    with pytest.raises(ValueError, match="extra_forbidden"):
+        ledger.load_stored([new_path], model=row_type)
+    new_path.write_bytes(parquet.render(
+        (*file_columns(row_type), *old_columns),
+        [cells | old_cells for cells in physical_rows],
+        envelope=metadata,
+        compression=Compression.SNAPPY,
+    ))
     assert ledger.door_key(which) == ("date", "run_id")
     before = ledger.load_stored([old_path, new_path], model=row_type)
     by_run = {held.row.run_id: held for held in before}
@@ -978,11 +982,16 @@ def test_the_real_ledger_compacts_pre_diagnostics_and_populated_parquet_together
     footer = ledger.read_footer(compact)
     assert footer.envelope.built_from == footer.rows == 2
     assert footer.envelope.row_schema_version == row_type.schema_version() != legacy["version"]
+    _, compact_schema = read_footer_schema(compact)
+    assert not retired.intersection(compact_schema.names)
+    assert published_columns.check(tmp_path, [which]) == 0
     packed = ledger.load_stored([compact], model=row_type)
     assert len(packed) == 2
     assert {held.row.run_id: held for held in packed} == by_run
     bounded = ledger.load_days(state, which, [day], model=row_type)
     assert len(bounded) == 2
     rows = {row.run_id: row.model_dump(mode="json") for row in bounded}
-    assert rows[first_run] == legacy | dict.fromkeys(added)
+    assert rows[first_run] == {
+        name: value for name, value in legacy.items() if name not in retired
+    } | dict.fromkeys(added)
     assert rows[second_run] == populated.model_dump(mode="json")

@@ -268,7 +268,8 @@ test("frozen advice replays the original raw and packed attempts through retries
   expect(upperFeedback(afterRepair.row)).toEqual(repair);
   const lost = await settle(draw({ ...later, attempt: 3 }, [[0.835, "NO"]], 400, { noReturns: true }));
   expect(lost.row).toMatchObject({ sample_status: "measured", pairs_returned: 0, runners_reported: 0,
-    merge_floor_support: null, canary_kappa: null });
+    canary_kappa: null });
+  expect(lost.row).not.toHaveProperty("merge_floor_support");
 });
 
 test("mature bounded history moves thresholds and measures the exact returned cohort", async () => withScratch(async scratch => {
@@ -323,10 +324,17 @@ test("mature bounded history moves thresholds and measures the exact returned co
         usable_below: 1, usable_at_or_above: 1,
       }, false),
     };
-    expect(Object.fromEntries(Object.keys(oldColumns).map(key => [key, row[key as keyof SimilarityThresholdRow]])))
-      .toEqual(Object.fromEntries(Object.keys(oldColumns).map(key => [key, null])));
+    for (const key of Object.keys(oldColumns)) expect(row).not.toHaveProperty(key);
+    // Both the null-writing generation and populated older rows normalize to today's row.
+    const oldNulls = { ...row, ...Object.fromEntries(Object.keys(oldColumns).map(key => [key, null])) };
+    const oldPopulated = { ...row, ...oldColumns };
+    expect(SimilarityThresholdRowSchema.parse(row)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.parse(oldNulls)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.parse(oldPopulated)).toEqual(row);
+    expect(SimilarityThresholdRowSchema.safeParse({ ...oldPopulated, lower_mvoe: 0 }).success).toBe(false);
     oldHistory.add(cell, [{ ledger: "threshold-history", rows: [
-      SimilarityThresholdRowSchema.parse({ ...row, ...oldColumns }),
+      // Store unnormalized columns so settlement's raw AND packed readers exercise migration.
+      { ...oldPopulated, version: i === 0 ? "2026-11-18" : row.version },
     ] }]);
     if (i === 0) {
       expect(pairRows[0]).toMatchObject({
@@ -347,7 +355,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   }
   const [first, moved, packed, current] = reviews as [SimilarityThresholdRow, SimilarityThresholdRow, SimilarityThresholdRow, SimilarityThresholdRow];
   expect(first).toMatchObject({
-    draw_sampling: null, pairs_timed_out: null, score_drift_status: "insufficient_baseline",
+    draw_sampling: null, score_drift_status: "insufficient_baseline",
     lower_held_because: "not_enough_evidence", lower_pull_centre: judge.thresholds.pull_start_steepness,
     decision_strata_outcomes: null, estimated_false_merge_rate: null, estimated_missed_merge_rate: null,
   });
@@ -357,7 +365,7 @@ test("mature bounded history moves thresholds and measures the exact returned co
   // The learned pull starts from config, then uses the median of established prior fits.
   expect(packed.lower_pull_centre).toBe((first.lower_curve_steepness! + moved.lower_curve_steepness!) / 2);
   expect(current).toMatchObject({
-    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_timed_out: null, pairs_refused: 1, pairs_agreed: 18,
+    pairs_drawn: 20, pairs_returned: 19, pairs_abandoned: 1, pairs_refused: 1, pairs_agreed: 18,
     canary_kappa: 1, score_drift_status: "measured", judge_probability_status: "measured",
     sample_status: "measured", sample_tp: 6, sample_fp: 3, sample_fn: 4, sample_tn: 4,
   });

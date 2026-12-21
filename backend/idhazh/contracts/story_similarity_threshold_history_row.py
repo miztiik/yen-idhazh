@@ -10,9 +10,8 @@ once under `upper_`.
 Every number the move came from is a column of its own: the thresholds before and after, the
 evidence the curve read, the curve itself and the pull on it, the estimate and its gap from
 the threshold, how many nights the gap has stood, and what limited or held the move. The
-night's own totals sit beside them: how many pairs each lightly sampled end of the range held
-and how many were usable, how many pairs the reporting runners were dealt and how each ended,
-the rates over those counts, the clocks, and the answers to the known-answer pairs. Those
+night's own totals sit beside them: how many pairs the reporting runners were dealt and how
+each ended, the rates over those counts, and the answers to the known-answer pairs. Those
 known-answer pairs are judged on top of the draw and are in no count or clock of the funnel.
 
 Nothing here decides what publishes. The thresholds record where the judge's own answers say
@@ -37,7 +36,6 @@ import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date as calendar_date
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final, Self
@@ -57,6 +55,7 @@ from idhazh.contracts.base import (
     Contract,
     DateStamp,
     RunId,
+    without_retired_keys,
 )
 from idhazh.contracts.file_envelope import FileEnvelope, RowIdentity, WriterIdentity
 from idhazh.contracts.story_similarity_diagnostics import (
@@ -77,7 +76,6 @@ from idhazh.contracts.story_similarity_diagnostics import (
 )
 from idhazh.contracts.story_similarity_draw_sampling import (
     ContentSimilarityDrawSampling,
-    MergeFloorSupport,
 )
 from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
 from idhazh.contracts.story_similarity_pair_verdict import (
@@ -94,6 +92,24 @@ from idhazh.contracts.story_similarity_reasons import (
 )
 
 LOG: Final = logging.getLogger("idhazh")
+
+#: Historical ledger copies only; runner timeout and decode instruments remain live.
+RETIRED_THRESHOLD_COLUMNS: Final = (
+    "above_upper_pairs_available",
+    "above_upper_pairs_usable",
+    "above_upper_same_story_estimated",
+    "below_lower_pairs_available",
+    "below_lower_pairs_usable",
+    "below_lower_different_story_estimated",
+    "lower_move",
+    "upper_move",
+    "lower_pull_spread",
+    "upper_pull_spread",
+    "pairs_timed_out",
+    "decode_seconds_total",
+    "decode_seconds_slowest_runner",
+    "merge_floor_support",
+)
 
 
 def _stored_attempt(info: ValidationInfo) -> tuple[str, str, int] | None:
@@ -187,10 +203,6 @@ _MEANING: Final[Mapping[str, str]] = MappingProxyType(
             "The steepness the {side} fit was pulled towards: the median of recent nights' "
             "steepness, or the starting steepness until enough nights exist."
         ),
-        "pull_spread": (
-            "How loose that pull was: the standard deviation of the pull on the {side} "
-            "fit's steepness. A smaller spread pulls harder."
-        ),
         "estimate": (
             "The score where the {side} curve reaches its share level. Empty when no curve "
             "was stored."
@@ -203,10 +215,6 @@ _MEANING: Final[Mapping[str, str]] = MappingProxyType(
             "How many nights in a row, tonight included, the {side} gap has been beyond the "
             "ignore range with the same sign. Zero when there is no gap or it is within the "
             "range."
-        ),
-        "move": (
-            "The {side} threshold after minus the threshold before, signed. Zero when the "
-            "threshold was held, and zero when a limit cut the move to nothing."
         ),
         "move_limited_by": "What cut the {side} move short, or none.",
         "held_because": "Why the {side} threshold did not move tonight, or none when it did.",
@@ -287,7 +295,6 @@ class _Reading:
 
     before: float
     after: float
-    move: float | None
     limited_by: ThresholdMoveLimit
     held_because: ThresholdHoldReason
     nights_used: int
@@ -308,15 +315,7 @@ def _the_bound_reads_coherently(side: str, reading: _Reading) -> None:
     clause here is a shape the night's computation cannot produce.
     """
     reason = reading.held_because
-    move = reading.after - reading.before if reading.move is None else reading.move
-    if (
-        reading.move is not None
-        and abs(reading.move - (reading.after - reading.before)) > RECOMPUTED_TOLERANCE
-    ):
-        raise ValueError(
-            f"the {side} move is {reading.move}, and the threshold went from "
-            f"{reading.before} to {reading.after}"
-        )
+    move = reading.after - reading.before
     if reason is not ThresholdHoldReason.NONE:
         if move != 0.0 or reading.after != reading.before:
             raise ValueError(
@@ -377,33 +376,6 @@ def _the_bound_reads_coherently(side: str, reading: _Reading) -> None:
         )
 
 
-def _the_end_totals_follow_its_counts(
-    end: str, available: int | None, usable: int | None, estimated: float | None
-) -> None:
-    """A lightly sampled end holds its usable pairs, and its estimate follows from them.
-
-    The estimated total is the sum of one over the chance of each usable pair that answered
-    one way, and one slice stands for the whole end, so it cannot exceed the pairs the end
-    held. With no usable pair there is nothing to weight, and an empty estimate says so where
-    a zero would read as a night that measured everything and found none.
-    """
-    if available is None and usable is None and estimated is None:
-        return
-    if available is None or usable is None:
-        raise ValueError(f"the counts {end} are both present unless the whole end is absent")
-    if usable > available:
-        raise ValueError(f"{usable} pairs {end} were usable, and only {available} were available")
-    if (estimated is None) != (usable == 0):
-        raise ValueError(
-            f"the estimated total {end} is empty exactly when no pair there was usable"
-        )
-    if estimated is not None and estimated > available + RECOMPUTED_TOLERANCE:
-        raise ValueError(
-            f"the estimated total {end} is {estimated}, and only {available} pairs were "
-            "available there"
-        )
-
-
 class StorySimilarityThresholdHistoryRow(Contract):
     """One run's evidence, fitted thresholds, moves and optional judge diagnostics."""
 
@@ -413,8 +385,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "readCompatibility": (
                 "Absent diagnostics stay null. Stored draw_sampling must match the original "
                 "writer date, run and attempt. Invalid or future-dated stored judge_feedback "
-                "alone is ignored. Historical pairs_abandoned counts are read unchanged; "
-                "an unrecorded split is null in pairs_timed_out. Historical slopes and gaps "
+                "alone is ignored. Only named retired columns are dropped on read. "
+                "Historical pairs_abandoned counts are read unchanged. Historical slopes and gaps "
                 "remain readable but are not comparable across judge models or policies."
             ),
         },
@@ -424,8 +396,8 @@ class StorySimilarityThresholdHistoryRow(Contract):
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
             version="2026-12-21",
-            change="Accept nullable canary reasons and retired diagnostics; retain value checks.",
-            why="Absent diagnostics default to null while historical rows remain readable.",
+            change="Add canary reasons and drop named retired diagnostics on read.",
+            why="Historical rows drop only retired columns; unknown keys remain errors.",
         ),
         ChangelogEntry(
             version="2026-12-11",
@@ -448,6 +420,11 @@ class StorySimilarityThresholdHistoryRow(Contract):
             why="The contract history retains earlier shapes.",
         ),
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_columns(cls, data: Any) -> Any:
+        return without_retired_keys(data, *RETIRED_THRESHOLD_COLUMNS)
 
     date: DateStamp = Field(description="The digest date, a UTC day, this night judged.")
     run_id: RunId = Field(
@@ -502,15 +479,11 @@ class StorySimilarityThresholdHistoryRow(Contract):
         "lower", "curve_steepness", default=None, gt=0.0
     )
     lower_pull_centre: float = _threshold_column("lower", "pull_centre")
-    lower_pull_spread: float | None = _threshold_column(
-        "lower", "pull_spread", default=None, gt=0.0
-    )
     lower_estimate: float | None = _threshold_column("lower", "estimate", default=None)
     lower_gap: float | None = _threshold_column("lower", "gap", default=None)
     lower_nights_beyond_ignore_range: int = _threshold_column(
         "lower", "nights_beyond_ignore_range", ge=0
     )
-    lower_move: float | None = _threshold_column("lower", "move", default=None)
     lower_move_limited_by: ThresholdMoveLimit = _threshold_column("lower", "move_limited_by")
     lower_held_because: ThresholdHoldReason = _threshold_column("lower", "held_because")
     lower_threshold_after: float = _threshold_column(
@@ -533,70 +506,17 @@ class StorySimilarityThresholdHistoryRow(Contract):
         "upper", "curve_steepness", default=None, gt=0.0
     )
     upper_pull_centre: float = _threshold_column("upper", "pull_centre")
-    upper_pull_spread: float | None = _threshold_column(
-        "upper", "pull_spread", default=None, gt=0.0
-    )
     upper_estimate: float | None = _threshold_column("upper", "estimate", default=None)
     upper_gap: float | None = _threshold_column("upper", "gap", default=None)
     upper_nights_beyond_ignore_range: int = _threshold_column(
         "upper", "nights_beyond_ignore_range", ge=0
     )
-    upper_move: float | None = _threshold_column("upper", "move", default=None)
     upper_move_limited_by: ThresholdMoveLimit = _threshold_column("upper", "move_limited_by")
     upper_held_because: ThresholdHoldReason = _threshold_column("upper", "held_because")
     upper_threshold_after: float = _threshold_column(
         "upper", "threshold_after", ge=-1.0, le=1.0
     )
 
-    above_upper_pairs_available: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "How many pairs of the night the draw found in the single-slice fully similar "
-            "bucket (above the upper straddling thin band), the pool its lightly sampled end "
-            "drew from."
-        ),
-    )
-    above_upper_pairs_usable: int | None = Field(
-        default=None,
-        ge=0,
-        description="How many of those had two agreeing readings.",
-    )
-    above_upper_same_story_estimated: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "How many of the pairs in the single-slice fully similar bucket (above the upper "
-            "straddling thin band) the judge would have called the same story, estimated by "
-            "weighting each usable pair by one over its sampling chance. Empty when no pair "
-            "there was usable. With a handful of pairs a night this is an alarm and never "
-            "moves a threshold."
-        ),
-    )
-    below_lower_pairs_available: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "How many pairs of the night the draw found in the single-slice fully dissimilar "
-            "bucket (below the lower straddling thin band), the pool its lightly sampled end "
-            "drew from."
-        ),
-    )
-    below_lower_pairs_usable: int | None = Field(
-        default=None,
-        ge=0,
-        description="How many of those had two agreeing readings.",
-    )
-    below_lower_different_story_estimated: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "How many of the pairs in the single-slice fully dissimilar bucket (below the "
-            "lower straddling thin band) the judge would have called different stories, "
-            "estimated the same way. Empty when no pair there was usable. An alarm, like its "
-            "twin above."
-        ),
-    )
     runners_expected: int = Field(
         ge=0, description="How many runners the night was dealt over."
     )
@@ -640,14 +560,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
             "not start before their shard deadline."
         ),
     )
-    pairs_timed_out: int | None = Field(
-        default=None,
-        ge=0,
-        description=(
-            "How many abandoned pairs had an inference POST timeout. Empty when no runner "
-            "reported or a reporting runner did not record the split."
-        ),
-    )
     disagreement_rate: float | None = Field(
         default=None,
         ge=0.0,
@@ -664,23 +576,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
         description=(
             "What share of the agreed pairs answered UNCLEAR. Empty when no pair agreed, "
             "for the same reason."
-        ),
-    )
-    decode_seconds_total: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "How long the runners' calls on the drawn pairs took, including waits that "
-            "timed out, added up in seconds. Empty where no call was made."
-        ),
-    )
-    decode_seconds_slowest_runner: float | None = Field(
-        default=None,
-        ge=0.0,
-        description=(
-            "How long the slowest runner's calls on the drawn pairs took, in seconds. A "
-            "night with an ordinary total and one slow runner is the one that runs out of "
-            "clock next, and the total alone hides it."
         ),
     )
     canary_answers: CanaryAnswersText | None = Field(
@@ -710,9 +605,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
     slice_outcomes: str | None = Field(default=None, description="Compact JSON of drawn slices.")
     draw_sampling: str | None = Field(
         default=None, description="Compact prepared draw declaration for this exact attempt."
-    )
-    merge_floor_support: str | None = Field(
-        default=None, description="Compact counts near this draw's recorded merge floor."
     )
     judge_feedback: str | None = Field(
         default=None, description="Compact Judge advice, not applied settings."
@@ -790,7 +682,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 _Reading(
                     before=getattr(self, f"{side}_threshold_before"),
                     after=getattr(self, f"{side}_threshold_after"),
-                    move=getattr(self, f"{side}_move"),
                     limited_by=getattr(self, f"{side}_move_limited_by"),
                     held_because=getattr(self, f"{side}_held_because"),
                     nights_used=getattr(self, f"{side}_nights_used"),
@@ -822,23 +713,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
         return self
 
     @model_validator(mode="after")
-    def _the_two_ends_of_the_range_keep_their_pairs_in_order(self) -> Self:
-        """Each lightly sampled end holds its usable pairs, and its estimate follows."""
-        _the_end_totals_follow_its_counts(
-            "above the upper threshold",
-            self.above_upper_pairs_available,
-            self.above_upper_pairs_usable,
-            self.above_upper_same_story_estimated,
-        )
-        _the_end_totals_follow_its_counts(
-            "below the lower threshold",
-            self.below_lower_pairs_available,
-            self.below_lower_pairs_usable,
-            self.below_lower_different_story_estimated,
-        )
-        return self
-
-    @model_validator(mode="after")
     def _the_funnel_closes_and_its_rates_follow_its_counts(self) -> Self:
         """Every pair dealt had exactly one ending, and the rates are those counts' ratios.
 
@@ -856,8 +730,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 "(valid, refused, unreadable, abandoned). Every pair dealt has exactly one "
                 "of those four endings."
             )
-        if self.pairs_timed_out is not None and self.pairs_timed_out > self.pairs_abandoned:
-            raise ValueError("pairs_timed_out cannot exceed pairs_abandoned")
         if self.pairs_agreed > self.pairs_valid:
             raise ValueError(
                 f"pairs_agreed is {self.pairs_agreed} over {self.pairs_valid} valid. A pair "
@@ -942,19 +814,6 @@ class StorySimilarityThresholdHistoryRow(Contract):
                 raise ValueError("draw_sampling must match the stored date, run and attempt")
             if self.pairs_drawn is not None and self.pairs_drawn > draw.pair_budget:
                 raise ValueError("pairs_drawn cannot exceed the declared pair_budget")
-        if self.merge_floor_support is not None:
-            if draw is None:
-                raise ValueError("merge_floor_support requires matching draw_sampling")
-            support = read_diagnostic_text(
-                self.merge_floor_support, column="merge_floor_support", model=MergeFloorSupport
-            )
-            if support.first_date is not None:
-                span = (
-                    calendar_date.fromisoformat(self.date)
-                    - calendar_date.fromisoformat(support.first_date)
-                )
-                if support.nights_used > span.days + 1:
-                    raise ValueError("merge_floor_support nights must fit its UTC date span")
         return draw
 
     @model_validator(mode="after")

@@ -30,6 +30,13 @@ import type { PublishedField } from "./python-owned-ledger-projections";
 import { z } from "zod";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+/** Same-day builds share a stamp; older threshold files can still carry these cells. */
+const RETIRED_THRESHOLD_COLUMNS = new Set([
+  "above_upper_pairs_available", "above_upper_pairs_usable", "above_upper_same_story_estimated",
+  "below_lower_pairs_available", "below_lower_pairs_usable", "below_lower_different_story_estimated",
+  "lower_move", "upper_move", "lower_pull_spread", "upper_pull_spread",
+  "pairs_timed_out", "decode_seconds_total", "decode_seconds_slowest_runner", "merge_floor_support",
+]);
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 const DEFAULT_SITE_BUDGET_MB = 800;
 const PAGES_HARD_CAP_MB = 1024;
@@ -316,7 +323,9 @@ function checkParquetFields(
   if (schemaVersion !== null && envelope.row_schema_version !== schemaVersion) {
     throw fail(`Schema version does not match the selected published layout: ${file.relativePath}`);
   }
-  const actual = table.schema.fields;
+  const actual = ledger === "threshold-history"
+    ? table.schema.fields.filter(field => !RETIRED_THRESHOLD_COLUMNS.has(field.name))
+    : table.schema.fields;
   const actualByName = new Map(actual.map((field) => [field.name, field]));
   const compatibleFields = expectedFields.map((field) => {
     const stored = actualByName.get(field.name);

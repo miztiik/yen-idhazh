@@ -237,7 +237,7 @@ per canary id, so a seventh cell would need a new version that reads six or seve
 frontend readers accept those values before new writers emit them.
 
 Threshold history has nullable sampled agreement, drift, calibration, known-answer,
-draw provenance, merge-floor support and feedback columns. Its key remains `(date,
+draw provenance and feedback columns. Its key remains `(date,
 run_id)`. The original attempt is in the raw writer envelope and is copied onto
 each compact row, not replaced by the compactor's attempt. Old files can omit
 diagnostic columns. Bounded reads and compaction preserve the row version and
@@ -251,8 +251,8 @@ scores. A known-answer kappa score needs the saved expectations and both observe
 for every expected pair, with a nonzero chance denominator.
 
 `slice_outcomes`, `score_pool_histogram`, `score_drift_baseline`, `upper_fit_evidence`,
-`judge_probability_evidence`, `canary_expectations`, `draw_sampling`,
-`merge_floor_support` and `judge_feedback` are typed objects encoded as
+`judge_probability_evidence`, `canary_expectations`, `draw_sampling`
+and `judge_feedback` are typed objects encoded as
 canonical compact JSON text, rather than nested Parquet columns. They carry no article
 text. `ContentSimilarityScorePool` uses the same native histogram in a separate,
 versioned document for one digest date, run and attempt. It is for a named opaque file
@@ -268,12 +268,8 @@ an interior edge belongs to the slice to its right, and 1 belongs to the last sl
 The cap is the pair budget plus one fallback interval per bucket: funded slices
 cannot outnumber the pairs that could fund them. `feedback_source` is absent or the
 exact prior digest, run and attempt whose hint actually changed the allocation.
-`merge_floor_support` is `MergeFloorSupport`: `width`, nullable `first_date` (first
-contributing UTC digest), `nights_used`, `usable_below` and `usable_at_or_above`.
-Its center and identity come from the matched draw declaration; its window cannot
-extend beyond the row's UTC digest. No support record is null; measured no support
-has null first date and zero counts. Every positive measured slice matches the
-declared interval and bucket and the counts close across all drawn and returned pairs.
+Every positive measured slice matches the declared interval and bucket and the
+counts close across all drawn and returned pairs.
 
 `judge_feedback` is a separately versioned `JudgeFeedback` document. It has `lower`
 and `upper` results under one optional `meaning_stamp` and `judge_temperature` with
@@ -933,7 +929,7 @@ Where a field is a function of other fields on the same payload, the model recom
 - `hhem_delta` is `hhem - hhem_full`. The truncation signal cannot be silently wrong.
 - `output_digest` is the sha256 of the summary and the title - the published words only, so a re-run that produced the same text in a different wall-clock does not read as drift. Key points were in that payload until 2026-09-24, so a digest taken before then cannot recompute; the one place that recomputes against committed data is the corpus join, which stops matching rather than failing.
 - `pipeline_fingerprint` was the sha256 of the `PipelineInputs` model's own serialization. Nothing has written it since 2026-09-12, and on 2026-09-13 it was removed from every shape except `EvalRow`, which keeps it because the console still reads that column for days committed before the cutover. The same inputs are recorded by name on the run record. See [determinism.md](determinism.md).
-- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, a historical non-null `move` is `threshold_after` minus `threshold_before`, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
+- On the judge's `pair-verdicts` and `threshold-history` rows, the cells that follow from their own row are recomputed. A pair's `similarity_score` is its cosine at the row's `cosine_weight` (1.0 outright for a shared headline), and its `sampling_chance` is its slice's usable pairs over its available pairs. On a night's row, `gap` is `estimate` minus `threshold_before`, and `disagreement_rate` is the share of valid pairs that disagreed. Each is checked within one millionth, so a writer rounds none of them below six decimal places.
 
 The alternative - trusting the stored value - makes a stale derived field indistinguishable from a correct one, and the mismatch surfaces months later as a dedupe that quietly stopped working.
 
@@ -1063,12 +1059,18 @@ default to null. Historical files need no rewrite. Known pre-reason CSV headers
 are expanded with empty reason cells at intake; unknown headers still fail.
 The publication projection includes the new nullable text columns.
 
-Current threshold-history writes leave the unused tail totals, move deltas,
-pull spreads, timeout and decode-clock copies, and merge-floor support null.
-Their declarations remain nullable so older rows with values still validate;
-present-value checks remain in force. Held decisions use the before and after
-thresholds when the saved move is null. The runner report retains its clocks
-and timeout count.
+Current threshold-history declarations omit the unused tail totals, move deltas,
+pull spreads, timeout and decode-clock copies, and merge-floor support. Python's
+`without_retired_keys` helper and the TypeScript reader remove only the explicitly
+named retired keys before strict validation, accepting absent, null and populated
+historical cells while refusing misspelled or other unknown keys. Held decisions
+use the before and after thresholds. The runner report retains its clocks and
+timeout count. Historical file bytes and row stamps are not rewritten on read.
+Publication checks accept only the named retired extra columns, including
+files sharing the current UTC schema stamp. Ordinary compaction writes the
+current column set and removes the retired values from replacement files;
+their previous bytes remain in git. Browser queries continue to read older
+physical layouts until those files are repacked.
 
 Reasons are unchecked display-only model text. Each non-null reason needs a
 recorded NO or UNCLEAR in that order. `canary_reasons` is canonical compact JSON
