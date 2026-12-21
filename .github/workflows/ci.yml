@@ -168,10 +168,13 @@ jobs:
       - name: Install feed planner for the native handoff test
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
-      # The Gardener planner's Python parity test runs the TypeScript planner. The package's own check and
-      # tests run in the `gardener` job, so this installs it and adds no package to the list below.
+      # The Gardener planner's Python parity test runs the TypeScript planner and the owner that serves it, which
+      # imports the listener host. The package's own check and tests run in the `gardener` job, so this installs
+      # them and adds no package to the list below.
       - name: Install the Gardener planner for its Python parity test
-        run: bun install --frozen-lockfile --cwd services/gardener
+        run: |
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/gardener
 
       - name: Install native digest packages for Python tests
         env:
@@ -336,6 +339,7 @@ jobs:
       - name: Check and test the Gardener package
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test
