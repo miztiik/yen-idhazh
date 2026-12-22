@@ -69,7 +69,6 @@ export async function collectWorkflowPhase(options: {
     }
     throw new WorkflowError("ASSET_FAILED", "preparation");
   }
-  if (selected === null) throw new WorkflowError("RECEIPT_INVALID", "input");
 
   const inputs = readManualInputs(settings, env);
   const outputDir = join(root, settings.output_directory);
@@ -176,6 +175,7 @@ export async function collectWorkflowPhase(options: {
     }
 
     if (options.phase === "generation") {
+      if (selected === null) throw new WorkflowError("RECEIPT_INVALID", "input");
       verifyStagedSelection(outputDir, selected);
       llamaSupervisor = new SupervisedLlamaServer(
         root,
@@ -214,7 +214,7 @@ export async function collectWorkflowPhase(options: {
     }
 
     if (options.phase === "generation") {
-      if (llamaSupervisor === null || llamaSupervisor.loaded === null) {
+      if (selected === null || llamaSupervisor === null || llamaSupervisor.loaded === null) {
         throw new WorkflowError("STARTUP_IDENTITY_MISMATCH", "generation", "llama");
       }
       llamaSupervisor.assertAlive("health");

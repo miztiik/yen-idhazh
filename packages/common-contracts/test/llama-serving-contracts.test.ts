@@ -11,7 +11,9 @@ import {
 import {
   LLAMA_SERVING_CONTRACT_VERSION, LlamaModelPresetSchema, ModelObservationSchema, type ModelObservation,
 } from "../src/schemas/llama-serving.schema";
-import { DIGEST_SELECTED_ARTICLES_VERSION } from "../src/schemas/selected-article.schema";
+import {
+  DIGEST_SELECTED_ARTICLES_VERSION, type DigestSelectedArticlesArtifact,
+} from "../src/schemas/selected-article.schema";
 
 const preset = {
   version: LLAMA_SERVING_CONTRACT_VERSION,
@@ -57,7 +59,7 @@ test("an observation can contain an ordinary companion but not mixed source revi
 
 test("the Digest reader accepts both Plan versions, but the observed version requires its model facts", () => {
   const date = "2026-12-01";
-  const selection = {
+  const selection: DigestSelectedArticlesArtifact = {
     schema_version: DIGEST_SELECTED_ARTICLES_VERSION, run_id: `${date}-1`, attempt: 1, date,
     evaluated_at: `${date}T00:00:00Z`, producer_sha: "a".repeat(40),
     config_sha256: "f".repeat(64), rank_offset: 0, articles: [],
