@@ -45,9 +45,9 @@ export async function measureControlTask<T>(input: {
 }): Promise<MeasuredControlTask<T>> {
   const opening = nameControlOpening(input.job, { run_id: input.control.run_id, attempt: input.run.attempt, revision: input.revision });
   const task = nameControlTask(opening, input.operation);
-  const taskName = opening.writer.task_name;
-  // The recorder names the opening and the measured task by one word, so a runner whose two differ cannot be recorded by it.
-  if (taskName === null || task.writer.task_name !== taskName) throw new TypeError("The opening and the task of a measured control task share one task name");
+  const taskName = task.writer.task_name;
+  const openingTaskName = opening.writer.task_name;
+  if (taskName === null || openingTaskName === null) throw new TypeError("The opening and the task of a measured control task are named");
 
   let running: Promise<HeldOutcome<T>> | undefined;
   const runOnce = (signal: AbortSignal): Promise<HeldOutcome<T>> => running ??= (async () => {
@@ -58,6 +58,8 @@ export async function measureControlTask<T>(input: {
   try {
     const telemetry = await runMachineTelemetry({
       root: input.root, directory: input.directory, stateRoot: input.stateRoot, date: opening.date, run: input.run, signal: input.signal,
+      // A runner opens under its job's name and times one operation of it, so the recorder is told both.
+      opening_task_name: openingTaskName,
       execution: {
         run_id: input.control.run_id, attempt: input.run.attempt, pipeline_name: CONTROL_PIPELINE, task_name: taskName,
         shard: 0, git_sha: input.revision, job: input.job,

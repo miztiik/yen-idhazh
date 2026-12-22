@@ -1,10 +1,11 @@
 /** Which plan command, revision, run identity and measurement does the runner's environment give the plan job? */
-import { AccountingDaySchema, CommitShaSchema, RunIdSchema } from "@idhazh/common-contracts";
+import { CommitShaSchema } from "@idhazh/common-contracts";
 import { ServerRunSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import { z } from "zod";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { PlanGardenerShardsRequestSchema } from "./declare-plan-gardener-shards";
 import type { PlanGardenerShardsRequest } from "./declare-plan-gardener-shards";
+import { readControlRunId } from "./read-control-run-id";
 import { MANUAL_DISPATCH_EVENT, readGardenerDispatch } from "./read-gardener-dispatch";
 
 export type GardenerPlanEnvironment = {
@@ -28,14 +29,6 @@ async function readEventFile(path: string | undefined, maxBytes: number): Promis
   } catch {
     return undefined;
   }
-}
-
-// The control run id is the workflow's `<UTC day>-<run id>`: a real day, and this run's own id after it.
-function readControlRunId(text: string, runId: string): string {
-  const id = RunIdSchema.parse(text);
-  AccountingDaySchema.parse(id.slice(0, 10));
-  if (!id.endsWith(`-${runId}`)) throw new Error("The control run id is not this run's");
-  return id;
 }
 
 /**

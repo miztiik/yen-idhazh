@@ -3,15 +3,11 @@ import { isDeepStrictEqual } from "node:util";
 import { createApiApp, serveApiApp } from "@idhazh/serve-pipeline-apis/app";
 import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
-import { planGardenerShardsRoute } from "./answer-plan-gardener-shards";
 import { captureGardenerFailure, GardenerTaskError } from "./capture-gardener-failure";
 import { createGardenerApp } from "./create-gardener-app";
-import type { GardenerRoutes } from "./declare-gardener-route";
+import { loadGardenerRoutes } from "./load-gardener-routes";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { GardenerListenerStartupSchema, readGardenerApiIdentity } from "./read-gardener-startup";
-
-// The routes this build implements. A declared route that is not listed here is not served to any role.
-const ROUTES: GardenerRoutes = { "plan-gardener-shards": planGardenerShardsRoute };
 
 export function runGardenerServer() {
   const failure = captureGardenerFailure();
@@ -34,10 +30,12 @@ export function runGardenerServer() {
           }
         })();
         signal.throwIfAborted();
+        // Only the routes of this role are loaded: a process started for one job brings in nothing of another's.
+        const routes = await loadGardenerRoutes(startup.role);
         const identity = readGardenerApiIdentity(startup, process.pid);
         const server = await serveApiApp(startup.server, createApiApp({
           identity,
-          create: () => createGardenerApp({ root, startup, lease, settings, routes: ROUTES }),
+          create: () => createGardenerApp({ root, startup, lease, settings, routes }),
         }));
         return { server, ready: { ...identity, port: server.port } };
       },

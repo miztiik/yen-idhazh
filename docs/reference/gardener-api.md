@@ -13,10 +13,13 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Only the planning route is implemented. The plan job runs it through the owner,
+Two routes are implemented. The plan job runs the planning route through its owner,
 which also times it and keeps evidence of its run
-([measure the plan](#measure-the-plan)). The other four routes are declared so
-their roles and paths are fixed, and they answer 404 until their jobs move
+([measure the plan](#measure-the-plan)). The append route puts the control evidence
+of a wake on `main` ([publish the control evidence](#publish-the-control-evidence));
+it has an owner of its own, and no job runs it yet. The other three routes are
+declared so their roles and paths are fixed, and they answer 404 until their jobs
+move
 ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
@@ -33,7 +36,7 @@ Table A - Routes
 | --- | --- | --- | --- |
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
 | A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Declared; 404. |
-| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Declared; 404. |
+| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
 | A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Declared; 404. |
 | A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Declared; 404. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
@@ -70,13 +73,27 @@ command, whatever it says: a body the route then finds invalid is refused as
 `Cache-Control: no-store` and carries the trace of the request, as a child of the
 owner's.
 
+A route that can work longer than the listener's idle timeout, `idle_timeout_seconds`
+in the [listener config](serve-pipeline-apis.md#listener-authority), says so by
+declaring itself `longRunning`. A process served such a route lets that route's
+request opt out of the timeout, and the route asks for it by calling `holdOpen` once,
+just before the work that will go quiet for longer than the timeout. A route that did
+not declare itself long running is given a `holdOpen` that raises, so a route cannot
+hold a connection open by accident, and a process served no such route keeps the
+timeout for every request. A request turned away before a command is taken never
+reaches a route, so none can opt itself out. The publish route is the one
+long-running route today.
+
 ## Refusals
 
-A refusal is `{version, status: "refused", code}`. Two codes name one thing more, and
-no other code may. `UNCONFIRMED` names the commit it was landing
-(`candidate_commit`). `CONFIG_REFUSED` names the committed file that broke and the
-one rule it broke (`declaration: {file, rule}`), and every one does, so no route
-can refuse a config without saying which.
+A refusal is `{version, status: "refused", code}`, and its schema is a union on
+`code`. Three codes name one thing more, each its own, and no other code may.
+`UNCONFIRMED` names the commit it was landing (`candidate_commit`). `CONFIG_REFUSED`
+names the committed file that broke and the one rule it broke
+(`declaration: {file, rule}`), and every one does, so no route can refuse a config
+without saying which. `CHECK_REFUSED` names the check that refused the control
+evidence of a runner and the runner it was (`check: {id, job}`). A key that the code
+does not carry makes the refusal invalid, as an unrecognized key.
 
 Table C - Refusal codes
 
@@ -84,14 +101,15 @@ Table C - Refusal codes
 | --- | --- | --- | --- |
 | C1 | `INPUT` | 422 | The command, or the request that carried it, is not acceptable. |
 | C2 | `CONFIG_REFUSED` | 422 | A committed config or declaration is missing, unreadable or breaks its contract. Names the file and the rule, as `declaration`. |
-| C3 | `CHECK_REFUSED` | 422 | A check before or after a shard's tasks refused the shard. |
+| C3 | `CHECK_REFUSED` | 422 | A check refused the control evidence a job handed in. Names the check and the runner, as `check`. |
 | C4 | `LISTING_FAILED` | 502 | The commit's files could not be listed. |
 | C5 | `DELIVERY` | 502 | A commit could not be delivered. |
 | C6 | `CANCELLED` | 503 | The owner left before the work finished. |
 | C7 | `UNCONFIRMED` | 500 | A push could not be confirmed either way. |
 
-The plan route returns C1 and C2 only; the others belong to the routes still to
-come. A refusal quotes no text the process read: the file is a path this
+The plan route returns C1 and C2 only. The publish route returns C1, C2, C3 and C6;
+the endings of its delivery are replies, and not refusals. C4, C5 and C7 belong to the
+routes still to come. A refusal quotes no text the process read: the file is a path this
 repository's layout or the config's own checked task name makes, and the rule is
 a word or an id from a closed set, so a word of a committed file never reaches a
 reply or a log.
@@ -133,6 +151,26 @@ For example `too_small@window.value`, `custom@monthly_keep_days`,
 named, and the rules it can name are listed in
 [Gardener config](../concepts/config/idhazh-gardener.md#what-the-loader-refuses).
 
+### What a refused check names
+
+`id` is one word of the closed list `CHECK_REFUSED_IDS` in `declare-control-checks.ts`,
+each the Python verifier's sentence with the sentence removed. `job` is the runner whose
+evidence it was, `plan`, `history` or `publish-fingerprints`, and null when the check is
+not about one runner's evidence. No text of a file, a receipt or git is in either.
+
+- `not-on-revision`: the checkout is not at the commit the workflow ran on. It names no runner.
+- `attempt-outside-run`: a runner is named with an attempt its run cannot have made.
+- `layout-mixed`: one artifact is downloaded in two layouts, or mixed with another's.
+- `evidence-absent`: a runner was named as having uploaded evidence and none is in the download.
+- `receipt-invalid`: a receipt is invalid, names another writer or does not name exactly one file.
+- `outside-admitted-day`: a receipt names a file outside the raw day of its ledger.
+- `bytes-changed`: a file's bytes are not the ones its receipt hashed.
+- `file-invalid`: a file is not the whole native file its identity makes.
+- `host-link`: a task reading links to no opening this run verified, or an opening it does not link to.
+- `duplicate-path`: two readings would land at one path.
+- `local-bytes-differ`: a file to stage meets other bytes already staged at its path.
+- `preparation-not-completed`: the job's own preparation did not complete.
+
 ## How a child is started
 
 The startup message is validated by the same schema on both sides, and a
@@ -147,9 +185,14 @@ controls (`server`, `run`) and these fields:
   reads it to decide anything.
 - `writesAllowed`, which is `false` for the plan role: it writes nothing to the
   repository or a remote, and the evidence of its own run stays in its private
-  directory.
-- `control`, `{run_id}` or `null`: the control run id the plan is measured under, or
-  `null` when the plan is not measured ([Measure the plan](#measure-the-plan)).
+  directory. It is `true` for the publish role, which lands the control evidence on
+  `main` and nothing else.
+- `control`, `{run_id}` or `null`: for the plan role, the control run id the plan is
+  measured under, or `null` when the plan is not measured
+  ([Measure the plan](#measure-the-plan)).
+- `run_id` and `measure`: for the publish role, the control run id its evidence is
+  named by, which it needs whether or not it is timed, and whether the append is timed
+  ([Publish the control evidence](#publish-the-control-evidence)).
 - `directory`, the private output folder, relative to the checkout with POSIX
   separators. An absolute path, a drive letter or a backslash is refused.
 - `lease`, as above.
@@ -157,8 +200,8 @@ controls (`server`, `run`) and these fields:
 Paths and addresses enter here and nowhere else. The child also re-reads the
 committed listener for the Gardener in `config/hono-server.json` and refuses a
 startup whose address differs, so neither a request nor the environment can move
-it. Only the `plan` role has a startup today; a role without an implementation is
-refused by the schema.
+it. Only the `plan` and `publish-fingerprints` roles have a startup today; a role
+without an implementation is refused by the schema.
 
 ## Plan the shards
 
@@ -270,17 +313,147 @@ Table F - What a run leaves
 | F3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
 | F4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. A measured plan also leaves the machine listener's own record and log beside them, `machine-state/` and the [bundle](#measure-the-plan) in `control/`. |
 
+## Publish the control evidence
+
+`POST publish-gardener-fingerprints` puts the control evidence of a wake on `main`. The
+plan and history jobs each time their own work, keep the opening fingerprint of their
+runner and what they timed, and upload both as an artifact. The append job downloads those
+artifacts into `backend/var/gardener/publish/incoming/`, checks every file, and lands the
+files that pass as one commit. If any file fails a check, none lands.
+
+The command is `{plan_attempt, history_attempt}`: for each of the two jobs, the attempt of
+this workflow run in which it uploaded its evidence, or `null` when it uploaded none. Both
+keys are required, so a job left out is a refused command and not a job that uploaded
+nothing. The command names no path and no artifact. Every name is made from the control run
+id, the job and the attempt, so nothing a request says can pick a file.
+
+The reply is the delivery's proof in its own words: `{version, status: "published", landing,
+candidate, base, observed_tip, push_count, refusal_paths, evidence_files}`. `landing` is one
+of the eight words of the [delivery](../architecture/publishing/committing.md#the-deadline-bounds-retries):
+`landed`, `already-on-main`, `no-changes`, `stale`, `lost`, `integrity-refused`, `refused` and
+`preparation-failure`. `evidence_files` lists the paths the route asked the delivery to land,
+in the order it asked: each job's opening, then each reading it timed, then the append job's
+own, at most seven. A reply that breaks the rule every landing proof obeys, such as a
+`landed` with no candidate, is a defect and is not sent.
+
+The route does these in order and stops at the first that refuses:
+
+1. It reads `config/push-retry.json`, the committer in `config/data-delivery.json` and the
+   ledger registry. One that is missing or breaks its contract is `CONFIG_REFUSED`, naming
+   the file, before any evidence is read.
+2. It checks that the checkout is at the commit the workflow ran on (`not-on-revision`).
+3. For each job named, it checks that the attempt is one this run can have made
+   (`attempt-outside-run`), finds the artifact whether it was downloaded in a folder of its
+   name or, for a download of one, at the top (`layout-mixed`), and admits the opening and
+   each reading it finds. A named job with none of its files is `evidence-absent`. A job that
+   stopped before its second operation left one reading, and that is admitted. Each file
+   must have a receipt that names its exact writer and one file (`receipt-invalid`), in the
+   raw day of its ledger (`outside-admitted-day`), with the bytes the receipt hashed
+   (`bytes-changed`), and be the whole native file its identity makes (`file-invalid`). Each
+   reading must link to the opening this run verified (`host-link`).
+4. It stages the admitted files under `backend/var/gardener/publish/stage/`, which it
+   removes when the append ends, whichever way it ends.
+5. It lands them.
+
+A command the contract does not accept is `INPUT` and is judged before anything is read.
+
+The landing is one commit by the committer in `config/data-delivery.json`, with the message
+`gardener control evidence: <day>`, where the day is the one the control run id names and
+never the clock. The route may write only the raw-day folders of the `host-fingerprint` and
+`task-performance` ledgers for that day, and may delete nothing. Every file is an immutable
+add: its path has to be free on `main` or hold these very bytes. A run of the append that is
+repeated finds its files already on main (`already-on-main`) and pushes nothing, and a path
+that holds other bytes refuses the whole append as unsafe (`integrity-refused`), names the
+path, and leaves the other writer's bytes alone. The delivery fetches, builds the commit in
+an index of its own and pushes, trying again on a newer tip until the deadline of
+`config/push-retry.json` for the job, or its `default`. The checkout's own files and index
+are never read or written, so a change staged in it stays staged.
+
+When `measure` is true the route also records the append job's own evidence. It starts the
+machine listener, takes the opening fingerprint of the runner (job and task
+`publish-fingerprints`, as the Python appender filed it) and times the guarded work, which is
+the check of the revision, the verification of every named file and the staging, as one
+`workflow-task` reading, `prepare-control-append`. The push is not timed: a reading cannot
+time its own push, and it does not say whether the append landed. The files the recorder keeps are
+a bundle in `backend/var/gardener/publish/control/`, laid out as for the plan
+([Table D](#measure-the-plan)), each read back through the same check a verifier applies. What the
+bundle holds lands in the same commit as the files it sits beside, as the Python appender lands
+it: the opening and its reading, the opening alone when the bundle holds no reading, or the
+reading alone and unlinked when the runner took no opening. A reading that is there must link to
+the opening beside it, or to none when there is no opening, and must be a completed one, or the
+append is refused. The reading holds elapsed time only; its CPU and RAM cells are null,
+where the Python appender profiled its own process. A refused append keeps its reading, filed
+`error`, in the bundle, and lands nothing.
+
+Measuring never changes what lands of the named evidence. In every case below the named
+evidence is checked and landed once, and the reply and the exit status are the unmeasured ones.
+
+Table G - What fails while measuring an append, and what the run does
+
+| Id | What fails | What the run does |
+| --- | --- | --- |
+| G1 | The runtime is not prepared | Appends the named evidence untimed. On an Actions runner the owner says so on stderr; no bundle. |
+| G2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_CONTROL_MEASURE_FAILED`; nothing of its own lands; no bundle. |
+| G3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
+| G4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
+| G5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder hands back no file, so no bundle is kept and nothing of its own lands; the Python appender, which took its opening in a step before the append, would land the opening. |
+| G6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
+| G7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
+
+### The append owner
+
+The owner for the append job is `services/gardener/src/run-gardener-publish.ts`. Install the
+package first (`bun install --frozen-lockfile --cwd services/gardener`), download the
+artifacts into `backend/var/gardener/publish/incoming/`, then run it from the checkout root:
+
+```text
+bun run services/gardener/src/run-gardener-publish.ts
+```
+
+It reads `GITHUB_JOB`, which must be `publish-fingerprints`; `GITHUB_SHA`, the commit the
+workflow ran on, and `GITHUB_RUN_ID`, a whole number, both required; `GITHUB_RUN_ATTEMPT`,
+which is 1 when absent; and `RUN_ID`, the control run id, `<UTC day>-<GITHUB_RUN_ID>`. When
+`RUN_ID` is empty the owner makes it as the workflow does, from the day it started and the run
+id; when it is set it must be a real day followed by this run's own id. `PLAN_ATTEMPT` and
+`HISTORY_ATTEMPT` are empty for a job that uploaded nothing, and otherwise a whole number
+from 1 to this run's own attempt. `IDHAZH_MACHINE_APIS_READY` set to `true` asks for the
+append to be timed, and `GITHUB_ACTIONS` set to `true` says the owner is on an Actions runner,
+where a workflow command on stderr is read. Anything wrong with these is `INPUT`, refused before
+a child is started, with no text of a variable in the message.
+
+On an Actions runner the owner says on stderr, as a warning, which job gave it no evidence
+(`::warning title=Task Performance::Gardener plan supplied no control evidence`), and when the
+runtime was not prepared, `::warning title=Task Performance::Machine API runtime was not
+prepared`. It reads the retry policy and the committer before it starts a child, so a broken
+one is refused naming its file and no child is started.
+
+Table H - How an append ends, as the owner reports it
+
+| Id | Ending | Exit status | What the run leaves |
+| --- | --- | --- | --- |
+| H1 | `landed`, `already-on-main` or `no-changes` | 0 | The reply as one JSON line on stdout. The evidence is on `main`, or there was none to land. |
+| H2 | `integrity-refused` | 2 | The reply, naming the paths. The delivery refused the files as unsafe, and nothing landed. |
+| H3 | `stale`, `lost`, `refused` or `preparation-failure` | 1 | The reply. The evidence did not reach `main`, so the job can run again. |
+| H4 | A refusal: `INPUT`, `CONFIG_REFUSED`, `CHECK_REFUSED` or `CANCELLED` | 2 | Nothing on stdout. The last line on stderr is the refusal: `CHECK_REFUSED <job> <check>` (the check alone when it names no job), `CONFIG_REFUSED <file> <rule>`, or the code. |
+| H5 | A crash of the code itself | 1 | A `GARDENER_TASK_FAILED` line naming the type of what was thrown and the place, never its message. |
+
+H1 to H3 are the exit codes of the Python appender, and H4 is its refusal. The owner also leaves
+the owner's record and the mirrored lifecycle log of Table F in `backend/var/gardener/publish/`, and
+for a measured append the `control/` bundle and the machine listener's `machine-state/`. None is
+committed.
+
 ## What the child logs
 
-The plan route writes no Gardener task event. When a request is refused, the
+The plan and publish routes write no Gardener task event. When a request is refused, the
 child writes one code-only line on stderr, `GARDENER_REFUSED_<code>`, and the
 owner turns it into one lifecycle event of the shared server type. The file and
-rule of a refused config are in the reply, which the owner prints, and not in
-that line. A failure to cancel a half-sent body is `GARDENER_BODY_CLEANUP_FAILED`.
+rule of a refused config, and the check and runner of a refused check, are in the
+reply, which the owner prints, and not in that line. A failure to cancel a half-sent
+body is `GARDENER_BODY_CLEANUP_FAILED`.
 Measuring writes three more closed codes, each at severity warning because it never
 changes the reply: `GARDENER_CONTROL_MEASURE_FAILED`,
 `GARDENER_CONTROL_FINGERPRINT_FAILED` and `GARDENER_CONTROL_RETAIN_FAILED`
-([what fails](#measure-the-plan)).
+([what fails to measure a plan](#measure-the-plan) and [an append](#publish-the-control-evidence)).
 The owner relays a
 `gardener_*` task event from the closed table in
 [`declare-gardener-event-types.ts`](../../packages/common-contracts/src/declare-gardener-event-types.ts)
@@ -289,7 +462,7 @@ line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
 [diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence) own
 the lifecycle events.
 
-A measured plan also writes the machine listener's own lifecycle lines to the
+A measured plan or append also writes the machine listener's own lifecycle lines to the
 child's stderr, and none of them is a Gardener line, so the owner logs each as
 `CHILD_DIAGNOSTIC_INVALID`. A reason the recorder writes in free text, such as the
 reason a fingerprint failed, is among them, and reaches the owner's log only as that
@@ -302,16 +475,17 @@ warning and never as text. The listener's own record and log,
 `config/gardener-service.json` holds every bound, with a version stamp, and a
 file that breaks the schema fails the start before any bound is used.
 
-Table G - Service bounds
+Table I - Service bounds
 
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
-| G1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes. |
-| G2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7278 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
-| G3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
-| G4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
-| G5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
-| G6 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `G4` for a measured plan. |
+| I1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes and a publish command at most 44. |
+| I2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 8767 bytes (the publish role's is 8559), so the bound leaves nearly four times that; the plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. |
+| I3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
+| I4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
+| I5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
+| I6 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `I4` for a measured plan. |
+| I7 | append wait | 410000 | Not a field: how long the owner waits for the append reply. It is the retry deadline of `config/push-retry.json` for the job, its `default` of 300 seconds, because a landing may try again until then, plus `I6`. `I6` is added whether or not the append is timed, because it also covers the delivery's own wait to confirm a last push. |
 
 The Gardener's own address and the startup, shutdown and forced-exit waits are not
 here: they come from the Gardener entry of `config/hono-server.json`
@@ -348,9 +522,11 @@ already pin for every rule they wrote, and the file is a path the layout or a
 checked task name makes. A rule a reader checks by hand has no issue code, so it is
 one word of a closed list, one word for a rule, in place of the sentence it used to
 carry. Two keys that break the same rule share its word: the word says what is
-wrong, and the declaration is short enough to read for the key. The next refusal that
-carries a payload of its own, a named check for `CHECK_REFUSED`, is the point to
-make the reply a union on `code`.
+wrong, and the declaration is short enough to read for the key. The refusal became
+a union on `code` when `CHECK_REFUSED` brought the third payload, a named check:
+with one optional key for each, the schema needed a rule for every pairing of a key
+and a code, and the union says each pairing once and refuses the rest as an
+unrecognized key.
 
 The route measures its own plan, in process; neither a wrapper process nor the owner
 does. A wrapper process would keep the plan job's split between a
@@ -363,6 +539,42 @@ profile-based glue that Council, the planner and the Publisher already carry, an
 reader of those cells for the plan is named. What the route gives up is those two
 cells and a quiet log: the machine listener's lifecycle lines are warnings in the
 owner's log, as above.
+
+The append is a route of this service and not a program of its own, so the job's one
+owned child holds the one command and the checks run in the process that lands. A
+landing can wait minutes on a rejected push with nothing to send, longer than the
+listener's idle timeout, so the route declares itself long running and asks the
+listener to hold its connection once, before it starts, as the Publisher's long
+routes do. The plan route is short and keeps the timeout. The route measures its own
+append in process for the reason the plan does, and one more: its own opening and
+reading must join the commit of the evidence it checked, which a wrapper that
+measured from outside could not do.
+
+Every file of an append is an immutable add with no baseline. A path carries the
+control run id and the attempt of the job that made it, so no path can exist at the
+commit the workflow ran on, and the Python appender, which read each path's entry
+there, always found none; the route does not read it. The rule that matters is the
+delivery's, on the latest `main`: a path is free or holds these very bytes. A repeated
+append finds its files already landed, and a different blob at an identity refuses the
+whole append instead of replacing it.
+
+The append job's own evidence lands as its bundle holds it, as the Python appender lands
+it, and the route refuses what the Python appender refuses: a reading that does not link to
+the opening beside it, or is not a completed one. One difference remains. The Python
+appender took its opening in a step before the append, so the opening survived a reading
+that could not be recorded. Here the recorder takes both together, and when it cannot
+record the reading it hands back no file, as it does for the plan, so that opening is not
+kept to be landed; the closed code on stderr says so. Like the plan's, the append's own
+reading is elapsed time only, so its CPU and RAM cells are null where the Python appender
+profiled its own process.
+
+Two checks are stricter than the Python verifier's. A receipt stamped with an older
+version is refused as `receipt-invalid`, where `PublicationReceipt.read` accepts any
+valid date stamp: a receipt is written and read by one wake at one commit, so an older
+stamp is a receipt from nowhere this wake ran. A missing or broken retry policy or
+committer is a refused config naming its file, before any child starts, where the
+Python appender let a missing identity surface inside the landing as a failed
+preparation. A job that cannot land should say which file to fix without a fetch.
 
 ## See also
 

@@ -2,7 +2,7 @@
 import { join } from "node:path";
 import { writeGardenerDiagnostic } from "./declare-gardener-diagnostics";
 import type { ControlJob, ControlOperation } from "./name-control-evidence";
-import type { PlanStartup } from "./read-gardener-startup";
+import type { GardenerStartup } from "./read-gardener-startup";
 
 // Where, under the role's private folder, the machine listener keeps its own state and the bundle a job uploads.
 // Places in the repository's layout, which a workflow that uploads the bundle names too, not tunables.
@@ -29,7 +29,7 @@ export function loadMeasurementModules(): Promise<MeasurementModules> {
  */
 export async function runMeasuredControlTask<T>(input: {
   root: string;
-  startup: Pick<PlanStartup, "directory" | "revision" | "run">;
+  startup: Pick<GardenerStartup, "directory" | "revision" | "run">;
   control: { readonly run_id: string };
   job: ControlJob;
   operation: ControlOperation;

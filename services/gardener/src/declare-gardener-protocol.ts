@@ -1,6 +1,8 @@
 /** Which routes, roles, lease and refusal words make up the Gardener's private HTTP protocol? */
 import { CommitShaSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
+import { ControlCheckSchema } from "./declare-control-checks";
+import type { ControlCheck } from "./declare-control-checks";
 import { BrokenDeclarationSchema } from "./declare-gardener-refusals";
 import type { BrokenDeclaration } from "./declare-gardener-refusals";
 
@@ -32,8 +34,9 @@ export type GardenerRole = z.infer<typeof GardenerRoleSchema>;
 
 // What each role is served besides health and schema. A route that is not listed for the role is a 404 even
 // though it is declared above, so a process started for one job cannot be asked for another job's work: the
-// shard process can never reach the history rewrite. Only the plan route is implemented in this build. The others
-// are declared so their paths and roles are fixed, and a declared route with no implementation is served to no role.
+// shard process can never reach the history rewrite. Only the plan and publish routes are implemented in this
+// build. The others are declared so their paths and roles are fixed, and a declared route with no implementation
+// is served to no role.
 export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly GardenerCommandRoute[]>> = {
   plan: ["plan-gardener-shards"],
   "run-tasks": ["run-gardener-shard"],
@@ -71,29 +74,41 @@ export function gardenerRefusalStatus(code: GardenerRefusalCode): number {
 // A request the child turns away before any route runs carries code INPUT with the status of what was wrong.
 export const GARDENER_ADMISSION_STATUSES = [403, 404, 405, 409, 413] as const;
 
-export const GardenerRefusalSchema = z.strictObject({
-  version: z.literal(GARDENER_SCHEMA_VERSION),
-  status: z.literal("refused"),
-  code: GardenerRefusalCodeSchema,
-  candidate_commit: CommitShaSchema.optional().describe("The commit an unconfirmed landing was pushing, and only then."),
-  declaration: BrokenDeclarationSchema.optional().describe("The committed file a refused config broke and the closed rule it broke, and only then."),
-}).superRefine((refusal, context) => {
-  if ((refusal.code === "UNCONFIRMED") !== (refusal.candidate_commit !== undefined)) {
-    context.addIssue({ code: "custom", path: ["candidate_commit"], message: "Only an unconfirmed landing names its candidate" });
-  }
-  if ((refusal.code === "CONFIG_REFUSED") !== (refusal.declaration !== undefined)) {
-    context.addIssue({ code: "custom", path: ["declaration"], message: "Only a refused config names its declaration, and every one does" });
-  }
-}).meta(declareGardenerContract("Declare the Gardener's refusal."));
+const REFUSAL_FIELDS = { version: z.literal(GARDENER_SCHEMA_VERSION), status: z.literal("refused") };
+// The codes that carry nothing beside themselves. Each of the other three names one thing more, and only its own code may.
+const PLAIN_REFUSAL_CODES = ["INPUT", "LISTING_FAILED", "DELIVERY", "CANCELLED"] as const satisfies readonly GardenerRefusalCode[];
+
+// A union on `code`, so a refusal carries exactly what its code says and nothing a code does not: a config that
+// breaks a rule names the file and the rule, a refused check names the check, and a push that could not be confirmed
+// names the commit it was pushing.
+export const GardenerRefusalSchema = z.discriminatedUnion("code", [
+  z.strictObject({ ...REFUSAL_FIELDS, code: z.enum(PLAIN_REFUSAL_CODES) }),
+  z.strictObject({
+    ...REFUSAL_FIELDS, code: z.literal("CONFIG_REFUSED"),
+    declaration: BrokenDeclarationSchema.describe("The committed file a refused config broke and the closed rule it broke."),
+  }),
+  z.strictObject({
+    ...REFUSAL_FIELDS, code: z.literal("CHECK_REFUSED"),
+    check: ControlCheckSchema.describe("The check that refused the control evidence, and the runner whose evidence it was."),
+  }),
+  z.strictObject({
+    ...REFUSAL_FIELDS, code: z.literal("UNCONFIRMED"),
+    candidate_commit: CommitShaSchema.describe("The commit an unconfirmed landing was pushing."),
+  }),
+]).meta(declareGardenerContract("Declare the Gardener's refusal."));
 export type GardenerRefusal = z.infer<typeof GardenerRefusalSchema>;
 
 // A refusal that needs more than its code has a constructor of its own, so no route can refuse without it.
-export function createGardenerRefusal(code: Exclude<GardenerRefusalCode, "CONFIG_REFUSED" | "UNCONFIRMED">): GardenerRefusal {
+export function createGardenerRefusal(code: (typeof PLAIN_REFUSAL_CODES)[number]): GardenerRefusal {
   return { version: GARDENER_SCHEMA_VERSION, status: "refused", code };
 }
 
 export function createConfigRefusal(declaration: BrokenDeclaration): GardenerRefusal {
   return { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CONFIG_REFUSED", declaration: BrokenDeclarationSchema.parse(declaration) };
+}
+
+export function createCheckRefusal(check: ControlCheck): GardenerRefusal {
+  return { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CHECK_REFUSED", check: ControlCheckSchema.parse(check) };
 }
 
 export const GardenerHealthSchema = z.strictObject({

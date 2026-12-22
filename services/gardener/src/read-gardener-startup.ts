@@ -25,9 +25,20 @@ const PlanStartupSchema = z.strictObject({
   }).nullable().describe("Measure the plan under this control run id, or null when the runner has no machine runtime to measure with."),
 });
 
-export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema]);
+// The append job names the evidence of the runs it appends by the control run id whether or not it measures itself, so the
+// id is a field of its own and not part of the measurement. The folders it reads and stages in are fixed names under `directory`.
+const PublishFingerprintsStartupSchema = z.strictObject({
+  ...EVERY_ROLE,
+  role: z.literal("publish-fingerprints"),
+  writesAllowed: z.literal(true).describe("The append job lands control evidence on main, and writes nothing else to a remote."),
+  run_id: RunIdSchema.describe("The control run id, `<UTC day>-<run id>`: it names the evidence of the run's other jobs, and the day it names is the only day this job may write."),
+  measure: z.boolean().describe("Time the append under the machine listener and land what that leaves with it, or append without timing it."),
+});
+
+export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema, PublishFingerprintsStartupSchema]);
 export type GardenerStartup = z.infer<typeof GardenerStartupSchema>;
 export type PlanStartup = Extract<GardenerStartup, { role: "plan" }>;
+export type PublishStartup = Extract<GardenerStartup, { role: "publish-fingerprints" }>;
 // What the owner assembles, before it adds the one-time nonce and lease.
 export type GardenerStartupDraft = GardenerStartup extends infer Member
   ? Member extends { nonce: string } ? Omit<Member, "nonce"> : never : never;
@@ -37,6 +48,7 @@ const LeaseSchema = z.hex().length(GARDENER_LEASE_BYTES * 2);
 // startup the rest of the code sees does not.
 export const GardenerListenerStartupSchema = z.discriminatedUnion("role", [
   PlanStartupSchema.safeExtend({ lease: LeaseSchema }),
+  PublishFingerprintsStartupSchema.safeExtend({ lease: LeaseSchema }),
 ]);
 
 export function readGardenerApiIdentity(startup: Pick<GardenerStartup, "nonce" | "group" | "server">, pid: number) {

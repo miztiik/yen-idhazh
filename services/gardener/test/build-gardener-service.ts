@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
-import type { GardenerStartup } from "../src/read-gardener-startup";
+import type { PlanStartup, PublishStartup } from "../src/read-gardener-startup";
 import { writeCommittedFile } from "./build-gardener-config";
 
 export const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
@@ -95,8 +95,8 @@ export async function buildMeasuredRoot(options: { fingerprint?: boolean; finger
 }
 
 /** A plan startup as the owner builds it, before a test changes the one thing it tests. */
-export function buildPlanStartup(changes: Record<string, unknown> = {}): GardenerStartup {
-  return GardenerStartupSchema.parse({
+export function buildPlanStartup(changes: Record<string, unknown> = {}): PlanStartup {
+  const startup = GardenerStartupSchema.parse({
     group: "gardener", role: "plan", nonce: randomUUID(),
     server: {
       hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
@@ -106,4 +106,23 @@ export function buildPlanStartup(changes: Record<string, unknown> = {}): Gardene
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });
+  if (startup.role !== "plan") throw new Error("A plan startup has the plan role");
+  return startup;
+}
+
+/** A publish startup as the owner builds it, before a test changes the one thing it tests. */
+export function buildPublishStartup(changes: Record<string, unknown> = {}): PublishStartup {
+  const startup = GardenerStartupSchema.parse({
+    group: "gardener", role: "publish-fingerprints", nonce: randomUUID(),
+    server: {
+      hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
+      supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
+    },
+    directory: "backend/var/gardener/publish", revision: REVISION, today: "2026-12-21", writesAllowed: true,
+    run_id: "2026-11-30-17", measure: false,
+    run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
+    ...changes,
+  });
+  if (startup.role !== "publish-fingerprints") throw new Error("A publish startup has the publish role");
+  return startup;
 }

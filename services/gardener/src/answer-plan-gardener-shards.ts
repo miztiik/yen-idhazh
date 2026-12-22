@@ -16,6 +16,8 @@ export const planGardenerShardsRoute: GardenerRouteImplementation = {
   request: PlanGardenerShardsRequestSchema,
   result: PlanGardenerShardsResultSchema,
   async answer(body, { root, startup, signal }) {
+    // Served to the plan role alone, which is the one startup that carries a control run.
+    if (startup.role !== "plan") throw new Error("The plan route is served to the plan role only");
     const command = PlanGardenerShardsRequestSchema.safeParse(body);
     if (!command.success) return createGardenerRefusal("INPUT");
     const { dispatch } = command.data;

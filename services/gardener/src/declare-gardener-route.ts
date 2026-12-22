@@ -10,11 +10,19 @@ export type GardenerRouteContext = {
   readonly startup: GardenerStartup;
   // Aborts when the owner's request does: the owner stopped waiting, or was told to stop.
   readonly signal: AbortSignal;
+  // Called once, by a route that says it is `longRunning`, just before work that will outlast the listener's idle
+  // timeout: it stops the listener cutting the connection while the route works without a byte to send. A route that
+  // does not say so gets a function that raises, so a route cannot hold a connection open by accident.
+  readonly holdOpen: () => void;
 };
 
 export type GardenerRouteImplementation = {
   readonly request: z.ZodType;
   readonly result: z.ZodType;
+  // True when the route can work longer than the listener's idle timeout, which is the committed
+  // `idle_timeout_seconds`. A process that serves such a route lets it hold its own connection open; a process that
+  // serves none keeps the timeout for every request.
+  readonly longRunning?: boolean;
   // The route judges the body itself, and answers one that breaks its contract with an INPUT refusal; the app
   // only bounds and reads it. A reply is the route's result or a refusal.
   readonly answer: (body: unknown, context: GardenerRouteContext) => Promise<unknown>;

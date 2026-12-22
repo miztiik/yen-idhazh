@@ -524,12 +524,12 @@ Table R - Gardener operations
 | R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. When the startup carries a control run id, the route also [times and keeps evidence of its own run](gardener-api.md#measure-the-plan). |
 | R2 | GET | `/api/2026-12-21/get-gardener-health` | The role, the native PID, and whether the child has taken its one command. |
 | R3 | GET | `/api/2026-12-21/get-gardener-schema` | OpenAPI of the routes that role serves, derived from the native Zod contracts, without a UI. |
+| R4 | POST | `/api/2026-12-21/publish-gardener-fingerprints` | Check the control evidence the run's plan and history jobs uploaded, and land it, with the append job's own, as one commit on `main`; only the `publish-fingerprints` role is served it. A long-running route: it holds its connection open for the landing ([how](gardener-api.md#publish-the-control-evidence)). |
 
-Four more routes are declared on the same date and answer 404 until their jobs
-move: `run-gardener-shard`, `publish-gardener-fingerprints`,
-`get-corpus-squash-due` and `rewrite-corpus-history`. The
+Three more routes are declared on the same date and answer 404 until their jobs
+move: `run-gardener-shard`, `get-corpus-squash-due` and `rewrite-corpus-history`. The
 [Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes and
-their statuses, and the owner program that calls the plan route.
+their statuses, and the owner programs that call the plan and publish routes.
 
 ## Upstream native-protocol exception
 
