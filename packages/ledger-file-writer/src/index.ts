@@ -88,3 +88,19 @@ export { storyClustersAdmission } from "./admission/story-clusters";
 export { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals";
 export { taskPerformanceAdmission } from "./admission/task-performance";
 export { visualDesignAttemptsAdmission } from "./admission/visual-design-attempts";
+
+// --- Ledger declarations: which key, settlement, year layout and contracts each raw-and-compact ledger declares ---
+export { LEDGER_DECLARATIONS } from "./declare-ledger-settlement";
+export { OTHER_GRAIN_LEDGERS } from "./ledger-declaration";
+export type {
+  DoorLedgerDeclaration, DoorLedgerName, LedgerDeclaration, LedgerDeclarations, PlannerLedgerDeclaration,
+  RawAndCompactLedgerName, YearlyLayout,
+} from "./ledger-declaration";
+export { SETTLE_REFUSALS, SettleRefused } from "./settle/settle-refused";
+export type { SettleRefusal } from "./settle/settle-refused";
+export type {
+  DroppedCellNotice, Preference, PreferenceVerdict, SettledRows, SettleOptions, SettleRule, SettleStrategy,
+  StoredFiles, UnreadablePreferenceNotice,
+} from "./settle/settled-rows";
+export { keepLatestAttemptPerUnit } from "./settle/keep-latest-attempt-per-unit";
+export { firstWinsByKey, preferByKey } from "./settle/settle-rows-by-key";
