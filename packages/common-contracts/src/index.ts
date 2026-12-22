@@ -98,3 +98,6 @@ export * from "./schemas/selected-top-story-row.schema";
 export * from "./schemas/selection-run-row.schema";
 export * from "./schemas/corpus-vocabulary.schema";
 export * from "./schemas/harvest-corpus-run-row.schema";
+
+// What an omitted `lookback` means for each Gardener task declaration.
+export * from "./declare-gardener-lookback";

@@ -3,11 +3,14 @@ import { z } from "zod";
 import { LedgerNameSchema } from "./envelope.schema";
 import { RelPathSchema, SlugSchema, reject } from "./primitives";
 
-export const GARDENER_TASK_VERSION = "2026-12-21" as const;
+export const GARDENER_TASK_VERSION = "2026-12-22" as const;
 const taskContract = {
   version: GARDENER_TASK_VERSION,
   readCompatibility: "current_only; a declaration is committed with the code that reads it and read within one run at one commit",
-  changelog: [{ version: GARDENER_TASK_VERSION, change: "Declare the native Gardener task declarations." }],
+  changelog: [
+    { version: "2026-12-22", change: "Say what an omitted lookback means in the field descriptions." },
+    { version: "2026-12-21", change: "Declare the native Gardener task declarations." },
+  ],
 } as const;
 
 // GitHub allows a workflow run to be re-run for this many days, and a re-run writes into the day its
@@ -76,7 +79,7 @@ export const RetentionPolicySchema = z.strictObject({
   ...declaredCells,
   kind: z.literal(TaskKindSchema.enum.retention),
   lookback: z.int().min(1).nullable().default(null)
-    .describe("How many earlier periods a scheduled pass checks beyond the one that just expired."),
+    .describe("How many earlier periods a scheduled pass checks beyond the one that just expired. Defaults to 7 days or 2 months."),
   series: z.record(SlugSchema, WindowSchema).nullable().default(null)
     .describe("One window per series, for the one task that keeps several series of one tree family at different ages."),
 }).superRefine(checkReadsOnlyWhatItDoesNotOwn);
@@ -101,7 +104,8 @@ const compactionCells = z.strictObject({
   ledger: LedgerNameSchema,
   state_roots: z.array(RelPathSchema).default(() => ["state"])
     .describe("The trial roots this declaration compacts, in pass order, or ['state'] for production."),
-  lookback: z.int().min(1).nullable().default(null),
+  lookback: z.int().min(1).nullable().default(null)
+    .describe("How many months before the month of its newest due day a first pass looks back for its oldest raw day. Defaults to 2 months."),
   // One more than the days GitHub allows a re-run, so no re-run lands in a closed month.
   daily_keep_days: z.int().min(GITHUB_RERUN_DAYS + 1),
   monthly_window: WindowSchema,

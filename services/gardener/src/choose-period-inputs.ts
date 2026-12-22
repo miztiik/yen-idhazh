@@ -1,4 +1,5 @@
 /** Which paths may one Gardener task list for its named period window? */
+import { lookbackPeriodsOf } from "@idhazh/common-contracts";
 import type { RetentionPolicy, TaskPolicy } from "@idhazh/common-contracts";
 import type { LedgerCatalog } from "@idhazh/common-contracts/ledger-catalog";
 import { TaskInputError } from "./declare-task-errors";
@@ -14,33 +15,23 @@ import {
 // publisher nor a local run discovers older siblings. A compaction has no window: it is handed its ledger's marks
 // alone, and each of its steps names the periods it chooses as it runs. Every path here is repository-relative and POSIX.
 
-// How many earlier periods a scheduled retention pass also examines when its declaration names no `lookback`: a
-// week of days, or two months. They mirror the defaults the declarations were written against.
-export const DEFAULT_DAY_LOOKBACK_PERIODS = 7;
-export const DEFAULT_MONTH_LOOKBACK_PERIODS = 2;
-
 // A day window counts back `value - 1` days from today to the oldest day kept, except for the two tasks whose
 // reader keeps today and the window's days before it. A convention of those readers, kept as it was.
 const WINDOWS_KEEPING_TODAY_AND_THE_DAYS_BEFORE: ReadonlySet<string> = new Set(["digest-fragments", "visual-prune"]);
 
 const daysBackToOldestKept = (value: number, name: string): number => (WINDOWS_KEEPING_TODAY_AND_THE_DAYS_BEFORE.has(name) ? value : value - 1);
 
-function lookbackOf(policy: RetentionPolicy): number {
-  if (policy.lookback !== null) return policy.lookback;
-  return policy.window.unit === "months" ? DEFAULT_MONTH_LOOKBACK_PERIODS : DEFAULT_DAY_LOOKBACK_PERIODS;
-}
-
 // The task's expired days and its configured lookback, oldest first.
 function dayWindow(name: string, policy: RetentionPolicy, today: string): [string, string] {
   if (policy.window.unit !== "days") throw new TaskInputError(`${name} does not have a day window`);
   const last = addUtcDays(today, -daysBackToOldestKept(policy.window.value, name) - 1);
-  return [addUtcDays(last, -lookbackOf(policy)), last];
+  return [addUtcDays(last, -lookbackPeriodsOf(policy)), last];
 }
 
 // The expired months and their configured lookback, oldest first.
 function monthWindow(policy: RetentionPolicy, today: string): [string, string] {
   if (policy.window.unit !== "months") throw new TaskInputError("this task does not have a month window");
-  const months = monthsBefore(oldestMonthKept(today, policy.window.value), lookbackOf(policy) + 1);
+  const months = monthsBefore(oldestMonthKept(today, policy.window.value), lookbackPeriodsOf(policy) + 1);
   return [months[0] ?? "", months.at(-1) ?? ""];
 }
 

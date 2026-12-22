@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -134,7 +134,12 @@ on - when a period is old enough, which folders a task owns, what a task is
 handed, what an error means, the event lines, the file listing with its sparse
 fetch and download budget, the dated-tree walks, the period inputs and the
 one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
-nothing calls them yet.
+nothing calls them yet. The one-at-a-time deletion differs from Python on
+purpose in one place: it stops the pass (`failed`, fault `raised`, no resume
+point) on a member whose id, day or size it cannot trust, where Python selected
+the member or passed over it - an age window has no lower end, so an empty day,
+or one that sorts below every line, was taken - and no comparison of what the
+two take may include such a member.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
