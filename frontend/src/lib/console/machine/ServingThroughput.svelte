@@ -109,12 +109,12 @@
 						{/if}
 					{/each}
 				</div>
-				<div data-serving-core-readout>
-					<h4>Model server cores</h4>
-					<p>Median of measured model-server process CPU divided by the matching ready-work elapsed time, not whole-task CPU.</p>
-					<CompactChartKey subject={selectedDay ?? 'Model server cores'} groups={[coreKey]} />
-				</div>
 			{/each}
+		</div>
+		<div data-serving-core-readout>
+			<h4>Model server cores</h4>
+			<p>Median of measured model-server process CPU divided by the matching ready-work elapsed time, not whole-task CPU.</p>
+			<CompactChartKey subject={selectedDay ?? 'Model server cores'} groups={[coreKey]} />
 		</div>
 	{:else if primary === 'ready'}
 		<p>No serving rates are paired with a recorded processor and L3 capacity in this window.</p>
