@@ -1,7 +1,6 @@
 /** Which publish command, revision, run identity and measurement does the runner's environment give the append job? */
 import { CommitShaSchema } from "@idhazh/common-contracts";
 import { ServerRunSchema } from "@idhazh/serve-pipeline-apis/evidence";
-import { z } from "zod";
 import { GardenerTaskError } from "./capture-gardener-failure";
 import { isAttemptOfRun } from "./check-attempt-of-run";
 import { PublishGardenerFingerprintsRequestSchema } from "./declare-publish-gardener-fingerprints";
@@ -9,6 +8,7 @@ import type { PublishGardenerFingerprintsRequest } from "./declare-publish-garde
 import { APPEND_JOB, UPLOADING_JOBS } from "./name-control-evidence";
 import type { UploadingJob } from "./name-control-evidence";
 import { readGardenerWakeRunId } from "./read-gardener-wake-run-id";
+import { AttemptTextSchema, readRunAttempt } from "./read-run-attempt";
 
 export type GardenerPublishEnvironment = {
   readonly command: PublishGardenerFingerprintsRequest;
@@ -26,8 +26,6 @@ export type GardenerPublishEnvironment = {
   // True on an Actions runner, which is where a workflow command on stderr is read.
   readonly actions: boolean;
 };
-
-const AttemptTextSchema = z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(z.int().positive());
 
 // An empty variable is a job that uploaded nothing, and the attempt it names is one its run can have made.
 function readProducingAttempt(text: string | undefined, runAttempt: number): number | null {
@@ -50,7 +48,7 @@ export function readGardenerPublishEnvironment(
   try {
     if (env.GITHUB_JOB !== APPEND_JOB) throw new Error("The control evidence is not for this workflow job");
     const run_id = ServerRunSchema.shape.run_id.parse(env.GITHUB_RUN_ID);
-    const attempt = AttemptTextSchema.parse(env.GITHUB_RUN_ATTEMPT ?? "1");
+    const attempt = readRunAttempt(env.GITHUB_RUN_ATTEMPT);
     const ready = env.IDHAZH_MACHINE_APIS_READY === "true";
     const named = env.RUN_ID;
     const command = PublishGardenerFingerprintsRequestSchema.parse({
