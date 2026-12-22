@@ -114,11 +114,18 @@ export async function addToBundle(
 
 /** The plan job's bundle at `bundlePath` under `root`, read back through the verifier's own check: its opening, and its task linked to that opening. */
 export async function readPlanBundle(root: string, bundlePath: string, runId: string, attempt = 1) {
+  return readOperationBundle(root, bundlePath, "plan", "plan", runId, attempt);
+}
+
+/** The opening of `job` and the reading of `operation` that a bundle under `root` holds, each admitted by the reader. */
+export async function readOperationBundle(
+  root: string, bundlePath: string, job: ControlJob, operation: ControlOperation, runId: string, attempt = 1,
+) {
   const registry = await loadControlRegistry(join(root, "config"));
-  const opening = nameControlOpening("plan", { run_id: runId, attempt, revision: REVISION });
+  const opening = nameControlOpening(job, { run_id: runId, attempt, revision: REVISION });
   const bundle = join(root, bundlePath);
   const kept = await readControlReceipt({ root: bundle, file: opening, registry });
-  const task = await readControlReceipt({ root: bundle, file: nameControlTask(opening, "plan"), registry, hostUnit: kept?.envelope.unit_id ?? null });
+  const task = await readControlReceipt({ root: bundle, file: nameControlTask(opening, operation), registry, hostUnit: kept?.envelope.unit_id ?? null });
   return { opening: kept, task };
 }
 

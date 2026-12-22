@@ -24,6 +24,12 @@ function refuseToHoldOpen(): never {
   throw new Error("A route holds a connection open only when it says it is long running");
 }
 
+// Bun's server hands a GET an empty body whatever it sends, so only its headers can show that it sends one.
+function announcesBody(request: Request): boolean {
+  const length = request.headers.get("content-length");
+  return request.headers.has("transfer-encoding") || (length !== null && length !== "0");
+}
+
 export function createGardenerApp(input: {
   root: string; startup: GardenerStartup; lease: string; settings: GardenerServiceSettings; routes: GardenerRoutes;
 }): ApiApplication {
@@ -78,20 +84,25 @@ export function createGardenerApp(input: {
       if (reading || accepted) return refuse(409);
 
       let body: unknown;
-      reading = true;
-      try {
-        body = await readOperatorCommand(request, settings.max_request_bytes, {
-          ms: settings.body_timeout_ms,
-          onCleanupError: () => writeGardenerDiagnostic("GARDENER_BODY_CLEANUP_FAILED"),
-        });
-      } catch (error) {
-        if (error instanceof CommandBodyError) return refuse(error.status === 413 ? 413 : 422);
-        if (error instanceof SyntaxError) return refuse(422);
-        throw error;
-      } finally {
-        reading = false;
+      if (command.method === "GET") {
+        // A GET command is taken without a body: one that sends a body is turned away and the command stays unused.
+        if (announcesBody(request)) return refuse(422);
+      } else {
+        reading = true;
+        try {
+          body = await readOperatorCommand(request, settings.max_request_bytes, {
+            ms: settings.body_timeout_ms,
+            onCleanupError: () => writeGardenerDiagnostic("GARDENER_BODY_CLEANUP_FAILED"),
+          });
+        } catch (error) {
+          if (error instanceof CommandBodyError) return refuse(error.status === 413 ? 413 : 422);
+          if (error instanceof SyntaxError) return refuse(422);
+          throw error;
+        } finally {
+          reading = false;
+        }
       }
-      // A body that was read, whatever it says, is the one command this process takes.
+      // A command that got this far, whatever its body says, is the one command this process takes.
       accepted = true;
 
       const outcome = await command.implementation.answer(body, {

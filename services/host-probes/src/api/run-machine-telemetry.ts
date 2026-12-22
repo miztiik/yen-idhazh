@@ -38,7 +38,8 @@ export type MachineTelemetryExecution = {
   job: string | null;
 };
 
-export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed";
+/** `linked`: this call captured nothing, because the runner's opening is an earlier call's to file. */
+export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed" | "linked";
 
 /** The opening fingerprint as the machine wrote it and the caller verified it: the completed file, and the unit the task reading links to. */
 export type RecordedOpening = { file: PersistedLedgerFile; hostUnitId: string };
@@ -173,6 +174,12 @@ export async function runMachineTelemetry<T>(input: {
    * outside the fingerprint's own guard and must not throw: one that does rejects the call as any other failure would.
    */
   onOpeningRecorded?: (opening: RecordedOpening) => void;
+  /**
+   * Given, this call captures no fingerprint: the runner's opening is an earlier call's, and its file is the caller's to
+   * have in `stateRoot`, where the recorder verifies it. The reading links to the unit named here, or to none when the
+   * runner has no opening.
+   */
+  linked_opening?: { hostUnitId: string | null };
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -186,8 +193,8 @@ export async function runMachineTelemetry<T>(input: {
 
   let result: T | undefined;
   let taskError: { cause: unknown } | undefined;
-  let hostUnitId: string | null = null;
-  let fingerprintStatus: FingerprintCaptureStatus = "disabled";
+  let hostUnitId: string | null = input.linked_opening?.hostUnitId ?? null;
+  let fingerprintStatus: FingerprintCaptureStatus = input.linked_opening === undefined ? "disabled" : "linked";
   const fingerprintFiles: PersistedLedgerFile[] = [];
   let performanceFiles: PersistedLedgerFile[] = [];
 
@@ -217,30 +224,32 @@ export async function runMachineTelemetry<T>(input: {
         : AbortSignal.any([machineSignal, input.signal]);
 
       let recordedOpening: RecordedOpening | undefined;
-      try {
-        const response = await captureMachineFingerprint({
-          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(opening),
-          pid: process.pid, signal: taskSignal,
-        });
-        if (response?.status === "written") {
-          const receipt = response.files[0];
-          if (receipt === undefined) throw new Error("Host fingerprint API reported written without a file receipt");
-          const verified = await verifyHostFingerprintFile({
-            stateRoot, configRoot, date: input.date, execution: opening, receipt,
+      if (input.linked_opening === undefined) {
+        try {
+          const response = await captureMachineFingerprint({
+            configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(opening),
+            pid: process.pid, signal: taskSignal,
           });
-          hostUnitId = verified.unit_id;
-          fingerprintFiles.push(receipt);
-          fingerprintStatus = "recorded";
-          recordedOpening = { file: receipt, hostUnitId: verified.unit_id };
+          if (response?.status === "written") {
+            const receipt = response.files[0];
+            if (receipt === undefined) throw new Error("Host fingerprint API reported written without a file receipt");
+            const verified = await verifyHostFingerprintFile({
+              stateRoot, configRoot, date: input.date, execution: opening, receipt,
+            });
+            hostUnitId = verified.unit_id;
+            fingerprintFiles.push(receipt);
+            fingerprintStatus = "recorded";
+            recordedOpening = { file: receipt, hostUnitId: verified.unit_id };
+          }
+        } catch (error) {
+          fingerprintStatus = "failed";
+          console.error(JSON.stringify({
+            event: "machine_telemetry_host_fingerprint_failed",
+            run_id: input.execution.run_id,
+            task_name: input.execution.task_name,
+            reason: error instanceof Error ? error.message : "unknown_error",
+          }));
         }
-      } catch (error) {
-        fingerprintStatus = "failed";
-        console.error(JSON.stringify({
-          event: "machine_telemetry_host_fingerprint_failed",
-          run_id: input.execution.run_id,
-          task_name: input.execution.task_name,
-          reason: error instanceof Error ? error.message : "unknown_error",
-        }));
       }
       if (recordedOpening !== undefined) input.onOpeningRecorded?.(recordedOpening);
 

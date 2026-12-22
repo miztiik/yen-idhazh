@@ -1,15 +1,11 @@
 /** Which name and email does a history commit carry, read from the checkout's committed publication identity? */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { nameContractRule } from "./name-contract-rule";
-import { nameReadFailure } from "./name-read-failure";
+import { readCommittedJson } from "./read-committed-json";
 
 // The committed file that names who authors and commits generated output.
 const IDENTITY_FILE = "config/data-delivery.json";
-// A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.
-const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 // The two patterns Python's `DataDeliveryIdentity` holds the file to. A name never starts or ends with
 // whitespace and never holds an angle bracket or a control character, so it cannot break out of the author
@@ -25,19 +21,7 @@ export type PublicationIdentity = z.infer<typeof PublicationIdentitySchema>;
  * as data; the refusal names the file and a closed rule, never the text it held.
  */
 export async function readPublicationIdentity(repo: string): Promise<PublicationIdentity> {
-  let bytes: Uint8Array;
-  try {
-    bytes = await readFile(join(repo, IDENTITY_FILE));
-  } catch (error) {
-    throw new GardenerDeclarationRefusal(IDENTITY_FILE, nameReadFailure(error));
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(STRICT_UTF8.decode(bytes));
-  } catch {
-    throw new GardenerDeclarationRefusal(IDENTITY_FILE, "not-json");
-  }
-  const identity = PublicationIdentitySchema.safeParse(parsed);
+  const identity = PublicationIdentitySchema.safeParse(await readCommittedJson(repo, IDENTITY_FILE));
   if (!identity.success) throw new GardenerDeclarationRefusal(IDENTITY_FILE, nameContractRule(PublicationIdentitySchema, identity.error));
   return identity.data;
 }
