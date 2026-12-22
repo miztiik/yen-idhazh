@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric",
+    "y": "Percentage of reports"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-pbr2bphf774n7ywe",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "All reports patched","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "High/critical severity patched","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Reports with a vetted patch","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Critical/high findings valid","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-706-716","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "25"},
+    {"derived": null,"element_id": "quantity-930-940","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "36"},
+    {"derived": null,"element_id": "quantity-1238-1248","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "84"},
+    {"derived": null,"element_id": "quantity-2213-2223","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "99"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Anthropic OSS Scanner patching outcomes",
+  "type": "dot",
+  "version": "2026-11-25"
+}
