@@ -94,6 +94,8 @@ export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-i
 
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";
+export type { InspectedLedgerFile, InspectStoredLedgerFileInput } from "./inspect-stored-ledger-file";
 export { STORED_LEDGER_FILE_REFUSALS, StoredLedgerFileRefused } from "./stored-ledger-file-refused";
 export type { StoredLedgerFileRefusal } from "./stored-ledger-file-refused";
 export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./declare-ledger-admission";
