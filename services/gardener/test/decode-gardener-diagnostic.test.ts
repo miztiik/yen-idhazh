@@ -60,6 +60,7 @@ describe("a code-only line from the child", () => {
     ["GARDENER_BODY_CLEANUP_FAILED", "error"],
     ["GARDENER_CONTROL_MEASURE_FAILED", "warning"],
     ["GARDENER_CONTROL_FINGERPRINT_FAILED", "warning"],
+    ["GARDENER_CONTROL_PROFILE_FAILED", "warning"],
     ["GARDENER_CONTROL_RETAIN_FAILED", "warning"],
   ] as const)("%s becomes one lifecycle event at severity %s", (code, severity) => {
     expect(decodeGardenerDiagnostic({ code }, context)).toEqual({

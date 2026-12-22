@@ -68,8 +68,11 @@ export async function copyCommittedGarden(root: string): Promise<void> {
  * (no metadata request, no placement probe) so a test reads only what the machine itself holds. `fingerprint: false`
  * is the committed switch that turns the opening capture off; `fingerprintInputBytes` is the committed bound on the
  * capture's request and reply, so one byte makes the capture fail while the rest of the machine listener works.
+ * `probeInputBytes` is the committed bound on a profile's `/proc` reads, so one byte makes the profile fail alone.
  */
-export async function writeMachineConfig(root: string, options: { fingerprint?: boolean; fingerprintInputBytes?: number } = {}): Promise<void> {
+export async function writeMachineConfig(
+  root: string, options: { fingerprint?: boolean; fingerprintInputBytes?: number; probeInputBytes?: number } = {},
+): Promise<void> {
   const config = join(root, "config");
   for (const name of ["host-fingerprints.json", "host-probes.json", "idhazh.json", "ledgers.json"]) {
     await writeCommittedFile(config, name, await readFile(join(COMMITTED_CONFIG, name)));
@@ -83,10 +86,16 @@ export async function writeMachineConfig(root: string, options: { fingerprint?: 
   await writeCommittedFile(config, "host-fingerprints.json", JSON.stringify({
     ...fingerprints, metadata_url: null, ...(options.fingerprintInputBytes === undefined ? {} : { max_input_bytes: options.fingerprintInputBytes }),
   }));
+  if (options.probeInputBytes !== undefined) {
+    const probes = JSON.parse(await readFile(join(config, "host-probes.json"), "utf8"));
+    await writeCommittedFile(config, "host-probes.json", JSON.stringify({ ...probes, max_proc_bytes: options.probeInputBytes }));
+  }
 }
 
 /** A checkout root a measured plan can run in: the service config, the committed garden and the machine files. */
-export async function buildMeasuredRoot(options: { fingerprint?: boolean; fingerprintInputBytes?: number } = {}): Promise<string> {
+export async function buildMeasuredRoot(
+  options: { fingerprint?: boolean; fingerprintInputBytes?: number; probeInputBytes?: number } = {},
+): Promise<string> {
   const root = await makeCheckoutRoot();
   await writeServiceConfig(root);
   await copyCommittedGarden(root);

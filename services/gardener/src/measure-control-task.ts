@@ -18,6 +18,8 @@ export type ControlEvidence = {
   /** The opening's unit the task reading links to, and null when the reading is unlinked. */
   readonly hostUnitId: string | null;
   readonly fingerprint: FingerprintCaptureStatus;
+  /** True when the process could not be profiled, so the reading has no CPU or memory cells. */
+  readonly profileFailed: boolean;
   /** False when the opening was filed and the task reading could not be: `files` then holds the opening alone. */
   readonly readingRecorded: boolean;
 };
@@ -79,6 +81,8 @@ export async function measureControlTask<T>(input: {
       opening_task_name: openingTaskName,
       ...(linked === undefined ? {} : { linked_opening: linked }),
       onOpeningRecorded: recorded => { filed.opening = recorded; },
+      // The squash does its work in git processes, so this process's own CPU and memory would not be the task's.
+      profile: input.operation === "corpus-squash" ? "machine-only" : "machine-and-process",
       execution: {
         run_id: input.control.run_id, attempt: input.run.attempt, pipeline_name: CONTROL_PIPELINE, task_name: taskName,
         shard: 0, git_sha: input.revision, job: input.job,
@@ -93,7 +97,7 @@ export async function measureControlTask<T>(input: {
       outcome: await runOnce(input.signal),
       evidence: {
         opening, task, files: telemetry.machineFiles, hostUnitId: telemetry.hostUnitId, fingerprint: telemetry.fingerprintStatus,
-        readingRecorded: true,
+        profileFailed: telemetry.profileStatus === "failed", readingRecorded: true,
       },
     };
   } catch {
@@ -104,7 +108,8 @@ export async function measureControlTask<T>(input: {
     return {
       outcome,
       evidence: recorded === undefined ? undefined : {
-        opening, task, files: [recorded.file], hostUnitId: recorded.hostUnitId, fingerprint: "recorded", readingRecorded: false,
+        opening, task, files: [recorded.file], hostUnitId: recorded.hostUnitId, fingerprint: "recorded", profileFailed: false,
+        readingRecorded: false,
       },
     };
   }

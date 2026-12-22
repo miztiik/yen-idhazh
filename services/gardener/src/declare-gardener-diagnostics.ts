@@ -9,6 +9,8 @@ export const GARDENER_CONTROL_DIAGNOSTICS = [
   "GARDENER_CONTROL_MEASURE_FAILED",
   // The opening fingerprint failed: the task reading links to no host capture.
   "GARDENER_CONTROL_FINGERPRINT_FAILED",
+  // The process could not be profiled: the task reading has no CPU or memory cells.
+  "GARDENER_CONTROL_PROFILE_FAILED",
   // A verified file could not be kept in the bundle.
   "GARDENER_CONTROL_RETAIN_FAILED",
 ] as const;

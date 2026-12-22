@@ -11,13 +11,19 @@ separate listener. All callers write to the same
 
 ## Time a task
 
-TypeScript callers that do not need Host Probes process sampling can use
+TypeScript callers that time one task in their own process can use
 `runMachineTelemetry` from `@idhazh/host-probes/machine-telemetry`. It
 supervises `machine:8788`, pins the runner process for the opening Host
 Fingerprint capture, verifies the written fingerprint Parquet before linking
 its `unit_id`, starts `startTaskTimer` immediately around the guarded task,
 and files terminal `success`, `error`, or `cancelled` task performance while
-returning the completed telemetry receipts even when the task fails. The
+returning the completed telemetry receipts even when the task fails. A caller
+that passes `profile` also has its process profiled while the task runs, on
+Linux, so the reading carries the machine's CPU and memory and the process's
+own; `machine-only` leaves the process's own cells null, for a task whose work
+runs in child processes. A profile that cannot be taken leaves those cells
+null, is reported as `profileStatus: "failed"` and never changes the task's
+outcome. The
 Gardener's plan route is such a caller: it times its planning and
 [keeps the receipts as a bundle](gardener-api.md#measure-the-plan). A runner that
 opens under its job's name and times one operation of that job passes
