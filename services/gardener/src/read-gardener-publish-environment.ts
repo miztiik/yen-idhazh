@@ -8,7 +8,7 @@ import { PublishGardenerFingerprintsRequestSchema } from "./declare-publish-gard
 import type { PublishGardenerFingerprintsRequest } from "./declare-publish-gardener-fingerprints";
 import { APPEND_JOB, UPLOADING_JOBS } from "./name-control-evidence";
 import type { UploadingJob } from "./name-control-evidence";
-import { readControlRunId } from "./read-control-run-id";
+import { readGardenerWakeRunId } from "./read-gardener-wake-run-id";
 
 export type GardenerPublishEnvironment = {
   readonly command: PublishGardenerFingerprintsRequest;
@@ -62,7 +62,7 @@ export function readGardenerPublishEnvironment(
       revision: CommitShaSchema.parse(env.GITHUB_SHA),
       run_id,
       attempt,
-      control_run_id: readControlRunId(named === undefined || named === "" ? `${today}-${run_id}` : named, run_id),
+      control_run_id: readGardenerWakeRunId(named === undefined || named === "" ? `${today}-${run_id}` : named, run_id),
       measure: ready,
       unsupplied: UPLOADING_JOBS.filter(job => command[`${job}_attempt`] === null),
       unprepared: !ready && env.GITHUB_ACTIONS === "true",

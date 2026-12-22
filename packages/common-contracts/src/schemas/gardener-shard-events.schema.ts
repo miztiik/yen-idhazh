@@ -5,6 +5,10 @@ import {
   CodePlaceSchema, ErrorTypeSchema, GARDENER_EVENT_CONTRACT, GardenerSeveritySchema, ShardLandingSchema, ShardStopSchema,
 } from "./gardener-event-vocabulary.schema";
 
+// The most stale paths the shard's last event names. A protocol constant: the shard's reply names no more, so the
+// event is bounded by this and not by what a wake changed, and `stale_count` says how many there were.
+export const MAX_STALE_PATHS_NAMED = 20;
+
 // Said once a shard, after its push loop or where the shard stopped short of one. `landing` names how the
 // commit came to rest on main, and `stopped_because` why it never came to rest; exactly one of the two is set.
 export const ShardPublishedDataSchema = z.strictObject({
@@ -20,8 +24,10 @@ export const ShardPublishedDataSchema = z.strictObject({
     .describe("The try the commit came to rest on, counted from 1: each try fetches main again. Set exactly when `landing` is."),
   push_tries: z.int().min(1).describe("The most tries the publisher takes: `attempts` in its config."),
   record: RelPathSchema.nullable().default(null).describe("The record the shard wrote, relative to the repository. Null before one."),
-  stale_paths: z.array(RelPathSchema).default(() => [])
-    .describe("The shard's paths main changed after the commit the shard ran on, sorted; listed exactly when `landing` is stale."),
+  stale_paths: z.array(RelPathSchema).max(MAX_STALE_PATHS_NAMED).default(() => [])
+    .describe("The first of the shard's paths main changed after the commit the shard ran on, sorted; listed exactly when `landing` is stale."),
+  stale_count: z.int().min(0).default(0)
+    .describe("How many of the shard's paths main changed, which is more than `stale_paths` names when the list was cut. Zero when the event does not say, as the Python event never did: `stale_paths` then holds every one."),
   downloaded_bytes: z.int().min(0).nullable().default(null).describe("What the shard's tasks downloaded to read. Null when nothing measured it."),
   over_budget: z.boolean().default(false).describe("Whether that passed `max_downloaded_mb`; a shard over it is a code defect."),
   max_downloaded_mb: z.int().min(1).describe("The shard's download budget, in MB of 1024 x 1024 bytes."),
@@ -45,6 +51,11 @@ export const ShardPublishedDataSchema = z.strictObject({
   }
   if ((shard.stale_paths.length > 0) !== (shard.landing === "stale")) {
     reject(ctx, "the paths main changed are listed exactly when the shard is stale", ["stale_paths"]);
+  }
+  if (shard.landing === "stale"
+    ? shard.stale_count !== 0 && shard.stale_paths.length !== Math.min(shard.stale_count, MAX_STALE_PATHS_NAMED)
+    : shard.stale_count !== 0) {
+    reject(ctx, "a stale shard that counts its paths names the first of them, cut at the bound; any other shard counts none", ["stale_count"]);
   }
   const thrown = shard.stopped_because === "listing-failed" || shard.stopped_because === "crashed";
   if ((shard.error !== null) !== thrown) {

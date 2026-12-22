@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
+import type { PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
-import type { PlanStartup, PublishStartup } from "../src/read-gardener-startup";
 import { writeCommittedFile } from "./build-gardener-config";
 
 export const COMMITTED_CONFIG = fileURLToPath(new URL("../../../config", import.meta.url));
@@ -106,7 +106,23 @@ export function buildPlanStartup(changes: Record<string, unknown> = {}): PlanSta
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });
-  if (startup.role !== "plan") throw new Error("A plan startup has the plan role");
+  if (startup.role !== "plan") throw new Error("A plan startup was asked for, and the changes made it another role's");
+  return startup;
+}
+
+/** A shard startup as the shard owner builds it, before a test changes the one thing it tests. */
+export function buildRunTasksStartup(changes: Record<string, unknown> = {}): RunTasksStartup {
+  const startup = GardenerStartupSchema.parse({
+    group: "gardener", role: "run-tasks", nonce: randomUUID(),
+    server: {
+      hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
+      supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
+    },
+    directory: "backend/var/gardener/run-tasks", revision: REVISION, today: "2026-12-21", writesAllowed: true, run_id: "2026-12-21-17",
+    run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
+    ...changes,
+  });
+  if (startup.role !== "run-tasks") throw new Error("A shard startup was asked for, and the changes made it another role's");
   return startup;
 }
 
@@ -123,6 +139,6 @@ export function buildPublishStartup(changes: Record<string, unknown> = {}): Publ
     run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
     ...changes,
   });
-  if (startup.role !== "publish-fingerprints") throw new Error("A publish startup has the publish role");
+  if (startup.role !== "publish-fingerprints") throw new Error("A publish startup was asked for, and the changes made it another role's");
   return startup;
 }

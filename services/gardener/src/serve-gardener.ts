@@ -5,9 +5,19 @@ import { runHttpChild } from "@idhazh/serve-pipeline-apis/child";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { captureGardenerFailure, GardenerTaskError } from "./capture-gardener-failure";
 import { createGardenerApp } from "./create-gardener-app";
-import { loadGardenerRoutes } from "./load-gardener-routes";
+import { loadRoutesOfRole } from "./declare-gardener-route";
+import type { GardenerRouteLoaders } from "./declare-gardener-route";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { GardenerListenerStartupSchema, readGardenerApiIdentity } from "./read-gardener-startup";
+
+// The routes this build implements, each loaded only by a process started for a role that is served it: a route's
+// module brings in the packages its work needs, and the plan job neither checks out nor installs another job's. A
+// declared route that is not listed here is not served to any role.
+const ROUTES: GardenerRouteLoaders = {
+  "plan-gardener-shards": async () => (await import("./answer-plan-gardener-shards")).planGardenerShardsRoute,
+  "run-gardener-shard": async () => (await import("./answer-run-gardener-shard")).runGardenerShardRoute,
+  "publish-gardener-fingerprints": async () => (await import("./answer-publish-gardener-fingerprints")).publishGardenerFingerprintsRoute,
+};
 
 export function runGardenerServer() {
   const failure = captureGardenerFailure();
@@ -30,8 +40,8 @@ export function runGardenerServer() {
           }
         })();
         signal.throwIfAborted();
-        // Only the routes of this role are loaded: a process started for one job brings in nothing of another's.
-        const routes = await loadGardenerRoutes(startup.role);
+        const routes = await loadRoutesOfRole(startup.role, ROUTES);
+        signal.throwIfAborted();
         const identity = readGardenerApiIdentity(startup, process.pid);
         const server = await serveApiApp(startup.server, createApiApp({
           identity,

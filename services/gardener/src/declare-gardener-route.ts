@@ -31,6 +31,10 @@ export type GardenerRouteImplementation = {
 // The routes this build implements. A route that is declared but has no entry here is not served.
 export type GardenerRoutes = Partial<Record<GardenerCommandRoute, GardenerRouteImplementation>>;
 
+// The same routes, each as the way to load it. A route's module brings in the packages its work needs, and a process
+// started for one job has no reason to resolve another job's, so it loads only the routes its role is served.
+export type GardenerRouteLoaders = Partial<Record<GardenerCommandRoute, () => Promise<GardenerRouteImplementation>>>;
+
 /** The command routes a process started for `role` serves: the role's own, and only those that exist. */
 export function selectServedRoutes(
   role: GardenerRole, routes: GardenerRoutes,
@@ -41,4 +45,14 @@ export function selectServedRoutes(
     if (implementation !== undefined) served.set(name, implementation);
   }
   return served;
+}
+
+/** The implementations of the routes `role` is served, each loaded here and no other route's. */
+export async function loadRoutesOfRole(role: GardenerRole, loaders: GardenerRouteLoaders): Promise<GardenerRoutes> {
+  const routes: GardenerRoutes = {};
+  for (const name of GARDENER_ROLE_ROUTES[role]) {
+    const load = loaders[name];
+    if (load !== undefined) routes[name] = await load();
+  }
+  return routes;
 }

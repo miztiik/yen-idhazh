@@ -57,6 +57,17 @@ export function admitStoredLedgerRow<Row extends object>(
   if (!admission.keepRecordedVersion && Object.hasOwn(migrated, "version")) {
     migrated = { ...migrated, version: envelope.row_schema_version };
   }
+  if (admission.admitRow !== undefined) {
+    const declared = listDeclaredColumns(admission.contracts[0].schema);
+    const input = Object.fromEntries(
+      Object.entries(migrated).filter(([name]) => !IDENTITY_SET.has(name) || declared.has(name)),
+    );
+    try {
+      return { ok: true, identity, row: admission.admitRow(input, identity), contractIndex: 0 };
+    } catch {
+      return refused("row-refused", "admission: refused");
+    }
+  }
   let firstFacts: string[] = [];
   for (const [index, contract] of admission.contracts.entries()) {
     const declared = listDeclaredColumns(contract.schema);

@@ -94,6 +94,8 @@ export type { CompactIndexRefusal, ExpectedCompactIndex } from "./read-compact-i
 
 export { readStoredLedgerFile } from "./read-stored-ledger-file";
 export type { ReadStoredLedgerFileInput, StoredLedgerFile } from "./read-stored-ledger-file";
+export { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";
+export type { InspectedLedgerFile, InspectStoredLedgerFileInput } from "./inspect-stored-ledger-file";
 export { STORED_LEDGER_FILE_REFUSALS, StoredLedgerFileRefused } from "./stored-ledger-file-refused";
 export type { StoredLedgerFileRefusal } from "./stored-ledger-file-refused";
 export type { LedgerAdmission, LedgerMigration, LedgerMigrationFile } from "./declare-ledger-admission";
@@ -121,3 +123,16 @@ export type {
 } from "./settle/settled-rows";
 export { keepLatestAttemptPerUnit } from "./settle/keep-latest-attempt-per-unit";
 export { firstWinsByKey, preferByKey } from "./settle/settle-rows-by-key";
+
+// --- One ledger period, from named sources to a verified compact file under a staging root ---
+export { maintainLedgerPeriod } from "./maintenance/maintain-ledger-period";
+export type { MaintainLedgerPeriodInput } from "./maintenance/maintain-ledger-period";
+export { PERIOD_REFUSALS } from "./maintenance/period-maintenance-result";
+export type {
+  CompactPeriodName, MaintainedSource, PeriodMaintenanceResult, PeriodNotices, PeriodRefusal,
+} from "./maintenance/period-maintenance-result";
+export { MAINTENANCE_FAILURE_CODES, MAINTENANCE_STAGES, PeriodMaintenanceFailure } from "./maintenance/period-maintenance-failure";
+export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/period-maintenance-failure";
+export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
+export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
+export type { PackedFileFacts, UnionLayout, UnreadablePolicy } from "./ledger-declaration";

@@ -1,4 +1,4 @@
-/** How is one Gardener wake split into shards, and how hard does each shard try to land and to fetch? */
+/** How is one Gardener wake split into shards, and how hard does each shard try to land, to fetch and to run? */
 import { z } from "zod";
 import { DateStampSchema, JobNameSchema, SlugSchema, YearStampSchema, reject } from "./primitives";
 
@@ -8,6 +8,11 @@ export const GARDENER_CONFIG_VERSION = "2026-12-22" as const;
 // the day or month folders it reads, so this leaves room for a compaction that catches up on several
 // months at once. A month of the eval ledger measured 3.5 MB on 2026-09-30.
 export const DEFAULT_MAX_DOWNLOADED_MB = 128;
+
+// A provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in the
+// Gardener workflow), and checkout, install and landing take a share of them that nobody has measured, taken here
+// as 8. The first measurement on `ubuntu-latest` replaces it.
+export const DEFAULT_MAX_SHARD_MINUTES = 12;
 
 // The number the Python collection driver has always ended a request to GitHub at. It is a ceiling on one
 // request, not a measurement of how long GitHub takes, and the Python driver keeps its own constant of the
@@ -27,6 +32,8 @@ export const GardenerConfigSchema = z.strictObject({
     .describe("The most shards one wake splits its tasks into; fewer run when there are fewer tasks."),
   max_downloaded_mb: z.int().min(1).default(DEFAULT_MAX_DOWNLOADED_MB)
     .describe("The most file content one shard may download for its tasks, in megabytes of 1024 * 1024 bytes."),
+  max_shard_minutes: z.int().min(1).default(DEFAULT_MAX_SHARD_MINUTES)
+    .describe("The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did. A provisional estimate of the 20-minute job minus an unmeasured reserve for checkout, install and landing. The Python Gardener does not read it: the job's own timeout is its only limit."),
   github_request_timeout_seconds: z.int().min(1).default(DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS)
     .describe("The seconds one request to GitHub may take before it is ended and read as GitHub not answering: for the collection tasks and the lookup of a tree's file sizes."),
   first_ledger_year: YearStampSchema
@@ -44,7 +51,7 @@ export const GardenerConfigSchema = z.strictObject({
   version: GARDENER_CONFIG_VERSION,
   readCompatibility: "current_only; the config is committed with the code that reads it and read within one run at one commit",
   changelog: [
-    { version: GARDENER_CONFIG_VERSION, change: "Add github_request_timeout_seconds, defaulting to 30." },
+    { version: GARDENER_CONFIG_VERSION, change: "Add github_request_timeout_seconds, defaulting to 30, and max_shard_minutes, defaulting to 12." },
     { version: "2026-12-21", change: "Declare the native Gardener config." },
   ],
 });

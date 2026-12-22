@@ -13,13 +13,14 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Two routes are implemented. The plan job runs the planning route through its owner,
-which also times it and keeps evidence of its run
-([measure the plan](#measure-the-plan)). The append route puts the control evidence
-of a wake on `main` ([publish the control evidence](#publish-the-control-evidence));
-it has an owner of its own, and no job runs it yet. The other three routes are
-declared so their roles and paths are fixed, and they answer 404 until their jobs
-move
+Three routes are implemented. The plan job runs the planning route through its
+owner, which also times it and keeps evidence of its run
+([measure the plan](#measure-the-plan)). The shard route and its owner are built and
+tested, and no job calls them yet: the `run-tasks` job still runs Python
+([run a shard](#run-a-shard)). The append route puts the control evidence of a wake on
+`main` ([publish the control evidence](#publish-the-control-evidence)); it has an owner
+of its own, and no job runs it yet. The other two routes are declared so their roles
+and paths are fixed, and they answer 404 until their jobs move
 ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
@@ -35,8 +36,8 @@ Table A - Routes
 | Id | Role | Method and path | Today |
 | --- | --- | --- | --- |
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
-| A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Declared; 404. |
-| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
+| A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
+| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served; no job calls it yet. |
 | A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Declared; 404. |
 | A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Declared; 404. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
@@ -76,13 +77,14 @@ owner's.
 A route that can work longer than the listener's idle timeout, `idle_timeout_seconds`
 in the [listener config](serve-pipeline-apis.md#listener-authority), says so by
 declaring itself `longRunning`. A process served such a route lets that route's
-request opt out of the timeout, and the route asks for it by calling `holdOpen` once,
+request opt out of the timeout, as the digest Publisher's long routes do, and the
+route asks for it by calling `holdOpen` once,
 just before the work that will go quiet for longer than the timeout. A route that did
 not declare itself long running is given a `holdOpen` that raises, so a route cannot
 hold a connection open by accident, and a process served no such route keeps the
 timeout for every request. A request turned away before a command is taken never
-reaches a route, so none can opt itself out. The publish route is the one
-long-running route today.
+reaches a route, so none can opt itself out. The shard and publish routes are the
+long-running routes today.
 
 ## Refusals
 
@@ -101,15 +103,16 @@ Table C - Refusal codes
 | --- | --- | --- | --- |
 | C1 | `INPUT` | 422 | The command, or the request that carried it, is not acceptable. |
 | C2 | `CONFIG_REFUSED` | 422 | A committed config or declaration is missing, unreadable or breaks its contract. Names the file and the rule, as `declaration`. |
-| C3 | `CHECK_REFUSED` | 422 | A check refused the control evidence a job handed in. Names the check and the runner, as `check`. |
-| C4 | `LISTING_FAILED` | 502 | The commit's files could not be listed. |
-| C5 | `DELIVERY` | 502 | A commit could not be delivered. |
+| C3 | `CHECK_REFUSED` | 422 | A check refused the control evidence a job handed in. Names the check and the runner, as `check`. Not a shard's: a check that refuses a shard is part of its reply (`stopped_because: check-refused`, with the check), because a shard that ran tasks owes its summary how each one ended. |
+| C4 | `LISTING_FAILED` | 502 | Not a shard's either: a listing that fails is a reply (`stopped_because: listing-failed`) that names the exception's type and place, which a refusal cannot carry. No route returns it now. |
+| C5 | `DELIVERY` | 502 | A commit could not be delivered. No route returns it now: the landing of a shard and the landing of the append both end as replies. |
 | C6 | `CANCELLED` | 503 | The owner left before the work finished. |
 | C7 | `UNCONFIRMED` | 500 | A push could not be confirmed either way. |
 
-The plan route returns C1 and C2 only. The publish route returns C1, C2, C3 and C6;
-the endings of its delivery are replies, and not refusals. C4, C5 and C7 belong to the
-routes still to come. A refusal quotes no text the process read: the file is a path this
+The plan route returns C1 and C2 only, the shard route C1, C2 and C6, and the publish
+route C1, C2, C3 and C6; the endings of a delivery are replies and not refusals, so C4,
+C5 and C7 belong to routes still to come. A refusal quotes no text the process read:
+the file is a path this
 repository's layout or the config's own checked task name makes, and the rule is
 a word or an id from a closed set, so a word of a committed file never reaches a
 reply or a log.
@@ -140,7 +143,8 @@ none can be sent.
   the top of the file has no keys, so it reads `unrecognized_keys@`.
 - One word of the closed list of hand-written rules: `not-an-object`,
   `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
-  `ledger-registry-breaks-contract` and `ledger-not-raw-and-compact`. A reader
+  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact` and
+  `shard-budget-past-owner-timeout`. A reader
   that checks a rule by hand, where no contract names it, has one word for the rule,
   and two keys that break the same rule share its word. The list is
   `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
@@ -156,7 +160,9 @@ named, and the rules it can name are listed in
 `id` is one word of the closed list `CHECK_REFUSED_IDS` in `declare-control-checks.ts`,
 each the Python verifier's sentence with the sentence removed. `job` is the runner whose
 evidence it was, `plan`, `history` or `publish-fingerprints`, and null when the check is
-not about one runner's evidence. No text of a file, a receipt or git is in either.
+not about one runner's evidence. No text of a file, a receipt or git is in either. These
+are the checks of control evidence, a refusal of the publish route; the checks that
+refuse a shard are another list, in a shard's reply ([Table F](#run-a-shard)).
 
 - `not-on-revision`: the checkout is not at the commit the workflow ran on. It names no runner.
 - `attempt-outside-run`: a runner is named with an attempt its run cannot have made.
@@ -185,13 +191,18 @@ controls (`server`, `run`) and these fields:
   reads it to decide anything.
 - `writesAllowed`, which is `false` for the plan role: it writes nothing to the
   repository or a remote, and the evidence of its own run stays in its private
-  directory. It is `true` for the publish role, which lands the control evidence on
-  `main` and nothing else.
-- `control`, `{run_id}` or `null`: for the plan role, the control run id the plan is
-  measured under, or `null` when the plan is not measured
-  ([Measure the plan](#measure-the-plan)).
-- `run_id` and `measure`: for the publish role, the control run id its evidence is
-  named by, which it needs whether or not it is timed, and whether the append is timed
+  directory. It is `true` for the `run-tasks` role, which pushes the shard's record
+  and the files its tasks changed to `main`, and for the publish role, which lands the
+  control evidence on `main` and nothing else.
+- `run_id`, for the `run-tasks` and publish roles: the wake's id, `<UTC day>-<workflow run
+  id>`, which the plan job minted and every record of the wake names. For the publish
+  role it is also the control run id its evidence is named by, and the day it names is
+  the only day that role may write. It is not `run.run_id`, the numeric run the
+  server's own evidence names.
+- `control`, `{run_id}` or `null`: the control run id the plan is measured under, or
+  `null` when the plan is not measured ([Measure the plan](#measure-the-plan)). Only
+  the `plan` role has it.
+- `measure`, for the publish role only: whether the append is timed
   ([Publish the control evidence](#publish-the-control-evidence)).
 - `directory`, the private output folder, relative to the checkout with POSIX
   separators. An absolute path, a drive letter or a backslash is refused.
@@ -200,8 +211,8 @@ controls (`server`, `run`) and these fields:
 Paths and addresses enter here and nowhere else. The child also re-reads the
 committed listener for the Gardener in `config/hono-server.json` and refuses a
 startup whose address differs, so neither a request nor the environment can move
-it. Only the `plan` and `publish-fingerprints` roles have a startup today; a role
-without an implementation is refused by the schema.
+it. Only the `plan`, `run-tasks` and `publish-fingerprints` roles have a startup
+today; a role without an implementation is refused by the schema.
 
 ## Plan the shards
 
@@ -279,7 +290,124 @@ forced-exit allowances of the machine entry of `config/hono-server.json`. It is
 110000 ms with the committed waits, and a ceiling the owner never waits for when
 measuring goes well.
 
+## Run a shard
+
+`POST run-gardener-shard` runs one planned shard of the wake's tasks and lands what
+it did. It takes `{shard, dispatch: {event, telemetry_proof, force}}`, both closed:
+a task name, a path, a URL, a run id or a `dry_run` is a key the body does not have.
+The route recomputes the plan from the committed declarations under the same
+dispatch and takes `shards[shard]`, so text in a workflow matrix never chooses the
+code that runs. Only the `run-tasks` role is served it.
+
+The route works in this order, and stops at the first step that fails:
+
+1. It judges the command before it reads any declaration: a body the contract does
+   not declare, a dispatch the plan refuses or a shard the plan does not have is
+   `INPUT`.
+2. It reads everything the shard needs before the first task can delete anything:
+   the declarations, the ledger registry and the Gardener ledger's door, and the
+   retry policy and committer identity. A file that is missing or breaks its contract
+   is `CONFIG_REFUSED`, naming the file and the rule. A shard of more than
+   `MAX_SHARD_TASKS` (64) tasks is refused the same way as `too_small@shards`, because
+   a reply could not describe it, and so is a config whose `max_shard_minutes` is not
+   below the owner's `shard_timeout_ms`, as `shard-budget-past-owner-timeout`
+   ([the order of the bounds](#bounds)).
+3. It holds its connection open (`holdOpen`, [as a long-running route does](#the-lease-and-what-a-request-must-pass)):
+   a shard runs for minutes, which a listener's 30 second idle timeout would cut off.
+4. It checks `HEAD` is the startup's `revision`, lists the commit's files for its
+   tasks (the committed folders, the periods each task reads, and the sizes of what a
+   partial clone did not download, against `max_downloaded_mb`) and runs the tasks one
+   after another, each from a task table built for this run, under the config's
+   `max_shard_minutes`: each task is told how much of it is left, counted from when
+   the tasks start. The shared runner library files the shard's one record and checks
+   that every path a task touched is one it owns.
+5. It lands the commit: the library fetches `main`, compares every path with the tip,
+   pushes whole objects, confirms by observing the tip and retries a proven rejection
+   inside `attempts`. Once a landing has begun it is never interrupted.
+
+Every ending after step 2 is a reply with `status: "ran"`, never a refusal, because a
+shard that ran tasks owes its summary how each one ended, and a listing that failed
+owes its exception's type and place, which a refusal cannot carry. A refusal is only
+`INPUT`, `CONFIG_REFUSED` or `CANCELLED`, which is also what the route says when the
+owner left before a landing began.
+
+The reply is `{version, status, shard, tasks, landing, stopped_because, push_try,
+push_tries, commit, record, stale_paths, stale_count, downloaded_bytes, over_budget,
+max_downloaded_mb, check, error, where, finished}`. Exactly one of `landing` (how the
+commit came to rest on `main`: `landed`, `already-on-main`, `stale`, `lost` or
+`refused`) and `stopped_because` (`listing-failed`, `check-refused` or `crashed`) is
+set. `commit` is set exactly when the shard landed or `main` already held its changes.
+`stale_paths` names at most the first 20 paths `main` changed and `stale_count`
+counts them all. `check` is set exactly when a check refused the shard ([Table F](#run-a-shard)),
+and `error` and `where` only for a listing that failed or a crash, as the exception's
+type and the file and line in this repository, never its message. `finished` holds one
+summary for each task that ran: its closed words and counts, never a list or a
+sentence, so a reply cannot hold text a file said. A shard that was stopped before its
+tasks ran, because a check refused it or its files could not be listed, has no
+finished task; one that landed ran every one.
+
+Table F - The checks that refuse a shard, as closed words
+
+| Id | `check.id` | Raised when | Names |
+| --- | --- | --- | --- |
+| F1 | `task-not-served` | A declaration no shipped task serves as declared, or a history task, which only its own job runs. | The task. |
+| F2 | `path-not-owned` | A task touched a path outside the folders its declaration owns. | The task and the path. |
+| F3 | `path-malformed` | A task touched a path that is not a clean repository-relative path. | The task and the path. |
+| F4 | `append-outside-day` | A report a task filed is not a fresh raw file of a ledger it appends to, under the wake's day. | The task and the path. |
+| F5 | `record-not-filed` | The shard's own record was not filed: the family it writes into takes no new rows. | Nothing. |
+| F6 | `record-misplaced` | The record is somewhere other than the Gardener ledger's raw day folder. | The path. |
+| F7 | `not-on-revision` | `HEAD` is not the commit the owner read from the runner. Checked before any task runs. | Nothing. |
+| F8 | `deletion-unlisted` | A task deleted a file the commit's listing never held. | The path. |
+| F9 | `path-outside-claims` | A write or a deletion lies outside what the declarations claim. | The path. |
+| F10 | `operation-is-folder` | A write or a deletion names a folder. | The path. |
+| F11 | `landing-integrity` | The delivery refused the landing as unsafe, such as a second record at one path with other bytes. | The first path, or nothing. |
+
+Every task of a shard that a check refused after it ran is still in `finished`, and
+nothing of it lands: the record is filed on disk, and the next wake does the work
+again.
+
+Table G - What the shard owner exits with, the worst of the landing and the tasks
+
+| Id | The shard ended as | Exit | Last line |
+| --- | --- | --- | --- |
+| G1 | A refusal, `SHARD_TIMED_OUT`, or a coded failure with no reply (the child exited, or its reply was invalid). | 2 | The refusal code, `CONFIG_REFUSED <file> <rule>`, or the failure's code. |
+| G2 | `stopped_because: check-refused`. | 2 | `CHECK_REFUSED <id> <task or -> <path or ->`. |
+| G3 | `landing: refused`: every push failed and `main` did not move. | 3 | None. |
+| G4 | `listing-failed` or `crashed`, a `failed` task, a download over `max_downloaded_mb`, or an unexpected throw with no reply. | 1 | `LISTING_FAILED <Type> at <place>`, or `GARDENER_TASK_FAILED <Type> at <place>`; none for a failed task or an overrun, which the summary says. |
+| G5 | `landed`, `already-on-main`, `stale` or `lost`, no failed task, within budget. | 0 | None. |
+
+A `stale` or `lost` shard lands nothing and exits 0: `main` moved on, and the next
+wake does the work again. It is a warning and not a failure.
+
 ## Run the owner
+
+The owner for the shard job is `services/gardener/src/run-gardener-shard.ts`. It reads
+`SHARD`, a whole number; `RUN_ID`, the wake's id, which must be a real day followed by
+this run's own `GITHUB_RUN_ID`; `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` (1 when absent),
+`GITHUB_SHA`, a commit, and `GITHUB_JOB`, which must be `run-tasks`; for a manual
+dispatch the event file within `max_event_bytes`; and `GITHUB_ACTIONS` and
+`GITHUB_STEP_SUMMARY`, which only the owner reads. Anything wrong with these is
+`INPUT`, refused before a child is started. The owner reads the clock once, for the
+wake's day, starts one child for the `run-tasks` role, sends it one command and
+waits at most `shard_timeout_ms` for the reply. A child that has not answered by then
+is closed and the run ends with `SHARD_TIMED_OUT` and exit 2.
+
+Table H - What a shard run leaves
+
+| Id | Where | What |
+| --- | --- | --- |
+| H1 | stdout | Nothing. |
+| H2 | stderr | The child's task events as JSON lines, each task's lines folded into one `::group::` with an `::error` after it when the task failed; then the shard's last event, `gardener_shard_published`, with a `::warning` after it when the shard was stale or lost; then, for a shard that stopped short, the closing line of [Table G](#run-a-shard). The commands are written only on an Actions runner. |
+| H3 | `GITHUB_STEP_SUMMARY` | The job's summary page, appended: what the exit code means, where the record went or why nothing landed, what the tasks downloaded, one row for each task and what its words mean. It holds only closed words, counts, member ids, paths the Gardener named and sentences from tables in code, each escaped for Markdown. A write that fails prints one closed line and never changes the exit status. |
+| H4 | exit status | The worst code of [Table G](#run-a-shard). |
+| H5 | `backend/var/gardener/run-tasks/` | The owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log. Neither is committed. |
+
+A child the owner never heard back from leaves no event and no summary page: the last
+line and the exit status of G1 or G4 are all it can say truthfully, because the
+event's `push_tries` and `max_downloaded_mb` are the Gardener config's values, which
+only the route reads.
+
+## Run the plan owner
 
 The owner for the plan job is `services/gardener/src/run-gardener-plan.ts`. Install
 the package first (`bun install --frozen-lockfile --cwd services/gardener`), then
@@ -304,14 +432,14 @@ run id its identity step minted, appending stdout to its step outputs. A step
 that fails to prepare the machine APIs leaves the plan unmeasured, and the plan is
 the same plan.
 
-Table F - What a run leaves
+Table I - What a plan run leaves
 
 | Id | Where | What |
 | --- | --- | --- |
-| F1 | stdout | The four step-output lines `any_active_task`, `shard_count`, `matrix` and `history_allowed`, and nothing else, because the workflow appends stdout to its step outputs. They match `gardener_shards.py` byte for byte. |
-| F2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, and for `CONFIG_REFUSED` the code, the file and the rule (`CONFIG_REFUSED config/gardener/seen.json invalid_union@kind`); `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
-| F3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
-| F4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. A measured plan also leaves the machine listener's own record and log beside them, `machine-state/` and the [bundle](#measure-the-plan) in `control/`. |
+| I1 | stdout | The four step-output lines `any_active_task`, `shard_count`, `matrix` and `history_allowed`, and nothing else, because the workflow appends stdout to its step outputs. They match `gardener_shards.py` byte for byte. |
+| I2 | stderr | The child's lifecycle events as JSON lines. When the run did not plan, one last line after them: the refusal code, and for `CONFIG_REFUSED` the code, the file and the rule (`CONFIG_REFUSED config/gardener/seen.json invalid_union@kind`); `CANCELLED` when the runner told it to stop, the code of a failure with a name, or a crash line, `GARDENER_TASK_FAILED`, the type of what was thrown and the file and line in this repository where it was raised, never its message. A validation error carries no frame, so it has no place. |
+| I3 | exit status | 0 when it planned; 2 when the run was refused, cancelled or failed with a code; 1 when the code itself crashed. |
+| I4 | `backend/var/gardener/plan/` | `hono-server-gardener.json`, the owner's record of the start, the stop and the child's exit status, and the mirrored lifecycle log `hono-server_gardener_<yyyy_mm_dd>_<run>_<attempt>.log`. Neither is committed. A measured plan also leaves the machine listener's own record and log beside them, `machine-state/` and the [bundle](#measure-the-plan) in `control/`. |
 
 ## Publish the control evidence
 
@@ -388,17 +516,17 @@ where the Python appender profiled its own process. A refused append keeps its r
 Measuring never changes what lands of the named evidence. In every case below the named
 evidence is checked and landed once, and the reply and the exit status are the unmeasured ones.
 
-Table G - What fails while measuring an append, and what the run does
+Table J - What fails while measuring an append, and what the run does
 
 | Id | What fails | What the run does |
 | --- | --- | --- |
-| G1 | The runtime is not prepared | Appends the named evidence untimed. On an Actions runner the owner says so on stderr; no bundle. |
-| G2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_CONTROL_MEASURE_FAILED`; nothing of its own lands; no bundle. |
-| G3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
-| G4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
-| G5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
-| G6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
-| G7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
+| J1 | The runtime is not prepared | Appends the named evidence untimed. On an Actions runner the owner says so on stderr; no bundle. |
+| J2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_CONTROL_MEASURE_FAILED`; nothing of its own lands; no bundle. |
+| J3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
+| J4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
+| J5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
+| J6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
+| J7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
 
 ### The append owner
 
@@ -427,24 +555,28 @@ runtime was not prepared, `::warning title=Task Performance::Machine API runtime
 prepared`. It reads the retry policy and the committer before it starts a child, so a broken
 one is refused naming its file and no child is started.
 
-Table H - How an append ends, as the owner reports it
+Table K - How an append ends, as the owner reports it
 
 | Id | Ending | Exit status | What the run leaves |
 | --- | --- | --- | --- |
-| H1 | `landed`, `already-on-main` or `no-changes` | 0 | The reply as one JSON line on stdout. The evidence is on `main`, or there was none to land. |
-| H2 | `integrity-refused` | 2 | The reply, naming the paths. The delivery refused the files as unsafe, and nothing landed. |
-| H3 | `stale`, `lost`, `refused` or `preparation-failure` | 1 | The reply. The evidence did not reach `main`, so the job can run again. |
-| H4 | A refusal: `INPUT`, `CONFIG_REFUSED`, `CHECK_REFUSED` or `CANCELLED` | 2 | Nothing on stdout. The last line on stderr is the refusal: `CHECK_REFUSED <job> <check>` (the check alone when it names no job), `CONFIG_REFUSED <file> <rule>`, or the code. |
-| H5 | A crash of the code itself | 1 | A `GARDENER_TASK_FAILED` line naming the type of what was thrown and the place, never its message. |
+| K1 | `landed`, `already-on-main` or `no-changes` | 0 | The reply as one JSON line on stdout. The evidence is on `main`, or there was none to land. |
+| K2 | `integrity-refused` | 2 | The reply, naming the paths. The delivery refused the files as unsafe, and nothing landed. |
+| K3 | `stale`, `lost`, `refused` or `preparation-failure` | 1 | The reply. The evidence did not reach `main`, so the job can run again. |
+| K4 | A refusal: `INPUT`, `CONFIG_REFUSED`, `CHECK_REFUSED` or `CANCELLED` | 2 | Nothing on stdout. The last line on stderr is the refusal: `CHECK_REFUSED <job> <check>` (the check alone when it names no job), `CONFIG_REFUSED <file> <rule>`, or the code. |
+| K5 | A crash of the code itself | 1 | A `GARDENER_TASK_FAILED` line naming the type of what was thrown and the place, never its message. |
 
-H1 to H3 are the exit codes of the Python appender, and H4 is its refusal. The owner also leaves
-the owner's record and the mirrored lifecycle log of Table F in `backend/var/gardener/publish/`, and
-for a measured append the `control/` bundle and the machine listener's `machine-state/`. None is
-committed.
+K1 to K3 are the exit codes of the Python appender, and K4 is its refusal. The owner also leaves
+the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner) in
+`backend/var/gardener/publish/`, and for a measured append the `control/` bundle and the
+machine listener's `machine-state/`. None is committed.
 
 ## What the child logs
 
-The plan and publish routes write no Gardener task event. When a request is refused, the
+The plan and publish routes write no Gardener task event. The shard route writes the task events
+of the shard it runs (`gardener_task_planned`, `gardener_window_chosen` and
+`gardener_task_finished`, and the compaction's own), which the owner relays as they
+arrive; the shard's last event, `gardener_shard_published`, is the owner's, built once
+from the reply. When a request is refused, the
 child writes one code-only line on stderr, `GARDENER_REFUSED_<code>`, and the
 owner turns it into one lifecycle event of the shared server type. The file and
 rule of a refused config, and the check and runner of a refused check, are in the
@@ -468,24 +600,41 @@ child's stderr, and none of them is a Gardener line, so the owner logs each as
 reason a fingerprint failed, is among them, and reaches the owner's log only as that
 warning and never as text. The listener's own record and log,
 `hono-server-machine.json` and its log, sit beside the Gardener's in the
-[private folder](#run-the-owner) and keep every one of those lines.
+[private folder](#run-the-plan-owner) and keep every one of those lines.
 
 ## Bounds
 
 `config/gardener-service.json` holds every bound, with a version stamp, and a
 file that breaks the schema fails the start before any bound is used.
 
-Table I - Service bounds
+Table L - Service bounds
 
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
-| I1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes and a publish command at most 44. |
-| I2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 8767 bytes (the publish role's is 8559), so the bound leaves nearly four times that; the plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. |
-| I3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
-| I4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
-| I5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
-| I6 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `I4` for a measured plan. |
-| I7 | append wait | 410000 | Not a field: how long the owner waits for the append reply. It is the retry deadline of `config/push-retry.json` for the job, its `default` of 300 seconds, because a landing may try again until then, plus `I6`. `I6` is added whether or not the append is timed, because it also covers the delivery's own wait to confirm a last push. |
+| L1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes; the most a shard command can take under its contract is 152, and a publish command is at most 44. |
+| L2 | `max_response_bytes` | 524288 | The largest reply, readiness line or schema document either side reads. A shard's reply is bounded by its contract, not by what a wake holds: a task's summary takes at most 5693 bytes, so the reply of the 64 tasks the route allows takes at most 380967, measured from the contract's own caps by `test/measure-schema-bound.ts`. The bound leaves room for that, so a shard that landed is never lost for want of room to say so. The plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. The largest schema document is the shard role's at 15133 bytes; the plan role's is 8799 and the publish role's 8591. |
+| L3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
+| L4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
+| L5 | `shard_timeout_ms` | 1080000 | How long the owner waits for a shard's reply: 18 minutes, an estimate under the job's 20-minute limit, so that a hung shard is reported by the owner as `SHARD_TIMED_OUT` and not killed by the runner. The key has a default of the same value, so a file that predates it still reads. |
+| L6 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
+| L7 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `L4` for a measured plan. |
+| L8 | append wait | 410000 | Not a field: how long the owner waits for the append reply. It is the retry deadline of `config/push-retry.json` for the job, its `default` of 300 seconds, because a landing may try again until then, plus `L7`. `L7` is added whether or not the append is timed, because it also covers the delivery's own wait to confirm a last push. |
+
+**The order of three bounds.** A shard's tasks are told `max_shard_minutes` (12
+minutes in the Gardener config), counted from when they start. The owner waits
+`shard_timeout_ms` (`L5`, 18 minutes) for the reply, counted from when it sent the
+command. The job ends at `timeout-minutes` (20 minutes in the Gardener workflow).
+Each must be below the next: a budget at or past the wait lets the owner stop a shard
+that still has time, and a wait past the job's limit lets the runner kill the job
+before the owner can say why. The route refuses the first pair before the first task
+runs, as `shard-budget-past-owner-timeout`, and a test holds the committed numbers to
+it. The second pair cannot be checked: the job's limit is in the workflow, which no
+code or test reads, so keeping `shard_timeout_ms` below it is for review. The 6
+minutes between 12 and 18 also have to hold the listing before the tasks and the
+landing after them, and a landing may take up to its push deadline of 5 minutes
+(`deadline_seconds.default` in `config/push-retry.json`), so a shard whose listing is
+slow and whose pushes all lose races can still be stopped by the owner. That margin is
+an estimate, and the first measurement on `ubuntu-latest` replaces it.
 
 The Gardener's own address and the startup, shutdown and forced-exit waits are not
 here: they come from the Gardener entry of `config/hono-server.json`
@@ -539,6 +688,31 @@ profile-based glue that Council, the planner and the Publisher already carry, an
 reader of those cells for the plan is named. What the route gives up is those two
 cells and a quiet log: the machine listener's lifecycle lines are warnings in the
 owner's log, as above.
+
+The shard route answers every ending after its config is read as a reply, not a
+refusal. A refusal turns a command away before work could start, and a shard that
+ran tasks owes its summary how each one ended, so a refusal per ending would drop
+the tasks that ran and the listing's exception type and place, which a refusal body
+cannot carry. What this gives up is a code with no caller, `LISTING_FAILED`, kept for
+a route that refuses before it works; `CHECK_REFUSED`, the other code the shard route
+leaves unused, is the append route's, which does refuse before it works.
+
+The reply's size is the contract's, and the bound the service reads was raised to
+fit it. Every string a reply can carry has a cap from the contract it comes from, and
+the worst case under them is 5693 bytes a task, which `max_response_bytes` of 32768
+could not hold for a shard of a few tasks. Tightening the caps instead would have
+made a task with a long but legal member id crash a shard after it had landed, and a
+shard that landed and then cannot say so is the one thing the reply must not do. The
+bound only limits what the owner and child read, so raising it costs nothing at run
+time. The route refuses a shard of more than 64 tasks before it runs, as a config that
+deals too few shards, so the worst case stays finite and under the bound.
+
+The owner builds the shard's last event once, from the reply, and a child that never
+answered leaves none. The event carries the config's `attempts` and
+`max_downloaded_mb`, which only the route reads, so an owner that heard nothing could
+fill them only by reading the config itself, which may be the file that broke. Its
+closing line and exit status are the failure's own. What this gives up is a summary
+page for a child that died, which a person gets from the step's last line instead.
 
 The append is a route of this service and not a program of its own, so the job's one
 owned child holds the one command and the checks run in the process that lands. A

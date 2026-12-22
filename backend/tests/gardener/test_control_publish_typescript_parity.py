@@ -30,9 +30,10 @@ from idhazh.publication_paths import IntegrityError
 from idhazh.telemetry import machine_api, machine_evidence
 from utilities.gardener_fingerprint_publish import _readings
 
+from ._typescript_harness import SERVICE, run_harness
+
 pytestmark = pytest.mark.contract
 
-SERVICE: Final = REPO_ROOT / "services" / "gardener"
 HARNESS: Final = SERVICE / "test" / "print-control-admission.ts"
 HOST_PROBES: Final = REPO_ROOT / "services" / "host-probes"
 REVISION: Final = "0123456789abcdef0123456789abcdef01234567"
@@ -262,7 +263,8 @@ def cases(
 
 @pytest.fixture(scope="module")
 def typescript_verdicts(cases: dict[str, Case]) -> dict[str, Any]:
-    return run_harness(
+    verdicts: dict[str, Any] = run_harness(
+        HARNESS,
         [
             {
                 "name": name,
@@ -275,25 +277,9 @@ def typescript_verdicts(cases: dict[str, Case]) -> dict[str, Any]:
                 "history_attempt": case.history_attempt,
             }
             for name, case in cases.items()
-        ]
-    )
-
-
-def run_harness(request: list[dict[str, Any]]) -> dict[str, Any]:
-    bun = shutil.which("bun")
-    assert bun, "Install Bun to run the control evidence publish parity gate"
-    completed = subprocess.run(
-        [bun, "--no-install", "run", str(HARNESS)],
-        cwd=SERVICE,
-        input=json.dumps(request),
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=False,
+        ],
         timeout=240,
     )
-    assert completed.returncode == 0, completed.stderr
-    verdicts: dict[str, Any] = json.loads(completed.stdout)
     return verdicts
 
 
@@ -373,6 +359,7 @@ def test_a_receipt_of_an_older_stamp_is_the_one_thing_only_the_typescript_admiss
 
     assert python_verdict(case)["kind"] == "admitted"
     verdict = run_harness(
+        HARNESS,
         [
             {
                 "name": "older",
@@ -384,6 +371,7 @@ def test_a_receipt_of_an_older_stamp_is_the_one_thing_only_the_typescript_admiss
                 "plan_attempt": 1,
                 "history_attempt": None,
             }
-        ]
+        ],
+        timeout=240,
     )
     assert verdict["older"] == {"kind": "refused", "id": "receipt-invalid", "job": "plan"}

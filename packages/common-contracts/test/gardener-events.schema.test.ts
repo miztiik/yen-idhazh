@@ -2,9 +2,9 @@
 import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
-  CodePlaceSchema, DownloadOverBudgetDataSchema, ErrorTypeSchema, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES,
-  PeriodsChosenDataSchema, ShardPublishedDataSchema, StepChoiceSchema, TaskFinishedDataSchema, createCloudEvent,
-  createRootContext, readCloudEvent,
+  CodePlaceSchema, DownloadOverBudgetDataSchema, ErrorTypeSchema, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES, MAX_STALE_PATHS_NAMED,
+  PeriodRefusalReasonSchema, PeriodRefusedDataSchema, PeriodsChosenDataSchema, ShardPublishedDataSchema, StepChoiceSchema,
+  TaskFinishedDataSchema, createCloudEvent, createRootContext, readCloudEvent,
 } from "../src/index";
 import type { GardenerCloudEvent, GardenerEventName } from "../src/index";
 
@@ -105,7 +105,7 @@ test("an event whose nullable cells are left out reads them as null, and a requi
     collection: null, resume_from: null, handled_through: null, fault: null, error: null, where: null, pages_read: null,
   });
   expect(ShardPublishedDataSchema.parse(published)).toMatchObject({
-    stopped_because: null, stale_paths: [], downloaded_bytes: null, over_budget: false, error: null, where: null,
+    stopped_because: null, stale_paths: [], stale_count: 0, downloaded_bytes: null, over_budget: false, error: null, where: null,
   });
   expect(issuesOf(PeriodsChosenDataSchema, { ...chosen, daily_mark: undefined })).toEqual([{ code: "invalid_type", path: ["daily_mark"] }]);
   expect(issuesOf(TaskFinishedDataSchema, { ...finished, recovered: undefined })).toEqual([{ code: "invalid_type", path: ["recovered"] }]);
@@ -212,6 +212,20 @@ test("the paths main changed are listed exactly when the shard is stale", () => 
   expect(issuesOf(ShardPublishedDataSchema, { ...stale, stale_paths: ["../a"] })).toEqual([{ code: "invalid_format", path: ["stale_paths", 0] }]);
 });
 
+test("a stale shard that counts its paths names the first of them, cut at the bound, and any other shard counts none", () => {
+  const paths = (count: number) => Array.from({ length: count }, (_, index) => `state/old/${String(index).padStart(2, "0")}.txt`);
+  const counting = (listed: number, counted: number) => ({ ...stale, stale_paths: paths(listed), stale_count: counted });
+
+  expect(issuesOf(ShardPublishedDataSchema, counting(2, 2))).toEqual([]);
+  expect(issuesOf(ShardPublishedDataSchema, counting(MAX_STALE_PATHS_NAMED, MAX_STALE_PATHS_NAMED + 5))).toEqual([]);
+  expect(issuesOf(ShardPublishedDataSchema, counting(2, 1))).toEqual([{ code: "custom", path: ["stale_count"] }]);
+  expect(issuesOf(ShardPublishedDataSchema, counting(2, 5))).toEqual([{ code: "custom", path: ["stale_count"] }]);
+  expect(issuesOf(ShardPublishedDataSchema, { ...landed, stale_count: 3 })).toEqual([{ code: "custom", path: ["stale_count"] }]);
+  expect(ShardPublishedDataSchema.safeParse(counting(MAX_STALE_PATHS_NAMED + 1, MAX_STALE_PATHS_NAMED + 1)).success).toBe(false);
+  // An event that does not count, as a Python event never did, reads zero and lists every path it names.
+  expect(ShardPublishedDataSchema.parse(stale).stale_count).toBe(0);
+});
+
 test("an exception's type is named exactly when a listing failed or a crash stopped the shard, and its place only beside it", () => {
   expect(issuesOf(ShardPublishedDataSchema, { ...stopped, error: "RangeError" })).toEqual([{ code: "custom", path: ["error"] }]);
   expect(issuesOf(ShardPublishedDataSchema, { ...crashed, error: null, where: null })).toEqual([{ code: "custom", path: ["error"] }]);
@@ -257,9 +271,25 @@ test("the type table is closed: one gardener_ type for each event, equal to its 
 test("every event schema declares the native events stamp and is read only at the commit that wrote it", () => {
   for (const [name, schema] of Object.entries(GARDENER_EVENT_DATA_SCHEMAS)) {
     const metadata = schema.meta() as { version: string; readCompatibility: string; changelog: { version: string; change: string }[] };
-    expect(metadata.version, name).toBe("2026-12-21");
+    expect(metadata.version, name).toBe("2026-12-22");
     expect(metadata.readCompatibility.startsWith("current_only"), name).toBe(true);
-    expect(metadata.changelog, name).toEqual([{ version: "2026-12-21", change: "Declare the native Gardener task events." }]);
+    expect(metadata.changelog, name).toEqual([
+      { version: "2026-12-22", change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
+      { version: "2026-12-21", change: "Declare the native Gardener task events." },
+    ]);
+  }
+});
+
+test("a refused period names the maintainer's closed word, or none when the Gardener's own code refused it", () => {
+  const refused = events.PeriodRefused.valid;
+  expect(PeriodRefusedDataSchema.parse(refused)).toMatchObject({ reason: null });
+  for (const reason of [null, ...PeriodRefusalReasonSchema.options]) {
+    expect(issuesOf(PeriodRefusedDataSchema, { ...refused, reason }), String(reason)).toEqual([]);
+  }
+  expect(PeriodRefusedDataSchema.parse({ ...refused, reason: "write-too-large" })).toMatchObject({ reason: "write-too-large", error: null });
+  // A word is closed: what a file said, or a sentence, never fits where a reason does.
+  for (const text of ["unreadable member", "see /etc/passwd now", "", "Unreadable-Member", "the row said: drop table"]) {
+    expect(issuesOf(PeriodRefusedDataSchema, { ...refused, reason: text }), text).toEqual([{ code: "invalid_value", path: ["reason"] }]);
   }
 });
 

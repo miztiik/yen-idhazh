@@ -1,5 +1,5 @@
 /** Which words does the Gardener give for how a delivery to main ended, and what proof must a landing carry? */
-import { CommitShaSchema, RelPathSchema, reject } from "@idhazh/common-contracts";
+import { CommitShaSchema, MAX_STALE_PATHS_NAMED, RelPathSchema, reject } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { declareGardenerContract } from "./declare-gardener-protocol";
 
@@ -14,8 +14,9 @@ export type GardenerLandingWord = z.infer<typeof GardenerLandingWordSchema>;
 
 // The most paths a landing names. A protocol constant: the reply is bounded by this and not by what a delivery
 // found, and 20 paths of at most 512 characters, the longest a `RelPath` can be, leave the reply well inside
-// `max_response_bytes`. The count beside them says how many there were.
-export const MAX_LANDING_PATHS_NAMED = 20;
+// `max_response_bytes`. The count beside them says how many there were. It is the bound of the shard's last event
+// too, which names the same paths, so the two cannot disagree.
+export const MAX_LANDING_PATHS_NAMED = MAX_STALE_PATHS_NAMED;
 
 // What a delivery proves about itself, kept as data-delivery states it: a push names its candidate and the parent it
 // was built on together, a candidate was pushed at least once and only a pushed one is named, and a delivery that

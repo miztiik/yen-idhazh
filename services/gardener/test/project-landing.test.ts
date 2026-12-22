@@ -24,8 +24,8 @@ function eventOf(ending: ReturnType<typeof projectLanding>) {
   return ShardPublishedDataSchema.safeParse({
     severity: "info", shard: 0, run_id: "2026-09-27-123", attempt: 1, tasks: ["traces"], failed_tasks: [], landing: ending.landing,
     stopped_because: ending.stopped_because, push_try: ending.push_try, push_tries: 6, record: ending.landing === null ? null : RECORD,
-    stale_paths: ending.stale_paths, downloaded_bytes: null, over_budget: false, max_downloaded_mb: 128, exit_code: 0, means: "no task failed",
-    error: null, where: null,
+    stale_paths: ending.stale_paths, stale_count: ending.stale_count, downloaded_bytes: null, over_budget: false, max_downloaded_mb: 128,
+    exit_code: 0, means: "no task failed", error: null, where: null,
   });
 }
 

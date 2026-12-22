@@ -1,6 +1,6 @@
 /** How do one door ledger's key, settle rule and admission become its declaration? */
 import type { LedgerAdmission } from "./declare-ledger-admission";
-import type { DoorLedgerDeclaration, DoorLedgerName } from "./ledger-declaration";
+import type { DoorLedgerDeclaration, DoorLedgerName, UnionLayout } from "./ledger-declaration";
 import type { SettleRule } from "./settle/settled-rows";
 
 /** The rule is bound to the ledger's name and key here, so the key a strategy settles by is the key the declaration states. */
@@ -13,6 +13,10 @@ export function declareDoorLedger<Name extends DoorLedgerName, Row extends objec
     admission: LedgerAdmission<Row>;
     /** Say so only for a row with no `date` cell. */
     dateless?: true;
+    /** Say so only for a ledger whose compact file mixes generations of row in one layout. */
+    unionLayout?: UnionLayout<Row>;
+    /** Say so only for a ledger whose unreadable file must stay where it is; every other ledger sets one aside. */
+    unreadable?: "refuse";
   }>,
 ): DoorLedgerDeclaration<Row> & { readonly ledger: Name } {
   return {
@@ -23,5 +27,7 @@ export function declareDoorLedger<Name extends DoorLedgerName, Row extends objec
     dateless: input.dateless === true,
     admission: input.admission,
     settle: input.rule({ ledger, key: input.key }),
+    unreadable: input.unreadable ?? "set-aside",
+    ...(input.unionLayout === undefined ? {} : { unionLayout: input.unionLayout }),
   };
 }

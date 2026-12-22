@@ -99,7 +99,7 @@ Table B - Route groups
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
 | B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
 | B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
-| B12 | `gardener` | The job-local [Gardener](gardener-api.md): its owner starts one child per workflow job, and the role it starts with decides which routes that child serves ([routing reference](api-routing.md#current-gardener-family)). Only the plan and publish-fingerprints roles are served so far; when either is asked to [measure itself](gardener-api.md#measure-the-plan) its child also starts the `machine` listener as a child of its own. |
+| B12 | `gardener` | The job-local [Gardener](gardener-api.md): its owner starts one child per workflow job, and the role it starts with decides which routes that child serves ([routing reference](api-routing.md#current-gardener-family)). The plan, run-tasks and publish-fingerprints roles are served so far; when the plan or publish-fingerprints role is asked to measure itself ([plan](gardener-api.md#measure-the-plan), [append](gardener-api.md#publish-the-control-evidence)) its child also starts the `machine` listener as a child of its own. The run-tasks and publish-fingerprints roles' routes are long running, so their listeners opt out of the idle timeout request by request, as B11's does, and the shard owner asks the writer for the workflow commands a runner reads beside each relayed task event ([the seam](#diagnostics-and-current-task-evidence)). |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing
@@ -197,6 +197,13 @@ without its content. Only the shared Hono exception handler emits
 `typescript_api_request_failed`; planner failures do not use that event or its
 `API_OPERATION_FAILED` code. [Feed failure diagnostics](../architecture/sources/feed-failure-diagnostics.md)
 owns the retained facts.
+A group that runs on a runner that reads workflow commands from a step's output
+(the Gardener's shard owner) may pass `annotateEvent` to the supervisor. For each
+native event the child relays, the writer then writes the command lines the callback
+returns just before and after the event's own line on stderr, so each lands where its
+event does. The commands are never mirrored into the log file, which holds events
+only, and only native events are annotated: a group that passes nothing writes no line
+it did not write before.
 Delivery completion retains the
 [verified receipt](../architecture/sources/feed-operator-api.md#safe-persist-http-delivery).
 Its `run_id` and attempt come from the actual delivery request, not the

@@ -34,7 +34,7 @@ export type GardenerRole = z.infer<typeof GardenerRoleSchema>;
 
 // What each role is served besides health and schema. A route that is not listed for the role is a 404 even
 // though it is declared above, so a process started for one job cannot be asked for another job's work: the
-// shard process can never reach the history rewrite. Only the plan and publish routes are implemented in this
+// shard process can never reach the history rewrite. Only the plan, shard and publish routes are implemented in this
 // build. The others are declared so their paths and roles are fixed, and a declared route with no implementation
 // is served to no role.
 export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly GardenerCommandRoute[]>> = {
@@ -44,6 +44,15 @@ export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly Garden
   "history-rewrite": ["rewrite-corpus-history"],
   "publish-fingerprints": ["publish-gardener-fingerprints"],
 };
+
+// What a workflow tells the Gardener about the wake that started it: the runner's event name and the two inputs of a
+// manual dispatch that change what a wake does. The plan command carries it, and so does the shard command, which
+// recomputes the plan from it, so the matrix text a job was named by never chooses the code that runs.
+export const GardenerDispatchSchema = z.strictObject({
+  event: z.string().max(64).regex(/^[a-z_]*$/).describe("The runner's event name, empty when it named none."),
+  telemetry_proof: z.boolean(),
+  force: z.boolean(),
+});
 
 export const GARDENER_LEASE_HEADER = "x-idhazh-gardener-lease";
 // A lease is a 256-bit secret, carried only by the owner and its child.

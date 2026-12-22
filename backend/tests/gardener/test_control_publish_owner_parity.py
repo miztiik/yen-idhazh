@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Final
 
 import pytest
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.paths import CONFIG_DIR
 
 from idhazh.contracts.host_fingerprint import HostHardwareRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
@@ -33,6 +33,7 @@ from idhazh.telemetry import machine_api, machine_evidence
 from utilities.gardener_fingerprint_publish import land
 
 from ._garden import a_bare_origin, git, quiet_git, write
+from ._typescript_harness import SERVICE, run_harness
 from .test_control_evidence_owner_parity import require_machine_runtime, write_measured_root
 from .test_control_publish_typescript_parity import (
     RUN_ID,
@@ -45,7 +46,6 @@ from .test_plan_typescript_parity import write_owner_settings
 
 pytestmark = pytest.mark.contract
 
-SERVICE: Final = REPO_ROOT / "services" / "gardener"
 OWNER: Final = SERVICE / "src" / "run-gardener-publish.ts"
 #: The workflow run that appends, which the control run id ends with, and the attempt it is in: the second.
 RUN_NUMBER: Final = RUN_ID.rsplit("-", 1)[1]
@@ -434,31 +434,20 @@ def keep_own_bundle(root: Path, found: Evidence, *, opening: bool, reading: bool
 
 def admit_own_with_typescript(bundles: dict[str, Path], revision: str) -> dict[str, Any]:
     """What the TypeScript admission decides of each bundle: the paths it admits, or the check that refuses."""
-    bun = shutil.which("bun")
-    assert bun, "Install Bun to run the publish owner parity gate"
-    completed = subprocess.run(
-        [bun, "--no-install", "run", str(OWN_HARNESS)],
-        cwd=SERVICE,
-        input=json.dumps(
-            [
-                {
-                    "name": name,
-                    "bundle": str(bundle),
-                    "run_id": RUN_ID,
-                    "attempt": ATTEMPT,
-                    "revision": revision,
-                }
-                for name, bundle in bundles.items()
-            ]
-        ),
-        text=True,
-        encoding="utf-8",
-        capture_output=True,
-        check=False,
+    verdicts: dict[str, Any] = run_harness(
+        OWN_HARNESS,
+        [
+            {
+                "name": name,
+                "bundle": str(bundle),
+                "run_id": RUN_ID,
+                "attempt": ATTEMPT,
+                "revision": revision,
+            }
+            for name, bundle in bundles.items()
+        ],
         timeout=240,
     )
-    assert completed.returncode == 0, completed.stderr
-    verdicts: dict[str, Any] = json.loads(completed.stdout)
     return verdicts
 
 

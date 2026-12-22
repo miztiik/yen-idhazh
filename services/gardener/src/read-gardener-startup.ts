@@ -25,6 +25,13 @@ const PlanStartupSchema = z.strictObject({
   }).nullable().describe("Measure the plan under this control run id, or null when the runner has no machine runtime to measure with."),
 });
 
+const RunTasksStartupSchema = z.strictObject({
+  ...EVERY_ROLE,
+  role: z.literal("run-tasks"),
+  writesAllowed: z.literal(true).describe("The shard job pushes the shard's record and the files its tasks changed to main."),
+  run_id: RunIdSchema.describe("The wake's run id, `<UTC day>-<workflow run id>`, which the plan job minted and every record of the wake names. It is not `run.run_id`, the numeric run the server's own evidence names."),
+});
+
 // The append job names the evidence of the runs it appends by the control run id whether or not it measures itself, so the
 // id is a field of its own and not part of the measurement. The folders it reads and stages in are fixed names under `directory`.
 const PublishFingerprintsStartupSchema = z.strictObject({
@@ -35,9 +42,10 @@ const PublishFingerprintsStartupSchema = z.strictObject({
   measure: z.boolean().describe("Time the append under the machine listener and land what that leaves with it, or append without timing it."),
 });
 
-export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema, PublishFingerprintsStartupSchema]);
+export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema, RunTasksStartupSchema, PublishFingerprintsStartupSchema]);
 export type GardenerStartup = z.infer<typeof GardenerStartupSchema>;
 export type PlanStartup = Extract<GardenerStartup, { role: "plan" }>;
+export type RunTasksStartup = Extract<GardenerStartup, { role: "run-tasks" }>;
 export type PublishStartup = Extract<GardenerStartup, { role: "publish-fingerprints" }>;
 // What the owner assembles, before it adds the one-time nonce and lease.
 export type GardenerStartupDraft = GardenerStartup extends infer Member
@@ -48,6 +56,7 @@ const LeaseSchema = z.hex().length(GARDENER_LEASE_BYTES * 2);
 // startup the rest of the code sees does not.
 export const GardenerListenerStartupSchema = z.discriminatedUnion("role", [
   PlanStartupSchema.safeExtend({ lease: LeaseSchema }),
+  RunTasksStartupSchema.safeExtend({ lease: LeaseSchema }),
   PublishFingerprintsStartupSchema.safeExtend({ lease: LeaseSchema }),
 ]);
 
