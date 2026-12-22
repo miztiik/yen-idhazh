@@ -169,10 +169,12 @@ jobs:
         run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
 
       # The Gardener planner's Python parity test runs the TypeScript planner and the owner that serves it, which
-      # imports the listener host. The package's own check and tests run in the `gardener` job, so this installs
-      # them and adds no package to the list below.
+      # imports the listener host, and the landing parity test runs the TypeScript landing, which imports the delivery
+      # package. The package's own check and tests run in the `gardener` job, so this installs them and adds no package
+      # to the list below.
       - name: Install the Gardener planner for its Python parity test
         run: |
+          bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
@@ -327,6 +329,7 @@ jobs:
             backend
             config
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
             services/gardener
             services/serve-pipeline-apis
@@ -341,6 +344,7 @@ jobs:
       - name: Check and test the Gardener package
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
           bun install --frozen-lockfile --cwd services/gardener
