@@ -19,13 +19,12 @@ owner, which also times it and keeps evidence of its run
 tested, and no job calls them yet: the `run-tasks` job still runs Python
 ([run a shard](#run-a-shard)). The publish job runs the append route through its owner,
 which puts the control evidence of a wake on `main` and times its own checking
-([publish the control evidence](#publish-the-control-evidence)). The history check answers
-whether the corpus squash is due
-([check whether the squash is due](#check-whether-the-squash-is-due)); it has an owner of
-its own, and the `history` job still runs Python. The history rewrite squashes the old
-history of `main` and force-pushes it under a lease
-([rewrite the history](#rewrite-the-history)); it has an owner of its own, and no job calls
-it yet ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
+([publish the control evidence](#publish-the-control-evidence)). The `history` job runs
+the other two, each through its own owner: the history check answers whether the corpus
+squash is due ([check whether the squash is due](#check-whether-the-squash-is-due)), and
+on a due day the history rewrite squashes the old history of `main` and force-pushes it
+under a lease ([rewrite the history](#rewrite-the-history),
+[what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
 
@@ -42,8 +41,8 @@ Table A - Routes
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
 | A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
 | A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
-| A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served; no job calls it yet. |
-| A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Served; no job calls it yet. |
+| A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served. |
+| A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Served. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
 | A7 | every role | `GET /api/2026-12-21/get-gardener-schema` | Served. |
 
@@ -769,7 +768,8 @@ way is not killed and may still land; the day is recorded in the commit it pushe
 It leaves the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner)
 and `git-diagnostics.log` in `backend/var/gardener/history/rewrite/`, and for a measured
 rewrite the machine listener's `machine-state/` there and the bundle in
-`backend/var/gardener/history/control/`. None is committed.
+`backend/var/gardener/history/control/`. None is committed. The `history` job uploads the
+bundle for the append job, and the diagnostics file, when git wrote one, for a person.
 
 ## What the child logs
 

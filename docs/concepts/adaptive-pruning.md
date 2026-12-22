@@ -1,6 +1,6 @@
 # Adaptive Pruning
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-22
 
 One question, asked of every file this project writes:
 
@@ -191,12 +191,12 @@ is the count of month shards a console read opens, and no read opens a visual
 | `<dataset_root>/corpus-squash.meta.json` | Keep | none | Gardener's separate UTC history-cleanup checkpoint |
 
 The bytes those rows add to **git history** are a separate problem with a separate
-answer, and `CLAUDE.md` section 8 owns it: history is append-only, so bounding the
+answer, and `CLAUDE.md` section 7 owns it: history is append-only, so bounding the
 repository means rewriting it, which is the one force-push exception in this
 project and what it costs is stated there. The squash is the gardener's one
 `history` task: `config/gardener/corpus-squash.json` declares how many days of
-history it keeps and how often it runs, and `backend/utilities/corpus_history.py`
-is the program the `history` job of `idhazh-gardener.yml` runs to do it
+history it keeps and how often it runs, and the `history` job of
+`idhazh-gardener.yml` runs it through `services/gardener`
 ([../architecture/publishing/idhazh-gardener.md](../architecture/publishing/idhazh-gardener.md)).
 
 ### `frontend/public/` - what a reader downloads

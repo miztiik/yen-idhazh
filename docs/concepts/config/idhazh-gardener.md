@@ -211,10 +211,12 @@ never the article snapshot.
 
 Use the history job's step timings from a due run with one push to budget its
 30-minute timeout. Count checkout and setup once, a full squash per allowed
-push, and the configured delay before each retry. If the retries do not fit,
-reduce `push_attempts` (less tolerance for concurrent pushes) or review the
-job's `timeout-minutes`. After a timeout, check the committed checkpoint to
-see whether the cleanup landed.
+push, and the configured delay before each retry. The pushes and delays must also
+fit in the rewrite owner's `history_rewrite_timeout_ms`
+([Gardener API](../../reference/gardener-api.md#the-history-rewrite-owner)). If the
+retries do not fit, reduce `push_attempts` (less tolerance for concurrent pushes)
+or review the job's `timeout-minutes`. After a timeout, check the committed
+checkpoint to see whether the cleanup landed.
 
 **Every other switch ships `dry_run: true`**, and a contract test holds the
 committed tree to that. It finds every `dry_run` a declaration carries, a
@@ -336,7 +338,7 @@ Neither file's refusal quotes a word of the file.
 
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it
-rather than to `backend/utilities/corpus_history.py`. **The deletion of a folder**
+rather than to the history job's rewrite. **The deletion of a folder**
 is refused by the commit loop, where the deletions are known.
 
 ## Design rationale

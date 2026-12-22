@@ -1,11 +1,11 @@
-"""Does the history job's due check tell the four states of its stamp apart?
+"""Does the Python due check tell the four states of its stamp apart?
 
-`backend/utilities/corpus_squash_due.py` is the gate in front of the one job that
-force-pushes `main`. It runs on a shallow checkout before any install, and its
-`due` line decides whether that job takes a full clone and rewrites history.
-Each case runs it the way the job does - a fresh interpreter, committed-layout
-inputs, stdout read as step outputs - against a checkout built in a temporary
-folder.
+`backend/utilities/corpus_squash_due.py` is the Python form of the history job's
+due check. The job runs the TypeScript one, which is held to this one. It was
+written to run on a shallow checkout before any install, and its `due` line
+decides whether the job takes a full clone and rewrites history. Each case runs
+it as a step would - a fresh interpreter, committed-layout inputs, stdout read as
+step outputs - against a checkout built in a temporary folder.
 
 **The last case is the one that protects the force push.** A stamp the check
 cannot read must end it with no `due` printed at all, because the job reads a

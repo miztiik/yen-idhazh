@@ -42,7 +42,7 @@ cannot change which tasks a wake plans.
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
 | 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. `services/gardener/src/land-shard-commit.ts` lands a shard the same way in TypeScript; no job calls it yet |
-| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript, and each is a route of the Gardener's own service ([check](../../reference/gardener-api.md#check-whether-the-squash-is-due), [rewrite](../../reference/gardener-api.md#rewrite-the-history)), with an owner program for each; no job calls either route yet |
+| 7 | `history` | `services/gardener/src/run-gardener-history-check.ts`, then, on a due day, `services/gardener/src/run-gardener-history-rewrite.ts` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. Each is the owner of the Gardener's own service ([check](../../reference/gardener-api.md#check-whether-the-squash-is-due), [rewrite](../../reference/gardener-api.md#rewrite-the-history)), run from the workflow's revision over a separate checkout of `main`. `backend/utilities/corpus_squash_due.py` and `corpus_history.py` do the same in Python, and are the oracle the TypeScript is held to |
 | 8 | `publish-fingerprints` | `services/gardener/src/run-gardener-publish.ts` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md#publish-the-control-evidence)); with the machine runtime prepared it also times its own checking and lands that evidence with the rest. `backend/utilities/gardener_fingerprint_publish.py` appends the same evidence in Python, and is the oracle the TypeScript owner is held to |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
@@ -314,7 +314,7 @@ flowchart TB
     OK["exit 0"]
     ALARM["exit 1<br/>naming the failed task<br/>or what it downloaded"]
     REFUSED["exit 3<br/>refused: main did not<br/>move, nothing landed"]
-    HIST["history job, once every shard<br/>has ended, unless cancelled or a telemetry proof:<br/>corpus_squash_due.py, then,<br/>on a due day, corpus_history.py<br/>squashes and force-pushes main<br/>with a lease on the tip it read"]
+    HIST["history job, once every shard<br/>has ended, unless cancelled or a telemetry proof:<br/>run-gardener-history-check.ts, then,<br/>on a due day, run-gardener-history-rewrite.ts<br/>squashes and force-pushes main<br/>with a lease on the tip it read"]
     OPENINGS["publish-fingerprints job:<br/>append the exact native control evidence"]
   end
 
@@ -382,12 +382,12 @@ that shard's push has already ended, and its work is tried again at the next
 wake either way. A failed `plan` job, which skips every shard, does not hold it
 off either, and a person's cancel still stops it.
 
-**The history job writes its record with the plan job's run id**, so every
-record of one run carries one id even when the run crosses 00:00 UTC, and the
+**The history job's control evidence carries the plan job's run id**, so every
+piece of one run carries one id even when the run crosses 00:00 UTC, and the
 job makes an id from its own UTC day only when a failed `plan` job left none.
 
-**The push carries a lease, and a moved tip makes the squash retry.**
-`corpus_history.py` pushes with `--force-with-lease=refs/heads/main:<tip>`,
+**The push carries a lease, and a moved tip makes the squash retry.** The
+rewrite pushes with `--force-with-lease=refs/heads/main:<tip>`,
 naming the tip it read before it rewrote anything, so git refuses the push if
 another run landed a commit meanwhile. The program then waits
 `push_retry_delay_seconds`, fetches `main`, and runs the whole squash again on
@@ -423,7 +423,7 @@ one writer into an older day, and a compaction takes its file at the next wake
 After the writer run lands, dispatch **Idhazh Gardener** with
 `telemetry_proof=true` and `force=false`. The selector
 defaults off and admits only the active `compact-host-fingerprint` and
-`compact-task-performance` declarations. The standard-library planner and
+`compact-task-performance` declarations. The planner and
 numbered shard runner read the same GitHub dispatch event, so the displayed
 matrix matches the tasks that run. Combining the selector with `force` is
 refused before planning. History is skipped even if its cadence is due or the
@@ -459,11 +459,12 @@ declares no task, and two modules that would serve one name (`old-days.py` besid
 that silently stopped deleting.
 
 **A history task handed to the runner is refused before anything runs.** The
-only program that runs one is `backend/utilities/corpus_history.py`, which binds
-the task itself and runs its git in the history job. A history task run through
+only program that runs one is the history job's rewrite
+(`services/gardener/src/rewrite-corpus-history.ts`), which records the run itself
+and runs its own git. A history task run through
 `idhazh gardener run-task`, or put in a shard, would record the squash as done -
 stamping `last_run` - without squashing anything, and put the next real squash
-off by a whole `every_days`. So the runner exits 2 and names that program, and
+off by a whole `every_days`. So the runner exits 2, and
 nothing runs. `lifecycle_status: paused` is how a person holds the squash back.
 
 **Every path a task touched must sit inside what it owns.** What it took and
@@ -670,12 +671,12 @@ than 0 and its job turns red, a warning when nothing landed because main moved
 on, and information otherwise. The publisher prints nothing about a push that
 worked or failed: the event says it once.
 
-**A crash prints where it broke, never what it said.** When an exception ends a
-program the gardener's workflow runs - the plan, a shard, the due check or the
-squash - or any command reached through `idhazh`, the trace names the
-exception and each exception chained to it by its type, and each frame by its
-module and line, such as `idhazh.config:310`, in Python's own layout. It never
-prints a message, an argument or a local, because a message can quote a ledger
+**A crash prints where it broke, never what it said.** When an exception ends one
+of the Gardener's Python programs - a shard, or the plan, due check or squash
+program kept as an oracle - or any command reached through `idhazh`, the trace
+names the exception and each exception chained to it by its type, and each frame
+by its module and line, such as `idhazh.config:310`, in Python's own layout. It
+never prints a message, an argument or a local, because a message can quote a ledger
 row or what GitHub's API or a file returned (Guardrail #11). `__main__` in a
 frame is the program the step ran, or the command's own entry. The exit code is
 still Python's own, 1, and the squash prints the same trace when a run cannot be
@@ -907,9 +908,9 @@ status, and no event or summary page.
 ### Control runner evidence
 
 The `plan`, `history` and `publish-fingerprints` runners each take one native
-opening fingerprint when enabled. `history` measures `check-history-eligibility`
-with [Host Probes](../../reference/host-probe-api.md); the Gardener service's own
-routes measure `plan` and `prepare-control-append`.
+opening fingerprint when enabled, and the Gardener service's own routes measure
+`plan`, `check-history-eligibility`, `corpus-squash` and
+`prepare-control-append`.
 The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
@@ -920,9 +921,9 @@ The Gardener service's plan route takes the `plan` evidence itself
 ([measure the plan](../../reference/gardener-api.md#measure-the-plan)): it starts
 the machine listener, takes the opening fingerprint, times only its planning and
 keeps the two native files and their receipts as a bundle laid out as the Python
-wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
-the Python wrapper profiles its own process. The plan job asks for it and uploads
-the bundle.
+wrapper lays out its own. On Linux its row also carries the machine's CPU and
+memory and the planning process's own. The plan job asks for it and uploads the
+bundle.
 
 The Gardener service's history check route takes `check-history-eligibility` the
 same way ([check whether the squash is due](../../reference/gardener-api.md#check-whether-the-squash-is-due)),
@@ -930,8 +931,8 @@ with its opening under the job's name, `history`, and keeps both in one bundle u
 the code root, which the history rewrite reads the opening back from, so one
 opening serves both operations. The rewrite route times its own run as
 `corpus-squash` into the same bundle
-([rewrite the history](../../reference/gardener-api.md#rewrite-the-history)). No job
-calls either route yet.
+([rewrite the history](../../reference/gardener-api.md#rewrite-the-history)). The
+history job asks for both and uploads the bundle.
 
 The Gardener service's publish route verifies and appends the same evidence in
 TypeScript ([publish the control evidence](../../reference/gardener-api.md#publish-the-control-evidence)).
@@ -944,12 +945,13 @@ its verdict to the Python verifier's over the same downloads, and
 message, committer and exit code. The reference page lists the few places the route
 is stricter on purpose. The append job runs the route, through `run-gardener-publish.ts`.
 
-History runs the original commands on their fresh `main` checkouts with the
-same permissions. Its credential-free instrument checkout stays on the
-workflow revision, which is the recording producer's revision, not the revision
-of the input tree. Its profiles contain elapsed and available whole-machine
-readings, not CPU or RAM of the process waiting for the history command. A
-failed or skipped setup does not produce a squash observation.
+The history job runs the service from the workflow's revision, in a checkout that
+keeps no credential, over a separate checkout of `main` that it reads and rewrites
+with the job's own permissions. Its rows name the producing revision, not the
+revision of the input tree. On Linux the check's row carries the machine's CPU and
+memory and its own process's; the squash's carries the machine's only, because git
+does the work in processes of its own. A job whose machine runtime was not
+prepared runs the same, unmeasured.
 
 The planner and history jobs upload their retained receipts and files after
 work, including after a task error if the job is not cancelled. The final job
@@ -1216,10 +1218,9 @@ Every other git call in this repository already lives under `backend/utilities/`
 for the same reason. So the runner writes the record and hands back the paths,
 and `gardener_publish.py` reads the commit, calls it and lands them. A task that
 must run git itself has the same limit, and the corpus rewrite is the one that
-does: `backend/utilities/corpus_history.py` runs its git - the boundary, the new
-root, the replay and the push - in the history job, and binds the
-`corpus-squash` task through the registry only for the step that needs none,
-recording the run. It never lands through `gardener_publish.py`, whose reset to
+does: the Gardener service's history rewrite runs its git - the boundary, the new
+root, the replay and the push - in the history job, and records the run itself.
+It never lands through `gardener_publish.py`, whose reset to
 `origin/main` would throw the rewrite away.
 
 **2026-09-30: the alarm is on what a shard downloads, and it is 128 MB.** Over
@@ -1245,7 +1246,7 @@ compaction's `ledger` key already has, so the task never parses its own name and
 that is what the core counts (Fowler and Carmack).
 
 **2026-09-28: the runner refuses a history task.** Run anywhere but
-`corpus_history.py`, it stamps `last_run` without squashing and puts the next
+the history job's rewrite, it stamps `last_run` without squashing and puts the next
 squash off a whole cadence. Nothing is lost: `lifecycle_status: paused` holds the
 squash back, and `dry_run: true` rehearses it (Fowler and Carmack).
 
@@ -1256,7 +1257,7 @@ job's `permissions` replace the workflow's, so each job lists its whole set.
 
 **2026-09-28: the history job checks out `main`, both times.** A checkout takes
 the commit the run was created at unless told otherwise, and the shards push
-after that. `corpus_history.py` pushes with a lease on the tip its checkout
+after that. The rewrite pushes with a lease on the tip its checkout
 holds, so without `ref: main` the first push of every due wake would be
 refused and the squash done a second time (Carmack).
 
