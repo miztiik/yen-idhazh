@@ -143,19 +143,22 @@ describe("the publication identity", () => {
   });
 
   test.each([
-    ["no file", null, "is missing"],
-    ["text that is not JSON", "{not json", "is invalid: expected only a single-line name and a valid email"],
-    ["a byte-order mark", `\uFEFF${JSON.stringify(PUBLICATION_IDENTITY)}`, "is invalid: expected only a single-line name and a valid email"],
-    ["a key it does not know", JSON.stringify({ ...PUBLICATION_IDENTITY, extra: 1 }), "is invalid: expected only a single-line name and a valid email"],
-    ["a name with an angle bracket", JSON.stringify({ name: "A <b>", email: "a@example.test" }), "is invalid: expected only a single-line name and a valid email"],
-    ["a name that starts with a space", JSON.stringify({ name: " A", email: "a@example.test" }), "is invalid: expected only a single-line name and a valid email"],
-    ["a name on two lines", JSON.stringify({ name: "A\nB", email: "a@example.test" }), "is invalid: expected only a single-line name and a valid email"],
-    ["an email that is not an address", JSON.stringify({ name: "A", email: "Breaking: click https://example.invalid/now" }), "is invalid: expected only a single-line name and a valid email"],
-  ])("refuses %s, naming the file and our own rule", async (_label, text, rule) => {
+    ["no file", null, "missing"],
+    ["text that is not JSON", "{not json", "not-json"],
+    ["a byte-order mark", `\uFEFF${JSON.stringify(PUBLICATION_IDENTITY)}`, "not-json"],
+    ["JSON that is not an object", "[]", "invalid_type@"],
+    ["a key it does not know", JSON.stringify({ ...PUBLICATION_IDENTITY, extra: 1 }), "unrecognized_keys@"],
+    ["no email", JSON.stringify({ name: "A" }), "invalid_type@email"],
+    ["a name with an angle bracket", JSON.stringify({ name: "A <b>", email: "a@example.test" }), "invalid_format@name"],
+    ["a name that starts with a space", JSON.stringify({ name: " A", email: "a@example.test" }), "invalid_format@name"],
+    ["a name on two lines", JSON.stringify({ name: "A\nB", email: "a@example.test" }), "invalid_format@name"],
+    ["an email that is not an address", JSON.stringify({ name: "A", email: "Breaking: click https://example.invalid/now" }), "invalid_format@email"],
+  ])("refuses %s, naming the file and a closed rule and nothing the file held", async (_label, text, rule) => {
     const failure = await readPublicationIdentity(await writeIdentity(text)).then(() => null, (error: unknown) => error);
     expect(failure).toBeInstanceOf(GardenerDeclarationRefusal);
     expect(failure).toMatchObject({ file: "config/data-delivery.json", rule });
-    expect((failure as Error).message).not.toContain("example.invalid");
+    // The message is the file and the rule and no more, so no word of the name, the email or the planted address is in it.
+    expect((failure as Error).message).toBe(`config/data-delivery.json ${rule}`);
   });
 });
 

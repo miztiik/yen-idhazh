@@ -1,6 +1,6 @@
 # Gardener API
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How does a workflow job ask the Gardener to do one piece of its work, and which of its routes exist today?
 
@@ -93,19 +93,22 @@ Table C - Refusal codes
 The plan route returns C1 and C2 only; the others belong to the routes still to
 come. A refusal quotes no text the process read: the file is a path this
 repository's layout or the config's own checked task name makes, and the rule is
-one of a closed few, so a word of a committed file never reaches a reply or a log.
+a word or an id from a closed set, so a word of a committed file never reaches a
+reply or a log.
 
 ### What a refused config names
 
 `file` is the committed file, from the repository root with POSIX separators:
-`config/gardener/config/idhazh_gardener.json`, or `config/gardener/<task>.json` for
-a task the config names. The task name has already passed the config's slug rule,
-so no text of a file makes the path. The schema refuses a `file` that is not a
+`config/gardener/config/idhazh_gardener.json`, `config/gardener/<task>.json` for a
+task the config names, or another config file a Gardener step reads, such as
+`config/data-delivery.json`. The task name has already passed the config's slug
+rule, so no text of a file makes the path. The schema refuses a `file` that is not a
 `.json` path under `config/`, and one that is absolute, climbs with `..` or holds a
 backslash.
 
-`rule` is one of four spellings, and never a sentence. The schema refuses one with
-a space, a quote, `::` or a line break, so none can be sent.
+`rule` is one of five spellings, and never a sentence. The schema refuses one with
+a space, a quote, `::` or a line break, and one that is not on the closed list, so
+none can be sent.
 
 - `missing`: nothing is there to read, no file or a folder in its place.
 - `unreadable`: the file is there and could not be read.
@@ -117,9 +120,15 @@ a space, a quote, `::` or a line break, so none can be sent.
   down to the fault, with the position of a list item left out and a key the file
   made up, one a record holds such as a name under `series`, shown as `*`. A fault at
   the top of the file has no keys, so it reads `unrecognized_keys@`.
+- One word of the closed list of hand-written rules: `not-an-object`,
+  `not-a-whole-day-count`, `window-not-days` and `window-before-first-day`. A reader
+  that checks a rule by hand, where no contract names it, has one word for the rule,
+  and two keys that break the same rule share its word. The list is
+  `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
+  and to the table in the Gardener config page.
 
 For example `too_small@window.value`, `custom@monthly_keep_days`,
-`invalid_key@series.*` and `unrecognized_keys@`. Only the first fault of a file is
+`invalid_key@series.*` and `not-a-whole-day-count`. Only the first fault of a file is
 named, and the rules it can name are listed in
 [Gardener config](../concepts/config/idhazh-gardener.md#what-the-loader-refuses).
 
@@ -207,7 +216,7 @@ Table E - Service bounds
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
 | E1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes. |
-| E2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7208 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
+| E2 | `max_response_bytes` | 32768 | The largest reply, readiness line or schema document either side reads. The largest today is the plan role's schema at 7278 bytes, so the bound leaves about four and a half times that; the plan reply for the 44 committed tasks is 3020. |
 | E3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
 | E4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
 | E5 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
@@ -244,8 +253,12 @@ contract's own sentence could not be the rule: the `reads` rule quotes a committ
 folder, and a built-in check can quote the value it refused. So the rule is the
 validator's issue code and the contract's keys, which the contracts' own tests
 already pin for every rule they wrote, and the file is a path the layout or a
-checked task name makes. The next refusal that carries a payload of its own, a named
-check for `CHECK_REFUSED`, is the point to make the reply a union on `code`.
+checked task name makes. A rule a reader checks by hand has no issue code, so it is
+one word of a closed list, one word for a rule, in place of the sentence it used to
+carry. Two keys that break the same rule share its word: the word says what is
+wrong, and the declaration is short enough to read for the key. The next refusal that
+carries a payload of its own, a named check for `CHECK_REFUSED`, is the point to
+make the reply a union on `code`.
 
 ## See also
 

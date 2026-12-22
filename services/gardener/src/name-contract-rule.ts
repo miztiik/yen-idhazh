@@ -1,5 +1,6 @@
 /** Which closed rule names the first issue a contract found, using only the keys the contract declares? */
 import type { z } from "zod";
+import type { ContractRule } from "./declare-gardener-refusals";
 
 // Only the parts of a validator's definition this walk reads. A validator is read by its `type` word and never by
 // its class, so a contract built by another copy of the library reads the same.
@@ -64,7 +65,7 @@ function stepInto(nodes: readonly Node[], segment: PropertyKey): { shown: string
  * `<issue code>@<key path>` for the first issue `error` holds, found by validating against `schema`. The issue's own
  * message is never read: a built-in message can quote the value it refused, and a contract's can quote a path.
  */
-export function nameContractRule(schema: Node, error: z.ZodError): string {
+export function nameContractRule(schema: Node, error: z.ZodError): ContractRule {
   const issue = error.issues[0];
   if (issue === undefined) throw new TypeError("A failed validation holds at least one issue");
   const keys: string[] = [];

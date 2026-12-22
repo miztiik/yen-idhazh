@@ -1,6 +1,7 @@
 /** Does a refusal name only a committed config file and a closed rule, and stop any reader that would name more? */
 import { describe, expect, test } from "bun:test";
-import { BrokenDeclarationSchema, GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
+import { BrokenDeclarationSchema, GardenerDeclarationRefusal, HAND_WRITTEN_RULES } from "../src/declare-gardener-refusals";
+import type { DeclarationRule } from "../src/declare-gardener-refusals";
 
 const FILE = "config/gardener/seen.json";
 // Text no refusal may repeat.
@@ -33,7 +34,7 @@ describe("the file a declaration names", () => {
 
 describe("the rule a declaration names", () => {
   test.each([
-    "missing", "unreadable", "not-json", "too_small@window.value", "custom@monthly_keep_days", "invalid_key@series.*", "unrecognized_keys@",
+    "missing", "unreadable", "not-json", "window-not-days", "too_small@window.value", "custom@monthly_keep_days", "invalid_key@series.*", "unrecognized_keys@",
   ])("%s is a closed rule", rule => {
     expect(named({ rule })).toBe(true);
   });
@@ -50,6 +51,11 @@ describe("the rule a declaration names", () => {
     ["a path with no code", "@window.value"],
     ["nothing", ""],
     ["more than a rule can be", `custom@${"a".repeat(260)}`],
+    ["a kebab word that is on no list", "window-not-day"],
+    ["a listed word with a capital", "Window-not-days"],
+    ["a listed word with a hyphen after it", "window-not-days-"],
+    ["a listed word with a path after it", "window-not-days@window"],
+    ["a listed word with a sentence after it", "window-not-days at window.value"],
   ])("%s is refused", (_label, rule) => {
     expect(named({ rule })).toBe(false);
   });
@@ -57,11 +63,16 @@ describe("the rule a declaration names", () => {
   test("a declaration holds a file and a rule and nothing else", () => {
     expect(named({ message: MARKER })).toBe(false);
   });
+
+  test("each hand-written word is one lower-case kebab word, never a sentence or a contract id", () => {
+    for (const word of HAND_WRITTEN_RULES) expect(word).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
+  });
 });
 
 describe("a reader that offers more than the grammar", () => {
   test("is stopped by a fixed sentence that holds none of what it offered", () => {
-    const stopped = (() => { try { return new GardenerDeclarationRefusal(FILE, `breaks ${MARKER}`); } catch (error) { return error; } })();
+    const offered = `breaks ${MARKER}` as DeclarationRule;
+    const stopped = (() => { try { return new GardenerDeclarationRefusal(FILE, offered); } catch (error) { return error; } })();
 
     expect(stopped).toBeInstanceOf(TypeError);
     expect((stopped as TypeError).message).not.toContain(MARKER);

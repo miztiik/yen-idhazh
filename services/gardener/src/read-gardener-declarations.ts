@@ -6,13 +6,13 @@ import type { GardenerConfig, TaskPolicy } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import { GardenerDeclarationRefusal } from "./declare-gardener-refusals";
 import { nameContractRule } from "./name-contract-rule";
+import { nameReadFailure } from "./name-read-failure";
 
 // Where the committed files sit under a config root. The config cannot name its own place, so these are
 // the repository's layout and not a knob.
 const GARDENER_CONFIG_FILE = "gardener/config/idhazh_gardener.json";
 const DECLARATION_FOLDER = "gardener";
 
-const MISSING_CODES = new Set(["ENOENT", "ENOTDIR", "EISDIR"]);
 // A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.
 const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -22,12 +22,6 @@ export type GardenerDeclarations = {
   // is never opened, so an unrelated file in the folder cannot change a wake.
   readonly tasks: ReadonlyMap<string, TaskPolicy>;
 };
-
-/** `missing` when a read failed because nothing is there to read, `unreadable` for any other failed read. */
-export function nameReadFailure(error: unknown): "missing" | "unreadable" {
-  const code = error instanceof Error && "code" in error ? String(error.code) : "";
-  return MISSING_CODES.has(code) ? "missing" : "unreadable";
-}
 
 async function readCommittedJson(configRoot: string, relative: string): Promise<unknown> {
   const file = `config/${relative}`;

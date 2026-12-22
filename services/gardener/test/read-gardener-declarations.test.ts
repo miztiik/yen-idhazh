@@ -1,7 +1,7 @@
 /** Does a wake read only the declarations its config names, refuse what breaks a contract by a closed rule, and never quote the file it refused? */
 import { afterAll, describe, expect, test } from "bun:test";
 import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
-import { nameReadFailure, readGardenerDeclarations } from "../src/read-gardener-declarations";
+import { readGardenerDeclarations } from "../src/read-gardener-declarations";
 import {
   buildConfigFile, buildDeclaration, makeConfigRoot, removeConfigRoots, writeCommittedFile, writeGarden,
 } from "./build-gardener-config";
@@ -64,13 +64,6 @@ describe("which files a wake reads", () => {
 
     expect(refusal.file).toBe("config/gardener/config/idhazh_gardener.json");
     expect(refusal.rule).toBe("missing");
-  });
-
-  test("a declaration that is a folder is missing, and a read that failed for any other reason is unreadable", () => {
-    for (const code of ["ENOENT", "ENOTDIR", "EISDIR"]) expect(nameReadFailure(Object.assign(new Error(MARKER), { code }))).toBe("missing");
-    for (const code of ["EACCES", "EPERM", "EIO", "EMFILE"]) expect(nameReadFailure(Object.assign(new Error(MARKER), { code }))).toBe("unreadable");
-    expect(nameReadFailure(new Error(MARKER))).toBe("unreadable");
-    expect(nameReadFailure(MARKER)).toBe("unreadable");
   });
 });
 
