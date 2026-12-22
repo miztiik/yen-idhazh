@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "zod": "^4.1.12"
   },
   "devDependencies": {
