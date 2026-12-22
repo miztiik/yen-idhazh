@@ -352,8 +352,8 @@ jobs:
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test
-      # The plan job still runs the Python planner, so the TypeScript planner, and the owner that serves it, are
-      # held to its bytes.
+      # The Python planner and the Python verifier the publish job still runs are the oracles: the TypeScript planner,
+      # and the owner that serves it, are held to the planner's bytes and to the verifier's verdicts.
       - name: Hold the TypeScript planner to the Python planner
         run: |
           pip install -e ".[dev]"
