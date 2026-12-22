@@ -19,7 +19,7 @@ says how they are held to the Python models until those are deleted.
 
 | Knob | Committed | What it decides |
 | --- | --- | --- |
-| `version` | `2026-10-06` | The UTC day this file's shape last changed |
+| `version` | `2026-12-22` | The UTC day this file's shape last changed |
 | `attempts` | `6` | How many times one shard may try to push. If every try fails and main did not move, main refused the push, and the shard exits 3. If main moved, other writers are landing, and the shard warns and exits 0 |
 | `shards` | `5` | The most shards a wake splits into. Fewer run when there are fewer tasks |
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
