@@ -1,11 +1,20 @@
 <script lang="ts">
-	/** Offer a local reread and the ledger queries that fed this panel. */
+	/** Offer the ledger queries that fed this panel, then a local reread. */
 	import { onDestroy } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { PanelControls } from '$lib/console/panel-controls';
-	import PanelQueryPopover from '$lib/components/PanelQueryPopover.svelte';
 
 	let { controls, title }: { controls: PanelControls; title: string } = $props();
+	// A false build flag drops the query popover from the site.
+	const loadQueryPopover = __SHOW_PANEL_QUERY__
+		? () => import('$lib/components/PanelQueryPopover.svelte').then(
+				(module) => module.default,
+				(error: unknown) => {
+					console.warn('[console] The query panel could not be loaded.', error);
+					return null;
+				}
+			)
+		: null;
 	let busy = $state(false);
 	let status = $state('');
 	let unavailable = $state(false);
@@ -42,14 +51,18 @@
 </script>
 
 <div class="record-actions" data-panel-controls>
+	{#if loadQueryPopover && controls.queries?.length}
+		{#await loadQueryPopover()}
+			<span class="action-slot" aria-hidden="true"></span>
+		{:then Popover}
+			{#if Popover}<Popover queries={controls.queries} {title} />{/if}
+		{/await}
+	{/if}
 	{#if controls.refresh}
 		<button type="button" data-panel-refresh title="Refresh" aria-label="Refresh" aria-disabled={busy}
 			onclick={refresh}>
-			<Icon id="list-refresh" size={18} />
+			<Icon id="panel-refresh" size={14} />
 		</button>
-	{/if}
-	{#if controls.queries?.length}
-		<PanelQueryPopover queries={controls.queries} {title} />
 	{/if}
 	<span role="status" class:visible={status !== ''} class:unavailable data-panel-refresh-status>{status}</span>
 </div>
@@ -61,30 +74,77 @@
 		align-items: center;
 		gap: var(--console-control-gap);
 	}
-	.record-actions :global([data-panel-refresh]),
+	.record-actions [data-panel-refresh],
+	.record-actions :global([data-panel-query-toggle]),
+	.action-slot {
+		flex: none;
+		inline-size: var(--console-panel-action);
+		block-size: var(--console-panel-action);
+	}
+	.record-actions [data-panel-refresh],
 	.record-actions :global([data-panel-query-toggle]) {
 		display: inline-grid;
 		place-items: center;
-		inline-size: var(--console-control-min-height);
-		block-size: var(--console-control-min-height);
 		padding: 0;
-		border: 1px solid var(--color-rule-strong);
+		border: 1px solid transparent;
 		border-radius: var(--radius-full);
-		background: var(--color-surface);
+		background: transparent;
 		color: var(--color-text-secondary);
 		cursor: pointer;
 	}
-	.record-actions :global(button:hover),
-	.record-actions :global(button[aria-expanded='true']) {
+	.record-actions [data-panel-refresh]:hover,
+	.record-actions :global([data-panel-query-toggle]:hover) {
+		border-color: var(--color-rule-strong);
 		background: var(--color-surface-sunken);
 		color: var(--color-text);
 	}
-	.record-actions :global(button:focus-visible) {
+	.record-actions :global([data-panel-query-toggle][aria-expanded='true']) {
+		border-color: var(--color-accent);
+		background: var(--color-surface-sunken);
+		color: var(--color-accent-strong);
+	}
+	.record-actions [data-panel-refresh]:focus-visible,
+	.record-actions :global([data-panel-query-toggle]:focus-visible) {
 		outline: var(--console-chart-line-width) solid var(--color-focus);
 		outline-offset: var(--space-1);
 	}
-	button[aria-disabled='true'] { cursor: progress; }
-	span {
+	.record-actions [data-panel-refresh] { position: relative; }
+	.record-actions [data-panel-refresh][aria-disabled='true'] { cursor: progress; }
+	/* While a refresh runs, a beam circles the button's outline. */
+	.record-actions [data-panel-refresh][aria-disabled='true']::after {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		border-radius: inherit;
+		background: var(--gradient-wordmark);
+		-webkit-mask-image: conic-gradient(transparent, #000),
+			radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+		mask-image: conic-gradient(transparent, #000),
+			radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+		-webkit-mask-composite: source-in;
+		mask-composite: intersect;
+		animation: refresh-orbit 1.35s linear infinite;
+	}
+	@keyframes refresh-orbit {
+		to { transform: rotate(1turn); }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.record-actions [data-panel-refresh][aria-disabled='true']::after {
+			-webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+			mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+			opacity: 0.65;
+			animation: none;
+		}
+	}
+	@media (max-width: 639px) {
+		.record-actions [data-panel-refresh],
+		.record-actions :global([data-panel-query-toggle]),
+		.action-slot {
+			inline-size: var(--console-panel-action-phone);
+			block-size: var(--console-panel-action-phone);
+		}
+	}
+	[role='status'] {
 		position: absolute;
 		z-index: 1;
 		inset-block-start: calc(100% + var(--space-1));
@@ -93,7 +153,7 @@
 		max-inline-size: calc(100dvw - 2 * var(--gutter) - 2 * var(--console-panel-padding));
 		pointer-events: none;
 	}
-	span.visible {
+	[role='status'].visible {
 		padding: var(--space-1) var(--space-2);
 		border: 1px solid var(--color-rule-strong);
 		border-radius: var(--radius-sm);
@@ -103,5 +163,5 @@
 		line-height: var(--console-small-leading);
 		box-shadow: var(--shadow-md);
 	}
-	span.unavailable { color: var(--band-low); }
+	[role='status'].unavailable { color: var(--band-low); }
 </style>

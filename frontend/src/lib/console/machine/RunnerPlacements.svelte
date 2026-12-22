@@ -60,9 +60,13 @@
 			value={grain} onChange={(value) => { grain = value; runSelection.clear(); }} />
 		<HardwareSlotControl selection={daySelection} unit="day" />
 	{/snippet}
+	{#snippet headline()}
+		{#if view.placements}
+			<HeadlineMetric series={dailyCounts} index={daySelection.active ?? -1}
+				formatValue={(value) => `${number(value)} jobs`} />
+		{/if}
+	{/snippet}
 	{#if view.placements}
-		<HeadlineMetric series={dailyCounts} index={daySelection.active ?? -1}
-			formatValue={(value) => `${number(value)} jobs`} />
 		<HardwarePlot name="runner-placements" label="Recorded jobs by reported L3 capacity, per UTC day"
 			{chart} slots={days} series={daySeries} selection={daySelection} stacked integerTicks />
 		{#if grain === 'run'}

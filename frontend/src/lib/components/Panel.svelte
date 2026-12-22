@@ -52,6 +52,8 @@
 		intro = null,
 		scriptless = null,
 		actions = null,
+		filters = null,
+		headline = null,
 		controls,
 		chartHeading = false,
 		titleHelp = null,
@@ -92,6 +94,10 @@
 		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
+		/** Choices that narrow what the panel draws; they open its control line. */
+		filters?: Snippet | null;
+		/** The headline figure of a panel without filters; it shares the control line. */
+		headline?: Snippet | null;
 		controls?: PanelControls;
 		/** The shared chart title and description typography. */
 		chartHeading?: boolean;
@@ -121,6 +127,8 @@
 	const resolvedQuestion = $derived(question ?? (verdict ? 'is it working' : undefined));
 	const reservedName = $derived(reserved?.name ?? id ?? '');
 	const reservedLabel = $derived(reserved?.label ?? title);
+	const contentReady = $derived(normalizedState === 'ready' || reserved === null);
+	const hasControlLine = $derived(actions !== null || filters !== null || headline !== null);
 </script>
 
 {#snippet headingText()}
@@ -128,6 +136,15 @@
 		{#if glyph}{@render glyph()}{/if}
 		{title}
 	</svelte:element>
+{/snippet}
+
+{#snippet actionBar()}
+	{#if actions || showPanelControls}
+		<div class="panel-actions" class:has-group={actions !== null}>
+			{#if actions}<div class="panel-action-group">{@render actions()}</div>{/if}
+			{#if panelControls !== undefined && showPanelControls}<PanelActions controls={panelControls} {title} />{/if}
+		</div>
+	{/if}
 {/snippet}
 
 <section
@@ -158,13 +175,20 @@
 				{@render headingText()}
 			{/if}
 		</div>
-		{#if actions || showPanelControls}
-			<div class="panel-actions">
-				{@render actions?.()}
-				{#if panelControls !== undefined && showPanelControls}<PanelActions controls={panelControls} {title} />{/if}
+		{#if !hasControlLine}{@render actionBar()}{/if}
+		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
+		{#if hasControlLine}
+			<div class="panel-tools">
+				{#if filters}
+					<div class="panel-filters">{#if contentReady}{@render filters()}{/if}</div>
+				{:else if headline}
+					<div class="panel-headline" class:pending={!contentReady && normalizedState === 'loading'}>
+						{#if contentReady}{@render headline()}{/if}
+					</div>
+				{/if}
+				{@render actionBar()}
 			</div>
 		{/if}
-		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}
 	</header>
 	<div class="panel-body">
 		{#if intro}{@render intro()}{/if}
@@ -374,19 +398,72 @@
 		inline-size: 100%;
 	}
 
-	.panel-actions {
+	.panel-tools {
+		display: flex;
+		flex: 1 0 100%;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--console-control-gap) var(--console-panel-gap);
+		min-inline-size: 0;
+	}
+
+	.panel-filters,
+	.panel-headline {
+		flex: 1 1 14rem;
+		min-inline-size: 0;
+	}
+
+	.panel-filters:empty,
+	.panel-headline:empty:not(.pending) {
+		display: none;
+	}
+
+	.panel-headline.pending {
+		min-block-size: calc(var(--headline-value-row) + var(--headline-meta-row) + var(--headline-row-gap));
+	}
+
+	.panel-actions,
+	.panel-action-group {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: flex-end;
 		gap: var(--space-2);
-		flex: none;
+		min-inline-size: 0;
+	}
+
+	.panel-actions {
 		margin-inline-start: auto;
+	}
+
+	.panel-actions :global(.record-actions) {
+		margin-inline-start: auto;
+	}
+
+	/* Buttons on the title row arrive with the data, so they add no height. */
+	.panel-head > .panel-actions {
+		margin-block: calc((var(--console-panel-title-leading) - var(--console-panel-action)) / 2);
 	}
 
 	@media (max-width: 639px) {
 		.panel-head {
 			column-gap: var(--console-control-gap);
+		}
+
+		.panel-head > .panel-actions {
+			margin-block: calc((var(--console-panel-title-leading) - var(--console-panel-action-phone)) / 2);
+		}
+
+		/* Toggle left, Query and Refresh right, above the filters or headline. */
+		.panel-tools .panel-actions.has-group {
+			order: -1;
+			flex: 1 0 100%;
+			flex-wrap: nowrap;
+			align-items: flex-start;
+		}
+
+		.panel-tools .panel-action-group {
+			justify-content: flex-start;
 		}
 	}
 

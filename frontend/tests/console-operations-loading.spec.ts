@@ -661,15 +661,19 @@ test('mobile Operations A1 chrome fits 48px bar, 4 zero-clip tabs, inline Corpus
 	const corpusPanel = page.locator('[data-console-panel-id="corpus-harvester"]');
 	const headerBoxes = await corpusPanel.evaluate((node) => {
 		const title = node.querySelector('.panel-title-row')!.getBoundingClientRect();
-		const actions = node.querySelector('.panel-actions')!.getBoundingClientRect();
 		const groove = node.querySelector('[data-sliding-groove]')!;
+		const toggle = groove.getBoundingClientRect();
+		const controls = node.querySelector('[data-panel-controls]')!.getBoundingClientRect();
 		return {
-			sameRow: title.top < actions.bottom && actions.top < title.bottom,
+			below: toggle.top >= title.bottom,
+			sameRow: toggle.top < controls.bottom && controls.top < toggle.bottom,
+			apart: toggle.right < controls.left,
 			grooveBg: getComputedStyle(groove).backgroundImage,
 			grooveColor: getComputedStyle(groove).backgroundColor
 		};
 	});
-	expect(headerBoxes.sameRow, 'Corpus title and By run / By day toggle stay inline on 390px').toBe(true);
+	expect(headerBoxes.below, 'the toggle row sits under the title on 390px').toBe(true);
+	expect(headerBoxes.sameRow && headerBoxes.apart, 'toggle left, Query and Refresh right').toBe(true);
 	expect(headerBoxes.grooveBg).toBe('none');
 	expect(headerBoxes.grooveColor).toBe('rgb(17, 17, 15)');
 

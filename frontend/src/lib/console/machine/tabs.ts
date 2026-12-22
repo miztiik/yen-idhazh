@@ -2,11 +2,11 @@
 import type { IconId } from '../../icons/generated';
 
 export const MACHINE_TABS = [
-	{ id: 'runners', label: 'Runners', icon: 'layers', panels: ['platform-mix', 'serving-throughput'] },
-	{ id: 'resource-use', label: 'Resource use', icon: 'activity', panels: [
+	{ id: 'runners', label: 'Runners', icon: 'runners', panels: ['platform-mix', 'serving-throughput'] },
+	{ id: 'resource-use', label: 'Resource use', icon: 'resource-use', panels: [
 		'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost', 'slower-on-same-work', 'shard-memory'
 	] },
-	{ id: 'model-performance', label: 'Model performance', icon: 'shape-series', panels: [
+	{ id: 'model-performance', label: 'Model performance', icon: 'model-performance', panels: [
 		'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
 	] }
 ] as const satisfies readonly { id: string; label: string; icon: IconId; panels: readonly string[] }[];

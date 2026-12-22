@@ -32,6 +32,8 @@ Object.assign(layoutFields, {
 	rail_collapsed_width_rem: bounded(2.75, 5),
 	header_min_height_rem: bounded(3, 5),
 	control_min_height_rem: bounded(2.75, 4),
+	panel_action_rem: bounded(1.5, 3),
+	panel_action_phone_rem: bounded(1.5, 3),
 	columns_wide: z.int().min(1).max(2)
 });
 const shadow = z.object({

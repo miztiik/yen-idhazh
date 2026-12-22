@@ -616,6 +616,7 @@ class AppearanceConfig(Contract):
         json_schema_extra={
             "readCompatibility": (
                 "additive; absent digest multi-outlet lead knobs use declared defaults; "
+                "absent console.show_panel_query shows the panel query button; "
                 "absent archive controls and console_style blocks/leaves use "
                 "declared defaults, including measurement, published count, chart-type proposal, "
                 "Extract, failure stages, Run health, Operations, Hardware L3, "
@@ -634,6 +635,11 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-22",
+            change="Add console.show_panel_query and console_style.layout panel action sizes.",
+            why="Older appearance files show the query button and inherit the button sizes.",
+        ),
+        ChangelogEntry(
             version="2026-12-15",
             change="Add Console chart_crosshair color for green guides and side-outlined bands.",
             why="Older appearance files inherit theme-tuned botanical green crosshair defaults.",
@@ -647,11 +653,6 @@ class AppearanceConfig(Contract):
             version="2026-12-09",
             change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
             why="Older appearance files inherit headline delta defaults without repainting charts.",
-        ),
-        ChangelogEntry(
-            version="2026-12-08",
-            change="Add Console heading roles, collapsible rail width, and panel elevation.",
-            why="Older appearance files inherit new heading, rail, and elevation defaults.",
         ),
         ChangelogEntry(
             version="2026-09-30",

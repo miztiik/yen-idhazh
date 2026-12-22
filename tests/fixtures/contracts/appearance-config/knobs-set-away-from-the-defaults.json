@@ -191,6 +191,7 @@
     "processor_lost_pct_marked": 1.0,
     "processor_lost_pct_named": 10.0,
     "shimmer_after_ms": 400,
+    "show_panel_query": false,
     "source_rows": 10,
     "tile_min_px": 8,
     "timeline_bars": 120,
@@ -279,6 +280,7 @@
       "rail_padding_rem": 1.25, "rail_gap_rem": 0.75, "content_gap_rem": 1.75,
       "control_min_height_rem": 3, "control_padding_inline_rem": 1,
       "control_padding_block_rem": 0.5, "control_gap_rem": 0.75,
+      "panel_action_rem": 2.25, "panel_action_phone_rem": 2.5,
       "panel_padding_rem": 1.25, "panel_gap_rem": 1.25, "group_gap_rem": 1.75, "columns_wide": 1
     },
     "radii": {"control_rem": 0.375, "panel_rem": 0.625},

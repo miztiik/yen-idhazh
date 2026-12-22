@@ -71,7 +71,7 @@
 				onkeydown={(event) => handleKey(event, index)}
 			>
 				{#if tab.icon}
-					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={15} /></span>
+					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={14} /></span>
 				{/if}
 				<span>{tab.label}</span>
 			</a>
@@ -89,7 +89,7 @@
 				onkeydown={(event) => handleKey(event, index)}
 			>
 				{#if tab.icon}
-					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={15} /></span>
+					<span class="tab-glyph" data-tab-glyph={tab.icon} aria-hidden="true"><Icon id={tab.icon} size={14} /></span>
 				{/if}
 				<span>{tab.label}</span>
 			</button>
@@ -229,11 +229,6 @@
 			padding: 0.25rem 0.35rem;
 			font-size: 0.78125rem;
 			line-height: 1.15;
-		}
-
-		.tab-glyph :global(.icon) {
-			inline-size: 13px;
-			block-size: 13px;
 		}
 	}
 
