@@ -10,7 +10,8 @@ import { z } from "zod";
 import { DateStampSchema, RowIdentitySchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { RowIdentity } from "@idhazh/common-contracts";
 import {
-  appendIdentityColumns, createUnitId, describeObjectSchema, digestRows, initializeParquetWasm, persistLedger,
+  appendIdentityColumns, countParquetRows, createUnitId, describeObjectSchema, digestRows, initializeParquetWasm,
+  persistLedger,
 } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerSettings, StoredLedgerRow } from "@idhazh/ledger-file-writer";
 import { CompactLedgerWriteError } from "../src/compact-ledger-write-error";
@@ -123,6 +124,7 @@ describe("writeCompactLedgerFile", () => {
       const footer = await footerOf(bytes);
       expect(footer.groups).toEqual([5, 3, 1]);
       expect(footer.rows).toBe(9);
+      expect(await countParquetRows(bytes)).toBe(9);
       for (const [group, month] of ["2026-01", "2026-02", "2026-03"].entries()) {
         const dates = await groupDates(bytes, group);
         expect(dates.every(date => date.startsWith(`${month}-`))).toBe(true);
