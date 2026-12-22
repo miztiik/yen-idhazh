@@ -3,7 +3,8 @@ import { contextHeadroomQuery, promptReuseQuery, servingSpeedQuery } from './mac
 import type { PanelQuery } from './window';
 
 export const servingCohortsQuery = {
-	...servingSpeedQuery, name: 'servingCohortsQuery', columns: ['date', 'subject_id', ...servingSpeedQuery.columns]
+	...servingSpeedQuery, name: 'servingCohortsQuery', columns: ['date', 'subject_id', ...servingSpeedQuery.columns],
+	span: 'window'
 } as const satisfies PanelQuery;
 
 export const promptSlotsQuery = {
