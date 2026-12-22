@@ -10,7 +10,7 @@ export const sha256Of = (bytes: Uint8Array): string => createHash("sha256").upda
 /**
  * Each source keeps the size and digest of the first read for the whole period, so a file that is replaced between two
  * reads, or after the write, is a refusal and never a mixture of two versions. The target is guarded too: a file may sit
- * at the target only when the caller named it, and the caller names it to say the period starts from it.
+ * at the target only when the caller named it, to say the period starts from it, or asked for it to be compared.
  */
 export class SourcePins {
   private readonly pins = new Map<string, MaintainedSource>();
@@ -19,8 +19,15 @@ export class SourcePins {
     private readonly root: string,
     private readonly targetPath: string,
     /** True when the caller named a file at the target. */
-    private readonly targetNamed: boolean,
+    private targetNamed: boolean,
   ) {}
+
+  /** Counts a standing file at the target as named, for a caller that compares it; false when none stands. */
+  async nameStandingTarget(): Promise<boolean> {
+    if (!await this.targetExists()) return false;
+    this.targetNamed = true;
+    return true;
+  }
 
   get(path: string): MaintainedSource | undefined {
     return this.pins.get(path);

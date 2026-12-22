@@ -8,9 +8,8 @@ import { applyChangeSet } from "./apply-change-set";
 import { chooseCompactionPeriods } from "./choose-compaction-periods";
 import { chooseFirstRunMonths } from "./choose-first-run-months";
 import { createCompactionPass, createPeriodsTaken } from "./create-compaction-pass";
-import { createDownloadOverBudgetData } from "./create-download-over-budget-data";
 import { ChangeSet } from "./declare-change-set";
-import { stopAtCeiling, stopForFault, type Stop } from "./declare-compaction-stop";
+import type { Stop } from "./declare-compaction-stop";
 import type { EmitGardenerEvent } from "./declare-gardener-event-sink";
 import type { LedgerRecord } from "./declare-ledger-record";
 import type { PeriodEntries } from "./declare-period-entries";
@@ -30,6 +29,9 @@ import { readLedgerRecord } from "./read-ledger-record";
 import { rebuildAbsentIndexes } from "./rebuild-absent-indexes";
 import { runDayStep } from "./run-day-step";
 import { runExpiryStep } from "./run-expiry-step";
+import { runMonthStep } from "./run-month-step";
+import { runYearStep } from "./run-year-step";
+import { stopOverDownloadBudget } from "./stop-over-download-budget";
 
 // The producer each file the pass writes names in its footer, and the scratch folder, which git ignores, where the
 // files are built before they are moved into place. A format word and a place in the repository's layout.
@@ -44,15 +46,11 @@ function declarationOf(ledger: string): DoorLedgerDeclaration<object> {
 }
 
 // Indexes, or the files an absent one is rebuilt from, too large for what is left of the shard's download budget leave
-// the ledger as it was. Too large for the whole budget, they could never be fetched, so a person must act.
+// the ledger as it was.
 function stopAtIndexes(
   context: TaskContext, emit: EmitGardenerEvent, policy: ServedCompactionPolicy, folders: LedgerFolders, error: OverBudgetError,
 ): Pass {
-  const indexFolder = `${compactFolderOf(folders)}/${INDEX_DIRNAME}`;
-  const stop = error.needed > error.budget ? stopForFault(indexFolder, "manual-action") : stopAtCeiling(indexFolder);
-  emit("DownloadOverBudget", createDownloadOverBudgetData(policy.ledger, {
-    budget: "bytes", stop, needed: error.needed, room: error.room, whole: error.budget,
-  }));
+  const stop = stopOverDownloadBudget(emit, policy.ledger, `${compactFolderOf(folders)}/${INDEX_DIRNAME}`, error);
   const range = context.operator_range === null ? null : dayBounds(context.operator_range[0], context.operator_range[1]);
   return createPass({
     collection: policy.ledger, since: range === null ? null : range[0], until: range === null ? newestDueDay(policy, context.today) : range[1],
@@ -108,9 +106,12 @@ async function runCompaction(context: TaskContext, emit: EmitGardenerEvent): Pro
   await mkdir(staging, { recursive: true });
   let stops: readonly Stop[];
   try {
-    stops = [...expiry.stops, ...await runDayStep({
-      context, policy, chosen, listing, folders, door, declaration, record, changes, writer, stagingRoot, emit,
-    })];
+    // Years, then months, then days: a period whose last part this pass writes waits for the next wake.
+    const step = { context, policy, chosen, folders, door, declaration, record, changes, writer, stagingRoot, emit };
+    const yearStep = await runYearStep({ ...step, listing });
+    const monthStep = await runMonthStep({ ...step, listing: yearStep.listing });
+    const dayStops = await runDayStep({ ...step, listing: monthStep.listing });
+    stops = [...expiry.stops, ...yearStep.stops, ...monthStep.stops, ...dayStops];
     addIndexWrites({ changes, record, folders, ledger });
     if (!policy.dry_run) await applyChangeSet(repoRoot, changes);
   } finally {

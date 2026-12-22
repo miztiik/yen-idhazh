@@ -9,6 +9,7 @@ import type { WriteLimits } from "../parquet/wasm-write-limits";
 import { isMissingLedgerPath } from "../regular-ledger-path";
 import { writeCompactLedgerFile } from "../write-compact-ledger-file";
 import type { CompactChunk } from "../write-compact-ledger-file";
+import { verifyStandingTarget } from "./compare-standing-target";
 import { GITHUB_LARGE_FILE_BYTES } from "./github-large-file-bytes";
 import { PERIOD_RANK, STATE_DIRECTORY } from "./name-period-sources";
 import type { NamedPeriodSources, NamedRawSource } from "./name-period-sources";
@@ -39,6 +40,8 @@ export type DoorPeriodInput<Row extends object> = Readonly<{
   maxYearFileBytes: number | undefined;
   /** Lowers the writer's cell and Arrow-byte limits below the engine's; it never raises them. */
   writeLimits: Partial<WriteLimits> | undefined;
+  /** `verify` compares a file at the target that nobody named instead of refusing it. */
+  existingTarget: "refuse" | "verify" | undefined;
 }>;
 
 const NO_NOTICES = { droppedCells: [], unreadablePreferences: [] } as const;
@@ -111,6 +114,7 @@ export async function packDoorPeriod<Row extends object>(
   const reader: NamedFileReader<Row> = { root, registry, admission: declaration.admission, pins };
 
   onStage("inspect-sources");
+  const comparesTarget = input.existingTarget === "verify" && base === undefined && await pins.nameStandingTarget();
   await pins.refuseUnnamedTarget();
   if (coarser.length > 0) {
     // A coarser file already holds the period. Its footer is proof enough that it is a file of this ledger at that place.
@@ -129,11 +133,19 @@ export async function packDoorPeriod<Row extends object>(
     carried_over: carriedOver,
     input_files: pins.all().sort(byPath),
   });
-  // No row means no file, so the sources go, a target among them; they go only once they are proved unchanged.
+  const sourcePaths = () => pins.all().map(pin => pin.path).filter(path => path !== named.targetPath).sort();
+  // No row means no file, so the sources go, a target among them; they go only once they are proved unchanged. A target
+  // that is only compared is never deleted: it must hold no row either.
   const emptyOutcome = async (notices: PeriodNotices): Promise<PeriodOutcome> => {
+    if (comparesTarget) {
+      onStage("verify-output");
+      await verifyStandingTarget(reader, named.targetPath, null);
+    }
     onStage("verify-sources-after-write");
     await pins.verifyAll();
-    return { status: "empty", ...absorbed(), delete_paths: pins.all().map(pin => pin.path).sort(), notices };
+    return comparesTarget
+      ? { status: "verified", ...absorbed(), delete_paths: sourcePaths(), notices }
+      : { status: "empty", ...absorbed(), delete_paths: pins.all().map(pin => pin.path).sort(), notices };
   };
   if (base === undefined && parts.length === 0 && rawTaken === 0) return emptyOutcome(NO_NOTICES);
 
@@ -173,9 +185,10 @@ export async function packDoorPeriod<Row extends object>(
 
   onStage("write-compact");
   const builtFrom = (base === undefined ? 0 : 1) + parts.length + rawTaken;
+  const compactPeriod = { tier: "compact", period, covers, builtFrom } as const;
   const written = await writeCompactLedgerFile<object>({
     ledger: declaration.ledger, registryEntry: registry, ledgerSettings: input.settings, outputRoot,
-    period: { tier: "compact", period, covers, builtFrom }, writerContext: input.writer, rowContract, chunks: source,
+    period: compactPeriod, writerContext: input.writer, rowContract, chunks: source,
     ...(input.nowMs === undefined ? {} : { nowMs: input.nowMs }),
     ...(input.writeLimits === undefined ? {} : { limits: input.writeLimits }),
     ...(period === "yearly" ? { maxFileBytes: Math.min(GITHUB_LARGE_FILE_BYTES, input.maxYearFileBytes ?? GITHUB_LARGE_FILE_BYTES) } : {}),
@@ -183,12 +196,24 @@ export async function packDoorPeriod<Row extends object>(
   if (written.file.path !== named.targetPath.slice(STATE_DIRECTORY.length + 1)) {
     throw new Error("the compact writer returned an unexpected target path");
   }
-  onStage("verify-sources-after-write");
+  const staged = resolve(outputRoot, ...written.file.path.split("/"));
   try {
+    if (comparesTarget) {
+      onStage("verify-output");
+      await verifyStandingTarget(reader, named.targetPath, {
+        contentSha256: written.file.content_sha256, rowContract, ledger: declaration.ledger, period: compactPeriod,
+      });
+    }
+    onStage("verify-sources-after-write");
     await pins.verifyAll();
   } catch (error) {
-    await rm(resolve(outputRoot, ...written.file.path.split("/")), { force: true });
+    await rm(staged, { force: true });
     throw error;
+  }
+  if (comparesTarget) {
+    // The target already holds these rows, so the staged copy is never placed.
+    await rm(staged, { force: true });
+    return { status: "verified", ...absorbed(), delete_paths: sourcePaths(), notices: chunks.notices() };
   }
   return {
     status: "written",
@@ -201,7 +226,7 @@ export async function packDoorPeriod<Row extends object>(
     row_count: written.file.row_count,
     row_groups: written.rowGroups,
     built_from: builtFrom,
-    delete_paths: pins.all().map(pin => pin.path).filter(path => path !== named.targetPath).sort(),
+    delete_paths: sourcePaths(),
     notices: chunks.notices(),
   };
 }

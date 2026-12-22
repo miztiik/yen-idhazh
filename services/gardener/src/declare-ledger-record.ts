@@ -54,6 +54,11 @@ export class LedgerRecord {
     this.held[period].set(entry.covers, entry);
   }
 
+  /** Take an entry out of its index: a closed month holds its days and a packed year its months. */
+  forget(period: LedgerPeriod, covers: string): void {
+    this.held[period].delete(covers);
+  }
+
   /** The three indexes as the pass holds them now, kept apart from what it puts later. */
   entriesNow(): PeriodEntries {
     return { daily: new Map(this.held.daily), monthly: new Map(this.held.monthly), yearly: new Map(this.held.yearly) };

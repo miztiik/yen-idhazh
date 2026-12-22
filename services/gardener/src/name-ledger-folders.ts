@@ -87,6 +87,18 @@ export function compactPathOf(
   return [compactRootOf(folders, period), ...(parts.length === 0 ? [leaf] : parts), `${leaf}.${format}`].join("/");
 }
 
+const parentOf = (path: string): string => path.slice(0, path.lastIndexOf("/"));
+
+/** The folder a `YYYY-MM` month's day files sit in. */
+export function dailyMonthFolderOf(folders: LedgerFolders, month: string): string {
+  return parentOf(compactPathOf(folders, "daily", `${month}-01`));
+}
+
+/** The folder a `YYYY` year's month files sit in. */
+export function monthlyYearFolderOf(folders: LedgerFolders, year: string): string {
+  return parentOf(compactPathOf(folders, "monthly", `${year}-01`));
+}
+
 /** Where the listing of one compact period sits: `state/compact/<folders>/index/<period>.json`. */
 export function compactIndexPathOf(folders: LedgerFolders, period: LedgerPeriod): string {
   return `${compactFolderOf(folders)}/${INDEX_DIRNAME}/${period}.json`;

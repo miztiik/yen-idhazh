@@ -7,7 +7,8 @@ import type { LedgerFolders } from "./name-ledger-folders";
 import { rawDayFolderOf } from "./name-raw-day-folder";
 import { rawDays } from "./read-named-trees";
 
-const rawMonthFolderOf = (folders: LedgerFolders, month: string): string => `${rawRootOf(folders)}/${month.slice(0, 4)}/${month.slice(5, 7)}`;
+/** `state/raw/<ledger>/YYYY/MM`, repository-relative and POSIX. */
+export const rawMonthFolderOf = (folders: LedgerFolders, month: string): string => `${rawRootOf(folders)}/${month.slice(0, 4)}/${month.slice(5, 7)}`;
 
 /** The day files of these days, whichever format wrote them: what a step names to see whether a day is packed. */
 export function dayFilePathsOf(folders: LedgerFolders, days: readonly string[]): string[] {

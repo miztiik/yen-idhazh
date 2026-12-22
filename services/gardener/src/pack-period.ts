@@ -1,12 +1,11 @@
 /** What does the ledger writer answer for one period, once every member it cannot read is taken out of the names it is given? */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { GardenerFault, WriterIdentity } from "@idhazh/common-contracts";
 import {
-  StoredLedgerFileRefused, inspectStoredLedgerFile, maintainLedgerPeriod, newestStampOf,
-  type DoorLedgerDeclaration, type PeriodMaintenanceResult, type PeriodRefusal, type StoredLedgerFileRefusal,
+  maintainLedgerPeriod,
+  type DoorLedgerDeclaration, type PeriodMaintenanceResult, type PeriodRefusal,
 } from "@idhazh/ledger-file-writer";
-import { STATE_DIRNAME, type LedgerPeriod } from "./name-ledger-folders";
+import { judgeRefusedMember } from "./judge-refused-member";
+import type { LedgerPeriod } from "./name-ledger-folders";
 import { faultOfRefusal, type KeptUnreadable } from "./name-refusal-fault";
 import type { LedgerDoor } from "./read-ledger-door";
 
@@ -42,17 +41,17 @@ export async function packPeriod<Row extends object>(input: PackPeriodInput<Row>
       root: repoRoot, declaration, registry: door.registryEntry, settings: door.ledgerSettings, period, covers,
       sources: { raw: candidates, compact: existing === null ? [] : [existing] }, maxRawFiles: places, writer, stagingRoot,
     });
-    if (result.status === "unchanged") throw new Error(`${covers} of ${declaration.ledger} was answered ${result.reason} though raw files were named`);
-    if (result.status !== "refused") return { status: "packed", result, unreadable, carried: result.carried_over };
+    if (result.status === "written" || result.status === "empty") {
+      return { status: "packed", result, unreadable, carried: result.carried_over };
+    }
+    // Raw files are named, so a day is only ever written, empty or refused.
+    if (result.status !== "refused") throw new Error(`${covers} of ${declaration.ledger} was answered ${result.status} though raw files were named`);
     const { reason, path } = result;
     const refused = (kept: KeptUnreadable | null): PeriodPack => (
       { status: "refused", fault: faultOfRefusal(reason, kept), reason, read: [...rowRefused, ...candidates.slice(0, places)] }
     );
     if (path === null || (path !== existing && !candidates.includes(path))) return refused(null);
-    const footer = await footerRefusalOf(input, path);
-    // The writer also calls a file that is not Parquet at all unsupported, and that one no build can read.
-    const isUnreadable = reason === "unreadable-member"
-      || (reason === "unsupported-member" && footer === "unsupported-container" && !await isJsonLines(repoRoot, path));
+    const { unreadable: isUnreadable, footer } = await judgeRefusedMember({ repoRoot, door, declaration, path, reason });
     if (!isUnreadable) return refused(null);
     if (path === existing) return refused("own-file");
     if (declaration.unreadable === "refuse") return refused("kept-raw-file");
@@ -65,22 +64,4 @@ export async function packPeriod<Row extends object>(input: PackPeriodInput<Row>
     unreadable.push(path);
   }
   return { status: "packed", result: null, unreadable, carried: candidates.length > 0 };
-}
-
-async function footerRefusalOf<Row extends object>(input: PackPeriodInput<Row>, path: string): Promise<StoredLedgerFileRefusal | null> {
-  try {
-    await inspectStoredLedgerFile({
-      root: join(input.repoRoot, STATE_DIRNAME), path: path.slice(STATE_DIRNAME.length + 1),
-      registration: input.door.registryEntry, maxSchemaVersion: newestStampOf(input.declaration.admission),
-    });
-    return null;
-  } catch (error) {
-    if (error instanceof StoredLedgerFileRefused) return error.reason;
-    throw error;
-  }
-}
-
-/** A JSON-lines ledger file is a form this build does not read yet, so it is never treated as broken. */
-async function isJsonLines(repoRoot: string, path: string): Promise<boolean> {
-  return path.endsWith(".json") || (await readFile(join(repoRoot, path)))[0] === "{".charCodeAt(0);
 }
