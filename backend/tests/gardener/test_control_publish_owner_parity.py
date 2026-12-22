@@ -1,15 +1,15 @@
-"""Do the Python appender and the TypeScript owner land the same files, and end with the same exit code?
+"""Does the TypeScript owner the publish job runs land what the Python appender lands, and end with its exit code?
 
-Temporary. The publish job still runs `utilities/gardener_fingerprint_publish.py`. `services/gardener` holds the
-TypeScript owner that replaces it, `src/run-gardener-publish.ts`, and nothing calls it yet, so until the job flips this
-test is what says the replacement does what the original does. Each side starts from its own copy of one origin and
-its own copy of one download of the control artifacts, both written by the real TypeScript handlers with Python's own
-`save_receipt`. The same files must land by the same bytes under the same commit message and committer, and the process
-must end with the same exit code, whether the evidence lands, lands again, is refused by a check, or meets a different
-blob at a path it may add. The machine is off for these runs, so neither side times its own append; the one measured
-run is the TypeScript owner's alone, and the Python verifier must admit the evidence it leaves.
-`test_control_publish_typescript_parity.py` compares the two verifiers over many more downloads; this file compares
-what the whole job does with them. Delete this file with the Python appender when the job flips.
+Temporary. `utilities/gardener_fingerprint_publish.py` is the original appender, and the publish job no longer runs it.
+`services/gardener/src/run-gardener-publish.ts` is the owner the job runs, so this test is what says the replacement does
+what the original did. Each side starts from its own copy of one origin and its own copy of one download of the control
+artifacts, both written by the real TypeScript handlers with Python's own `save_receipt`. The same files must land by
+the same bytes under the same commit message and committer, and the process must end with the same exit code, whether
+the evidence lands, lands again, is refused by a check, or meets a different blob at a path it may add. The machine is
+off for these runs, so neither side times its own append; the one measured run is the TypeScript owner's alone, and the
+Python verifier must admit the evidence it leaves. `test_control_publish_typescript_parity.py` compares the two
+verifiers over many more downloads; this file compares what the whole job does with them. Delete this file with the
+Python appender.
 """
 
 from __future__ import annotations
