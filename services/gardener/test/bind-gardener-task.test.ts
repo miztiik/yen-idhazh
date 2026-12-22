@@ -55,8 +55,8 @@ describe("a declaration the shard cannot serve stops it before anything runs", (
 describe("the tasks this build serves", () => {
   const NAMES = Object.keys(GARDENER_TASKS.named).sort();
 
-  test("are the four retention tasks, each bound by its own name", () => {
-    expect(NAMES).toEqual(["digest-fragments", "traces", "trials", "visual-prune"]);
+  test("are the five retention tasks, each bound by its own name", () => {
+    expect(NAMES).toEqual(["digest-fragments", "telemetry-aggregate", "traces", "trials", "visual-prune"]);
     for (const name of NAMES) expect(bindGardenerTask(name, "retention")).toBe(GARDENER_TASKS.named[name as keyof typeof GARDENER_TASKS.named]);
   });
 
@@ -75,6 +75,14 @@ describe("the tasks this build serves", () => {
 
     expect(served.ownedLedgers).toHaveLength(1);
     expect(committedPolicy(name).owns).toEqual([stagedPathOf(foldersOf(catalog.require(ledger ?? "")))]);
+  });
+
+  test("telemetry-aggregate owns no folder, and the ledger it is bound to own is the one its declaration appends to", () => {
+    const served = bindGardenerTask("telemetry-aggregate", "retention");
+    const policy = committedPolicy("telemetry-aggregate");
+
+    expect(policy.owns).toEqual([]);
+    expect(served.ownedLedgers).toEqual(policy.appends_to);
   });
 
   test("the two picture-window tasks keep one window, a whole number of thirty-day months, so the report's months are exact", () => {
