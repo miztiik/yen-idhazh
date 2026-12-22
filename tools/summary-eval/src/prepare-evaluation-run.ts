@@ -15,7 +15,7 @@ import { loadWorkflowSettings } from "./contracts/workflow-settings.schema";
 import type { WorkflowSettings } from "./contracts/workflow-settings.schema";
 import { ensureDeclaredModelAssets, installLlamaRuntimeArchive, readSelectedRuntimeRelease } from "./prepare-llama-assets";
 import { readManualInputs } from "./read-dispatch-inputs";
-import { selectEvaluationModel, stageRunConfiguration } from "./select-evaluation-model";
+import { selectEvaluationModel, stageRunConfiguration, verifyEvaluationPresetSource } from "./select-evaluation-model";
 import type { SelectedEvaluationModel } from "./select-evaluation-model";
 import { readJsonArtifact, writeJsonResult } from "./write-atomic-result";
 
@@ -141,7 +141,7 @@ export function createInitialPreparedRun(
 export function readPreparedRun(
   root: string,
   env: Readonly<Record<string, string | undefined>> = process.env,
-): { prepared: PreparedRun; selected: SelectedEvaluationModel; settings: WorkflowSettings } {
+): { prepared: PreparedRun; selected: SelectedEvaluationModel | null; settings: WorkflowSettings } {
   const settings = loadWorkflowSettings(root);
   const { value: prepared } = readJsonArtifact(
     join(root, settings.output_directory, "run.json"),
@@ -150,7 +150,6 @@ export function readPreparedRun(
     "input",
   );
   const inputs = readManualInputs(settings, env);
-  const selected = selectEvaluationModel(root, inputs.models_file);
   const expectedRunId = env.GITHUB_RUN_ID ?? prepared.run.run_id;
   const expectedAttemptRaw = env.GITHUB_RUN_ATTEMPT ?? String(prepared.run.attempt);
   const expectedGitSha = env.GITHUB_SHA ?? prepared.run.git_sha;
@@ -159,13 +158,18 @@ export function readPreparedRun(
     || expectedRunId !== prepared.run.run_id
     || Number(expectedAttemptRaw) !== prepared.run.attempt
     || expectedGitSha !== prepared.run.git_sha
-    || !isDeepStrictEqual(selected.identity, prepared.selected)
     || textSha256(inputs.source_text) !== prepared.source_sha256
     || inputs.reference_summary_sha256 !== prepared.reference_summary_sha256
     || inputs.evaluate_relevance !== prepared.evaluate_relevance
   ) {
     throw new WorkflowError("RECEIPT_INVALID", "input");
   }
+  if (prepared.version !== SUMMARY_EVAL_VERSION) {
+    if (prepared.selected !== null) verifyEvaluationPresetSource(root, inputs.models_file, prepared.selected);
+    return { prepared, selected: null, settings };
+  }
+  const selected = selectEvaluationModel(root, inputs.models_file);
+  if (!isDeepStrictEqual(selected.identity, prepared.selected)) throw new WorkflowError("RECEIPT_INVALID", "input");
   return { prepared, selected, settings };
 }
 

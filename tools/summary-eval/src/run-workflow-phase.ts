@@ -62,13 +62,14 @@ export async function collectWorkflowPhase(options: {
   const root = resolve(options.root);
   const env = options.env ?? process.env;
   const { prepared, selected, settings } = readPreparedRun(root, env);
-  if (prepared.status !== "complete") {
+  if (prepared.status !== "complete" || prepared.selected === null) {
     const first = prepared.errors[0];
     if (first !== undefined) {
       throw new WorkflowError(first.code, first.phase, first.service, first.http_status, first.source_code);
     }
     throw new WorkflowError("ASSET_FAILED", "preparation");
   }
+  if (selected === null) throw new WorkflowError("RECEIPT_INVALID", "input");
 
   const inputs = readManualInputs(settings, env);
   const outputDir = join(root, settings.output_directory);
