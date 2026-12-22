@@ -46,7 +46,6 @@ const UNSERVED_NOW: readonly string[] = [
   "compact-trial-visual-design-attempts",
   "compact-visual-design-attempts",
   "compact-visual-prunes",
-  "telemetry-aggregate",
   "workflow-artifacts",
   "workflow-runs",
 ];

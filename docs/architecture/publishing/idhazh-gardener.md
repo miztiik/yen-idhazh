@@ -241,6 +241,38 @@ although [what a shard downloads](#what-a-shard-downloads) and
 [the record](#the-record) say each row carries what the owned folders weighed; the
 library keeps it, and weighing them is its own piece of work.
 
+**The telemetry aggregate task.** `telemetry-aggregate` also exists as a
+TypeScript task (`run-telemetry-aggregate.ts`), and nothing runs it yet. For each
+item-health month past the full-grain series it reads every day of the month
+settled by the ledger's own declaration, through the stored-row reader, so a
+re-run's second attempt and two rows that name one item count once. Each row is
+counted into the running totals of its day and stage and let go, so a month costs
+its totals and never its rows. The task files one summary row for each day and
+stage through the ledger door, reads the files back before the pass reports
+them, and deletes nothing: the `item-health` compaction's monthly window takes
+the rows later. A month is found from the commit's names alone and is summarised
+once, because a raw summary file in the month is what stops a second fold. Only a
+due month's folders are fetched, with the compact indexes and the month's own file
+and its year's: a packed census is a year file by the time its month falls due. A
+file or an index of a due month that this build cannot read stops the pass with
+its path and one closed word, where Python folded what it could read and called
+the month summarised, because a month is summarised once and a short summary is
+permanent. `backend/tests/gardener/test_telemetry_aggregate_typescript_parity.py`
+holds the task to its Python twin over one census, dry and live. Four more
+differences are on purpose: a dry run names its files in the door's own file-name
+grammar; a series that keeps every month folds nothing where Python raised; a
+month in a year file is read, which Python never fetched; and a family that takes
+no new rows stops a live pass before it reads, where Python stopped after the
+fold. The
+stored-row reader decodes and admits a whole file, so a month costs its file's
+rows in memory at once: measured on the committed census, a month of 15,000 rows
+in one month file peaks at about 2.0 GiB, and the same rows as thirty day files at
+about 0.6 GiB. A month that falls due inside a year file therefore costs the whole
+year's rows, an estimate of 9 GiB for the 2026 file and more than a stock runner
+holds for any later one, so the stored-row reader needs a read of one row group
+before the first month falls due in a year file, on 2027-10-01 for the committed
+declaration.
+
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
 whether it can squash after them. The squash is not in the matrix: it rewrites
