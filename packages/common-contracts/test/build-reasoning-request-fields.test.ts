@@ -23,6 +23,16 @@ describe("reasoning request fields", () => {
     expect(withBudget(0)).toStartWith('{"reasoning_budget_tokens":0,');
   });
 
+  test("add no budget fields for an undefined budget, so an optional budget passes straight through", () => {
+    const budget = (budgetTokens: number | undefined) => JSON.stringify(buildReasoningRequestFields({
+      chatTemplateKwargs: { response_style: "concise" }, thinking: true, budgetTokens,
+    }));
+    expect(budget(undefined)).toBe('{"chat_template_kwargs":{"response_style":"concise","enable_thinking":true}}');
+    expect(budget(64)).toBe(
+      '{"reasoning_budget_tokens":64,"reasoning_budget_message":"","chat_template_kwargs":{"response_style":"concise","enable_thinking":true}}',
+    );
+  });
+
   test("let the switch win over a value already in the map, keeping its place", () => {
     const stored = { enable_thinking: true, response_style: "concise" };
     const { chat_template_kwargs } = buildReasoningRequestFields({ chatTemplateKwargs: stored, thinking: false });

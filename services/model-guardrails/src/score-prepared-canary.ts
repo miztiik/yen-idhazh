@@ -4,6 +4,7 @@ import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-
 import { readCouncilFile, measureBytes, PreparedWorkRefused } from "./read-prepared-canary-shard";
 import { GUARDRAILS_JUDGE_ID } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
+import { decideJudgeReasoning } from "./decide-judge-reasoning";
 import {
   FIRST_TOKEN_ALTERNATIVES, JudgeConfigSchema, SelfChecksSchema, judgeConstraint, marginOf, verdictOf,
 } from "./judge-canaries";
@@ -86,7 +87,9 @@ export function createPreparedScorer(input: {
   };
   const sampling = Object.fromEntries(Object.entries(model.sampling).filter(([name]) => !EXCLUDED_SAMPLING.has(name)));
   const effectiveServer = { ...model.server, ...judge.server_overrides };
-  const thinkingEnabled = !judge.disable_thinking && model.thinking_close !== null;
+  const { thinking: thinkingEnabled, budgetTokens } = decideJudgeReasoning({
+    reasoning: judge.reasoning, presetThinks: model.thinking_close !== null, modelsFile: judge.models_file,
+  });
   const controls = {
     model: model.id,
     max_tokens: judge.max_output_tokens,
@@ -105,6 +108,7 @@ export function createPreparedScorer(input: {
   const reasoningFields = buildReasoningRequestFields({
     chatTemplateKwargs: model.chat_template_kwargs,
     thinking: thinkingEnabled,
+    budgetTokens,
   });
   return {
     checkTime,
@@ -128,7 +132,7 @@ export function createPreparedScorer(input: {
           content = remaining;
         }
       }
-      const verdict = judge.disable_thinking && reasoned ? null : verdictOf(content, thinkingEnabled);
+      const verdict = !thinkingEnabled && reasoned ? null : verdictOf(content, thinkingEnabled);
       return {
         verdict, margin: verdict === null || thinkingEnabled ? null : marginOf(response.alternatives),
         promptTokens: response.promptTokens ?? 0, generatedTokens: response.completionTokens ?? 0, seconds,
