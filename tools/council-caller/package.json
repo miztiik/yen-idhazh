@@ -16,6 +16,7 @@
     "@idhazh/host-fingerprints": "file:../../services/host-fingerprints",
     "@idhazh/host-probes": "file:../../services/host-probes",
     "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/llama-serving": "file:../../services/llama-serving",
     "@idhazh/model-guardrails": "file:../../services/model-guardrails",
     "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
     "@idhazh/task-performance": "file:../../services/task-performance",

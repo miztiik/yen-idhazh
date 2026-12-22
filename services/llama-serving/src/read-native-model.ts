@@ -1,31 +1,25 @@
 /** Read bounded responses from llama-server's own loopback endpoints. */
 import { get } from "node:http";
 import type { IncomingMessage } from "node:http";
-import { join } from "node:path";
 import { z } from "zod";
 import { SERVING_SERIES } from "@idhazh/common-contracts";
-import { readCouncilJson } from "./council-invocation";
 
-const AppOrigin = z.object({ model_server: z.object({ base_url: z.string() }) });
 const Health = z.object({ status: z.literal("ok") });
 const Identity = z.object({ model_path: z.string(), model_alias: z.string() });
 const PROBE_BYTES = 1 << 20;
 type NativeEndpoint = "/health" | "/props" | "/metrics";
 
-export type CouncilNativeOrigin = { url: string; host: "127.0.0.1" | "::1"; port: number };
+export type NativeModelOrigin = { url: string; host: "127.0.0.1" | "::1"; port: number };
 
-export async function readCouncilNativeOrigin(root: string): Promise<CouncilNativeOrigin> {
-  const { model_server: { base_url } } = AppOrigin.parse(await readCouncilJson(join(root, "config"), "idhazh.json"));
-  const match = /^(http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4}))\/*$/.exec(base_url);
+export function parseNativeModelOrigin(baseUrl: string): NativeModelOrigin | undefined {
+  const match = /^(http:\/\/(127\.0\.0\.1|\[::1\]):([1-9]\d{0,4}))\/*$/.exec(baseUrl);
   const port = Number(match?.[3]);
-  if (match?.[1] === undefined || port > 65535) {
-    throw new Error("Council model_server.base_url must name an explicit loopback HTTP port");
-  }
+  if (match?.[1] === undefined || port > 65535) return undefined;
   return { url: match[1], host: match[2] === "[::1]" ? "::1" : "127.0.0.1", port };
 }
 
-export async function readCouncilNativeModel(
-  origin: CouncilNativeOrigin, path: NativeEndpoint, timeoutMs: number, signal: AbortSignal,
+export async function readNativeModel(
+  origin: NativeModelOrigin, path: NativeEndpoint, timeoutMs: number, signal: AbortSignal,
 ): Promise<string | null> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   try {
@@ -71,7 +65,7 @@ export function requireNativeModelIdentity(body: string, weights: string, alias:
 
 const DecimalCounter = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?$/;
 
-export function readCouncilServingCounters(body: string) {
+export function readNativeServingCounters(body: string) {
   const names = new Set<string>(Object.values(SERVING_SERIES));
   const samples = new Map<string, string | null>();
   for (const line of body.split(/\r?\n/)) {

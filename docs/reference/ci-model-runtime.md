@@ -1,6 +1,6 @@
 # The model on a runner
 
-**Last Updated**: 2026-12-14
+**Last Updated**: 2026-12-22
 
 How a job gets the inference runtime and the weights, and how it proves it got
 the ones it asked for. Every value here is exact: a selection, a cache key, a digest,
@@ -13,9 +13,11 @@ a flag. The workflows that use them are in
 llama.cpp build per run. Each checks the archive against its upstream digest, when published, before it unpacks
 anything, and each goes on to download weights.
 Council's TypeScript caller rebinds its admitted preset and checks the draw's
-build against the draw's release selection before restoring the shared cache. It checks the
-complete weight set on hits and misses. Every model cell fetches the selected
-runtime archive into private scratch, even on a hit: only the metadata
+build against the draw's release selection before restoring the shared cache.
+The [TypeScript serving package](../../services/llama-serving) verifies the
+complete weight set on hits and misses and owns the native child. Every model
+cell fetches the selected runtime archive into private scratch, even on a
+hit: only the metadata
 lookup carries the credential. The HTTPS byte transfer carries no credential,
 and a published archive digest must match before extraction. A missing upstream
 digest is logged explicitly, with the downloaded archive's SHA-256. Misses still populate

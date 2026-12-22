@@ -1,10 +1,12 @@
 /** Keep the verified native model alive through scoring, export and the closing scrape. */
+import { buildNativeModelCommand } from "@idhazh/llama-serving/build-native-model-command";
+import { withOwnedNativeModel } from "@idhazh/llama-serving/own-native-model";
+import { readNativeServingCounters } from "@idhazh/llama-serving/read-native-model";
 import { loadCouncilCell } from "./load-council-cell";
-import { councilNativeCommand, withOwnedCouncilNativeModel } from "./own-council-native-model";
 import {
   councilModelFiles, councilRuntimeScratch, verifyCouncilWeights, withVerifiedCouncilRuntime,
 } from "./prepare-council-model-assets";
-import { readCouncilNativeOrigin, readCouncilServingCounters } from "./read-council-native-model";
+import { readCouncilNativeOrigin } from "./read-council-native-origin";
 import { readCouncilRuntimeRelease } from "./read-council-runtime-release";
 import { recordCouncilServing } from "./record-council-judge-task";
 import { runCouncilShard } from "./run-council-shard";
@@ -24,8 +26,9 @@ export async function runOwnedCouncilShard(input: { root: string; env: NodeJS.Pr
   if (weights === undefined) throw new Error("Council launch has no verified weights");
   return withVerifiedCouncilRuntime({
     pin, signal, ...await councilRuntimeScratch(root),
-    use: binary => withOwnedCouncilNativeModel({
-      command: councilNativeCommand(binary, paths, preset, origin),
+    use: binary => withOwnedNativeModel({
+      task: "Council",
+      command: buildNativeModelCommand(binary, paths, preset, origin),
       origin, weights, alias: preset.id, preambleMs, signal,
       work: async model => {
         const code = await runCouncilShard({
@@ -40,7 +43,7 @@ export async function runOwnedCouncilShard(input: { root: string; env: NodeJS.Pr
           if (code !== 0) return code;
           throw error;
         }
-        const counters = body === null ? null : readCouncilServingCounters(body);
+        const counters = body === null ? null : readNativeServingCounters(body);
         if (counters === null) {
           console.error("::warning title=Model serving observation::No complete serving counters were available");
           return code;

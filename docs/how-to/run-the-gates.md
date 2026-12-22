@@ -917,7 +917,9 @@ and census in the retained candidate, and the refusal of a different Plan,
 against a disposable Git origin.
 
 With the [Council runtime](../../.github/actions/council-runtime/action.yml)
-installed, `bun run --cwd tools/council-caller test:owned` also takes a small
+installed, run `bun run --cwd services/llama-serving test` for the shared
+asset and native child checks. The child ownership cases require Linux.
+`bun run --cwd tools/council-caller test:owned` also takes a small
 native draw through preparation and replay of saved judge responses.
 `bun run --cwd services/content-similarity-judge test:owned` checks the real
 leased draw route, input refusal, foreign-listener rejection and verified
