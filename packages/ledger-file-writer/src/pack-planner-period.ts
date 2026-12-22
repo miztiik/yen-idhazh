@@ -8,6 +8,7 @@ import type { CapturedMembers } from "./capture-planner-members";
 import type { PlannerLedgerDeclaration } from "./ledger-declaration";
 import type { LedgerPeriod, LedgerRegistration, LedgerRowContract, LedgerSettings } from "./ledger-types";
 import { MaintenanceRefusal } from "./maintenance-refusal";
+import type { PeriodRefusal } from "./maintenance/period-maintenance-result";
 import { daysOfPeriod } from "./period-days";
 import { persistLedger } from "./persist-ledger";
 import { PlannerLedgerFileError, PlannerUnsupportedFormatError, readPlannerParquet } from "./read-planner-file";
@@ -17,8 +18,13 @@ import { isMissingLedgerPath } from "./regular-ledger-path";
 type SourceFile = Extract<PlannerMaintenanceResult, { status: "written" }>["input_files"][number];
 
 type WithoutIdentity<T> = T extends unknown ? Omit<T, "version" | "ledger" | "period" | "covers"> : never;
-/** A receipt without the four fields that name the request: the caller adds them. */
-export type PlannerPackOutcome = WithoutIdentity<PlannerMaintenanceResult>;
+/**
+ * A receipt without the four fields that name the request: the caller adds them. A refusal here may carry any word of
+ * the period vocabulary; the wire schema of the planner CLI accepts only the five the planner ever throws.
+ */
+export type PlannerPackOutcome =
+  | Exclude<WithoutIdentity<PlannerMaintenanceResult>, { status: "refused" }>
+  | Readonly<{ status: "refused"; reason: PeriodRefusal; path: string | null }>;
 
 /** What a planner period needs to know beyond its ledger's declaration. */
 export type PlannerPeriodPlan = Readonly<{

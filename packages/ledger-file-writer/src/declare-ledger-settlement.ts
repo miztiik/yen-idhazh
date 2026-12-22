@@ -6,19 +6,17 @@ import {
   runShardsContract, SeenRowContract, SelectedTopStoryRowContract, SelectionRunRowContract,
   SimilarityHoldoutPairContract, StoryGroupingRowContract, StrictPublishedRowContract, VisualPruneRowContract,
 } from "@idhazh/common-contracts";
-import { SimilarityPairRowContract } from "@idhazh/common-contracts/similarity-judge/pair-row";
-import {
-  RETIRED_THRESHOLD_COLUMNS, SimilarityThresholdRowContract,
-} from "@idhazh/common-contracts/similarity-judge/threshold-row";
 import { admitCurrentContract } from "./admit-current-contract";
 import { councilRunRecordsAdmission } from "./admission/council-run-records";
 import { hostFingerprintAdmission } from "./admission/host-fingerprint";
 import { itemHealthAdmission } from "./admission/item-health";
+import { pairVerdictsAdmission, thresholdHistoryAdmission } from "./admission/similarity-judge";
 import { storyClustersAdmission } from "./admission/story-clusters";
 import { summaryQualityEvalsAdmission } from "./admission/summary-quality-evals";
 import { taskPerformanceAdmission } from "./admission/task-performance";
 import { visualDesignAttemptsAdmission } from "./admission/visual-design-attempts";
 import { declareDoorLedger } from "./declare-door-ledger";
+import { hostUnionLayout } from "./host-layout";
 import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
 import type { LedgerDeclarations } from "./ledger-declaration";
 import { PLANNER_LEDGER_DECLARATIONS } from "./planner-ledger-declarations";
@@ -72,6 +70,7 @@ export const LEDGER_DECLARATIONS = {
   }),
   "host-fingerprint": declareDoorLedger("host-fingerprint", {
     key: ["date", "run_id", "job", "shard"], rule: hostRows, admission: hostFingerprintAdmission,
+    unionLayout: hostUnionLayout,
   }),
   "task-performance": declareDoorLedger("task-performance", {
     key: ["date", "run_id", "pipeline_name", "task_name", "shard"], rule: firstWins, admission: taskPerformanceAdmission,
@@ -138,14 +137,9 @@ export const LEDGER_DECLARATIONS = {
     },
   }),
   "pair-verdicts": declareDoorLedger("pair-verdicts", {
-    key: pair.settleKey, rule: firstWins, admission: admitCurrentContract(SimilarityPairRowContract),
+    key: pair.settleKey, rule: firstWins, admission: pairVerdictsAdmission,
   }),
   "threshold-history": declareDoorLedger("threshold-history", {
-    key: threshold.settleKey, rule: firstWins,
-    // The row's own preprocess drops the retired columns; naming them lets a file that still holds them be read.
-    admission: {
-      contracts: [SimilarityThresholdRowContract], migrate: { retired: RETIRED_THRESHOLD_COLUMNS },
-      keepRecordedVersion: true,
-    },
+    key: threshold.settleKey, rule: firstWins, admission: thresholdHistoryAdmission,
   }),
 } satisfies LedgerDeclarations;
