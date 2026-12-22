@@ -1,0 +1,92 @@
+<script lang="ts">
+	/** Give prompt-cache and paired-token charts one run/day selection without moving their drawings on hover. */
+	import Panel from '$lib/components/Panel.svelte';
+	import SlidingGroove from '$lib/components/SlidingGroove.svelte';
+	import type { ModelRule } from '$lib/charts/d3/model-rule';
+	import { readAgainstWritten } from '$lib/charts/machine';
+	import { SERIES_TOKENS } from '$lib/console/series-tokens';
+	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
+	import type { ChartConfig } from '$lib/server/config';
+	import type { TokenDeviationRules } from '$lib/data/token-deviation-query';
+	import type { ReadWriteMetric } from '$lib/console/route-console';
+	import type { TokenHistory } from '$lib/console/queries/token-deviations';
+	import type { Range } from '$lib/console/queries/window';
+	import HardwareSlotControl from './HardwareSlotControl.svelte';
+	import CacheDistributionChart from './CacheDistributionChart.svelte';
+	import PairedTokenPanel from './PairedTokenPanel.svelte';
+	import { cacheDistribution } from './prompt-distributions';
+	import { PROMPT_CALLS } from './prompt-reuse';
+	import { textRows } from './records';
+	import { useHardwareSelection } from './hardware-selection.svelte';
+	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain, type HardwareSlot } from './hardware-slots';
+
+	let { cache, tokens, calendar, chart, cacheNotes, tokenNotes, panels, rule, history, historyRange, deviations, initialMetric }: {
+		cache: Answer; tokens: Answer; calendar: readonly string[]; chart: ChartConfig; cacheNotes: readonly string[];
+		tokenNotes: readonly string[]; panels: readonly string[]; rule: ModelRule; history: TokenHistory | null;
+		historyRange: Range | null; deviations: TokenDeviationRules; initialMetric: ReadWriteMetric;
+	} = $props();
+	let grain = $state<HardwareGrain>('run');
+	const cacheSlots = $derived(hardwareSlots(rowsOf(cache), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
+	const tokenSlots = $derived(hardwareSlots(rowsOf(tokens), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
+	const slots = $derived.by((): HardwareSlot[] => {
+		const byKey = new Map([...cacheSlots, ...tokenSlots].map(({ key, date, runId }) => [key, { key, date, runId }]));
+		return [...byKey.values()].sort((a, b) => a.date.localeCompare(b.date) ||
+			(a.runId ?? '').localeCompare(b.runId ?? '', 'en', { numeric: true }));
+	});
+	const cacheByKey = $derived(new Map(cacheSlots.map((slot) => [slot.key, slot.rows])));
+	const tokenByKey = $derived(new Map(tokenSlots.map((slot) => [slot.key, slot.rows])));
+	const readWrite = $derived(slots.map((slot) => {
+		const rows = textRows(tokenByKey.get(slot.key) ?? []);
+		const group = grain === 'run' ? rows : rows.map((row) => ({ ...row, run_id: '' }));
+		return readAgainstWritten(group).tokenRuns[0];
+	}));
+	const calls = $derived(PROMPT_CALLS.map((call) => ({
+		...call, points: slots.map((slot) => cacheDistribution(cacheByKey.get(slot.key) ?? [], call.kind))
+	})));
+	const selection = useHardwareSelection(() => slots, (index) =>
+		(readWrite[index]?.measured ?? 0) > 0 || calls.some((call) => call.points[index] != null));
+	const reserve = $derived({ width: chart.width_px, height: chart.height_px, record: true });
+</script>
+
+{#snippet controls(id: string)}
+	<SlidingGroove name="{id}-grain" ariaLabel="{id === 'prompt-reuse' ? 'Prompt cache' : 'Paired tokens'} grain"
+		options={HARDWARE_GRAINS} value={grain} onChange={(value) => { grain = value; selection.reset(); }} />
+	<HardwareSlotControl {selection} unit={grain} />
+{/snippet}
+
+{#each panels as id (id)}
+	{#if id === 'prompt-reuse'}
+		<Panel {id} title="How much of each prompt was already cached" heading="h3"
+			note="Each box shows a call's cached share distribution. The pooled meter divides all cached tokens by all measured prompt tokens."
+			state={stateOf(cache)} partialNotes={cacheNotes} reserved={reserve}>
+			{#snippet actions()}{@render controls(id)}{/snippet}
+			{#if calls.some((call) => call.points.some((point) => point !== null))}
+				<div class="halves">
+					{#each calls.filter((call) => !call.historical) as call (call.kind)}
+						<CacheDistributionChart kind={call.kind} title={call.name} {chart} {slots} {selection} {rule}
+							readings={call.points} token={call.kind === 'summarize' ? SERIES_TOKENS['cached-prompt'] : SERIES_TOKENS['visual-plan']} />
+					{/each}
+				</div>
+				{#if calls.some((call) => call.historical && call.points.some((point) => point !== null))}
+					<details>
+						<summary>Earlier call types in this window</summary>
+						<div class="halves">
+							{#each calls.filter((call) => call.historical && call.points.some((point) => point !== null)) as call (call.kind)}
+								<CacheDistributionChart kind={call.kind} title={call.name} {chart} {slots} {selection} {rule}
+									readings={call.points} token={SERIES_TOKENS['cached-prompt']} />
+							{/each}
+						</div>
+					</details>
+				{/if}
+			{:else}<p>No paired prompt-cache readings recorded in this window.</p>{/if}
+		</Panel>
+	{:else}
+		<PairedTokenPanel answer={tokens} {chart} {slots} {selection} values={readWrite} {grain} {rule}
+			notes={tokenNotes} {history} {historyRange} {deviations} {initialMetric} {controls} />
+	{/if}
+{/each}
+
+<style>
+	.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+	@media (max-width: 48rem) { .halves { grid-template-columns: minmax(0, 1fr); } }
+</style>

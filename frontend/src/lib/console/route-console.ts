@@ -156,6 +156,16 @@ export function routeConsolesFrom(files: Readonly<Record<string, unknown>>): Rou
 			(finite.memory_bar_gap_share < 0 || finite.memory_bar_gap_share >= 1)) {
 			throw new Error(`${path} knobs.memory_bar_gap_share must be a share below one`);
 		}
+		if (route === 'machine') {
+			for (const [name, limit] of [['serving_processor_limit', 4], ['memory_tightest_shards', 3]] as const) {
+				if (Object.hasOwn(finite, name) && (!Number.isSafeInteger(finite[name]) || finite[name] < 1 || finite[name] > limit)) {
+					throw new Error(`${path} knobs.${name} must be a whole number from 1 to ${limit}`);
+				}
+			}
+			if (Object.hasOwn(finite, 'memory_room_guide_gib') && finite.memory_room_guide_gib <= 0) {
+				throw new Error(`${path} knobs.memory_room_guide_gib must be positive`);
+			}
+		}
 		if (route === 'machine' && ['read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']
 			.some((key) => Object.hasOwn(finite, key))) tokenDeviationRules(finite);
 		if (route === 'judgement' && ['judge-coverage', 'judge-cutoff-trend', 'judge-calibration-trend', 'judge-score-ranges', 'pair-score-drift']

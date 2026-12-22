@@ -116,7 +116,7 @@ export function statementFor(
 	until: DateStamp,
 	jsonColumn?: 'recovered'
 ): { sql: string; params: Bound[] } {
-	return selectRows({ sql: source(files), params: [] }, present, request, until, jsonColumn);
+	return selectRows({ sql: source(files), params: [] }, present, request, until, jsonColumn ? [jsonColumn] : []);
 }
 
 function selectRows(
@@ -124,13 +124,13 @@ function selectRows(
 	present: ReadonlySet<string>,
 	request: Required<SliceOptions>,
 	until: DateStamp,
-	jsonColumn?: 'recovered',
+	jsonColumns: readonly string[] = [],
 	placed = dayColumn(present)
 ): { sql: string; params: Bound[] } {
 	const params: Bound[] = [...relation.params, request.from, until];
 	const select = request.columns
 		.map((column) => !present.has(column) ? `NULL AS ${quoted(column)}`
-			: column === jsonColumn ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
+			: jsonColumns.includes(column) ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
 		.join(', ');
 	const day = placed === null ? 'NULL' : quoted(placed);
 	const where = [`${day} >= ?`, `${day} <= ?`, ...request.where.map((p) => clause(p, present, params))];
@@ -288,7 +288,9 @@ export async function rowsFor(
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
 	const sourceQuery = selectRows(
-		relation, present, request, until, jsonColumn, owned ? FILED_DAY_COLUMN : dayColumn(present)
+		relation, present, request, until, ledger === 'task-performance'
+			? ['task_cgroup', 'process_measurements'] : jsonColumn ? [jsonColumn] : [],
+		owned ? FILED_DAY_COLUMN : dayColumn(present)
 	);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery
 		: tokenDeviationStatement(sourceQuery, tokenHistory.options, tokenHistory.complete);

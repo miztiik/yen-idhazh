@@ -1,0 +1,55 @@
+<script lang="ts">
+	/** Draw Hardware slots with the same responsive axis, keyboard and hover mechanics as the Console. */
+	import type { Snippet } from 'svelte';
+	import DateSeries from '$lib/charts/d3/DateSeries.svelte';
+	import { dateSeries, type SeriesGeometry, type SeriesInput } from '$lib/charts/d3/dateSeries';
+	import { emptyState } from '$lib/charts/d3/empty';
+	import type { ModelRule } from '$lib/charts/d3/model-rule';
+	import { chartWidth, observeWidth } from '$lib/charts/frame';
+	import { useChartFrame } from '$lib/charts/label-context';
+	import type { ReadoutLine } from '$lib/charts/readout';
+	import { shortDate } from '$lib/format';
+	import type { ChartConfig } from '$lib/server/config';
+	import type { HardwareSelection } from './hardware-selection.svelte';
+	import type { HardwareSlot } from './hardware-slots';
+
+	const noSettingsRule = { declined: 'This reading does not use a model settings baseline.' };
+	let {
+		name, label, chart, slots, series, selection, events, marks, valueFormat, domain, floor, extent, guides, rule = noSettingsRule,
+		stacked = false, overlaid = false, integerTicks = false, log = false, empty = 'Nothing recorded for this comparison.'
+	}: {
+		name: string; label: string; chart: ChartConfig; slots: readonly HardwareSlot[];
+		series: readonly SeriesInput[]; selection: HardwareSelection;
+		events?: readonly (readonly ReadoutLine[])[];
+		marks?: Snippet<[SeriesGeometry]>;
+		valueFormat?: (value: number) => string; domain?: [number, number]; floor?: number; extent?: readonly number[];
+		guides?: readonly { at: number; label: string }[];
+		rule?: ModelRule; stacked?: boolean; overlaid?: boolean; integerTicks?: boolean; log?: boolean; empty?: string;
+	} = $props();
+	const frame = useChartFrame(() => chart);
+	let measured = $state<number | null>(null);
+	const box = $derived(frame(chartWidth(measured, chart.width_px), chart.height_px));
+	const geometry = $derived(dateSeries(series, {
+		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, padding: 0.2,
+		number_format: chart.number_format, rule, rules: guides, domain, minimumCeiling: floor,
+		stacked, overlaid, stackOrder: 'descending', markBarZeros: stacked, integerTicks, valueFormat,
+		logZeroLane: log, logExtent: log ? extent : undefined
+	}));
+	const readout = $derived(geometry === null ? null : {
+		...geometry.readout,
+		columns: slots.map((slot) => `${shortDate(slot.date)} UTC${slot.runId === null ? '' : ` / ${slot.runId}`}`),
+		...(events === undefined ? {} : { events: geometry.readout.events.map((base, index) => [...base, ...(events[index] ?? [])]) })
+	});
+</script>
+
+<div class="hardware-plot" use:observeWidth={(width) => measured = width}>
+	<DateSeries {geometry} {readout} empty={emptyState('quiet', empty)} {name} {label}
+		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share}
+		picked={selection.held ?? selection.picked} inspected={selection.inspected} tintPicked
+		sharedReadout markInspectedPoints plotMarks={marks}
+		onInspect={selection.inspect} onPick={selection.pin} onClear={selection.clear} />
+</div>
+
+<style>
+	.hardware-plot { min-inline-size: 0; }
+</style>

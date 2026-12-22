@@ -60,7 +60,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
@@ -99,11 +99,13 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status.ts', 'strip-fit.ts', 'type-colour.ts', 'type-family.ts', 'utc-instant.ts'
 	],
 	'src/lib/console/machine': [
-		'article-cost.ts', 'ArticleCostPanel.svelte', 'ContextHeadroomPanel.svelte', 'FleetDots.svelte',
-		'MachineCharts.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-timeline.ts',
-		'MemoryTimeline.svelte', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
-		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts',
-		'summary-context.ts', 'summary-context-chart.ts'
+		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte', 'HardwareSlotControl.svelte',
+		'LinkedModelPanels.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
+		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'SlowerOnSameWork.svelte', 'TaskResourcePanel.svelte',
+		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
+		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
+		'ready-work.ts', 'records.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
+		'shard-ram.ts', 'slower-on-same-work.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',
@@ -132,7 +134,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
 		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
 	],
-	'src/routes/console/machine': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/model': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],

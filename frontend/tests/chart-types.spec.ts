@@ -65,8 +65,7 @@ async function compileDrawing(name: string): Promise<{ default: Component<Record
 		[`$lib/components/${child}.svelte`, `./${child}.server.mjs`] as const
 	]);
 	for (const [child, file] of files) await compiled(file, child, rewrites);
-	const file = name === 'MachinePhases' ? 'src/lib/console/machine/MachinePhases.svelte'
-		: ['RankedList', 'KpiCard', 'ChartReadout', 'FailureList', 'TimeHistogram', 'StageTimings'].includes(name)
+	const file = ['RankedList', 'KpiCard', 'ChartReadout', 'FailureList', 'TimeHistogram', 'StageTimings'].includes(name)
 		? `src/lib/components/${name}.svelte` : `src/lib/charts/d3/${name}.svelte`;
 	const module = await compiled(file, name, rewrites);
 	return import(pathToFileURL(module).href);
@@ -91,37 +90,6 @@ test('a range shares the divisor with ends and named rules; short rows rank last
 	expect(html).toContain('data-chart-type="rankedList"');
 	expect(html).toContain('data-readout-none=');
 	expect(html).toContain('inline-size: 10.0000%; background: var(--chart-measure)');
-});
-
-test('CPU and L3 mean-time bars rank fastest first and keep shares, weighted rates and sample counts', async () => {
-	const item = { date: '2026-11-01', run_id: '2026-11-01-1', machine_job: 'work', machine_shard: 0,
-		cpu_model: 'cpu-a', input_tokens: 700, cached_tokens: 100, output_tokens: 300, prefill_ms: 5000, decode_ms: 3000 };
-	const props = { numberFormat, rows: [item,
-		{ ...item, machine_shard: 1, input_tokens: 300, output_tokens: 100, prefill_ms: 1000, decode_ms: 1000 },
-		{ ...item, machine_shard: 2, input_tokens: 300, output_tokens: 100, prefill_ms: 1000, decode_ms: 1000 }
-	], hosts: [
-		...[0, 1].map((shard) => ({ date: item.date, run_id: item.run_id, job: 'work', shard,
-			cpu_model: 'Intel(R) Xeon(R) measured', l3_cache_bytes: 48 * 1024 * 1024 }))
-	] };
-	const html = await draw('MachinePhases', props);
-	const rows = html.split('data-ranked-row=').slice(1).map((row) => row.split('</li>')[0]);
-	expect(rows).toHaveLength(2);
-	const [fastest, slower] = rows;
-	expect(fastest).toContain('cpu-a; L3 not recorded');
-	expect(fastest).toContain('>2 s/article</span>');
-	expect(fastest).toContain('inline-size: 20.0000%');
-	expect(fastest).toContain('--chart-filled-width: 40.0000%');
-	expect(slower).toContain('Prefill 60%');
-	expect(slower).toContain('Decode 40%');
-	expect(slower).toContain('133 tokens/s');
-	expect(slower).toContain('100 tokens/s');
-	expect(slower).toContain('>5 s/article</span>');
-	expect(slower).toContain('Intel(R) Xeon(R) measured; L3 48 MiB');
-	expect(slower).toContain('2 articles; 2 shards');
-	expect(html.match(/data-ranked-max="5"/g)).toHaveLength(1);
-	expect(html).not.toContain('<details');
-	expect(html).toContain('Measured time by CPU and L3 cache');
-	expect(await draw('MachinePhases', { ...props, rows: [] })).toContain('No article has a recorded shard identity and complete positive phase timings.');
 });
 
 test('a ranked row refuses mixed marks and a range without its article floor', () => {
