@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Percentage change (%)",
+    "y": "Index level (points)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "quantity_x": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-bpbxqtz2571gbnar",
+  "marks": [
+    {"derived": null,"element_id": "quantity-824-833","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": null,"value": "24632.68"},
+    {"derived": null,"element_id": "quantity-899-907","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": null,"value": "7293.45"},
+    {"derived": null,"element_id": "quantity-996-1005","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": null,"value": "49681.85"},
+    {"derived": null,"element_id": "quantity-251-256","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "1.54"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-278-283"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.76","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "0.76%","text": null,"time": null,"unit": "%","value": "-0.76"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-301-306"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.24","version": "2026-11-25"},"element_id": null,"mark_id": "m5","source_text": "0.24%","text": null,"time": null,"unit": "%","value": "-0.24"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "Nasdaq Composite","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "S&P 500","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "Dow Jones Industrial Average","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "US Index Declines on Tuesday",
+  "type": "scatter",
+  "version": "2026-11-25"
+}
