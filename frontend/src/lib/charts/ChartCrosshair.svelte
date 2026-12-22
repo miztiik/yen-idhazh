@@ -1,5 +1,9 @@
 <script lang="ts">
-	/** Render a strictly vertical inspection hairline and optional Operations green selection band. */
+	/** Draw the inspection guide and the marks that identify an explicitly held column. */
+	import Icon from '$lib/icons/Icon.svelte';
+
+	const PIN_GLYPH_SIZE = 13;
+
 	let {
 		x,
 		top,
@@ -20,16 +24,16 @@
 		/** Optional horizontal plot bounds clamping the selection band. */
 		bandLeft?: number;
 		bandRight?: number;
-		/** Pinned columns use a fuller green band and accent hairline; hover uses a softer whisper. */
+		/** True only for an explicitly held selection, not the resting reading. */
 		pinned?: boolean;
-		/** Control SVG paint order when a chart places the band behind bars and the hairline above them. */
-		layer?: 'both' | 'band' | 'line';
+		/** Paint the fill behind the marks, then the guide or just the pin edges and cap above them. */
+		layer?: 'both' | 'band' | 'line' | 'pin';
 		attributes?: Record<`data-${string}`, string>;
 		bandAttributes?: Record<`data-${string}`, string>;
 	} = $props();
 
 	const band = $derived.by(() => {
-		if (x == null || bandWidth <= 0 || bottom <= top || layer === 'line') return null;
+		if (x == null || bandWidth <= 0 || bottom <= top) return null;
 		const half = bandWidth / 2;
 		const left = bandLeft === undefined ? x - half : Math.max(bandLeft, x - half);
 		const right = bandRight === undefined ? x + half : Math.min(bandRight, x + half);
@@ -39,7 +43,7 @@
 </script>
 
 {#if x != null}
-	{#if band !== null}
+	{#if band !== null && (layer === 'both' || layer === 'band')}
 		<path
 			class="selection-band"
 			class:pinned
@@ -51,17 +55,8 @@
 			aria-hidden="true"
 			pointer-events="none"
 		/>
-		{#if pinned}
-			<path
-				class="selection-sides"
-				d={`M${band.x},${top}v${band.height}M${band.x + band.width},${top}v${band.height}`}
-				data-chart-selection-sides
-				aria-hidden="true"
-				pointer-events="none"
-			/>
-		{/if}
 	{/if}
-	{#if layer !== 'band'}
+	{#if layer === 'both' || layer === 'line'}
 		<line
 			class="crosshair-line"
 			class:pinned={pinned && bandWidth > 0}
@@ -80,6 +75,22 @@
 			pointer-events="none"
 		/>
 	{/if}
+	{#if band !== null && pinned && layer !== 'band'}
+		{@const radius = PIN_GLYPH_SIZE / 2}
+		{@const capLeft = Math.max(bandLeft ?? 0, Math.min(band.x + band.width / 2 - radius, (bandRight ?? Infinity) - PIN_GLYPH_SIZE))}
+		<path
+			class="selection-sides"
+			d={`M${band.x},${top}v${band.height}M${band.x + band.width},${top}v${band.height}`}
+			data-chart-selection-sides
+			aria-hidden="true"
+			pointer-events="none"
+		/>
+		<g class="selection-cap" transform={`translate(${capLeft} ${Math.max(0, top - radius)})`}
+			data-chart-selection-cap aria-hidden="true" pointer-events="none">
+			<circle cx={radius} cy={radius} r={radius} />
+			<Icon id="pin" size={PIN_GLYPH_SIZE} />
+		</g>
+	{/if}
 {/if}
 
 <style>
@@ -92,8 +103,16 @@
 	.selection-sides {
 		fill: none;
 		stroke: var(--pin-band-side, var(--color-accent));
-		stroke-width: 1;
+		stroke-width: var(--console-chart-axis-width);
 		shape-rendering: crispEdges;
+	}
+	.selection-cap {
+		color: var(--pin-band-color, var(--color-accent));
+	}
+	.selection-cap circle {
+		fill: var(--color-surface);
+		stroke: var(--pin-band-side, var(--color-accent));
+		stroke-width: var(--console-chart-axis-width);
 	}
 	.crosshair-line {
 		stroke: var(--trend-tracker, var(--chart-crosshair, var(--chart-marker)));
