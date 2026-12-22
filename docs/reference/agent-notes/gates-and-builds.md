@@ -1,6 +1,6 @@
 # Agent Notes - Gates and Builds
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 Checks before trusting a test or build result. Commands belong in [run-the-gates.md](../../how-to/run-the-gates.md).
 
@@ -87,6 +87,10 @@ Checks before trusting a test or build result. Commands belong in [run-the-gates
 
 ## Running the gates
 
+- **A Python-step failure in the `gates` job also hides the TypeScript step behind it, and its own cause can be an uninstalled package.** The Python step installs only some Bun packages (the install steps in `ci.yml` name them). A `services/digest-worker` source file that imports `services/digest-publisher` source then fails a `bun -e` binding test with `Cannot find module` from the publisher file, while the TypeScript step reads as skipped rather than passed. The tell is the module path in the error: it names the package that was not installed. Add that package to the install step, then expect the TypeScript step to run for the first time:
+  ```powershell
+  gh api repos/<account/repo>/actions/runs/<run-id>/jobs --jq '.jobs[].steps[] | "\(.conclusion) \(.name)"'
+  ```
 - **Windows prints the correct rows, but that does not prove a clean exit on Linux.**
   Windows does not run an engine thread's shutdown cleanup in the same way; Linux
   with Python 3.12 can abort, and Python 3.14 can hang. Run
