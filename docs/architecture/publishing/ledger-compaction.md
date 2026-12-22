@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -227,6 +227,49 @@ writing a Parquet file, so an entire batch of empty days cannot block later
 raw days. A missing file named by an index is refused, not marked empty.
 Readers include late raw planner work beside
 compact coverage; another family keeps its existing compact-first rule.
+
+**The packing of one period also exists in TypeScript, and this pass does not
+call it yet.** `maintainLedgerPeriod` in `packages/ledger-file-writer` turns one
+period the caller chose and the files it names into a verified compact file under
+a staging folder, and the exact paths that may then be deleted; how it reads,
+settles, writes and refuses is
+[../contracts/persistence.md](../contracts/persistence.md#the-door). It reads what
+this pass reads and writes what it writes: its content digest, rows, column types
+and envelope are held equal to this pass's own `_take`, `_close` and `_pack` by
+`backend/tests/ledger/test_period_maintainer_typescript.py`. It chooses nothing.
+Which periods exist and in what order, the marks, the indexes, the lost and empty
+days, the file set aside when one cannot be read, expiry, the budget and the
+commit all stay in this pass.
+
+**What this pass decides also exists in TypeScript, and nothing calls it yet.**
+`services/gardener` holds, as functions over plain values, what the pass decides
+before it touches a file: the three marks (`workOutMarks`), the periods one wake
+takes and the idle word of a wake that takes none (`chooseCompactionPeriods`,
+`nameIdleOutcome`), when a year file expires (`decideYearlyExpiry`), which years,
+months and days an index rebuild reads (`pickYears`, `pickMonths`, `pickDays`),
+which raw days are reopened, refused or left for a later wake (`classifyRawDays`),
+how many of the chosen periods the download budget holds (`fitPeriodsToBudgets`),
+the compact index the entries of a period make (`buildCompactIndex`) and the lists
+the pass records of what it took (`createPeriodsTaken`). None reads a file, a
+clock or the environment. The marks are held as a pass holds them: worked out from
+the indexes when the pass starts and again after a rebuild or an expiry, moved
+forward by each step, and never worked out again from the entries an index still
+names. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+runs this pass's own functions and these over one generated table of several
+thousand cases, ten families in all - marks, UTC day, operator range, cap, policy,
+leap years, month and year ends - and fails on the first difference; the raw-day
+classification is a function of its own here (`classify_raw_days`) so that the
+test calls the code that runs. Which stop
+ends a pass and the pass it files are decided inline here, so no case can be put
+to them and only the TypeScript tests hold them. Three differences are on purpose.
+A declaration whose `monthly_window` is not `forever` is not served and the
+TypeScript never drops a month: every committed declaration sets
+`monthly_keep_days`, which requires `forever`, so those drops are unreachable
+today. A month or year shift that leaves the years 0001 to 9999 is refused where
+this pass printed a stamp such as `0000-12` or `10000-01`. And the fit takes a
+time budget and a size budget beside the bytes, which this pass has no twin of;
+the per-cell and per-pack figures that turn a period into a time are estimates,
+named as such in `estimate-pack-cost.ts`.
 
 ### Host fingerprint packing
 

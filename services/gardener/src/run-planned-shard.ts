@@ -98,6 +98,9 @@ export async function runPlannedShard(shard: PlannedShard): Promise<RunGardenerS
       identity: { run_id: startup.run_id, attempt: startup.run.attempt, shard: facts.shard, revision: startup.revision, today: startup.today },
       events: { context: createChildContext(startup.run.context), ...(shard.process.writeEvent === undefined ? {} : { write: shard.process.writeEvent }) },
       committed: listed.committed, periodRange: null, tables, listing: listed.listing,
+      // A scheduled wake's shard runs under the config's `max_shard_minutes`: its tasks are told how much is left. Only a
+      // person's own command runs with no budget.
+      timeBudget: "config",
       ...(shard.process.clock === undefined ? {} : { clock: shard.process.clock }),
     });
   } catch (error) {

@@ -181,7 +181,9 @@ def run_calls(
     model = settings.models.summarizer
     timeout = request_timeout_seconds(model)
     observed = props(endpoint, timeout=timeout)
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(
+        endpoint, entry=model, timeout=timeout, reasoning=settings.app.summarizer_reasoning
+    )
     facts = host.HostFacts(
         cpu_model=native_diagnostics.cpu_model(),
         runner_name=None, job=ServerJob.WORK,

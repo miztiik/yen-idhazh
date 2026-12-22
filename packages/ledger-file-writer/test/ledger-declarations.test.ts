@@ -47,7 +47,7 @@ describe("the registry of declarations", () => {
     expect(sorted(LedgerNameSchema.options)).toEqual(sorted([...rawAndCompact, ...otherGrains]));
   });
 
-  test("a deleted, an extra or a misfiled entry is a compile error", () => {
+  test("a deleted, an extra or a misfiled entry, or a door declaration that does not say what an unreadable file means, is a compile error", () => {
     const { seen: _removed, ...withoutSeen } = LEDGER_DECLARATIONS;
     // @ts-expect-error - the registry type requires every raw-and-compact ledger, so a deleted entry fails tsc
     const incomplete: LedgerDeclarations = withoutSeen;
@@ -58,10 +58,14 @@ describe("the registry of declarations", () => {
     };
     // @ts-expect-error - one ledger's declaration filed under another ledger's name
     const misfiled: LedgerDeclarations = { ...LEDGER_DECLARATIONS, seen: LEDGER_DECLARATIONS.published };
+    const { unreadable: _unsaid, ...withoutPolicy } = LEDGER_DECLARATIONS.seen;
+    // @ts-expect-error - a door declaration says what a compaction does with a file it cannot read
+    const undecided: DoorLedgerDeclaration<object> = withoutPolicy;
 
     expect(Object.keys(incomplete)).not.toContain("seen");
     expect(Object.keys(extra)).toContain("traces");
     expect<string>(misfiled.seen.ledger).toBe("published");
+    expect(undecided.unreadable).toBeUndefined();
   });
 
   test("files every declaration under its own name", () => {
@@ -73,6 +77,17 @@ describe("the registry of declarations", () => {
       const planner = PlannerLedgerNameSchema.safeParse(declaration.ledger).success;
       expect(declaration).toMatchObject(planner
         ? { storage: "planner", yearlyLayout: "single-group" } : { storage: "door", yearlyLayout: "month-groups" });
+    }
+  });
+
+  test("says what a compaction does with a file it cannot read: refuse for the host fingerprints, set aside for every other door ledger, nothing for the planner family", () => {
+    const doors = declarations.filter((declaration): declaration is DoorLedgerDeclaration<object> => declaration.storage === "door");
+    const named = (policy: string) => sorted(doors.filter(({ unreadable }) => unreadable === policy).map(({ ledger }) => ledger));
+
+    expect(named("refuse")).toEqual(["host-fingerprint"]);
+    expect(sorted([...named("refuse"), ...named("set-aside")])).toEqual(sorted(doors.map(({ ledger }) => ledger)));
+    for (const declaration of declarations.filter(({ storage }) => storage === "planner")) {
+      expect("unreadable" in declaration, declaration.ledger).toBe(false);
     }
   });
 

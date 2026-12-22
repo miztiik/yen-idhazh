@@ -34,7 +34,10 @@ export const GardenerServiceSettingsSchema = z.strictObject({
 });
 export type GardenerServiceSettings = z.infer<typeof GardenerServiceSettingsSchema>;
 
+// The committed file, from the repository root: its place in the repository's layout, not a knob.
+export const GARDENER_SERVICE_SETTINGS_FILE = "config/gardener-service.json";
+
 /** Read `config/gardener-service.json` under `root`, the checkout. The input is one named file. */
 export async function readGardenerServiceSettings(root: string): Promise<GardenerServiceSettings> {
-  return GardenerServiceSettingsSchema.parse(JSON.parse(await readFile(join(root, "config", "gardener-service.json"), "utf8")));
+  return GardenerServiceSettingsSchema.parse(JSON.parse(await readFile(join(root, ...GARDENER_SERVICE_SETTINGS_FILE.split("/")), "utf8")));
 }

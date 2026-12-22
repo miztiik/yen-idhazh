@@ -1,24 +1,17 @@
 /** Which validated rows, with their identities, does one committed ledger file hold, whatever layout it was written in? */
-import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { PlannerLedgerNameSchema, RelPathSchema } from "@idhazh/common-contracts";
 import type { FileEnvelope } from "@idhazh/common-contracts";
 import type { Table } from "apache-arrow";
 import { readMetadata } from "parquet-wasm/esm";
 import { admitStoredLedgerRow, IDENTITY_COLUMNS } from "./admit-stored-ledger-row";
 import type { LedgerAdmission } from "./declare-ledger-admission";
-import { findEnvelopeMismatch } from "./find-envelope-mismatch";
-import type { EnvelopeMismatch } from "./find-envelope-mismatch";
+import { inspectStoredLedgerFile } from "./inspect-stored-ledger-file";
 import { listDeclaredColumns } from "./list-declared-columns";
 import type { LedgerRegistration, StoredLedgerRow } from "./ledger-types";
 import { decodeStoredColumns, StoredColumnsRefused } from "./parquet/decode-stored-columns";
 import type { StoredColumns } from "./parquet/decode-stored-columns";
-import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 import { decodeParquetTable } from "./parquet/read-verified-table";
 import { digestRows } from "./parquet/row-digest";
-import { initializeParquetWasm } from "./parquet/wasm-serializer";
-import { parseLedgerFilePath } from "./parse-ledger-file-path";
-import { isMissingLedgerPath, regularLedgerPath } from "./regular-ledger-path";
 import { validateRegistration } from "./registration";
 import { appendIdentityColumns } from "./row-schema";
 import { StoredLedgerFileRefused } from "./stored-ledger-file-refused";
@@ -51,17 +44,9 @@ export type StoredLedgerFile<Row extends object> = Readonly<{
   rows: readonly StoredLedgerRow<Row>[];
 }>;
 
-const PARQUET_MAGIC = [0x50, 0x41, 0x52, 0x31];
-
 class ContainerFailure extends Error {}
 const containerFailure = (message: string, cause?: unknown) =>
   cause === undefined ? new Error(message) : new ContainerFailure(message, { cause });
-
-const MISMATCH_REFUSALS = {
-  ledger: "envelope-mismatch", "unit-id": "envelope-mismatch", "file-id": "envelope-mismatch",
-  "schema-version": "schema-too-new", covers: "location-mismatch", period: "location-mismatch",
-  tier: "location-mismatch", "file-name": "location-mismatch",
-} as const satisfies Record<EnvelopeMismatch, StoredLedgerFileRefusal>;
 
 function countRowGroups(bytes: Uint8Array): number {
   const metadata = readMetadata(bytes);
@@ -79,32 +64,11 @@ export async function readStoredLedgerFile<Row extends object>(
   const safePath = RelPathSchema.safeParse(path).success ? path : "(invalid path)";
   const refuse = (reason: StoredLedgerFileRefusal, ...facts: string[]) =>
     new StoredLedgerFileRefused(reason, safePath, facts);
-  const location = safePath === path ? parseLedgerFilePath(path, registration.prefix) : undefined;
-  if (location === undefined) throw refuse("path-refused");
-  let absolute: string;
-  try {
-    absolute = await regularLedgerPath(root, path, "file", () => refuse("path-refused"));
-  } catch (error) {
-    throw isMissingLedgerPath(error) ? refuse("file-missing") : error;
-  }
-
-  const bytes = await readFile(absolute);
-  const fileSha256 = createHash("sha256").update(bytes).digest("hex");
-  if (!PARQUET_MAGIC.every((byte, index) => bytes[index] === byte)) throw refuse("unsupported-container");
-  if (location.suffix !== "parquet") throw refuse("location-mismatch");
-  await initializeParquetWasm();
-  let envelope: FileEnvelope;
-  try {
-    envelope = readLedgerParquetEnvelope(bytes, containerFailure);
-  } catch (error) {
-    throw refuse(error instanceof ContainerFailure ? "container-malformed" : "envelope-mismatch");
-  }
-  const mismatch = findEnvelopeMismatch(envelope, {
-    ledger: registration.name, covers: location.covers, period: location.period, fileId: location.fileId,
+  const { location, bytes, fileSha256, envelope } = await inspectStoredLedgerFile({
+    root, path, registration,
     maxSchemaVersion: admission.contracts.reduce((newest, { schemaVersion }) =>
       schemaVersion > newest ? schemaVersion : newest, ""),
   });
-  if (mismatch !== undefined) throw refuse(MISMATCH_REFUSALS[mismatch]);
 
   let table: Table;
   try {

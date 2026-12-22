@@ -205,6 +205,21 @@ describe("a config the shard cannot read", () => {
     expect(await Bun.file(join(shard.checkout, ...OLD.split("/"))).exists()).toBe(true);
   }, OWNER_TIMEOUT_MS);
 
+  test("a time budget that is not below the owner's wait is refused as the Gardener config before any task runs: exit 2, one closed word, no event and no summary page", async () => {
+    const world = held.get();
+    const shard = world.shard();
+
+    // The committed budget is twelve minutes; a wait of ten would stop a shard that still had time.
+    const owned = await runOwner(world, shard, { config: settings => ({ ...settings, shard_timeout_ms: 10 * 60_000 }) });
+
+    expect(owned.exitCode).toBe(2);
+    expect(lastLine(owned)).toBe("CONFIG_REFUSED config/gardener/config/idhazh_gardener.json shard-budget-past-owner-timeout");
+    expect(marksOf(owned.lines)).toEqual([]);
+    expect(owned.summary).toBeNull();
+    expect(world.world.onOrigin(shard, OLD)).toBe('{"old":"trace"}\n');
+    expect(await Bun.file(join(shard.checkout, ...OLD.split("/"))).exists()).toBe(true);
+  }, OWNER_TIMEOUT_MS);
+
   test("a shard the plan does not have, or a dispatch that forces a telemetry proof, is refused as INPUT with exit 2 and nothing run", async () => {
     const world = held.get();
     const shard = world.shard();

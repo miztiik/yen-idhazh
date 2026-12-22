@@ -25,6 +25,10 @@ export const HAND_WRITTEN_RULES = [
   "ledger-registry-breaks-contract",
   // The ledger registry does not hold the ledger a report is filed into as raw-and-compact: it names no such ledger, or gives it another grain.
   "ledger-not-raw-and-compact",
+  // The Gardener config's `max_shard_minutes` is not below `shard_timeout_ms`, the wait of the shard owner in
+  // `config/gardener-service.json`, so the owner would stop a shard that still has time left. The one rule of the
+  // config that reads another file, and the file it names is the config.
+  "shard-budget-past-owner-timeout",
 ] as const;
 const ISSUE_CODE = "[a-z]+(?:_[a-z]+)*";
 // A key a contract declares, spelt as an identifier, or `*` for a key of the file's own.

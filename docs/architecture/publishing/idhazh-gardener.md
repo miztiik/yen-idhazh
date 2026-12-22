@@ -201,6 +201,12 @@ environment and no clock of its own for the day. It hands back a `ShardRun`: the
 record and the files to write, delete and append, how each task ended, what the
 tasks downloaded and whether that passed `max_downloaded_mb`; or, when a check
 refused the shard, the one check and how each task that ran before it ended.
+Each task's context also carries `time_left_ms()`: the milliseconds left of
+`max_shard_minutes`, counted from the start of the call, never below zero, and
+null when the caller says the run has no budget, as a person's own command will.
+No task reads it yet, and the library does not stop one that ignores it. The shard
+route runs the library under the config's budget, so the number a task would read is
+the config's.
 
 In order, and each step before the next. The tasks are bound, and a declaration
 nothing serves, a task whose kind is not the declaration's, a declaration that owns
@@ -597,8 +603,11 @@ The same events are also declared for TypeScript as CloudEvents data in
 `packages/common-contracts/src/schemas/gardener-*-events.schema.ts`: the
 CloudEvents `type` is `gardener_` and the event's name in snake case
 (`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
-`level`. Nothing writes those events yet, so the Python lines described here are
-what a wake logs ([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
+`level`. `gardener_period_refused` also carries `reason`, the packing
+maintainer's closed word for why it would not pack the period, or null when the
+Gardener's own code refused it; a Python line has no such field. Nothing writes
+those events yet, so the Python lines described here are what a wake logs
+([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
 `idhazh/crash_trace.py` and `idhazh/event_lines.py`. Their import-time code
@@ -873,8 +882,11 @@ TypeScript too, and nothing calls it yet: the `run-tasks` job still runs
 recomputes the plan from the committed declarations, takes the numbered shard, reads
 the configs the shard needs before any task can delete, checks `HEAD` is the
 workflow's commit, lists the commit's files, runs the shard's tasks through the shared
-runner library, lands the commit as above and answers with one reply that says how it
-ended and how each task did. The owner (`run-gardener-shard.ts`) is the shard job's
+runner library under `max_shard_minutes`, lands the commit as above and answers with one
+reply that says how it ended and how each task did. A config whose `max_shard_minutes`
+is not below the owner's `shard_timeout_ms` is refused before the first task, so the
+owner never stops a shard that still has time; the wait itself sits under the job's
+20 minutes, which only review keeps ([the order of the bounds](../../reference/gardener-api.md#bounds)). The owner (`run-gardener-shard.ts`) is the shard job's
 one program: it starts the child, waits at most `shard_timeout_ms` for the reply, prints
 the shard's last event with the workflow commands beside it, appends the summary page
 and exits with the worst code the shard earned, 2 then 3 then 1 then 0, as
@@ -1136,6 +1148,18 @@ bounded period to the TypeScript writer, which validates planner rows and
 returns verified compact bytes and exact source paths. Python applies that
 receipt through the existing pass; the shard still lands the same gardener
 record and commit. Other shards do not install Bun or those packages.
+
+**The compaction decisions.** What a compaction decides before it touches a file -
+the marks, the periods a wake takes, expiry, what a rebuild reads, the class of
+each raw day, how many periods the download budget holds and the compact index of
+a period - also exists as TypeScript functions in `services/gardener`, and nothing
+calls them yet: the `run-tasks` job still runs `compaction.py`, and the Python is
+deleted when the job flips. They read no file, clock or environment, and they
+serve a declaration whose `monthly_window` is `forever`, which is every committed
+one. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+holds them to the Python over one generated table, and
+[ledger-compaction.md](ledger-compaction.md) names the three places they differ on
+purpose.
 
 ## Design rationale
 

@@ -137,6 +137,10 @@ describe("a shard that stops with an exception", () => {
 describe("a config the shard cannot read", () => {
   const held = worldOf({ tasks: { "old-days": OLD_DAYS }, state: STATE, attempts: 6 });
   const configRefused = (file: string, rule: string | RegExp) => ({ code: "CONFIG_REFUSED", declaration: { file, rule: typeof rule === "string" ? rule : expect.stringMatching(rule) } });
+  const GARDENER_CONFIG = "config/gardener/config/idhazh_gardener.json";
+  // The Gardener config the world wrote, with a time budget of this many minutes, and the service settings with this wait.
+  const withBudget = (minutes: number) => JSON.stringify({ ...buildConfigFile(1, ["old-days"]), attempts: 6, max_shard_minutes: minutes });
+  const withWait = (milliseconds: number) => JSON.stringify({ ...JSON.parse(readFileSync(join(COMMITTED_CONFIG, "gardener-service.json"), "utf8")), shard_timeout_ms: milliseconds });
 
   test.each([
     ["a declaration that breaks its contract", { "config/gardener/old-days.json": JSON.stringify({ ...OLD_DAYS, kind: "nothing" }) }, [], "config/gardener/old-days.json", "invalid_union@kind"],
@@ -144,6 +148,9 @@ describe("a config the shard cannot read", () => {
     ["a retry policy that is missing", {}, ["config/push-retry.json"], "config/push-retry.json", "missing"],
     ["a retry policy that is not JSON", { "config/push-retry.json": "{" }, [], "config/push-retry.json", "not-json"],
     ["a committer identity that breaks its contract", { "config/data-delivery.json": JSON.stringify({ name: "Somebody" }) }, [], "config/data-delivery.json", /^[a-z_]+@/],
+    ["service settings that are missing", {}, ["config/gardener-service.json"], "config/gardener-service.json", "missing"],
+    ["a time budget equal to the owner's wait", { [GARDENER_CONFIG]: withBudget(1), "config/gardener-service.json": withWait(60_000) }, [], GARDENER_CONFIG, "shard-budget-past-owner-timeout"],
+    ["a time budget past the owner's wait", { [GARDENER_CONFIG]: withBudget(2), "config/gardener-service.json": withWait(60_000) }, [], GARDENER_CONFIG, "shard-budget-past-owner-timeout"],
   ])("%s is CONFIG_REFUSED naming the file, before any task has run", async (_name, planted, removed, file, rule) => {
     const world = held.get();
     const shard = world.shard();
@@ -153,7 +160,7 @@ describe("a config the shard cannot read", () => {
     const asked = await world.ask(shard);
 
     expect(refusedOf(asked)).toMatchObject(configRefused(file, rule));
-    expect(asked.lines).toEqual([]);
+    expect([asked.lines, asked.held]).toEqual([[], 0]);
     expect(world.world.onOrigin(shard, AGED)).toBe("aged\n");
     expect(await Bun.file(join(shard.checkout, ...AGED.split("/"))).exists()).toBe(true);
   }, LANDING_TIMEOUT_MS);

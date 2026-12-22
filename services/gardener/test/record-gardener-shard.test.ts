@@ -19,7 +19,7 @@ async function rowsOf(tasks: readonly string[]) {
   const context: TaskContext = {
     repo_root: "unused", today: IDENTITY.today, policy: buildRetentionPolicy(), run_id: IDENTITY.run_id, attempt: IDENTITY.attempt, job: "run-tasks",
     shard: IDENTITY.shard, git_sha: IDENTITY.revision, owned_folders: [], listing: await FileListing.fromPaths("unused", [], { folders: [] }),
-    first_ledger_year: "2026", operator_range: null, period_range: null,
+    first_ledger_year: "2026", operator_range: null, period_range: null, time_left_ms: () => null,
   };
   return tasks.map(task => rowOfPass(
     createPass({

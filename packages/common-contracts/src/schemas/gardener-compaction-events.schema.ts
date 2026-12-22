@@ -6,7 +6,7 @@ import { MemberIdSchema } from "./collection-prune-row.schema";
 import { GardenerFaultSchema, StopReasonSchema } from "./gardener-fault.schema";
 import {
   CodePlaceSchema, CompactionStepSchema, ErrorTypeSchema, GARDENER_EVENT_CONTRACT, GardenerSeveritySchema,
-  LedgerFaultSchema, PeriodStampSchema, StartReasonSchema,
+  LedgerFaultSchema, PeriodRefusalReasonSchema, PeriodStampSchema, StartReasonSchema,
 } from "./gardener-event-vocabulary.schema";
 
 // The periods one step may take on this wake, where they start, and why. Not an event on its own: it is
@@ -100,7 +100,9 @@ export const ExpiredYearsChosenDataSchema = z.strictObject({
 }).meta(GARDENER_EVENT_CONTRACT);
 
 // `fault` is the word the task's record carries; `ledger_fault` is the ledger's own word for a file it is
-// missing. A refusal our own code made has no `error`; one an exception made names its type and place.
+// missing; `reason` is the packing maintainer's word for why it would not pack the period, which a refusal the
+// Gardener's own code made does not have. A refusal our own code made has no `error`; one an exception made names
+// its type and place.
 export const PeriodRefusedDataSchema = z.strictObject({
   severity: GardenerSeveritySchema,
   ledger: LedgerNameSchema,
@@ -108,6 +110,8 @@ export const PeriodRefusedDataSchema = z.strictObject({
   period: PeriodStampSchema,
   fault: GardenerFaultSchema,
   ledger_fault: LedgerFaultSchema.nullable().default(null),
+  reason: PeriodRefusalReasonSchema.nullable().default(null)
+    .describe("The packing maintainer's closed word for why it would not pack the period. Null when the Gardener's own code refused it. The Python line has no such field."),
   error: ErrorTypeSchema.nullable().default(null),
   where: CodePlaceSchema.nullable().default(null),
 }).meta(GARDENER_EVENT_CONTRACT);

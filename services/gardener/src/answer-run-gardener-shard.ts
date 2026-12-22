@@ -1,6 +1,7 @@
 /** Which reply does one shard command get, from the declarations committed under the checkout and the commit the shard runs on? */
 import { join } from "node:path";
 import { chooseDispatchedTasks } from "./choose-dispatched-tasks";
+import { checkShardTimeOrder } from "./check-shard-time-order";
 import { createConfigRefusal, createGardenerRefusal } from "./declare-gardener-protocol";
 import { GardenerDeclarationRefusal, GardenerDispatchRefusal } from "./declare-gardener-refusals";
 import type { GardenerRouteImplementation } from "./declare-gardener-route";
@@ -44,6 +45,8 @@ export function createRunGardenerShardRoute(shardProcess: ShardProcess): Gardene
         const catalog = await readLedgerCatalog(configRoot);
         await readLedgerDoor(configRoot, GARDENER_LEDGER);
         const authority = await readLandingAuthority(root, { taskKey: SHARD_LANDING_TASK_KEY, maxPushes: declarations.config.attempts });
+        // The tasks' time budget has to end before the owner stops waiting, or the owner would stop a shard that still has time.
+        await checkShardTimeOrder(root, declarations.config.max_shard_minutes);
         const planned = planGardenerShards(declarations, dispatch).plan.shards[command.data.shard];
         if (planned === undefined) return createGardenerRefusal("INPUT");
         // A shard the reply cannot describe is turned away before it runs, and the file to change is the config that dealt it.

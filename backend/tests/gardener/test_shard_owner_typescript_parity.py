@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import shutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -113,6 +114,8 @@ def make_side(tmp_path: Path, name: str, *, dry_run: bool) -> Side:
             encoding="utf-8",
         )
     config_dir = a_config(checkout, declaration)
+    # The TypeScript route reads the shard owner's wait from the checkout, to hold the time budget below it; Python reads none.
+    shutil.copyfile(CONFIG_DIR / "gardener-service.json", config_dir / "gardener-service.json")
     gardener = config_dir / "gardener" / "config" / "idhazh_gardener.json"
     settings = json.loads(gardener.read_text(encoding="utf-8"))
     gardener.write_text(

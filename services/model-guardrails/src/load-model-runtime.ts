@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
 import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
+import { decideDigestThinking } from "./decide-digest-thinking";
 import { readChatCompletion } from "./read-chat-completion";
 
 const ModelEntrySchema = z.object({
@@ -30,6 +32,7 @@ export type ActiveModelRuntime = {
   sampling: Record<string, unknown>;
   cachePrompt: boolean;
   chatTemplateKwargs: Record<string, unknown>;
+  /** Whether this run thinks: the preset's own declaration, or the digest's `summarizer_reasoning` where the caller passed one. */
   thinkingEnabled: boolean;
   reasoningDelimiters: readonly [string, string] | null;
 };
@@ -132,17 +135,25 @@ export type ModelTransport = (
   signal?: AbortSignal,
 ) => Promise<Record<string, unknown>>;
 
+/**
+ * `summarizerReasoning` is the digest's optional setting of that name, and only digest-side callers pass it. Left out, the
+ * preset decides: the run thinks when it declares `thinking_close`, which is what a judge loading its own preset reads
+ * back as `thinkingEnabled`.
+ */
 export async function loadActiveModelRuntime(
   configRoot: string,
   modelsFile: string,
   baseUrl: string,
+  summarizerReasoning?: SummarizerReasoning,
 ): Promise<ActiveModelRuntime> {
   const raw = await readFile(join(configRoot, modelsFile), "utf8");
   const { summarizer } = GuardrailsModelFileSchema.parse(JSON.parse(raw));
   if (summarizer.declared_for !== summarizer.sha256) {
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
   }
-  const thinkingEnabled = summarizer.thinking_close !== null;
+  const thinkingEnabled = decideDigestThinking({
+    summarizerReasoning, presetThinks: summarizer.thinking_close !== null, modelsFile,
+  });
   const { chat_template_kwargs: chatTemplateKwargs } = buildReasoningRequestFields({
     chatTemplateKwargs: summarizer.chat_template_kwargs,
     thinking: thinkingEnabled,
@@ -226,9 +237,7 @@ export async function requestCanaryCompletion(input: {
       { role: "user", content: input.userPrompt },
     ],
     add_generation_prompt: true,
-    ...(Object.keys(runtime.chatTemplateKwargs).length > 0
-      ? { chat_template_kwargs: runtime.chatTemplateKwargs }
-      : {}),
+    chat_template_kwargs: runtime.chatTemplateKwargs,
   };
   const rendered = await send(`${runtime.baseUrl}/apply-template`, templateBody, runtime.timeoutMs, input.signal);
   const prompt = rendered.prompt;
@@ -250,7 +259,7 @@ export async function requestCanaryCompletion(input: {
     ...samplingCopy,
     model: runtime.modelId,
     messages: templateBody.messages,
-    ...(templateBody.chat_template_kwargs === undefined ? {} : { chat_template_kwargs: templateBody.chat_template_kwargs }),
+    chat_template_kwargs: runtime.chatTemplateKwargs,
     stream: false,
     cache_prompt: runtime.cachePrompt,
     response_format: {

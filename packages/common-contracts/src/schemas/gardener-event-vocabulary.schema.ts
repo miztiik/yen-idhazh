@@ -8,7 +8,7 @@ export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
   changelog: [
-    { version: "2026-12-22", change: "Add stale_count to the shard's last event, and name at most 20 stale paths." },
+    { version: GARDENER_EVENT_VERSION, change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
     { version: "2026-12-21", change: "Declare the native Gardener task events." },
   ],
 } as const;
@@ -39,6 +39,15 @@ export type StartReason = z.infer<typeof StartReasonSchema>;
 // The query door's four ways a packed ledger can lack a file; the frontend carries its own copy of the list.
 export const LedgerFaultSchema = z.enum(["not-packed", "index-missing", "file-missing", "day-missing"]);
 export type LedgerFault = z.infer<typeof LedgerFaultSchema>;
+
+// The packing maintainer's words for why it would not pack one period. `PERIOD_REFUSALS` in the ledger file writer
+// owns the list and this is the copy an event may carry, so a refusal says a closed word and never a file's text.
+export const PeriodRefusalReasonSchema = z.enum([
+  "missing-local-member", "changed-member", "malformed-member", "unsupported-member", "unreadable-member",
+  "overlapping-members", "target-conflict", "settle-refused", "unpackable-rows", "file-too-large", "write-too-large",
+  "write-refused", "read-back",
+]);
+export type PeriodRefusalReason = z.infer<typeof PeriodRefusalReasonSchema>;
 
 // Replaces the log level each Python line carried; the gardener logs nothing below info.
 export const GardenerSeveritySchema = z.enum(["info", "warning", "error"]);

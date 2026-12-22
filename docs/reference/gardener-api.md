@@ -124,7 +124,8 @@ none can be sent.
   the top of the file has no keys, so it reads `unrecognized_keys@`.
 - One word of the closed list of hand-written rules: `not-an-object`,
   `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
-  `ledger-registry-breaks-contract` and `ledger-not-raw-and-compact`. A reader
+  `ledger-registry-breaks-contract`, `ledger-not-raw-and-compact` and
+  `shard-budget-past-owner-timeout`. A reader
   that checks a rule by hand, where no contract names it, has one word for the rule,
   and two keys that break the same rule share its word. The list is
   `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
@@ -262,7 +263,9 @@ The route works in this order, and stops at the first step that fails:
    retry policy and committer identity. A file that is missing or breaks its contract
    is `CONFIG_REFUSED`, naming the file and the rule. A shard of more than
    `MAX_SHARD_TASKS` (64) tasks is refused the same way as `too_small@shards`, because
-   a reply could not describe it.
+   a reply could not describe it, and so is a config whose `max_shard_minutes` is not
+   below the owner's `shard_timeout_ms`, as `shard-budget-past-owner-timeout`
+   ([the order of the bounds](#bounds)).
 3. It holds its connection open (`holdOpen`): a shard runs for minutes, which a
    listener's 30 second idle timeout would cut off. A route that says it is
    `longRunning` makes the listener opt out of its idle timeout request by request,
@@ -270,9 +273,10 @@ The route works in this order, and stops at the first step that fails:
 4. It checks `HEAD` is the startup's `revision`, lists the commit's files for its
    tasks (the committed folders, the periods each task reads, and the sizes of what a
    partial clone did not download, against `max_downloaded_mb`) and runs the tasks one
-   after another, each from a task table built for this run. The shared runner library
-   files the shard's one record and checks that every path a task touched is one it
-   owns.
+   after another, each from a task table built for this run, under the config's
+   `max_shard_minutes`: each task is told how much of it is left, counted from when
+   the tasks start. The shared runner library files the shard's one record and checks
+   that every path a task touched is one it owns.
 5. It lands the commit: the library fetches `main`, compares every path with the tip,
    pushes whole objects, confirms by observing the tip and retries a proven rejection
    inside `attempts`. Once a landing has begun it is never interrupted.
@@ -440,6 +444,22 @@ Table J - Service bounds
 | J5 | `shard_timeout_ms` | 1080000 | How long the owner waits for a shard's reply: 18 minutes, an estimate under the job's 20-minute limit, so that a hung shard is reported by the owner as `SHARD_TIMED_OUT` and not killed by the runner. The key has a default of the same value, so a file that predates it still reads. |
 | J6 | `max_event_bytes` | 1048576 | The largest runner event file the owner reads, 1 MiB: the bound the Publisher gives its own control files. |
 | J7 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `J4` for a measured plan. |
+
+**The order of three bounds.** A shard's tasks are told `max_shard_minutes` (12
+minutes in the Gardener config), counted from when they start. The owner waits
+`shard_timeout_ms` (`J5`, 18 minutes) for the reply, counted from when it sent the
+command. The job ends at `timeout-minutes` (20 minutes in the Gardener workflow).
+Each must be below the next: a budget at or past the wait lets the owner stop a shard
+that still has time, and a wait past the job's limit lets the runner kill the job
+before the owner can say why. The route refuses the first pair before the first task
+runs, as `shard-budget-past-owner-timeout`, and a test holds the committed numbers to
+it. The second pair cannot be checked: the job's limit is in the workflow, which no
+code or test reads, so keeping `shard_timeout_ms` below it is for review. The 6
+minutes between 12 and 18 also have to hold the listing before the tasks and the
+landing after them, and a landing may take up to its push deadline of 5 minutes
+(`deadline_seconds.default` in `config/push-retry.json`), so a shard whose listing is
+slow and whose pushes all lose races can still be stopped by the owner. That margin is
+an estimate, and the first measurement on `ubuntu-latest` replaces it.
 
 The Gardener's own address and the startup, shutdown and forced-exit waits are not
 here: they come from the Gardener entry of `config/hono-server.json`

@@ -1,11 +1,13 @@
 /** Does the shard route run a planned shard of a real checkout, land what it did on a real origin, and say how every ending came about, over real git? */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { lazyFetches } from "./build-git-sandbox";
+import { createPass } from "../src/declare-task-pass";
 import type { ServedTask } from "../src/declare-task-function";
 import { HOSTILE_MESSAGE, OLD_DAYS_TASK } from "./build-fixture-tasks";
 import { buildDeclaration } from "./build-gardener-config";
 import type { Declaration } from "./build-gardener-config";
 import { IDENTITY, LANDING_TIMEOUT_MS, MOVE_MAIN_ONCE_THEN_REFUSE, MOVE_MAIN_THEN_REFUSE } from "./build-landing-fixture";
+import { WAKE_MS } from "./build-shard-garden";
 import { dayFile, ranOf, refusedOf, ShardWorld, WAKE_DAY } from "./build-shard-world";
 import type { Garden } from "./build-shard-world";
 import { removeCheckouts } from "./make-checkout";
@@ -291,5 +293,35 @@ describe("a shard stale on more paths than a reply names", () => {
 
     expect(reply).toMatchObject({ landing: "stale", stale_count: 25 });
     expect(reply.stale_paths).toEqual([...MANY].sort().slice(0, 20));
+  }, LANDING_TIMEOUT_MS);
+});
+
+describe("a shard's time budget", () => {
+  // One minute, where the committed config says twelve, so a task told sixty seconds was told the config's number.
+  const held = worldOf({ tasks: { "old-days": OLD_DAYS }, state: STATE, attempts: 6, config: { max_shard_minutes: 1 } });
+
+  test("is the config's, and each task is told how much of it is left, counted from when the tasks started", async () => {
+    const world = held.get();
+    const shard = world.shard();
+    // A clock that moves only when the task moves it, and starts well after zero: a budget counts from the shard's own start.
+    let elapsed = 5_000;
+    const readings: (number | null)[] = [];
+    const watching: ServedTask = {
+      kind: "retention", ownedLedgers: [],
+      run: async context => {
+        readings.push(context.time_left_ms());
+        elapsed += 30_000;
+        readings.push(context.time_left_ms());
+        return createPass({
+          collection: "watched", since: null, until: null, ceiling: null, dry_run: context.policy.dry_run, seen: 0, selected: 0, taken: [], bytes_freed: 0,
+          stopped_because: "exhausted", resume_from: null,
+        });
+      },
+    };
+
+    const reply = ranOf(await world.ask(shard, { clock: { now: () => WAKE_MS, elapsed: () => elapsed }, tables: () => ({ named: { "old-days": watching }, shared: {} }) }));
+
+    expect(readings).toEqual([60_000, 30_000]);
+    expect(reply).toMatchObject({ landing: "landed", finished: [{ task: "old-days" }] });
   }, LANDING_TIMEOUT_MS);
 });
