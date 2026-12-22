@@ -2,6 +2,7 @@
 import type { Stats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { parseArgs } from "node:util";
 import { z } from "zod";
 
 const SEGMENT = "[A-Za-z0-9._-]+";
@@ -14,6 +15,12 @@ export const HistoryRootSchema = z.string()
 
 export class HistoryRootRefused extends Error {
   override name = "HistoryRootRefused";
+}
+
+/** The data root an owner's own command line names with `--history-root`; any other argument is refused. */
+export function readHistoryRootArgument(args: readonly string[]): string {
+  const { values } = parseArgs({ args: [...args], options: { "history-root": { type: "string" } } });
+  return HistoryRootSchema.parse(values["history-root"]);
 }
 
 async function inspect(path: string): Promise<Stats | undefined> {

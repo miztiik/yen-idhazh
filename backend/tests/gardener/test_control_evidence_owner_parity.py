@@ -1,10 +1,12 @@
 """Does the Python verifier admit the bundles the TypeScript owners write?
 
-The TypeScript plan owner and history check owner each time their own work over a real machine listener and keep the
+The TypeScript plan owner and history owners each time their own work over a real machine listener and keep the
 native files and their receipts as a bundle for a job to upload. `idhazh.telemetry.machine_evidence.read_receipt`
 plus `verify_host_link` must admit what each leaves: the plan owner's whether the plan was made or its config refused
-it, and the check's opening with the check's reading linked to it. The publish job's TypeScript admission is held to
-that verifier by `test_control_publish_typescript_parity.py`. Delete this file with the Python verifier.
+it, the check's opening with the check's reading linked to it, and the history job's one bundle with the rewrite's
+reading linked to the check's opening, whether the rewrite was pushed or refused. The publish job's TypeScript
+admission is held to that verifier by `test_control_publish_typescript_parity.py`. Delete this file with the Python
+verifier.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -24,7 +27,13 @@ from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.gardener.control_fingerprints import Job, Operation, expected, task_file
 from idhazh.telemetry import machine_evidence
 
-from ._garden import write
+from ._garden import quiet_git, write
+from .test_corpus_history_typescript_parity import (
+    REWRITE_OWNER,
+    REWRITE_STEP,
+    a_history_dated_around,
+    quiet_home,
+)
 from .test_plan_typescript_parity import (
     copy_committed_declarations,
     free_port,
@@ -95,7 +104,9 @@ def write_measured_root(root: Path) -> None:
     )
 
 
-def run_measured_owner(root: Path, owner: Path = OWNER, *args: str) -> subprocess.CompletedProcess[bytes]:
+def run_measured_owner(
+    root: Path, owner: Path = OWNER, *args: str, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[bytes]:
     """An owner as the workflow runs it after `machine-apis`: its runtime ready and the control run named."""
     bun = shutil.which("bun")
     assert bun
@@ -113,6 +124,7 @@ def run_measured_owner(root: Path, owner: Path = OWNER, *args: str) -> subproces
         "IDHAZH_MACHINE_APIS_READY": "true",
         "RUN_ID": RUN_ID,
     }
+    env |= extra_env or {}
     return subprocess.run(
         [bun, "--no-install", "run", str(owner), *args],
         cwd=root,
@@ -223,3 +235,52 @@ def test_the_bundle_the_typescript_history_check_writes_is_admitted_by_the_pytho
     assert measured.envelope.identity == task_file(
         expected(Job.HISTORY, run_id=RUN_ID, attempt=1, revision=REVISION), Operation.CHECK_HISTORY
     ).writer
+
+
+def refuse_every_push(origin: Path) -> None:
+    """A hook origin runs that rejects every ref update, as a branch rule would."""
+    hook = origin / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\ncat >/dev/null\nexit 1\n", encoding="ascii", newline="\n")
+    hook.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("refused", "line", "outcome"),
+    [
+        (False, b"history rewritten ", "success"),
+        (True, b"history git-failed command=push ", "error"),
+    ],
+    ids=["rewritten", "push-refused"],
+)
+def test_the_history_jobs_one_bundle_of_check_and_rewrite_is_admitted_by_the_python_verifier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: bool, line: bytes, outcome: str
+) -> None:
+    require_machine_runtime()
+    quiet_git(tmp_path, monkeypatch)
+    today = datetime.now(UTC).date()
+    history = a_history_dated_around(tmp_path, today)
+    history.publish()
+    if refused:
+        refuse_every_push(history.origin)
+    code = tmp_path / "code"
+    code.mkdir()
+    write_measured_root(code)
+
+    checked = run_measured_owner(code, HISTORY_OWNER, "--history-root", "../job")
+    rewritten = run_measured_owner(
+        code,
+        REWRITE_OWNER,
+        "--history-root",
+        "../job",
+        extra_env=REWRITE_STEP | quiet_home(tmp_path / "home") | {"TODAY": today.isoformat()},
+    )
+
+    assert checked.stdout.startswith(b"due=true\n"), checked.stderr
+    assert rewritten.stdout.startswith(line), rewritten.stderr
+    assert rewritten.returncode == (1 if refused else 0), rewritten.stderr
+    opened, check = read_with_python(code, Job.HISTORY, Operation.CHECK_HISTORY, HISTORY_BUNDLE)
+    _, squashed = read_with_python(code, Job.HISTORY, Operation.SQUASH, HISTORY_BUNDLE)
+    for measured, expected_outcome in ((check, "success"), (squashed, outcome)):
+        assert isinstance(measured.row, TaskPerformanceRow)
+        assert measured.row.outcome == expected_outcome
+        assert measured.row.host_unit_id == str(opened.envelope.unit_id)

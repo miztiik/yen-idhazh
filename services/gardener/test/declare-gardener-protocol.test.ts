@@ -2,8 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import { CHECK_REFUSED_IDS } from "../src/declare-control-checks";
 import {
-  createCheckRefusal, createConfigRefusal, createGardenerRefusal, GARDENER_REFUSAL_CODES, GARDENER_SCHEMA_VERSION,
-  GardenerRefusalSchema, gardenerRefusalStatus,
+  createCheckRefusal, createConfigRefusal, createGardenerRefusal, createUnconfirmedRefusal, GARDENER_REFUSAL_CODES,
+  GARDENER_SCHEMA_VERSION, GardenerRefusalSchema, gardenerRefusalStatus,
 } from "../src/declare-gardener-protocol";
 import type { GardenerRefusalCode } from "../src/declare-gardener-protocol";
 import { CONTROL_JOBS } from "../src/name-control-evidence";
@@ -164,6 +164,14 @@ describe("the constructors", () => {
   test("a refused check built from a check outside the closed list is a defect, and no reply is made", () => {
     expect(() => createCheckRefusal({ id: "the bytes changed" as never, job: "plan" })).toThrow();
     expect(() => createCheckRefusal({ id: "bytes-changed", job: "run-tasks" as never })).toThrow();
+  });
+
+  test("a refused unconfirmed push is built only from a commit id, and the reply it makes is one the schema admits", () => {
+    const built = createUnconfirmedRefusal(COMMIT);
+
+    expect<unknown>(built).toEqual(refusal({ code: "UNCONFIRMED", candidate_commit: COMMIT }));
+    expect(GardenerRefusalSchema.safeParse(built).success).toBe(true);
+    expect(() => createUnconfirmedRefusal("the commit on main")).toThrow();
   });
 
   test("a refusal with only a code names nothing beside it", () => {

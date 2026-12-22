@@ -6,5 +6,7 @@
   "plan_timeout_ms": 30000,
   "shard_timeout_ms": 1080000,
   "history_check_timeout_ms": 30000,
+  "history_rewrite_timeout_ms": 1200000,
+  "max_diagnostic_bytes": 65536,
   "max_event_bytes": 1048576
 }

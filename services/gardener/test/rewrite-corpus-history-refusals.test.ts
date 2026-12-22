@@ -1,11 +1,13 @@
 /** Which checkouts, declarations and recordings does the rewrite refuse before it pushes, and what does a refusal leave out? */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { GardenerDeclarationRefusal } from "../src/declare-gardener-refusals";
+import { recordCorpusCheckpoint } from "../src/record-corpus-checkpoint";
 import { rewriteCorpusHistory } from "../src/rewrite-corpus-history";
 import {
-  CHECKPOINT, FIRST_COMMIT_FILES, HISTORY_NOW_MS, HISTORY_TODAY, HistoryFixture, PUBLICATION_IDENTITY, REAL_GIT_TIMEOUT_MS,
+  CHECKPOINT, FIRST_COMMIT_FILES, HISTORY_NOW_MS, HISTORY_TODAY, HistoryFixture, PUBLICATION_IDENTITY, REAL_GIT_TIMEOUT_MS, shellPath,
 } from "./build-history-repository";
 import type { Step } from "./build-history-repository";
 import { declareHistory, runHistory } from "./drive-corpus-history";
@@ -152,17 +154,83 @@ describe("a run it cannot record", () => {
 });
 
 describe("an identity the checkout cannot supply", () => {
-  test("is refused without a word of the file, before anything is rewritten or recorded", async () => {
+  test("is refused by file and rule, never the text it held, before anything is rewritten or recorded", async () => {
     const broken = JSON.stringify({ name: PUBLICATION_IDENTITY.name, email: FETCHED });
     const { fixture: held, job, tip } = await build([...NOTHING_OLD, { subject: "an invalid publication config", at: "2026-06-02T09:00:00Z", files: { "config/data-delivery.json": broken } }]);
     const diagnostics: string[] = [];
+    let recorded = 0;
 
-    const { result, recorded } = await runHistory(held, job, { diagnostics });
+    const failure = await runHistory(held, job, { diagnostics, recordRun: () => { recorded += 1; return Promise.resolve([]); } })
+      .then(() => null, (error: unknown) => error);
 
-    expect(result).toEqual({ status: "refused", reason: "identity-unusable", pushes: 0, commit: null, error_type: null });
-    expect(recorded).toEqual([]);
-    expect(JSON.stringify(result) + diagnostics.join("")).not.toContain(PLANTED);
+    expect(failure).toBeInstanceOf(GardenerDeclarationRefusal);
+    expect(failure).toMatchObject({ file: "config/data-delivery.json", rule: "invalid_format@email" });
+    expect(recorded).toBe(0);
+    expect((failure as Error).message + diagnostics.join("")).not.toContain(PLANTED);
     await expectNothingPushed(held, tip);
     expect((await held.onOrigin(["show", `main:${CHECKPOINT}`])).trim()).toContain('"last_run": null');
+  }, REAL_GIT_TIMEOUT_MS);
+});
+
+describe("a checkpoint the recorder cannot date", () => {
+  test.each([
+    ["is not JSON", `never, see ${FETCHED}\n`, "not-json"],
+    ["holds no last_run", `${JSON.stringify({ version: FETCHED })}\n`, "last-run-missing"],
+  ] as const)("%s, and is refused by its file and rule before anything is pushed", async (_label, text, rule) => {
+    const { fixture: held, job, tip } = await build([...NOTHING_OLD, { subject: "a stamp with no day", at: "2026-06-02T09:00:00Z", files: { [CHECKPOINT]: text } }]);
+    const diagnostics: string[] = [];
+
+    const failure = await runHistory(held, job, { diagnostics }).then(() => null, (error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(GardenerDeclarationRefusal);
+    expect(failure).toMatchObject({ file: CHECKPOINT, rule });
+    expect((failure as Error).message + diagnostics.join("")).not.toContain(PLANTED);
+    await expectNothingPushed(held, tip);
+  }, REAL_GIT_TIMEOUT_MS);
+});
+
+describe("a run the caller stops", () => {
+  // Everything here is old enough to collapse, so a pass that started anyway would move the checkout.
+  const OLD: readonly Step[] = [
+    { subject: "the root", at: "2026-03-01T09:00:00Z", files: { ...FIRST_COMMIT_FILES } },
+    { subject: "an old change", at: "2026-03-10T09:00:00Z" },
+    { subject: "a recent change", at: "2026-05-01T09:00:00Z" },
+  ];
+
+  async function countReceived(held: HistoryFixture): Promise<() => Promise<number>> {
+    const received = join(held.root, "received.log");
+    await held.writeHook(held.origin, "pre-receive", `cat >> "${shellPath(received)}"`);
+    return async () => readFile(received, "utf8").then(text => text.split("\n").filter(Boolean).length, () => 0);
+  }
+
+  test("starts no pass once it is stopped", async () => {
+    const { fixture: held, job, tip } = await build(OLD);
+    const received = await countReceived(held);
+    const stopper = new AbortController();
+    stopper.abort();
+
+    const failure = await runHistory(held, job, { signal: stopper.signal }).then(() => null, (error: unknown) => error);
+
+    expect(failure).toMatchObject({ name: "AbortError" });
+    expect((await held.git(job, ["rev-parse", "HEAD"])).trim()).toBe(tip);
+    expect(await received()).toBe(0);
+  }, REAL_GIT_TIMEOUT_MS);
+
+  test("pushes nothing when it is stopped while it records", async () => {
+    const { fixture: held, job, tip } = await build(OLD);
+    const received = await countReceived(held);
+    const stopper = new AbortController();
+
+    const failure = await runHistory(held, job, {
+      signal: stopper.signal,
+      recordRun: context => {
+        stopper.abort();
+        return recordCorpusCheckpoint(context);
+      },
+    }).then(() => null, (error: unknown) => error);
+
+    expect(failure).toMatchObject({ name: "AbortError" });
+    expect(await received()).toBe(0);
+    await expectNothingPushed(held, tip);
   }, REAL_GIT_TIMEOUT_MS);
 });

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRootContext, GardenerConfigSchema } from "@idhazh/common-contracts";
-import type { HistoryCheckStartup, PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
+import type { HistoryCheckStartup, HistoryRewriteStartup, PlanStartup, PublishStartup, RunTasksStartup } from "../src/read-gardener-startup";
 import { GardenerStartupSchema } from "../src/read-gardener-startup";
 import { writeCommittedFile } from "./build-gardener-config";
 
@@ -149,6 +149,23 @@ export function buildHistoryCheckStartup(changes: Record<string, unknown> = {}):
     ...changes,
   });
   if (startup.role !== "history-check") throw new Error("A history-check startup was asked for, and the changes made it another role's");
+  return startup;
+}
+
+/** A history-rewrite startup as the rewrite owner builds it, before a test changes the one thing it tests. */
+export function buildHistoryRewriteStartup(changes: Record<string, unknown> = {}): HistoryRewriteStartup {
+  const startup = GardenerStartupSchema.parse({
+    group: "gardener", role: "history-rewrite", nonce: randomUUID(),
+    server: {
+      hostname: "127.0.0.1", port: 8800, idle_timeout_seconds: 30,
+      supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
+    },
+    directory: "backend/var/gardener/history/rewrite", revision: REVISION, today: "2026-12-21", writesAllowed: true,
+    history_root: "../gardener-history", control: null,
+    run: { run_id: "17", attempt: 1, started_at: "2026-12-21T00:40:00.000Z", context: createRootContext() },
+    ...changes,
+  });
+  if (startup.role !== "history-rewrite") throw new Error("A history-rewrite startup was asked for, and the changes made it another role's");
   return startup;
 }
 
