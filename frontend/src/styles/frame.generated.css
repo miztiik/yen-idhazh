@@ -250,6 +250,8 @@
 	--console-control-padding-inline: 0.75rem;
 	--console-control-padding-block: 0.25rem;
 	--console-control-gap: 0.5rem;
+	--console-panel-action: 1.875rem;
+	--console-panel-action-phone: 2rem;
 	--console-panel-padding: 1rem;
 	--console-panel-gap: 1rem;
 	--console-group-gap: 1.5rem;

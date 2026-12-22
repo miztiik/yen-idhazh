@@ -1,6 +1,6 @@
 # What Operations draws
 
-**Last Updated**: 2026-12-15
+**Last Updated**: 2026-12-22
 
 Operations shows Pages publication runs, Live telemetry snapshot runs, corpus harvest receipts, reported
 Council work, Gardener task reports, and retained pack writes under one UTC interval without
@@ -112,7 +112,7 @@ route's shared retry.
 ## Horizontal tabs, route readiness, and active-tab-only reads
 
 Operations groups its five configured panels into four horizontal underline tabs
-(`RouteTabs.svelte`, rendered as clean full-path links with `15px` icons under
+(`RouteTabs.svelte`, rendered as clean full-path links with `14px` icons under
 `/console/operations/[[tab]]/`, backed by static fallback entry documents for
 each tab so direct loads and reloads return HTTP `200` on GitHub Pages):
 

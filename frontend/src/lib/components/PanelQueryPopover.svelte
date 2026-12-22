@@ -79,7 +79,7 @@
 
 <button bind:this={trigger} type="button" data-panel-query-toggle title="DuckDB Query" aria-label="DuckDB Query"
 	aria-expanded={open} popovertarget={id}>
-	<Icon id="query-editor" size={18} />
+	<Icon id="panel-query" size={14} />
 </button>
 <aside bind:this={popover} {id} popover="auto" aria-label={`DuckDB queries for ${title}`}
 	data-panel-query-popover ontoggle={(event) => {

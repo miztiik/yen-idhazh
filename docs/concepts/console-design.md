@@ -1,6 +1,6 @@
 # Console Design
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-22
 
 How a figure on the operator console is worded, coloured, ranked and drawn. This
 page rules the words and the states; four pages under it rule the drawing. It is
@@ -15,13 +15,26 @@ roles, movements use their own pair, and plotted series use the categorical
 palette. Type and spacing distinguish route identity, panel questions and data.
 Readouts remain below plots, with exact counts and the existing number format.
 
-Eligible ledger-backed panels place circular **Refresh** and **DuckDB Query**
-controls at the right of the panel heading. Refresh rereads that panel without
-blanking the chart and reports the outcome without moving the panel. DuckDB
-Query discloses the SQL reads that fed it, labels their filed UTC dates and
-shows the panel window when it differs. Copying or opening the query never
-runs it. Panels without a bounded reread or a portable query omit the
-corresponding control. The [query door](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
+Eligible ledger-backed panels carry two round buttons in the panel header,
+**DuckDB Query** then **Refresh**, always in that order. Their icons are as small
+as the route tab icons (14px), smaller than the panel title; the tap target is
+`console_style.layout.panel_action_rem` (30px), or `panel_action_phone_rem`
+(32px) below 640px.
+
+| # | The header also holds | The buttons sit |
+| --- | --- | --- |
+| 1 | A grain toggle | At the right end of the toggle's row, below the title; filters or the headline figure share it on a wide screen and drop below it on a phone |
+| 2 | A headline figure or filters, no toggle | At the right of that line |
+| 3 | Nothing else | On the title row |
+
+Refresh rereads that panel without blanking the chart, circles the button's
+outline with a beam until it finishes (a still ring under reduced motion) and
+reports the outcome without moving the panel. DuckDB Query discloses the SQL
+reads that fed it, labels their filed UTC dates and shows the panel window when
+it differs. Copying or opening the query never runs it. Panels without a bounded
+reread or a portable query omit the corresponding button, and
+`console.show_panel_query: false` removes the query button and leaves its code
+out of the built site. The [query door](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
 owns the data and coverage rules.
 
 | Page | The question it answers |

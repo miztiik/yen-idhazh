@@ -154,7 +154,12 @@ test.describe('the icon set', () => {
             ['shape-flow', 15],
             ['judgement', 15],
             ['history', 15],
-            ['gardener-compact', 15]
+            ['gardener-compact', 15],
+            ['runners', 15],
+            ['resource-use', 15],
+            ['model-performance', 15],
+            ['panel-query', 14],
+            ['panel-refresh', 14]
         ] as const) {
             const body = renderConfigured(icon, { props: { id, size } }).body;
             expect(body, `${id} must draw SVG geometry`).toMatch(/<(?:path|line|polyline|polygon|rect|circle|ellipse)\b/);

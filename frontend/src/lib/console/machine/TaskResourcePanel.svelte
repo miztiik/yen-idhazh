@@ -107,14 +107,16 @@
 			onChange={(value) => { grain = value; selection.reset(); }} />
 		<HardwareSlotControl {selection} unit={grain} />
 	{/snippet}
-	{#if jobChoice.length > 0}
-		<label class="job">Job
-			<select value={selectedJob} onchange={(event) => { job = event.currentTarget.value; selection.reset(); }}>
-				{#if id !== 'article-cost'}<option value="">All jobs</option>{/if}
-				{#each jobChoice as one (one)}<option value={one}>{one}</option>{/each}
-			</select>
-		</label>
-	{/if}
+	{#snippet filters()}
+		{#if jobChoice.length > 0}
+			<label class="job">Job
+				<select value={selectedJob} onchange={(event) => { job = event.currentTarget.value; selection.reset(); }}>
+					{#if id !== 'article-cost'}<option value="">All jobs</option>{/if}
+					{#each jobChoice as one (one)}<option value={one}>{one}</option>{/each}
+				</select>
+			</label>
+		{/if}
+	{/snippet}
 	{#if measures.values.some((value) => value !== null)}
 		<HeadlineMetric series={movement} index={active} formatValue={printed}
 			polarity={id === 'processor-use' ? 'no-agreed-direction' : 'lower-is-better'} />

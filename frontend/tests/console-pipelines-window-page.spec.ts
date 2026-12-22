@@ -224,11 +224,16 @@ test('panel actions disclose the settled SQL and isolate failed or overtaken ref
 	const held = new Promise<void>((done) => { release = done; });
 	let arrived: () => void = () => {};
 	const requested = new Promise<void>((done) => { arrived = done; });
+	// Not `times: 1`: an expiring last page route releases the held request before the context route answers.
+	let holding = true;
 	await page.route(daily, async (request) => {
-		arrived();
-		await held;
+		if (holding) {
+			holding = false;
+			arrived();
+			await held;
+		}
 		await request.fallback();
-	}, { times: 1 });
+	});
 	try {
 		await refresh.click();
 		await requested;
@@ -306,6 +311,7 @@ test('a rule stated over 14 days prints no median in a 7-day window', async ({ p
 	await page.goto(routeHref('pipelines'));
 	await hydrated(page);
 	const section = page.locator('[data-windowed="chart-drawing"]');
+	await page.locator('#what-reached-the-digest').scrollIntoViewIfNeeded();
 	await section.scrollIntoViewIfNeeded();
 	await setWindow(page, 14);
 	await expect(section.locator('[data-window-too-narrow="chart-drawing"]')).toHaveCount(0);
