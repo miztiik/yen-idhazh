@@ -30,15 +30,12 @@ export function parseGhAnswer(output: string): GhAnswer | null {
   return { status: Number(status[1]), headers, body: rest.join("\n\n") };
 }
 
-/**
- * One GET of a repository-relative endpoint through `gh`, decoded. An HTTP error status raises a
- * `GithubApiError` carrying the status and headers and never the body; no answer at all raises a
- * `GithubUnreachableError`; a body that is not JSON is a defect.
- */
-export async function readGithubJson(run: GhRun, endpoint: string): Promise<unknown> {
-  const done = await run([
-    "api", "--include", "-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28", endpoint,
-  ]);
+// The two headers GitHub's API asks every caller for, spelled once.
+const API_HEADERS = ["-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28"] as const;
+
+// One call through `gh`, answered by its 2xx or raised as the typed error its framing names.
+async function callGithub(run: GhRun, method: "GET" | "DELETE", endpoint: string): Promise<GhAnswer> {
+  const done = await run(["api", "--include", ...(method === "GET" ? [] : ["-X", method]), ...API_HEADERS, endpoint]);
   if (done.timedOut) throw new GithubUnreachableError();
   const answer = parseGhAnswer(done.stdout);
   if (answer === null) {
@@ -46,11 +43,29 @@ export async function readGithubJson(run: GhRun, endpoint: string): Promise<unkn
     throw done.code === 0 ? new Error("gh printed no HTTP answer") : new GithubUnreachableError();
   }
   if (answer.status < 200 || answer.status >= 300) throw new GithubApiError(answer.status, answer.headers);
+  return answer;
+}
+
+/**
+ * One GET of a repository-relative endpoint through `gh`, decoded. An HTTP error status raises a
+ * `GithubApiError` carrying the status and headers and never the body; no answer at all raises a
+ * `GithubUnreachableError`; a body that is not JSON is a defect.
+ */
+export async function readGithubJson(run: GhRun, endpoint: string): Promise<unknown> {
+  const answer = await callGithub(run, "GET", endpoint);
   try {
     return JSON.parse(answer.body);
   } catch {
     throw new Error("GitHub's answer was not JSON");
   }
+}
+
+/**
+ * One DELETE of a repository-relative endpoint through `gh`. A 2xx returns nothing; every other way a call can end
+ * raises the typed error `readGithubJson` raises for it, so one table of what GitHub's answers mean is read for both.
+ */
+export async function deleteGithubResource(run: GhRun, endpoint: string): Promise<void> {
+  await callGithub(run, "DELETE", endpoint);
 }
 
 /** A `GhRun` over the `gh` CLI: an argument array, never a shell, ended by `timeoutMs` and by the caller's signal. */
