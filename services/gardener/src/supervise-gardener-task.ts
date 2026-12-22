@@ -2,7 +2,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { writeTraceContext } from "@idhazh/common-contracts";
-import type { CloudEvent, GardenerEventData } from "@idhazh/common-contracts";
+import type { CloudEvent } from "@idhazh/common-contracts";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
 import type { EventAnnotation } from "@idhazh/serve-pipeline-apis/events";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
@@ -45,8 +45,8 @@ export async function superviseGardenerTask<Result>(input: {
   // fails as any other thing nothing named.
   timedOutCode?: string;
   // Opt-in, for the owner whose run is a step on a runner that reads commands from a step's output: the lines
-  // written beside each task event the child relays.
-  annotateEvent?: (event: CloudEvent<GardenerEventData>) => EventAnnotation;
+  // written beside each event the child relays.
+  annotateEvent?: (event: CloudEvent<unknown>) => EventAnnotation;
   signal: AbortSignal;
 }): Promise<Result | GardenerRefusal> {
   const { root, settings, signal } = input;

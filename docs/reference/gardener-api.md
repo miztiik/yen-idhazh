@@ -791,18 +791,21 @@ changes the reply: `GARDENER_CONTROL_MEASURE_FAILED`,
 The owner relays a
 `gardener_*` task event from the closed table in
 [`declare-gardener-event-types.ts`](../../packages/common-contracts/src/declare-gardener-event-types.ts)
-only when its source, its data and its trace are valid, and refuses any other
-line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
+only when its source, its data and its trace are valid. A measured plan, history
+check, history rewrite or append also writes what the machine listener reports: its
+`host_fingerprint_*` and `host_probe_*` events and its own lifecycle events. The
+owner relays those unchanged, admitted by their closed schemas alone because the
+listener keeps a trace of its own for its lifetime
+([`read-hosted-machine-event.ts`](../../services/host-probes/src/api/read-hosted-machine-event.ts)).
+It refuses every other line as `CHILD_DIAGNOSTIC_INVALID`. The shared hosting
 [diagnostics](serve-pipeline-apis.md#diagnostics-and-current-task-evidence) own
 the lifecycle events.
 
-A measured plan, history check or append also writes the machine listener's own lifecycle
-lines to the child's stderr, and none of them is a Gardener line, so the owner logs each as
-`CHILD_DIAGNOSTIC_INVALID`. A reason the recorder writes in free text, such as the
-reason a fingerprint failed, is among them, and reaches the owner's log only as that
-warning and never as text. The listener's own record and log,
+A reason the recorder writes in free text, such as the reason a fingerprint failed,
+is among the refused lines, so it reaches the owner's log only as that warning and
+never as text. The listener's own record and log,
 `hono-server-machine.json` and its log, sit beside the Gardener's in the
-[private folder](#run-the-plan-owner) and keep every one of those lines.
+[private folder](#run-the-plan-owner) and keep the listener's events.
 
 ## Bounds
 

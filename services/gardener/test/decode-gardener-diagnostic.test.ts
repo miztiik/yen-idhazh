@@ -1,6 +1,9 @@
 /** Does the owner forward only the lines its own child can write, and refuse every other as invalid? */
 import { describe, expect, test } from "bun:test";
-import { createChildContext, createRootContext, GARDENER_EVENT_TYPES } from "@idhazh/common-contracts";
+import { createChildContext, createCloudEvent, createRootContext, GARDENER_EVENT_TYPES } from "@idhazh/common-contracts";
+import { createProbeCompletionEvent } from "@idhazh/host-probes/diagnostic";
+import { SERVER_LIFECYCLE_EVENT_TYPE, ServerEventDataSchema } from "@idhazh/serve-pipeline-apis/evidence";
+import type { ApiGroup } from "@idhazh/serve-pipeline-apis/evidence";
 import { createGardenerEvent } from "../src/create-gardener-event";
 import { decodeGardenerDiagnostic } from "../src/decode-gardener-diagnostic";
 import type { GardenerEventInput } from "../src/declare-gardener-event-sink";
@@ -15,6 +18,20 @@ const TASK_FINISHED: GardenerEventInput<"TaskFinished"> = {
 // What the owner receives is the text of a line, so every event is sent through JSON as a child would send it.
 const asLine = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 const finished = () => asLine(createGardenerEvent("TaskFinished", TASK_FINISHED, createChildContext(context))) as Record<string, unknown>;
+
+// What the child's nested machine listener writes to the child's stderr.
+const lifecycle = (group: ApiGroup) => asLine(createCloudEvent({
+  source: "/services/serve-pipeline-apis", type: SERVER_LIFECYCLE_EVENT_TYPE, context: createChildContext(context),
+  data: {
+    server_name: "hono-server", group, run_id: "2026-12-22-17", attempt: 1, severity: "info", phase: "ready",
+    duration_ms: 5, exit_code: null, code: null,
+  },
+  parseData: value => ServerEventDataSchema.parse(value),
+})) as Record<string, unknown>;
+// Another trace than the run's, as the listener's own lifetime events have.
+const probed = () => asLine(createProbeCompletionEvent({
+  context: createRootContext(), operation: "record-task-performance", outcome: "written",
+})) as Record<string, unknown>;
 
 describe("an event line from the child", () => {
   test("is forwarded unchanged when its type is in the closed table, its data keeps its contract and its trace is the run's", () => {
@@ -49,6 +66,31 @@ describe("an event line from the child", () => {
   test("reads back as the type the table names for it, and no other type reads at all", () => {
     expect(readGardenerEvent(finished())).toMatchObject({ kind: "event", event: { type: "gardener_task_finished" } });
     expect(readGardenerEvent({ ...finished(), type: "task-finished" })).toEqual({ kind: "invalid" });
+  });
+});
+
+describe("a line from the child's machine listener", () => {
+  test.each([
+    ["its lifecycle", () => lifecycle("machine")],
+    ["its own event, on its own trace", probed],
+  ])("is forwarded unchanged: %s", (_name, build) => {
+    const line = build();
+
+    const decoded = decodeGardenerDiagnostic(line, context);
+
+    if (decoded.kind !== "native_event") throw new Error("not forwarded");
+    expect(asLine(decoded.createEvent("/services/serve-pipeline-apis"))).toEqual(line);
+  });
+
+  test.each([
+    ["another listener's lifecycle", () => lifecycle("gardener")],
+    ["a lifecycle event with a key it does not declare", () => {
+      const line = lifecycle("machine");
+      return { ...line, data: { ...(line.data as object), path: "state/x" } };
+    }],
+    ["a probe event from another producer", () => ({ ...probed(), source: "/services/digest-publisher" })],
+  ])("%s is invalid", (_name, build) => {
+    expect(decodeGardenerDiagnostic(build(), context)).toEqual({ kind: "invalid" });
   });
 });
 
