@@ -99,7 +99,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status.ts', 'strip-fit.ts', 'type-colour.ts', 'type-family.ts', 'utc-instant.ts'
 	],
 	'src/lib/console/machine': [
-		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte', 'HardwareSlotControl.svelte',
+		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte',
 		'LinkedModelPanels.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
 		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'SlowerOnSameWork.svelte', 'TaskResourcePanel.svelte',
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
