@@ -106,6 +106,7 @@ export function useMachineReads(request: MachineReadOptions) {
 		};
 		const failedHistory = { result: { ...failed, readings: [], incomplete: false }, range: null };
 		const read = async () => {
+			if (!current()) return;
 			const batch = coalesceLedgerQueries(selected);
 			const reads = selected.map(async ({ id, query }) => {
 				const owns = () => current() && sessions.get(query.ledger) === readSession(query.ledger);
@@ -140,7 +141,8 @@ export function useMachineReads(request: MachineReadOptions) {
 			}
 			await Promise.all(reads);
 		};
-		void read().then(() => {
+		// Held slices can finish synchronously. Publish them outside this tracking effect.
+		void Promise.resolve().then(read).then(() => {
 			if (!current()) return;
 			if (sameView) unavailablePanels = new Set([...priorUnavailable].filter((panel) =>
 				!(PANEL_QUERIES[panel] ?? []).every((query) => recovered.has(query.name))));
