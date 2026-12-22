@@ -54,7 +54,7 @@ export const JudgeConfigSchema = z.strictObject({
   shards: z.int().positive(),
   judge_temperature: z.number().min(0).max(1),
   max_output_tokens: z.int().positive(),
-  reasoning: ReasoningSettingSchema,
+  reasoning: ReasoningSettingSchema.default({ mode: "off" }),
   lookback_days: z.int().positive(),
   request_timeout_minutes: z.number().positive(),
   prompt_file: z.string().min(1),

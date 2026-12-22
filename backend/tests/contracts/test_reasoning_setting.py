@@ -31,6 +31,19 @@ def test_reasoning_setting_accepts_off_on_and_on_with_a_budget() -> None:
     assert _accepts({"mode": "on", "budget_tokens": 1})
 
 
+def test_reasoning_setting_round_trips_through_its_own_dump() -> None:
+    for value in ({"mode": "off"}, {"mode": "on"}, {"mode": "on", "budget_tokens": 128}):
+        setting = ADAPTER.validate_python(value)
+        assert setting.model_dump() == value
+        assert ADAPTER.validate_python(setting.model_dump()) == setting
+        assert ADAPTER.validate_json(setting.model_dump_json()) == setting
+
+
+def test_the_reasoning_on_schema_offers_no_null_budget() -> None:
+    budget = ReasoningOn.model_json_schema()["properties"]["budget_tokens"]
+    assert budget["type"] == "integer" and budget["minimum"] == 1
+
+
 def test_reasoning_setting_refuses_a_budget_that_is_not_a_whole_number_of_at_least_one() -> None:
     for budget in (0, -1, 1.5, "128", None, True):
         assert not _accepts({"mode": "on", "budget_tokens": budget}), budget

@@ -1,6 +1,6 @@
 # Model guardrails closed-loop canaries
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How yen-idhazh tests the live summarizer model, system prompt, and text
 sanitizer against polluted inputs once per UTC day and grades their outputs
@@ -179,7 +179,10 @@ setting of `off`, the 4,096-token context override, and no RAM prompt-cache
 storage. While `reasoning` is `off`, a reply that shows reasoning is refused.
 Both paths refuse `on` against a preset that declares no `thinking_close`
 before any model call, and a file still carrying the retired `disable_thinking`
-flag is refused by name.
+flag is refused by name. `on` only makes sense when `max_output_tokens` can hold
+the thinking, the closing marker and the answer, because llama-server counts
+thinking tokens against `max_tokens`. The judge's cap is 4 and its schema allows
+at most 32, so `on` is not usable until that cap and its bound move.
 
 The standalone API reads the requested day's committed ledger and handoff, but
 only grades source rows whose `run_id` matches the request `run_id`. It writes

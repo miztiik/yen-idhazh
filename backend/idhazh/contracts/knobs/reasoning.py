@@ -5,8 +5,11 @@ from __future__ import annotations
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from idhazh.contracts.base import Model
+
+BudgetTokens = Annotated[int, Field(strict=True, ge=1)]
 
 
 class ReasoningOff(Model):
@@ -29,10 +32,11 @@ class ReasoningOn(Model):
             "stops thinking."
         ),
     )
-    budget_tokens: int | None = Field(
+    # Absent is the one spelling of no cap: a dump leaves it out and the schema offers no null,
+    # so a dumped setting validates again.
+    budget_tokens: BudgetTokens | SkipJsonSchema[None] = Field(
         default=None,
-        strict=True,
-        ge=1,
+        exclude_if=lambda value: value is None,
         description=(
             "The most tokens the model may spend thinking before the server closes its reasoning "
             "and the model answers: llama-server's `reasoning_budget_tokens`. Left out, thinking "
