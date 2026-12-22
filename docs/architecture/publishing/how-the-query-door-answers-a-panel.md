@@ -294,6 +294,29 @@ each one, where the cold-load design allows four serial round trips in all.
 Whole-file data and core wasm can progress independently after file selection;
 neither should wait for the other.
 
+### What panel controls can safely repeat
+
+Panel Refresh uses the route's declared query and its current filed bounds,
+including a preceding filed day when the chart requires one. It revalidates
+the named ledger indexes, allows missing files to retry and bypasses the
+settled query answer. Already registered, versioned files remain reusable.
+An eligible ledger also joins the shared live manifest check. A newly seen
+live generation remains available to the route-level refresh; a panel click
+does not broadcast a route refresh. Compatible reads still coalesce through the
+query window. A failed, partial or superseded answer leaves the chart and its
+query explanation untouched.
+
+The optional DuckDB Query disclosure comes from the successful execution,
+not chart metadata or hand-authored samples. It renders the same explicit
+selection, date limits and predicates over the registered Explorer alias
+instead of engine-local file names. Coalesced panels can show a shared column
+union; different reads remain separate statements. The browser does not
+persist this evidence. A skipped scan, a missing or partial record, a table
+not consented for Explorer, and a calculation with no portable registered
+statement have no query disclosure. A query outside Explorer's date or
+address limits can be copied but not opened as a link. Explorer independently
+reads its own source and may not hold the same version of the files.
+
 ## How far a ledger reaches
 
 `ledgerReach(ledger)` answers the oldest and the newest day a ledger holds, and
