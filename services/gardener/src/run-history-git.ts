@@ -8,11 +8,13 @@ export const HISTORY_REMOTE = "origin";
 export const HISTORY_BRANCH = "main";
 export const HISTORY_REF = `refs/heads/${HISTORY_BRANCH}`;
 
-// Every subcommand this rewrite runs. The type is closed, so the text of a failure, which names the
+// Every subcommand this rewrite runs. The list is closed, so the text of a failure, which names the
 // subcommand, can only ever hold one of these words and never anything read from a repository.
-export type GitSubcommand =
-  | "add" | "cat-file" | "commit" | "commit-tree" | "diff" | "fetch" | "log" | "ls-remote" | "push" | "rev-list"
-  | "rev-parse" | "reset" | "status";
+export const GIT_SUBCOMMANDS = [
+  "add", "cat-file", "commit", "commit-tree", "diff", "fetch", "log", "ls-remote", "push", "rev-list", "rev-parse",
+  "reset", "status",
+] as const;
+export type GitSubcommand = (typeof GIT_SUBCOMMANDS)[number];
 
 /** A git command ended with a code the rewrite cannot go on from. It carries the subcommand and the code, never git's words. */
 export class HistoryGitFailure extends Error {

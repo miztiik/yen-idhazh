@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GardenerTaskError } from "../src/capture-gardener-failure";
-import { createCheckRefusal, createConfigRefusal, createGardenerRefusal } from "../src/declare-gardener-protocol";
+import { createCheckRefusal, createConfigRefusal, createGardenerRefusal, createUnconfirmedRefusal } from "../src/declare-gardener-protocol";
 import { reportGardenerFailure, reportGardenerRefusal } from "../src/report-gardener-failure";
 import { makeCheckoutRoot, removeCheckoutRoots, SERVICE_ROOT } from "./build-gardener-service";
 
@@ -30,6 +30,12 @@ describe("a refused reply", () => {
     expect(reportGardenerRefusal(createCheckRefusal({ id: "not-on-revision", job: null }))).toEqual({
       line: "CHECK_REFUSED not-on-revision", exitCode: 2,
     });
+  });
+
+  test("an unconfirmed push leaves UNCONFIRMED and the commit it was pushing, and exits 2", () => {
+    const candidate = "0123456789abcdef0123456789abcdef01234567";
+
+    expect(reportGardenerRefusal(createUnconfirmedRefusal(candidate))).toEqual({ line: `UNCONFIRMED ${candidate}`, exitCode: 2 });
   });
 
   test("any other refusal leaves its code alone and exits 2", () => {

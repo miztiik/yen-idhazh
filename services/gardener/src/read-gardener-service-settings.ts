@@ -24,12 +24,18 @@ export const GardenerServiceSettingsSchema = z.strictObject({
   shard_timeout_ms: TimeoutSchema.default(DEFAULT_SHARD_TIMEOUT_MS)
     .describe("How long the shard owner waits for a shard, from starting its child to the reply, before it stops the child and ends as timed out."),
   history_check_timeout_ms: TimeoutSchema.describe("How long the history check's owner waits for the reply."),
+  history_rewrite_timeout_ms: TimeoutSchema.describe("How long the history rewrite's owner waits for the reply before it stops the child."),
+  max_diagnostic_bytes: BytesSchema.describe("The most of git's own words one history rewrite keeps in its diagnostics file."),
   max_event_bytes: BytesSchema.describe("The largest runner event file the owner reads."),
 }).meta({
   version: GARDENER_SERVICE_SETTINGS_VERSION,
   readCompatibility: "current_only; the owner and its child read one committed file at one commit",
   changelog: [
-    { version: GARDENER_SERVICE_SETTINGS_VERSION, change: "Add shard_timeout_ms, defaulting to 18 minutes, and history_check_timeout_ms." },
+    {
+      version: GARDENER_SERVICE_SETTINGS_VERSION,
+      change: "Add shard_timeout_ms, the history check and rewrite waits and max_diagnostic_bytes.",
+      why: "A hung child is stopped in time, and git's own words are kept in a bounded file.",
+    },
     { version: "2026-12-21", change: "Declare the Gardener service's request, reply, timeout and event-file bounds." },
   ],
 });

@@ -11,7 +11,6 @@ import type { HistoryBoundary } from "./find-corpus-history-boundary";
 import { nameThrownType } from "./name-thrown-type";
 import { pushCorpusHistory } from "./push-corpus-history";
 import { readPublicationIdentity } from "./read-publication-identity";
-import type { PublicationIdentity } from "./read-publication-identity";
 import { readTipToRewrite } from "./read-tip-to-rewrite";
 import { readUtcDay } from "./read-utc-day";
 import { replayHistoryAbove } from "./replay-history-above-boundary";
@@ -49,8 +48,8 @@ export type CorpusHistoryRequest = {
   // The UTC day of this wake, as the due check printed it: the one clock read of the run.
   readonly today: string;
   // Records the run into the corpus checkpoint inside `repo` and returns the files it wrote. It is called
-  // once per pass, so a pass after a refused push records from the new tip's copy of the file. The real
-  // recorder arrives with the row that wires the job; this function takes it as a parameter.
+  // once per pass, so a pass after a refused push records from the new tip's copy of the file. The job's
+  // recorder is `record-corpus-checkpoint.ts`; a test stands another in.
   readonly recordRun: (context: RecordRunContext) => Promise<WrittenPaths>;
   // The clock that dates the commits the rewrite makes. Whole UTC seconds are all a commit holds.
   readonly now?: () => number;
@@ -59,6 +58,9 @@ export type CorpusHistoryRequest = {
   readonly gitEnvironment?: Readonly<Record<string, string>>;
   // Where git's own words go when a command fails or a push ends. The default is the step log.
   readonly writeGitDiagnostic?: (text: string) => void;
+  // Checked before each pass and before each push, so a stopped run starts neither. A git command already
+  // running is not killed: an abandoned push would leave its outcome unknown.
+  readonly signal?: AbortSignal;
 };
 
 function reportBoundary(boundary: HistoryBoundary, report: (progress: CorpusHistoryProgress) => void): void {
@@ -82,7 +84,9 @@ async function readHead(git: HistoryGit): Promise<string> {
  * again would be refused again. The last refusal leaves the record on this checkout alone, so the squash is
  * due again at the next wake. A dry run resolves the boundary, says what a squash would collapse, and writes,
  * records and pushes nothing. The run is recorded whether or not anything was old enough: an unrecorded run
- * is due again at the next wake, and a clone every day is what that costs.
+ * is due again at the next wake, and a clone every day is what that costs. A committed file it cannot use is
+ * thrown as `GardenerDeclarationRefusal`, which names the file and the rule; a failed git command and a push
+ * of unknown outcome are thrown too.
  */
 export async function rewriteCorpusHistory(request: CorpusHistoryRequest): Promise<CorpusHistoryResult> {
   const { policy, today } = request;
@@ -119,17 +123,12 @@ export async function rewriteCorpusHistory(request: CorpusHistoryRequest): Promi
     });
   }
 
-  let identity: PublicationIdentity;
-  try {
-    identity = await readPublicationIdentity(request.repo);
-  } catch (error) {
-    if (error instanceof GardenerDeclarationRefusal) return refused("identity-unusable");
-    throw error;
-  }
+  const identity = await readPublicationIdentity(request.repo);
   // Made once for the run: a pass after a refused push records under the same context as the first.
   const context: RecordRunContext = { repo: request.repo, today, policy };
 
   for (let pass = 1; ; pass += 1) {
+    request.signal?.throwIfAborted();
     let head = tipBefore;
     let root: string | null = null;
     if (boundary.status === "squashable") {
@@ -150,6 +149,7 @@ export async function rewriteCorpusHistory(request: CorpusHistoryRequest): Promi
     try {
       written = await request.recordRun(context);
     } catch (error) {
+      if (error instanceof GardenerDeclarationRefusal) throw error;
       return refused("record-failed", { errorType: nameThrownType(error) });
     }
     if (!checkWrittenPathsAreOwned(written, policy.owns)) return refused("record-wrote-unowned-path");
@@ -157,6 +157,7 @@ export async function rewriteCorpusHistory(request: CorpusHistoryRequest): Promi
     if (committed === "unchanged") report({ event: "record-unchanged" });
     else head = await readHead(git);
 
+    request.signal?.throwIfAborted();
     pushes += 1;
     const pushed = await pushCorpusHistory(git, { tipBefore, candidate: head, rewritten: root !== null });
     if (pushed.status === "landed") {

@@ -486,7 +486,7 @@ task performance recorder and the host probes) and the package itself (using
 `--linker=isolated` on Windows if file copying is blocked), check and test it, then hold
 it to the Python planner, the Python control-evidence runners and the Python corpus
 history programs it replaces. The parity tests start the TypeScript planner, and
-the plan and history check owners, with `bun`, so the
+the plan, history check and history rewrite owners, with `bun`, so the
 package must be installed before pytest runs; the `gates` job installs it for that
 reason, while the package's own check and tests run in the `gardener` job. The
 control-evidence tests write real native Parquet with the host listener's own handlers,

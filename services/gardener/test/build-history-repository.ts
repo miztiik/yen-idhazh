@@ -20,6 +20,10 @@ export const MANIFEST = `${DATASET}/corpus.meta.json`;
 // starting one takes a second; on a quiet one a case takes a few seconds.
 export const REAL_GIT_TIMEOUT_MS = 120_000;
 
+// `safe.bareRepository = explicit` makes git refuse to find a bare repository by itself, so a command that is not
+// told where origin is fails. The rewrite runs in the checkout only and must work when it is set.
+const QUIET_SETTINGS = "[core]\n\tlongpaths = true\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[safe]\n\tbareRepository = explicit\n";
+
 export type Identity = { readonly name: string; readonly email: string };
 export const SEED_IDENTITY: Identity = { name: "Scripted Origin", email: "origin@example.invalid" };
 export const PUBLICATION_IDENTITY: Identity = { name: "Publisher Fixture", email: "publisher@example.test" };
@@ -96,15 +100,20 @@ export class HistoryFixture {
   static async create(): Promise<HistoryFixture> {
     const root = await mkdtemp(join(tmpdir(), "gd7a-"));
     const fixture = new HistoryFixture(root, join(root, "origin.git"));
-    // `safe.bareRepository = explicit` makes git refuse to find a bare repository by itself, so a command that is
-    // not told where origin is fails. The rewrite runs in the checkout only and must work when it is set.
-    await writeFile(
-      fixture.isolation.GIT_CONFIG_GLOBAL!,
-      "[core]\n\tlongpaths = true\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[safe]\n\tbareRepository = explicit\n",
-      "utf8",
-    );
+    await writeFile(fixture.isolation.GIT_CONFIG_GLOBAL!, QUIET_SETTINGS, "utf8");
     await fixture.git(root, ["init", "--quiet", "--bare", "-b", "main", fixture.origin]);
     return fixture;
+  }
+
+  /**
+   * The variables that give git a home folder holding these settings. The program under test passes git the machine's
+   * HOME and none of the fixture's variables, so a test gives it these to keep the machine's own configuration out.
+   */
+  async quietHome(): Promise<Record<string, string>> {
+    const home = join(this.root, "home");
+    await mkdir(home, { recursive: true });
+    await writeFile(join(home, ".gitconfig"), QUIET_SETTINGS, "utf8");
+    return { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home };
   }
 
   /** One git command with only the variables the fixture means it to have, so nothing the shell set can leak in. */

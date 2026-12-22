@@ -34,8 +34,7 @@ export type GardenerRole = z.infer<typeof GardenerRoleSchema>;
 
 // What each role is served besides health and schema. A route that is not listed for the role is a 404 even
 // though it is declared above, so a process started for one job cannot be asked for another job's work: the
-// shard process can never reach the history rewrite. The history rewrite is not implemented in this build. It is
-// declared so its path and role are fixed, and a declared route with no implementation is served to no role.
+// shard process can never reach the history rewrite. A declared route with no implementation is served to no role.
 export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly GardenerCommandRoute[]>> = {
   plan: ["plan-gardener-shards"],
   "run-tasks": ["run-gardener-shard"],
@@ -58,11 +57,11 @@ export const GARDENER_LEASE_HEADER = "x-idhazh-gardener-lease";
 export const GARDENER_LEASE_BYTES = 32;
 
 // What the owner and the child declare for every payload they exchange: one commit of one run writes and reads it.
-export function declareGardenerContract(change: string) {
+export function declareGardenerContract(change: string, why?: string) {
   return {
     version: GARDENER_SCHEMA_VERSION,
     readCompatibility: "current_only; the owner and its child are one job at one commit",
-    changelog: [{ version: GARDENER_SCHEMA_VERSION, change }],
+    changelog: [{ version: GARDENER_SCHEMA_VERSION, change, ...(why === undefined ? {} : { why }) }],
   };
 }
 
@@ -117,6 +116,10 @@ export function createConfigRefusal(declaration: BrokenDeclaration): GardenerRef
 
 export function createCheckRefusal(check: ControlCheck): GardenerRefusal {
   return { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "CHECK_REFUSED", check: ControlCheckSchema.parse(check) };
+}
+
+export function createUnconfirmedRefusal(candidate: string): GardenerRefusal {
+  return { version: GARDENER_SCHEMA_VERSION, status: "refused", code: "UNCONFIRMED", candidate_commit: CommitShaSchema.parse(candidate) };
 }
 
 export const GardenerHealthSchema = z.strictObject({

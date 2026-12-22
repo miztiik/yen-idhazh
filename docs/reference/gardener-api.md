@@ -13,7 +13,7 @@ long-running service, and the published site never calls it. The
 [listener reference](serve-pipeline-apis.md) owns process lifetime, readiness and
 evidence; this page owns what the Gardener adds to them.
 
-Four routes are implemented. The plan job runs the planning route through its
+Five routes are implemented. The plan job runs the planning route through its
 owner, which also times it and keeps evidence of its run
 ([measure the plan](#measure-the-plan)). The shard route and its owner are built and
 tested, and no job calls them yet: the `run-tasks` job still runs Python
@@ -22,9 +22,10 @@ which puts the control evidence of a wake on `main` and times its own checking
 ([publish the control evidence](#publish-the-control-evidence)). The history check answers
 whether the corpus squash is due
 ([check whether the squash is due](#check-whether-the-squash-is-due)); it has an owner of
-its own, and the `history` job still runs Python. The history rewrite route is declared so
-its role and path are fixed, and it answers 404 until it is built
-([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
+its own, and the `history` job still runs Python. The history rewrite squashes the old
+history of `main` and force-pushes it under a lease
+([rewrite the history](#rewrite-the-history)); it has an owner of its own, and no job calls
+it yet ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
 
@@ -42,7 +43,7 @@ Table A - Routes
 | A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
 | A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
 | A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Served; no job calls it yet. |
-| A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Declared; 404. |
+| A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Served; no job calls it yet. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
 | A7 | every role | `GET /api/2026-12-21/get-gardener-schema` | Served. |
 
@@ -87,9 +88,9 @@ just before the work that will go quiet for longer than the timeout. A route tha
 not declare itself long running is given a `holdOpen` that raises, so a route cannot
 hold a connection open by accident, and a process served no such route keeps the
 timeout for every request. A request turned away before a command is taken never
-reaches a route, so none can opt itself out. The plan, shard and publish routes are
-the long-running routes today; the plan route asks only when the plan is measured,
-because an unmeasured plan is answered within `plan_timeout_ms`.
+reaches a route, so none can opt itself out. Every command route is long running
+today. The plan route and the history check ask only when they are measured, because
+an unmeasured one is answered within its own timeout.
 
 ## Refusals
 
@@ -119,8 +120,9 @@ the child threw. The owner ends as `GARDENER_TASK_FAILED Error` with exit 1. The
 own error type and place stay in the child.
 
 The plan and history check routes return C1 and C2 only, the shard route C1, C2 and C6,
-and the publish route C1, C2, C3 and C6; the endings of a delivery are replies and not
-refusals, so C4, C5 and C7 belong to routes still to come. A refusal quotes no text the
+the publish route C1, C2, C3 and C6, and the history rewrite C1, C2, C6 and C7; the
+endings of a delivery are replies and not refusals, so C4 and C5 belong to routes still
+to come. A refusal quotes no text the
 process read: the file is a path this repository's layout, the config's own checked task
 name or the checked dataset root makes, and the rule is a word or an id from a closed
 set, so a word of a committed file never reaches a reply or a log.
@@ -228,8 +230,7 @@ controls (`server`, `run`) and these fields:
 Paths and addresses enter here and nowhere else. The child also re-reads the
 committed listener for the Gardener in `config/hono-server.json` and refuses a
 startup whose address differs, so neither a request nor the environment can move
-it. Every role has a startup. A role whose route is not built, the history rewrite
-today, is served health and schema only.
+it. Every role has a startup.
 
 ## Plan the shards
 
@@ -632,9 +633,12 @@ A measured check times this work as `check-history-eligibility`, as
 [the plan is measured](#measure-the-plan) and with the failures of [Table E](#measure-the-plan):
 the machine listener takes the runner's opening fingerprint, job and task `history`, and
 the opening and the reading are kept in `backend/var/gardener/history/control/` under the
-code root, never under the data root, whose tree the rewrite replaces. The rewrite, which
-is not built yet, is to link its own reading to that opening, so one opening serves both.
-A check that is refused still leaves its reading, filed `error`.
+code root, never under the data root, whose tree the rewrite replaces. The rewrite links
+its own reading to that opening, so one opening serves both. A check that is refused still
+leaves its reading, filed `error`. A measured check holds its connection open
+(`holdOpen`): the machine listener can take longer than the listener's idle timeout, and a
+connection closed early makes the client send the command again, which the child refuses
+as `INPUT`.
 
 ### The history check owner
 
@@ -659,8 +663,8 @@ outputs: `due`, `keep_days`, `today`, `boundary`, `last_run` (`never` when the s
 ran) and `lifecycle_status`, byte for byte as `backend/utilities/corpus_squash_due.py`
 prints them. It exits 0 when it answered. A run that did not answer ends stderr with one
 line, as the [plan owner](#run-the-plan-owner) does, and exits 2 when it was refused,
-cancelled or failed with a code, which includes a defect in the child, and 1 when the
-owner's own code crashed. It waits `history_check_timeout_ms` (`L9`) for the reply, plus
+cancelled or failed with a code, and 1 when a defect crashed the owner or the child.
+It waits `history_check_timeout_ms` (`L9`) for the reply, plus
 the measurement tail (`L7`) for a measured check, and ends as `CANCELLED` on that clock or
 when the runner tells it to stop.
 
@@ -669,9 +673,107 @@ in `backend/var/gardener/history/check/`, and for a measured check the machine l
 `machine-state/` there and the bundle in `backend/var/gardener/history/control/`. None is
 committed.
 
+## Rewrite the history
+
+`POST rewrite-corpus-history` squashes the history of the data root older than the
+squash's `window` and force-pushes `main` with a lease, which is the one time anything in
+this project rewrites a remote. Only the `history-rewrite` role is served it. The body is
+`{}`: the data root, the day and the control run are the startup's, so no request can
+choose them. It is long running, and holds its connection open before it starts.
+
+The route judges the data root again, as [the check](#check-whether-the-squash-is-due)
+does, and reads `config/gardener/corpus-squash.json` under it and no other declaration, so
+a broken task elsewhere cannot stop a rewrite. It then runs the rewrite
+(`rewrite-corpus-history.ts`) on the startup's `today`, recording that day in the corpus
+checkpoint. It does not ask whether the squash is due: the check decides that. A
+declaration that is not `active` refuses it before any git command, and a `dry_run`
+declaration stops it before anything is written or pushed.
+
+The reply is `{version, status: "ran", result}`. The ending is nested in `result`, so a
+`refused` ending is never read as a refused request.
+
+Table M - How a rewrite ends
+
+| Id | `result.status` | Meaning and fields | Measured row |
+| --- | --- | --- | --- |
+| M1 | `rewritten` | The old history was squashed, the day recorded and the result pushed: `tip_before`, `tip`, `root`, `collapsed_commits`, `pushes`. | `success` |
+| M2 | `recorded-without-rewrite` | Nothing was old enough, so only the day was recorded and pushed: `tip_before`, `tip`, `pushes`. | `success` |
+| M3 | `dry-run` | A rehearsal: nothing written or pushed. `would_collapse`, a count or null. | `success` |
+| M4 | `pushes-exhausted` | `main` moved before every one of the pushes, so nothing is stamped: `tip_read`, `tip_now`, `pushes`. | `error` |
+| M5 | `refused` | A rule stopped it: `reason`, a closed word, with `commit` and `error_type` where they apply. | `error` |
+| M6 | `git-failed` | A git command failed: `command`, its subcommand, and `exit_code`. | `error` |
+
+A push that cannot be confirmed either way is a refusal and not an ending: `UNCONFIRMED`,
+naming the commit it was pushing, so a person can look for it on `main` before running the
+job again. A declaration, checkpoint or commit identity it cannot use is `CONFIG_REFUSED`,
+naming the file and the rule; a data root it cannot use is `INPUT`; an owner that stops
+waiting makes it `CANCELLED`, and no further pass or push starts. Git's own words are in
+no reply and no log: they go to `git-diagnostics.log` in the server's private folder,
+bounded by `max_diagnostic_bytes` (`L11`).
+
+A measured rewrite is timed as `corpus-squash`, as
+[the plan is measured](#measure-the-plan) and with the failures of
+[Table E](#measure-the-plan), into the bundle the check keeps, in
+`backend/var/gardener/history/control/`. Its reading links to the opening the check kept
+there, and to none when there is none, so one opening serves both.
+
+### The history rewrite owner
+
+The owner is `services/gardener/src/run-gardener-history-rewrite.ts`. Install the package
+first (`bun install --frozen-lockfile --cwd services/gardener`), then run it from the code
+root, naming the data root:
+
+```text
+bun run services/gardener/src/run-gardener-history-rewrite.ts --history-root <path>
+```
+
+It runs only in the history job of the committed Gardener workflow on `main`. Table N is
+what it asks of the runner before it starts a child. It reads `GITHUB_SHA`, a commit,
+required, and `GITHUB_RUN_ID`, `GITHUB_RUN_ATTEMPT` and the variables that measure a run as
+[the check owner](#the-history-check-owner) reads them. Anything wrong is `INPUT`.
+
+Table N - What a rewrite asks of the runner
+
+| Id | Variable | Must be |
+| --- | --- | --- |
+| N1 | `GITHUB_ACTIONS` | `true`. |
+| N2 | `GITHUB_JOB` | `history`. |
+| N3 | `GITHUB_EVENT_NAME` | `schedule` or `workflow_dispatch`. |
+| N4 | `GITHUB_REF` | `refs/heads/main`. |
+| N5 | `GITHUB_WORKFLOW_REF` | `<GITHUB_REPOSITORY>/.github/workflows/idhazh-gardener.yml@refs/heads/main`, where `GITHUB_REPOSITORY` is `owner/name`. |
+| N6 | `TODAY` | The day the check printed as `today`: a UTC day at most one day either side of the owner's clock. |
+
+It prints one line to stdout for a rewrite that ran, `history <status> key=value ...`, with
+the fields of [Table M](#rewrite-the-history); a `dry-run` reads `would_collapse=none`, or
+`boundary=`, `commits=` and `authored=` when it found a squash to make. Every value is a
+closed word, a commit id, a count or a date, so the line holds no `::` that a step log
+would read as a command.
+
+Table O - How the rewrite owner ends
+
+| Id | Ending | Last line | Exit |
+| --- | --- | --- | --- |
+| O1 | `rewritten`, `recorded-without-rewrite` or `dry-run` | The `history` line, on stdout. | 0 |
+| O2 | `pushes-exhausted` or `git-failed` | The `history` line, on stdout. | 1 |
+| O3 | `refused` | `history refused reason=<word> ...`, on stdout. | 2 |
+| O4 | A push that could not be confirmed | `UNCONFIRMED <commit>`, on stderr. | 2 |
+| O5 | `CONFIG_REFUSED`, `INPUT`, `CANCELLED` or another coded failure | The code, on stderr, as [the plan owner](#run-the-plan-owner) writes it. | 2 |
+| O6 | A defect crashed the owner or the child | The crash line, `GARDENER_TASK_FAILED ...`, on stderr. | 1 |
+
+It waits `history_rewrite_timeout_ms` (`L10`) for the reply, plus the measurement tail
+(`L7`) for a measured rewrite, and ends as `CANCELLED` on that clock or when the runner
+tells it to stop. The child then starts no further pass or push, but a push already under
+way is not killed and may still land; the day is recorded in the commit it pushes, so
+`main` never says more happened than did.
+
+It leaves the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner)
+and `git-diagnostics.log` in `backend/var/gardener/history/rewrite/`, and for a measured
+rewrite the machine listener's `machine-state/` there and the bundle in
+`backend/var/gardener/history/control/`. None is committed.
+
 ## What the child logs
 
-The plan, history check and publish routes write no Gardener task event. The shard route writes the task events
+The plan, history check, history rewrite and publish routes write no Gardener task event. The shard route writes the task events
 of the shard it runs (`gardener_task_planned`, `gardener_window_chosen` and
 `gardener_task_finished`, and the compaction's own), which the owner relays as they
 arrive; the shard's last event, `gardener_shard_published`, is the owner's, built once
@@ -712,7 +814,7 @@ Table L - Service bounds
 | Id | Field | Committed value | Meaning |
 | --- | --- | --- | --- |
 | L1 | `max_request_bytes` | 4096 | The largest command body the child reads. A plan command is 79 bytes; the most a shard command can take under its contract is 152, and a publish command is at most 44. |
-| L2 | `max_response_bytes` | 524288 | The largest reply, readiness line or schema document either side reads. A shard's reply is bounded by its contract, not by what a wake holds: a task's summary takes at most 5693 bytes, so the reply of the 64 tasks the route allows takes at most 380967, measured from the contract's own caps by `test/measure-schema-bound.ts`. The bound leaves room for that, so a shard that landed is never lost for want of room to say so. The plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. The largest schema document is the shard role's at 15217 bytes; the plan role's is 8883, the publish role's 8675 and the history check role's 6747. |
+| L2 | `max_response_bytes` | 524288 | The largest reply, readiness line or schema document either side reads. A shard's reply is bounded by its contract, not by what a wake holds: a task's summary takes at most 5693 bytes, so the reply of the 64 tasks the route allows takes at most 380967, measured from the contract's own caps by `test/measure-schema-bound.ts`. The bound leaves room for that, so a shard that landed is never lost for want of room to say so. The plan reply for the 44 committed tasks is 3020, and a publish reply with its seven files and twenty refused paths is about 2600. The largest schema document is the shard role's at 15217 bytes; the plan role's is 8883, the publish role's 8675, the history check role's 6747 and the history rewrite role's 11100. |
 | L3 | `body_timeout_ms` | 5000 | How long the child waits for a body to arrive. |
 | L4 | `plan_timeout_ms` | 30000 | How long the owner waits for the plan reply, which reads 45 small files. |
 | L5 | `shard_timeout_ms` | 1080000 | How long the owner waits for a shard's reply: 18 minutes, an estimate under the job's 20-minute limit, so that a hung shard is reported by the owner as `SHARD_TIMED_OUT` and not killed by the runner. The key has a default of the same value, so a file that predates it still reads. |
@@ -720,6 +822,8 @@ Table L - Service bounds
 | L7 | measurement tail | 110000 | Not a field: three readiness waits, the shutdown wait and two forced-exit allowances of the machine entry of `config/hono-server.json` (3 x 30000 + 10000 + 2 x 5000), added to `L4` for a measured plan. |
 | L8 | append wait | 410000 | Not a field: how long the owner waits for the append reply. It is the retry deadline of `config/push-retry.json` for the job, its `default` of 300 seconds, because a landing may try again until then, plus `L7`. `L7` is added whether or not the append is timed, because it also covers the delivery's own wait to confirm a last push. |
 | L9 | `history_check_timeout_ms` | 30000 | How long the owner waits for the history check's reply, which reads three small files; an estimate. A measured check adds `L7`. |
+| L10 | `history_rewrite_timeout_ms` | 1200000 | How long the owner waits for a history rewrite before it stops the child: 20 minutes, an estimate under the history job's 30-minute limit. A measured rewrite adds `L7`. |
+| L11 | `max_diagnostic_bytes` | 65536 | The most of git's own words one history rewrite keeps, in `git-diagnostics.log` in its server's private folder; past it the file ends with a `[truncated]` line. |
 
 **The order of three bounds.** A shard's tasks are told `max_shard_minutes` (12
 minutes in the Gardener config), counted from when they start. The owner waits
@@ -857,6 +961,21 @@ it so that a wrong path is refused before a child starts, and the child judges i
 so that the process that reads it has checked it itself. It must be apart from the code
 root, because the rewrite replaces the tree it works in and nothing the process runs may
 live there.
+
+The rewrite answers an ending, not a refusal, even when nothing landed: a refusal carries
+only what its code names, and an ending carries the tips, the push count and the rule that
+stopped it, which a person needs. An ending in which the squash did not happen still
+records an `error` row, so a wake that did not squash never reads as one that did. Git's
+own words are kept in a private file and not printed, because git can quote what a remote
+or a hook said and the step log is read more widely than the folder.
+
+The rewrite's owner is the one owner with a job gate, because it is the one that can
+replace `main`. The values it asks of the runner are named in the source and not
+configured, so no config edit can widen where a force-push runs. It is a guard against
+running it somewhere by accident and not a security boundary, since every value is the
+runner's own. `TODAY` is checked against the owner's clock because it sets the cut, and a
+wrong day would squash more history than the declaration asks for; one day either side
+covers a job that crosses midnight.
 
 ## See also
 

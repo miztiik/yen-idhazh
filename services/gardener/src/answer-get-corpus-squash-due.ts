@@ -12,9 +12,13 @@ import { runMeasuredControlTask } from "./run-measured-control-task";
 
 export const getCorpusSquashDueRoute: GardenerRouteImplementation = {
   result: GetCorpusSquashDueResultSchema,
-  async answer(_body, { root, startup, signal }) {
+  longRunning: true,
+  async answer(_body, { root, startup, signal, holdOpen }) {
     // Served to the history-check role alone, which is the one startup that names a data root and a manual force.
     if (startup.role !== "history-check") throw new Error("The due check is served to the history-check role only");
+    // A measured check also waits for the machine listener, which can outlast the listener's idle timeout; the client
+    // would then send the command again and be refused. The owner's own clock still bounds it.
+    if (startup.control !== null) holdOpen();
     // The check itself, which a refusal ends by throwing: a measured run records that as the task's own error.
     const check = async () => {
       // The owner judged the data root before this process started; the process that reads it judges it again.

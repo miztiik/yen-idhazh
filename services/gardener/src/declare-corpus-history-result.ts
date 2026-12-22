@@ -3,12 +3,11 @@ import { CommitShaSchema, ErrorTypeSchema } from "@idhazh/common-contracts";
 import { z } from "zod";
 import { GIT_ISO_DATE } from "./format-git-instant";
 
-export const CORPUS_HISTORY_RESULT_VERSION = "2026-12-21" as const;
+export const CORPUS_HISTORY_RESULT_VERSION = "2026-12-22" as const;
 
 // Why a run would not rewrite or record. Every word is ours: none is text a repository or a file held.
 export const HistoryRefusalSchema = z.enum([
   "task-not-active",
-  "identity-unusable",
   "head-detached",
   "wrong-branch",
   "dirty-tree",
@@ -77,6 +76,13 @@ export const CorpusHistoryResultSchema = z.discriminatedUnion("status", [
 ]).meta({
   version: CORPUS_HISTORY_RESULT_VERSION,
   readCompatibility: "current_only; the process that writes a result and the one that reads it are one run at one commit",
-  changelog: [{ version: CORPUS_HISTORY_RESULT_VERSION, change: "Declare the native corpus history rewrite result." }],
+  changelog: [
+    {
+      version: CORPUS_HISTORY_RESULT_VERSION,
+      change: "Drop identity-unusable: an unusable identity is a declaration refusal.",
+      why: "The refusal now names the identity file and the rule it broke.",
+    },
+    { version: "2026-12-21", change: "Declare the native corpus history rewrite result." },
+  ],
 });
 export type CorpusHistoryResult = z.infer<typeof CorpusHistoryResultSchema>;
