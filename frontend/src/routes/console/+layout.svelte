@@ -14,6 +14,7 @@
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
+	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
@@ -42,7 +43,11 @@
 		}) ?? routes[0]
 	);
 	const active = $derived(route.id);
-	const contents = $derived(routeConsole(active).panel_groups.filter((group) => group.title !== ''));
+	const contents = $derived.by(() => {
+		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
+		if (active !== 'machine') return groups;
+		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
+	});
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');
 

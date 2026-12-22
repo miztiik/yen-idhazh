@@ -342,8 +342,8 @@ once. **A mark whose two ends are two different measurements is a different
 mark**, and giving it the range mark's field names would have taught a reader to
 read a floor as a median. So it carries its own names.
 
-In the [Hardware memory timelines](how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#the-two-memory-timelines-answer-different-questions),
-held RAM and recorded capacity are the two ends. The gap tells how much
+In the [Hardware RAM chart](how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory),
+used RAM and its paired recorded capacity are the two ends. The gap tells how much
 memory was available, not how long it stayed available or when it recovered.
 
 ## A dated line declares which settings it can compare

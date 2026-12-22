@@ -484,13 +484,13 @@ writes its machine before its heaviest step and its clock after its last item.
 The clock step reads its own probe row back and files the whole row again as a
 later write of the same work unit. Packing keeps that later file
 ([../contracts/persistence.md](../contracts/persistence.md#the-two-identifiers)).
-The Hardware route asks the native questions in
-`frontend/src/lib/console/queries/machine.ts`. Helpers in
-`frontend/src/lib/console/machine/records.ts` pass the selected host and item
-cells, with the exact `run-shards` counts, to
-`frontend/src/lib/console/machine/counters.ts`.
-The four-cell join keeps a job's own clock beside its machine. These Hardware
-helpers do not merge the two writes or read private manifests.
+The [Hardware route](console-machine.md) asks the native questions named by the
+active tab. Its host and task join keeps the recorded machine beside its own
+measurement; it does not merge the writes or read private manifests.
+The `run-shards` ledger separately preserves the planner's count of dealt
+workers. Compaction retains the newest numeric correction for each dated run
+using the original filing time and file identity. An unknown count cannot
+replace a recorded number, and observed hosts are not a substitute.
 
 **Row 10 measured before it moved anything, and the measurement changed the
 order of the work.** The plan read the 32 inline SVGs as "139 KB of 3,726 KB, so

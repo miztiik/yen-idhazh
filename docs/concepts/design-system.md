@@ -58,11 +58,10 @@ Chart drawing flow and daily chart-type fills, not whether a run succeeded.
 and the At a glance cards share a clear blue publication role, distinct from
 both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
-The [Hardware memory timelines](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#the-two-memory-timelines-answer-different-questions)
-and [summary prompt chart](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-share a configured blue-to-red gradient for a measured share. Hardware reuses
-selected Run Health colors, but labels the RAM categories and the green
-remaining-room line as measurements, not verdicts.
+The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
+uses solid measurement blue and leaves available RAM unfilled. The
+[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
 retain their own roles.

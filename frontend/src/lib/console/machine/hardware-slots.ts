@@ -1,0 +1,45 @@
+/** Group already bounded readings by UTC day or by the actual recorded run. */
+import { isDay } from '../../data/slice-shapes';
+
+export type HardwareGrain = 'day' | 'run';
+export const HARDWARE_GRAINS = [{ value: 'run', label: 'By run' }, { value: 'day', label: 'By day' }] as const;
+
+export interface HardwareSlot {
+	readonly key: string;
+	readonly date: string;
+	readonly runId: string | null;
+}
+
+export interface SlotRows<T> extends HardwareSlot {
+	readonly rows: readonly T[];
+}
+
+export function slotKey(date: string, runId: string): string {
+	return JSON.stringify([date, runId]);
+}
+
+export function hardwareSlots<T>(
+	rows: readonly T[], calendar: readonly string[], grain: HardwareGrain,
+	identity: (row: T) => { date?: unknown; runId?: unknown }
+): SlotRows<T>[] {
+	const span = new Set(calendar);
+	const slots = new Map<string, HardwareSlot & { rows: T[] }>();
+	if (grain === 'day') {
+		for (const date of calendar) slots.set(date, { key: date, date, runId: null, rows: [] });
+	}
+	for (const row of rows) {
+		const { date, runId } = identity(row);
+		if (!isDay(date) || !span.has(date)) continue;
+		const run = typeof runId === 'string' && runId.trim() !== '' ? runId : null;
+		if (grain === 'run' && run === null) continue;
+		const key = grain === 'day' || run === null ? date : slotKey(date, run);
+		let slot = slots.get(key);
+		if (slot === undefined) {
+			slot = { key, date, runId: run, rows: [] };
+			slots.set(key, slot);
+		}
+		slot.rows.push(row);
+	}
+	return [...slots.values()].sort((a, b) => a.date.localeCompare(b.date) ||
+		(a.runId ?? '').localeCompare(b.runId ?? '', 'en', { numeric: true }));
+}

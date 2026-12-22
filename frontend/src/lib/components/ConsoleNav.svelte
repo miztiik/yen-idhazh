@@ -4,6 +4,7 @@
 	import { base } from '$app/paths';
 	import type { ConsoleDestination, ConsoleDestinationId } from '$lib/console/console-destinations';
 	import { ROUTE_GLYPHS } from '$lib/console/route-glyph';
+	import type { MachineGroupHref } from '$lib/console/machine/tabs';
 	import { computeActiveSection } from '$lib/console/track-active-section';
 	import Icon from '$lib/icons/Icon.svelte';
 
@@ -16,7 +17,7 @@
 	}: {
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string }[];
+		groups?: readonly { id: string; title: string; href?: MachineGroupHref }[];
 		collapsed?: boolean;
 		onToggleCollapse?: () => void;
 	} = $props();
@@ -144,7 +145,7 @@
 								<ul>
 									{#each groups as group (group.id)}
 										<li>
-											<a href="#{group.id}"
+											<a href={group.href ?? `#${group.id}`}
 												data-console-contents-link={group.id}
 												data-active={activeGroup === group.id ? 'true' : 'false'}
 												aria-current={activeGroup === group.id ? 'location' : undefined}

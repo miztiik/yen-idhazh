@@ -50,6 +50,8 @@ export interface FleetJob {
 	/** The UTC day the job ran, `YYYY-MM-DD`. */
 	date: string;
 	runId: string;
+	attempt?: number;
+	unitId?: string;
 	/** The legacy job name. Null for a generic pipeline/task identity. */
 	job: string | null;
 	pipelineName: string | null;
@@ -98,6 +100,8 @@ export interface FleetPart extends FleetIdentity {
 /** One job of a day, as the list a pick opens names it. */
 export interface FleetLine {
 	runId: string;
+	attempt?: number;
+	unitId?: string;
 	job: string | null;
 	pipelineName: string | null;
 	taskName: string | null;
@@ -184,7 +188,9 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
  * on a day nor named in a list. A row with no machine is kept: the platform
  * handed that job a machine too, and nobody recorded which.
  */
-export function fleetJobs(rows: readonly Row[], servingRows: readonly Row[] = []): FleetJob[] {
+export function fleetJobs(
+	rows: readonly Row[], servingRows: readonly Row[] = [], includeRunless = false
+): FleetJob[] {
 	const serving = servingSpeeds(servingRows);
 	const council = councilServingSpeeds(servingRows);
 	const jobs: FleetJob[] = [];
@@ -193,13 +199,17 @@ export function fleetJobs(rows: readonly Row[], servingRows: readonly Row[] = []
 		if (row === null) continue;
 		const date = text(row.date);
 		const runId = text(row.run_id);
-		if (date === null || !DAY.test(date) || runId === null) continue;
+		if (date === null || !DAY.test(date) || (runId === null && !includeRunless)) continue;
 		const pipeline = text(row.pipeline_name);
 		const task = text(row.task_name);
 		const councilSpeed = councilSpeedForHost(source, council);
+		const attempt = figure(source.attempt);
+		const unitId = text(source.unit_id);
 		jobs.push({
 			date,
-			runId,
+			runId: runId ?? '',
+			...(attempt === null ? {} : { attempt }),
+			...(unitId === null ? {} : { unitId }),
 			job: text(row.job) ?? (pipeline !== null && task !== null ? null : 'work'),
 			pipelineName: pipeline,
 			taskName: task,
