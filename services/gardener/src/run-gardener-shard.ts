@@ -1,7 +1,7 @@
 /** Run the shard job's one owned Gardener call: run one planned shard, land it, and leave the events, the job summary and the exit status its workflow reads. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
-import type { CloudEvent, GardenerEventData } from "@idhazh/common-contracts";
+import type { CloudEvent } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import type { EventAnnotation } from "@idhazh/serve-pipeline-apis/events";
 import { annotateGardenerEvent } from "./annotate-gardener-event";
@@ -9,6 +9,7 @@ import { GardenerTaskError } from "./capture-gardener-failure";
 import { RunGardenerShardResultSchema } from "./declare-run-gardener-shard";
 import { finishGardenerShard } from "./finish-gardener-shard";
 import { readGardenerEvent } from "./read-gardener-event";
+import { UNPREPARED_WARNING } from "./read-gardener-control-run";
 import { readGardenerRunEnvironment } from "./read-gardener-run-environment";
 import { readGardenerServiceSettings } from "./read-gardener-service-settings";
 import { reportGardenerFailure, reportGardenerRefusal } from "./report-gardener-failure";
@@ -22,7 +23,7 @@ const SHARD_TIMED_OUT = "SHARD_TIMED_OUT";
 
 // The command lines GitHub reads beside a task event the child relays: the same as for an event read from the log, and
 // none for a line the reader does not recognise as one.
-function annotateRelayedEvent(event: CloudEvent<GardenerEventData>): EventAnnotation {
+function annotateRelayedEvent(event: CloudEvent<unknown>): EventAnnotation {
   const read = readGardenerEvent(event);
   return read.kind === "event" ? annotateGardenerEvent(read.event) : { before: [], after: [] };
 }
@@ -39,12 +40,13 @@ async function runGardenerShard(root: string, signal: AbortSignal): Promise<numb
       throw error instanceof GardenerTaskError ? error : new GardenerTaskError("INPUT", error);
     }
   })();
+  if (environment.unprepared) process.stderr.write(`${UNPREPARED_WARNING}\n`);
   const context = createRootContext();
   const reply = await superviseGardenerTask({
     root, settings, signal,
     startup: {
       group: "gardener", role: "run-tasks", server, directory: EVIDENCE_DIRECTORY, revision: environment.revision,
-      today: started_at.slice(0, 10), writesAllowed: true, run_id: environment.run_id,
+      today: started_at.slice(0, 10), writesAllowed: true, run_id: environment.run_id, measure: environment.measure,
       run: { run_id: environment.workflow_run_id, attempt: environment.attempt, started_at, context },
     },
     route: "run-gardener-shard", body: environment.command, result: RunGardenerShardResultSchema,

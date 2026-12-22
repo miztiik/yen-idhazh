@@ -103,6 +103,10 @@ describe("the measured plan", () => {
     const read = process.platform === "linux" ? expect.any(Number) : null;
     expect(kept.task?.row).toMatchObject({ machine_cpu_busy_pct: read, worker_cpu_time_ms: read, worker_rss_peak_kib: read, machine_memory_available_min_kib: read });
     expect(kept.task?.row).toMatchObject({ elapsed_ms: expect.any(Number) });
+    // The listener's events reach the owner's log as events; none of them is refused.
+    expect(owner.stderr).toContain('"type":"host_fingerprint_completed"');
+    expect(owner.stderr).toContain('"type":"host_probe_completed"');
+    expect(owner.stderr).not.toContain("CHILD_DIAGNOSTIC_INVALID");
   }, 240_000);
 
   test("on a runner that did not prepare the machine runtime plans unmeasured: the same four lines, the fixed warning on stderr only, and no bundle", async () => {
@@ -124,7 +128,7 @@ describe("the measured plan", () => {
 
     expect(owner.stdout).toBe(await expectedOutputs(SCHEDULED));
     expect(owner.exitCode).toBe(0);
-    expect(owner.stderr).toContain("GARDENER_CONTROL_FINGERPRINT_FAILED");
+    expect(owner.stderr).toContain("GARDENER_FINGERPRINT_FAILED");
     // The recorder's own line carries a reason in free text. The owner may only log that such a line was not valid.
     expect(owner.stderr).not.toContain("machine_telemetry_host_fingerprint_failed");
     expect(owner.stderr).not.toContain("Fingerprint HTTP");
