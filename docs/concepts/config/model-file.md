@@ -103,10 +103,12 @@ What the splat may not do is reach a decode control. `response_format`, `json_sc
 **The reasoning switch is llama-server's own key, so no model file names it.**
 The server reads `chat_template_kwargs.enable_thinking` as a boolean, its
 `--reasoning on|off` flag sets that same key, and it passes `enable_thinking` to
-every chat template it renders. Every request therefore sets `enable_thinking`
-to whether the entry declares `thinking_close`. The key is one named constant per
-language, `THINKING_SWITCH_KEY` in `backend/idhazh/contracts/knobs/models.py`
-and in `packages/common-contracts/src/build-reasoning-request-fields.ts`, and
+every chat template it renders. A request therefore sets `enable_thinking` to
+whether the entry declares `thinking_close`, unless its stage carries a
+[`reasoning` setting](#a-stages-reasoning-setting), which decides instead. The
+key is one named constant per language, `THINKING_SWITCH_KEY` in
+`backend/idhazh/contracts/knobs/models.py` and in
+`packages/common-contracts/src/build-reasoning-request-fields.ts`, and
 `services/summary-generator/test/model-runtime.test.ts` holds the two equal. A
 file still carrying `thinking_kwarg` is refused by name, and
 `chat_template_kwargs` cannot repeat `enable_thinking`, so the switch has one
@@ -130,6 +132,44 @@ build or the runtime's default sampler order. Build selection and verification
 belong to the [CI model runtime policy](../../reference/ci-model-runtime.md).
 
 **The slot is named for what fills it.** `models.summarizer` became `models.summarizer` on 2026-09-23: a slot holds a model, so its key is a noun (`CLAUDE.md` section 1a), and the verb named the job the model does, which is the one thing the key beside it already said. The role string a run records did not move - `summarize` sits in 127 places across 35 published run records - so what moved is the config key and the python name beside it, exactly as the retired visual planner's did.
+
+## A stage's `reasoning` setting
+
+A stage that sends chat requests says in one setting whether its model thinks
+before it answers. That is the model's hidden thinking, and it is not the
+content-similarity judge's `explanation`, the short note that judge may write
+after NO or UNCLEAR.
+
+The words are llama.cpp's own:
+
+| Setting | What every request does |
+| --- | --- |
+| `{ "mode": "off" }` | Sets `enable_thinking` to false, so the model does not think |
+| `{ "mode": "on" }` | Sets `enable_thinking` to true, with no cap on the thinking |
+| `{ "mode": "on", "budget_tokens": 128 }` | Sets `enable_thinking` to true and `reasoning_budget_tokens` to 128: after that many tokens the server closes the thinking and the model answers |
+
+`budget_tokens` is a whole number of at least 1, or left out for no cap. `null`
+and 0 are refused, because a stage that wants no thinking says `off`.
+
+**`on` needs a preset that declares `thinking_close`.** That field is what the
+model writes when it stops thinking, so a preset without it cannot think. A
+stage that says `on` against such a preset is refused by name instead of run
+with thinking off, because nothing downstream would show that its setting and
+its requests disagree.
+
+The shape is declared once per language: `ReasoningSetting` in
+`backend/idhazh/contracts/knobs/reasoning.py` and `ReasoningSettingSchema` in
+`packages/common-contracts/src/declare-reasoning-setting.ts`. Two tests run the
+same cases under the same names to keep them equal ([what holds the copy in
+step](../../architecture/contracts/schemas.md#what-holds-the-copy-in-step)).
+`buildReasoningRequestFields` puts the switch and the budget into a request
+body.
+
+The model-guardrails judge carries the setting as `reasoning` in
+`config/judges/model-guardrails-judge.json`
+([the judge](../../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)).
+The digest still decides through `thinking_close` alone, and the
+content-similarity judge through `bounded_thinking`.
 
 ## The model references are the only values in `config/` with no default
 

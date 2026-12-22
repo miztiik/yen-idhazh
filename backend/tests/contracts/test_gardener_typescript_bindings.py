@@ -24,8 +24,10 @@ from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.gardener_plan import GardenerPlan
 from idhazh.contracts.knobs.gardener import (
+    DEFAULT_DAY_LOOKBACK_PERIODS,
     DEFAULT_MARK_LOOKBACK_DAYS,
     DEFAULT_MAX_DOWNLOADED_MB,
+    DEFAULT_MONTH_LOOKBACK_PERIODS,
     GITHUB_RERUN_DAYS,
     JANUARY_DAYS,
     GardenerConfig,
@@ -176,6 +178,9 @@ TASK_CASES: Final[list[Case]] = [
     *_window_cases(),
     ("a retention lookback of zero", varied(RETENTION, lookback=0), False),
     ("a retention lookback of 90", varied(RETENTION, lookback=90), True),
+    ("a retention lookback left null", varied(RETENTION, lookback=None), True),
+    ("a months retention with a lookback", varied(RETENTION, window={"unit": "months", "value": 14}, lookback=3), True),
+    ("a forever retention with a lookback", varied(RETENTION, window={"unit": "forever"}, lookback=5), True),
     ("series named by slug", varied(RETENTION, series={"full-grain": {"unit": "months", "value": 14}}), True),
     ("series named by a phrase", varied(RETENTION, series={"Full Grain": {"unit": "forever"}}), False),
     ("no series at all", varied(RETENTION, series={}), True),
@@ -202,6 +207,9 @@ TASK_CASES: Final[list[Case]] = [
     ("a prune refusal sentence", varied(COMPACTION, prune_refusal="Trial data is not a prune target."), True),
     ("an unregistered ledger", varied(COMPACTION, ledger="nowhere"), False),
     ("a compaction lookback of zero", varied(COMPACTION, lookback=0), False),
+    ("a compaction lookback of one", varied(COMPACTION, lookback=1), True),
+    ("a compaction lookback of 5", varied(COMPACTION, lookback=5), True),
+    ("a compaction lookback left null", varied(COMPACTION, lookback=None), True),
     ("a compaction ceiling of periods of zero", varied(COMPACTION, max_periods_per_run=0), False),
     ("a compaction raw-file cap of zero", varied(COMPACTION, max_raw_files_per_period=0), False),
     ("a compaction that waits zero days", varied(COMPACTION, compact_after_days=0), False),
@@ -216,6 +224,15 @@ TASK_CASES: Final[list[Case]] = [
         for key in base
     ),
 ]
+
+#: Every way a declaration can say what a pass looks back over: its kind, its window's unit, and whether
+#: `lookback` is left out. The accepted task cases must reach each one, or "over every kind and window" is
+#: a claim the table no longer backs.
+LOOKBACK_READINGS: Final[frozenset[tuple[str, str, bool]]] = frozenset(
+    [("retention", unit, left_out) for unit in ("days", "months", "forever") for left_out in (True, False)]
+    + [("compaction", "forever", True), ("compaction", "forever", False)]
+    + [("collection", "days", True), ("history", "days", True)]
+)
 
 PLAN: Final[dict[str, Any]] = {
     "any_active_task": True, "shard_count": 2,
@@ -319,6 +336,19 @@ ROW_CASES: Final[list[Case]] = [
     ("a note nobody declared", varied(ROW, recovered=[{"note": "skipped", "subject": "2026-09-20"}]), False),
     ("a subject that is a path out", varied(ROW, recovered=[{"note": "set-aside", "subject": "../config"}]), False),
     ("a subject that is a member id", varied(ROW, recovered=[{"note": "not-deletable", "subject": "947258"}]), True),
+    # The pattern spells a member id and admits dot segments and a doubled slash. Neither contract refuses
+    # them: what stops such an id being deleted is the take engine (services/gardener/src/read-member-id.ts),
+    # where text becomes a deletion target, and a subject or a resume point is printed and never read back as a
+    # path or an address. Both validators admit them together; a side that starts to refuse one is a
+    # persisted-contract change that carries a row stamp, not a tightening.
+    *(
+        case
+        for spelling in ("a/../b", "a/./b", "a//b")
+        for case in (
+            (f"a subject spelled {spelling}", varied(ROW, recovered=[{"note": "not-deletable", "subject": spelling}]), True),
+            (f"a ceiling stop that resumes at {spelling}", varied(ROW, resume_from=spelling), True),
+        )
+    ),
     ("a recovery with an extra key", varied(ROW, recovered=[{"note": "set-aside", "subject": "2026-09-20", "pid": 1}]), False),
     ("a resume point that is text", varied(ROW, resume_from="see /etc passwd"), False),
     ("an unknown key", varied(ROW, extra=1), False),
@@ -540,17 +570,29 @@ def typescript() -> dict[str, Any]:
 
 @pytest.mark.parametrize("family", list(CASES))
 def test_both_validators_give_every_case_one_answer(typescript: dict[str, Any], family: str) -> None:
-    """Same accept or refuse, and the same JSON kept with every default filled in."""
+    """Same accept or refuse, and the same JSON kept with every default filled in.
+
+    A task also looks back over the same number of earlier periods on both sides: Pydantic derives it
+    as `lookback_periods` and the TypeScript contract answers it with `lookbackPeriodsOf`.
+    """
     results = typescript["results"][family]
     assert len(results) == len(CASES[family])
     disagreements: list[str] = []
+    readings: set[tuple[str, str, bool]] = set()
     for (label, payload, expected), result in zip(CASES[family], results, strict=True):
         accepted, kept = python_answer(family, payload)
         if accepted != result["accepted"] or (expected is not None and accepted is not expected):
             disagreements.append(f"{label}: python {accepted}, typescript {result['accepted']}")
         elif accepted and kept != result["value"]:
             disagreements.append(f"{label}: kept {kept} against {result['value']}")
+        elif accepted and family == "task":
+            readings.add((payload["kind"], payload["window"]["unit"], payload.get("lookback") is None))
+            native = TASK_POLICY.validate_python(payload).lookback_periods
+            if native != result["lookback_periods"]:
+                disagreements.append(f"{label}: looks back {native} periods, typescript {result['lookback_periods']}")
     assert not disagreements, "\n".join(disagreements)
+    if family == "task":
+        assert LOOKBACK_READINGS <= readings, sorted(LOOKBACK_READINGS - readings)
 
 
 def test_the_checks_the_typescript_copies_make_stricter_are_the_ones_declared() -> None:
@@ -643,6 +685,8 @@ def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, 
     assert typescript["constants"] == {
         "DEFAULT_MAX_DOWNLOADED_MB": DEFAULT_MAX_DOWNLOADED_MB, "GITHUB_RERUN_DAYS": GITHUB_RERUN_DAYS,
         "JANUARY_DAYS": JANUARY_DAYS, "DEFAULT_MARK_LOOKBACK_DAYS": DEFAULT_MARK_LOOKBACK_DAYS,
+        "DEFAULT_DAY_LOOKBACK_PERIODS": DEFAULT_DAY_LOOKBACK_PERIODS,
+        "DEFAULT_MONTH_LOOKBACK_PERIODS": DEFAULT_MONTH_LOOKBACK_PERIODS,
     }
 
 

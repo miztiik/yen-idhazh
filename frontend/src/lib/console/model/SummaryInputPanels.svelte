@@ -18,6 +18,7 @@
 	import { summaryInputDays } from './summary-input-days';
 	import { inputTimelines } from './summary-input-chart';
 	import { feedName, inputCutPaint, inputQuartile, inputWords, reductionPercent, summaryInputReadout } from './summary-input-readout';
+	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 
 	let { answers, range, common, chart, settings, exampleLimit }: {
 		answers: readonly Answer[]; range: Range | null; common: TimeWindow | null; chart: ChartConfig;
@@ -27,9 +28,8 @@
 	/** The series and their configured paint have five rank slots, not five invented feeds. */
 	const FEED_RANKS = 5;
 	const frame = useChartFrame(() => chart);
+	const selection = createDaySelection<number>();
 	let width = $state<number | null>(null);
-	let inspected = $state<number | null>(null);
-	let picked = $state<number | null>(null);
 	const calendar = $derived(range === null ? [] : datesOf(range));
 	const scoreAnswer = $derived(answers[0] ?? 'pending');
 	const cutAnswer = $derived(answers[1] ?? 'pending');
@@ -59,9 +59,8 @@
 	const plots = $derived(inputTimelines(calendar, inputs, cuts.days, names, settings.capWords, {
 		frame: box, density: chart.tick_density, valueTicks: chart.tick_density, number_format: format
 	}));
-	const active = $derived(inspected ?? picked);
-	const day = $derived(calendar[active ?? readout.resting] ?? null);
-	const highlight = $derived(active ?? (calendar.length ? readout.resting : null));
+	const day = $derived(calendar[selection.active ?? readout.resting] ?? null);
+	const resting = $derived(calendar.length ? readout.resting : null);
 	const inputDay = $derived(day === null ? undefined : inputs.get(day));
 	const cutDay = $derived(day === null ? undefined : cuts.days.get(day));
 	const cutTally = $derived(cutDay === undefined ? null : inputCutTally(cutDay, names));
@@ -82,10 +81,6 @@
 			: recordEmptyState(answer.state);
 	}
 
-	function inspect(column: number | null) { inspected = column; }
-	function pick(column: number) { picked = picked === column ? null : column; }
-	function clear() { inspected = picked = null; }
-
 	function hoverFor(name: string): HoverReadout {
 		return { name, readout, footnote: false, showOnSelection: true };
 	}
@@ -93,7 +88,7 @@
 	$effect(() => {
 		void range?.from;
 		void range?.to;
-		clear();
+		selection.clear();
 	});
 </script>
 
@@ -113,8 +108,8 @@
 	<DateSeries geometry={plots.words} empty={drawing(scoreAnswer, 'No evaluated input lengths recorded.')}
 		name="summary-input-words" label="Evaluated article input words by UTC day, logarithmic scale"
 		width={size} height={box.height} {readout} hover={hoverFor('summary-input-words')}
-		sharedReadout picked={highlight} tintPicked lede
-		onInspect={inspect} onPick={pick} onClear={clear}>
+		sharedReadout picked={resting} held={selection.pinned} inspected={selection.hovered} tintPicked lede
+		onInspect={selection.hover} onPick={selection.pin} onClear={selection.clear}>
 		{#snippet plotMarks(geometry)}
 			<InputWordMarks {geometry} {inputs} cuts={cuts.days} cap={settings.capWords} />
 		{/snippet}
@@ -146,8 +141,8 @@
 			<DateSeries geometry={plots.compression} empty={drawing(scoreAnswer, 'No compression recorded.')}
 				name="summary-input-compression" label={`Median reduction from post-cut input words by UTC day${compressionScale === null ? '' : `, ${compressionScale}`}`}
 				width={size} height={box.height} {readout} hover={hoverFor('summary-input-compression')}
-				sharedReadout picked={highlight} tintPicked markPickedPoints
-				onInspect={inspect} onPick={pick} onClear={clear} />
+				sharedReadout picked={resting} held={selection.pinned} inspected={selection.hovered} tintPicked markPickedPoints
+				onInspect={selection.hover} onPick={selection.pin} onClear={selection.clear} />
 			{#if plots.compression !== null}
 				<CompressionMeter date={day} value={inputDay?.compression ?? null} low={plots.compressionLow}
 					frame={plots.compression.frame} />
@@ -168,7 +163,8 @@
 		<DateSeries geometry={plots.stacked} empty={drawing(cutAnswer, 'No measured extraction cuts recorded.')}
 			name="article-input-cuts" {label} width={size} height={box.height} {readout}
 			hover={hoverFor('article-input-cuts')} sharedReadout
-			picked={highlight} tintPicked roundStackTops onInspect={inspect} onPick={pick} onClear={clear}>
+			picked={resting} held={selection.pinned} inspected={selection.hovered} tintPicked roundStackTops
+			onInspect={selection.hover} onPick={selection.pin} onClear={selection.clear}>
 			{#snippet plotMarks(geometry)}
 				{#each geometry.dates as date, index (date)}
 					{#if cuts.days.get(date)?.measured === 0}

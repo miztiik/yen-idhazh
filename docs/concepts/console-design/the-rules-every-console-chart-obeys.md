@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-13
+**Last Updated**: 2026-12-22
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -295,9 +295,12 @@ column - four series or one - and the rules are not negotiable per chart:
  dots. Hover, keyboard and completed tap select the same column without
  requiring a hit on a dot, using `ChartCrosshair` for a strictly vertical-only
  `1px` inspection hairline (never a horizontal crosshair) paired with the
- Operations botanical green column selection band (`--console-selected`
- translucent whisper on hover; fuller `--console-selected` band and
- `--color-accent` hairline on pin) and `cursor: crosshair`. Show its measured
+ soft inspection tint and `cursor: crosshair`. An explicitly held date adds
+ a stronger band behind the marks and left/right rules with a pushpin at the
+ top. The rules and pin stay at the held date while the separate inspection
+ guide follows hover or keyboard inspection. Use the shared selection's
+ `pinned` value for `DateSeries.held`; `DateSeries.picked` is a resting column
+ and never draws pin marks. Show the inspected day's measured
  points in their series colours and keep coincident values at their true
  coordinates. The standing readout lists every series and does not activate a
  dot on its own. Related plots can mark the one day they highlight together.

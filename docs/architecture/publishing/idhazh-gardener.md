@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -42,7 +42,7 @@ cannot change which tasks a wake plans.
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
 | 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on |
-| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused |
+| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
 | 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
@@ -134,7 +134,12 @@ on - when a period is old enough, which folders a task owns, what a task is
 handed, what an error means, the event lines, the file listing with its sparse
 fetch and download budget, the dated-tree walks, the period inputs and the
 one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
-nothing calls them yet.
+nothing calls them yet. The one-at-a-time deletion differs from Python on
+purpose in one place: it stops the pass (`failed`, fault `raised`, no resume
+point) on a member whose id, day or size it cannot trust, where Python selected
+the member or passed over it - an age window has no lower end, so an empty day,
+or one that sorts below every line, was taken - and no comparison of what the
+two take may include such a member.
 
 **The task registry.** `bind-gardener-task.ts` binds each declaration to the
 function that runs it from a closed table in `declare-gardener-tasks.ts`: the
