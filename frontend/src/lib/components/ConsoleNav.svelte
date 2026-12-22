@@ -16,7 +16,7 @@
 	}: {
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string }[];
+		groups?: readonly { id: string; title: string; href?: string }[];
 		collapsed?: boolean;
 		onToggleCollapse?: () => void;
 	} = $props();
@@ -144,7 +144,7 @@
 								<ul>
 									{#each groups as group (group.id)}
 										<li>
-											<a href="#{group.id}"
+											<a href={group.href ?? `#${group.id}`}
 												data-console-contents-link={group.id}
 												data-active={activeGroup === group.id ? 'true' : 'false'}
 												aria-current={activeGroup === group.id ? 'location' : undefined}

@@ -16,7 +16,7 @@
 		open: boolean;
 		routes: ConsoleDestination[];
 		active: ConsoleDestinationId;
-		groups?: readonly { id: string; title: string }[];
+		groups?: readonly { id: string; title: string; href?: string }[];
 		onClose: (options?: { restoreFocus?: boolean }) => void;
 	} = $props();
 
@@ -95,7 +95,7 @@
 										{#each groups as group (group.id)}
 											<li>
 												<a
-													href="#{group.id}"
+													href={group.href ?? `#${group.id}`}
 													data-console-contents-link={group.id}
 													onclick={() => onClose({ restoreFocus: false })}
 												>

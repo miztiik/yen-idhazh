@@ -53,11 +53,14 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(read).toBeVisible();
 	await expect(read).toHaveAttribute('aria-label', /total tokens per run/);
 	await expect(cache.locator('[data-pin-chip]')).toHaveCount(0);
+	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
 	await read.press('Enter');
 	await expect(cache.locator('[data-pin-chip]')).toBeVisible();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveText(await cache.locator('[data-pin-chip]').innerText());
+	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(2);
 	await cache.locator('[data-pin-chip]').click();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveCount(0);
+	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
 	await tokens.getByText('Median per article', { exact: true }).click();
 	await expect(read).toHaveAttribute('aria-label', /median tokens per article/);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
@@ -77,7 +80,9 @@ test('A missing Runners record leaves the selected view usable and legacy bookma
 	await expect(page).toHaveURL(/\/console\/machine\/model-performance\/$/);
 	await expect(panel(page, 'context-headroom')).toBeVisible();
 	await expect(panel(page, 'platform-mix')).toHaveCount(0);
-	await page.locator('[data-console-contents-link="task-resources"]').first().press('Enter');
+	const resources = page.locator('[data-console-contents-link="task-resources"]').first();
+	await expect(resources).toHaveAttribute('href', '/console/machine/resource-use/#task-resources');
+	await resources.press('Enter');
 	await expect(page).toHaveURL(/\/console\/machine\/resource-use\/#task-resources$/);
 	await page.reload();
 	await expect(panel(page, 'shard-memory')).toBeVisible();

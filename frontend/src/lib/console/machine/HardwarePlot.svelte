@@ -45,7 +45,7 @@
 <div class="hardware-plot" use:observeWidth={(width) => measured = width}>
 	<DateSeries {geometry} {readout} empty={emptyState('quiet', empty)} {name} {label}
 		width={box.width} height={box.height} readoutMaxShare={chart.readout_max_share}
-		picked={selection.held ?? selection.picked} inspected={selection.inspected} tintPicked
+		picked={selection.picked} held={selection.held} inspected={selection.inspected} tintPicked
 		sharedReadout markInspectedPoints plotMarks={marks}
 		onInspect={selection.inspect} onPick={selection.pin} onClear={selection.clear} />
 </div>
