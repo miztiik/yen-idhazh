@@ -66,8 +66,8 @@
 	{/snippet}
 	{#if chosen.length > 0}
 		<p data-lede>{ends.processors.length} of {ends.observed} measured processor/cache pairs.
-			{ends.phase ? `Slow and fast observed ${ends.phase} medians are selected within matching work.` :
-				'Too few matching readings to compare speeds; showing available pairs without ranking.'}</p>
+			{ends.phase ? `Selected from the slow and fast ends of observed ${ends.phase} medians, not a ranking of processors.` :
+				'Too few paired readings to select speed extremes; showing available pairs without ranking.'}</p>
 		<div class="lanes" class:overlay={view === 'overlay'}>
 			{#each visible as lane (lane.phase)}
 				<div>

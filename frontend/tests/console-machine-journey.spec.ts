@@ -53,13 +53,12 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(read).toBeVisible();
 	await expect(read).toHaveAttribute('aria-label', /total tokens per run/);
 	await expect(cache.locator('[data-pin-chip]')).toHaveCount(0);
-	await read.press('End');
 	await read.press('Enter');
 	await expect(cache.locator('[data-pin-chip]')).toBeVisible();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveText(await cache.locator('[data-pin-chip]').innerText());
 	await cache.locator('[data-pin-chip]').click();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveCount(0);
-	await tokens.getByRole('radio', { name: 'Median per article' }).check();
+	await tokens.getByText('Median per article', { exact: true }).click();
 	await expect(read).toHaveAttribute('aria-label', /median tokens per article/);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	expect(errors).toEqual([]);

@@ -89,6 +89,7 @@
 
 <ConsoleRouteFrame route="machine" {days} presets={knobs.window_presets} ready={span !== null}
 	busy={reads.busy} sourceNotes={reads.sourceNotes} onWindowChange={choice.select}
+	sourceStatus={reads.stale ? 'Some Hardware readings could not be refreshed; showing the last verified record.' : undefined}
 	{tabs} {activeTab} tabsLabel="Hardware sections" onTabSelect={(id) => openTab(id, false)}
 	answers={reads.answers} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry} retryWhileLoading>
 	<div role="tabpanel" aria-labelledby="route-tab-{activeTab}" data-machine-tabpanel={activeTab}>

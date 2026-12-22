@@ -7,11 +7,12 @@ import { panelSourceNotes } from '../source-notes';
 import { useTelemetryGeneration } from '../window-slot';
 import { evidenceOf, type Answer } from '../voices/record';
 import { readSession } from '../../data/read-session';
-import { partialCoverage, type SliceResult } from '../../data/slice-shapes';
+import type { SliceResult } from '../../data/slice-shapes';
 import type { TokenDeviationOptions } from '../../data/token-deviation-query';
 import { machineReadPlan } from './machine-read-plan';
 import { matchingHardwareRange } from './query-groups';
 import { PANEL_QUERIES } from './records';
+import { hardwareReadingFault, settleHardwareReading, type RetainedReading } from './retained-reading';
 import type { MachineTabId } from './tabs';
 
 interface MachineReadOptions {
@@ -22,21 +23,15 @@ interface MachineReadOptions {
 }
 
 const failed = { state: 'unreachable' } as const;
-const isFault = (answer: Answer): boolean => answer !== 'pending' && (
-	answer.state === 'missing' || answer.state === 'unreachable' || ('coverage' in answer && partialCoverage(answer.coverage)) ||
-	('lostDays' in answer && (answer.lostDays.length > 0 || Object.keys(answer.setAside).length > 0))
-);
-const complete = (answer: Answer): boolean => answer !== 'pending' && !isFault(answer);
-const historyFault = (history: TokenHistory | null) => history === null || (
-	history.state === 'missing' || history.state === 'unreachable' || history.incomplete
-);
+type History = { result: TokenHistory; range: Range | null };
+const historyFault = ({ result }: History) =>
+	result.state === 'missing' || result.state === 'unreachable' || result.incomplete;
 
 export function useMachineReads(request: MachineReadOptions) {
 	let mounted = $state(false);
 	let retryRequest = $state(0);
-	let settled = $state.raw<Readonly<Partial<Record<string, Answer>>>>({});
-	let tokenHistory = $state.raw<TokenHistory | null>(null);
-	let historyRange = $state.raw<Range | null>(null);
+	let settled = $state.raw<Readonly<Partial<Record<string, RetainedReading<Answer>>>>>({});
+	let tokenHistory = $state.raw<RetainedReading<History> | undefined>(undefined);
 	let busy = $state(false);
 	let epoch = 0, priorGeneration = -1, priorRetry = 0;
 	let priorView = '';
@@ -46,16 +41,19 @@ export function useMachineReads(request: MachineReadOptions) {
 		return span === null || widest === null ? [] : machineReadPlan(request.tab(), span, widest);
 	});
 	const byName = $derived(new Map(asks.map((ask) => [ask.id, ask])));
-	const answer = (query: PanelQuery): Answer => settled[query.name] ?? 'pending';
-	const historyStanding = $derived(tokenHistory === null ? 'pending' as const : historyFault(tokenHistory)
-		? { state: tokenHistory.state === 'missing' ? 'missing' as const : 'unreachable' as const } : tokenHistory);
+	const answer = (query: PanelQuery): Answer => settled[query.name]?.displayed ?? 'pending';
+	const lastHistory = $derived(tokenHistory?.failedAttempt ?? tokenHistory?.displayed);
+	const historyStanding = $derived(lastHistory === undefined ? 'pending' as const : historyFault(lastHistory)
+		? { state: lastHistory.result.state === 'missing' ? 'missing' as const : 'unreachable' as const } : lastHistory.result);
 	const standing = $derived(asks.length === 0 ? ['pending' as const] : asks.map((ask) => {
-		const found = answer(ask.query);
-		return found !== 'pending' && found.state === 'ok' && isFault(found) ? failed : found;
+		const found = settled[ask.id]?.failedAttempt ?? answer(ask.query);
+		return found !== 'pending' && found.state !== 'missing' && hardwareReadingFault(found) ? failed : found;
 	}));
 	const answers = $derived(request.tab() === 'model-performance' ? [...standing, historyStanding] : standing);
 	const sourceNotes = $derived(asks.flatMap(({ query, range }) => panelSourceNotes(query.ledger, answer(query), range))
-		.concat(tokenHistory?.sourceNotes ?? []));
+		.concat(request.tab() === 'model-performance' ? tokenHistory?.displayed.result.sourceNotes ?? [] : []));
+	const stale = $derived(asks.some(({ id }) => settled[id]?.failedAttempt != null) ||
+		(request.tab() === 'model-performance' && tokenHistory?.failedAttempt != null));
 
 	onMount(() => {
 		mounted = true;
@@ -78,20 +76,26 @@ export function useMachineReads(request: MachineReadOptions) {
 		const heldHistory = untrack(() => tokenHistory);
 		if (!sameView) {
 			settled = {};
-			tokenHistory = null;
+			tokenHistory = undefined;
 		}
-		if (!sameView) historyRange = null;
-		const selected = retryOnly ? active.filter((ask) => !complete(held[ask.id] ?? 'pending')) : active;
-		const readHistory = options !== null && (!retryOnly || historyFault(heldHistory));
+		const selected = retryOnly ? active.filter(({ id }) => {
+			const prior = held[id];
+			return prior === undefined || prior.failedAttempt !== null || hardwareReadingFault(prior.displayed);
+		}) : active;
+		const readHistory = options !== null && (!retryOnly || heldHistory === undefined ||
+			heldHistory.failedAttempt !== null || historyFault(heldHistory.displayed));
 		busy = selected.length > 0 || readHistory;
 		if (retryOnly) retryAsks(selected.map((ask) => ask.query));
 		const current = () => mounted && ticket === epoch && request.tab() === tab && request.window() === span &&
 			request.widest() === widest && generation() === refresh;
 		const sessions = new Map(selected.map((ask) => [ask.query.ledger, readSession(ask.query.ledger)]));
 		const publish = (id: string, result: Answer) => {
-			if (sameView && complete(held[id] ?? 'pending') && isFault(result)) return;
-			settled = { ...settled, [id]: result };
+			settled = { ...settled, [id]: settleHardwareReading(sameView ? held[id] : undefined, result, hardwareReadingFault) };
 		};
+		const publishHistory = (result: History) => {
+			tokenHistory = settleHardwareReading(sameView ? heldHistory : undefined, result, historyFault);
+		};
+		const failedHistory = { result: { ...failed, readings: [], incomplete: false }, range: null };
 		const read = async () => {
 			const batch = coalesceLedgerQueries(selected);
 			const reads = selected.map(async ({ id, query }) => {
@@ -110,22 +114,19 @@ export function useMachineReads(request: MachineReadOptions) {
 			if (readHistory && options !== null) {
 				const session = readSession('item-health');
 				const owns = () => current() && session === readSession('item-health');
-				const earlier = async (): Promise<TokenHistory | null> => {
+				const earlier = async (): Promise<History | null> => {
 					const found = await routeReach(['item-health']);
 					if (!owns()) return null;
 					const range = matchingHardwareRange(widest, found.ledgers['item-health'] ?? failed);
-					if ('state' in range) return { state: range.state, readings: [], incomplete: false };
-					const result = await tokenDeviationsOnce(range, options);
-					if (owns() && (!sameView || historyFault(heldHistory) || !historyFault(result))) historyRange = range;
-					return result;
+					if ('state' in range) return { result: { state: range.state, readings: [], incomplete: false }, range: null };
+					return { result: await tokenDeviationsOnce(range, options), range };
 				};
 				reads.push(earlier().then((result) => {
-					if (result === null) return;
-					if (owns() && (!sameView || historyFault(heldHistory) || !historyFault(result))) tokenHistory = result;
+					if (result !== null && owns()) publishHistory(result);
 				}, (error: unknown) => {
 					if (!owns()) return;
 					console.warn('[machine] Earlier token history did not arrive.', error);
-					if (!sameView || historyFault(heldHistory)) tokenHistory = { ...failed, readings: [], incomplete: false };
+					publishHistory(failedHistory);
 				}));
 			}
 			await Promise.all(reads);
@@ -134,7 +135,7 @@ export function useMachineReads(request: MachineReadOptions) {
 			if (!current()) return;
 			console.warn('[machine] The active Hardware reads could not start.', error);
 			for (const { id } of selected) publish(id, failed);
-			if (readHistory && (!sameView || historyFault(heldHistory))) tokenHistory = { ...failed, readings: [], incomplete: false };
+			if (readHistory) publishHistory(failedHistory);
 			busy = false;
 		});
 	});
@@ -144,13 +145,27 @@ export function useMachineReads(request: MachineReadOptions) {
 		get busy() { return busy; },
 		get answers() { return answers; },
 		get sourceNotes() { return sourceNotes; },
-		get history() { return tokenHistory; },
-		get historyRange() { return historyRange; },
+		get stale() { return stale; },
+		get history() { return tokenHistory?.displayed.result ?? null; },
+		get historyRange() { return tokenHistory?.displayed.range ?? null; },
 		retry() { retryRequest++; },
 		notes(panelId: string) {
-			const records = (PANEL_QUERIES[panelId] ?? []).flatMap((query) =>
-				evidenceOf(answer(query), byName.get(query.name)?.range ?? null));
-			if (panelId === 'read-against-written') records.push(...(tokenHistory?.gaps ?? []));
+			const records = (PANEL_QUERIES[panelId] ?? []).flatMap((query) => {
+				const range = byName.get(query.name)?.range ?? null;
+				const latest = settled[query.name]?.failedAttempt;
+				const notes = evidenceOf(answer(query), range);
+				if (latest != null) {
+					notes.push(`Could not refresh ${query.ledger}; showing the last verified reading.`, ...evidenceOf(latest, range));
+				}
+				return notes;
+			});
+			if (panelId === 'read-against-written') {
+				records.push(...(tokenHistory?.displayed.result.gaps ?? []));
+				if (tokenHistory?.failedAttempt != null) {
+					records.push('Could not refresh earlier token history; showing the last verified assessment.',
+						...(tokenHistory.failedAttempt.result.gaps ?? []));
+				}
+			}
 			return [...new Set(records)];
 		}
 	};

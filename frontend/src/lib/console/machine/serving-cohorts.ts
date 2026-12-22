@@ -1,4 +1,4 @@
-/** Find the measured throughput ends of comparable work, never rank one workload against another. */
+/** Find the ends of observed serving work without scoring the processors themselves. */
 import { median, quantile } from 'd3-array';
 import type { Row } from '../../data/ledger';
 import { normalizeHostRow } from '../../data/host-fingerprint';
@@ -65,33 +65,17 @@ export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], date
 export function servingExtremes(cohorts: readonly ServingCohort[], limit: number) {
 	const processors = [...new Set(cohorts.map((cohort) => cohort.processor))].sort();
 	for (const phase of ['decode', 'prefill'] as const) {
-		const byWork = new Map<string, { processor: string; rate: number; count: number }[]>();
-		for (const cohort of cohorts) {
-			if (cohort.model === null) continue;
-			const readings = cohort.samples.flatMap(({ rates }) => rates[phase] ?? []);
-			const rate = median(readings);
-			if (rate === undefined) continue;
-			const ranks = byWork.get(cohort.work) ?? [];
-			ranks.push({ processor: cohort.processor, rate, count: readings.length });
-			byWork.set(cohort.work, ranks);
-		}
-		const comparable = [...byWork].filter(([, ranks]) => ranks.length > 1)
-			.sort(([a, left], [b, right]) => right.reduce((sum, row) => sum + row.count, 0) -
-				left.reduce((sum, row) => sum + row.count, 0) || a.localeCompare(b));
-		if (comparable.length === 0) continue;
-		const ends = comparable.map(([, ranks]) => {
-			ranks.sort((a, b) => a.rate - b.rate || a.processor.localeCompare(b.processor));
-			return ranks.flatMap((_, index) => index % 2 === 0 ? [ranks[index / 2]] : [ranks[ranks.length - (index + 1) / 2]]);
-		});
+		const measured = cohorts.flatMap((cohort) => {
+			const rate = median(cohort.samples.flatMap(({ rates }) => rates[phase] ?? []));
+			return rate === undefined ? [] : [{ cohort, rate }];
+		}).sort((a, b) => a.rate - b.rate || a.cohort.key.localeCompare(b.cohort.key));
+		if (new Set(measured.map(({ cohort }) => cohort.processor)).size < 2) continue;
 		const selected = new Set<string>();
-		for (let offset = 0; selected.size < limit && ends.some((ranks) => offset < ranks.length); offset += 2) {
-			for (const ranks of ends) {
-				for (const end of ranks.slice(offset, offset + 2)) {
-					selected.add(end.processor);
-					if (selected.size >= limit) break;
-				}
-				if (selected.size >= limit) break;
-			}
+		let slow = 0, fast = measured.length - 1;
+		while (slow <= fast && selected.size < limit) {
+			const fromSlowEnd = selected.size % 2 === 0;
+			const { cohort } = measured[fromSlowEnd ? slow++ : fast--];
+			selected.add(cohort.processor);
 		}
 		return { phase, processors: [...selected], observed: processors.length };
 	}

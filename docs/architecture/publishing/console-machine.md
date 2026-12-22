@@ -18,8 +18,9 @@ private captures. Date and retry handling follow the
 
 The source disclosure reports actual coverage, which can end before the
 requested window. A quiet span, an unpublished ledger and an unread answer
-keep distinct states. A failed same-window refresh does not replace a
-successful reading. No older request can replace the active tab or window.
+keep distinct states. A failed same-window refresh warns beside the last verified reading and
+keeps its source dates. A successful retry clears the warning. No older
+request can replace the active tab or window.
 
 ## What may not be pooled
 
@@ -38,11 +39,11 @@ The join requires a matching host unit, run and attempt; Council's service must
 also name the same tenant as the recorded judge task. Older Digest receipts
 can show the original paired host counters if the serving row is absent.
 The throughput chart chooses up to the configured number of processor and
-exact-cache pairs at the slow and fast ends of observed median decode speed,
-comparing only matching workloads and models. Prefill supplies the selection
-when decode cannot compare two pairs. If neither can, the available pairs are
-unranked. Digest and Council, and their distinct recorded workloads and models,
-remain separate traces. These are observations, not a CPU benchmark.
+exact-cache pairs at the slow and fast ends of recorded workload/model median
+decode speeds. The selected observations are not processor scores. Prefill
+supplies the selection when decode has fewer than two pairs. If neither
+qualifies, the available pairs are unranked. Digest and Council, and their
+distinct recorded workloads and models, remain separate traces.
 
 ### Resource use
 

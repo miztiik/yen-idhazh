@@ -104,7 +104,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'SlowerOnSameWork.svelte', 'TaskResourcePanel.svelte',
 		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
 		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
-		'ready-work.ts', 'records.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
+		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
 		'shard-ram.ts', 'slower-on-same-work.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [

@@ -24,6 +24,23 @@ import { cacheDistribution, promptDistributions } from '../src/lib/console/machi
 import { servingCohorts, servingExtremes } from '../src/lib/console/machine/serving-cohorts';
 import { runnerSlots } from '../src/lib/console/machine/runner-placements';
 import type { FleetView } from '../src/lib/charts/fleet';
+import { hardwareReadingFault, settleHardwareReading } from '../src/lib/console/machine/retained-reading';
+import type { Answer } from '../src/lib/console/voices/record';
+
+test('A same-window refresh retains good evidence, records the failure and clears it on recovery', () => {
+	const date = '2026-12-21';
+	const original = { state: 'ok', rows: [{ date, cpuSeconds: 42 }], first: date, through: date,
+		lostDays: [], setAside: {} } satisfies SliceResult;
+	const first = settleHardwareReading<Answer>(undefined, original, hardwareReadingFault);
+	const outage = { ...original, coverage: { served: [], liveGeneratedAt: null, issues: [
+		{ from: date, to: date, source: 'live', reason: 'file-missing' }
+	] } } satisfies SliceResult;
+	const stale = settleHardwareReading(first, outage, hardwareReadingFault);
+	expect(stale.displayed).toBe(original);
+	expect(stale.failedAttempt).toBe(outage);
+	const replacement = { ...original, rows: [{ date, cpuSeconds: 45 }] };
+	expect(settleHardwareReading(stale, replacement, hardwareReadingFault)).toEqual({ displayed: replacement, failedAttempt: null });
+});
 
 test('Hardware tab read plans do not load another tab and keep the requested UTC anchor', () => {
 	const span: Range = { from: '2026-12-15', to: '2026-12-21', days: 7, asked: 7 };
@@ -51,7 +68,7 @@ test('Runner run slots count unnumbered jobs and retries, but not jobs without a
 	expect(run.rows.map((row) => row.attempt)).toEqual([1, 2]);
 });
 
-test('Serving uses prefill to compare the same model when decode cannot compare the available pairs', () => {
+test('Serving uses observed medians rather than sample counts and falls back when only one processor has decode', () => {
 	const date = '2026-12-21';
 	const hosts: Row[] = [];
 	const tasks: Row[] = [];
@@ -62,13 +79,17 @@ test('Serving uses prefill to compare the same model when decode cannot compare 
 			pipeline_name: 'digest', task_name: 'work', cpu_model, l3_cache_bytes: 16 * 2 ** 20 });
 		tasks.push({ run_id: 'run', attempt: 1, host_unit_id: unit_id, pipeline_name: 'digest', task_name: 'serve-summarizer',
 			task_kind: 'model-serving', subject_id: model, 'llamacpp:prompt_tokens_total': 10 + index,
-			'llamacpp:prompt_seconds_total': 1, 'llamacpp:tokens_predicted_total': index % 2 === 0 ? 1000 : null,
+			'llamacpp:prompt_seconds_total': 1, 'llamacpp:tokens_predicted_total': index === 0 ? 1000 : null,
 			'llamacpp:tokens_predicted_seconds_total': 1 });
 	}
 	const cohorts = servingCohorts(hosts, tasks, [date]);
-	expect(servingExtremes(cohorts, 4).phase).toBe('prefill');
+	const heavier = cohorts.map((one, index) => index === 1 || index === 2
+		? { ...one, samples: Array.from({ length: 10 }, () => one.samples[0]) } : one);
+	const chosen = servingExtremes(heavier, 2);
+	expect(chosen.phase).toBe('prefill');
+	expect(chosen.processors).toEqual([cohorts[0].processor, cohorts[3].processor]);
 	expect(servingExtremes(cohorts, 4).processors).toHaveLength(4);
-	expect(servingExtremes(cohorts.filter((one) => one.cpu.endsWith('0') || one.cpu.endsWith('2')), 4).phase).toBeNull();
+	expect(servingExtremes(cohorts.slice(0, 1), 4).phase).toBeNull();
 });
 
 test('Run prompt percentiles and pooled cache are derived independently of the day', () => {
