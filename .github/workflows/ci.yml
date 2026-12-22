@@ -323,6 +323,7 @@ jobs:
             backend
             config
             packages/common-contracts
+            packages/ledger-file-writer
             services/gardener
       - uses: oven-sh/setup-bun@v2
         with:
@@ -335,6 +336,7 @@ jobs:
       - name: Check and test the Gardener package
         run: |
           bun install --frozen-lockfile --cwd packages/common-contracts
+          bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test

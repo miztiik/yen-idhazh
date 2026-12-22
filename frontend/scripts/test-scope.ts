@@ -92,10 +92,10 @@ const UNIEVAL_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
-// The Gardener's own job: its package, the contracts and committed declarations it reads, and this file.
+// The Gardener's own job: its package, the contracts and ledger writer it reads, the committed declarations, and this file.
 const GARDENER_TEST_INPUTS = [
 	/^services\/gardener\//,
-	/^packages\/common-contracts\//,
+	/^packages\/(?:common-contracts|ledger-file-writer)\//,
 	/^config\/gardener\//,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/

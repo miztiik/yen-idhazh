@@ -403,7 +403,7 @@ test('the Gardener package and what it reads select its own job', () => {
 	for (const path of [
 		'services/gardener/src/plan-gardener-shards.ts', 'services/gardener/bun.lock',
 		'config/gardener/traces.json', 'config/gardener/config/idhazh_gardener.json',
-		'packages/common-contracts/src/schemas/gardener-plan.schema.ts',
+		'packages/common-contracts/src/schemas/gardener-plan.schema.ts', 'packages/ledger-file-writer/src/read-stored-ledger-file.ts',
 		'frontend/scripts/test-scope.ts', '.github/workflows/ci.yml', 'full-ci-run', 'unresolved-change-base'
 	]) {
 		for (const separator of ['/', '\\']) {
