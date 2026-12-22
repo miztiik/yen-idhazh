@@ -25,7 +25,7 @@
  */
 
 import type { PageKeeper, WantedFile } from './page-keeper';
-import type { DateStamp, DaySpan, LedgerName, Predicate, Row, SliceOptions } from './slice-shapes';
+import type { DateStamp, DaySpan, LedgerName, PanelReadQuery, Predicate, Row, SliceOptions } from './slice-shapes';
 import { tokenDeviationStatement, type TokenDeviationOptions } from './token-deviation-query';
 import { nativeServingColumns } from './serving-metric-columns';
 
@@ -75,7 +75,8 @@ export class SliceValueError extends Error {
 	}
 }
 
-const quoted = (column: string): string => `"${column}"`;
+const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+const literal = (value: Bound): string => typeof value === 'number' ? String(value) : `'${value.replaceAll("'", "''")}'`;
 
 /** The SQL list naming every file, in the order given. The engine minted every
  *  name, and each is still quoted as a string literal rather than trusted. */
@@ -88,15 +89,13 @@ function source(files: string): string {
 	return `read_parquet(${files}, union_by_name = true)`;
 }
 
-function clause(predicate: Predicate, present: ReadonlySet<string>, params: Bound[]): string {
+function clause(predicate: Predicate, present: ReadonlySet<string>, bind: (value: Bound) => string): string {
 	const column = present.has(predicate.column) ? quoted(predicate.column) : 'NULL';
 	if (predicate.op === 'in') {
 		const values = predicate.value as readonly Bound[];
-		params.push(...values);
-		return `${column} IN (${values.map(() => '?').join(', ')})`;
+		return `${column} IN (${values.map(bind).join(', ')})`;
 	}
-	params.push(predicate.value as Bound);
-	return `${column} ${predicate.op} ?`;
+	return `${column} ${predicate.op} ${bind(predicate.value as Bound)}`;
 }
 
 /** The column a statement places a row in its span by: `date` where the files hold
@@ -116,25 +115,32 @@ export function statementFor(
 	until: DateStamp,
 	jsonColumn?: 'recovered'
 ): { sql: string; params: Bound[] } {
-	return selectRows({ sql: source(files), params: [] }, present, request, until, jsonColumn);
+	return bindSelection(source(files), [], selectionFor(present, request, until, jsonColumn ? [jsonColumn] : []));
 }
 
-function selectRows(
-	relation: { sql: string; params: readonly Bound[] },
+function selectionFor(
 	present: ReadonlySet<string>,
 	request: Required<SliceOptions>,
 	until: DateStamp,
-	jsonColumn?: 'recovered',
+	jsonColumns: readonly string[] = [],
 	placed = dayColumn(present)
-): { sql: string; params: Bound[] } {
-	const params: Bound[] = [...relation.params, request.from, until];
+): (relation: string, bind: (value: Bound) => string) => string {
 	const select = request.columns
 		.map((column) => !present.has(column) ? `NULL AS ${quoted(column)}`
-			: column === jsonColumn ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
+			: jsonColumns.includes(column) ? `CAST(to_json(${quoted(column)}) AS VARCHAR) AS ${quoted(column)}` : quoted(column))
 		.join(', ');
 	const day = placed === null ? 'NULL' : quoted(placed);
-	const where = [`${day} >= ?`, `${day} <= ?`, ...request.where.map((p) => clause(p, present, params))];
-	return { sql: `SELECT ${select} FROM ${relation.sql} WHERE ${where.join(' AND ')}`, params };
+	return (relation, bind) => {
+		const where = [`${day} >= ${bind(request.from)}`, `${day} <= ${bind(until)}`,
+			...request.where.map((predicate) => clause(predicate, present, bind))];
+		return `SELECT ${select} FROM ${relation} WHERE ${where.join(' AND ')}`;
+	};
+}
+
+function bindSelection(relation: string, inputs: readonly Bound[], select: ReturnType<typeof selectionFor>) {
+	const params = [...inputs];
+	const sql = select(relation, (value) => { params.push(value); return '?'; });
+	return { sql, params };
 }
 
 export type OwnedParquet = { name: string; spans: readonly DaySpan[] };
@@ -262,7 +268,8 @@ export async function rowsFor(
 	tokenHistory?: { options: TokenDeviationOptions; complete: boolean },
 	jsonColumn?: 'recovered',
 	knownPresent?: ReadonlySet<string>,
-	ledger?: LedgerName
+	ledger?: LedgerName,
+	reportQuery?: (query: PanelReadQuery) => void
 ): Promise<Row[]> {
 	const fileNames = inputs.map((input) => typeof input === 'string' ? input : input.name);
 	const files = listOf(fileNames);
@@ -287,14 +294,20 @@ export async function rowsFor(
 	if (dayColumn(present) === null) {
 		warn(`no file in this span holds the column ${DATE_COLUMN} or ${FILED_DAY_COLUMN}, so no row is placed in the span`);
 	}
-	const sourceQuery = selectRows(
-		relation, present, request, until, jsonColumn, owned ? FILED_DAY_COLUMN : dayColumn(present)
-	);
+	const jsonColumns = ledger === 'task-performance' ? ['task_cgroup', 'process_measurements'] : jsonColumn ? [jsonColumn] : [];
+	const select = selectionFor(present, request, until, jsonColumns, owned ? FILED_DAY_COLUMN : dayColumn(present));
+	const sourceQuery = bindSelection(relation.sql, relation.params, select);
 	const { sql, params } = tokenHistory === undefined ? sourceQuery
 		: tokenDeviationStatement(sourceQuery, tokenHistory.options, tokenHistory.complete);
 	const raw = await engine.rows(sql, params);
-	return raw.map((cells) => Object.fromEntries(
+	const rows = raw.map((cells) => Object.fromEntries(
 		(tokenHistory === undefined ? request.columns : Object.keys(cells))
 			.map((column) => [column, cellOf(column, cells[column])])
 	));
+	if (reportQuery !== undefined && ledger !== undefined && tokenHistory === undefined &&
+		!(ledger === 'host-fingerprint' && named.has('job_seconds')) &&
+		!params.some((value) => typeof value === 'string' && value.includes('\0'))) {
+		reportQuery({ ledger, from: request.from, to: until, sql: select(quoted(ledger), literal) });
+	}
+	return rows;
 }

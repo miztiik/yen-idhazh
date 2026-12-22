@@ -12,14 +12,14 @@ export const SERVE_SUMMARIZER = 'serve-summarizer';
 export const MODEL_SERVING = 'model-serving';
 const FIRST_HOST_WITH_PROMPT_TOTALS = '2026-09-19';
 
-function hostKey(unit: Row[string], run: Row[string], attempt: Row[string]): string | null {
+export function hostKey(unit: Row[string], run: Row[string], attempt: Row[string]): string | null {
 	return typeof unit === 'string' && unit !== '' && typeof run === 'string' && run !== '' &&
 		typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
 		? JSON.stringify([unit, run, attempt])
 		: null;
 }
 
-function pairedSpeed(count: Row[string], time: Row[string]): number | null {
+export function pairedSpeed(count: Row[string], time: Row[string]): number | null {
 	const tokens = finiteCell(count);
 	const seconds = finiteCell(time);
 	if (tokens === null || !Number.isSafeInteger(tokens) || tokens < 0) return null;

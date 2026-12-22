@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-22
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -507,6 +507,30 @@ unconfirmed push. Only an unconfirmed push names the candidate commit; it
 does not claim to have published.
 See [workflows](github-actions.md#assembly-recovery) for the supported caller.
 
+## Current Gardener family
+
+The job-local Gardener verifies its child over the private startup pipe and
+loopback, as the Publisher does. Each route requires the private lease and
+rejects browser origins and foreign hosts. The role a child is started with
+decides which command route it serves: health and schema go to every role, and
+a route outside the role's list is a 404. Route constants and strict Zod v4
+contracts live in `services/gardener/src/declare-gardener-protocol.ts`; its
+bounds live in `config/gardener-service.json`.
+
+Table R - Gardener operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. When the startup carries a control run id, the route also [times and keeps evidence of its own run](gardener-api.md#measure-the-plan). |
+| R2 | GET | `/api/2026-12-21/get-gardener-health` | The role, the native PID, and whether the child has taken its one command. |
+| R3 | GET | `/api/2026-12-21/get-gardener-schema` | OpenAPI of the routes that role serves, derived from the native Zod contracts, without a UI. |
+
+Four more routes are declared on the same date and answer 404 until their jobs
+move: `run-gardener-shard`, `publish-gardener-fingerprints`,
+`get-corpus-squash-due` and `rewrite-corpus-history`. The
+[Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes and
+their statuses, and the owner program that calls the plan route.
+
 ## Upstream native-protocol exception
 
 Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
@@ -530,6 +554,7 @@ implementation.
 - [summary-evaluation-workflow.md](summary-evaluation-workflow.md) - direct native generation and evaluator clients.
 - [summary-generator-api.md](summary-generator-api.md) - prepared-text generation and its independent listener.
 - [serve-pipeline-apis.md](serve-pipeline-apis.md) - shared process identity and owned-child lifetime.
+- [gardener-api.md](gardener-api.md) - the Gardener's roles, lease, refusal codes and owner program.
 - [feed-operator-api.md](../architecture/sources/feed-operator-api.md) - planner and delivery operations and native control flow.
 - [text-analysis-api.md](text-analysis-api.md) - multilingual extraction routes and payloads.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.

@@ -2,7 +2,8 @@
 import { z } from "zod";
 import {
   COLLECTION_PRUNE_ROW_VERSION, CORPUS_SQUASH_CHECKPOINT_VERSION, CollectionPruneRowSchema, CompactionStepSchema,
-  CorpusSquashCheckpointSchema, DEFAULT_DAY_LOOKBACK_PERIODS, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB,
+  CorpusSquashCheckpointSchema, DEFAULT_DAY_LOOKBACK_PERIODS, DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
+  DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB,
   DEFAULT_MONTH_LOOKBACK_PERIODS, GARDENER_EVENT_DATA_SCHEMAS, GARDENER_EVENT_TYPES, GITHUB_RERUN_DAYS,
   GardenerConfigSchema, GardenerFaultSchema, GardenerPlanSchema, JANUARY_DAYS, LedgerFaultSchema,
   PUBLICATION_RECEIPT_VERSION, PeriodsTakenSchema, PrunableCollectionSchema, PublicationReceiptSchema,
@@ -69,7 +70,7 @@ process.stdout.write(`${JSON.stringify({
   },
   constants: {
     DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, JANUARY_DAYS, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_DAY_LOOKBACK_PERIODS,
-    DEFAULT_MONTH_LOOKBACK_PERIODS,
+    DEFAULT_MONTH_LOOKBACK_PERIODS, DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
   },
   vocabularies: {
     GardenerFault: GardenerFaultSchema.options, RecoveryNote: RecoveryNoteSchema.options, StopReason: StopReasonSchema.options,

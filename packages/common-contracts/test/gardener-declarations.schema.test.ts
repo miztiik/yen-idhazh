@@ -2,8 +2,8 @@
 import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
-  DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, GardenerConfigSchema, JANUARY_DAYS,
-  TaskPolicySchema, WindowSchema, lookbackPeriodsOf,
+  DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS, DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS,
+  GardenerConfigSchema, JANUARY_DAYS, TaskPolicySchema, WindowSchema, lookbackPeriodsOf,
 } from "../src/index";
 
 type Issue = { code: string; path: PropertyKey[] };
@@ -37,9 +37,18 @@ test("the committed config and every declaration it names parse, and together th
 
 const config = { version: "2026-10-06", task_names: ["seen", "traces"], attempts: 6, shards: 5, first_ledger_year: "2026" };
 
-test("a config fills its one default and keeps its version and year as written", () => {
-  expect(GardenerConfigSchema.parse(config)).toEqual({ ...config, max_downloaded_mb: DEFAULT_MAX_DOWNLOADED_MB });
+test("a config fills its two defaults and keeps its version and year as written", () => {
+  expect(GardenerConfigSchema.parse(config)).toEqual({
+    ...config, max_downloaded_mb: DEFAULT_MAX_DOWNLOADED_MB, github_request_timeout_seconds: DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
+  });
   expect(GardenerConfigSchema.parse({ ...config, max_downloaded_mb: 64 }).max_downloaded_mb).toBe(64);
+  expect(GardenerConfigSchema.parse({ ...config, github_request_timeout_seconds: 45 }).github_request_timeout_seconds).toBe(45);
+});
+
+test("a GitHub request timeout is a whole number of seconds, one or more", () => {
+  for (const wrong of [0, -1, "slow", 30.5, null]) {
+    expect(refusedUnder(GardenerConfigSchema, { ...config, github_request_timeout_seconds: wrong }, "github_request_timeout_seconds")).toBe(true);
+  }
 });
 
 test("the last shard of a wake needs a try beyond the shards, and a task is named once", () => {

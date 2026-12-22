@@ -1,6 +1,6 @@
 # Serve pipeline APIs
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 Which independently owned local servers run pipeline work on this machine?
 `services/serve-pipeline-apis` hosts a native-built application through one
@@ -63,6 +63,8 @@ standardized delivery startup; the probe package's
 `src/api/serve-machine-apis.ts` receives machine startup; the Top stories
 package's `src/serve-top-stories-api.ts` receives Top stories startup;
 `services/digest-publisher/src/serve-digest-publisher.ts` receives Publisher startup;
+`services/gardener/src/serve-gardener.ts` receives Gardener startup, whose role
+selects the routes it mounts;
 `services/model-guardrails/scripts/serve-guardrails-api.ts` receives guardrails
 startup; `services/harvest-corpus/src/serve-corpus-api.ts` receives corpus
 startup. Each native entry validates its complete private packet and builds
@@ -97,7 +99,7 @@ Table B - Route groups
 | B9 | `faithfulness-scorer` | The job-local [faithfulness scorer](../architecture/evaluation/digest-faithfulness.md): one bounded CPU model session behind scoring routes, with a read-only health and schema ([routing reference](api-routing.md#current-faithfulness-scorer-family)). |
 | B10 | `search-encoder` | [384-wide search vectors](api-routing.md#current-search-encoder-family) on the committed on-device model, in its own process beside the text encoder; private native readiness, schema and encode routes. A [task wrapper](../architecture/text-encoder.md#running-a-command-under-it) starts it for one command and hands that command its binding in the environment; no address crosses, because the caller takes it from this listener map. |
 | B11 | `digest-publisher` | One leased [publication or check-only command](api-routing.md#current-digest-publisher-family) per owned child. HTTP disconnect does not interrupt the admitted operation; closing the owner's pipe cancels it and waits for its terminal evidence. |
-| B12 | `gardener` | The job-local Gardener: its owner starts one child per workflow job, and the role it starts with decides which routes that child serves. |
+| B12 | `gardener` | The job-local [Gardener](gardener-api.md): its owner starts one child per workflow job, and the role it starts with decides which routes that child serves ([routing reference](api-routing.md#current-gardener-family)). Only the plan role is served so far; when it is asked to [measure itself](gardener-api.md#measure-the-plan) its child also starts the `machine` listener as a child of its own. |
 
 Each application forwards its current native JSON; it adds
 no identity aliases or response wrapper. The existing

@@ -106,6 +106,33 @@ def _two_commits(tmp_path: Path, changed: Sequence[str]) -> tuple[Path, dict[str
             },
         ),
         (
+            "pull_request",
+            ["services/serve-pipeline-apis/src/create-api-app.ts"],
+            {
+                "code": "true", "bun": "true", "logic": "false", "tooling": "false",
+                "text_encoder": "true", "faithfulness": "true", "unieval": "false",
+                "gardener": "true", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["config/gardener-service.json"],
+            {
+                "code": "true", "bun": "true", "logic": "true", "tooling": "false",
+                "text_encoder": "false", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "workflow_files": "false",
+            },
+        ),
+        (
+            "pull_request",
+            ["services/task-performance/src/persist-task-performance.ts"],
+            {
+                "code": "true", "bun": "false", "logic": "true", "tooling": "false",
+                "text_encoder": "true", "faithfulness": "false", "unieval": "false",
+                "gardener": "true", "workflow_files": "false",
+            },
+        ),
+        (
             "push",
             ["docs/a.md"],
             {

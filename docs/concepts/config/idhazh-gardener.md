@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -19,11 +19,12 @@ says how they are held to the Python models until those are deleted.
 
 | Knob | Committed | What it decides |
 | --- | --- | --- |
-| `version` | `2026-10-06` | The UTC day this file's shape last changed |
+| `version` | `2026-12-22` | The UTC day this file's shape last changed |
 | `attempts` | `6` | How many times one shard may try to push. If every try fails and main did not move, main refused the push, and the shard exits 3. If main moved, other writers are landing, and the shard warns and exits 0 |
 | `shards` | `5` | The most shards a wake splits into. Fewer run when there are fewer tasks |
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
 | `max_downloaded_mb` | `128` | The most file content one shard may download for its tasks, in megabytes of 1024 x 1024 bytes. A shard checks out only its code and config, so this is the day and month folders its tasks read. A compaction takes only periods that fit what is left of it and stops at `ceiling` at the first that does not, or ends `failed` with fault `manual-action` when a period is larger than the whole budget. A shard that downloads more anyway runs its tasks, lands its record and exits 1, because a task downloaded without choosing by the budget. The number is an estimate. Reset it from what the wakes that did not stop at it downloaded, because one that stopped at it records the budget rather than what it needed ([why 128](../../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
+| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30, the number the Python collection driver has always used. That driver does not read the knob: it ends a request at a constant of the same value, a binding test holds the two equal, and the driver goes with the Python runner. Nothing reads it yet: the native shard route will hand it to the GitHub transport it builds for the tasks |
 | `first_ledger_year` | `"2026"` | The UTC year, as `YYYY`, from which a compaction looks for year and month files when one of a ledger's indexes is absent and is rebuilt from the files in the year folders it names ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#the-three-indexes-and-a-file-that-is-missing)). No folder from before it is named, because no ledger holds a row from before it: the repository was created on 2026-08-20. Required, with no default, so the loader refuses a file that leaves it out |
 
 **`attempts` must be above `shards`.** Every shard of a wake pushes to one
@@ -259,6 +260,69 @@ names the file an operator edits and the rule it broke.
 | A ledger consented for the Data explorer in `config/ledgers.json` whose compaction keeps its months forever and packs no year | A reader's first request would grow with the archive. Packing years bounds it: the month files last only until their year is packed, and the yearly index grows by one entry a year |
 | A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds |
 | A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds |
+
+**How a refusal names its rule.** A refused file is named by its committed path and
+one closed rule, and the rule is never the contract's own sentence, because a
+sentence can quote a committed folder
+([the grammar](../../reference/gardener-api.md#what-a-refused-config-names)). A file
+that cannot be read as JSON is `missing`, `unreadable` or `not-json`. A file a
+contract refuses is `<issue code>@<keys>`. A rule a reader checks by hand, which no
+contract names, is one word of a closed list, one word for a rule. The plan reads the
+config and each declaration it names through the TypeScript contracts, and the
+contracts' own tests pin the code and keys of each rule they wrote, so these are the
+ids a person sees for them:
+
+| Id | File | What it refuses |
+| --- | --- | --- |
+| `custom@task_names` | the config | A task named twice |
+| `custom@attempts` | the config | `attempts` at or below `shards` |
+| `custom@reads` | a declaration | A folder in `reads` that is, holds or sits inside one in `owns` |
+| `custom@state_roots` | a compaction | A state root named twice |
+| `custom@monthly_window` | a compaction | `monthly_keep_days` beside a `monthly_window` that is not forever |
+| `custom@monthly_keep_days` | a compaction | `monthly_keep_days` below `daily_keep_days` plus 32 |
+| `custom@yearly_keep_months` | a compaction | A finite `yearly_keep_months` with no `monthly_keep_days` |
+| `custom@yearly_prune_enable` | a compaction | `yearly_prune_enable` with no finite `yearly_keep_months` |
+
+Every other contract rule is the validator's own code at the key it failed on:
+`unrecognized_keys@` for a key the file's kind does not have, `invalid_union@kind`
+for a kind nobody declared, `too_small@window.value` for a window below 1,
+`invalid_type@first_ledger_year` for a year written as a number. The rules in the
+table above that check the declarations as a set, such as two tasks owning one
+folder, are the typed loader's and have no id yet: each gets one word of the closed
+list below when the planner takes it over.
+
+**The history job reads two files by hand.** The due check reads three keys of
+`config/gardener/corpus-squash.json` without the history contract, because a stamp it
+cannot read must stop it. A fault in the shape of the file, or in either day count,
+is a word of the closed list. The status is the one key it checks with the contract's
+own check, so its id is the contract's, `invalid_value@lifecycle_status`.
+
+| Word | What it refuses |
+| --- | --- |
+| `not-an-object` | JSON that is not an object |
+| `not-a-whole-day-count` | An `every_days` or a `window.value` that is not a whole number, 1 or more. The two keys share one word because the rule is one |
+| `window-not-days` | A `window` that is not `{unit: days, value}` |
+| `window-before-first-day` | A `window.value` so large that the cut falls before 0001-01-01, the first day the program can spell |
+| `ledger-registry-breaks-contract` | A `config/ledgers.json` the registry's own parser refuses, whatever its fault: the parser is not a schema and names no key, so one word covers them all |
+| `ledger-not-raw-and-compact` | A `config/ledgers.json` that does not hold the ledger a report is filed into as a raw-and-compact ledger, whether it names no such ledger or gives it another grain. The fix is the same for both, so they share one word |
+
+The commit identity the rewrite reads from `config/data-delivery.json` is checked by
+its own schema, so its faults are contract ids: `invalid_format@name` and
+`invalid_format@email` for a name or an address that could break out of a commit's
+author line, `unrecognized_keys@` for a key it does not have, and `invalid_type@email`
+for one it lacks. Neither file's refusal quotes a word of the file.
+
+**The ledger door reads two files.** To file its one report, the `visual-prune` task
+reads `config/ledgers.json`, the ledger registry, and the `ledger` keys of
+`config/idhazh.json`, the Parquet writer settings, before it deletes anything, and a
+file it cannot use stops the pass. A file that is `missing`, `unreadable` or `not-json`
+is named by those words. The registry has the last two words of the table above,
+because its parser is not a schema and names no key. The writer settings are checked by
+a schema, so their faults are contract ids: `invalid_type@ledger` for an app config
+with no `ledger` settings, `invalid_value@ledger.format` for a container other than
+Parquet, and `invalid_value@ledger.compression_raw` or
+`invalid_value@ledger.compression_compact` for a codec the writer does not take.
+Neither file's refusal quotes a word of the file.
 
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it
