@@ -22,10 +22,18 @@
     {"covers": "2026-12-03","state": "empty"},
     {"covers": "2026-12-04","state": "empty"},
     {"covers": "2026-12-05","state": "empty"},
-    {"covers": "2026-12-06","state": "empty"}
+    {"covers": "2026-12-06","state": "empty"},
+    {"covers": "2026-12-07","state": "empty"},
+    {"covers": "2026-12-08","state": "empty"},
+    {"covers": "2026-12-09","state": "empty"},
+    {"covers": "2026-12-10","state": "empty"},
+    {"covers": "2026-12-11","state": "empty"},
+    {"covers": "2026-12-12","state": "empty"},
+    {"covers": "2026-12-13","state": "empty"}
   ],
   "entries": [
-    {"bytes": 9560,"covers": "2026-11-13","rows": 1}
+    {"bytes": 9560,"covers": "2026-11-13","rows": 1},
+    {"bytes": 9796,"covers": "2026-12-14","rows": 1}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",
