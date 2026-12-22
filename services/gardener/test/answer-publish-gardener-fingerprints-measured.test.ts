@@ -121,7 +121,7 @@ describe("an append whose measuring fails still lands the named evidence, once",
     expect(await exists(join(directoryOf(checkout), CONTROL_BUNDLE_FOLDER))).toBe(false);
   }, LANDING_TIMEOUT_MS);
 
-  test("when the reading cannot be recorded after the opening was taken: the recorder hands back no file, so nothing of its own lands", async () => {
+  test("when the reading cannot be recorded after the opening was taken: the opening is kept and lands alone, beside the named evidence", async () => {
     const checkout = await measured();
     // A file where the task reading's folder must go: the opening is written, and the reading cannot be.
     await mkdir(join(directoryOf(checkout), MACHINE_STATE_FOLDER, "raw"), { recursive: true });
@@ -130,11 +130,13 @@ describe("an append whose measuring fails still lands the named evidence, once",
     const { reply, codes } = await answerMeasured(checkout);
 
     const result = PublishGardenerFingerprintsResultSchema.parse(reply);
+    const { kept, reading } = await readOwnBundle(checkout);
+    if (kept === undefined) throw new Error("The opening was filed before the reading could not be, so the bundle keeps it");
     expect(codes).toEqual(["GARDENER_CONTROL_MEASURE_FAILED"]);
+    expect(reading).toBeUndefined();
     expect(result.landing).toBe("landed");
-    expect(result.evidence_files).toEqual(named());
-    expect(onMain(checkout)).toEqual(sorted(named()));
-    expect(await exists(join(directoryOf(checkout), CONTROL_BUNDLE_FOLDER))).toBe(false);
+    expect(result.evidence_files).toEqual([...named(), kept.path]);
+    expect(onMain(checkout)).toEqual(sorted(result.evidence_files));
   }, LANDING_TIMEOUT_MS);
 
   test("when the bundle cannot keep the reading after it kept the opening: the opening lands alone, as the Python appender lands it", async () => {

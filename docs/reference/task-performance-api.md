@@ -22,7 +22,11 @@ Gardener's plan route is such a caller: it times its planning and
 [keeps the receipts as a bundle](gardener-api.md#measure-the-plan). A runner that
 opens under its job's name and times one operation of that job passes
 `opening_task_name`, so the opening fingerprint is filed under the job and the
-reading under the operation; without it both carry the guarded task's name.
+reading under the operation; without it both carry the guarded task's name. A
+reading that cannot be recorded rejects the call and returns no receipts, so a
+caller that keeps the opening in that case passes `onOpeningRecorded`, which is
+told once of the opening's file as soon as it is written and verified, before the
+task runs. The Gardener's routes do, so their bundle then holds that opening alone.
 
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,

@@ -52,9 +52,9 @@ export async function runMeasuredControlTask<T>(input: {
     revision: startup.revision, job: input.job, operation: input.operation, signal, work: input.work,
   });
   const { evidence } = measured;
-  if (evidence === undefined) {
-    writeGardenerDiagnostic("GARDENER_CONTROL_MEASURE_FAILED");
-  } else {
+  // A measurement that did not finish says so once; an opening it had filed is still kept.
+  if (evidence === undefined || !evidence.readingRecorded) writeGardenerDiagnostic("GARDENER_CONTROL_MEASURE_FAILED");
+  if (evidence !== undefined) {
     if (evidence.fingerprint === "failed") writeGardenerDiagnostic("GARDENER_CONTROL_FINGERPRINT_FAILED");
     try {
       await retainControlEvidence({

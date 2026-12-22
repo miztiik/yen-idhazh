@@ -268,7 +268,7 @@ Table E - What fails while measuring, and what the run does
 | E3 | The machine listener cannot start | The planning runs unmeasured, with `GARDENER_CONTROL_MEASURE_FAILED`. |
 | E4 | The opening fingerprint is switched off in config | The task reading is kept alone, unlinked; nothing is said. |
 | E5 | The opening fingerprint fails | The task reading is kept alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
-| E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_CONTROL_MEASURE_FAILED`; no bundle. |
+| E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_CONTROL_MEASURE_FAILED`. The opening, when it was taken, is kept alone in the bundle. |
 | E7 | A file cannot be kept in the bundle | The answer stands, with `GARDENER_CONTROL_RETAIN_FAILED`; files kept before it stay, each verified. |
 | E8 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. |
 
@@ -396,7 +396,7 @@ Table G - What fails while measuring an append, and what the run does
 | G2 | The machine packages cannot load, or the listener cannot start | Appends the named evidence untimed, with `GARDENER_CONTROL_MEASURE_FAILED`; nothing of its own lands; no bundle. |
 | G3 | The opening fingerprint is switched off in config | The reading lands alone, unlinked; nothing is said. |
 | G4 | The opening fingerprint fails | The reading lands alone, unlinked, with `GARDENER_CONTROL_FINGERPRINT_FAILED`. |
-| G5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder hands back no file, so no bundle is kept and nothing of its own lands; the Python appender, which took its opening in a step before the append, would land the opening. |
+| G5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
 | G6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
 | G7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
 
@@ -560,13 +560,14 @@ whole append instead of replacing it.
 
 The append job's own evidence lands as its bundle holds it, as the Python appender lands
 it, and the route refuses what the Python appender refuses: a reading that does not link to
-the opening beside it, or is not a completed one. One difference remains. The Python
-appender took its opening in a step before the append, so the opening survived a reading
-that could not be recorded. Here the recorder takes both together, and when it cannot
-record the reading it hands back no file, as it does for the plan, so that opening is not
-kept to be landed; the closed code on stderr says so. Like the plan's, the append's own
-reading is elapsed time only, so its CPU and RAM cells are null where the Python appender
-profiled its own process.
+the opening beside it, or is not a completed one. The Python appender took its opening in a
+step before the append, so the opening survived a reading that could not be recorded. Here
+the recorder takes both together and rejects the whole call when it cannot record the
+reading, returning no file, so it tells the route of the opening the moment it is written
+and verified (`onOpeningRecorded`), and the route keeps that opening alone in the bundle, for
+the plan as for the append. The closed code on stderr still says the measurement did not
+finish. Like the plan's, the append's own reading is elapsed time only, so its CPU and RAM
+cells are null where the Python appender profiled its own process.
 
 Two checks are stricter than the Python verifier's. A receipt stamped with an older
 version is refused as `receipt-invalid`, where `PublicationReceipt.read` accepts any

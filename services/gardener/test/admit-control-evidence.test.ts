@@ -97,6 +97,14 @@ describe("the evidence of the jobs a run names", () => {
     expect(files.map(file => file.path)).toEqual(pathsOf(history1).slice(0, 2));
   });
 
+  test("includes a runner that kept its opening and no reading: the opening lands alone", async () => {
+    const incoming = await buildIncoming([{ evidence: plan1, fill: { tasks: [] } }]);
+
+    const files = await admit(incoming, { plan: 1, history: null });
+
+    expect(files.map(file => file.path)).toEqual(pathsOf(plan1).slice(0, 1));
+  });
+
   test("includes a reading that links to no opening when the runner took none", async () => {
     const task = plan1.tasks[0]?.expected;
     if (task === undefined) throw new Error("The plan evidence has its one task");

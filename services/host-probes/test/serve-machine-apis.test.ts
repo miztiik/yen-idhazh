@@ -14,6 +14,7 @@ import { loadHonoSettings, apiOrigin } from "@idhazh/serve-pipeline-apis/setting
 import { fixture as fingerprintFixture } from "../../host-fingerprints/test/fixture";
 import { createMachineApp } from "../src/api/create-machine-app";
 import { readVerifiedHostFingerprintFile, runMachineTelemetry } from "../src/api/run-machine-telemetry";
+import type { RecordedOpening } from "../src/api/run-machine-telemetry";
 import { runRecordingTask } from "../src/api/run-recording-task";
 import { superviseMachineApiTask } from "../src/api/supervise-machine-api-task";
 import { MachineServerEvidenceSchema, readMachineServerEvidence } from "../src/api/create-machine-server-evidence";
@@ -213,6 +214,7 @@ test("shared runMachineTelemetry captures verified fingerprint and records termi
       git_sha: "c".repeat(40),
       job: "telemetry-job",
     };
+    const reported: RecordedOpening[] = [];
     const ok = await runMachineTelemetry({
       root: fixture.root,
       directory: fixture.evidence,
@@ -220,6 +222,7 @@ test("shared runMachineTelemetry captures verified fingerprint and records termi
       date,
       run: { ...fixture.startup.run, run_id: "701", attempt: 1 },
       execution,
+      onOpeningRecorded: opening => { reported.push(opening); },
       executeTask: async () => "done",
     });
     expect(ok.taskError).toBeUndefined();
@@ -227,6 +230,10 @@ test("shared runMachineTelemetry captures verified fingerprint and records termi
     expect(ok.fingerprintStatus).toBe("recorded");
     expect(ok.hostUnitId).toMatch(/^[0-9a-f-]{36}$/);
     expect(ok.machineFiles).toHaveLength(2);
+    // The caller was told of the opening once, and it is the first of the files the call returns.
+    const [firstFile] = ok.machineFiles;
+    if (firstFile === undefined || ok.hostUnitId === null) throw new Error("The opening must be filed and linked");
+    expect(reported).toEqual([{ file: firstFile, hostUnitId: ok.hostUnitId }]);
     for (const file of ok.machineFiles) {
       expect(await Bun.file(join(stateRoot, file.path)).exists()).toBe(true);
     }
@@ -291,6 +298,51 @@ test("shared runMachineTelemetry files the opening under its own task name when 
     await fixture.close();
   }
 }, 30000);
+
+test("shared runMachineTelemetry tells the caller of the opening once it is verified, so a recording that fails afterwards still leaves it, and rejects as it did", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const stateRoot = join(fixture.root, "state");
+    const configRoot = join(fixture.root, "config");
+    // A file where the task reading's folder must go: the opening is written and verified, and the reading cannot be.
+    await mkdir(join(stateRoot, "raw"), { recursive: true });
+    await writeFile(join(stateRoot, "raw", "task-performance"), "not a folder");
+    const execution = (number: string) => ({
+      run_id: `${date}-${number}`, attempt: 1, pipeline_name: "shared-telemetry", task_name: "closed-operation", shard: 0,
+      git_sha: "e".repeat(40), job: "opening-job",
+    });
+    const attempt = async (number: string, onOpeningRecorded?: (opening: RecordedOpening) => void) => {
+      let ran = 0;
+      const rejection = await runMachineTelemetry({
+        root: fixture.root, directory: fixture.evidence, stateRoot, date, run: { ...fixture.startup.run, run_id: number, attempt: 1 },
+        execution: execution(number), opening_task_name: "opening-job", executeTask: async () => { ran += 1; return "done"; },
+        ...(onOpeningRecorded === undefined ? {} : { onOpeningRecorded }),
+      }).then(() => undefined, (error: unknown) => error);
+      return { rejection, ran };
+    };
+
+    const bare = await attempt("705");
+    const reported: RecordedOpening[] = [];
+    const told = await attempt("706", opening => { reported.push(opening); });
+
+    // The recording fails the same way whether or not the caller listens, and the guarded task ran once each time.
+    expect(bare.rejection).toBeInstanceOf(Error);
+    expect(told.rejection).toBeInstanceOf(Error);
+    expect((told.rejection as Error).message).toBe((bare.rejection as Error).message);
+    expect([bare.ran, told.ran]).toEqual([1, 1]);
+    // The opening was reported before that, is the very file a verifier of the run's opening admits, and is on disk.
+    const [opening] = reported;
+    if (opening === undefined || reported.length !== 1) throw new Error("The opening must be reported exactly once");
+    expect(opening.file.path).toMatch(/^raw\/host-fingerprint\//);
+    expect(opening.file.unit_id).toBe(opening.hostUnitId);
+    expect(await Bun.file(join(stateRoot, opening.file.path)).exists()).toBe(true);
+    const kept = await readVerifiedHostFingerprintFile({ stateRoot, configRoot, date, receipt: opening.file, execution: { ...execution("706"), task_name: "opening-job" } });
+    expect(kept.receipt.unit_id).toBe(opening.hostUnitId);
+  } finally {
+    await fixture.close();
+  }
+}, 60000);
 
 test.skipIf(process.platform !== "linux")("losing the owned machine child does not replay running work", async () => {
   const fixture = await recordedMachineTask();

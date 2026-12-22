@@ -40,6 +40,9 @@ export type MachineTelemetryExecution = {
 
 export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed";
 
+/** The opening fingerprint as the machine wrote it and the caller verified it: the completed file, and the unit the task reading links to. */
+export type RecordedOpening = { file: PersistedLedgerFile; hostUnitId: string };
+
 export type MachineTelemetryResult<T> = {
   result: T | undefined;
   taskError: { cause: unknown } | undefined;
@@ -164,6 +167,12 @@ export async function runMachineTelemetry<T>(input: {
   execution: MachineTelemetryExecution;
   /** The task name the opening fingerprint is filed under, when it is not the guarded task's: a runner opens as its job and times one operation of it. */
   opening_task_name?: string;
+  /**
+   * Told once, as soon as the opening fingerprint is written and verified, before the guarded task runs. A recording that fails
+   * rejects the whole call and returns no file, so a caller that wants the opening kept in that case keeps it from here. It runs
+   * outside the fingerprint's own guard and must not throw: one that does rejects the call as any other failure would.
+   */
+  onOpeningRecorded?: (opening: RecordedOpening) => void;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -207,6 +216,7 @@ export async function runMachineTelemetry<T>(input: {
         ? machineSignal
         : AbortSignal.any([machineSignal, input.signal]);
 
+      let recordedOpening: RecordedOpening | undefined;
       try {
         const response = await captureMachineFingerprint({
           configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(opening),
@@ -221,6 +231,7 @@ export async function runMachineTelemetry<T>(input: {
           hostUnitId = verified.unit_id;
           fingerprintFiles.push(receipt);
           fingerprintStatus = "recorded";
+          recordedOpening = { file: receipt, hostUnitId: verified.unit_id };
         }
       } catch (error) {
         fingerprintStatus = "failed";
@@ -231,6 +242,7 @@ export async function runMachineTelemetry<T>(input: {
           reason: error instanceof Error ? error.message : "unknown_error",
         }));
       }
+      if (recordedOpening !== undefined) input.onOpeningRecorded?.(recordedOpening);
 
       // Time only the guarded task, excluding listener startup and host fingerprinting.
       const stopTimer = startTaskTimer();
