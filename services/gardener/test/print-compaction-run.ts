@@ -13,7 +13,8 @@ import { readLedgerCatalog } from "../src/read-ledger-catalog";
 import { COMPACTION_TASK } from "../src/run-compaction";
 import { runShardTasks } from "../src/run-shard-tasks";
 
-// Run by backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py, and deleted with it when the Python task is.
+// Run by the compaction parity tests, backend/tests/gardener/tasks/test_compaction_*_typescript_parity.py, and deleted
+// with them when the Python task is.
 const CaseSchema = z.strictObject({
   name: z.string(),
   root: z.string(),
