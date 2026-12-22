@@ -39,6 +39,11 @@ function dayStart(day: string): number {
   return Date.parse(`${day}T00:00:00Z`);
 }
 
+/** The instant a UTC day starts: 00:00 UTC on it. */
+export function startOfUtcDay(day: string): Date {
+  return new Date(dayStart(day));
+}
+
 /** The UTC day this many days after `day`, or before it when `days` is negative. */
 export function addUtcDays(day: string, days: number): string {
   return new Date(dayStart(day) + days * MILLISECONDS_PER_DAY).toISOString().slice(0, 10);
@@ -60,6 +65,25 @@ function stemOfTotal(total: number): string {
 
 const totalOf = (year: number, month: number): number => year * 12 + month - 1;
 
+/** The `YYYY-MM` month `count` months after `month`, or before it when `count` is negative. */
+export function shiftMonth(month: string, count: number): string {
+  if (!Number.isInteger(count)) throw new TaskInputError(`a month is shifted by a whole number of months, not ${count}`);
+  const [year, number] = monthNumbers(month);
+  const shifted = stemOfTotal(totalOf(year, number) + count);
+  if (!isMonthStem(shifted)) throw new TaskInputError(`${count} months from ${month} is not a month of a year from 1`);
+  return shifted;
+}
+
+/** The `YYYY` year `count` years after `year`, or before it when `count` is negative. */
+export function shiftYear(year: string, count: number): string {
+  if (!isYearStamp(year)) throw new TaskInputError(`${JSON.stringify(year)} is not a real YYYY year`);
+  const shifted = Number(year) + count;
+  if (!Number.isInteger(shifted) || shifted < 1 || shifted > 9999) {
+    throw new TaskInputError(`${count} years from ${year} is not a year from 1 to 9999`);
+  }
+  return pad(shifted, 4);
+}
+
 const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
 /** The number of days a UTC month holds, by the Gregorian rule. */
@@ -67,6 +91,23 @@ export function daysInMonth(stem: string): number {
   const [year, month] = monthNumbers(stem);
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   return month === 2 && leap ? 29 : (MONTH_LENGTHS[month - 1] ?? 0);
+}
+
+/** Every UTC day of a `YYYY-MM` month, in order. */
+export function daysOfMonth(month: string): string[] {
+  return Array.from({ length: daysInMonth(month) }, (_unused, offset) => `${month}-${pad(offset + 1, 2)}`);
+}
+
+/** Every UTC month of a `YYYY` year, January to December. */
+export function monthsOfYear(year: string): string[] {
+  if (!isYearStamp(year)) throw new TaskInputError(`${JSON.stringify(year)} is not a real YYYY year`);
+  return Array.from({ length: 12 }, (_unused, offset) => `${year}-${pad(offset + 1, 2)}`);
+}
+
+/** Every UTC day from `first` to `last`, both named; none when `last` comes before `first`. */
+export function daysFromTo(first: string, last: string): string[] {
+  const count = daysBetween(first, last) + 1;
+  return Array.from({ length: Math.max(count, 0) }, (_unused, offset) => addUtcDays(first, offset));
 }
 
 /**

@@ -8,7 +8,7 @@ import {
 } from "./name-ledger-folders";
 import type { LedgerFolders } from "./name-ledger-folders";
 import {
-  addUtcDays, daysInMonth, isMonthStem, isUtcDay, monthsBefore, monthsBetween, oldestMonthKept,
+  addUtcDays, daysFromTo, daysOfMonth, isMonthStem, isUtcDay, monthsBefore, monthsBetween, oldestMonthKept,
 } from "./name-utc-periods";
 
 // Task declarations own stable roots. The task's window chooses the periods below those roots, so neither a
@@ -53,12 +53,11 @@ export function periodsInRange(range: readonly [string, string]): { days: string
   const [first, last] = range;
   if (isMonthStem(first) && isMonthStem(last)) {
     const months = monthsBetween(first, last);
-    return { days: months.flatMap(month => Array.from({ length: daysInMonth(month) }, (_unused, offset) => `${month}-${String(offset + 1).padStart(2, "0")}`)), months };
+    return { days: months.flatMap(month => daysOfMonth(month)), months };
   }
   if (isMonthStem(first) || isMonthStem(last)) throw new TaskInputError("range endpoints must both be UTC dates or both be YYYY-MM months");
   if (!isUtcDay(first) || !isUtcDay(last) || first > last) throw new TaskInputError("day range endpoints must be ordered YYYY-MM-DD dates");
-  const days: string[] = [];
-  for (let day = first; day <= last; day = addUtcDays(day, 1)) days.push(day);
+  const days = daysFromTo(first, last);
   return { days, months: [...new Set(days.map(day => day.slice(0, 7)))].sort() };
 }
 
