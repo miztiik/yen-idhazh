@@ -1,4 +1,4 @@
-/** Capture a pinned host fingerprint and record terminal workflow-task performance over machine:8788. */
+/** Capture a pinned host fingerprint and record terminal workflow-task performance over machine:8788, profiled when asked. */
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -26,6 +26,9 @@ import {
   RecordTaskPerformanceResponseSchema,
 } from "@idhazh/task-performance/api";
 import { startTaskTimer } from "@idhazh/task-performance/timer";
+import { loadConfig as loadProbeConfig } from "../config";
+import { openTaskProfile } from "./profile-machine-task";
+import type { CloseTaskProfile, ProfileCells } from "./profile-machine-task";
 import { superviseMachineApiTask } from "./supervise-machine-api-task";
 
 export type MachineTelemetryExecution = {
@@ -44,12 +47,19 @@ export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed" | "lin
 /** The opening fingerprint as the machine wrote it and the caller verified it: the completed file, and the unit the task reading links to. */
 export type RecordedOpening = { file: PersistedLedgerFile; hostUnitId: string };
 
+/** `machine-only`: the task's work runs in child processes, so this process's own CPU and memory are not the task's. */
+export type ProcessProfileScope = "machine-and-process" | "machine-only";
+
+/** `disabled`: no profile was asked for, or none can be taken here. */
+export type ProcessProfileStatus = "recorded" | "disabled" | "failed";
+
 export type MachineTelemetryResult<T> = {
   result: T | undefined;
   taskError: { cause: unknown } | undefined;
   machineFiles: PersistedLedgerFile[];
   hostUnitId: string | null;
   fingerprintStatus: FingerprintCaptureStatus;
+  profileStatus: ProcessProfileStatus;
 };
 
 const RegistrySchema = z.object({
@@ -180,6 +190,8 @@ export async function runMachineTelemetry<T>(input: {
    * runner has no opening.
    */
   linked_opening?: { hostUnitId: string | null };
+  /** Given, this process is profiled while the task runs and the reading carries its CPU and memory. Linux only. */
+  profile?: ProcessProfileScope;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -195,8 +207,19 @@ export async function runMachineTelemetry<T>(input: {
   let taskError: { cause: unknown } | undefined;
   let hostUnitId: string | null = input.linked_opening?.hostUnitId ?? null;
   let fingerprintStatus: FingerprintCaptureStatus = input.linked_opening === undefined ? "disabled" : "linked";
+  let profileStatus: ProcessProfileStatus = "disabled";
   const fingerprintFiles: PersistedLedgerFile[] = [];
   let performanceFiles: PersistedLedgerFile[] = [];
+
+  // A measurement that fails says so and leaves the task's own outcome as it was.
+  function reportFailure(event: string, error: unknown): void {
+    console.error(JSON.stringify({
+      event,
+      run_id: input.execution.run_id,
+      task_name: input.execution.task_name,
+      reason: error instanceof Error ? error.message : "unknown_error",
+    }));
+  }
 
   await superviseMachineApiTask({
     root,
@@ -243,17 +266,29 @@ export async function runMachineTelemetry<T>(input: {
           }
         } catch (error) {
           fingerprintStatus = "failed";
-          console.error(JSON.stringify({
-            event: "machine_telemetry_host_fingerprint_failed",
-            run_id: input.execution.run_id,
-            task_name: input.execution.task_name,
-            reason: error instanceof Error ? error.message : "unknown_error",
-          }));
+          reportFailure("machine_telemetry_host_fingerprint_failed", error);
         }
       }
       if (recordedOpening !== undefined) input.onOpeningRecorded?.(recordedOpening);
 
-      // Time only the guarded task, excluding listener startup and host fingerprinting.
+      let closeProfile: CloseTaskProfile | undefined;
+      if (input.profile !== undefined && process.platform === "linux" && !taskSignal.aborted) {
+        try {
+          closeProfile = await openTaskProfile({
+            origin: machineOrigin, pid: process.pid, context: input.run.context, signal: taskSignal,
+            config: await loadProbeConfig(join(configRoot, "host-probes.json")),
+            identity: {
+              run_id: input.execution.run_id, pipeline_name: input.execution.pipeline_name,
+              task_name: input.execution.task_name,
+            },
+          });
+        } catch (error) {
+          profileStatus = "failed";
+          reportFailure("machine_telemetry_task_profile_failed", error);
+        }
+      }
+
+      // Time only the guarded task, excluding listener startup, host fingerprinting and profile commands.
       const stopTimer = startTaskTimer();
       try {
         taskSignal.throwIfAborted();
@@ -267,6 +302,17 @@ export async function runMachineTelemetry<T>(input: {
           : taskError === undefined
             ? "success"
             : "error";
+        let cells: ProfileCells | undefined;
+        if (closeProfile !== undefined) {
+          try {
+            cells = await closeProfile(outcome, machineSignal);
+            if (input.profile === "machine-only") cells = { ...cells, worker_rss_peak_kib: null, worker_cpu_time_ms: null };
+            profileStatus = "recorded";
+          } catch (error) {
+            profileStatus = "failed";
+            reportFailure("machine_telemetry_task_profile_failed", error);
+          }
+        }
         const recordSignal = AbortSignal.any([
           machineSignal,
           AbortSignal.timeout(machineServer.supervision.readiness_timeout_ms),
@@ -289,6 +335,7 @@ export async function runMachineTelemetry<T>(input: {
                 task_kind: "workflow-task",
                 outcome,
                 ...elapsed,
+                ...cells,
                 host_unit_id: hostUnitId,
               },
             }),
@@ -318,5 +365,6 @@ export async function runMachineTelemetry<T>(input: {
     machineFiles: [...fingerprintFiles, ...performanceFiles],
     hostUnitId,
     fingerprintStatus,
+    profileStatus,
   };
 }

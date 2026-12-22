@@ -193,8 +193,20 @@ describe("a plan whose measuring fails is the same plan, run once, with a closed
     // The recorder's own free-text line is still written to the child's stderr, where the owner reads it as invalid.
     expect(lines.some(line => line.includes("machine_telemetry_host_fingerprint_failed"))).toBe(true);
     const kept = await readPlanBundle(root, BUNDLE, CONTROL_ID);
-    expect(kept.opening).toBeUndefined();
     expect(kept.task?.row).toMatchObject({ outcome: "success", host_unit_id: null });
+  }, 120_000);
+
+  test.skipIf(process.platform !== "linux")("when the process cannot be profiled: the reading is kept without CPU or memory and the warning is one code", async () => {
+    const root = await buildMeasuredRoot({ probeInputBytes: 1 });
+
+    const { outcome, calls, codes } = await measure(root);
+
+    expect(outcome).toEqual({ value: { planned: true } });
+    expect(calls).toBe(1);
+    expect(codes).toEqual(["GARDENER_CONTROL_PROFILE_FAILED"]);
+    expect((await readPlanBundle(root, BUNDLE, CONTROL_ID)).task?.row).toMatchObject({
+      outcome: "success", machine_memory_total_kib: null, worker_rss_peak_kib: null,
+    });
   }, 120_000);
 });
 

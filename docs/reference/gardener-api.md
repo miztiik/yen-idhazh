@@ -254,9 +254,9 @@ and files one `workflow-task` row: pipeline `gardener`, task `plan`, outcome
 wrapper filed: the opening is job `plan`, task `plan`, producer
 `telemetry.silicon`; the task reading has no job and producer `host-probes`. The
 evidence day is the day of the control run id, never the clock, so a run that
-crosses midnight keeps one day. The reading is elapsed time only: the machine's and
-the worker's CPU and RAM cells are null, where the Python wrapper profiled its own
-process.
+crosses midnight keeps one day. The planning process is profiled while it plans
+(`profile` of `runMachineTelemetry`, Linux only), so the reading carries the
+machine's CPU and memory and the process's own.
 
 The owner asks for the measurement only when the runner prepared the machine
 runtime (`IDHAZH_MACHINE_APIS_READY` is `true`) and the workflow named the control
@@ -298,6 +298,7 @@ Table E - What fails while measuring, and what the run does
 | E6 | The reading cannot be recorded | The plan's answer stands, with `GARDENER_CONTROL_MEASURE_FAILED`. The opening, when it was taken, is kept alone in the bundle. |
 | E7 | A file cannot be kept in the bundle | The answer stands, with `GARDENER_CONTROL_RETAIN_FAILED`; files kept before it stay, each verified. |
 | E8 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. |
+| E9 | The process cannot be profiled | The reading is kept without CPU or memory cells, with `GARDENER_CONTROL_PROFILE_FAILED`. |
 
 A measured plan also starts, waits for and stops the machine listener, so the owner
 adds a measurement tail to `plan_timeout_ms`: three readiness waits (starting the
@@ -525,9 +526,8 @@ bundle holds lands in the same commit as the files it sits beside, as the Python
 it: the opening and its reading, the opening alone when the bundle holds no reading, or the
 reading alone and unlinked when the runner took no opening. A reading that is there must link to
 the opening beside it, or to none when there is no opening, and must be a completed one, or the
-append is refused. The reading holds elapsed time only; its CPU and RAM cells are null,
-where the Python appender profiled its own process. A refused append keeps its reading, filed
-`error`, in the bundle, and lands nothing.
+append is refused. The append's process is profiled as the plan's is. A refused append keeps its
+reading, filed `error`, in the bundle, and lands nothing.
 
 Measuring never changes what lands of the named evidence. In every case below the named
 evidence is checked and landed once, and the reply and the exit status are the unmeasured ones.
@@ -543,6 +543,7 @@ Table J - What fails while measuring an append, and what the run does
 | J5 | The reading cannot be recorded after the opening was taken | The named evidence lands, with `GARDENER_CONTROL_MEASURE_FAILED`. The recorder reported the opening when it was taken, so the bundle keeps it and it lands alone, as the Python appender lands the opening it took in a step before the append. |
 | J6 | A file cannot be kept in the bundle | The named evidence lands, with `GARDENER_CONTROL_RETAIN_FAILED`. Of its own, what the bundle then holds lands, so an opening kept without its reading lands alone, as in the Python appender. |
 | J7 | The owner stops waiting | The reading is filed `cancelled`, as far as it can be. No push is started, and the reply is `CANCELLED`. |
+| J8 | The process cannot be profiled | The reading lands without CPU or memory cells, with `GARDENER_CONTROL_PROFILE_FAILED`. |
 
 ### The append owner
 
@@ -679,9 +680,10 @@ owner turns it into one lifecycle event of the shared server type. The file and
 rule of a refused config, and the check and runner of a refused check, are in the
 reply, which the owner prints, and not in that line. A failure to cancel a half-sent
 body is `GARDENER_BODY_CLEANUP_FAILED`.
-Measuring writes three more closed codes, each at severity warning because it never
+Measuring writes four more closed codes, each at severity warning because it never
 changes the reply: `GARDENER_CONTROL_MEASURE_FAILED`,
-`GARDENER_CONTROL_FINGERPRINT_FAILED` and `GARDENER_CONTROL_RETAIN_FAILED`
+`GARDENER_CONTROL_FINGERPRINT_FAILED`, `GARDENER_CONTROL_PROFILE_FAILED` and
+`GARDENER_CONTROL_RETAIN_FAILED`
 ([what fails to measure a plan](#measure-the-plan) and [an append](#publish-the-control-evidence)).
 The owner relays a
 `gardener_*` task event from the closed table in
@@ -780,12 +782,11 @@ does. A wrapper process would keep the plan job's split between a
 measured path and a plain one, where in the route the plan runs once and a failed
 measurement is a closed warning. Measuring in the owner, as the model-guardrails
 runner does, could not serve a route whose measured step must join its own commit
-(the publish route), so the repository would keep two ways to measure. Profiling the
-route's own process would keep the CPU and RAM cells, but it is a fourth copy of the
-profile-based glue that Council, the planner and the Publisher already carry, and no
-reader of those cells for the plan is named. What the route gives up is those two
-cells and a quiet log: the machine listener's lifecycle lines are warnings in the
-owner's log, as above.
+(the publish route), so the repository would keep two ways to measure. The process is
+profiled by the shared recorder, so no route carries profile glue of its own. A history
+rewrite hands its work to git processes, so its reading keeps the machine's cells and
+leaves the process's own null. What the route gives up is a quiet log: the machine
+listener's lifecycle lines are warnings in the owner's log, as above.
 
 The shard route answers every ending after its config is read as a reply, not a
 refusal. A refusal turns a command away before work could start, and a shard that
@@ -838,8 +839,7 @@ the recorder takes both together and rejects the whole call when it cannot recor
 reading, returning no file, so it tells the route of the opening the moment it is written
 and verified (`onOpeningRecorded`), and the route keeps that opening alone in the bundle, for
 the plan as for the append. The closed code on stderr still says the measurement did not
-finish. Like the plan's, the append's own reading is elapsed time only, so its CPU and RAM
-cells are null where the Python appender profiled its own process.
+finish.
 
 Two checks are stricter than the Python verifier's. A receipt stamped with an older
 version is refused as `receipt-invalid`, where `PublicationReceipt.read` accepts any

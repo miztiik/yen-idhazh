@@ -299,6 +299,40 @@ test("shared runMachineTelemetry files the opening under its own task name when 
   }
 }, 30000);
 
+test.skipIf(process.platform !== "linux")("shared runMachineTelemetry asked to profile reads the task process's CPU and memory, or the machine's alone", async () => {
+  const fixture = await recordedMachineTask();
+  try {
+    const date = "2026-12-06";
+    const stateRoot = join(fixture.root, "state");
+    const registration = await loadTaskPerformanceRegistration(join(fixture.root, "config", "ledgers.json"));
+    const reading = async (number: string, profile: "machine-and-process" | "machine-only") => {
+      const recorded = await runMachineTelemetry({
+        root: fixture.root, directory: fixture.evidence, stateRoot, date, profile,
+        run: { ...fixture.startup.run, run_id: number, attempt: 1 },
+        execution: { run_id: `${date}-${number}`, attempt: 1, pipeline_name: "shared-telemetry", task_name: "profiled", shard: 0, git_sha: "a".repeat(40), job: "profiled-job" },
+        executeTask: async () => "done",
+      });
+      expect(recorded.profileStatus).toBe("recorded");
+      const receipt = recorded.machineFiles.at(-1);
+      for await (const file of readPrivateRawDay(stateRoot, registration, date, CurrentTaskPerformanceRowContract)) {
+        if (file.receipt.file_id === receipt?.file_id) return file.rows[0]?.row;
+      }
+      throw new Error("The reading was not filed");
+    };
+
+    expect(await reading("708", "machine-and-process")).toMatchObject({
+      machine_memory_available_min_kib: expect.any(Number), machine_memory_total_kib: expect.any(Number),
+      worker_rss_peak_kib: expect.any(Number), worker_cpu_time_ms: expect.any(Number),
+    });
+    expect(await reading("709", "machine-only")).toMatchObject({
+      machine_memory_available_min_kib: expect.any(Number), machine_memory_total_kib: expect.any(Number),
+      worker_rss_peak_kib: null, worker_cpu_time_ms: null,
+    });
+  } finally {
+    await fixture.close();
+  }
+}, 60000);
+
 test("shared runMachineTelemetry tells the caller of the opening once it is verified, so a recording that fails afterwards still leaves it, and rejects as it did", async () => {
   const fixture = await recordedMachineTask();
   try {
