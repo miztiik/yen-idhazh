@@ -4,19 +4,14 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { CompactIndexSchema, PeriodRefusalReasonSchema, TaskPolicySchema } from "@idhazh/common-contracts";
+import { CompactIndexSchema, PeriodRefusalReasonSchema } from "@idhazh/common-contracts";
 import { PERIOD_REFUSALS } from "@idhazh/ledger-file-writer";
-import { decideTaskFolders } from "../src/decide-task-folders";
-import type { TaskContext } from "../src/declare-task-context";
 import { FileListing } from "../src/list-task-files";
 import { compactIndexPathsOf } from "../src/name-ledger-folders";
 import { BYTES_PER_MEGABYTE } from "../src/read-download-budget";
-import { COMPACTION_TASK } from "../src/run-compaction";
-import { plantCommittedConfig } from "./build-committed-task-run";
-import { buildDeclaration } from "./build-gardener-config";
-import { buildTaskContext } from "./build-task-context";
-import { makeCheckout, plantFiles, removeCheckouts } from "./make-checkout";
-import { dataOf, recordGardenerEvents } from "./record-gardener-events";
+import { plantFiles, removeCheckouts } from "./make-checkout";
+import { dataOf } from "./record-gardener-events";
+import { makeCompactionCheckout as checkout, wakeCompaction as wake } from "./wake-compaction";
 import { fileRecord } from "./write-gardener-record";
 
 const DAY = "2026-09-20";
@@ -38,23 +33,6 @@ const sha256Of = async (root: string, path: string): Promise<string> => createHa
 const dailyIndexOf = async (root: string) =>
   CompactIndexSchema.parse(JSON.parse(await readFile(at(root, "state/compact/gardener/index/daily.json"), "utf8")));
 const setAsideOf = (path: string): string => path.replace("state/", "state/raw/gardener/set-aside/");
-
-async function checkout(): Promise<string> {
-  const root = await makeCheckout();
-  await plantCommittedConfig(root);
-  return root;
-}
-
-async function wake(root: string, policyChanges: Record<string, unknown> = {}, changes: Partial<TaskContext> = {}) {
-  const policy = TaskPolicySchema.parse(buildDeclaration("compaction", "active", { monthly_window: { unit: "forever" }, ...policyChanges }));
-  if (policy.kind !== "compaction") throw new Error("the declaration is not a compaction");
-  const folders = { name: policy.ledger, grain: "raw-and-compact", prefix: [policy.ledger] } as const;
-  const owned_folders = decideTaskFolders(policy, root, null).walk;
-  const context = await buildTaskContext(root, [...policy.owns], compactIndexPathsOf(folders), { policy, owned_folders, ...changes });
-  const recorder = recordGardenerEvents();
-  const pass = await COMPACTION_TASK.run(context, recorder.emit);
-  return { pass, events: recorder.events() };
-}
 
 describe("a compaction's day step", () => {
   test("a first wake packs each due day that has rows and marks the rest empty, and the next wake writes nothing", async () => {
