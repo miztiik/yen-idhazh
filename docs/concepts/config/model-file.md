@@ -1,6 +1,6 @@
 # The model's own file
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 What `config/` says about a set of weights: which model runs, what runtime
 settings are declared for those exact bytes, how a turn is written for it, and
@@ -167,9 +167,11 @@ body.
 
 The model-guardrails judge carries the setting as `reasoning` in
 `config/judges/model-guardrails-judge.json`
-([the judge](../../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)).
-The digest still decides through `thinking_close` alone, and the
-content-similarity judge through `bounded_thinking`.
+([the judge](../../architecture/summarize/model-guardrails-canaries.md#nightly-cross-family-council-judge)),
+and the content-similarity judge carries it as `reasoning` in
+`config/judges/content-similarity-judge.json`
+([that judge's settings](content-similarity-judge.md)).
+The digest still decides through `thinking_close` alone.
 
 ## The model references are the only values in `config/` with no default
 
