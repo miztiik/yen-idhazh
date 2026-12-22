@@ -106,7 +106,7 @@ export function buildStoredCompactRow<T extends object>(
   return stored;
 }
 
-const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
+export const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
   "discovered-articles": ["url_key"],
   "selected-articles": ["run_id", "attempt", "url_key"],
   "rejected-articles": ["run_id", "attempt", "candidate_id"],

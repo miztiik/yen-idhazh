@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { z } from "zod";
 import {
   DEFAULT_MARK_LOOKBACK_DAYS, DEFAULT_MAX_DOWNLOADED_MB, GITHUB_RERUN_DAYS, GardenerConfigSchema, JANUARY_DAYS,
-  TaskPolicySchema, WindowSchema,
+  TaskPolicySchema, WindowSchema, lookbackPeriodsOf,
 } from "../src/index";
 
 type Issue = { code: string; path: PropertyKey[] };
@@ -96,6 +96,20 @@ test("each kind loads its baseline, and the committed shapes of compaction keep 
   expect(TaskPolicySchema.parse(compaction)).toMatchObject({
     state_roots: ["state"], lookback: null, yearly_keep_months: null, yearly_prune_enable: false,
   });
+});
+
+test("a declaration that omits its lookback looks back 7 days or 2 months, and one that sets it keeps its own", () => {
+  const periods = (declaration: unknown): number => lookbackPeriodsOf(TaskPolicySchema.parse(declaration));
+  const months = { unit: "months", value: 14 };
+  const forever = { unit: "forever" };
+  expect([
+    periods(retention), periods({ ...retention, lookback: null }), periods({ ...retention, window: months }),
+    periods({ ...retention, window: forever }), periods(compaction), periods(collection), periods(history),
+  ]).toEqual([7, 7, 2, 0, 2, 0, 0]);
+  expect([
+    periods({ ...retention, lookback: 90 }), periods({ ...retention, window: months, lookback: 3 }),
+    periods({ ...retention, window: forever, lookback: 5 }), periods({ ...compaction, lookback: 1 }),
+  ]).toEqual([90, 3, 5, 1]);
 });
 
 test("a declaration is read by the member its kind names, and a key of another member is refused", () => {

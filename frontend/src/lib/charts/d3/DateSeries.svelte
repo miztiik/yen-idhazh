@@ -47,6 +47,7 @@
 		hover = undefined,
 		inspected = null,
 		picked = null,
+		held = null,
 		tintPicked = false,
 		plotBackground,
 		plotMarks,
@@ -81,8 +82,10 @@
 		hover?: HoverReadout;
 		/** An externally hovered day column shared across sibling plots in a group. */
 		inspected?: number | null;
-		/** The day a caller holds open, highlighted on the plot. */
+		/** A caller-provided resting column; not proof of a pin. */
 		picked?: number | null;
+		/** The column the operator has explicitly held open. */
+		held?: number | null;
 		tintPicked?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
@@ -139,9 +142,11 @@
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
 	const activeHover = $derived(selected ?? inspected);
-	const shown = $derived(activeHover ?? picked);
+	const resting = $derived(held ?? picked);
+	const shown = $derived(activeHover ?? resting);
 	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? activeHover : null);
-	const tracker = $derived(tintPicked ? activeHover : shown);
+	const tracker = $derived(activeHover ?? (tintPicked || held !== null ? null : picked));
+	const tinted = $derived(activeHover ?? (held === null ? picked : null));
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
@@ -298,6 +303,7 @@
 	<EmptyState drawing={empty} {height} {width} {name} {label} />
 {:else}
 	{@const box = geometry.frame}
+	{@const columns = geometry.columns}
 	<div class="date-series-plot" data-readout-columns={supplied?.columns.length}
 		data-readout-none={supplied === null ? 'This kept caller provides no separate strip; agreed with Susan' : undefined}
 		data-model-rule={declaration?.value} data-model-rule-name={name} data-model-rule-none={declaration?.none}
@@ -314,7 +320,7 @@
 			data-chart-type="dateSeries"
 			data-chart-name={name}
 			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
-			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
+			use:pointerReadout={{ marks, width: box.width, selected, resting: resting === null ? undefined : showing,
 				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
@@ -332,29 +338,32 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || activeHover === null)}
+			{#snippet heldColumn(layer: 'band' | 'pin')}
+				{#if held !== null}
+					<ChartCrosshair
+						x={columns[held]}
+						top={box.top}
+						bottom={box.bottom}
+						bandWidth={selectionBandWidth}
+						bandLeft={box.left}
+						bandRight={box.right}
+						pinned
+						{layer}
+						bandAttributes={{ 'data-date-series-held': String(held) }}
+					/>
+				{/if}
+			{/snippet}
+			{@render heldColumn('band')}
+			{#if tinted !== null && tinted !== held}
 				<ChartCrosshair
-					x={geometry.columns[picked]}
+					x={geometry.columns[tinted]}
 					top={box.top}
 					bottom={box.bottom}
 					bandWidth={selectionBandWidth}
 					bandLeft={box.left}
 					bandRight={box.right}
-					pinned
 					layer="band"
-					bandAttributes={{ 'data-date-series-held': String(picked) }}
-				/>
-			{/if}
-			{#if activeHover !== null && activeHover !== picked && geometry.columns[activeHover] !== undefined}
-				<ChartCrosshair
-					x={geometry.columns[activeHover]}
-					top={box.top}
-					bottom={box.bottom}
-					bandWidth={selectionBandWidth}
-					bandLeft={box.left}
-					bandRight={box.right}
-					layer="band"
-					bandAttributes={geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
+					bandAttributes={activeHover !== null && geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
 				/>
 			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
@@ -538,8 +547,6 @@
 				x={tracker === null ? null : geometry.columns[tracker]}
 				top={box.top}
 				bottom={box.bottom}
-				bandWidth={selectionBandWidth}
-				pinned={activeHover === null && picked !== null}
 				layer="line"
 				attributes={{ 'data-date-series-guide': '' }}
 			/>
@@ -601,6 +608,7 @@
 			{#each guides as rule (rule.label)}
 				<text class="guide-label" x={rule.x} y={rule.labelAt} dy={rule.dy} text-anchor={rule.anchor} fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
 			{/each}
+			{@render heldColumn('pin')}
 		</svg>
 		{#if geometry.rules.length > 0}
 			<p class="guide-caption">

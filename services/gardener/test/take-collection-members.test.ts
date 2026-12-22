@@ -389,6 +389,17 @@ describe("what a member may say about itself", () => {
     name: "files", listing: () => members, describe: member => member, remove: () => {},
   });
   const member = (changes: Partial<Member>): Member => ({ id: "2026-07-29-a", day: "2026-07-29", size_bytes: 1, label: "a", ...changes });
+  // A live pass over one sound member and then one that says `changes`: what stopped it, and every member `remove` was handed.
+  async function passOver(window: MemberWindow, changes: Partial<Member>) {
+    const removed: string[] = [];
+    const collection = { ...listed([member({}), member(changes)]), remove: (taken: Member) => { removed.push(taken.id); } };
+    const recorder = recordGardenerEvents();
+
+    const stopped = await takeMembers(collection, { window, ceiling: null, dryRun: false, emit: recorder.emit })
+      .then(() => null, (error: unknown) => error);
+
+    return { soFar: (stopped as PruneInterruptedError).so_far, removed };
+  }
 
   test.each([
     ["an id that climbs out of a folder", { id: "state/../etc/passwd" }],
@@ -402,14 +413,24 @@ describe("what a member may say about itself", () => {
     ["a size that is negative", { size_bytes: -1 }],
     ["a size that is a fraction", { size_bytes: 1.5 }],
   ])("%s stops the pass as a defect, before the window sees the member", async (_label, changes) => {
-    const removed: string[] = [];
-    const collection = { ...listed([member({}), member(changes)]), remove: (taken: Member) => { removed.push(taken.id); } };
-    const recorder = recordGardenerEvents();
+    const { soFar, removed } = await passOver(createMemberWindow({ since: "2026-01-01" }), changes);
 
-    const stopped = await takeMembers(collection, { window: createMemberWindow({ since: "2026-01-01" }), ceiling: null, dryRun: false, emit: recorder.emit })
-      .then(() => null, (error: unknown) => error);
+    expect([soFar.stopped_because, soFar.fault, soFar.taken]).toEqual(["failed", "raised", ["2026-07-29-a"]]);
+    expect(removed).toEqual(["2026-07-29-a"]);
+  });
 
-    const { so_far: soFar } = stopped as PruneInterruptedError;
+  // An age window has no lower end, so an empty day, or one that sorts below every line, is "not after the line":
+  // Python took the member. This port stops the pass instead, a declared divergence that no comparison of what the
+  // two take may include.
+  test.each([
+    ["an empty day", ""],
+    ["a day that sorts below every line", "0000-01-01"],
+  ])("%s, which an age window holds, stops the pass and is never handed to remove", async (_label, day) => {
+    const window = createAgeWindow({ today: "2026-09-17", days: 30 });
+
+    const { soFar, removed } = await passOver(window, { id: "2026-07-29-b", day });
+
+    expect(window.holds(day)).toBe(true);
     expect([soFar.stopped_because, soFar.fault, soFar.taken]).toEqual(["failed", "raised", ["2026-07-29-a"]]);
     expect(removed).toEqual(["2026-07-29-a"]);
   });
