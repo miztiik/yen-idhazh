@@ -10,7 +10,7 @@
 	import { daysInWindow, windowOfDays } from '$lib/charts/viewport';
 	import { useConsoleUtcDay, useWindowChoice } from '$lib/console/window-slot';
 	import { providePanelControls } from '$lib/console/panel-controls';
-	import { consoleKnobs, readWriteMetricDefault, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
+	import { consoleKnobs, routeConsole, routeKnobs, tokenDeviationRules } from '$lib/console/route-console';
 	import { settingsRules } from '$lib/console/settings-moved';
 	import { rowsOf, stateOf } from '$lib/console/voices/record';
 	import { platformMixQuery, slowerOnSameWorkQuery, readAgainstWrittenQuery } from '$lib/console/queries/machine';
@@ -31,9 +31,8 @@
 	const knobs = consoleKnobs();
 	const route = routeConsole('machine');
 	const hardware = routeKnobs('machine', ['serving_processor_limit', 'memory_tightest_shards', 'memory_room_guide_gib',
-		'read_write_default_metric', 'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']);
+		'read_write_history_runs', 'read_write_min_prior_runs', 'read_write_stddev_multiplier']);
 	const deviations = tokenDeviationRules(hardware);
-	const initialMetric = readWriteMetricDefault(hardware.read_write_default_metric);
 	const choice = useWindowChoice();
 	const utcDay = useConsoleUtcDay();
 	const days = $derived(choice.days);
@@ -120,14 +119,15 @@
 						<LinkedModelPanels cache={reads.answer(queries.promptReuseBySlotQuery)} tokens={reads.answer(readAgainstWrittenQuery)}
 							{calendar} {chart} panels={visible.filter((id) => id === 'prompt-reuse' || id === 'read-against-written')}
 							cacheNotes={reads.notes('prompt-reuse')} tokenNotes={reads.notes('read-against-written')}
-							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} {initialMetric} />
+							rule={modelRule} history={reads.history} historyRange={reads.historyRange} {deviations} />
 					{:else}
 						{#each visible as id (id)}
 							{#if id === 'platform-mix'}
 								<RunnerPlacements {hosts} {serving} {calendar} {chart} {knobs}
 									recording={data.machineConfig.recording} notes={reads.notes(id)} />
 							{:else if id === 'serving-throughput'}
-								<ServingThroughput {hosts} {serving} {calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)} />
+								<ServingThroughput {hosts} {serving} readyWork={reads.answer(queries.servingProcessQuery)}
+									{calendar} {chart} limit={hardware.serving_processor_limit} notes={reads.notes(id)} />
 							{:else if id === 'task-cpu' || id === 'shard-elapsed' || id === 'processor-use' || id === 'article-cost'}
 								<TaskResourcePanel {id} answer={task} rows={taskRows} {calendar} {chart} rule={modelRule} notes={reads.notes(id)} />
 							{:else if id === 'slower-on-same-work'}

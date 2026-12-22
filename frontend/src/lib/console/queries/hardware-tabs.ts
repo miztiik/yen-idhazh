@@ -18,6 +18,13 @@ export const promptReuseBySlotQuery = {
 const readyWork = [{ column: 'work_window', op: '=', value: 'ready-work' }] as const;
 const taskIdentity = ['date', 'run_id', 'attempt', 'pipeline_name', 'task_name', 'shard', 'unit_id', 'host_unit_id'] as const;
 
+export const servingProcessQuery = {
+	name: 'servingProcessQuery', ledger: 'task-performance',
+	columns: [...taskIdentity, 'task_kind', 'elapsed_ms', 'process_measurements', 'process_inventory_coverage'],
+	where: [...readyWork, ...servingSpeedQuery.where.filter(({ column }) => column === 'pipeline_name')],
+	span: 'window'
+} as const satisfies PanelQuery;
+
 export const readyTaskQuery = {
 	name: 'readyTaskQuery', ledger: 'task-performance',
 	columns: [...taskIdentity, 'elapsed_ms', 'task_cgroup', 'machine_cpu_busy_pct', 'machine_cpu_steal_pct', 'completed_count', 'outcome'],

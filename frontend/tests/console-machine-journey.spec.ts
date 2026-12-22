@@ -54,6 +54,14 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(placements.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	await expect(placements).not.toContainText('This panel could not refresh.');
+	const throughput = panel(page, 'serving-throughput');
+	await expect(throughput.locator('[data-serving-core-readout]')).toContainText('Model server cores');
+	await expect(throughput.locator('[data-serving-core-readout]')).toContainText('Not recorded');
+	await throughput.getByRole('button', { name: 'DuckDB Query' }).click();
+	const servingQueries = throughput.locator('[data-panel-query-popover]');
+	await expect(servingQueries.locator('code')).toHaveCount(3);
+	await expect(servingQueries).toContainText('CAST(to_json("process_measurements") AS VARCHAR)');
+	await servingQueries.getByRole('button', { name: 'Close query' }).click();
 	expect(native.some((url) => url.includes('/host-fingerprint/') && new URL(url).pathname.endsWith('.parquet'))).toBe(true);
 	expect(native.some((url) => url.includes('/item-health/') || url.includes('/run-shards/'))).toBe(false);
 	await page.locator('[data-window-preset="7"]').click();
@@ -87,8 +95,8 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await cache.locator('[data-pin-chip]').click();
 	await expect(tokens.locator('[data-pin-chip]')).toHaveCount(0);
 	await expect(tokens.locator('[data-chart-selection-cap]')).toHaveCount(0);
-	await tokens.getByText('Median per article', { exact: true }).click();
-	await expect(read).toHaveAttribute('aria-label', /median tokens per article/);
+	await expect(tokens.getByText('Median per article', { exact: true })).toHaveCount(0);
+	await expect(tokens.locator('svg[data-chart-name="paired-written"]')).toHaveAttribute('aria-label', /total tokens per run/);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 	await page.setViewportSize({ width: 390, height: 844 });
 	const extremes = panel(page, 'prompt-length-extremes');

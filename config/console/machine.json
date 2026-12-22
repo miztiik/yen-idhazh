@@ -54,7 +54,6 @@
     "memory_plot_limit_gib": 16,
     "memory_bar_gap_share": 0.42,
     "context_min_values": 2,
-    "read_write_default_metric": 0,
     "read_write_history_runs": 30,
     "read_write_min_prior_runs": 10,
     "read_write_stddev_multiplier": 3

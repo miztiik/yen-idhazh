@@ -5,6 +5,7 @@ import { normalizeHostRow } from '../../data/host-fingerprint';
 import { SERVING_SERIES } from '../../data/serving-metric-columns';
 import { isDay } from '../../data/slice-shapes';
 import { finiteCell } from '../rates';
+import { modelServerCores } from './model-server-cores';
 import { COUNCIL_PIPELINE, DIGEST_PIPELINE, MODEL_SERVING, SERVE_SUMMARIZER, hostKey, pairedSpeed } from './serving-speed';
 
 export const SERVING_PHASES = ['prefill', 'decode'] as const;
@@ -20,27 +21,36 @@ export interface ServingCohort {
 	pipeline: string;
 	task: string;
 	model: string | null;
-	samples: { date: string; rates: RatePair }[];
+	samples: { date: string; rates: RatePair; cores: number | null }[];
 }
 
-export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], dates: readonly string[]): ServingCohort[] {
+export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], dates: readonly string[], readyWork: readonly Row[] = []): ServingCohort[] {
 	const span = new Set(dates);
+	const coresFor = modelServerCores(readyWork);
 	const byHost = new Map<string, ReturnType<typeof normalizeHostRow>>();
 	for (const row of hosts) {
 		const key = hostKey(row.unit_id, row.run_id, row.attempt);
 		const host = normalizeHostRow(row);
-		if (key !== null && host !== null) byHost.set(key, byHost.has(key) ? null : host);
+		if (key !== null && host !== null && isDay(host.date)) {
+			const dated = JSON.stringify([host.date, key]);
+			byHost.set(dated, byHost.has(dated) ? null : host);
+		}
 	}
-	const servings = new Map<string, Row | null>();
+	const servings = new Map<string, { row: Row; hostKey: string } | null>();
 	for (const row of rows) {
-		if (row.task_kind !== MODEL_SERVING || (row.pipeline_name !== DIGEST_PIPELINE && row.pipeline_name !== COUNCIL_PIPELINE)) continue;
+		if (!isDay(row.date) || row.task_kind !== MODEL_SERVING ||
+			(row.pipeline_name !== DIGEST_PIPELINE && row.pipeline_name !== COUNCIL_PIPELINE)) continue;
 		const key = hostKey(row.host_unit_id, row.run_id, row.attempt);
-		if (key !== null) servings.set(key, servings.has(key) ? null : row);
+		if (key !== null) {
+			const dated = JSON.stringify([row.date, key]);
+			servings.set(dated, servings.has(dated) ? null : { row, hostKey: key });
+		}
 	}
 	const cohorts = new Map<string, ServingCohort>();
-	for (const [hostId, row] of servings) {
-		const host = byHost.get(hostId);
-		if (!row || !host || !isDay(host.date) || !span.has(host.date) || !host.cpu_model) continue;
+	for (const [dated, serving] of servings) {
+		const host = byHost.get(dated);
+		if (!serving || !host || !span.has(host.date) || !host.cpu_model) continue;
+		const { row } = serving;
 		const cache = finiteCell(host.l3_cache_bytes);
 		const pipeline = row.pipeline_name;
 		const task = row.task_name;
@@ -56,10 +66,21 @@ export function servingCohorts(hosts: readonly Row[], rows: readonly Row[], date
 		const work = JSON.stringify([pipeline, task, model]);
 		const key = JSON.stringify([processor, work]);
 		const cohort = cohorts.get(key) ?? { key, processor, work, cpu: host.cpu_model, cache, pipeline, task, model, samples: [] };
-		cohort.samples.push({ date: host.date, rates: { prefill, decode } });
+		cohort.samples.push({ date: host.date, rates: { prefill, decode }, cores: coresFor(host, serving.hostKey) });
 		cohorts.set(key, cohort);
 	}
 	return [...cohorts.values()];
+}
+
+export function cohortCoreDays(cohort: ServingCohort) {
+	const readings = new Map<string, number[]>();
+	for (const { date, cores } of cohort.samples) {
+		if (cores === null) continue;
+		const day = readings.get(date) ?? [];
+		day.push(cores);
+		readings.set(date, day);
+	}
+	return new Map([...readings].map(([date, day]) => [date, { value: median(day)!, count: day.length }]));
 }
 
 export function servingExtremes(cohorts: readonly ServingCohort[], limit: number) {

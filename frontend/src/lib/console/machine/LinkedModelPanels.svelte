@@ -8,7 +8,6 @@
 	import { rowsOf, stateOf, type Answer } from '$lib/console/voices/record';
 	import type { ChartConfig } from '$lib/server/config';
 	import type { TokenDeviationRules } from '$lib/data/token-deviation-query';
-	import type { ReadWriteMetric } from '$lib/console/route-console';
 	import type { TokenHistory } from '$lib/console/queries/token-deviations';
 	import type { Range } from '$lib/console/queries/window';
 	import HardwareSlotControl from './HardwareSlotControl.svelte';
@@ -20,10 +19,10 @@
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { hardwareSlots, HARDWARE_GRAINS, type HardwareGrain, type HardwareSlot } from './hardware-slots';
 
-	let { cache, tokens, calendar, chart, cacheNotes, tokenNotes, panels, rule, history, historyRange, deviations, initialMetric }: {
+	let { cache, tokens, calendar, chart, cacheNotes, tokenNotes, panels, rule, history, historyRange, deviations }: {
 		cache: Answer; tokens: Answer; calendar: readonly string[]; chart: ChartConfig; cacheNotes: readonly string[];
 		tokenNotes: readonly string[]; panels: readonly string[]; rule: ModelRule; history: TokenHistory | null;
-		historyRange: Range | null; deviations: TokenDeviationRules; initialMetric: ReadWriteMetric;
+		historyRange: Range | null; deviations: TokenDeviationRules;
 	} = $props();
 	let grain = $state<HardwareGrain>('run');
 	const cacheSlots = $derived(hardwareSlots(rowsOf(cache), calendar, grain, (row) => ({ date: row.date, runId: row.run_id })));
@@ -82,7 +81,7 @@
 		</Panel>
 	{:else}
 		<PairedTokenPanel answer={tokens} {chart} {slots} {selection} values={readWrite} {grain} {rule}
-			notes={tokenNotes} {history} {historyRange} {deviations} {initialMetric} {controls} />
+			notes={tokenNotes} {history} {historyRange} {deviations} {controls} />
 	{/if}
 {/each}
 

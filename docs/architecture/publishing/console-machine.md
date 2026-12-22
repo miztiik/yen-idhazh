@@ -46,6 +46,11 @@ qualifies, the available pairs are unranked. Digest and Council, and their
 distinct recorded workloads and models, remain separate traces.
 The lanes use phase paint and show the measured daily spread. The overlay
 keeps both phases, uses one colour per processor/cache pair and shows medians.
+Model server cores are a separate selected-day readout for each visible
+processor/cache and workload/model. Divide the measured model-server
+process CPU milliseconds by elapsed milliseconds in the same ready-work
+row, matched to the dated host, run, attempt, task and shard. Missing process
+CPU or elapsed evidence stays unmeasured; whole-task CPU is not a fallback.
 
 ### Resource use
 
@@ -85,9 +90,9 @@ does not fill the gap above the maximum. No run reuses a daily percentile.
 
 Cache boxes show measured call shares, while the meter divides summed cached
 tokens by summed prompt tokens. Summary and Visual planning are separate.
-Earlier call kinds appear only when recorded. Cache, Read and Written share
-one inspected run or day. Read and Written use the same paired articles and
-independent scales. A pin holds the shared value while hover can inspect
+earlier call kinds appear only when recorded. Cache, Read and Written share
+one inspected run or day. Read and Written show only totals, using the same
+paired articles and independent scales. A pin holds the shared value while hover can inspect
 another column.
 
 Run token warnings come from a separate fixed-span `item-health` query over

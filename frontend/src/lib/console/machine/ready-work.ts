@@ -65,6 +65,22 @@ export function countCell(value: unknown): number | null {
 	return number !== null && Number.isSafeInteger(number) ? number : null;
 }
 
+/** Process cells are scalar JSON at the reader boundary, not inferred from group or VM counters. */
+export function taskProcessReadings(cell: Row[string] | undefined) {
+	const records = decodedTaskCell(cell, 'process_measurements');
+	if (records === null) return [];
+	if (!Array.isArray(records)) {
+		console.warn('[machine] The process measurements were not a list.');
+		return [];
+	}
+	return records.flatMap((record) => {
+		const entry = objectCell(record);
+		const slot = countCell(entry?.slot);
+		return typeof entry?.role === 'string' && entry.role !== '' && slot !== null
+			? [{ role: entry.role, slot, cpuMs: nonnegative(entry.cpu_time_ms), rssKib: countCell(entry.rss_peak_sampled_kib) }] : [];
+	});
+}
+
 const positive = (value: unknown): number | null => {
 	const number = nonnegative(value);
 	return number !== null && number > 0 ? number : null;

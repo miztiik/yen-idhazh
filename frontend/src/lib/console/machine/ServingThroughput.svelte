@@ -13,15 +13,15 @@
 	import HardwareSlotControl from './HardwareSlotControl.svelte';
 	import { useHardwareSelection } from './hardware-selection.svelte';
 	import { COUNCIL_PIPELINE } from './serving-speed';
-	import { cohortDays, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
+	import { cohortCoreDays, cohortDays, SERVING_PHASES, servingCohorts, servingExtremes } from './serving-cohorts';
 
-	let { hosts, serving, calendar, chart, limit, notes }: {
-		hosts: Answer; serving: Answer; calendar: readonly string[]; chart: ChartConfig;
+	let { hosts, serving, readyWork, calendar, chart, limit, notes }: {
+		hosts: Answer; serving: Answer; readyWork: Answer; calendar: readonly string[]; chart: ChartConfig;
 		limit: number; notes: readonly string[];
 	} = $props();
 	let view = $state<'lanes' | 'overlay'>('lanes');
 	const choices = [{ value: 'lanes', label: 'Phase lanes' }, { value: 'overlay', label: 'Overlay' }] as const;
-	const cohorts = $derived(servingCohorts(rowsOf(hosts), rowsOf(serving), calendar));
+	const cohorts = $derived(servingCohorts(rowsOf(hosts), rowsOf(serving), calendar, rowsOf(readyWork)));
 	const ends = $derived(servingExtremes(cohorts, limit));
 	const chosen = $derived(cohorts.filter((cohort) => ends.processors.includes(cohort.processor))
 		.sort((a, b) => ends.processors.indexOf(a.processor) - ends.processors.indexOf(b.processor) ||
@@ -33,13 +33,24 @@
 	const paints = { prefill: SERIES_TOKENS['hardware-read'], decode: SERIES_TOKENS['hardware-written'] };
 	const format = (value: number) => formatNumber(value, chart.number_format, { si: false });
 	const rate = (value: number) => `${format(value)} tokens/s`;
+	const identityOf = (cohort: (typeof chosen)[number]) => ({
+		host: `${cohort.cpu}, ${format(cohort.cache / 2 ** 20)} MiB L3`,
+		work: `${cohort.pipeline === COUNCIL_PIPELINE ? `Council ${cohort.task.replace(/^serve-/, '')}` : 'Digest'} / ${cohort.model ?? 'model not recorded'}`,
+		token: FLEET_PALETTE[ends.processors.indexOf(cohort.processor) % FLEET_PALETTE.length]
+	});
+	const sampledCores = $derived(chosen.map((cohort) => ({ ...identityOf(cohort), days: cohortCoreDays(cohort) })));
+	const selectedDay = $derived(slots[selection.active ?? -1]?.date);
+	const coreKey = $derived(sampledCores.map(({ host, work, token, days }) => {
+		const value = selectedDay === undefined ? undefined : days.get(selectedDay);
+		return { label: `${host} / ${work}`, swatch: `var(${token})`,
+			value: value === undefined ? readyWork === 'pending' ? 'Reading process counters' : 'Not recorded'
+				: `${format(value.value)} cores / ${value.count} paired tasks` };
+	}));
 	const lanes = $derived(SERVING_PHASES.map((phase) => {
 		const traces = chosen.map((cohort) => ({
 			days: cohortDays(cohort, phase),
 			processor: cohort.processor,
-			host: `${cohort.cpu}, ${format(cohort.cache / 2 ** 20)} MiB L3`,
-			work: `${cohort.pipeline === COUNCIL_PIPELINE ? `Council ${cohort.task.replace(/^serve-/, '')}` : 'Digest'} / ${cohort.model ?? 'model not recorded'}`,
-			token: FLEET_PALETTE[ends.processors.indexOf(cohort.processor) % FLEET_PALETTE.length],
+			...identityOf(cohort),
 			council: cohort.pipeline === COUNCIL_PIPELINE
 		})).filter((trace) => trace.days.size > 0);
 		const series = (showBands: boolean, selected = traces): SeriesInput[] => selected.map(({ host, work, token, days, council }) => ({
@@ -97,6 +108,11 @@
 							})]} />
 						{/if}
 					{/each}
+				</div>
+				<div data-serving-core-readout>
+					<h4>Model server cores</h4>
+					<p>Median of measured model-server process CPU divided by the matching ready-work elapsed time, not whole-task CPU.</p>
+					<CompactChartKey subject={selectedDay ?? 'Model server cores'} groups={[coreKey]} />
 				</div>
 			{/each}
 		</div>

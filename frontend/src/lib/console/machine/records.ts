@@ -13,7 +13,7 @@ import type { Answer } from '../voices/record';
 export const PANEL_QUERIES: Readonly<Record<string, readonly PanelQuery[]>> = {
 	'slower-machines': [queries.slowerMachinesQuery],
 	'platform-mix': [queries.platformMixQuery, tabs.servingCohortsQuery],
-	'serving-throughput': [queries.platformMixQuery, tabs.servingCohortsQuery],
+	'serving-throughput': [queries.platformMixQuery, tabs.servingCohortsQuery, tabs.servingProcessQuery],
 	'task-cpu': [tabs.readyTaskQuery],
 	'shard-elapsed': [tabs.readyTaskQuery],
 	'processor-use': [tabs.readyTaskQuery, tabs.shardHostQuery],

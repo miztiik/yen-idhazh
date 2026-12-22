@@ -1,6 +1,6 @@
 /** Pair runner RAM from one task API sample, never from separate maxima or process totals. */
 import type { Row } from '../../data/ledger';
-import { countCell, decodedTaskCell, objectCell, shardIdentity, type MatchedHosts, type ShardIdentity } from './ready-work';
+import { countCell, shardIdentity, taskProcessReadings, type MatchedHosts, type ShardIdentity } from './ready-work';
 
 export interface ProcessPeak { role: string; slot: number; kib: number }
 export interface ShardRam extends ShardIdentity {
@@ -16,19 +16,9 @@ export interface ShardRam extends ShardIdentity {
 export const KIB_PER_GIB = 2 ** 20;
 
 function processPeaks(cell: Row[string] | undefined): ProcessPeak[] {
-	const records = decodedTaskCell(cell, 'process_measurements');
-	if (records === null) return [];
-	if (!Array.isArray(records)) {
-		console.warn('[machine] The process measurements were not a list.');
-		return [];
-	}
-	return records.flatMap((record) => {
-		const entry = objectCell(record);
-		const slot = countCell(entry?.slot);
-		const peak = countCell(entry?.rss_peak_sampled_kib);
-		return typeof entry?.role === 'string' && entry.role !== '' && slot !== null && peak !== null
-			? [{ role: entry.role, slot, kib: peak }] : [];
-	}).sort((a, b) => b.kib - a.kib || a.role.localeCompare(b.role) || a.slot - b.slot);
+	return taskProcessReadings(cell).flatMap(({ role, slot, rssKib }) =>
+		rssKib === null ? [] : [{ role, slot, kib: rssKib }])
+		.sort((a, b) => b.kib - a.kib || a.role.localeCompare(b.role) || a.slot - b.slot);
 }
 
 export function shardRam(rows: readonly Row[], hostFor: MatchedHosts): ShardRam[] {
