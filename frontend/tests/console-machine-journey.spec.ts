@@ -17,12 +17,16 @@ test.beforeEach(async ({ context, page }) => {
 test('Hardware isolates native reads by tab and keeps the window and linked pin', async ({ page }) => {
 	const native: string[] = [];
 	const errors: string[] = [];
+	const hostIndex = /\/state\/compact\/host-fingerprint\/index\/daily\.json/;
+	let failingHostIndex = false;
 	page.on('request', (request) => {
 		if (NATIVE.test(request.url())) native.push(request.url());
 		if (/\/(?:run|plan)\.json|\/state\/.*prompt/.test(request.url())) errors.push(`Unexpected private read: ${new URL(request.url()).pathname}`);
 	});
 	page.on('pageerror', (error) => errors.push(error.message));
-	page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+	page.on('console', (message) => {
+		if (message.type() === 'error' && !(failingHostIndex && hostIndex.test(message.location().url))) errors.push(message.text());
+	});
 	page.on('response', (response) => {
 		if (response.status() === 404) errors.push(`404 ${new URL(response.url()).pathname}`);
 	});
@@ -39,17 +43,18 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await expect(drawer).toContainText('host-fingerprint');
 	await expect(drawer).toContainText('task-performance');
 	await drawer.getByRole('button', { name: 'Close query' }).click();
-	const hostIndex = /\/state\/compact\/host-fingerprint\/index\/daily\.json/;
 	const receipt = await placements.locator('[data-runner-receipts] summary').innerText();
+	failingHostIndex = true;
 	await page.route(hostIndex, (route) => route.abort('failed'));
 	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(placements).toContainText('This panel could not refresh. Its prior reading is unchanged.');
 	await expect(placements.locator('[data-runner-receipts] summary')).toHaveText(receipt);
 	await page.unroute(hostIndex);
+	failingHostIndex = false;
 	await placements.getByRole('button', { name: 'Refresh', exact: true }).click();
 	await expect(placements.locator('[data-panel-refresh-status]')).toHaveText('Refreshed');
 	await expect(placements).not.toContainText('This panel could not refresh.');
-	expect(native.some((url) => url.includes('/host-fingerprint/') && url.endsWith('.parquet'))).toBe(true);
+	expect(native.some((url) => url.includes('/host-fingerprint/') && new URL(url).pathname.endsWith('.parquet'))).toBe(true);
 	expect(native.some((url) => url.includes('/item-health/') || url.includes('/run-shards/'))).toBe(false);
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');

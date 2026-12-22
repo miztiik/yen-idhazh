@@ -40,11 +40,8 @@
 	const chart = $derived(data.machineConfig.chart);
 	const param = $derived(page.params.tab);
 	let locationReady = $state(false);
-	let locationHash = $state('');
 	const legacy = $derived(locationReady ? page.url.searchParams.get('tab') : null);
-	const groupTarget = $derived(machineGroupAt(locationHash, route.panel_groups));
-	const pathTab = $derived(resolveMachineTab(param, legacy));
-	const activeTab = $derived(groupTarget?.tab ?? pathTab);
+	const activeTab = $derived(resolveMachineTab(param, legacy));
 	const tabs = MACHINE_TABS.map((tab) => ({ ...tab, href: machineTabHref(tab.id, base) }));
 	const today = $derived(utcDay());
 	const viewport = $derived(today === null ? null : windowOfDays(today, days, knobs.today_anchor));
@@ -72,29 +69,34 @@
 	const taskRows = $derived(readyWork(rowsOf(task), hostFor));
 	const memoryRows = $derived(shardRam(rowsOf(memory), hostFor));
 
-	function readLocationHash() { locationHash = window.location.hash; }
-	afterNavigate(readLocationHash);
+	function canonicalizeLocation() {
+		const url = new URL(window.location.href);
+		const queryTab = url.searchParams.get('tab');
+		const pathTab = resolveMachineTab(param, queryTab);
+		const section = machineGroupAt(url.hash, route.panel_groups);
+		if (queryTab === null && (!section || section.tab === pathTab && section.hash === url.hash)) return;
+		url.searchParams.delete('tab');
+		const hash = section?.hash ?? url.hash;
+		void goto(`${machineTabHref(section?.tab ?? pathTab, base)}${url.search}${hash}`, {
+			replaceState: true, noScroll: hash === '', keepFocus: true
+		});
+	}
+	afterNavigate(() => { if (locationReady) canonicalizeLocation(); });
 	onMount(() => {
-		readLocationHash();
 		locationReady = true;
 		// Wait for native fragment navigation to add its history entry before canonicalizing it.
-		window.addEventListener('hashchange', readLocationHash);
-		return () => window.removeEventListener('hashchange', readLocationHash);
+		window.addEventListener('hashchange', canonicalizeLocation);
+		canonicalizeLocation();
+		return () => window.removeEventListener('hashchange', canonicalizeLocation);
 	});
 
-	function openTab(id: string, replaceState: boolean, hash = '') {
+	function openTab(id: string) {
 		const resolved = resolveMachineTab(id);
-		if (resolved === param && legacy === null && hash === page.url.hash) return;
+		if (resolved === param && legacy === null && page.url.hash === '') return;
 		const url = new URL(page.url);
 		url.searchParams.delete('tab');
-		void goto(`${machineTabHref(resolved, base)}${url.search}${hash}`, { replaceState, noScroll: hash === '', keepFocus: true });
+		void goto(`${machineTabHref(resolved, base)}${url.search}`, { noScroll: true, keepFocus: true });
 	}
-	$effect(() => {
-		const hash = locationHash;
-		const section = groupTarget;
-		if (section && (section.tab !== pathTab || section.hash !== hash)) openTab(section.tab, true, section.hash);
-		else if (legacy !== null) openTab(activeTab, true, hash);
-	});
 </script>
 
 <svelte:head>
@@ -104,7 +106,7 @@
 <ConsoleRouteFrame route="machine" {days} presets={knobs.window_presets} ready={span !== null}
 	busy={reads.busy} sourceNotes={reads.sourceNotes} onWindowChange={choice.select}
 	sourceStatus={reads.stale ? 'Some Hardware readings could not be refreshed; showing the last verified record.' : undefined}
-	{tabs} {activeTab} tabsLabel="Hardware sections" onTabSelect={(id) => openTab(id, false)}
+	{tabs} {activeTab} tabsLabel="Hardware sections" onTabSelect={openTab}
 	answers={reads.answers} shimmerAfterMs={knobs.shimmer_after_ms} onRetry={reads.retry} retryWhileLoading>
 	<div role="tabpanel" aria-labelledby="route-tab-{activeTab}" data-machine-tabpanel={activeTab}>
 		{#each route.panel_groups as group (group.id)}
