@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { decodeQuestion, encodeQuestion, explorerAddress, parseExplorerAddress, requestTargetBytes } from '../src/lib/console/explorer/address';
+import { decodeQuestion, encodeQuestion, explorerAddress, panelQueryAddress, parseExplorerAddress, requestTargetBytes } from '../src/lib/console/explorer/address';
 import { trialLedgerSources } from '../scripts/trial-ledger-sources';
 import { withTrialLedgers } from '../src/lib/console/explorer/registry';
 import { configuredCatalog } from '../src/lib/data/configured-catalog';
@@ -109,6 +109,20 @@ test('custom dates replace days, and invalid custom dates are dropped with a sen
 	expect(invalid.end).toBeNull();
 	expect(invalid.days).toBe(14);
 	expect(invalid.notices).toEqual(['The link asked for 2025-01-01 to 2026-10-05, which is not a span this page can read, so it ends today.']);
+});
+
+test('panel links preserve exact SQL and filed dates or do not offer the handoff', async () => {
+	const read = {
+		ledger: 'item-health', from: CUSTOM_FROM, to: CUSTOM_END,
+		sql: 'SELECT "date" FROM "item-health" WHERE "stage" = \'fetch\''
+	};
+	const limits = { reach_days: 365, link_max_bytes: REQUEST_TARGET_LIMIT, query_max_chars: QUERY_MAX_CHARS };
+	const address = await panelQueryAddress(BASE_PATH, read, TODAY, limits);
+	expect(address).not.toBeNull();
+	const parsed = await parseExplorerAddress(address!.slice(BASE_PATH.length), PARSE_OPTIONS);
+	expect(parsed).toMatchObject({ ledgers: ['item-health'], from: read.from, end: read.to, statement: read.sql, notices: [] });
+	expect(await panelQueryAddress(BASE_PATH, { ...read, from: '2025-01-01' }, TODAY, limits)).toBeNull();
+	expect(await panelQueryAddress(BASE_PATH, read, TODAY, { ...limits, link_max_bytes: BASE_PATH.length })).toBeNull();
 });
 
 test('a date shaped like a day that is not one is dropped with the same sentence, never thrown', async () => {

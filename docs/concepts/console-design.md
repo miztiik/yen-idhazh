@@ -15,6 +15,15 @@ roles, movements use their own pair, and plotted series use the categorical
 palette. Type and spacing distinguish route identity, panel questions and data.
 Readouts remain below plots, with exact counts and the existing number format.
 
+Eligible ledger-backed panels place circular **Refresh** and **DuckDB Query**
+controls at the right of the panel heading. Refresh rereads that panel without
+blanking the chart and reports the outcome without moving the panel. DuckDB
+Query discloses the SQL reads that fed it, labels their filed UTC dates and
+shows the panel window when it differs. Copying or opening the query never
+runs it. Panels without a bounded reread or a portable query omit the
+corresponding control. The [query door](../architecture/publishing/how-the-query-door-answers-a-panel.md#what-panel-controls-can-safely-repeat)
+owns the data and coverage rules.
+
 | Page | The question it answers |
 | --- | --- |
 | this page | What may a number on the console claim, and in what words? |

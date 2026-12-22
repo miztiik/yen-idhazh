@@ -1,4 +1,4 @@
-import { isDay, type LedgerName } from '../../data/slice-shapes';
+import { isDay, type LedgerName, type PanelReadQuery } from '../../data/slice-shapes';
 import { countDays } from '../span-words';
 
 export const UNKNOWN_LEDGER_NOTICE = (name: string): string => `The link named "${name}", which this site does not have, so it was left out.`;
@@ -153,6 +153,23 @@ function addDays(day: string, delta: number): string {
 	return date.toISOString().slice(0, 10);
 }
 
+function isExplorerRange(from: string, to: string, today: string, reachDays: number): boolean {
+	return isDay(from) && isDay(to) && from <= to && to <= today && from >= addDays(today, 1 - reachDays);
+}
+
+/** Do not hand off to an editor that would discard the statement or silently change its bounds. */
+export async function panelQueryAddress(
+	basePath: string, read: PanelReadQuery, today: string,
+	limits: { reach_days: number; link_max_bytes: number; query_max_chars: number }
+): Promise<string | null> {
+	if (read.sql.length > limits.query_max_chars || !isExplorerRange(read.from, read.to, today, limits.reach_days)) return null;
+	const address = await explorerAddress({
+		basePath, ledgers: [read.ledger], days: 1, from: read.from, end: read.to,
+		statement: read.sql, maxBytes: limits.link_max_bytes
+	});
+	return address.linkedStatement ? address.href : null;
+}
+
 export async function parseExplorerAddress(search: string, options: ParseExplorerAddressOptions): Promise<ParsedExplorerAddress> {
 	const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
 	const ledgerSet = new Set<string>(options.ledgerNames);
@@ -180,9 +197,8 @@ export async function parseExplorerAddress(search: string, options: ParseExplore
 	const reachDays = options.reachDays ?? 365;
 	const rawFrom = params.get('from');
 	const rawEnd = params.get('end');
-	const min = addDays(today, 1 - reachDays);
 	if (rawFrom !== null || rawEnd !== null) {
-		if (rawFrom !== null && rawEnd !== null && isDay(rawFrom) && isDay(rawEnd) && rawFrom >= min && rawEnd <= today && rawFrom <= rawEnd) {
+		if (rawFrom !== null && rawEnd !== null && isExplorerRange(rawFrom, rawEnd, today, reachDays)) {
 			from = rawFrom;
 			end = rawEnd;
 			const parsedDays = Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;

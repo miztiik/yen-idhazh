@@ -35,6 +35,7 @@ interface PanelSources {
 	live?: PageKeeper;
 	retryLive?: () => void;
 	archive?: () => Promise<PageKeeper>;
+	recordQueries?: boolean;
 	maxTailDays: number;
 	maxFiles: number;
 	maxBytes: number;
@@ -110,6 +111,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	reach(ledger: LedgerName): Promise<LedgerReach>;
 	slice(ledger: LedgerName, options: SliceOptions): Promise<SliceResult>;
 	tokenDeviations(from: DateStamp, to: DateStamp, options: TokenDeviationOptions): Promise<SliceResult>;
+	forgetLedger(ledger: LedgerName): void;
 } {
 	const { live: liveKeeper, retryLive, archive: openArchive, maxTailDays, maxFiles, maxBytes } = sources;
 	type Resolved = {
@@ -291,11 +293,13 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	}
 
 	async function slice(ledger: LedgerName, options: SliceOptions, tokenHistory?: TokenDeviationOptions) {
-		if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readSlice(stagedKeeper, ledger, options, tokenHistory);
+		if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) {
+			return readSlice(stagedKeeper, ledger, options, tokenHistory, sources.recordQueries);
+		}
 		const request = checkedRequest(options);
 		const handoff = await resolveFor(ledger, liveKeeper);
 		const plan = handoff.span(request);
-		const answer = await readPanelSlice(stagedKeeper, ledger, request, plan, tokenHistory);
+		const answer = await readPanelSlice(stagedKeeper, ledger, request, plan, tokenHistory, sources.recordQueries);
 		if (answer.coverage?.issues.some(({ source, reason }) =>
 			source !== 'staged' && (reason === 'file-missing' || reason === 'file-unreadable')) ||
 			(answer.state === 'unreachable' && answer.coverage === undefined && plan.files.some(({ source }) => source === 'live'))) {
@@ -305,6 +309,7 @@ export function panelHandoff(stagedKeeper: PageKeeper, sources: PanelSources): {
 	}
 
 	return {
+		forgetLedger(ledger) { resolved.delete(ledger); },
 		async reach(ledger) {
 			if (liveKeeper === undefined || !hasLiveLedger(stagedKeeper.catalog, ledger)) return readReach(stagedKeeper, ledger);
 			return (await resolveFor(ledger, liveKeeper)).reach;

@@ -5,11 +5,13 @@
 	import EmptyState from '../../charts/d3/EmptyState.svelte';
 	import { recordEmptyState } from '../../charts/d3/empty';
 	import { modelSlice } from './slice';
+	import { panelReadQueries, registerPanelControls, type PanelControls } from '../panel-controls';
+	import { refreshPanelQueries } from '../refresh-panel-queries';
 	import { evidenceOf, type Answer } from '../voices/record';
 	import type { TimeWindow } from '$lib/charts/viewport';
 	import { rangeBounds } from '../window-coverage';
 	import { panelSourceNotes, type SourceNote } from '../source-notes';
-	import { registerSourceNotes } from '../window-slot';
+	import { registerSourceNotes, useTelemetryGeneration } from '../window-slot';
 	import { readSession } from '../../data/read-session';
 	import { partialCoverage } from '../../data/slice-shapes';
 	import WindowCoverage from '$lib/components/WindowCoverage.svelte';
@@ -38,6 +40,9 @@
 	let sourceNotes = $state.raw<SourceNote[]>([]);
 	let answer = $state.raw<Answer>('pending');
 	let allAnswers = $state.raw<readonly Answer[]>([]);
+	let controls = $state.raw<PanelControls | undefined>(undefined);
+	const telemetryGeneration = useTelemetryGeneration();
+	registerPanelControls(() => controls);
 	registerSourceNotes('model', () => sourceNotes);
 	$effect(() => {
 		const isActive = active;
@@ -47,9 +52,11 @@
 		const align = wholeWindow;
 		const revision = retry;
 		const asked = queries;
-		void revision;
+		const generation = telemetryGeneration();
 		let current = true;
 		const session = readSession();
+		const stillCurrent = () => current && session === readSession() && preset === currentPreset &&
+			reach === currentReach && requested === requestedRange && retry === revision && generation === telemetryGeneration();
 		panelState = 'loading';
 		rows = [];
 		range = null;
@@ -57,18 +64,19 @@
 		partial = false;
 		notes = [];
 		sourceNotes = [];
+		controls = undefined;
 		answer = 'pending';
 		allAnswers = asked.map(() => 'pending');
 		if (!isActive) return;
 		onAnswer(name, 'pending');
 		if (currentReach === null && requestedRange === undefined) return;
 		type Selection = Range | LedgerReach;
-		type Result = { selected: Selection; answer: Answer };
+		type Result = { selected: Selection; answer: Answer; readRange?: Range };
 		const selectedFor = (query: PanelQuery): Selection =>
 			requestedRange ?? (currentReach === null ? { state: 'quiet' } :
 				rangeFor(query, currentPreset, currentReach, presets));
 		const update = (completed: readonly Result[]) => {
-			if (!current || session !== readSession()) return;
+			if (!stillCurrent()) return;
 			const answers = completed.map(({ answer }) => answer);
 			allAnswers = answers;
 			const selected = completed.find((r) => 'from' in r.selected)?.selected;
@@ -95,37 +103,46 @@
 				: start === undefined || end === undefined ? null : { start, end };
 			partial = partialCoverage(coverage);
 			rows = settled.map((answer) => 'rows' in answer ? answer.rows : []);
+			const bounded = completed.flatMap(({ readRange, answer }, index) => readRange === undefined
+				? [] : [{ id: String(index), query: asked[index], range: readRange, displayed: answer }]);
+			controls = {
+				queries: panelReadQueries(settled, completed.map(({ selected }) => 'from' in selected ? selected : null)),
+				refresh: bounded.length === 0 ? undefined : () => refreshPanelQueries(bounded, stillCurrent, (next) => {
+					update(completed.map((result, index) => ({ ...result, answer: next.get(String(index)) ?? result.answer })));
+				})
+			};
 		};
 		async function read(query: PanelQuery, selected: Selection): Promise<Result> {
+			if (!('from' in selected)) return { selected, answer: selected };
 			const reader = readSlice;
-			if ('from' in selected && requestedRange !== undefined && align && currentReach !== null) {
+			let readRange = selected;
+			if (requestedRange !== undefined && align && currentReach !== null) {
 				const ledger = currentReach.ledgers[query.ledger];
 				if (ledger !== undefined && ledger.state !== 'ok') return { selected, answer: ledger };
 				if (ledger?.state === 'ok' && (ledger.first > selected.to || ledger.through < selected.from)) {
 					return { selected, answer: { state: 'quiet' } as const };
 				}
-				const served = ledger?.state === 'ok' ? {
+				if (ledger?.state === 'ok') readRange = {
 					...selected, from: ledger.first > selected.from ? ledger.first : selected.from,
 					to: ledger.through < selected.to ? ledger.through : selected.to
-				} : selected;
-				return { selected, answer: await reader(query, served) };
+				};
 			}
-			return { selected, answer: 'from' in selected ? await reader(query, selected) : selected };
+			try {
+				return { selected, readRange, answer: await reader(query, readRange) };
+			} catch (error) {
+				if (stillCurrent()) console.warn(`[console] ${name} could not read ${query.ledger}.`, error);
+				return { selected, readRange, answer: { state: 'unreachable' } };
+			}
 		}
 		void Promise.resolve().then(async () => {
 			const pending = asked.map((query): Result => ({ selected: selectedFor(query), answer: 'pending' }));
 			await Promise.all(asked.map(async (query, index) => {
-				try {
-					pending[index] = await read(query, pending[index].selected);
-				} catch (error: unknown) {
-					if (current && session === readSession()) console.warn(`[console] ${name} could not read ${query.ledger}.`, error);
-					pending[index] = { selected: pending[index].selected, answer: { state: 'unreachable' } };
-				}
+				pending[index] = await read(query, pending[index].selected);
 				if (align) update([...pending]);
 			}));
 			if (!align) update(pending);
 		}).catch((error: unknown) => {
-			if (!current || session !== readSession()) return;
+			if (!stillCurrent()) return;
 			console.warn(`[console] ${name} could not read its ledger.`, error);
 			range = requestedRange ?? null;
 			answer = { state: 'unreachable' };

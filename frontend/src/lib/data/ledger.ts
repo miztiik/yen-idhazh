@@ -3,15 +3,18 @@
 import { base } from '$app/paths';
 import { configuredCatalog } from './configured-catalog';
 import { compactBytes, fetchedBytes, liveBaseUrl, liveBytes } from './fetched-bytes';
+import { COMPACT_PERIODS } from './compact-index';
 import { compactWriteReader, type CompactWriteRequest } from './compact-file-writes';
 import { dropOwnedViews, readAsk, readAskCost, serial } from './ask-reader';
 import { readColumns } from './ledger-columns';
 import type { LedgerReach } from './ledger-reach';
+import { hasLiveLedger } from './live-overlay';
 import { pageKeeper, type PageKeeper } from './page-keeper';
 import { panelHandoff } from './panel-handoff';
 import { checkPanelLiveIndex, openPanelLiveCache, type PanelLiveCache } from './panel-live-cache';
 import { renewLiveReadSession, renewReadSession } from './read-session';
 import { questionReader } from './question-reader';
+import { indexPath } from './slice-reader';
 import type { TokenDeviationOptions } from './token-deviation-query';
 import { fetchLedgerCatalog, type LedgerCatalog } from './ledger-catalog';
 import type { QueryEngine } from './slice-query';
@@ -19,7 +22,7 @@ import type { AskOptions, AskResult, Column, DateStamp, LedgerName, SliceOptions
 
 export type { LedgerReach } from './ledger-reach';
 export { readSession } from './read-session';
-export type { AskFault, AskOptions, AskRefusal, AskResult, Column, DateStamp, FetchCost, LedgerFault, LedgerName, Predicate, Row, SetAsideFiles, SliceOptions, SliceResult, SpanCost, SpanGap } from './slice-shapes';
+export type { AskFault, AskOptions, AskRefusal, AskResult, Column, DateStamp, FetchCost, LedgerFault, LedgerName, PanelReadQuery, Predicate, Row, SetAsideFiles, SliceOptions, SliceResult, SpanCost, SpanGap } from './slice-shapes';
 
 /** Only the explicit empty test switch may override the committed archive destination. */
 function archiveBaseUrl(): string {
@@ -46,6 +49,7 @@ export interface LedgerReader {
 	askCost(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp): Promise<SpanCost>;
 	askColumns(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, maxFetchBytes: number, maxFiles: number): Promise<Column[]>;
 	refreshPanelLive(): Promise<LiveRefresh>;
+	recheckPanelInputs(ledgers: readonly LedgerName[]): Promise<boolean>;
 	startAfresh(): Promise<void>;
 	pageHeldBytes(): number;
 }
@@ -61,6 +65,9 @@ export function createLedgerReader(
 	let live: PanelLiveCache | null = null;
 	const liveSource = livePrefix ? liveBytes(livePrefix, (url, init) => fetch(url, init)) : undefined;
 	let liveCheck: Promise<LiveRefresh> | null = null;
+	let routeLiveCheck: Promise<LiveRefresh> | null = null;
+	let unannouncedLiveChange: Promise<void> | null = null;
+	const panelChecks = new Map<LedgerName, Promise<boolean>>();
 	let archive: ReturnType<typeof pageKeeper> | null = null;
 	let archiveRegistry: Promise<LedgerCatalog> | null = null;
 	let panels: ReturnType<typeof panelHandoff> | null = null;
@@ -99,7 +106,14 @@ export function createLedgerReader(
 	function panelReader() {
 		const prefix = archiveBaseUrl();
 		async function openArchive() {
-			const registry = await (archiveRegistry ??= fetchLedgerCatalog(fetch, prefix));
+			const pendingRegistry = archiveRegistry ??= fetchLedgerCatalog(fetch, prefix);
+			let registry: LedgerCatalog;
+			try {
+				registry = await pendingRegistry;
+			} catch (error) {
+				if (archiveRegistry === pendingRegistry) archiveRegistry = null;
+				throw error;
+			}
 			checkOpen();
 			return archive ??= pageKeeper(compactBytes(prefix, fetch), openEngine, registry);
 		}
@@ -109,6 +123,7 @@ export function createLedgerReader(
 				live: keeperOfLive,
 				retryLive: live?.needsRetry,
 				archive: prefix === '' ? undefined : openArchive,
+				recordQueries: true,
 				maxTailDays: __LIVE_MAX_TAIL_DAYS__,
 				maxFiles: __EXPLORER_CONFIG__.max_files,
 				maxBytes: __EXPLORER_CONFIG__.max_fetch_bytes
@@ -133,6 +148,34 @@ export function createLedgerReader(
 		const retired = keepUntilSettled(Promise.all(oldReads).then(() => serial(() => previous.keeper.release())));
 		return { state: 'changed', retired };
 	}
+	function checkLive(): Promise<LiveRefresh> {
+		return liveCheck ??= replaceLive().then((check) => {
+			if (check.state === 'changed') {
+				// A panel only updates its own answer. The next route refresh still has to publish this generation.
+				unannouncedLiveChange = check.retired;
+				void check.retired.catch((error: unknown) => kept?.warn(`[ledger] Previous live files could not be released (${String(error)})`));
+			}
+			return check;
+		}).finally(() => { liveCheck = null; });
+	}
+	function recheckLedger(ledger: LedgerName): Promise<boolean> {
+		const existing = panelChecks.get(ledger);
+		if (existing !== undefined) return existing;
+		function recheck(held: PageKeeper) {
+			const entry = held.catalog.get(ledger);
+			if (entry !== undefined) held.recheck(COMPACT_PERIODS.map((period) => indexPath(held.catalog, ledger, period)),
+				`compact/${entry.prefix}/`);
+		}
+		const checking = Promise.resolve().then(async () => {
+			if (hasLiveLedger(catalog, ledger) && (await checkLive()).state === 'unavailable') return false;
+			recheck(keeper());
+			if (archive !== null) recheck(archive);
+			panels?.forgetLedger(ledger);
+			return true;
+		}).finally(() => { panelChecks.delete(ledger); });
+		panelChecks.set(ledger, checking);
+		return checking;
+	}
 	const question = questionReader(compactKeeper, openEngine, liveKeeper);
 	function writeReader() {
 		checkOpen();
@@ -151,7 +194,17 @@ export function createLedgerReader(
 		ask: (options) => readAsk(compactKeeper(), options, liveKeeper()),
 		askCost: (ledgers, from, to) => readAskCost(compactKeeper(), ledgers, from, to, false, liveKeeper()),
 		askColumns: (ledgers, from, to, maxFetchBytes, maxFiles) => keepUntilSettled(readColumns(compactKeeper(), ledgers, from, to, maxFetchBytes, maxFiles, liveKeeper())),
-		refreshPanelLive() { return liveCheck ??= replaceLive().finally(() => { liveCheck = null; }); },
+		refreshPanelLive() {
+			return routeLiveCheck ??= checkLive().then<LiveRefresh>((checked) => {
+				if (checked.state === 'unavailable' || checked.state === 'disabled') return checked;
+				const retired = unannouncedLiveChange;
+				unannouncedLiveChange = null;
+				return retired === null ? { state: 'unchanged' } : { state: 'changed', retired };
+			}).finally(() => { routeLiveCheck = null; });
+		},
+		async recheckPanelInputs(ledgers) {
+			return (await Promise.all(ledgers.map(recheckLedger))).every(Boolean);
+		},
 		async startAfresh() {
 			closed = true;
 			question.close();
@@ -189,6 +242,9 @@ export function ask(options: AskOptions): Promise<AskResult> { return panelReade
 export function askCost(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp): Promise<SpanCost> { return panelReader().askCost(ledgers, from, to); }
 export function askColumns(ledgers: readonly LedgerName[], from: DateStamp, to: DateStamp, maxFetchBytes: number, maxFiles: number): Promise<Column[]> { return panelReader().askColumns(ledgers, from, to, maxFetchBytes, maxFiles); }
 export function refreshLiveTelemetry(): Promise<LiveRefresh> { return panelReader().refreshPanelLive(); }
+export function recheckPanelInputs(ledgers: readonly LedgerName[]): Promise<boolean> {
+	return panelReader().recheckPanelInputs(ledgers);
+}
 export async function startAfresh(): Promise<void> {
 	const current = configuredReader;
 	configuredReader = null;

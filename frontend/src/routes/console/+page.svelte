@@ -5,6 +5,8 @@
 	import { consoleKnobs, routeConsole, routeKnobs } from '$lib/console/route-console';
 	import { routeReach, retryAsks, type PanelQuery, type Range, type RouteReach } from '$lib/console/queries/window';
 	import { coalesceLedgerQueries, type CoalescedAsk } from '$lib/console/coalesce-ledger-queries';
+	import { panelReadQueries, providePanelControls } from '$lib/console/panel-controls';
+	import { refreshPanelQueries } from '$lib/console/refresh-panel-queries';
 	import { createDaySelection } from '$lib/console/sync-day-selection.svelte';
 	import { pipelinesRecord } from '$lib/console/pipelines/record-window';
 	import { recordWindowBounds } from '$lib/console/waiting';
@@ -285,6 +287,28 @@
 		'queue-wait': queueWaitQuery,
 		'slowest-articles': queries.slowestArticlesQuery
 	};
+	providePanelControls((id) => {
+		const used = id === 'failure-mix' ? [queries.failureMixQuery, queries.failedRuleQuery]
+			: id === 'run-timeline' ? [queries.runTimelineQuery, queries.shardRateQuery]
+			: id === 'tail-trend' ? [queries.tailTrendQuery]
+			: panelQueries[id] === undefined ? [] : [panelQueries[id]];
+		if (!mounted || used.length === 0) return undefined;
+		const currentAnswers = used.map((query) => answers[query.name]);
+		const bounded = used.flatMap((query) => {
+			const range = ranges[query.name];
+			return range === undefined ? [] : [{ id: query.name, query, range, displayed: answers[query.name] }];
+		});
+		const refresh = bounded.length === used.length && !currentAnswers.includes('pending')
+			? () => {
+				const requestedEpoch = epoch;
+				const requestedDays = windowDays;
+				const generation = telemetryGeneration();
+				return refreshPanelQueries(bounded, () => requestedEpoch === epoch && requestedDays === windowDays &&
+					generation === telemetryGeneration() && used.every((query, i) => answers[query.name] === currentAnswers[i]),
+				(next) => { answers = { ...answers, ...Object.fromEntries(next) }; });
+			} : undefined;
+		return { refresh, queries: panelReadQueries(currentAnswers, used.map((query) => ranges[query.name])) };
+	});
 </script>
 
 <svelte:head><title>Pipelines — Console — {data.ui.site_title}</title><meta name="robots" content="noindex" /></svelte:head>

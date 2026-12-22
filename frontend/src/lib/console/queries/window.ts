@@ -89,7 +89,7 @@ export interface PanelDoor {
 
 export interface QueryWindow {
 	routeReach(ledgers: readonly LedgerName[]): Promise<RouteReach>;
-	sliceOnce(query: PanelQuery, range: Range): Promise<SliceResult>;
+	sliceOnce(query: PanelQuery, range: Range, refresh?: boolean): Promise<SliceResult>;
 	heldSlice(query: PanelQuery, range: Range): SliceResult | null;
 	/** Forget selected answers before retry; the door retries failed fetches itself. */
 	retryAsks(queries?: readonly PanelQuery[]): void;
@@ -129,12 +129,12 @@ export function createQueryWindow(door: PanelDoor, rangeLimit = 1): QueryWindow 
 			reuse(windows, key, entry);
 			return entry.answer;
 		},
-		sliceOnce(query, range) {
+		sliceOnce(query, range, refresh = false) {
 			const key = identity(query);
 			const window = sliceKey(range);
 			const windows = keptWindows(query, key) ?? new Map<string, HeldSlice>();
 			const previous = windows.get(window);
-			if (previous !== undefined) {
+			if (previous !== undefined && (!refresh || previous.answer === null)) {
 				reuse(windows, window, previous);
 				return previous.promise;
 			}
