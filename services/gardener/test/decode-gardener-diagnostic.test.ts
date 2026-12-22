@@ -58,6 +58,9 @@ describe("a code-only line from the child", () => {
     ["GARDENER_REFUSED_CONFIG_REFUSED", "warning"],
     ["GARDENER_REFUSED_UNCONFIRMED", "warning"],
     ["GARDENER_BODY_CLEANUP_FAILED", "error"],
+    ["GARDENER_CONTROL_MEASURE_FAILED", "warning"],
+    ["GARDENER_CONTROL_FINGERPRINT_FAILED", "warning"],
+    ["GARDENER_CONTROL_RETAIN_FAILED", "warning"],
   ] as const)("%s becomes one lifecycle event at severity %s", (code, severity) => {
     expect(decodeGardenerDiagnostic({ code }, context)).toEqual({
       kind: "event", data: { phase: "module_failed", code, severity },
@@ -67,11 +70,16 @@ describe("a code-only line from the child", () => {
   test.each([
     ["a code of a refusal that does not exist", { code: "GARDENER_REFUSED_NOPE" }],
     ["a code another service writes", { code: "PUBLISHER_BODY_CLEANUP_FAILED" }],
+    ["a control code that does not exist", { code: "GARDENER_CONTROL_EXPLODED" }],
     ["text beside the code", { code: "GARDENER_REFUSED_INPUT", detail: "path /etc" }],
     ["no code", {}],
     ["a string", "GARDENER_REFUSED_INPUT"],
     ["null", null],
     ["a list", [{ code: "GARDENER_REFUSED_INPUT" }]],
+    // What the machine listener's own recorder writes when an opening fingerprint fails: a reason in free text.
+    ["the machine recorder's own free-text line", {
+      event: "machine_telemetry_host_fingerprint_failed", run_id: "2026-12-22-17", task_name: "plan", reason: "ENOENT: /proc/4242/stat",
+    }],
   ])("%s is invalid", (_name, raw) => {
     expect(decodeGardenerDiagnostic(raw, context)).toEqual({ kind: "invalid" });
   });

@@ -59,6 +59,16 @@ describe("a startup that is refused", () => {
     expect(GardenerListenerStartupSchema.safeParse({ ...valid, shard: 0 }).success).toBe(false);
   });
 
+  test("the control run a plan is measured under is a key every plan startup states, null or a real run id and nothing more", () => {
+    const { control: _control, ...withoutControl } = valid;
+
+    expect(GardenerListenerStartupSchema.safeParse(withoutControl).success).toBe(false);
+    expect(GardenerListenerStartupSchema.parse({ ...valid, control: null }).control).toBeNull();
+    expect(GardenerListenerStartupSchema.parse({ ...valid, control: { run_id: "2026-12-22-17" } }).control).toEqual({ run_id: "2026-12-22-17" });
+    expect(firstIssuePath({ control: { run_id: "17" } })).toEqual(["control", "run_id"]);
+    expect(GardenerListenerStartupSchema.safeParse({ ...valid, control: { run_id: "2026-12-22-17", attempt: 1 } }).success).toBe(false);
+  });
+
   test("every role a startup can name has a listener form that adds the lease, and the startup itself never carries it", () => {
     const rolesOf = (options: readonly { shape: { role: { value: string } } }[]) => options.map(option => option.shape.role.value);
     const { lease: _lease, ...withoutLease } = valid;

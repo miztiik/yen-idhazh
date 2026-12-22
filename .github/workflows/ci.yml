@@ -332,7 +332,10 @@ jobs:
             packages/data-delivery
             packages/ledger-file-writer
             services/gardener
+            services/host-fingerprints
+            services/host-probes
             services/serve-pipeline-apis
+            services/task-performance
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.3.13'
@@ -347,6 +350,9 @@ jobs:
           bun install --frozen-lockfile --cwd packages/data-delivery
           bun install --frozen-lockfile --cwd packages/ledger-file-writer
           bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd services/host-fingerprints
+          bun install --frozen-lockfile --cwd services/task-performance
+          bun install --frozen-lockfile --cwd services/host-probes
           bun install --frozen-lockfile --cwd services/gardener
           bun run --cwd services/gardener check
           bun run --cwd services/gardener test
@@ -355,7 +361,7 @@ jobs:
       - name: Hold the TypeScript planner to the Python planner
         run: |
           pip install -e ".[dev]"
-          pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py
+          pytest -n 0 backend/tests/gardener/test_plan_typescript_parity.py backend/tests/gardener/test_control_evidence_names_parity.py backend/tests/gardener/test_control_evidence_typescript_parity.py backend/tests/gardener/test_control_evidence_owner_parity.py
 
   text-encoder:
     needs: scope

@@ -46,7 +46,7 @@ test("a plan-role child serves its owner one command and nothing of another job,
   const lease = randomBytes(GARDENER_LEASE_BYTES).toString("hex");
   const startup = GardenerListenerStartupSchema.parse({
     group: "gardener", role: "plan", nonce: randomUUID(), server, directory: DIRECTORY, revision: REVISION,
-    today: "2026-12-21", writesAllowed: false, run, lease,
+    today: "2026-12-21", writesAllowed: false, control: null, run, lease,
   });
   const failure = captureGardenerFailure();
   const command = JSON.stringify({ dispatch: DISPATCH });
@@ -168,7 +168,7 @@ test("a child started on an address the committed listener map does not declare 
     root, settings: await readGardenerServiceSettings(root), signal: AbortSignal.timeout(committed.supervision.readiness_timeout_ms),
     startup: {
       group: "gardener", role: "plan", server: { ...committed, port: told }, directory: DIRECTORY, revision: REVISION,
-      today: "2026-12-21", writesAllowed: false, run,
+      today: "2026-12-21", writesAllowed: false, control: null, run,
     },
     route: "plan-gardener-shards", body: { dispatch: DISPATCH }, result: PlanGardenerShardsResultSchema, timeoutMs: 30_000,
   }).then(() => null, (error: unknown) => error);

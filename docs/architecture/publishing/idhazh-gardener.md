@@ -36,7 +36,7 @@ cannot change which tasks a wake plans.
 
 | Step | Job | Who | What it does |
 | --- | --- | --- | --- |
-| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript and serves it as a route of the Gardener's own service; no job calls it yet |
+| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any. `services/gardener/src/plan-gardener-shards.ts` plans the same wake in TypeScript and serves it as a route of the Gardener's own service, which can also time its own planning and keep the control evidence ([how](../../reference/gardener-api.md#measure-the-plan)); no job calls it yet |
 | 2 | `run-tasks`, one job a shard | `backend/utilities/gardener_publish.py --shard N` | Loads the named declarations and selects fixed UTC periods and compact indexes. Planner paths are listed locally; other families are listed from the commit. It then finds the modules and runs the pre-flight |
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
@@ -146,7 +146,11 @@ service ([Gardener API](../../reference/gardener-api.md)). The owner
 `run-gardener-plan.ts` reads the runner's event once, starts one child with the
 `plan` role, sends it the dispatch and prints the four step-output lines to its
 stdout, which is what the workflow appends to its step outputs. The route
-exists, and no job runs the owner yet. The parity test also runs the owner over a
+exists, and no job runs the owner yet. When the runner prepared the machine
+runtime and the caller names the control run, the route also times its own
+planning and keeps the two native files and their receipts as a bundle
+([measure the plan](../../reference/gardener-api.md#measure-the-plan)). The parity
+test also runs the owner over a
 real child and holds its stdout to the Python bytes, and its refusals to the same
 kind: a dispatch the planner refuses is `INPUT`, and a declaration it refuses is
 `CONFIG_REFUSED` with the file the Python refusal names. Over HTTP a refusal of a
@@ -183,6 +187,95 @@ that stops part way has tidied what it deleted; and the tree a task walks is rea
 from its declaration, which the runner's pre-flight holds to the ledger folder
 the task is bound to own. A ledger family that takes no new rows files no
 report, as at the Python door.
+
+**The shard runner library.** `run-shard-tasks.ts` runs the tasks of one shard
+and files its record, and nothing calls it yet: the shard still runs `runner.py`
+under `gardener_publish.py`, and the library starts no process, serves no route
+and lands nothing. It takes the names to run, the checkout, the declarations, the
+run's identity (`run_id`, `attempt`, `shard`, the commit and the UTC day), where
+the events go, the folders the commit holds (or none, to take the checkout as it
+stands), a range a person named (which runs one task), the tasks that serve
+declarations, a listing and the clocks, all as values, and it reads no
+environment and no clock of its own for the day. It hands back a `ShardRun`: the
+record and the files to write, delete and append, how each task ended, what the
+tasks downloaded and whether that passed `max_downloaded_mb`; or, when a check
+refused the shard, the one check and how each task that ran before it ended.
+
+In order, and each step before the next. The tasks are bound, and a declaration
+nothing serves, a task whose kind is not the declaration's, a declaration that owns
+a folder its task's ledgers do not, and a history task are each one refusal,
+`task-not-served`. The ledger registry and the writer settings are read once, so a
+broken one stops the shard before it deletes. Each task then runs with a context of
+its own, says what it is about to run with and how it ended, one event each in a
+child of the run's trace, and is held to what it owns before the next begins: a
+path it touched outside its folders is `path-not-owned` (`path-malformed` when it
+is no clean repository path), a report it filed that is not a fresh raw file of a
+ledger it appends to under the wake's day is `append-outside-day`. A task that
+fails ends its own row `failed` or `deferred` and its siblings still run. Last,
+`record-gardener-shard.ts`, the only writer of `state/raw/gardener`, files one row
+a task in one file, a dry run's too. It files nothing into a family that is paused
+or retired, so that shard is refused as `record-not-filed` after its tasks ran, as
+at the Python door; a record anywhere but the raw day folder of the Gardener's
+ledger is `record-misplaced`. A refusal is a closed id, the task and a path spelt
+in the grammar of a path, and no word of a file reaches one.
+
+`backend/tests/gardener/test_shard_runner_typescript_parity.py` runs the Python
+runner and the library over the same gardens - the four retention tasks live and
+dry, the plain tasks the Python runner tests use, a task that fails with its
+sibling still running, a paused family, a task that reaches outside its folders,
+the reports a task files, and a collection task through a stand-in, because the
+real one needs the network - and holds the two records, read by the Python ledger
+reader, equal cell for cell except `duration_ms`, with the same `unit_id` the
+record's identity derives from, the same files to land and to delete, and the same
+events. Differences on purpose: a refusal is a closed id where Python printed a
+sentence; a path that climbs out of a folder (`state/mine/../other`), which
+Python's check counted as inside it and a later model refused after the record was
+written, is `path-malformed` at the check; the pre-flight is per shard, and `bind-committed-declarations.test.ts`
+lists the declarations nothing serves yet in place of the runtime check of
+declarations against modules in both directions; a name no declaration carries is a
+caller's mistake and not a refusal; and
+the library has no `standalone` mode, no multi-root pass for a compaction and no
+planner-local folders yet, because the tasks that need them are not ported, and a
+compaction of trial roots is refused as `task-not-served` until that pass exists,
+because running it once would pack the production ledger in place of the trial ones.
+Measurement is not here: the opening fingerprint and the per-task performance rows
+are another piece of work. One discrepancy is kept and named: every row carries
+`cone_bytes` empty, because the runner's one caller has always passed no weights,
+although [what a shard downloads](#what-a-shard-downloads) and
+[the record](#the-record) say each row carries what the owned folders weighed; the
+library keeps it, and weighing them is its own piece of work.
+
+**The telemetry aggregate task.** `telemetry-aggregate` also exists as a
+TypeScript task (`run-telemetry-aggregate.ts`), and nothing runs it yet. For each
+item-health month past the full-grain series it reads every day of the month
+settled by the ledger's own declaration, through the stored-row reader, so a
+re-run's second attempt and two rows that name one item count once. Each row is
+counted into the running totals of its day and stage and let go, so a month costs
+its totals and never its rows. The task files one summary row for each day and
+stage through the ledger door, reads the files back before the pass reports
+them, and deletes nothing: the `item-health` compaction's monthly window takes
+the rows later. A month is found from the commit's names alone and is summarised
+once, because a raw summary file in the month is what stops a second fold. Only a
+due month's folders are fetched, with the compact indexes and the month's own file
+and its year's: a packed census is a year file by the time its month falls due. A
+file or an index of a due month that this build cannot read stops the pass with
+its path and one closed word, where Python folded what it could read and called
+the month summarised, because a month is summarised once and a short summary is
+permanent. `backend/tests/gardener/test_telemetry_aggregate_typescript_parity.py`
+holds the task to its Python twin over one census, dry and live. Four more
+differences are on purpose: a dry run names its files in the door's own file-name
+grammar; a series that keeps every month folds nothing where Python raised; a
+month in a year file is read, which Python never fetched; and a family that takes
+no new rows stops a live pass before it reads, where Python stopped after the
+fold. The
+stored-row reader decodes and admits a whole file, so a month costs its file's
+rows in memory at once: measured on the committed census, a month of 15,000 rows
+in one month file peaks at about 2.0 GiB, and the same rows as thirty day files at
+about 0.6 GiB. A month that falls due inside a year file therefore costs the whole
+year's rows, an estimate of 9 GiB for the 2026 file and more than a stock runner
+holds for any later one, so the stored-row reader needs a read of one row group
+before the first month falls due in a year file, on 2027-10-01 for the committed
+declaration.
 
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
@@ -780,6 +873,13 @@ that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
 observation, not a not-due decision. `corpus-squash` is profiled only if the
 existing due gate and setup steps reach the command.
+
+The Gardener service's plan route can take the `plan` evidence itself
+([measure the plan](../../reference/gardener-api.md#measure-the-plan)): it starts
+the machine listener, takes the opening fingerprint, times only its planning and
+keeps the two native files and their receipts as a bundle laid out as the Python
+wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
+the Python wrapper profiles its own process. The plan job does not ask for it yet.
 
 History runs the original commands on their fresh `main` checkouts with the
 same permissions. Its credential-free instrument checkout stays on the

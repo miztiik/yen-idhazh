@@ -64,6 +64,10 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await servingQueries.getByRole('button', { name: 'Close query' }).click();
 	expect(native.some((url) => url.includes('/host-fingerprint/') && new URL(url).pathname.endsWith('.parquet'))).toBe(true);
 	expect(native.some((url) => url.includes('/item-health/') || url.includes('/run-shards/'))).toBe(false);
+	await page.locator('[data-window-preset="1"]').click();
+	await placements.getByRole('button', { name: 'DuckDB Query' }).click();
+	await expect(drawer.getByText(/^task-performance Filed:/)).toHaveText('task-performance Filed: 2026-08-20 to 2026-08-20 UTC');
+	await drawer.getByRole('button', { name: 'Close query' }).click();
 	await page.locator('[data-window-preset="7"]').click();
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
 

@@ -1,6 +1,6 @@
 # Task Performance API
 
-**Last Updated**: 2026-12-11
+**Last Updated**: 2026-12-22
 
 How does a pipeline task record its elapsed time and resource use?
 
@@ -17,7 +17,9 @@ supervises `machine:8788`, pins the runner process for the opening Host
 Fingerprint capture, verifies the written fingerprint Parquet before linking
 its `unit_id`, starts `startTaskTimer` immediately around the guarded task,
 and files terminal `success`, `error`, or `cancelled` task performance while
-returning the completed telemetry receipts even when the task fails.
+returning the completed telemetry receipts even when the task fails. The
+Gardener's plan route is such a caller: it times its planning and
+[keeps the receipts as a bundle](gardener-api.md#measure-the-plan).
 
 TypeScript callers that manage timing directly use `startTaskTimer` from
 `@idhazh/task-performance/timer` before the work and stop it once upon success,

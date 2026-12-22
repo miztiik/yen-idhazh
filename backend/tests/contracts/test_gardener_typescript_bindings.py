@@ -25,6 +25,7 @@ from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.gardener_plan import GardenerPlan
 from idhazh.contracts.knobs.gardener import (
     DEFAULT_DAY_LOOKBACK_PERIODS,
+    DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_MARK_LOOKBACK_DAYS,
     DEFAULT_MAX_DOWNLOADED_MB,
     DEFAULT_MONTH_LOOKBACK_PERIODS,
@@ -39,6 +40,7 @@ from idhazh.contracts.knobs.gardener import (
 from idhazh.contracts.ledger_fault import LedgerFault
 from idhazh.contracts.publication_receipt import PublicationReceipt
 from idhazh.contracts.shard_landing import ShardLanding
+from idhazh.gardener import github_collections
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
 from idhazh.ledger.persist import file_columns
 
@@ -69,6 +71,11 @@ CONFIG_CASES: Final[list[Case]] = [
     ("no task named", varied(CONFIG, task_names=[]), True),
     ("a larger download budget", varied(CONFIG, max_downloaded_mb=64), True),
     ("a download budget of zero", varied(CONFIG, max_downloaded_mb=0), False),
+    ("a longer GitHub request timeout", varied(CONFIG, github_request_timeout_seconds=45), True),
+    ("a GitHub request timeout of one second", varied(CONFIG, github_request_timeout_seconds=1), True),
+    ("a GitHub request timeout of zero", varied(CONFIG, github_request_timeout_seconds=0), False),
+    ("a GitHub request timeout that is a word", varied(CONFIG, github_request_timeout_seconds="slow"), False),
+    ("a GitHub request timeout that is fractional", varied(CONFIG, github_request_timeout_seconds=30.5), False),
     ("attempts equal to shards", varied(CONFIG, attempts=5), False),
     ("attempts below shards", varied(CONFIG, attempts=4), False),
     ("attempts of zero", varied(CONFIG, attempts=0, shards=1), False),
@@ -687,7 +694,10 @@ def test_every_closed_word_list_is_the_same_on_both_sides(typescript: dict[str, 
         "JANUARY_DAYS": JANUARY_DAYS, "DEFAULT_MARK_LOOKBACK_DAYS": DEFAULT_MARK_LOOKBACK_DAYS,
         "DEFAULT_DAY_LOOKBACK_PERIODS": DEFAULT_DAY_LOOKBACK_PERIODS,
         "DEFAULT_MONTH_LOOKBACK_PERIODS": DEFAULT_MONTH_LOOKBACK_PERIODS,
+        "DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS": DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
     }
+    # The Python collection driver does not read the knob, so only this holds its own literal to the default.
+    assert github_collections.REQUEST_TIMEOUT_SECONDS == DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS
 
 
 def _snake(name: str) -> str:

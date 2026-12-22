@@ -33,18 +33,18 @@ export function git(sandbox: GitSandbox, cwd: string, ...args: string[]): string
   return done.stdout.toString();
 }
 
-function write(root: string, relative: string, text: string): void {
+function write(root: string, relative: string, content: string | Uint8Array): void {
   const path = join(root, ...relative.split("/"));
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text, "utf8");
+  writeFileSync(path, content);
 }
 
 /**
- * A bare origin holding these files in one commit. Every file holds different bytes: git keeps equal files as
+ * A bare origin holding these files in one commit, as text or as bytes. Every file holds different bytes: git keeps equal files as
  * one object, and a file outside the checkout whose bytes matched one inside it would be in the clone after all.
  * The origin serves the filter a partial clone asks for, and the objects it asks for later.
  */
-export function buildOrigin(sandbox: GitSandbox, files: Readonly<Record<string, string>>): string {
+export function buildOrigin(sandbox: GitSandbox, files: Readonly<Record<string, string | Uint8Array>>): string {
   const seed = join(sandbox.root, "seed");
   mkdirSync(seed);
   git(sandbox, seed, "init", "--quiet", "-b", "main");
