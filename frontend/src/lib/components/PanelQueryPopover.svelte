@@ -1,6 +1,5 @@
 <script lang="ts">
 	/** Show the executed read over its registered alias without fetching or running anything. */
-	import { base } from '$app/paths';
 	import { tick } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { hoverPosition } from '$lib/charts/readout-hover';
@@ -42,9 +41,9 @@
 		links = null;
 		status = '';
 		const today = new Date(Date.now()).toISOString().slice(0, 10);
-		void Promise.all(reading.map(async (query) => [query.sql, await panelQueryAddress(
+		void import('$app/paths').then(({ base }) => Promise.all(reading.map(async (query) => [query.sql, await panelQueryAddress(
 			`${base}/console/data-explorer/`, query, today, __EXPLORER_CONFIG__
-		)] as const)).then((addresses) => {
+		)] as const))).then((addresses) => {
 			if (active) links = new Map(addresses);
 		}, (error: unknown) => {
 			if (!active) return;

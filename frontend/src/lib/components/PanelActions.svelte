@@ -3,7 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import type { PanelControls } from '$lib/console/panel-controls';
-	import PanelQueryPopover from './PanelQueryPopover.svelte';
+	import PanelQueryPopover from '$lib/components/PanelQueryPopover.svelte';
 
 	let { controls, title }: { controls: PanelControls; title: string } = $props();
 	let busy = $state(false);
