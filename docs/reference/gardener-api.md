@@ -121,7 +121,8 @@ none can be sent.
   made up, one a record holds such as a name under `series`, shown as `*`. A fault at
   the top of the file has no keys, so it reads `unrecognized_keys@`.
 - One word of the closed list of hand-written rules: `not-an-object`,
-  `not-a-whole-day-count`, `window-not-days` and `window-before-first-day`. A reader
+  `not-a-whole-day-count`, `window-not-days`, `window-before-first-day`,
+  `ledger-registry-breaks-contract` and `ledger-not-raw-and-compact`. A reader
   that checks a rule by hand, where no contract names it, has one word for the rule,
   and two keys that break the same rule share its word. The list is
   `HAND_WRITTEN_RULES` in `declare-gardener-refusals.ts`, and a word is added there
