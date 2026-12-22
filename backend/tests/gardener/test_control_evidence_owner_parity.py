@@ -1,8 +1,9 @@
-"""Does the Python verifier the publish job runs admit the bundle the TypeScript plan owner writes?
+"""Does the Python verifier admit the bundle the TypeScript plan owner writes?
 
 The TypeScript plan owner times its own planning over a real machine listener and keeps the two native files and
 their receipts as a bundle for a job to upload. `idhazh.telemetry.machine_evidence.read_receipt` plus
-`verify_host_link` must admit what it leaves, whether the plan was made or its config refused it. Delete this file
+`verify_host_link` must admit what it leaves, whether the plan was made or its config refused it. The publish job's
+TypeScript admission is held to that verifier by `test_control_publish_typescript_parity.py`. Delete this file
 with the Python verifier.
 """
 
@@ -114,7 +115,7 @@ def run_measured_owner(root: Path) -> subprocess.CompletedProcess[bytes]:
 
 
 def read_with_python(root: Path) -> tuple[machine_evidence.VerifiedFile, machine_evidence.VerifiedFile]:
-    """What the Python publish job's verifier admits from the bundle the owner left: both files, and their link."""
+    """What the Python verifier admits from the bundle the owner left: both files, and their link."""
     bundle = root / BUNDLE
     opening = expected(Job.PLAN, run_id=RUN_ID, attempt=1, revision=REVISION)
     task = task_file(opening, Operation.PLAN)

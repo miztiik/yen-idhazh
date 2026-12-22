@@ -2,7 +2,7 @@
 
 Temporary. `services/gardener/src/admit-control-evidence.ts` is the TypeScript twin of `_readings`, the part of
 `utilities/gardener_fingerprint_publish.py` that decides which receipts of which artifacts one append may admit, and the
-TypeScript appender will run it in place of the Python one when the publish job flips. A download is written by one
+TypeScript appender the publish job runs uses it in place of the Python one. A download is written by one
 language and read by the other, so over one tree of artifacts both must admit the same files, in the same order, with
 the same hashes, and refuse the same ones by the same check. The native Parquet is written by the real TypeScript host
 handlers, as `test_control_fingerprints.py` has them do; every receipt is Python's own `save_receipt`, and each refused

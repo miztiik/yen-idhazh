@@ -1,8 +1,9 @@
 """Do the Python and the TypeScript control runners give each evidence file the same writer, artifact and receipt path?
 
-Temporary. The three control runners (`plan`, `history`, `publish-fingerprints`) still name their evidence with
-`idhazh.gardener.control_fingerprints` and `idhazh.telemetry.machine_evidence`. `services/gardener/src/name-control-evidence.ts`
-is the TypeScript twin the native runners use, and a bundle one language writes is read by the other, by name: a runner
+Temporary. `idhazh.gardener.control_fingerprints` and `idhazh.telemetry.machine_evidence` name the evidence of the three
+control runners (`plan`, `history`, `publish-fingerprints`), and the history runner still names it with them.
+`services/gardener/src/name-control-evidence.ts` is the TypeScript twin the plan and publish runners use, and a
+bundle one language writes is read by the other, by name: a runner
 that named one file differently would leave a bundle the other refuses. For every job, operation and a spread of
 run ids and attempts, both sides name the same writer, day, ledger, receipt path, artifact and raw-day folder, and a
 run no runner could have is refused by both. Delete this file, and the harness it runs,

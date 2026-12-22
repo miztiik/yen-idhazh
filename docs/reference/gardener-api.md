@@ -17,10 +17,11 @@ Three routes are implemented. The plan job runs the planning route through its
 owner, which also times it and keeps evidence of its run
 ([measure the plan](#measure-the-plan)). The shard route and its owner are built and
 tested, and no job calls them yet: the `run-tasks` job still runs Python
-([run a shard](#run-a-shard)). The append route puts the control evidence of a wake on
-`main` ([publish the control evidence](#publish-the-control-evidence)); it has an owner
-of its own, and no job runs it yet. The other two routes are declared so their roles
-and paths are fixed, and they answer 404 until their jobs move
+([run a shard](#run-a-shard)). The publish job runs the append route through its owner,
+which puts the control evidence of a wake on `main` and times its own checking
+([publish the control evidence](#publish-the-control-evidence)). The other two routes
+are declared so their roles and paths are fixed, and they answer 404 until their jobs
+move
 ([what a wake does](../architecture/publishing/idhazh-gardener.md#a-wake-in-order)).
 
 ## Roles decide what a process serves
@@ -37,7 +38,7 @@ Table A - Routes
 | --- | --- | --- | --- |
 | A1 | `plan` | `POST /api/2026-12-21/plan-gardener-shards` | Served. |
 | A2 | `run-tasks` | `POST /api/2026-12-21/run-gardener-shard` | Served; no job calls it yet. |
-| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served; no job calls it yet. |
+| A3 | `publish-fingerprints` | `POST /api/2026-12-21/publish-gardener-fingerprints` | Served. |
 | A4 | `history-check` | `GET /api/2026-12-21/get-corpus-squash-due` | Declared; 404. |
 | A5 | `history-rewrite` | `POST /api/2026-12-21/rewrite-corpus-history` | Declared; 404. |
 | A6 | every role | `GET /api/2026-12-21/get-gardener-health` | Served. |
@@ -569,6 +570,13 @@ K1 to K3 are the exit codes of the Python appender, and K4 is its refusal. The o
 the owner's record and the mirrored lifecycle log of [Table I](#run-the-plan-owner) in
 `backend/var/gardener/publish/`, and for a measured append the `control/` bundle and the
 machine listener's `machine-state/`. None is committed.
+
+The publish job checks out `config` and the packages the service imports, and no
+`backend/`. It installs the publication runtime, installs the service from its lock as a
+required step, prepares the machine APIs as a step that may fail, downloads the artifacts of
+the jobs that uploaded evidence into `incoming/`, and runs the owner under `bash`, with
+`RUN_ID`, `PLAN_ATTEMPT` and `HISTORY_ATTEMPT` set from the outputs of the jobs before it. A
+step that fails to prepare the machine APIs leaves the append untimed, and the evidence the same.
 
 ## What the child logs
 
