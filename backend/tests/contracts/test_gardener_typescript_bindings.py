@@ -704,6 +704,11 @@ def _snake(name: str) -> str:
     return re.sub(r"(?<!^)([A-Z])", r"_\1", name).lower()
 
 
+#: Fields a TypeScript event keeps that its Python model never had: a log field with no persisted copy, so no
+#: migration. The TypeScript harness declares the same list, and the test below holds the two lists to each other.
+TYPESCRIPT_ONLY_FIELDS: Final[dict[str, list[str]]] = {"ShardPublished": ["stale_count"]}
+
+
 def test_each_python_event_has_one_gardener_type_and_the_fields_its_model_declares(
     typescript: dict[str, Any],
 ) -> None:
@@ -713,9 +718,13 @@ def test_each_python_event_has_one_gardener_type_and_the_fields_its_model_declar
     models = _event_models()
     events = set(models) - carried_inside_another_event - dropped_with_the_text_logger
     assert set(typescript["events"]["types"]) == events
+    assert typescript["events"]["typescriptOnly"] == TYPESCRIPT_ONLY_FIELDS
     for name in events:
         assert typescript["events"]["types"][name] == f"gardener_{_snake(name)}", name
-        assert typescript["events"]["fields"][name] == ["severity", *models[name].model_fields], name
+        extras = TYPESCRIPT_ONLY_FIELDS.get(name, [])
+        shared = [field for field in typescript["events"]["fields"][name] if field not in extras]
+        assert shared == ["severity", *models[name].model_fields], name
+        assert all(field in typescript["events"]["fields"][name] for field in extras), name
     for name in carried_inside_another_event:
         assert typescript["events"]["nested"][name] == list(models[name].model_fields), name
 

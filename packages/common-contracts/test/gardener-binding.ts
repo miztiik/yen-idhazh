@@ -43,13 +43,19 @@ const stdin = await Bun.stdin.json() as Partial<Record<Family, unknown[]>> & {
 };
 const eventNames = Object.keys(GARDENER_EVENT_TYPES) as GardenerEventName[];
 
+// Fields an event keeps in TypeScript that its Python model never had. The Python binding test declares the same list
+// and holds the two together, so a field cannot be added to the TypeScript event without being named there.
+const TYPESCRIPT_ONLY_FIELDS: Partial<Record<GardenerEventName, readonly string[]>> = { ShardPublished: ["stale_count"] };
+
 // An event's cases name the event and carry its Python fields; the severity that replaces the Python log level
-// is added here, and left out of the kept value, so the Python model's own dump is what is compared.
+// is added here, and left out of the kept value, so the Python model's own dump is what is compared. The fields
+// only TypeScript has are left out of it too.
 function answerEvents(cases: NonNullable<typeof stdin.event>) {
   return cases.map(({ name, data }) => {
     const parsed = GARDENER_EVENT_DATA_SCHEMAS[name].safeParse({ severity: "info", ...data });
     if (!parsed.success) return { accepted: false };
     const { severity: _severity, ...kept } = parsed.data as Record<string, unknown>;
+    for (const only of TYPESCRIPT_ONLY_FIELDS[name] ?? []) delete kept[only];
     return { accepted: true, value: kept };
   });
 }
@@ -83,6 +89,7 @@ process.stdout.write(`${JSON.stringify({
   events: {
     types: GARDENER_EVENT_TYPES,
     fields: Object.fromEntries(eventNames.map(name => [name, Object.keys(GARDENER_EVENT_DATA_SCHEMAS[name].shape)])),
+    typescriptOnly: TYPESCRIPT_ONLY_FIELDS,
     nested: { PeriodsTaken: Object.keys(PeriodsTakenSchema.shape), StepChoice: Object.keys(StepChoiceSchema.shape) },
   },
 })}\n`);

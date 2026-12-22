@@ -2,12 +2,15 @@
 import { z } from "zod";
 import { DateStampSchema, MonthStampSchema, YearStampSchema } from "./primitives";
 
-export const GARDENER_EVENT_VERSION = "2026-12-21" as const;
+export const GARDENER_EVENT_VERSION = "2026-12-22" as const;
 // The owner process and the route that write and read these events are one commit of one run.
 export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
-  changelog: [{ version: GARDENER_EVENT_VERSION, change: "Declare the native Gardener task events." }],
+  changelog: [
+    { version: "2026-12-22", change: "Add stale_count to the shard's last event, and name at most 20 stale paths." },
+    { version: "2026-12-21", change: "Declare the native Gardener task events." },
+  ],
 } as const;
 
 // How one shard's commit came to rest on main, decided from facts read from git and never from a push's text.
