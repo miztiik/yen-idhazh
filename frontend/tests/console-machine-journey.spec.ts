@@ -90,6 +90,18 @@ test('Hardware isolates native reads by tab and keeps the window and linked pin'
 	await tokens.getByText('Median per article', { exact: true }).click();
 	await expect(read).toHaveAttribute('aria-label', /median tokens per article/);
 	await expect(page.locator('[data-window-control]')).toHaveAttribute('data-window-days', '7');
+	await page.setViewportSize({ width: 390, height: 844 });
+	const extremes = panel(page, 'prompt-length-extremes');
+	await expect(extremes.locator('[data-prompt-extreme="used"]')).toContainText('Peak tokens used');
+	await expect(extremes.locator('[data-prompt-extreme="used"] [data-kpi-value]')).toHaveText('900 tokens');
+	await expect(extremes.locator('[data-prompt-extreme="left"]')).toContainText('Tokens left');
+	await expect(extremes.locator('[data-prompt-extreme="left"] [data-kpi-value]')).toHaveText('31,868 tokens');
+	const promptChart = prompt.locator('svg[data-chart-name="context-headroom"]');
+	await expect.poll(() => promptChart.evaluate((node) => {
+		const axis = [...node.querySelectorAll('text[text-anchor="end"]:not([data-day-axis])')];
+		return axis.length > 0 && axis.every((tick) =>
+			(tick as SVGGraphicsElement).getBBox().x >= 0 && tick.textContent !== null && /\d/.test(tick.textContent));
+	})).toBe(true);
 	expect(errors).toEqual([]);
 });
 

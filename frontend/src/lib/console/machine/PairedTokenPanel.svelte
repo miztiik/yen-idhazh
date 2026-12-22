@@ -32,6 +32,7 @@
 	let metric = $state<ReadWriteMetric>(initialMetric);
 	const active = $derived(selection.active ?? -1);
 	const numeric = (value: number) => formatNumber(value, chart.number_format, { si: false });
+	const tickTokens = (value: number) => formatNumber(value, chart.number_format);
 	const tokens = (value: number) => `${formatNumber(value, chart.number_format, { exact: Number.isInteger(value), si: false })} tokens`;
 	const assessments = $derived(new Map((history?.readings ?? []).map((row) =>
 		[tokenAssessmentKey(row.date, row.runId, row.metric, row.trace), row])));
@@ -83,7 +84,7 @@
 					<HeadlineMetric series={lane.movement} index={active} emptyText="Not recorded"
 						formatValue={tokens} />
 					<HardwarePlot name="paired-{lane.trace}" label="{lane.label}: {metric === 'total' ? `total tokens per ${grain}` : `median tokens per article, by ${grain}`}" {chart} {slots}
-						{selection} series={lane.series} events={lane.facts} {rule} valueFormat={tokens}>
+						{selection} series={lane.series} events={lane.facts} {rule} valueFormat={tickTokens}>
 						{#snippet marks(geometry)}
 							{#each lane.verdicts as verdict, index (slots[index].key)}
 								{@const value = lane.points[index].value}

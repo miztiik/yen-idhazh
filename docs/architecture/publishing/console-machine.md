@@ -79,8 +79,9 @@ The native `item-health` rows supply summary prompt samples and the context
 size divided by recorded parallel slots. The two prompt panels share a run/day
 selection. Each size retains its own actual samples, P90 use and room,
 min-to-max whiskers, P90-to-P99 body, P95 line and ceiling. The longest prompt
-and its remaining room use the same tightest slot; no gap above the maximum
-is filled. No run reuses a daily percentile.
+and its remaining room are separate headlines from the same tightest slot;
+movement stays neutral when the capacity set or the tightest capacity changes. The plot
+does not fill the gap above the maximum. No run reuses a daily percentile.
 
 Cache boxes show measured call shares, while the meter divides summed cached
 tokens by summed prompt tokens. Summary and Visual planning are separate.
