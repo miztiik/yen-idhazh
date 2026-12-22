@@ -42,6 +42,15 @@ export const GARDENER_ROLE_ROUTES: Readonly<Record<GardenerRole, readonly Garden
   "publish-fingerprints": ["publish-gardener-fingerprints"],
 };
 
+// What a workflow tells the Gardener about the wake that started it: the runner's event name and the two inputs of a
+// manual dispatch that change what a wake does. The plan command carries it, and so does the shard command, which
+// recomputes the plan from it, so the matrix text a job was named by never chooses the code that runs.
+export const GardenerDispatchSchema = z.strictObject({
+  event: z.string().max(64).regex(/^[a-z_]*$/).describe("The runner's event name, empty when it named none."),
+  telemetry_proof: z.boolean(),
+  force: z.boolean(),
+});
+
 export const GARDENER_LEASE_HEADER = "x-idhazh-gardener-lease";
 // A lease is a 256-bit secret, carried only by the owner and its child.
 export const GARDENER_LEASE_BYTES = 32;

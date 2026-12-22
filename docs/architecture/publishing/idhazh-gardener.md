@@ -204,7 +204,9 @@ refused the shard, the one check and how each task that ran before it ended.
 Each task's context also carries `time_left_ms()`: the milliseconds left of
 `max_shard_minutes`, counted from the start of the call, never below zero, and
 null when the caller says the run has no budget, as a person's own command will.
-No task reads it yet, and the library does not stop one that ignores it.
+No task reads it yet, and the library does not stop one that ignores it. The shard
+route runs the library under the config's budget, so the number a task would read is
+the config's.
 
 In order, and each step before the next. The tasks are bound, and a declaration
 nothing serves, a task whose kind is not the declaration's, a declaration that owns
@@ -753,7 +755,10 @@ Markdown. A page that will not take the summary costs the summary and never the
 exit code: the shard prints one line naming the error's type. A shard whose
 declarations cannot load writes no summary, because it stops before it knows
 its tasks, and its printed refusal says why. `idhazh gardener run-task` writes
-none: it never runs as a step on GitHub.
+none: it never runs as a step on GitHub. The TypeScript owner renders the same page
+(`render-shard-summary.ts`), from the shard's reply and its last event, and
+`test_run_summary_typescript_parity.py` holds the two pages equal; where Python
+rounded an exact tie to the even digit (1.25 MB reads 1.2), so does the TypeScript.
 
 ## Landing the commit
 
@@ -870,6 +875,34 @@ Python listed every one; and a refusal that names a path names a closed word of
 nothing to land is raised as a defect, which a shard reports as a crash, where
 Python reported a check stop; a shard always writes its record, so it cannot
 occur.
+
+**The native shard route and owner.** `services/gardener` runs a whole shard in
+TypeScript too, and nothing calls it yet: the `run-tasks` job still runs
+`gardener_publish.py`. The `run-gardener-shard` route (`answer-run-gardener-shard.ts`)
+recomputes the plan from the committed declarations, takes the numbered shard, reads
+the configs the shard needs before any task can delete, checks `HEAD` is the
+workflow's commit, lists the commit's files, runs the shard's tasks through the shared
+runner library under `max_shard_minutes`, lands the commit as above and answers with one
+reply that says how it ended and how each task did. A config whose `max_shard_minutes`
+is not below the owner's `shard_timeout_ms` is refused before the first task, so the
+owner never stops a shard that still has time; the wait itself sits under the job's
+20 minutes, which only review keeps ([the order of the bounds](../../reference/gardener-api.md#bounds)). The owner (`run-gardener-shard.ts`) is the shard job's
+one program: it starts the child, waits at most `shard_timeout_ms` for the reply, prints
+the shard's last event with the workflow commands beside it, appends the summary page
+and exits with the worst code the shard earned, 2 then 3 then 1 then 0, as
+`backend/idhazh/gardener/outcome.py` ranks them ([Gardener API](../../reference/gardener-api.md#run-a-shard)).
+Three differential tests hold it to Python over the same inputs, and go with the Python:
+`test_run_summary_typescript_parity.py` (the page, byte for byte, over more than a
+hundred shards and rows), `test_shard_exit_typescript_parity.py` (the exit code, its
+meaning and the log level, over every way a shard can end) and
+`test_shard_owner_typescript_parity.py` (five real-git scenarios of the shipped
+`traces` task: the exit code, the last event, the commands, the page and what origin is
+left with). Differences from Python, all on purpose: a stale shard names at most its
+first twenty paths and counts them all; a crash is told as the exception's type and
+place in a reply, where Python raised it and then exited 1; a shard of more than 64
+tasks is refused before it runs; the source commit is the workflow's, where Python read
+`HEAD`; and a child the owner never heard back from leaves a closing line and an exit
+status, and no event or summary page.
 
 ### Control runner evidence
 

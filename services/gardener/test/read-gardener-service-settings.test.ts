@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { GardenerServiceSettingsSchema, readGardenerServiceSettings } from "../src/read-gardener-service-settings";
+import { DEFAULT_SHARD_TIMEOUT_MS, GardenerServiceSettingsSchema, readGardenerServiceSettings } from "../src/read-gardener-service-settings";
 import { writeCommittedFile } from "./build-gardener-config";
 import { COMMITTED_CONFIG, makeCheckoutRoot, removeCheckoutRoots, REPOSITORY_ROOT } from "./build-gardener-service";
 
@@ -29,11 +29,32 @@ describe("config/gardener-service.json", () => {
     await expect(readGardenerServiceSettings(root)).rejects.toThrow();
   });
 
-  test("a missing key is refused: every bound is declared and none has a default in code", async () => {
+  test("a missing key is refused: every bound is declared and none has a default in code, but the shard's own time limit", async () => {
     const root = await makeCheckoutRoot();
     const { body_timeout_ms: _left, ...rest } = JSON.parse(await readFile(join(COMMITTED_CONFIG, "gardener-service.json"), "utf8"));
     await writeCommittedFile(join(root, "config"), "gardener-service.json", JSON.stringify(rest));
 
     await expect(readGardenerServiceSettings(root)).rejects.toThrow();
+  });
+
+  test("the shard's time limit is committed, positive, and the default the schema falls back to when a file leaves it out", async () => {
+    const root = await makeCheckoutRoot();
+    const { shard_timeout_ms: committed, ...rest } = JSON.parse(await readFile(join(COMMITTED_CONFIG, "gardener-service.json"), "utf8"));
+    await writeCommittedFile(join(root, "config"), "gardener-service.json", JSON.stringify(rest));
+
+    expect(committed).toBe(DEFAULT_SHARD_TIMEOUT_MS);
+    expect((await readGardenerServiceSettings(root)).shard_timeout_ms).toBe(DEFAULT_SHARD_TIMEOUT_MS);
+    expect((await readGardenerServiceSettings(REPOSITORY_ROOT)).shard_timeout_ms).toBe(committed);
+  });
+
+  test.each([
+    ["zero", 0],
+    ["a fraction of a millisecond", 0.5],
+    ["more than a timer can hold", 2 ** 31],
+    ["text", "18m"],
+  ])("a shard time limit of %s is refused", (_name, shard_timeout_ms) => {
+    const committed = { version: "2026-12-22", max_request_bytes: 1, max_response_bytes: 1, body_timeout_ms: 1, plan_timeout_ms: 1, max_event_bytes: 1 };
+
+    expect(GardenerServiceSettingsSchema.safeParse({ ...committed, shard_timeout_ms }).success).toBe(false);
   });
 });
