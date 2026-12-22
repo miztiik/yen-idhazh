@@ -1,12 +1,12 @@
 # Item Health
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-21
 
 What every planned item did on every run, where that record lives, and which
 failures count against a source. This is item-grain evidence. Feed health is
 source-grain evidence. The
 [source lifecycle flow](health.md#from-item-outcome-to-feed-rest-or-retirement)
-shows where item evidence stops and feed quarantine or retirement begins.
+shows where item evidence stops and the planner's feed rest or retirement begins.
 
 **This ledger is the pipeline's spine.** It is the most granular record the
 pipeline keeps, and every other telemetry surface is derived from it - the
@@ -127,10 +127,10 @@ prose below turns on, not the complete list defined by the contract:
 | `version` | date-stamp | always | which contract wrote this row (section 11) |
 | `date` | `YYYY-MM-DD` | always | the digest day, and the day folder this row is filed under |
 | `run_id` | `<date>-<execution>` | always | which execution wrote it. The trailing field is the CI run id, and a small ordinal on rows written before 2026-08-31 |
-| `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12 and `<vertical>-<sixteen base32 symbols>` after it, derived from the address either way. Join on `url_key`, and see below |
+| `item_id` | slug | always | `<vertical>-<ten decimal digits>` on a row written before 2026-09-12, `<vertical>-<sixteen base32 symbols>` after it and `article-<id>` on a row built from the planner's file, derived from the address in every case. Join on `url_key`, and see below |
 | `url_key` | sha256 | always | the stable article key. Join on this, not `item_id` |
 | `canonical_url` | URL | always | the address, after a run artifact has expired |
-| `vertical` | slug | always | which topic queue it was planned into |
+| `vertical` | slug | a row planned with a feed topic | which topic queue it was planned into. Null on a row built from the planner's file, which assigns none |
 | `source_id` | slug | always | which feed contributed it |
 | `stage` | enum | always | where it stopped: `plan`, `fetch`, `extract`, `summarize`, `publish`. The schema lists `visual` because the enum is inlined; this column refuses it |
 | `outcome` | enum | always | `ok` or `failed` |
@@ -155,9 +155,9 @@ prose below turns on, not the complete list defined by the contract:
 | `elements_found` | int | `span_integrity` is true, from 2026-09-08 | Tier 1 elements the candidate pass kept |
 | `element_class` | enum | `span_integrity` is true, from 2026-09-08 | `chartable`, `narrative` or `unclassified` |
 | `model_calls` | int | a split was recorded, from 2026-09-12 | how many calls the five cells above add up over |
-| `label_kind` | enum | a row written while an item made two calls, 2026-09-12 to 2026-11-17 | `summarize`, `visual_plan`, `label` or `summarize_and_plan` |
-| `label_*` | int | the same rows; never written since | the first call's own five, same names and same order |
-| `summary_kind` | enum | a model call returned, from 2026-09-12 | which call this slot records: the second of two, then the one call |
+| `label_kind` | enum | a separate call is recorded | `visual_plan` for native Work's chart continuation; historical rows can carry other call kinds |
+| `label_*` | int | the same rows | that call's own five, same names and same order |
+| `summary_kind` | enum | a model call returned, from 2026-09-12 | the summary call, including historical calls that also wrote a plan |
 | `summary_*` | int | a model call returned, from 2026-09-12 | that call's own five |
 | `truncation_cap_tokens` | int | the body was cut, from 2026-09-14 | which cap did the cutting |
 
@@ -176,7 +176,16 @@ hide exactly the thing it exists to report. The named stages are `fetch_ms`,
 (`telemetry.record.NAMED_STAGE_MS`); `label_ms` and `summary_ms` split
 `summarize_ms` and are not subtracted again.
 
+Native Work removes the time parked between preparation and model work from
+the item clock. It records the request stopwatch separately from the whole
+summarize stage and the visual decision. `model_wait_ms` subtracts the
+server's reported prefill and decode from summarize time; it is unknown
+if an issued request lacks either reading. Fetch and extraction preceded
+Work; the selected input does not carry their timing or retry counters.
+
 **A call slot fills whole or not at all, and the five flat cells are their sum.**
+Native Work omits an incomplete slot rather than treating the saved Summary's
+required numeric fallbacks as measured costs.
 The contract refuses a row that records one call and leaves the totals at that
 call's numbers, which is what lets every reader that pools these cells stay
 pooled and stay correct. **Either slot may stand alone**: an item that makes one
@@ -184,11 +193,11 @@ model call records it in the summary slot and leaves the label slot empty, and a
 row that fills both is as valid as it was. On a row written while an item took two
 calls, read the cache per call rather than off the total: the second call replayed
 the first call's prompt and was answered for it, so `cached_tokens` over the item
-is non-zero on every such item and says nothing about either
+can include both the reused prefix and reuse between items
 ([the split](../summarize/throughput.md#each-call-is-charged-on-its-own-and-the-item-is-their-sum)).
-**The picture costs nothing extra here**: the summarize-and-plan call writes the summary and the plan
-in one reply, so what a picture cost is already inside the cells above and there
-is no second call to account for.
+Native Work asks for a separate visual plan only when the item has eligible
+chart evidence. A historical `summarize_and_plan` reply already includes the
+plan's cost in its summary slot.
 
 **The row is a census, not an error log.** Successes and failures share one file
 because a rate needs its denominator beside its numerator.
@@ -224,11 +233,10 @@ this file - see [Scaling](#scaling) - and a reader gets figures, never the file.
 
 ## Two word counters, and the one thing they say together
 
-`source_words_before_cap` is how long the extracted body was. `source_words` is
-how long it still was after `extract.truncation_cap_tokens` cut it. Both come
-from the same `Article`, at the same moment, off the same string: `extract`
-reads the page once, counts the whole body into `Article.source_word_count`,
-truncates, and counts what is left into `Article.word_count`.
+`source_words_before_cap` counts the full extracted body. `source_words` counts
+the text retained after the extraction cap or model-context crop. Both counts
+come from the saved `Article`: `source_word_count` counts the full body, and
+`word_count` counts `Article.text`.
 
 So the test for a cut is the comparison and nothing else:
 
@@ -243,9 +251,9 @@ two cut points and any value written down goes wrong silently. It also calls an
 article cut when its body happens to end on the boundary. A comparison between
 two cells on one row has neither failure.
 
-The pre-cap **text** is not kept, here or anywhere. This is a count, and a count
-of our own extraction - the same class of cell as `source_words`, which is why
-the published projection carries it too
+The ledger holds counts, not either body. Native Digest keeps the original
+sanitized body in the retained selection and the excerpt in the saved Article.
+The published projection carries the counts, never the text
 ([../publishing/telemetry-series.md](../publishing/telemetry-series.md)).
 
 The cell is empty on every row a run wrote before 2026-08-28, and empty again on
@@ -255,10 +263,9 @@ body it would have to count is gone.
 
 ## The row on the shard, before the ledger has it
 
-`backend/var/run/<date>/items/<item_id>.health.json`. The work stage writes it
-the moment the recorder seals an item, through `telemetry.record.persist`, with
-the same temp-file-then-rename every per-item payload uses. The payload is
-`ItemHealthRow` and nothing else, so there is no second shape to version.
+Native Work atomically writes `backend/var/run/<date>/items/<item_id>.health.json`
+last, after the other completed members. It validates the row as `ItemHealthRow`
+before the rename; the file is the item's seal, not a second payload shape.
 
 **It exists because the row used to die with the shard.** The recorder validates
 every cell of the row an item at a time, and until 2026-09-15 the only place they
@@ -268,35 +275,31 @@ carry most of those cells, so a cell the shard measured correctly still reached
 this ledger empty.
 
 **It travels on the artifact the other payloads already travel on.** A shard
-uploads `items-<shard>` rooted at the whole items directory and assemble
-downloads `items-*` back into the same place, so no workflow step names this
-file and none had to change for it to arrive.
-`tests/workflows/test_worker_ledgers.py` holds both sides to the directory,
-because narrowing either one to a list of suffixes would strand the next payload
-on the runner that wrote it without failing anything.
+uploads `items-<shard>` rooted at the items directory. Publisher admits the
+named members for that shard against the planner's selection.
+
+A saved Article with `context_cropped: true` keeps a shorter source prefix in
+`text`. Work Record and Publisher check it against the selection and bind the
+Summary's truncation flag and eval's truncation flag, source word counts and
+digest to the saved excerpt. Publication recovery reads those saved bytes.
+Unmarked Articles retain their extraction-only rule. `truncated_at_tokens`
+still records the extraction cap when it cut the text, including when a
+context crop shortened it further. Work keeps the prior Article version and
+omits the marker whenever it does not crop. On a trusted same-launch resume,
+Work checks a saved excerpt against preparation from the original selection,
+not by trying a new crop on the saved bytes.
 
 **What it costs**: 3,103 to 3,119 bytes an item, mean 3,111 over the five items
-of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). One shard
-is `run.shard_size` items, five today, so a shard carries about 15.6 KB of it -
-0.003 percent of the 500 MB artifact ceiling - and a run at the 80-item
-`run.safety_ceiling_per_run` carries about 249 KB. None of it is committed and
+of the committed fixture plan (Windows 11, Python 3.14.2, 2026-09-16). A shard
+carries that for each item it works; its total follows the actual selected
+batch, not a retired fixed run ceiling. None of it is committed and
 none of it is published: `backend/var/` is run scratch, and this ledger under
 `state/` is still the durable copy.
 
-**The census reads it, and prefers it.** `telemetry.census_row` is the door both
-writers go through. Where this file exists the committed row IS this row, cell
-for cell; where it does not, `telemetry.classify_item` rebuilds what the article
-and the summary payloads can say. Preferring the file took the fixture day from
-40 filled columns to 71, and the three cells it does not cover are named in the
-next paragraph. The file is also still the evidence a reader can open when a
-committed row and a shard's log disagree.
-
-**Three cells are laid over it rather than taken from it**: `span_integrity`,
-`elements_found` and `element_class`. The work stage does not measure them - the
-element count is taken after the summary is accepted, by the stage that is about
-to publish - so the census supplies its own reading for those three and takes
-everything else from the shard. The list is read off `ExtractionHealth._fields`
-rather than written out, so a fourth cell joins it the day it is added.
+**The census prefers the sealed reading.** Record files only sealed members,
+even if the shard ended early. Publisher fills the day's census for selected
+items that did not settle; it does not invent their worker observations.
+Work records the visual extraction cells and measured host cells when present.
 
 **What preferring it costs.** A committed row grew by 206.8 bytes on the fixture
 day (Windows 11, Python 3.14.2, 2026-09-16; five items, 3,495 to 4,529 bytes over
@@ -311,8 +314,8 @@ counted, which was about three times low.
 
 ## Which worker wrote the row
 
-A run splits into as many as eight `work` jobs, each on its own disposable
-machine. `machine_shard` is the number `stages.common.shard_of` gave the job that
+A run has one `work` job per planned shard, each on its own disposable
+machine. `machine_shard` is the worker the planner assigned the article to, which is the job that
 took this row's readings. The host-fingerprint ledger carries `job` and `shard`
 for the same run, so `run_id` with `machine_shard` against `shard` joins the two:
 the cells here say what the work cost, and the row there says which host paid
@@ -326,16 +329,10 @@ Pooled over the run that difference disappears, and until this column existed
 pooling was the only read available - so a slow day and a slow machine looked
 the same.
 
-Only a worker knows it. `stages.work` reads the number once a shard and notes it
-on every item it seals, so the cell travels with the row in
-`<item_id>.health.json` and reaches the ledger through whichever writer files it
-first. `stages.record.stage_record` runs per shard and
-`stages.assemble.stage_assemble` runs once for the whole day, and since
-2026-09-16 that difference no longer shows in this column: both prefer the
-sealed row, so assemble's rows name the machine that ran the item rather than
-leaving the cell empty. An empty cell means no worker sealed a row for the item
-- it was planned and never reached - and it is also what every row written
-before 2026-08-30 holds. **It is never shard 0.**
+Only the worker knows it. Work stamps the verified shard identity on every
+item it seals; both the shard's Record and the day's Publisher prefer that
+row. An empty cell means no shard identity was recorded, as on an item that
+never reached Work or on older rows. **It does not mean shard 0.**
 
 `machine_shard` is not in the published projection
 ([../publishing/telemetry-series.md](../publishing/telemetry-series.md)). Which
@@ -366,9 +363,10 @@ JOIN host_fingerprint hf
 ```
 
 **Three of the four columns are not a key, and that is why `machine_job` exists.**
-`plan`, `work`, `assemble` and `runtime` each draw their own machine and each
-write shard 0, so a lookup on `date`, `run_id` and `shard` alone finds every job
-of the run. The item row could spell three of the four and stopped there.
+`work`, `assemble` and `runtime` each draw their own machine and each write
+shard 0 - as did `plan` on a run that had one - so a lookup on `date`, `run_id`
+and `shard` alone finds every job of the run. The item row could spell three of
+the four and stopped there.
 
 **The rule is one-directional: a row that names a job names a shard too, and not
 the converse.** A job with no shard is half a key and resolves to every shard
@@ -403,12 +401,10 @@ counted in the page cache, and a decomposition of the machine's total built from
 those two closes instead of overflowing. A resident-set figure drawn against the
 machine total does not.
 
-**One memory column was deleted rather than left empty.** `cgroup_peak_bytes`
-read `/sys/fs/cgroup/memory.peak`, the count the runner would kill a job over,
-and that file is absent on every GitHub-hosted runner this project has probed -
-so the column was empty on all 13,797 committed rows and on every row of the
-published machine series. The heading is in `DROPPED_CELLS`, which is what lets
-a file an earlier run wrote widen rather than raise.
+`cgroup_peak_bytes` remains in `DROPPED_CELLS` so older item rows can be read.
+A runner's cgroup lifetime peak is neither an item reading nor a memory limit.
+[Private workload accounting](../../reference/host-probe-api.md#private-workload-accounting)
+records verified shard charge in Task Performance instead.
 
 Six `os_` columns are the kernel's own account instead, read from
 `/proc/meminfo` by the same watch that fills `cpu_busy_max`:
@@ -525,6 +521,11 @@ stage that did the work.
 | `summarize` | `model_unreachable`, `model_refused`, `model_timed_out`, `shard_out_of_time`, `context_exceeded`, `output_truncated`, `labels_truncated`, `bad_shape`, `summary_too_short`, `length_out_of_range`, `copied_source`, `leaked_address` |
 | any failed stage | `unknown` |
 
+A worker takes the planner's prepared articles, so a page that could not be
+fetched or extracted never reaches one: the planner records that failure and does
+not select the article. New rows stop at `plan` (`not_attempted`), `summarize` or
+`publish`; `fetch` and `extract` rows are from earlier runs.
+
 `no_title` remains readable on historical failures. New extractions do not
 reject an acceptable body for an absent source headline; the summarizer
 generates the title. `length_out_of_range` refers to the retired size bands,
@@ -540,6 +541,12 @@ including capacity and infrastructure failures. A signal that can still publish 
 permission on an `ok` row in `ItemHealthRow._state_is_complete`. Keep the
 shared vocabulary and run diagnostics in step; `backend/tests/test_telemetry.py`
 drives every code through the census.
+
+A native Digest reply rejected for
+[editorial assignments in reader prose](../summarize/prompt.md#the-shape-is-not-the-whole-check)
+records `stage = 'summarize'` and `code = 'bad_shape'`. Its detail is a fixed
+reason, not the rejected text or label values. Removing an exact duplicate at
+the end of an otherwise valid reply does not fail the item.
 
 To track short digest replies, filter `item-health` on `stage = 'summarize'`,
 `outcome = 'failed'`, and `code = 'summary_too_short'`. Group by `source_id`
@@ -681,11 +688,17 @@ either.
 `context_exceeded` records the served context window refusing a prompt. The
 article was long, and the window, the truncation cap and the prompt overhead are
 all ours - so it is our budget, not a publisher writing at length.
+Native Work assigns this code when a non-thinking summary has no output room,
+or when the server returns a typed HTTP 400 context refusal. Worker refusal
+detail gives the counted prompt, live slot window and signed remaining room.
+Server refusal detail gives those first two counts and safe server-reported
+counts; unavailable values are named as such. Other HTTP refusals remain
+`model_refused`.
 
 `copied_source` and `leaked_address` record a reply we refused after it parsed:
 one that copied the article instead of summarizing it, and one that carried an
 address into our own words. The article was fine both times and the model wrote
-the words, so counting either against the feed would quarantine a wire service
+the words, so counting either against the feed would charge a wire service
 for a defect we own.
 
 ## Adding or removing a column
@@ -808,8 +821,6 @@ moved twice, so it was a stale reading rather than history and has been replaced
 | Ledger on disk | 5,639,488 bytes | `stat` |
 | Mean row | **439.3 bytes** | size / rows |
 | Widest day, `2026/08/25.csv` | 1,000 rows, 396,015 bytes | `stat` |
-| Rows on a full day | **800** | 5 runs x the 160-item `safety_ceiling_per_run` |
-| A full day at the current width | **~351 KB** | 800 x 439.3 |
 | Published projection `frontend/public/telemetry/2026-09.csv` | 1,373,976 bytes, 49 of the 123 columns | `stat` |
 | Mean published row | 180.5 bytes raw, **41.3 bytes gzipped** (4.4x) | gzip at maximum level |
 
@@ -1019,7 +1030,7 @@ by the row identity above. Authority: Fowler, over Carmack's original ruling.
 | A `skipped` code | A skip is not one cause. The row records the typed cause instead. |
 | Add `attempt`, `recorded_at`, `title`, or `source_url` | No query needs them. `date` and `run_id` already address the row. |
 | Parse the throughput out of the runtime log | The log is a CI artifact kept for two days, and a rate nobody can recompute later is not a measurement. The reply already carries the numbers. |
-| Record the rates instead of the counts | A stored rate cannot be re-aggregated across a day, a week, or the four workers. Record what was measured; divide on read. |
+| Record the rates instead of the counts | A stored rate cannot be re-aggregated across a day, a week, or a day's workers. Record what was measured; divide on read. |
 | Prune the ledger on a retention schedule | The rows worth keeping longest are the ones from the worst days, and those are the first a size-driven prune would take. Windows are a read-side parameter instead. |
 | Restore a public monthly telemetry mirror | Pipelines already reads native ledger files through its declared query door; a second producer and row contract would duplicate those facts. |
 | One row per item, updated as the item progresses | An update is a read-modify-write over the whole history, and two runs racing on that lose rows. Append is what makes the file safe for eight runs a day. |

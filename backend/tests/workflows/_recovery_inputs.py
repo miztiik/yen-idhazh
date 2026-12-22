@@ -1,20 +1,26 @@
-"""What saved plan and worker archives does a recovery test start from?"""
+"""What planner and worker archives does a recovery test start from?"""
 
 from __future__ import annotations
 
 import io
 import zipfile
-from collections import Counter
 from pathlib import Path
 
-from pipeline._builders import article, plan, summary
+from pipeline._builders import article, summary
+from support.selected_articles import DAY, article_row, write_selected_articles
 
-from idhazh import ledger
-from idhazh.contracts.base import ServerJob
-from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import RunPlan
-from utilities.digest_recovery_download import SourceRun
+from idhazh.contracts.article import LEGACY_ARTICLE_LABEL_FIELDS, Article
+from idhazh.contracts.run_plan import PlannedItem
+from idhazh.contracts.summary import Summary
+from idhazh.read_selected_articles import SelectedInput, read_selected_input
+from utilities.digest_recovery_download import SELECTION_KEY, SourceRun
+from utilities.digest_recovery_inputs import SELECTED_MEMBER
+
+#: The planner's diagnostic export, which recovery never reads, so its bytes need not be JSON.
+PARSED_MEMBER = "parsed-articles.jsonl"
+
+#: The platform run the planner's file names as its own.
+SOURCE_EXECUTION = 1
 
 
 def zipped(files: dict[str, bytes]) -> bytes:
@@ -25,50 +31,71 @@ def zipped(files: dict[str, bytes]) -> bytes:
     return stream.getvalue()
 
 
-def saved_inputs(root: Path, source: str) -> tuple[RunPlan, SourceRun, dict[str, bytes]]:
-    saved = plan(item_count=2)
-    counts = Counter(item.vertical for item in saved.items)
-    saved = RunPlan.model_validate(
-        {
-            **saved.model_dump(),
-            "shards": 2,
-            "verticals": [
-                {**vertical.model_dump(), "planned": counts[vertical.id]}
-                for vertical in saved.verticals
-            ],
+def selection_archive(file: Path) -> bytes:
+    """The planner's artifact: its selected-articles file and the diagnostic export."""
+    return zipped({SELECTED_MEMBER: file.read_bytes(), PARSED_MEMBER: b"{ not read\n"})
+
+
+def worker_article(item: PlannedItem) -> Article:
+    """The Article a worker saves for one selected item."""
+    kept = {
+        name: value
+        for name, value in article().model_dump().items()
+        if name not in LEGACY_ARTICLE_LABEL_FIELDS
+    }
+    return Article.model_validate(
+        kept
+        | {
+            "item_id": item.item_id,
+            "url_key": item.url_key,
+            "canonical_url": str(item.canonical_url),
+            "source_id": item.source_id,
+            "section_id": None,
+            "tags": [],
         }
     )
-    identity = WriterIdentity(
-        run_id=saved.run_id,
-        attempt=1,
-        job=ServerJob.PLAN,
-        shard=0,
-        producer="stages.plan",
-        git_sha=source,
+
+
+def worker_summary(item: PlannedItem) -> Summary:
+    """The Summary a worker saves for one selected item."""
+    return Summary.model_validate(
+        summary().model_dump() | {"item_id": item.item_id, "url_key": item.url_key}
     )
-    paths = ledger.persist(
-        root / "saved-state",
-        [saved],
-        ledger=LedgerName.DIGEST_RUN_PLAN,
-        covers=saved.date,
-        identity=identity,
+
+
+def saved_inputs(
+    root: Path, source: str, *, workers: tuple[int, int] = (0, 1)
+) -> tuple[SelectedInput, SourceRun, dict[str, bytes]]:
+    """A run of two selected articles whose worker 1 failed and kept no artifact.
+
+    The planner's file is written under `root`. `workers` says which worker each article was
+    assigned to, so a test can give them an order the articles' positions do not.
+    """
+    file = write_selected_articles(
+        root / SELECTED_MEMBER,
+        article_row(1, worker=workers[0]),
+        article_row(2, worker=workers[1]),
+        run_id=f"{DAY}-{SOURCE_EXECUTION}",
     )
+    selected = read_selected_input(file)
+    (done,) = selected.shard(0)
+    item = next(item for item in selected.plan.items if item.item_id == done.item_id)
     archives = {
-        "plan": zipped({path.name: path.read_bytes() for path in paths}),
+        SELECTION_KEY: selection_archive(file),
         "items-0": zipped(
             {
-                f"{saved.items[0].item_id}.article.json": article().to_json().encode(),
-                f"{saved.items[0].item_id}.summary.json": summary().to_json().encode(),
+                f"{item.item_id}.article.json": worker_article(item).to_json().encode(),
+                f"{item.item_id}.summary.json": worker_summary(item).to_json().encode(),
             }
         ),
     }
     source_run = SourceRun(
-        id=1,
+        id=SOURCE_EXECUTION,
         run_attempt=1,
         head_sha=source,
         path=".github/workflows/digest.yml",
         status="completed",
         conclusion="failure",
-        run_started_at=saved.generated_at,
+        run_started_at=selected.plan.generated_at,
     )
-    return saved, source_run, archives
+    return selected, source_run, archives

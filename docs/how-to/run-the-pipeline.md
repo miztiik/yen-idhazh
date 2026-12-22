@@ -1,6 +1,6 @@
 # How the pipeline runs
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-13
 
 What each production stage does, what it writes, and where it runs. Model
 inference runs in GitHub Actions; local inference is not supported.
@@ -13,9 +13,9 @@ as part of the whole is a stage nobody can debug.
 
 | Stage | Does | Needs the network | Needs a model |
 | --- | --- | --- | --- |
-| `plan` | Records the verified selection made by the preceding TypeScript feed planner | no | no |
-| `work` | Verifies its assigned articles, then labels, summarizes and scores them without refetching | model services only | yes |
-| `assemble` | Collects whatever finished, publishes it, appends the ledger | no | no |
+| planner | Fetches, extracts and selects the day's articles, assigns each to a worker and writes `selected-articles.json`. It is the TypeScript feed planner, not a Python command | yes | no |
+| `work` | Reads that file, takes the articles assigned to its shard, then labels, summarizes and scores them without refetching | model services only | yes |
+| `assemble` | Reads the same file, collects whatever finished, publishes it, appends the ledger | no | no |
 
 The production `Content refresh` workflow runs the three stages in order.
 Use the [Pipeline tests workflow](../reference/github-actions.md#pipeline-tests)
@@ -28,12 +28,17 @@ article text must go only to a model process controlled by the operator
 
 ## Useful flags
 
+The scheduled Work job validates the planner selection and its authoritative
+matrix before starting its model. An empty trailing shard skips model startup.
+See [the Work preflight](../architecture/sources/feed-partitioning.md#named-history-and-proof)
+for the identity checks.
+
 | Flag | For |
 | --- | --- |
 | `--date YYYY-MM-DD` | Re-run a specific day. Defaults to today, UTC. |
-| `--execution N` | Name the run. Required for planning and work; later read-only steps should name the saved run rather than assume the newest one is theirs. |
-| `--selected-articles PATH` | Give plan and work the same verified selection member. Plan also requires its `--selected-sha256`. |
-| `--shard N --shards M` | Take one worker's share. Round-robin, so lengths spread evenly. |
+| `--execution N` | Name the execution a `fingerprint` row is filed under. CI passes the GitHub run id. Work, record and assemble take their run id from the planner's file. |
+| `--selected-articles PATH` | The planner's `selected-articles.json`. Work, record and assemble require it and read it as given. |
+| `--shard N` | Take the articles the planner assigned to worker N. |
 | `--no-faithfulness` | Skip the scorer. The digest still publishes; **the eval ledger stays empty.** |
 | `--config PATH` | Point at a different `config/` directory. |
 
@@ -41,19 +46,19 @@ article text must go only to a model process controlled by the operator
 
 | Path | What | Committed |
 | --- | --- | --- |
-| `state/raw/digest/run-plan/<YYYY>/<MM>/<DD>/` | The day's work list, one row per run that planned it, packed later under `state/compact/digest/run-plan/` | **yes** |
+| `selected-articles.json` | The planner's selection with each article's text and worker; a workflow artifact | no |
 | `backend/var/run/<date>/items/*.json` | Per-item article, summary and eval | no - gitignored |
 | `frontend/public/digest/<YYYY>/<MM>/<DD>/` | `digest.json` and `run.json` | **yes** |
 | `state/raw/summary-quality-evals/<YYYY>/<MM>/<DD>/` | One row per scored item, packed later under `state/compact/summary-quality-evals/` | **yes** |
-| `state/raw/seen/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/seen/` | **yes** |
+| `state/raw/feed-ingest-plan/discovered-articles/<YYYY>/<MM>/<DD>/` | First sight of every address, so an undated article still has an age, packed later under `state/compact/feed-ingest-plan/discovered-articles/` | **yes** |
 | `state/raw/published/<YYYY>/<MM>/<DD>/` | Every address that reached a digest, so nothing runs twice, packed later under `state/compact/published/` | **yes** |
 | `state/raw/feed-ingest-plan/feed-health-state/<YYYY>/<MM>/<DD>/` | Current feed outcomes and lifecycle evidence | **yes** |
-| `state/raw/feed-health/` and `state/raw/feed-retirements/` | Saved Python observations and endpoint retirements | **historical** |
+| `state/raw/feed-health/`, `state/raw/feed-retirements/` and `state/raw/seen/` | Saved Python observations, endpoint retirements and first-sight rows | **historical** |
 | `state/raw/item-health/<YYYY>/<MM>/<DD>/` | What every planned item did on every run, packed later under `state/compact/item-health/` | **yes** |
 
 **The ledgers under `state/` are the pipeline's durable memory.** The TypeScript
-planner reads bounded history before selecting; the native plan files that
-selection, and Assemble accounts for the worker payloads it received. The
+planner reads bounded history before selecting and files its selection; Assemble
+accounts for the worker payloads it received. The
 private state tree is not served to a reader
 ([../architecture/sources/freshness.md](../architecture/sources/freshness.md),
 [../architecture/sources/health.md](../architecture/sources/health.md),
@@ -164,7 +169,9 @@ and keeps the denominator next to the failure count:
 Use the gitignored payloads under `backend/var/run/<date>/items/` only for the
 next layer of evidence while the local run still exists:
 
-- `.article.json` explains fetch and extract failures.
+- `.article.json` is the prepared article the shard worked on. A page that could
+  not be fetched or extracted never reaches a shard; the
+  [planner's ledgers](../reference/feed-planner-ledgers.md) record it.
 - `.summary.json` explains summarizer failures.
 - The digest says whether the run was partial, but not why. The census says why.
 
@@ -196,8 +203,8 @@ It prints every file a live run would remove and removes nothing until you add
 `--no-dry-run`. A ledger on the ledger door, as feed health is, also needs
 `--run-id` and `--commit` for that live pass, because each file it rewrites
 names the run and the commit that wrote it. `--target` takes the name of a ledger and never a path, and
-`published` and `seen` are refused by name - forgetting is the one thing those
-two may not do. Which ledgers it accepts, why those two are refused, and what
+`published` and `seen` are refused by name; each ledger's compaction declaration
+says why in its `prune_refusal`. Which ledgers it accepts and what
 makes it safe to stop half way is
 [../architecture/publishing/retention.md](../architecture/publishing/retention.md#a-named-prune-one-ledger-one-range-of-days).
 
@@ -212,30 +219,49 @@ declaration, because every eval row is kept for ever. The steps are in
 
 Selection can finish below its limit. No per-section feed floor applies and
 workers do not fetch replacements. Use
-[feed health](../architecture/sources/health.md) to tell a refused or resting
-feed from a short selection. A new run can use the current planner on a UTC day
-that already has a saved Python plan. Leave the saved plan intact. The
+[feed health](../architecture/sources/health.md) and
+[feed rest and retirement](../architecture/sources/feed-availability.md) to tell
+a refused or resting feed from a short selection. The
 [publication checks](../architecture/publishing/committing.md#the-caller-owns-recovery-policy)
-still refuse duplicate work and enforce the day ceiling.
+still refuse duplicate work and validate publication inputs.
 
 ## In CI
 
 `.github/workflows/digest.yml`, displayed as `Content refresh`, declares the
-UTC schedule. A plan job loads no weights. It files the day's plan in the
-run-plan ledger and hands that day's folder of plans to the later jobs, and
-every step after it names its run with `--execution`
-([../architecture/contracts/state-ledgers.md](../architecture/contracts/state-ledgers.md)).
-A matrix of worker jobs each restores the weights once and works a shard. The
-plan records either the count derived from its final items and run config or
-the operator's chosen count on a manual dispatch. The matrix and its
-concurrency cap use that recorded count
-([run-limits](../concepts/config/run-limits.md)). The `visuals` job uses their
-output, and assemble runs **even when a worker failed** - a run that publishes
-nothing on a bad day is a run whose bad days are invisible. Each run appends to
-the day's payload rather than replacing it, so the day grows through the day.
+UTC schedule. The planner job loads no weights. It selects the day's articles,
+uploads `selected-articles.json` as a workflow artifact and publishes the worker
+matrix.
+A matrix of worker jobs each downloads that file, restores the weights once and
+works the articles assigned to its shard. A run's worker count comes from what
+the planner selected unless a manual dispatch names one
+([dispatch inputs](../reference/ci-dispatch-inputs.md)). The matrix and its
+concurrency cap use that count
+([run-limits](../concepts/config/run-limits.md)). Assemble reads the same file
+and the workers' items, and runs **even when a worker failed** - a run that
+publishes nothing on a bad day is a run whose bad days are invisible. Two canary
+jobs run beside the digest and cannot change what it publishes
+([every job of a run](../concepts/pipeline-loop.md#one-digest-run-job-by-job)).
+Each run appends to the day's payload rather than replacing it, so the day grows
+through the day.
 The workflow names and triggers are pinned in
 [../reference/github-actions.md](../reference/github-actions.md)
 ([../architecture/publishing/layout.md](../architecture/publishing/layout.md)).
+
+## Run the stages independently
+
+1. Run **Digest Plan** on the default branch. Copy the exact Plan reference
+   from its summary.
+2. Run **Digest Work** on the default branch with that reference. Copy the Work
+   index reference from its summary. A failed shard can leave usable output
+   if the index was sealed.
+3. Run **Digest assembly recovery** with source `handoff`, both references and
+   `check_only` selected. Inspect `recovery-evidence` for the checked writes and
+   result. To publish, submit both original references with `check_only`
+   cleared; the new execution validates current `main` again.
+
+None of these workflows starts the next one. If an artifact has expired, use
+a new Plan and Work pair rather than substituting a selection from the same
+day. See the [workflow reference](../reference/github-actions.md#independent-digest-executions).
 
 ## See also
 
@@ -243,8 +269,8 @@ The workflow names and triggers are pinned in
 - [../reference/github-actions.md#pipeline-tests](../reference/github-actions.md#pipeline-tests) - exercising production stages in CI.
 - [../concepts/pipeline-loop.md](../concepts/pipeline-loop.md) - what each stage owns.
 - [../concepts/config.md](../concepts/config.md) - the knobs these stages read.
-- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the seen ledger, item ids, and why a day has no cap.
-- [../architecture/sources/health.md](../architecture/sources/health.md) - the feed ledger and the quarantine rule.
+- [../architecture/sources/freshness.md](../architecture/sources/freshness.md) - the cadence, the age gate, what stops a repeat, and item ids.
+- [../architecture/sources/health.md](../architecture/sources/health.md) - the saved feed record and the source-health view folded from it.
 - [../architecture/sources/item-health.md](../architecture/sources/item-health.md) - the item census used to read failed runs.
 - [../architecture/sources/trust-boundary.md](../architecture/sources/trust-boundary.md) - what fetch and extract refuse to do.
 - [../concepts/evaluation.md](../concepts/evaluation.md) - what the scores mean.

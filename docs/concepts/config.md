@@ -1,6 +1,6 @@
 # Config
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-22
 
 Where tunable behaviour lives, and the rule that separates a knob from an identifier. Config-driven with sane defaults is a project principle ([principles.md](principles.md), Guardrail #6): a fresh clone runs on the defaults, and no threshold, cap or source list is hardcoded in code.
 
@@ -22,21 +22,24 @@ Measured 2026-09-17, before the rule was enforced: `idhazh.json` did not name **
 
 **Owns, not declares, and the difference is load-bearing.** Three blocks sit on two models, and only one file is their source: `appearance.json` owns everything the published surface draws, while `idhazh.json` keeps `ui`, `console` and `assist` as the read-side migration's middle layer. Filling those legacy blocks out to their model would give one knob two answers in two files - the frontend merges the appearance block over the legacy one, so the loser is edited and nothing happens. `CONFIG_NOT_OWNED` names each side's exclusions, derived from the `MOVED_BLOCKS` and `PIPELINE_OWNED` facts that already governed it.
 
+**One knob is absent on purpose.** `summarizer_reasoning` is the digest's optional thinking setting, and the committed `idhazh.json` leaves it out because absent is the value that lets every preset keep its own choice: a trial that names another preset moves only `models_file`, so a committed setting would decide for presets it was never written for. The model's dump leaves an unset key out, so the check below does not ask for it ([the setting](config/model-file.md#the-digests-setting-is-optional)).
+
 `test_the_config_file_names_every_knob_it_owns` holds every file in `CONFIG_FILES` to this. The fix when it fails is never a hand edit: regenerate through the model, then put back what another file owns.
 
 **What this costs, stated rather than implied.** `idhazh.json` grew from 9,499 to 10,133 bytes and `appearance.json` from 2,856 to 2,911. A reader now scrolls past knobs nobody has moved off their default. That is the price of the alternative being a control surface you can only discover by reading Python.
 
 ## Where a knob is written up
 
-Eight pages, one question each. Arrive at the one holding your question and stop.
+Each page answers one question. Arrive at the one holding your question and stop.
 
 | Page | The question it answers |
 | --- | --- |
 | this one | What is a knob, what is not one, and what happens to one nothing reads |
 | [config/model-file.md](config/model-file.md) | Which model runs, and what runtime settings and turn markers are declared for those exact bytes |
+| [config/content-similarity-judge.md](config/content-similarity-judge.md) | Which settings bound the story judge's request and optional explanation |
 | [config/appearance.md](config/appearance.md) | What a reader's page and an operator's console are drawn from, and which file owns a key two files name |
 | [config/summary-length.md](config/summary-length.md) | How much of an article is read, whether it is summarized, and what a training candidate must clear |
-| [config/source-lifecycle.md](config/source-lifecycle.md) | When a run stops asking a feed, when an address is retired, and what keeps a link out |
+| [config/source-lifecycle.md](config/source-lifecycle.md) | Which settings rest, retire or keep out a feed, and what the `collect` settings that remain tune |
 | [config/run-limits.md](config/run-limits.md) | Whether a number is a guard, an alarm or a limit - the run shape, the job bounds and the page ceilings |
 | [config/retention-ages.md](config/retention-ages.md) | Which instruments run, and how long what they write is kept |
 | [config/idhazh-gardener.md](config/idhazh-gardener.md) | What the gardener may delete and rewrite, how each of its tasks is declared, and what the loader refuses |
@@ -52,7 +55,7 @@ Knobs, by the surface they tune:
 - **Sources** - which feeds or listings are consulted, and the filters a candidate link must survive ([config/source-lifecycle.md](config/source-lifecycle.md)).
 - **Extraction** - the truncation cap, the retry budget, backoff, what counts as an oversized body, shape-signal thresholds, shape enforcement switches, and paywall fallback markers ([config/summary-length.md](config/summary-length.md)).
 - **Text analysis** - the address, language and per-call deadline of the local service that names an article's people and places, and `elements.label_kinds`, which says what each of its labels becomes in the element table. The address is refused unless it names this machine, so article text goes only where the digest job started a service (`CLAUDE.md` Guardrail #11).
-- **Model** - which model reference and quantisation, the context size, thread count, and the sampling parameters that pin determinism ([config/model-file.md](config/model-file.md)).
+- **Model** - which model reference and quantisation, the context size, thread count, and the sampling parameters that pin determinism, and optionally whether the digest's model thinks ([config/model-file.md](config/model-file.md)).
 - **Summarize** - the quotation cap the prompt states and the picture-plan flag ([config/summary-length.md](config/summary-length.md)). Nothing here asks the model for a length.
 - **Evaluation** - the confidence band thresholds, the copy reject ceiling, the faithfulness window and its overlap, and the spot-check sample size ([evaluation.md](evaluation.md)).
 - **Run shape** - the safety ceiling, the batch size, per-job timeouts, and concurrency ([pipeline-loop.md](pipeline-loop.md)). Every knob here is the digest pipeline's; the judging night's own clock is in `config/llm_council.json` ([config/run-limits.md](config/run-limits.md)).
@@ -98,9 +101,9 @@ A third category is in `config/`, is a knob, and is still not there to be tuned:
 
 A knob that no code path reads is worse than clutter. It reads as a control, so the next person to open the file sizes the system by what the knobs claim - and eventually somebody changes one and waits for an effect that never arrives.
 
-Three were removed this way, each describing a mechanism that does not exist:
+Two were removed this way, each describing a mechanism that does not exist:
 
-- A per-feed `weight` on a salience feed. An aggregator has no subject taxonomy to be graded on, so there was nothing for a per-feed weight to express, and what a vote was worth was one number for every aggregator rather than one per feed. That number, `collect.front_page_bonus`, was itself removed on 2026-09-13 under the retirement condition it shipped with ([../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-speculative-term-ships-with-the-condition-that-retires-it)) - so a vote is now a published fact about a story and moves no score at all. **The feed weight on ordinary sources is untouched and load-bearing** - it multiplies the tier score ([../architecture/sources/discovery.md](../architecture/sources/discovery.md)).
+- A per-feed `weight` on a salience feed. An aggregator has no subject taxonomy to be graded on, so there was nothing for a per-feed weight to express, and what a vote was worth was one number for every aggregator rather than one per feed. That number, `collect.front_page_bonus`, was itself removed under the retirement condition it shipped with ([../architecture/sources/discovery.md](../architecture/sources/discovery.md#a-speculative-term-ships-with-the-condition-that-retires-it)), and no run reads an aggregator feed now, so no vote is cast. **The feed weight on ordinary sources is untouched and load-bearing** - the planner multiplies it by `curate_articles.source_authority_weight` ([../architecture/sources/feed-ingest-policies.md](../architecture/sources/feed-ingest-policies.md#global-controls-and-evidence)).
 - `Sources.live_feeds_for`, a method with no caller that also disagreed with the code doing the job: it honoured `retired_on` and ignored `status`, so it would have read a draft feed. One concept, one home.
 
 ### The other failure: a vocabulary with no way to be applied
@@ -114,7 +117,7 @@ The fix, on 2026-08-26, was a `keywords` list on each lens and each event, holdi
 
 The lesson generalises past this file: **a config entry that declares a thing must also declare how the thing is decided, or it is decoration.** An id and a display name describe a label. They never describe a rule.
 
-The same day found the third shape of the same failure, and it is the worst of them: **a knob that is read, but always against an empty input.** `collect.watchlist_bonus` was read on every planned item and added to the score under `if watchlist_hit`, and it could never fire, because `watchlist_hit` was tested against a `watchlist_keys` the caller hardcoded to the empty set. Nothing here was dead code and nothing was unread config, and the term still never moved a number. A test asserting "the bonus lifts the score" passed the whole time, because the test supplied the flag itself. Fixed 2026-08-26: `config/watchlist.json` carries 30 entities and the flag comes from their aliases. The test now pins each term's **size** against its knob rather than only its direction, which is the check that would have caught it.
+The same day found the third shape of the same failure, and it is the worst of them: **a knob that is read, but always against an empty input.** A watchlist score bonus was read on every planned item and added to the score under `if watchlist_hit`, and it could never fire, because `watchlist_hit` was tested against a `watchlist_keys` the caller hardcoded to the empty set. Nothing here was dead code and nothing was unread config, and the term still never moved a number. A test asserting "the bonus lifts the score" passed the whole time, because the test supplied the flag itself. The check that would have caught it pins each term's **size** against its knob rather than only its direction.
 
 ### Removing a config field updates its authored inputs
 
@@ -130,7 +133,7 @@ unrelated settings can follow the current config reader.
 
 A config file that a judge reads on its nightly run carries `version`: the UTC date (`YYYY-MM-DD`, never an integer) of the last edit that changed one of its values. Whoever changes a value bumps `version` in the same commit. Nothing checks that the bump happened, so the diff of every value change should show it. Two files carry it: `config/judges/content-similarity-judge.json`, the draw and threshold settings, and `config/judges/content-similarity-canaries.json`, the known-answer pairs the judge checks itself against ([what a pair is](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md#the-known-answer-pairs)). In the pairs file a value is any summary, label, expected answer or pair, so a pair changes by a reviewed edit that bumps `version`, and nothing refreshes it from the published days. No other config file carries a revision date yet, and the offline evaluation settings file beside them has none because no night reads it.
 
-`config_versions()` in `backend/idhazh/content_similarity_judge/settings.py` returns the date of each judge-owned file a night read as one line of ASCII JSON keyed by the file's path under `config/`: `{"judges/content-similarity-canaries.json":"YYYY-MM-DD","judges/content-similarity-judge.json":"YYYY-MM-DD"}`. A new judge-owned file adds a key to that text and never a column to the records that carry it. The loader of each file refuses a `version` that is missing, is not a real calendar date, or is later than today's date in UTC, which is how a local date that is already tomorrow in UTC reads, so write the UTC date.
+[`deriveSimilarityReading`](../../services/content-similarity-judge/src/derive-similarity-reading.ts) and [`loadSimilarityConfig`](../../services/content-similarity-judge/src/read-similarity-config.ts) in `services/content-similarity-judge` record the date of each judge-owned file a night read as one line of ASCII JSON keyed by the file's path under `config/`: `{"judges/content-similarity-canaries.json":"YYYY-MM-DD","judges/content-similarity-judge.json":"YYYY-MM-DD"}`. A new judge-owned file adds a key to that text and never a column to the records that carry it. The loader of each file refuses a `version` that is missing, is not a real calendar date, or is later than today's date in UTC, which is how a local date that is already tomorrow in UTC reads, so write the UTC date.
 
 It is a revision date and not a schema version, so it needs no changelog and no read-side migration (the [authored-input rule](#removing-a-config-field-updates-its-authored-inputs)); a file's shape still changes together with its model. The reasons for a date and for one text are under [Design rationale](#design-rationale).
 

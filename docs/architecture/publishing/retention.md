@@ -1,6 +1,6 @@
 # Retention
 
-**Last Updated**: 2026-10-25
+**Last Updated**: 2026-12-21
 
 What the app may delete, what must survive, and the safeguards before deletion.
 [layout.md](layout.md) owns publication. The [gardener](idhazh-gardener.md)
@@ -21,7 +21,7 @@ own the active windows, deletion ceilings and dry-run settings.
 
 Removing a committed file bounds the live tree, not its Git history. Only the
 gardener's `history` job has standing permission to rewrite that history under
-[CLAUDE.md section 8](../../../CLAUDE.md). Once the rewrite removes the old
+[CLAUDE.md section 7](../../../CLAUDE.md). Once the rewrite removes the old
 history, a revert cannot recover the deleted data.
 
 ## Published days and visuals
@@ -101,7 +101,7 @@ idhazh telemetry prune --target <ledger> --since <YYYY-MM-DD> --until <YYYY-MM-D
 - Both ends are inclusive. Equal endpoints select one day.
 - Dry run is the default and reports the selected paths. `--no-dry-run` permits deletion.
 - `--max-deletes` bounds a pass and reports where to resume. Without it, the supplied range sets the default bound.
-- `published` and `seen` are refused because forgetting their records permits repeat publication or discovery.
+- `published` and `seen` are refused by their compaction declarations, which print their own reasons.
 - A ledger the door files (`raw-and-compact` in `config/ledgers.json`) is a target unless its compaction declaration's `prune_refusal` gives a reason, which the command prints as its refusal. A pass deletes the days' raw files and rebuilds each daily, monthly or yearly file that holds them without their rows; a file left with no row stays as an empty file. A live pass also takes `--run-id` and `--commit`, which each rebuilt file names as its writer.
 - `summary-quality-evals` is refused by its declaration: every eval row is kept for ever.
 - Do not point the command at unsupported raw trees or file layouts. Their owning tasks decide retention.

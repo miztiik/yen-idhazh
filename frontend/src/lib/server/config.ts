@@ -27,6 +27,8 @@ import { consoleDestinationIds } from '../console/console-destinations';
 import { REPO_ROOT } from './payload';
 import type { NumberFormatConfig } from '../number-format';
 import { resolveConsoleStyle, type ConsoleStyleInput } from '../console/console-style';
+import type { StoryComparisonColors } from '../visual/comparison-colors';
+import type { ReaderPaletteInput } from '../../../scripts/reader-palette';
 export type { ConsoleStyleConfig, ConsoleType } from '../console/console-style';
 
 export { routeConsolesFrom } from '../console/route-console';
@@ -91,11 +93,6 @@ export type ReaderUiConfig = UiConfig & { chart_tick_density: number };
 /** What the console needs to say whether a run went well. */
 export interface RunConfig {
 	success_floor_pct: number;
-	/** The most articles one run may publish. The console divides the site's
-	 * headroom by this rather than by an average of the days on disk: a quiet
-	 * day is not evidence the next one will be quiet, and a runway has to be the
-	 * worst case to be worth printing (Guardrail #10). */
-	safety_ceiling_per_run: number;
 }
 
 /** What the console needs to say how much room the site has left. */
@@ -313,8 +310,8 @@ export interface ExplorerConfig {
  * `assistConfig()` returns is inlined into the prerendered `/archive/`
  * document, so a knob no component opens would ride to every reader who ever
  * loads that page. `max_tokens` and `min_readable_letter_share` belong to the
- * encoder, read by `backend/idhazh/embed.py`, and the `model_` keys to the
- * build.
+ * encoder, read by the digest when it asks the search encoder for vectors, and
+ * the `model_` keys to the build.
  *
  * The browser needs its own token cap and holds one in `$lib/assist/loader.ts`,
  * hardcoded. That is a second copy of one number and it is a real defect, but
@@ -509,15 +506,14 @@ const DEFAULTS: UiConfig = {
 };
 
 const RUN_DEFAULTS: RunConfig = {
-	success_floor_pct: 70,
-	safety_ceiling_per_run: 80
+	success_floor_pct: 70
 };
 const VISUALS_DEFAULTS: VisualsConfig = {
 	min_chart_points: 3,
 	number_format: NUMBER_FORMAT_DEFAULTS
 };
-// `SameStoryConfig.floor_min`'s own default, for a checkout with no config file.
-const SAME_STORY_FLOOR = 0.94;
+// `Recipe.policy.floor_min`'s committed default, for a checkout with no config file.
+const SAME_STORY_FLOOR = 0.85;
 const RETENTION_DEFAULTS: RetentionConfig = { site_budget_mb: 800 };
 // The same three values `ObservabilityConfig` declares in the contract, so a
 // checkout with no config file prices a run at the documented starting rate
@@ -605,7 +601,7 @@ const EXPLORER_DEFAULTS: ExplorerConfig = {
   SELECT NULL::BIGINT AS server_prompt_tokens, NULL::DOUBLE AS server_prompt_seconds WHERE FALSE
 ), serving AS (
   SELECT host_unit_id, run_id, attempt, count(*) AS observations,
-         max(server_prompt_tokens) AS tokens, max(server_prompt_seconds) AS seconds
+         max("llamacpp:prompt_tokens_total") AS tokens, max("llamacpp:prompt_seconds_total") AS seconds
   FROM "task-performance"
   WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'
     AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL
@@ -711,14 +707,6 @@ interface RawConfig {
 	};
 	/** The ledger settings the site reads. */
 	ledger?: LedgerBlock;
-	/** Where the merge line's own block sits. Nested under `same_story` rather
-	 * than flat, because a knob whose legal value depends on another knob's value
-	 * belongs where a validator can see both. */
-	assemble?: {
-		same_story?: {
-			floor_min?: number;
-		};
-	};
 }
 
 /** Keys the `digest` block carries that no page reads.
@@ -786,13 +774,8 @@ interface RawAppearance {
 	chart?: Partial<ChartConfig> & {
 		story_geometry?: Partial<StoryChartGeometryConfig>;
 	};
-	reader_palette?: {
-		dark?: {
-			stance_pairs?: readonly unknown[];
-			label_ramp?: { count?: number };
-			source_ramp?: { count?: number };
-		};
-	};
+	story_comparison_colors?: StoryComparisonColors;
+	reader_palette?: ReaderPaletteInput;
 	icons?: Partial<IconsConfig>;
 	motion?: Partial<MotionConfig>;
 }
@@ -975,9 +958,36 @@ export function runConfig(): RunConfig {
 	return { ...RUN_DEFAULTS, ...(raw().run ?? {}) };
 }
 
-/** The current assembly floor, shown beside the Judge's recorded sampling references. */
+interface RawClusterSettings {
+	recipe_file?: string;
+}
+
+interface RawClusterRecipe {
+	policy?: {
+		floor_min?: number;
+	};
+}
+
+const clusterSettings = once<RawClusterSettings>('config', 'cluster-stories', 'settings.json');
+
+/** The current clustering merge floor from the selected cluster recipe, shown beside Judge references. */
 export function committedFloor(): number {
-	return raw().assemble?.same_story?.floor_min ?? SAME_STORY_FLOOR;
+	const recipeFile = clusterSettings().recipe_file;
+	if (typeof recipeFile !== 'string' || !recipeFile.startsWith('config/')) {
+		return SAME_STORY_FLOOR;
+	}
+	const segments = recipeFile.split('/');
+	if (
+		segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\'))
+	) {
+		throw new Error('config/cluster-stories/settings.json recipe_file contains an invalid path.');
+	}
+	const floor = readJson<RawClusterRecipe>(...segments)?.policy?.floor_min;
+	if (floor === undefined) return SAME_STORY_FLOOR;
+	if (typeof floor !== 'number' || !Number.isFinite(floor) || floor < 0 || floor > 1) {
+		throw new Error(`${recipeFile} policy.floor_min must be a number from 0 to 1.`);
+	}
+	return floor;
 }
 
 /** The visual planner's floor, and only that.
@@ -1145,6 +1155,14 @@ export function motionConfig(): MotionConfig {
 	return { ...MOTION_DEFAULTS, ...(appearance().motion ?? {}) };
 }
 
+export function storyComparisonColorsConfig(): StoryComparisonColors | undefined {
+	return appearance().story_comparison_colors;
+}
+
+export function readerPaletteConfig(): ReaderPaletteInput | undefined {
+	return appearance().reader_palette;
+}
+
 export interface ReaderPaletteCounts {
 	stancePairs: number;
 	labelTones: number;
@@ -1199,4 +1217,19 @@ export function operationsCorpusConfig(): OperationsCorpusConfig {
 	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'digest.yml');
 	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
 	return { capacity_rows: capacity, monthly_refresh_percent: refresh, schedule_slots_utc_min: slots };
+}
+
+export interface OperationsGardenerConfig {
+	readonly shards: number;
+	readonly schedule_slots_utc_min: readonly number[];
+}
+
+/** Configured Gardener shard count and scheduled daily UTC wake slots. */
+export function operationsGardenerConfig(): OperationsGardenerConfig {
+	const policy = readJson<{ shards?: unknown }>('config', 'gardener', 'config', 'idhazh_gardener.json');
+	const shards = typeof policy?.shards === 'number' && Number.isSafeInteger(policy.shards) && policy.shards > 0
+		? policy.shards : 5;
+	const workflowPath = join(REPO_ROOT, '.github', 'workflows', 'idhazh-gardener.yml');
+	const slots = existsSync(workflowPath) ? parseDailyCronMinutes(readFileSync(workflowPath, 'utf8')) : [];
+	return { shards, schedule_slots_utc_min: slots };
 }

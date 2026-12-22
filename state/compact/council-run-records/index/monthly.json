@@ -1,7 +1,8 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 10588,"covers": "2026-09","rows": 41}
+    {"bytes": 10588,"covers": "2026-09","rows": 41},
+    {"bytes": 15243,"covers": "2026-10","rows": 165}
   ],
   "ledger": "council-run-records",
   "period": "monthly",

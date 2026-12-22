@@ -243,3 +243,83 @@ def test_explicit_mode_overrides_configuration_without_selecting_relevance(
         "reference_summary_text"
     ]
     assert request.consistency_source_mode == selected
+
+
+def test_typescript_caller_wire_schemas_match_python_unieval_fields_and_vocabularies() -> None:
+    import shutil
+    import subprocess
+
+    from summary_evaluator.serve_http.contracts.api_health import ApiHealth
+    from summary_evaluator.serve_http.contracts.server_event import ApiDiagnosticData, ServerEvent
+    from summary_evaluator.unieval.contracts.unieval_result import UnievalHealth
+
+    bun = shutil.which("bun")
+    caller_zod = REPOSITORY / "tools" / "summary-eval" / "node_modules" / "zod" / "package.json"
+    if bun is None or not caller_zod.is_file():
+        pytest.fail(
+            "TypeScript UniEval wire binding requires Bun and tools/summary-eval dependencies. "
+            "Run bun install --frozen-lockfile --cwd tools/summary-eval."
+        )
+    bridge = (
+        REPOSITORY / "services" / "summary_evaluator" / "tests" / "check_unieval_wire_schemas.ts"
+    )
+    event = ServerEvent.diagnostic(
+        ApiDiagnosticData(component="unieval", action="cancelled", level="ERROR", http_status=503)
+    )
+    with pytest.raises(ValidationError, match="UTC"):
+        ServerEvent.model_validate_json(
+            json.dumps({**event.model_dump(mode="json"), "time": "2026-12-17T01:00:00+01:00"})
+        )
+    completed = subprocess.run(
+        [bun, "run", "--no-install", str(bridge), event.model_dump_json()],
+        cwd=REPOSITORY,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    exported = json.loads(completed.stdout)
+
+    def collect_enums(node: object) -> set[str]:
+        if isinstance(node, dict):
+            found = set(node.get("enum", ()))
+            for child in node.values():
+                found |= collect_enums(child)
+            return found
+        if isinstance(node, list):
+            found = set()
+            for item in node:
+                found |= collect_enums(item)
+            return found
+        return set()
+
+    py_err_schema = UnievalError.model_json_schema()
+    py_health_schema = UnievalHealth.model_json_schema()
+    assert tuple(exported["dimensions"]) == DIMENSIONS
+    assert set(exported["errorCodes"]) == collect_enums(py_err_schema["properties"]["code"])
+    assert set(exported["healthErrorCodes"]) == collect_enums(
+        py_health_schema["properties"]["failure_code"]
+    )
+    assert exported["errorMessages"] == {
+        code: policy.message for code, policy in POLICIES.items()
+    }
+    assert exported["httpStatuses"] == {
+        code: policy.http_status for code, policy in POLICIES.items()
+    }
+    assert exported["acceptsEvent"]
+    assert not exported["acceptsNonUtcEvent"]
+
+    for name, py_model in (
+        ("UnievalRequest", UnievalRequest),
+        ("UnievalResult", UnievalResult),
+        ("UnievalHealth", UnievalHealth),
+        ("ApiHealth", ApiHealth),
+        ("ServerEvent", ServerEvent),
+    ):
+        ts_schema = exported["schemas"][name]
+        py_schema = py_model.model_json_schema()
+        assert ts_schema["version"] == py_schema["version"], name
+        assert set(ts_schema["properties"]) == set(py_schema["properties"]), name
+        assert set(ts_schema["required"]) == set(py_schema["required"]), name
+        assert ts_schema["additionalProperties"] is False, name

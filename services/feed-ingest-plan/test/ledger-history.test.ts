@@ -6,19 +6,21 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   COMPACT_INDEX_VERSION, PlanRunRowContract, SelectedArticleRowContract,
-  SelectedArticleRowSchema,
+  SelectedArticleRowSchema, deriveUrlKey,
 } from "@idhazh/common-contracts";
+import { ITEM_HEALTH_ROW_VERSION, ItemHealthRowSchema } from "@idhazh/common-contracts/schemas/item-health-row";
 import { persistLedger, PlannerUnsupportedFormatError } from "@idhazh/ledger-file-writer";
 import { tableFromIPC, tableToIPC } from "apache-arrow";
 import initializeParquet, {
   Table as WasmTable, WriterPropertiesBuilder, readMetadata, readParquet, writeParquet,
 } from "parquet-wasm/esm";
 import { plannerRecordings } from "../../../packages/ledger-file-writer/test/planner-recordings";
-import { readLedgerParquet } from "../src/read-ledger-history/read-parquet";
-import { readLedgerDay } from "../src/read-ledger-history/read-period";
+import { readLedgerParquet } from "@idhazh/ledger-file-writer";
+import { readLedgerDay } from "@idhazh/ledger-file-writer";
+import { ItemHealthFailureProjectionContract } from "../src/read-ledger-history/item-health-failure";
 import { readPlannerParquet } from "../src/read-ledger-history/read-planner-parquet";
 import { readPlannerDay } from "../src/read-ledger-history/read-planner-history";
-import { PublishedRowSchema, PUBLISHED_ROW_SCHEMA_VERSION } from "../src/metrics/publication-evidence";
+import { PublishedRowSchema, PUBLISHED_ROW_SCHEMA_VERSION } from "@idhazh/common-contracts";
 import {
   compactRows, registration, settings, writer, writeRows,
 } from "./partition-fixtures";
@@ -77,6 +79,27 @@ test("native raw and daily reads preserve another family's original writer ident
     expect(current.rows).toEqual([selection()]);
     expect(current.envelope).not.toHaveProperty("identity");
     await expect(readLedgerParquet(join(root, planner.files[0]!.path), "selected-articles", SelectedArticleRowContract)).rejects.toThrow();
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("the item-health failure projection accepts a row filed by a different run", async () => {
+  const root = await mkdtemp(join(tmpdir(), "history-item-health-"));
+  try {
+    const canonical_url = "https://example.org/article";
+    const failure = { date: day, url_key: deriveUrlKey(canonical_url), outcome: "failed", code: "network_error" } as const;
+    const row = ItemHealthRowSchema.parse({
+      ...failure, run_id: `${day}-1`, item_id: "recorded-item-01", canonical_url,
+      vertical: null, source_id: "recorded-news", stage: "fetch",
+    });
+    const contract = { schema: ItemHealthRowSchema, schemaVersion: ITEM_HEALTH_ROW_VERSION };
+    const filing = { ...writer(`${day}-2`), job: "assemble", pipeline_name: "digest", task_name: "assemble" };
+    const written = await writeRows(root, "item-health", day, contract, [row], filing);
+    const input = { ledger: "item-health" as const, day, rawFiles: [join(root, written.files[0]!.path)] };
+    const full = await readLedgerDay({ ...input, contract });
+    expect(full.files[0]!.envelope.identity).toEqual(filing);
+    expect(full.rows[0]!.identity.run_id).toBe(row.run_id);
+    const projected = await readLedgerDay({ ...input, contract: ItemHealthFailureProjectionContract });
+    expect(projected.rows).toEqual([{ identity: full.rows[0]!.identity, row: failure }]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

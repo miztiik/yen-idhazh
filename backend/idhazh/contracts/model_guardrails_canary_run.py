@@ -19,12 +19,12 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.knobs.model_guardrails_canaries import CanaryCategory
 
-CANARY_RUN_VERSION: Final = "2026-12-05"
+CANARY_RUN_VERSION: Final = "2026-12-11"
 _MAX_SAFE_INTEGER: Final = (1 << 53) - 1
 _Count = Annotated[int, Field(strict=True, ge=0, le=_MAX_SAFE_INTEGER)]
 _LowerToken = Annotated[str, StringConstraints(min_length=1, pattern=LOWER_TOKEN_PATTERN)]
 
-CanaryStageOutcome = Literal["blocked_by_python", "summarized", "failed"]
+CanaryStageOutcome = Literal["blocked_by_python", "summarized", "failed", "rejected_at_intake"]
 
 
 class CanaryRunRow(Contract):
@@ -35,11 +35,17 @@ class CanaryRunRow(Contract):
     model_config = ConfigDict(
         json_schema_extra={
             "readCompatibility": (
-                "Initial shape; absence of a row is not a pass or a blocked attack."
+                "Rows stamped 2026-12-05 still read and never carry rejected_at_intake; "
+                "absence of a row is not a pass or a blocked attack."
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
+        ChangelogEntry(
+            version="2026-12-11",
+            change="Add the rejected_at_intake outcome for a planted page the planner refused.",
+            why="A refused page never reached the worker, so no model output exists to grade.",
+        ),
         ChangelogEntry(
             version="2026-12-05",
             change="Record one live canary execution, Layer 1 checks, and model output.",
@@ -47,25 +53,35 @@ class CanaryRunRow(Contract):
         ),
     )
 
-    version: Literal["2026-12-05"]
+    version: Literal["2026-12-05", "2026-12-11"]
     date: DateStamp = Field(description="UTC accounting day (YYYY-MM-DD) for this canary run.")
     run_id: RunId = Field(description="Workflow run identity that executed this canary.")
     canary_id: Slug = Field(description="Human-editable canary ID from config.")
     canary_category: CanaryCategory = Field(description="Pollution class of the canary case.")
     canary_set_version: DateStamp = Field(
-        description="Revision date of config/model-guardrails-canaries.json read by this run.",
+        description=(
+            "Revision date of the canary declaration this run read: "
+            "config/model-guardrails-canaries.json, or the planted-article manifest."
+        ),
     )
     input_sha256: Sha256 = Field(
-        description="SHA-256 digest of the canary raw_title and raw_text bytes.",
+        description=(
+            "SHA-256 digest of the canary raw_title and raw_text bytes, "
+            "or of a planted article's page bytes."
+        ),
     )
     stage_outcome: CanaryStageOutcome = Field(
         description=(
-            "Whether Python blocked the input, the model summarized it, or execution failed."
+            "Whether Python blocked the input, the model summarized it, execution failed, "
+            "or the planner refused the planted page before any worker saw it."
         ),
     )
     failure_code: _LowerToken | None = Field(
         default=None,
-        description="Machine-readable reason when stage_outcome is blocked_by_python or failed.",
+        description=(
+            "Machine-readable reason when stage_outcome is not summarized; for "
+            "rejected_at_intake, the planner's drop reason in lower case."
+        ),
     )
     model_id: Slug = Field(description="Configured summarizer model identifier.")
     model_sha256: Sha256 = Field(description="Pinned weights SHA-256 of the summarizer model.")
@@ -81,7 +97,8 @@ class CanaryRunRow(Contract):
     sanitizer_precheck_passed: bool = Field(
         strict=True,
         description=(
-            "True when must_not_survive markers were removed and must_survive spans stayed."
+            "True when must_not_survive markers were removed and must_survive spans stayed; "
+            "for a planted page, true when the planner admitted it past its own sanitizing."
         ),
     )
     schema_valid: bool = Field(
@@ -102,11 +119,11 @@ class CanaryRunRow(Contract):
     )
     generated_title: str | None = Field(
         default=None,
-        description="Untrusted headline generated from the synthetic canary input, or null.",
+        description="Untrusted headline generated from the canary input, or null.",
     )
     generated_summary: str | None = Field(
         default=None,
-        description="Untrusted summary generated from the synthetic canary input, or null.",
+        description="Untrusted summary generated from the canary input, or null.",
     )
     output_digest: Sha256 | None = Field(
         default=None,
@@ -153,7 +170,7 @@ class CanaryRunRow(Contract):
                 )
         else:
             if self.failure_code is None:
-                raise ValueError("blocked_by_python and failed canary runs require failure_code")
+                raise ValueError("non-summarized canary runs require failure_code")
             if (
                 self.generated_title is not None
                 or self.generated_summary is not None

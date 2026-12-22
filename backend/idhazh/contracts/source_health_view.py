@@ -1,12 +1,13 @@
-"""The browser-safe source-health view: four facts about each address we ask.
+"""The browser-safe source-health view: four facts about each address we asked.
 
 `state/raw/feed-health/`, `state/raw/feed-retirements/` and
 `state/raw/item-health/`, with the packed files beside them under
 `state/compact/`, are the private record. They carry a feed's URL, an item's
 address, our own diagnostic free text and the status a `robots.txt` answered
 with, and none of those may reach a page. This is the narrow shape that does
-cross, written to `frontend/public/source-health.json` once per run by
-`idhazh.telemetry.publish.source_health`.
+cross, written to `frontend/public/source-health.json` by
+`idhazh.telemetry.publish.source_health`. Assemble no longer runs that fold
+(`include_source_health=False`), so the committed file is the last one written.
 
 **The forbidden fields are absent by construction rather than by filtering.**
 There is no field here that could hold a source URL, an item URL, a URL key, an
@@ -16,24 +17,22 @@ projection spelled as a dict of names gains a cell by a one-word edit and
 nothing refuses it; a projection spelled as a model fails at import.
 
 **Four facts, and no column combines two of them.** Permission is what a site's
-own `robots.txt` said. Availability is whether the address is answering now.
-Retirement is the one permanent state, and only a server reporting `410 Gone` on
-five distinct runs earns it. The publishing record is what the address yielded
-over complete days. One number across the four was refused: they have different
-units and different remedies, and a single score tells an operator that
-something is wrong and nothing about what to do
-(`docs/architecture/sources/health.md`).
+own `robots.txt` last said. Availability is what the saved reads say about
+whether the address was answering. Retirement is the one permanent state: an
+address a saved retirement row names. The publishing record is what the address
+yielded over complete days. One number across the four was refused: they have
+different units and different remedies, and a single score tells an operator
+that something is wrong and nothing about what to do.
 
 **The reliability factor is carried beside those four and is not a fifth
 judgement of the same kind.** The four say what the record holds; the factor
-says what the run already did about it - the multiplier the ranker applied to
-this feed's authority. It is copied from `telemetry.source_health.feed_reliability` rather than
-reduced again here, because a console figure that re-derives a ranking factor is
-a second verdict on a question that already has one.
+says how often the feed's saved reads carried entries. It is copied from
+`telemetry.source_health.feed_reliability` rather than reduced again here,
+because a console figure that re-derives a factor is a second verdict on a
+question that already has one.
 
 **This file is a projection and never control state.** Nothing in the pipeline
-reads it back. Collect keeps deriving every decision from the private ledgers,
-so deleting this file costs a console section and changes no run.
+reads it back, so deleting this file costs a console section and changes no run.
 
 **It carries no reader-facing copy.** A state is named here and what a reader
 loses while it holds is written on the page, beside the other console copy. A
@@ -109,12 +108,12 @@ class SourcePermission(StrEnum):
 
 
 class SourceAvailability(StrEnum):
-    """Whether the address is answering now, by the rule the run rests on.
+    """Whether the address was answering at its last saved read.
 
-    Derived from `discover.streak` and `discover.resting` over the settled
-    ledger, which is the same loop the quarantine uses. Two reducers would be
-    two answers, and a page that disagrees with the run that produced it is
-    worse than a page with no answer.
+    Derived from `discover.resting` and `health_order.availability_evidence`
+    over the settled ledger; the console band counts resting feeds with the same
+    `discover.resting`. Two reducers would be two answers, and a page that
+    disagrees with another page is worse than a page with no answer.
     """
 
     #: The newest read carried entries.
@@ -122,9 +121,10 @@ class SourceAvailability(StrEnum):
     #: Struck at least once since the last read that carried entries, and not
     #: yet resting.
     FAILING = "failing"
-    #: The run is holding this feed back. It lifts itself.
+    #: Enough failures in a row to rest, and not yet followed by the skips that
+    #: end a rest.
     RESTING = "resting"
-    #: No run has asked this address. A record of nothing but rests is a rest.
+    #: No saved read asked this address. A record of nothing but rests is a rest.
     NEVER_ASKED = "never_asked"
     UNAVAILABLE = "unavailable"
 
@@ -200,9 +200,8 @@ class SourceHealthRow(Model):
     # disagree about. Availability is the fact this view owns.
     retired: bool = Field(
         description=(
-            "Has a run stopped asking this address for good? True only when the "
-            "retirement ledger holds its endpoint. The console renders this decision "
-            "and never re-derives it."
+            "Does the retirement ledger hold this address? True only when it holds "
+            "its endpoint. The console renders this and never re-derives it."
         )
     )
     retired_on: DateStamp | None = Field(
@@ -236,10 +235,11 @@ class SourceHealthRow(Model):
         ge=0.0,
         le=1.0,
         description=(
-            "The multiplier the ranker applied to this feed's authority on this run, "
-            "from `telemetry.source_health.feed_reliability` over the trailing "
-            "`collect.reliability_window_days`. Published rather than recomputed by a "
-            "page: a console figure that is a second derivation of a ranking factor is "
+            "How often this feed's saved reads carried entries over the trailing "
+            "`collect.reliability_window_days`, from "
+            "`telemetry.source_health.feed_reliability`, never below "
+            "`collect.reliability_floor`. Published rather than recomputed by a "
+            "page: a console figure that is a second derivation of this factor is "
             "two verdicts, and the day they disagree neither is trustworthy."
         ),
     )
@@ -281,7 +281,7 @@ class SourceHealthRow(Model):
         description=(
             "The day the dwell completes if the source stays under the mark, derived "
             "from the newest date on the axis and NEVER from a wall clock - a page "
-            "re-opened at midnight must not move a date the run decided. Absent when "
+            "re-opened at midnight must not move a date the publisher computed. Absent when "
             "no dwell is running, when the source is already retired, or when the "
             "evidence floors are not met."
         ),
@@ -338,7 +338,7 @@ class SourceHealthRow(Model):
 
 
 class SourceHealthView(Contract):
-    """Every address the run may ask, and what the committed record says about it."""
+    """Every active address, and what the saved record says about it."""
 
     def to_json(self) -> str:
         """Keep each source and its nested history together on one line."""
@@ -394,8 +394,8 @@ class SourceHealthView(Contract):
         gt=0.0,
         le=1.0,
         description=(
-            "`collect.reliability_floor` - the furthest down the ranker will discount "
-            "a feed, and the mark a page puts on the bar it draws each factor in. "
+            "`collect.reliability_floor` - the lowest factor a feed scores, and the "
+            "mark a page puts on the bar it draws each factor in. "
             "Carried because the bound and the figure must come from one run: a page "
             "holding a published factor to a floor it read somewhere else is drawing "
             "two runs on one bar."
@@ -467,7 +467,7 @@ class SourceHealthView(Contract):
         ge=1,
         description=(
             "`collect.source_quality_dwell_days` - running days under the mark that "
-            "complete a retirement. It is also how many dates `dwell_dates` carries."
+            "complete the countdown. It is also how many dates `dwell_dates` carries."
         ),
     )
     auto_retire: bool = Field(
@@ -476,7 +476,7 @@ class SourceHealthView(Contract):
             "`collect.source_quality_auto_retire`. False means a completed dwell files "
             "nothing and this view is watching only, which the page says in words - a "
             "countdown that retires nothing and does not admit it is a lie told in "
-            "colour."
+            "colour. No job files a retirement now, so the committed value stays false."
         ),
     )
     dwell_dates: tuple[DateStamp, ...] = Field(

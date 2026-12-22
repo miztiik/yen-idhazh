@@ -1,0 +1,22 @@
+{
+  "name": "@idhazh/check-publication",
+  "version": "2026.12.19",
+  "private": true,
+  "type": "module",
+  "description": "Validates completed-site limits and published ledger contracts without adding published bytes.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/model-guardrails": "file:../../services/model-guardrails",
+    "apache-arrow": "^21.2.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

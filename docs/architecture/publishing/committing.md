@@ -1,18 +1,20 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-21
 
-Start here when a workflow delivers generated files. Python jobs use
-[`backend/utilities/publish_to_repo.py`](../../../backend/utilities/publish_to_repo.py)
-and its caller-specific adapters. TypeScript callers use
+Start here when a workflow delivers generated files. Python producers
+validate the completed work and send it to the native `main` transaction.
+TypeScript callers use
 [`packages/data-delivery`](../../../packages/data-delivery/src/index.ts) when
 they need Git or local artifact-directory output. The workflows are described
 in [GitHub Actions](../../reference/github-actions.md).
 
 Both paths require exact completed files and permissions declared separately.
-The Python publisher builds a private candidate on fetched `main`. The
-TypeScript `safe_persist_data` API does the same for Git output, without moving
-the caller's HEAD, index or sparse patterns. Neither API reruns a producer.
+The native writer builds a private candidate on fetched `main` without moving
+the caller's HEAD, index or sparse patterns. It never reruns a producer.
+Scheduled Digest publication and retained recovery instead use the same
+[job-local Publisher](../../reference/api-routing.md#current-digest-publisher-family)
+and its exact-base delivery batch.
 
 ## When committed data reaches the site
 
@@ -54,23 +56,23 @@ and verify the file and writer identity under the approved raw prefix.
 A recording retry uses the original root; it is not permission to re-create a
 lost file under a different identity or publish a receipt alone.
 
-The digest publisher admits only the current accounting day's raw Task
-Performance prefix, independently of the receipts, and only the tasks
-declared for its job. The work job can deliver `work` and `serve-summarizer`;
-the other jobs can deliver only their own task. Before delivery it checks
-the exact registered path, stored-row digest, file bytes and complete
-pipeline/task writer identity. A host reference must agree with the exact
-verified opening capture for the same execution. The opening can land by
-itself, even if the job produced no plan or closed task. Serving measurements
-go to Task Performance without rewriting the opening. Ordinary digest
-publication receipts alone do not authorize those task files.
+Digest callers admit only their own accounting day's raw Task Performance
+prefix and their declared operations, independently of the receipts. The
+Publisher delivers [its terminal observations](../../reference/task-performance-api.md#time-a-task)
+as an append-only batch, separate from the content candidate. Before delivery
+it checks the exact registered path, stored-row digest, original file bytes and
+complete pipeline/task writer identity. A host reference must agree with the
+exact verified opening capture for the same execution. The opening can land by
+itself, even if the job produced no closed task. Serving measurements go to
+Task Performance without rewriting the opening. Ordinary digest publication
+receipts alone do not authorize those task files.
 
 The [gardener control append](idhazh-gardener.md#control-runner-evidence) admits
 only named control receipts in the run's UTC day for the declared producer
 attempts. Its raw host and Task Performance scopes do not grant any task-owned
 write, delete or rewrite authority.
 
-The Python publisher checks worktree evidence, filtered Git blobs and candidate entries.
+Native delivery checks worktree evidence, filtered Git blobs and candidate entries.
 Only mode `100644` is accepted. Literal paths, whole-segment permissions,
 symlink/junction parents, executable/submodule conversions, disjoint operations
 and the absence of foreign candidate changes are checked before pushing.
@@ -82,13 +84,15 @@ Pre-staged files never ride along.
 | --- | --- |
 | Gardener | Reapply exact operations only while every target matches its source; otherwise skip the whole shard, including its record. Never rerun tasks. |
 | Council | Reparent completed immutable bytes; refuse a different committed blob at the same UUID. Mutable tenant files need unchanged baselines. Never merge text or rerun judges. |
-| Digest PLAN/WORK | Preserve raw files and replay only named inventory changes through the existing inventory writer. Imported tip state is a baseline, not generated output. |
+| Digest WORK | Preserve raw files and replay only named inventory changes through the existing inventory writer. Imported tip state is a baseline, not generated output. |
 | Digest ASSEMBLE | Preserve completed raw/fragments/items and regenerate the derived set against fresh named inputs. Group saved summaries through the owned cluster and encoder APIs; never regenerate summaries. |
 
 The rebuilt day determines which chart files to publish. Assembly writes
 missing charts from saved decisions only for stories that still reference them,
 preserves referenced chart bytes already on `main`, and records the inventory
 afterward. The consistency check still refuses unreferenced files from `main`.
+Grouping can hide an alternate telling from the main list; it does not remove
+a chart that the stored edition still names.
 
 The `story-clusters` observation is part of the digest candidate. The
 publisher validates its exact digest, accepted base, recipe and execution
@@ -96,6 +100,8 @@ receipt. A rebuild reads the winning active slice and published addresses
 before applying its saved fragments. It can replace its unpublished draft
 but not an accepted raw file; the winning day sequence carries terminal
 lifecycle entries forward. An unchanged result files nothing new.
+If the fragment ledger is paused or retired, the Publisher refuses a changed
+edition rather than publishing a day it cannot replay.
 
 The selected Top stories and selection run observations follow the same
 candidate rule. A run with zero selected leads writes no `selected-top-stories`
@@ -108,10 +114,12 @@ carry sequential slot positions `1..leads_selected`.
 The [native corpus operation](../../reference/harvest-corpus-api.md) prepares
 once from authenticated current-attempt Articles. Its output stays separate
 from mandatory digest evidence and Pages inputs. Before the first candidate
-and each ordinary push retry, the digest publisher verifies the original seal,
-execution identity, pinned manifest, named plain-file entries, exact LF part
-bytes, row arithmetic, preparation month and absence of an existing receipt for
-that attempt. It never reruns harvesting or reopens worker inputs.
+and each ordinary push retry, the native digest publisher rereads the same
+completed handoff and seal, checks the full writer identity and compares the
+pinned manifest and named plain-file entries with the exact candidate parent.
+It verifies LF part bytes, row arithmetic, preparation month and absence of a
+receipt for that attempt in both the observation day's raw files and its
+indexed compact periods. It never reruns harvesting or reopens worker inputs.
 
 An unchanged parent permits the same prepared update to travel with the digest.
 A changed corpus or expired preparation month drops the update and may file a
@@ -123,23 +131,26 @@ active checkout files. A receipt cannot authorize corpus paths, and a corpus
 update cannot land without its receipt. All optional verification Git operations
 use an earlier cutoff that reserves the configured corpus `operation_timeout_ms`
 for mandatory publication; reaching that cutoff drops the optional group.
+The native writer uses the configured Parquet format and can check historical
+JSON receipts. Selecting JSON for new writes drops the optional group rather
+than silently changing its format.
 Post-push verification checks mandatory digest operations only. A later corpus-
 only advance cannot turn a delivered digest into a lost publication. Success
 does not assert an unverified current corpus outcome.
 
 A failed digest rebuild publishes no partial derived set. Rebuilding retains
-the original producer's plan/config-derived shard count. The final site build
+the original producer's planner-derived shard count. The final site build
 imports both public files and its raw state, indexes and index-named compact
 heads from one observed published tip. An import validates all named local
 files first and refuses foreign changes.
 
-For selected input, the native plan binds the member checksum, producing
-attempt and revision, config digest, and ordered items. The existing digest
-publisher checks the completed fragment against the candidate's exact base on
-first admission and on a changed tip. The base digest and manifest must be
+For selected input, the plan the planner's file makes lists the ordered items.
+The existing digest publisher checks the completed fragment against that plan
+and the candidate's exact base on first admission and on a changed tip. The
+base digest and manifest must be
 paired and name the same date. Items whose IDs the edition already holds are
-dropped by the existing merge; the gate checks the day ceiling and published
-URL keys only for the remaining items. With no remaining items it does not
+dropped by the existing merge; the gate checks published URL keys only for the
+remaining items. With no remaining items it does not
 read the published ledger. A run present without its retained fragment, or a
 retained fragment whose run is absent, refuses delivery. A day can
 hold both Python-planned and TypeScript-planned runs: each keeps its rank
@@ -151,16 +162,26 @@ item is in the edition at the same source address and every item attributed
 to that run is in the fragment. It does not open the private selection again or
 replace the legacy global source-health view.
 
-Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with an
-explicit saved source plan. The content run retains its source code revision;
+Assembly recovery performs no corpus operation. It uses the same adapter and fresh-main preparation with the
+plan its planner's selected-articles file makes, read in memory; no plan file is
+saved or committed for it. The content run retains its source code revision;
 the new raw writes and receipts carry the recovery execution's identity.
 The utility never presents the source worker as the writer of new bytes.
-Recovery alone adds independent authority to import the one validated original
-plan file unchanged, including when PLAN's push never landed. Matching committed
-bytes are retained; a different immutable file at that name refuses delivery.
-Normal assembly gains no run-plan permission.
 The [manual recovery entry](../../reference/github-actions.md#assembly-recovery)
 defines artifact validation and the checks that must precede its delivery.
+
+The native recovery intake binds the saved selection to the source run, attempt
+and revision, verifies each archive digest, and validates every worker member
+against the shared handoff contracts before staging. It keeps the authoritative
+worker matrix and each shard's original bytes for the same admission used by
+current publication. The streaming archive reader rejects unsafe members and
+enforces member and expanded-size limits. `config/digest-publisher-intake.json`
+sets the shared Work member limits and separate compressed archive budgets;
+the Publisher reads them from its verified execution revision. Cancellation
+stops archive reads; its archive dependencies add no published-site bytes.
+The native console band reads its completeness and decline-rate controls from
+`config/digest-publisher-console.json`, alongside the existing appearance and
+run settings from the execution revision.
 
 Input windows include the planning readers' configured seen and published
 boundaries, not only the console's shorter window. With unbounded published
@@ -175,41 +196,39 @@ land while that task failure keeps the job red. No tenants means no row and no c
 Sparse tenant inputs are resolved separately, from named paths/periods/indexes
 in the chosen source tree; an unavailable blob is an error, not absence.
 
-Vector backfill is an additional client of `record_publish.py`; it observes its
-real producer and has a separate concrete declaration. The pipeline-test
+Vector backfill prepares exact replacements for repaired days and their month
+indexes in private scratch. The private `jsonc-parser` dependency changes only
+the digest version and embeddings, keeping historical story bytes intact
+without adding anything to the site bundle. Both candidate checks read the
+canary list from the exact execution revision. On a newer base it preserves the prepared
+bytes, refuses a competing change to a target, and refreshes the inventory
+over the winning base. The pipeline-test
 publisher checks downloaded artifacts, executed raw identities and declared
-case roots before invoking the same publisher. Empty artifacts publish
-nothing; committed UUID collisions and foreign local bytes are refused.
-
-Encoder comparison uses `encoder_publish.py`. Collection still runs when
-`commit_readings` is false; only publication is skipped. The adapter confirms
-the downloaded pair set, the generated manifest and two reading files, and
-logs named by the selected config slugs. Other dataset files are not staged.
-The ignore rule allows logs only under `corpus/encoder-comparison-1/logs/`;
-scratch logs elsewhere remain ignored.
-Reused pairs retain unselected saved readings. These comparison files are
-replaceable: unrelated main changes can be kept, but a changed target refuses
-the whole stale comparison with exit 1. Artifacts remain available on refusal.
-The publisher uses the caller's commit message unchanged, with no added
-attribution tags.
-
-Each score invocation keeps machine evidence separate from its reading and
-vectors. Its `host-record-<encoder>` artifact includes only its completed native
-fingerprint and Task Performance writes and receipts. Telemetry off produces no host
-artifact. No checkout ledger directory is used as artifact input.
+case roots before invoking the same publisher. A file whose bytes are already
+the committed plain blob at its path is left out before the identity check: a
+runner's checkout holds the day's earlier dispatches, so its artifact carries
+their files beside its own. Empty artifacts, and artifacts holding only such
+files, publish nothing; a different committed blob at an existing path and
+foreign local bytes are refused.
 
 ## The deadline bounds retries
 
 `config/push-retry.json` supplies monotonic job deadlines and configured backoff.
 Normal digest publication and recovery both use the `assemble` writer key:
-their retry budget is 15 minutes within a 30-minute job. That budget covers
+their retry budget is 30 minutes within a 60-minute job. That budget covers
 rebuilding against the winner, candidate creation, push and verification.
+A candidate is valid only for the exact tip of `main` it was built on, so any
+commit that lands while one is prepared, such as the publisher's own
+performance commit, sends
+it back for another rebuild. A longer budget allows more rebuilds; it does not
+make one cheaper.
 Other writers keep their existing deadlines.
 Digest rebuilds can [repeat full-text encoding](../cluster-stories.md#retry-cost-and-vector-reuse)
 within that same budget.
 An optional limit counts actual pushes, not preparation/fetch iterations.
-Candidates have one parent: the fetched main used to build them. Ordinary
-non-force pushes name the candidate SHA and main explicitly, with `--no-thin`.
+Candidates have one parent: the fetched main used to build them. Pushes name
+the candidate SHA and main explicitly, with `--no-thin`. Exact-base delivery
+also leases the inspected parent, so it cannot replace a different tip.
 A failed or uncertain push is verified against **all** exact operations; one
 matching record does not prove publication.
 After fresh-base preparation, completion is checked again. An empty operation
@@ -220,8 +239,9 @@ The invoking checkout's [data delivery config](../../../config/data-delivery.jso
 is the single source of the Git `name` and `email` for Python publishers and
 TypeScript planner delivery. Both set the author and committer explicitly and
 keep that identity across retries, even when the candidate's base changes.
-A missing or invalid file stops delivery without falling back to local Git
-settings or inherited identity variables. Live telemetry snapshots, new
+A missing or invalid file stops candidate creation without falling back to
+local Git settings or inherited identity variables. A completed batch already
+on `main` does not need a new commit identity. Live telemetry snapshots, new
 corpus squash roots and prune records use the same file. Replayed commits
 retain their original identities and dates.
 
@@ -250,7 +270,8 @@ identity. Callers finish each file before handoff and do not change it during
 delivery. Ordinary Git delivery remains append-only. It refuses immutable
 collisions, writes unfiltered Git blobs and uses a private candidate on fetched
 `main`. Artifact-directory delivery remains immutable and compares bytes
-directly. Neither destination supports deletion.
+directly. The existing `safe_persist_data` destinations do not support
+deletion; the exact-base API below is Git-only.
 
 ### Deliver a verified batch
 
@@ -308,6 +329,160 @@ trace. A success must match the confirmed commit and complete target set.
 An absent, foreign or ambiguous outcome provides no count and cannot
 authorize replay. The HTTP status and body are unchanged.
 
+### Deliver completed Python output to main
+
+Pages outcomes, verified trials, Live telemetry run records, Gardener control
+evidence and Gardener shards keep their admission and writer identity in Python.
+Each producer starts one Bun child with the checkout and source root, sends the exact
+named writes and their original Git evidence over stdin, and reads one
+validated result from stdout. The child's write permissions come from the
+ledger registry or declared task scopes, not from paths in the batch. Neither
+the request nor the result is retained as a new artifact. Each caller still
+reports its own terminal outcome.
+
+The child uses the exact-base transaction on each inspected tip. Immutable
+files already present with identical bytes are not staged again. A different
+blob, unsafe parent, or clean filter that changes confirmed bytes refuses
+delivery. Replacements and deletions must match their original plain-file
+baselines unless all of the original operations are already exact. A stale
+target skips the whole batch. The producer's source revision need not be an ancestor of the
+new parent. It stays distinct from the candidate's single parent and from
+the remote tip observed after the push. Only seeing the candidate in that
+history and verifying all completed effects confirms that it landed. A
+known rejection can retry within the original task deadline; a push whose
+outcome cannot be verified never triggers another push. An acknowledged update
+whose candidate or exact effects are no longer visible is lost, even when the
+transport also reports a failure.
+The separate Live telemetry snapshot branch and Gardener history rewrite do
+not use this transaction.
+
+### Land Work evidence from Assemble
+
+The digest Assemble command is the one TypeScript caller of this transaction,
+in the scheduled run and in both recovery sources. Each Work shard seals its
+completed Record, host, task, trace and
+visual-attempt files as a flat `work-receipts-N` archive: the files plus a
+manifest naming each by scope, file id and SHA-256. Assemble downloads those
+archives with the run's other worker archives and admits one shard at a time.
+It recomputes every directory, writer, target path and member name from
+`config/ledgers.json`, the day and the authenticated run, so an archive cannot
+name a path. A changed byte, an unnamed member, another shard's writer or day,
+or a scope no Work shard owns refuses that shard alone; its siblings are still
+admitted.
+
+Before its first publication snapshot, Assemble lands every admitted shard as
+one add-only batch with the Work deadline and the Work run's commit as the
+source revision. Recovery reads `config/ledgers.json` from its own
+checkout and fetches the Work run's commit by SHA. A path already on `main`
+with identical bytes counts as
+landed, so a repeat or a recovery is not an error. A path with
+other bytes refuses only the shard that owns it, and the batch is tried once
+more without that shard. The publisher adds a `publication.json` state entry
+only for files confirmed on `main`.
+
+Publication does not depend on this landing. A refused or unlanded outcome is
+reported as a registered diagnostic and as the `work_evidence` step output, and
+the workflow marks the job red only after the site is published and gated.
+Recovery never needs evidence: a receipts archive that is missing, expired,
+duplicated, unplanned or fails its digest or run binding costs only its own
+shard's evidence. A private check admits and reports but lands nothing.
+
+### Commit an exact-base batch
+
+`commitPreparedBatch` accepts a caller-prepared `base_commit` and named
+`add`, `replace` and `delete` operations. Its independently supplied
+`permittedPaths` authorize each operation; the operation list grants no path
+authority. Add targets must be absent on the base, replacements must match
+their declared plain-file baseline (or require absence with `null`), and
+deletions must match a declared plain-file baseline. Write sources are checked
+again against their SHA-256 values before a private candidate is built.
+Absent-path writes, including replacements with a `null` baseline, are checked
+against Git ignore rules. Candidate creation tolerates missing untouched blobs
+in a blobless checkout and verifies every named operation.
+
+The fetched `main` must still equal `base_commit` before preparation. The
+candidate must have that exact commit as its only parent, and a lease compares
+the remote `main` with the same base when pushing. A concurrent change anywhere
+therefore returns `base_moved`, even when it touches none of the operation
+paths; this API never reparents or retries the batch. After a push, it rereads
+every operation on the observed tip before returning success. A potentially
+accepted push whose full operation set is not visible returns `lost`. Results
+and typed failures include the observed tip when available and actual push
+count; the caller owns any rebuild, retry budget and next prepared base. No HTTP
+route or `safe_persist_data` contract changes.
+
+The digest publisher fetches `origin/main` into an isolated base snapshot.
+Private fetches do not move the checkout or its remote-tracking refs. The
+publisher reads only explicit named files, verifies each plain blob,
+and materializes them under a private scratch root. Named writes and deletions
+are prepared with separate add, replacement and deletion permissions; existing
+files supply their exact base mode and object ID, while an immutable add must
+be absent. Preparation and check-only do not push. Delivery remains the sole
+push authority. On `base_moved`, the caller fetches a fresh snapshot and rebuilds
+the derived outputs; `lost` or an otherwise uncertain delivery must be resolved
+before a retry. The caller supplies file and byte limits, a deadline and
+cancellation, and disposes the scratch root when finished.
+The fetch inherits trusted process-scoped Git configuration, including
+credential helpers, as delivery does. Requests do not supply credentials or a
+remote destination; fetch and push still require the same configured origin.
+
+Private Publisher startup must verify the checkout revision and the current
+selection's run, attempt and revision against the trusted job startup.
+The configured assemble deadline starts once before candidate preparation and
+continues across retries; a retry does not reset it. The Publisher measures
+completion again for the candidate it rebuilds after a base move. It does not
+re-date accepted run fragments or change the admitted source provenance.
+Both native callers read `config/digest-publisher.json` from their verified
+checkout for the named-file count, per-file byte limit and total read budget.
+Assemble's Work evidence landing uses the existing
+`config/push-retry.json` Work deadline and backoff.
+Only a confirmed base move retries, with jitter so competing shards do not
+replay together; an unconfirmed push is not replayed.
+The native named-day gate bounds its input and the actual frontend projector
+under the same candidate deadline. Cancelling publication also cancels that
+projection.
+After delivery, the final site build reads the confirmed revision, even if a
+later writer advanced `main`. The shared resolver uses its publication
+inventory, registry and compact indexes to name only published ledger windows
+and the private console's build-time window. Missing data remains the site
+reader's explicit gap; a missing index on a packed ledger is refused.
+Named blobs are size-checked together before one bounded read that verifies
+each object ID; adding an index does not add a Git process per file.
+Story history batches the exact day directories in its configured window,
+including days with no rows. It verifies their parents and reads only matching
+plain files, without repeating a Git path lookup for each day.
+The Console batches its selected manifest and ledger reads. Verified tree
+entries and missing paths are remembered only within the pinned snapshot;
+a retry reads them from its new base.
+Scheduled publication and manual vector backfill use the same resolver.
+Before delivery, the first build uses a private overlay: staged outputs take
+precedence, and unchanged inventory files and state windows come from the same
+exact base. The checkout receives no uncommitted candidate bytes.
+
+The native digest candidate reads the named digest for each day in its UTC
+calendar month from the same snapshot. It validates each day's identity and
+excludes the day being rebuilt from the search-index inputs. Chart reads are
+limited to paths derived from item identities in the existing edition,
+accepted fragments and admitted rendered chart decisions; existing chart
+bytes are returned for staging. These named reads do not discover orphan
+charts. The candidate checker must independently inspect the bounded day
+directory for them.
+
+The caller may pass `{ signal }` as a separate trusted process-control
+argument. Cancellation stops and reaps active Git work and prevents a new
+push. Before any push, it returns the typed `cancelled` error. Once a push was
+attempted, cancellation or a failed confirmation read returns `unconfirmed`
+with the candidate commit, observed tip if available, and push count: the
+remote may already have accepted it. The caller must not automatically replay
+an unconfirmed batch; it must first verify that candidate and its required
+effects.
+
+After confirmed delivery, the native materializer reads the inventory and
+explicitly named state inputs from the observed commit. It refuses foreign
+local changes, preserves only completed writes proven by the invocation's
+receipt, and removes stale state within the named scopes. Its private
+worktree ref records the state baseline for a later materialization.
+
 The planner's [availability calculations](../sources/feed-availability.md) are ordinary
 immutable health-ledger output. Fetch, parse, collection, selection and health
 recording make no Git commits; only final `safe_persist_data` delivery publishes
@@ -343,25 +518,17 @@ confirmed delivery and preserves an earlier producer failure.
 
 For a Python publisher adapter, use this sequence:
 
-Prepare `.github/actions/publication-runtime` before assembly or repair work
-if the caller checks published ledger columns. This supplies Bun and locked
-native packages and proves validator startup outside the checkout. Keep the
-actual built-site column check before the publication commit; startup alone
-does not validate output.
+Prepare `.github/actions/publication-runtime` before starting native delivery.
+It supplies Bun and the existing native packages. A built-site column check
+still validates its own output; runtime setup does not validate a site.
 
 1. Reuse an adapter when its policy fits. See
    [`gardener_publish.py`](../../../backend/utilities/gardener_publish.py),
-   [`digest_publish.py`](../../../backend/utilities/digest_publish.py),
-   [`record_publish.py`](../../../backend/utilities/record_publish.py) for
-   measure, validate and vector backfill,
    [`record_pages_publication.py`](../../../backend/utilities/record_pages_publication.py)
    for Pages publication run outcomes,
    [`record_live_telemetry_run.py`](../../../backend/utilities/record_live_telemetry_run.py)
-   for Live telemetry run outcomes,
-   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py),
-   or [`encoder_publish.py`](../../../backend/utilities/encoder_publish.py) for
-   a comparison's replaceable files.
-   These already cover more than the three daily workflows.
+   for Live telemetry run outcomes, or
+   [`pipeline_test_publish.py`](../../../backend/utilities/pipeline_test_publish.py).
 2. Declare the writer's owned paths and ledger prefixes independently of its
    output. Use the ledger registry's
    [`staging.staged_path`](../../../backend/idhazh/ledger/staging.py) where it
@@ -385,22 +552,17 @@ does not validate output.
    the identity. A deletion needs its source `Entry` and completion proof.
 5. Choose recovery from the workflow's intent. `Write.immutable=True` retains
    completed bytes and refuses a different committed file at that name.
-   Mutable writes and deletions reject a changed source baseline, as gardener
-   does. Derived output can use `prepare` with declared `preparation_scopes`
-   to rebuild only named inputs on a fresh base; digest's
-   `inventory_preparation` and
-   [`digest_assemble.preparation`](../../../backend/utilities/digest_assemble.py)
-   are working examples.
-   Do not rerun models or merge generated text.
+   Mutable writes and deletions reject a changed source baseline, as Gardener
+   does. This path cannot rebuild inputs or merge generated text.
 6. Load `config/push-retry.json` with
    [`push_retry.load_retry`](../../../backend/utilities/push_retry.py), then
-   call `publish(request, repo=..., retry=...)` in the one core. Do not add a
-   Git push loop. Keep producer failure separate from publication status:
+   call [`publish_completed_main`](../../../backend/utilities/native_publication.py).
+   Do not add a Git push loop. Keep producer failure separate from publication status:
    completed diagnostics can land while failed work still exits nonzero.
 7. Test through a real local bare origin, not a fake Git result. Cover a stale
    source, foreign staged files, sparse checkout and immutable collisions.
    Start with
-   [`test_shared_publisher.py`](../../../backend/tests/gardener/test_shared_publisher.py).
+   [`land-completed-main-batch.test.ts`](../../../packages/data-delivery/test/land-completed-main-batch.test.ts).
 
 Machine recording is a separate adoption step. Follow
 [host-metrics](../../reference/host-metrics.md); adding the publisher does not
@@ -408,11 +570,14 @@ enable the expensive memory copy. Only jobs selected by its config knob copy.
 
 ## Design rationale
 
+The candidate has no daily item-count veto: an item count does not measure
+whether the published site fits. The built-site byte limit remains in force.
+
 Overlapping runs can select the same item before either publishes. The gate
 therefore admits what the existing merge can safely keep instead of refusing
 the whole candidate. A retry uses membership containment rather than equality:
 the retained fragment can include items the merge dropped, while the edition
-attributes only the items that run introduced. Producer binding, completed
+attributes only the items that run introduced. Completed
 fragment bytes, plan membership, paired base files and every other refusal
 remain checked.
 
@@ -421,6 +586,12 @@ inferred types live beside the delivery code rather than in the persisted
 contract collection. The API does not know planner registrations or ledger
 formats. A caller must first validate its completed output and provide
 permissions independently from the output paths.
+
+An exact-base batch is a single Git transaction because the caller's prepared
+outputs may depend on repository inputs outside the operation paths. Reparenting
+only the named files would publish results computed from a different source
+revision. The delivery library therefore compares one prepared parent, refuses
+an advanced `main`, and leaves rebuilding and retry policy with the caller.
 
 Verified publication uses the same route and writer. The producer's verified
 batch belongs on the private startup pipe because the HTTP caller only
@@ -444,17 +615,59 @@ delivery API or the fetched candidate base. This keeps generated commits
 from claiming the workflow operator's identity and prevents a concurrent
 change on `main` from changing attribution mid-run.
 
-The gardener's existing publisher still lands compact planner changes. Its
-Python scheduler receives a TypeScript maintenance receipt containing the
-verified compact bytes and exact source paths; this is not a second publisher
-or a permission to alter other families.
+The Gardener's Python scheduler receives a TypeScript maintenance receipt
+containing the verified compact bytes and exact source paths. It admits that
+evidence before native delivery; the receipt is not a second publisher or
+permission to alter another family.
 
-Maintainer-approved on 2026-10-09: the Python publisher reuses a private index,
-exact-change checks and sparse-safe publication. Rebase, broad staging and
-text conflict resolution were removed because they could discard foreign work
-or publish bytes no producer confirmed. Its optional bounded preparation
-callback belongs to the caller; the core has no pipeline switches, models or
-audit ledger.
+The pipeline-test publisher asks that an artifact file belong to the invoking
+dispatch only when its bytes are new to the repository. A runner gathers a whole
+UTC day from a checkout that already holds the day's earlier dispatches, so
+every later dispatch uploads their committed files beside its own. The
+ownership check vouches for bytes about to enter the repository; a file that is
+already the committed plain blob at its path adds none. Leaving it out removes
+no refusal: every other file meets the same checks, and a different blob at an
+existing path is still refused. The rule is not applied in `gather`, because
+that runs beside fetched text and a filter that dropped this dispatch's own
+files would publish nothing and still succeed.
+
+Ordinary Git delivery uses a private index and checks exact changes rather than
+rebasing a checkout, staging a directory, or resolving text conflicts. Those
+approaches could discard foreign work or publish bytes no producer confirmed.
+The completed-batch policy cannot widen the exact-base transaction or replay
+producer work when a push is uncertain.
+
+Work evidence is landed by Assemble, once per run, because shards that each
+push to `main` move the base under every other shard and under the publication
+candidate, and every move forces a rebuild. One add-only batch before the first
+snapshot moves `main` once, and the candidate is then built on it. The landing
+stays a separate commit from the publication batch so that a refused or
+unconfirmed evidence file never blocks the day: the edition is the product, and
+the evidence is its record.
+
+Alternatives weighed for Work evidence and not taken, each with what taking it
+would cost:
+
+- **Evidence in the publication batch** would join every candidate and every
+  restart, and a bad evidence file would block the digest.
+- **One landing per shard** keeps one bad file from blocking its siblings, but it
+  brings back one commit per shard. The landing already drops only the shard that
+  owns a refused path, so revisit this only if refused paths prove common.
+- **Serialising overlapping runs** with a workflow concurrency group would delay
+  or cancel scheduled slots, and one slow model run would hold every later
+  publication. Revisit it if overlap, not commit contention, is what restarts
+  candidates.
+- **Keeping Work delivery as a fallback** would keep the write token and the
+  coupling that was removed. Retained and handoff recovery heal a failed landing
+  while the receipts artifacts last, 7 days.
+- **Reading the console band from landed files only** would stop a private check
+  from predicting publish and let a refused landing thin the band silently. The
+  band reads the admitted files whether or not they landed.
+
+What this does not remove: the planner's own delivery and the publisher's
+performance commits still land on `main` while a candidate is built, the first
+candidate still pays for a cold story-vector cache, and a commit that lands
+during a candidate still restarts it.
 
 ## See also
 

@@ -33,11 +33,12 @@ from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Final, Self
 
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from idhazh.contracts.base import ChangelogEntry, Contract, without_retired_keys
 from idhazh.contracts.knobs.assist import AssistConfig
 from idhazh.contracts.knobs.classification_encoding import ClassificationEncodingConfig
-from idhazh.contracts.knobs.collect import CollectConfig
+from idhazh.contracts.knobs.collect import RETIRED_PLAN_SETTINGS, CollectConfig
 from idhazh.contracts.knobs.console import ConsoleConfig
 from idhazh.contracts.knobs.evaluation import DriftConfig, EvaluationConfig
 from idhazh.contracts.knobs.extract import ElementsConfig, ExtractConfig
@@ -45,14 +46,21 @@ from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
 from idhazh.contracts.knobs.page_weight import PageWeightConfig
-from idhazh.contracts.knobs.placement import AssembleConfig, LensWeightsConfig, PlacementConfig
+from idhazh.contracts.knobs.placement import (
+    RETIRED_ASSEMBLE_SETTINGS,
+    AssembleConfig,
+    LensWeightsConfig,
+    PlacementConfig,
+)
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
+from idhazh.contracts.knobs.reasoning import ReasoningSetting
 from idhazh.contracts.knobs.reference_dataset import ReferenceDatasetConfig
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 from idhazh.contracts.knobs.retention import RetentionConfig
 from idhazh.contracts.knobs.run import RunConfig
 from idhazh.contracts.knobs.similarity import SimilarityConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
+from idhazh.contracts.knobs.summarizer_reasoning import refuse_what_the_digest_cannot_take
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
@@ -115,15 +123,14 @@ class AppConfig(Contract):
                 "additive; absent assemble.top_stories_api and ui multi-outlet lead "
                 "knobs use declared defaults; "
                 "absent archive controls use defaults; "
-                "assemble.same_story.member_floor_min was removed and replaced by "
-                "match_member_median_min, guard_member_min, and ephemeral title-vector "
-                "veto and relaxation knobs (absent fields use defaults); "
                 "absent live telemetry ledger fields use the declared defaults; "
                 "the retired master host-collection setting is discarded; "
                 "absent summarize length guides and min_summary_chars use defaults; "
                 "absent visual evidence bounds use the declared defaults; "
                 "absent prompt_files or task paths use the declared defaults; "
                 "absent text_analysis and elements.label_kinds use the declared defaults; "
+                "absent native Digest response byte bounds use the declared defaults; "
+                "absent summarizer_reasoning leaves thinking to the model preset; "
                 "retired summarize.asks_for_a_visual_plan and prompt_files.generate_labels "
                 "are refused by name; "
                 "retired visual type/kind "
@@ -132,33 +139,43 @@ class AppConfig(Contract):
                 "retired finetune and evaluation training-only settings are discarded "
                 "from configurations dated before 2026-12-06; "
                 "the retired collect.vertical_feed_floors is discarded from configurations "
-                "dated before 2026-12-08"
+                "dated before 2026-12-08; "
+                "the retired run.shard_size and run.max_parallel are discarded from "
+                "configurations dated before 2026-12-11; "
+                "the retired collect and assemble story-clustering settings are "
+                "discarded from configurations dated before 2026-12-13; "
+                "the retired prompt_files.verify_story_event is discarded from "
+                "configurations dated before 2026-12-15; "
+                "the retired run.safety_ceiling_per_day is discarded from "
+                "configurations dated before 2026-12-19; "
+                "the retired run.safety_ceiling_per_run is discarded from explicitly "
+                "dated configurations through 2026-12-19, including the earlier same-day format"
             )
         }
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
-            version="2026-12-08",
-            change="Remove the retired feed-floor setting.",
-            why="The production planner selects articles without a feed-to-section assignment.",
+            version="2026-12-22",
+            change="Add optional summarizer_reasoning, the digest's own thinking setting.",
+            why="The digest can override whether its model thinks; absent leaves it to the preset.",
         ),
         ChangelogEntry(
-            version="2026-12-06",
-            change="Retire training-corpus settings; keep independent reference dataset floors.",
-            why="The article harvester has its own configuration.",
+            version="2026-12-19",
+            change="Retire count ceilings and declare native Digest response byte limits.",
+            why="Planning owns batch size; native Workers bound service replies before parsing.",
         ),
         ChangelogEntry(
-            version="2026-12-05",
-            change="Add Top stories API, prominence knobs, and a digest summary character floor.",
-            why="Absent knobs use their declared defaults.",
+            version="2026-12-15",
+            change="Remove retired prompt_files.verify_story_event.",
+            why="Stage-2 occurrence verification runs on the native ONNX cross-encoder.",
         ),
         ChangelogEntry(
-            version="2026-12-03",
-            change="Remove the master host-collection switch.",
-            why="Task recording and optional resource sampling have separate controls.",
+            version="2026-12-13",
+            change="Retire Python plan collect and assemble story-clustering settings.",
+            why="Feed planning and story clustering own those rules in their own configs.",
         ),
         ChangelogEntry(
-            version="2026-09-28",
+            version="2026-12-11",
             change="Earlier changes are in this file's git history.",
             why="A changelog says what moved lately; git is the archive.",
         ),
@@ -177,6 +194,20 @@ class AppConfig(Contract):
             "pointing back reverts it, with the previous model's measured numbers still "
             "on disk rather than in git history. Required: the committed app config "
             "selects the fresh-clone model; source code never selects one."
+        ),
+    )
+    summarizer_reasoning: ReasoningSetting | SkipJsonSchema[None] = Field(
+        default=None,
+        # Absent is the one spelling of no override: a dump leaves it out and the schema offers
+        # no null, so a dumped config validates again and an older config is read unchanged.
+        exclude_if=lambda value: value is None,
+        description=(
+            "Optional. Whether the digest's model thinks before it answers: "
+            "`{\"mode\": \"off\"}` or `{\"mode\": \"on\"}`, with no `budget_tokens`, because the "
+            "digest does not cap thinking separately. Absent leaves it to the model preset, "
+            "which thinks exactly when it declares `thinking_close`; the committed config "
+            "leaves it out so that a trial naming another preset keeps that preset's own "
+            "choice. `on` needs a preset that declares `thinking_close`. Never null."
         ),
     )
     summarize: SummarizeConfig = Field(default_factory=SummarizeConfig)
@@ -261,6 +292,83 @@ class AppConfig(Contract):
         ):
             return {**data, "collect": without_retired_keys(collect, "vertical_feed_floors")}
         return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_worker_count_settings(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-11"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "shard_size", "max_parallel")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_daily_ceiling(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version < "2026-12-19"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "safety_ceiling_per_day")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_batch_ceiling(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str) and version <= "2026-12-19"
+            and isinstance(run := data.get("run"), dict)
+        ):
+            return {**data, "run": without_retired_keys(run, "safety_ceiling_per_run")}
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_plan_settings(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str)
+            and version < "2026-12-13"
+        ):
+            migrated = data
+            if isinstance(collect := migrated.get("collect"), dict):
+                migrated = {
+                    **migrated,
+                    "collect": without_retired_keys(collect, *RETIRED_PLAN_SETTINGS),
+                }
+            if isinstance(assemble := migrated.get("assemble"), dict):
+                migrated = {
+                    **migrated,
+                    "assemble": without_retired_keys(assemble, *RETIRED_ASSEMBLE_SETTINGS),
+                }
+            return migrated
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def _discard_retired_event_verification_prompt(cls, data: Any) -> Any:
+        if (
+            isinstance(data, dict)
+            and isinstance(version := data.get("version"), str)
+            and version < "2026-12-15"
+            and isinstance(prompt_files := data.get("prompt_files"), dict)
+        ):
+            return {
+                **data,
+                "prompt_files": without_retired_keys(prompt_files, "verify_story_event"),
+            }
+        return data
+
+    @model_validator(mode="after")
+    def _the_digest_takes_a_setting_without_a_budget(self) -> Self:
+        refuse_what_the_digest_cannot_take(
+            self.summarizer_reasoning, written="summarizer_reasoning" in self.model_fields_set
+        )
+        return self
 
     @model_validator(mode="after")
     def _the_archive_opens_on_a_span_the_presets_name(self) -> Self:

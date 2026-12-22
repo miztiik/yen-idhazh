@@ -8,10 +8,10 @@
       "pipeline_name": "council",
       "task_name": "serve-content-similarity-judge",
       "task_kind": "model-serving",
-      "server_prompt_tokens": 400,
-      "server_prompt_seconds": 10,
-      "server_generation_tokens": 120,
-      "server_generation_seconds": 30
+      "llamacpp:prompt_tokens_total": 400,
+      "llamacpp:prompt_seconds_total": 10,
+      "llamacpp:tokens_predicted_total": 120,
+      "llamacpp:tokens_predicted_seconds_total": 30
     },
     {
       "host_unit_id": "888f06c3-a303-554e-92ec-eab16bde2810",
@@ -20,10 +20,10 @@
       "pipeline_name": "digest",
       "task_name": "serve-summarizer",
       "task_kind": "model-serving",
-      "server_prompt_tokens": 7000,
-      "server_prompt_seconds": 10,
-      "server_generation_tokens": null,
-      "server_generation_seconds": null
+      "llamacpp:prompt_tokens_total": 7000,
+      "llamacpp:prompt_seconds_total": 10,
+      "llamacpp:tokens_predicted_total": null,
+      "llamacpp:tokens_predicted_seconds_total": null
     },
     {
       "host_unit_id": "96ee2c3c-0aca-54e9-b75b-05441f1a04a6",
@@ -32,10 +32,10 @@
       "pipeline_name": "digest",
       "task_name": "serve-summarizer",
       "task_kind": "model-serving",
-      "server_prompt_tokens": 2400,
-      "server_prompt_seconds": 80,
-      "server_generation_tokens": null,
-      "server_generation_seconds": null
+      "llamacpp:prompt_tokens_total": 2400,
+      "llamacpp:prompt_seconds_total": 80,
+      "llamacpp:tokens_predicted_total": null,
+      "llamacpp:tokens_predicted_seconds_total": null
     },
     {
       "host_unit_id": "b6cc8351-2f46-52cb-b851-1b4f69fce812",
@@ -44,10 +44,10 @@
       "pipeline_name": "digest",
       "task_name": "serve-summarizer",
       "task_kind": "model-serving",
-      "server_prompt_tokens": 9000,
-      "server_prompt_seconds": null,
-      "server_generation_tokens": null,
-      "server_generation_seconds": null
+      "llamacpp:prompt_tokens_total": 9000,
+      "llamacpp:prompt_seconds_total": null,
+      "llamacpp:tokens_predicted_total": null,
+      "llamacpp:tokens_predicted_seconds_total": null
     },
     {
       "host_unit_id": null,
@@ -56,10 +56,10 @@
       "pipeline_name": "digest",
       "task_name": "serve-summarizer",
       "task_kind": "model-serving",
-      "server_prompt_tokens": 8000,
-      "server_prompt_seconds": 10,
-      "server_generation_tokens": null,
-      "server_generation_seconds": null
+      "llamacpp:prompt_tokens_total": 8000,
+      "llamacpp:prompt_seconds_total": 10,
+      "llamacpp:tokens_predicted_total": null,
+      "llamacpp:tokens_predicted_seconds_total": null
     }
   ],
   "first": "2026-08-19",

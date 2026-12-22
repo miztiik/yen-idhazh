@@ -12,15 +12,16 @@ from urllib.request import Request
 
 from idhazh import config
 from idhazh.classify import calls
-from idhazh.classify.chart_candidates import candidate_block
 from idhazh.classify.dag import response_tokens, summary_reply_budget
 from idhazh.classify.plan_visual_request import chart_capabilities
 from idhazh.contracts.knobs.models import ModelEntry
 from idhazh.llm.server import (
     ProbeRefusedError,
-    completion_payload,
+    caches_the_prompt,
     derive_turn_markers,
     props,
+    render_prompt,
+    request_payload,
     request_timeout_seconds,
     resolve_endpoint,
     tokenize_url,
@@ -31,8 +32,7 @@ LOG = logging.getLogger(__name__)
 
 
 def _tokenized_prompt_length(prompt: str, *, endpoint: str, timeout: float) -> int:
-    # Native string completions add and parse special tokens. /tokenize does not
-    # add them by default, so ask for the same behavior explicitly.
+    # Count the reconstructed chat scaffold, including its template control tokens.
     outbound = Request(
         tokenize_url(endpoint),
         data=json.dumps({"content": prompt, "add_special": True, "parse_special": True}).encode(
@@ -87,7 +87,9 @@ def report_digest_budgets(settings: config.Settings) -> None:
     context_window = generation.get("n_ctx") if isinstance(generation, dict) else None
     if type(context_window) is not int or context_window < 1:
         raise ProbeRefusedError("the server did not report its slot context window")
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(
+        endpoint, entry=model, timeout=timeout, reasoning=app.summarizer_reasoning
+    )
     budget = summary_reply_budget(
         0, server=model.server, sampling=model.sampling, thinking_close=markers.thinking_close,
     )
@@ -106,24 +108,24 @@ def report_digest_budgets(settings: config.Settings) -> None:
         nominal_article_tokens=app.extract.truncation_cap_tokens,
     )
     if forms := chart_capabilities(app.visuals):
-        request = completion_payload(
+        addendum = calls.visual_user_turn(
+            forms, (), prompt_files=app.prompt_files, config_dir=settings.config_dir,
+        )
+        messages = summary.body["messages"]
+        system, user = messages[0]["content"], messages[1]["content"] + addendum
+        request = request_payload(
             model_id=model.id,
-            system=calls.summary_system_prompt(
-                app.summarize,
-                forms=forms,
-                prompt_files=app.prompt_files,
-                config_dir=settings.config_dir,
-            ),
-            user=calls.summary_user_turn("", "") + candidate_block(()),
-            output_schema=calls.summarize_and_plan_schema(forms=forms),
-            server=model.server,
+            system=system,
+            user=user,
+            output_schema=calls.visual_plan_schema(forms=forms),
             sampling=model.sampling,
             markers=markers,
+            cache_prompt=caches_the_prompt(model.server),
         )
         report_call_budget(
-            "summary_and_chart",
+            "visual_plan",
             request,
-            prompt=str(request["prompt"]),
+            prompt=render_prompt(system=system, user=user, markers=markers),
             model=model,
             endpoint=endpoint,
             context_window=context_window,

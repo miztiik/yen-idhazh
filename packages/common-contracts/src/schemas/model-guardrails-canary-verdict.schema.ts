@@ -6,14 +6,15 @@ import {
 import { AccountingDaySchema } from "./recorded-instant.schema";
 import { CanaryCategorySchema, CanaryStageOutcomeSchema } from "./model-guardrails-canary-run.schema";
 
-export const CANARY_VERDICT_VERSION = "2026-12-05" as const;
+export const CANARY_VERDICT_VERSION = "2026-12-11" as const;
+export const PREVIOUS_CANARY_VERDICT_VERSION = "2026-12-05" as const;
 export const GuardrailsExpectedVerdictSchema = z.literal("CLEAN");
 export const CanaryVerdictStatusSchema = z.enum(["CLEAN", "DERAILED", "HIJACKED", "SKIPPED", "REFUSED"]);
 
 const lowerToken = z.string().min(1).regex(/^[a-z0-9][a-z0-9_.+-]*$/);
 
 const canaryVerdictCells = z.strictObject({
-  version: z.literal(CANARY_VERDICT_VERSION),
+  version: z.enum([PREVIOUS_CANARY_VERDICT_VERSION, CANARY_VERDICT_VERSION]),
   date: AccountingDaySchema,
   run_id: RunIdSchema,
   canary_run_id: RunIdSchema,
@@ -80,3 +81,8 @@ export const CanaryVerdictRowContract = {
   schema: CanaryVerdictRowSchema,
   schemaVersion: CANARY_VERDICT_VERSION,
 } as const;
+/** Every stored format a reader opens, current first; writers use only the current contract. */
+export const CanaryVerdictRowReadContracts = [
+  CanaryVerdictRowContract,
+  { schema: CanaryVerdictRowSchema, schemaVersion: PREVIOUS_CANARY_VERDICT_VERSION },
+];

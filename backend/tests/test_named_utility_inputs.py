@@ -2,22 +2,16 @@
 
 from __future__ import annotations
 
-import csv
 import json
 from pathlib import Path
 
 import pytest
-from support.ledger import SEED_COMMIT
 
-from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
 from utilities import (
-    backfill_report,
     build_reference_dataset,
     index_sizing,
     pipeline_test_ledgers,
-    sample_sheet,
-    token_budget,
 )
 from utilities.named_inputs import day_files, named_files
 from utilities.slow_mark_audit import average_seconds_by_module, report_modules
@@ -42,9 +36,7 @@ def test_day_addresses_do_not_discover_neighbours(tmp_path: Path) -> None:
     unrelated = a_digest(root, "2026-09-02")
     unrelated.write_bytes(b"\xff")
     assert index_sizing.digest_paths(tmp_path, ["2026-09-01"]) == [wanted]
-    assert token_budget.digest_paths(tmp_path, ["2026-09-01"]) == [wanted]
     assert len(build_reference_dataset.archive_candidates(root, ["2026-09-01"])) == 1
-    assert len(sample_sheet.index(root, ["2026-09-01"])) == 1
 
 
 @pytest.mark.parametrize("day", ["20260901", "2026-02-30", "../2026-09-01", ""])
@@ -58,67 +50,6 @@ def test_named_files_refuse_escape_and_empty_input(tmp_path: Path) -> None:
         named_files(tmp_path, ["../other.json"])
     with pytest.raises(ValueError):
         named_files(tmp_path, [])
-
-
-def test_backfill_report_reads_only_requested_days(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    a_digest(tmp_path, "2026-09-01")
-    a_digest(tmp_path, "2026-09-02").write_bytes(b"\xff")
-    assert backfill_report.main(["--digest-root", str(tmp_path), "--day", "2026-09-01"]) == 0
-    printed = capsys.readouterr().out
-    assert "2026-09-01" in printed
-    assert "2026-09-02" not in printed
-    assert "named days: 0 vectors over 1 items" in printed
-
-
-def test_sample_resolution_reads_only_named_days_and_draws(tmp_path: Path) -> None:
-    digests = tmp_path / "digest"
-    named = a_digest(digests, "2026-09-01")
-    a_digest(digests, "2026-09-02").write_bytes(b"\xff")
-    # A second article on the named day, so the drawn pair is two articles.
-    payload = json.loads(named.read_text(encoding="ascii"))
-    payload["items"].append({"source_url": "https://example.org/tunnel", "title": "A tunnel"})
-    named.write_text(json.dumps(payload), encoding="ascii", newline="\n")
-    key = derive_url_key("https://example.org/bridge")
-    other = derive_url_key("https://example.org/tunnel")
-    draw = tmp_path / "draw.csv"
-    with draw.open("w", encoding="ascii", newline="") as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=["date", "pair_key", "left_url_key", "right_url_key", "similarity_score"],
-        )
-        writer.writeheader()
-        writer.writerow(
-            {
-                "date": "2026-09-01",
-                "pair_key": "pair",
-                "left_url_key": key,
-                "right_url_key": other,
-                "similarity_score": "0.95",
-            }
-        )
-    (tmp_path / "unrelated.csv").write_bytes(b"\xff")
-    pairs, refused = sample_sheet.resolve(
-        tmp_path, digests, line=0.94, corridor=0.02, days=["2026-09-01"], draws=["draw.csv"]
-    )
-    assert len(pairs) == 1
-    assert not any(refused.values())
-    (tmp_path / "labels.json").write_text('{"by_pair_key":{"pair":true}}', encoding="ascii")
-    (tmp_path / "labels-batch-unrelated.json").write_bytes(b"\xff")
-    assert (
-        sample_sheet.harvest(
-            tmp_path,
-            tmp_path / "state",
-            pairs,
-            labeller="fixture",
-            labelled_on="2026-09-03",
-            batches=["labels.json"],
-            run_id="2026-09-03-1",
-            commit_sha=SEED_COMMIT,
-        )
-        == 1
-    )
 
 
 def test_junit_report_names_only_modules_it_ran(tmp_path: Path) -> None:

@@ -1,30 +1,28 @@
-"""Why a run stopped asking one address, and on what evidence.
+"""Why an address was retired, and on what evidence.
 
 One row per retired feed endpoint, filed under `state/raw/feed-retirements/`
-through the ledger door by `telemetry.source_health.file_retirements`, the one
-writer. A run writes it; nothing in it edits `config/sources.json`, which stays
-the registry a person curates. `csv_row` below spells a row as text cells,
+through the ledger door. No job files one now: the saved rows stay readable
+through `ledger.load_retirements`, and the source-health view marks each
+address they name as retired. A row never edits `config/sources.json`, which
+stays the registry a person curates. `csv_row` below spells a row as text cells,
 which is how the door's settlement names a cell a dropped row held, and
 `from_csv_row` reads those cells back.
 
 Retirement is filed against the endpoint and never against the feed. The key is
 `endpoint_key` - the sha256 of the configured feed URL - so editing that URL is
-a new address with no inherited retirement, and a source that moved can be
-asked again by changing one line of curated config.
+a new address with no inherited retirement.
 
 `http_410` was the only cause the enum admitted until 2026-09-17, because a
 403, a 404, a paywall, a transient failure or an empty feed all say something
 about today and only `410 Gone` is the server telling us the address is not
-coming back. Every other failure rests a feed, which lifts on its own.
+coming back.
 
-`low_yield` is the second cause and it answers that clause rather than
-deleting it. The risk named there is real: retiring on anything softer than
-`410` eventually removes unique primary or regional reporting over a bad week.
-So a low-yield retirement cannot be decided by a week - it needs a trailing
-share under the alarm point, on at least `collect.source_yield_min_complete_days`
-finished days and `collect.source_yield_alarm_min_decisions` decisions, held
-there for `collect.source_quality_dwell_days` running. A bad week cannot retire
-anything.
+`low_yield` is the second cause. Retiring on anything softer than `410`
+eventually removes unique primary or regional reporting over a bad week, so a
+low-yield row rests on a trailing share under the alarm point, on at least
+`collect.source_yield_min_complete_days` finished days and
+`collect.source_yield_alarm_min_decisions` decisions, held there for
+`collect.source_quality_dwell_days` running. Its evidence is those days.
 """
 
 from __future__ import annotations

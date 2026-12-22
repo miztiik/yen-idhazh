@@ -4,10 +4,12 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { SIMILARITY_JUDGE_ID } from "@idhazh/content-similarity-judge/contracts";
 import { readPairCsv, similaritySlots } from "@idhazh/content-similarity-judge/prepared";
+import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts";
 import { measureBytes } from "@idhazh/serve-pipeline-apis/council-files";
 import { RecipeIdentity } from "../../../services/content-similarity-judge/src/declare-cluster-draw";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { command, DAY, git, localCouncil, oracleArchive, output, ROOT, RUN } from "./prepare-council-oracle";
+import { reserveLoopbackPorts } from "./reserve-loopback-ports";
 
 const BASE = "backend/var/council";
 const DAY_PATH = `frontend/public/digest/${DAY.replaceAll("-", "/")}/digest.json`;
@@ -69,7 +71,7 @@ async function stageOracleEncoder(root: string) {
 
 export async function prepareSimilarityOracle(input: {
   directory: Awaited<ReturnType<typeof oracleArchive>>; nativeOrigin: string; paused?: boolean;
-  configuredWidth?: boolean; flatPlanner?: boolean;
+  configuredWidth?: boolean; flatPlanner?: boolean; brokenShutdown?: boolean; sibling?: boolean;
 }) {
   const { directory, nativeOrigin, paused = false } = input;
   const root = await mkdtemp(join(directory.scratch, "sim-"));
@@ -96,26 +98,26 @@ export async function prepareSimilarityOracle(input: {
   await edit(JUDGE, value => ({
     ...value, lifecycle_status: paused ? "paused" : "active",
   }));
-  {
-    const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-    const port = held.port;
-    await held.stop(true);
-    await edit(CLUSTER_SETTINGS, value => {
-      const host = configObject.parse(value.host);
-      return { ...value, host: { ...host, listener: { ...configObject.parse(host.listener), port } } };
-    });
-  }
   await edit(CANARIES, value => ({
     ...value, pairs: z.array(z.looseObject({ kind: z.string() })).parse(value.pairs)
       .filter((pair, index, pairs) => pairs.findIndex(other => other.kind === pair.kind) === index),
   }));
-  const selectedSettings = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
-  for (const group of ["similarity-judge", "machine", "text-encoder"]) {
-    const held = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-    selectedSettings.listeners[group].port = held.port;
-    await held.stop(true);
-  }
-  await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
+  const reserved = await reserveLoopbackPorts(4);
+  try {
+    const [clusterPort, ...groupPorts] = reserved.ports;
+    await edit(CLUSTER_SETTINGS, value => {
+      const host = configObject.parse(value.host);
+      return { ...value, host: {
+        ...host, ...(input.brokenShutdown ? { shutdown_timeout_ms: 1 } : {}),
+        listener: { ...configObject.parse(host.listener), port: clusterPort },
+      } };
+    });
+    const selectedSettings = await Bun.file(join(ROOT, "config", "hono-server.json")).json();
+    for (const [index, group] of ["similarity-judge", "machine", "text-encoder"].entries()) {
+      selectedSettings.listeners[group].port = groupPorts[index];
+    }
+    await writeFile(join(root, "config", "hono-server.json"), JSON.stringify(selectedSettings));
+  } finally { await reserved.release(); }
   await mkdir(dirname(join(root, DAY_PATH)), { recursive: true });
   await writeFile(join(root, DAY_PATH), JSON.stringify(operatorDay(input.configuredWidth === true)));
   git(root, "init", "-q", "--initial-branch=main");
@@ -139,11 +141,11 @@ export async function prepareSimilarityOracle(input: {
   const plannerEvent = `${BASE}/outgoing/planner/events/planner.jsonl`;
   const planned = localCouncil(root, {
     ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch",
-    DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID]),
+    DISPATCH_DATE: DAY, DISPATCH_JUDGES: JSON.stringify([SIMILARITY_JUDGE_ID, ...(input.sibling ? [GUARDRAILS_JUDGE_ID] : [])]),
   }, "night-plan");
   env.COUNCIL_SELECTION = output(planned.stdout, "selection");
   const planningEnv = { ...env, COUNCIL_EVENT_FILE: plannerEvent };
-  const completion = localCouncil(root, planningEnv, "prepare");
+  const completion = localCouncil(root, planningEnv, "prepare", [], input.brokenShutdown ? 1 : 0);
   if (completion.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Similarity preparation");
   const matrix = output(localCouncil(root, planningEnv, "matrix").stdout, "matrix");
   if (JSON.parse(matrix).length !== shards) throw new Error("Authored similarity draw did not yield the declared width");

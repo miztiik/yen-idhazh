@@ -13,6 +13,8 @@
  * Imports nothing tied to one environment, so a Node test loads it as it is.
  */
 
+import { SERVING_COLUMN_NAMES } from './serving-metric-columns.ts';
+
 /** A UTC day, `YYYY-MM-DD`. */
 export type DateStamp = string;
 
@@ -68,6 +70,9 @@ export type SetAsideFiles = Readonly<Record<string, number>>;
 
 /** Browser-only evidence. An indexed date is not a served date until its read succeeds. */
 export type DaySpan = { from: DateStamp; to: DateStamp };
+
+/** The executed slice's selection over its registered Explorer table, not an engine file address. */
+export type PanelReadQuery = DaySpan & { readonly ledger: LedgerName; readonly sql: string };
 export type PanelSource = 'staged' | 'archive' | 'live';
 export type PanelIssue = {
 	source: PanelSource;
@@ -100,8 +105,8 @@ export type PanelCoverage = {
  *  that did not arrive whole, or an engine that could not answer. */
 export type SliceResult =
 	(
-	| { state: 'ok'; rows: Row[]; first: DateStamp; through: DateStamp; lostDays: DateStamp[]; setAside: SetAsideFiles }
-	| { state: 'quiet'; rows: []; first: DateStamp; through: DateStamp | null; lostDays: DateStamp[]; setAside: SetAsideFiles }
+	| { state: 'ok'; rows: Row[]; first: DateStamp; through: DateStamp; lostDays: DateStamp[]; setAside: SetAsideFiles; query?: PanelReadQuery }
+	| { state: 'quiet'; rows: []; first: DateStamp; through: DateStamp | null; lostDays: DateStamp[]; setAside: SetAsideFiles; query?: PanelReadQuery }
 	| { state: 'missing'; rows: []; fault: Extract<LedgerFault, 'not-packed'> }
 	| { state: 'unreachable'; rows: []; at: DateStamp; fault: Exclude<LedgerFault, 'not-packed'> | null }
 	) & { coverage?: PanelCoverage };
@@ -134,7 +139,7 @@ export function isDay(stamp: unknown): stamp is DateStamp {
 }
 
 function checkedColumn(column: unknown, where: string): string {
-	if (typeof column !== 'string' || !COLUMN_NAME.test(column)) {
+	if (typeof column !== 'string' || (!COLUMN_NAME.test(column) && !SERVING_COLUMN_NAMES.has(column))) {
 		throw new SliceRequestError(
 			`${where} ${JSON.stringify(column)} is not a column name (lower case, digits and _)`
 		);

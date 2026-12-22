@@ -1,6 +1,6 @@
 # What a published item says about itself
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-13
 
 Beyond its words, a published story carries five fields saying why it is on the
 page and whose clock its time came off, plus two saying whether another source
@@ -13,12 +13,14 @@ sits and what a reader's address looks like is [layout.md](layout.md).
 Items carry facts from the run that selected them. The table below describes
 [saved Python ranking evidence](../sources/discovery.md#ranking-is-arithmetic-not-judgement).
 Current selection comes from the TypeScript planner; it does not fill
-missing historical fields or recompute the older scores.
+missing historical fields or recompute the older scores. An item published now
+carries `carried_by`, `watchlist_hit` and `on_front_page` as null, because the
+planner's selection records none of them.
 
 | Field | What it says | What it is not | What it buys in the order |
 | --- | --- | --- | --- |
-| `carried_by` | How many feeds carried **this one address** today. | Not "also covered by N sources". Two outlets writing their own piece produce two addresses and both read 1. The honest cross-outlet version is a different measurement. | A flat `collect.carriage_step`, 0.25, **once**, at two carriers or more. Three carriers buy the same as two, and six buy the same as two. The count is published and only the fact is paid for. |
-| `watchlist_hit` | The story names an entity on the watchlist. | Not an importance grade. It is one bonus term of several. | `collect.watchlist_bonus`, 0.5 - the fourth and smallest of the four ranked terms. |
+| `carried_by` | How many feeds carried **this one address** today. | Not "also covered by N sources". Two outlets writing their own piece produce two addresses and both read 1. The honest cross-outlet version is a different measurement. | In saved Python ranking, a flat 0.25 step, **once**, at two carriers or more. Three carriers bought the same as two, and six bought the same as two. The count is published and only the fact was paid for. |
+| `watchlist_hit` | The story names an entity on the watchlist. | Not an importance grade. It is one bonus term of several. | In saved Python ranking, a bonus of 0.5 - the fourth and smallest of the four ranked terms. |
 | `on_front_page` | An aggregator voted for it. | A vote, never a discovery - a salience feed never puts a new address in the pool. | **Nothing, since 2026-09-13.** It fired on 8 of 5,682 published stories while being worth more than a tier step, so it was retired as a term and kept as a fact. |
 | `rank_score` | The score recorded by the original selection. `RunRecord.rank_version` identifies its calculation. | Not a quality score or confidence band, and not proof that different ranking versions use the same scale. | It helps order the original run's items and is one input to lead selection. |
 | `time_source` | Which clock `published_at` came from: `feed`, `first_seen`, or `unknown`. | Not a second timestamp. There is one time on the item and this says whose it is. | Nothing directly. `published_at` feeds the recency term and this says whose clock it came off. |

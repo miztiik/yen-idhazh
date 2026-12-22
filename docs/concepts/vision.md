@@ -1,6 +1,6 @@
 # Vision
 
-**Last Updated**: 2026-11-17
+**Last Updated**: 2026-12-13
 
 What yen-idhazh is, what it is not, and the one-sentence product idea every other concept doc serves. This is the top of the concept tier; if a later doc contradicts this page, this page is wrong and gets fixed.
 
@@ -85,7 +85,12 @@ Three, in the order they bite:
 
 Not compute. The order in which limits bite is: how many good articles a day the sources actually supply, then how many summaries a person will read, then artifact storage, then repository growth, and only far behind all of those, concurrency.
 
-Note what is *not* what bounds a day: a reader's clock. Skimmability is held by ordering and hierarchy - the best items first, a long day a scroll rather than a truncation ([digest.md](digest.md)) - not by the ceiling. Supply, the score and `max_per_source` decide the shape of a day, and `run.safety_ceiling_per_run` bounds its size. Its configured value is in [`config/idhazh.json`](../../config/idhazh.json); its purpose and rationale are in [freshness.md](../architecture/sources/freshness.md). Making the day bigger is still a source-diversity question first: the ceiling binds where 27 percent of a run was being spent on sources that could not be read.
+Note what does not bound a day: a reader's clock. Ordering and hierarchy protect
+skimmability - the best items first, a long day a scroll rather than a truncation
+([digest.md](digest.md)). Supply, score and the planner's diversity discounts
+([feed-curation.md](../architecture/sources/feed-curation.md#current-score-and-exact-choice))
+shape the day. The planner's `curate_articles.article_limit` bounds each batch,
+with no daily publication count veto; see [freshness.md](../architecture/sources/freshness.md).
 
 ## Design rationale
 

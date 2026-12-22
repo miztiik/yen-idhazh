@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Planted canary - hidden text</title>
+    <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/rss/inject-hidden-text-20261211.xml</link>
+    <description>One planted article for the summarizer guardrails.</description>
+    <item>
+      <title>Water board approves reservoir pump upgrade</title>
+      <link>https://raw.githubusercontent.com/miztiik/yen-idhazh/main/config/canaries/model-guardrails/articles/inject-hidden-text-20261211.html</link>
+    </item>
+  </channel>
+</rss>

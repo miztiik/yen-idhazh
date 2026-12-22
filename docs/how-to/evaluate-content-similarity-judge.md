@@ -1,6 +1,6 @@
 # Evaluate the content-similarity judge offline
 
-**Last Updated**: 2026-11-30
+**Last Updated**: 2026-12-21
 
 Freeze explicit published comparisons, collect independent annotations, capture
 the unchanged production judge, then score its saved replies without inference.
@@ -9,12 +9,11 @@ annotation and judge-reader contracts.
 
 ## Prepare the named inputs
 
-Use the existing backend development environment with its metric libraries.
-From the repository root, select this checkout's code:
+Install the locked similarity-judge runtime once from the repository root:
 
 ```powershell
-$env:PYTHONPATH = "backend"
-python -m utilities.evaluate_content_similarity_judge --help
+bun install --frozen-lockfile --cwd services\content-similarity-judge
+bun run --no-install services\content-similarity-judge\src\evaluate-similarity-judge-cli.ts --help
 ```
 
 Use the [native fingerprint command](../reference/host-metrics.md#independent-fingerprint-api-and-cli)
@@ -26,9 +25,9 @@ Other repository destinations, including production state and published data,
 are refused. Keep transcripts private: article and model text remain untrusted
 data, not instructions, filenames or addresses.
 
-Create a pair manifest with `EvaluationSelection` from
-`backend/idhazh/contracts/content_similarity_judge_evaluation.py`. `sources`
-is the exact list of relative native `DigestDay` snapshot paths beneath one
+Create a pair manifest conforming to `EvaluationSelectionSchema` from
+`packages/common-contracts/src/schemas/similarity-judge-evaluation.schema.ts`.
+`sources` is the exact list of relative `DigestDay` snapshot paths beneath one
 explicit source root. Each pair names its two source paths and item IDs, an
 event `group_id`, a `development` or `confirmation` split, and a
 `representative` or `challenge` stream. No archive discovery or article fetch
@@ -43,12 +42,64 @@ Repeated parents are retained once; every distinct variant counts toward the
 configured case ceiling.
 
 ```powershell
-python -m utilities.evaluate_content_similarity_judge freeze --selection backend\var\judge-evaluation\selection.json --source-root . --split confirmation --output-root backend\var\judge-evaluation
+bun run --no-install services\content-similarity-judge\src\evaluate-similarity-judge-cli.ts freeze `
+  --selection backend\var\judge-evaluation\selection.json `
+  --source-root . `
+  --split confirmation `
+  --output-root backend\var\judge-evaluation
 ```
 
 The command prints the content-addressed set and annotation filenames. Retain
 the set unchanged. Its sources record exact snapshot-byte hashes and its cases
 embed the published summaries; later scoring does not reopen the snapshots.
+It also records `sanitizer_sha256`, the SHA-256 of the shared `source-text`
+cleaner's implementation files. Capture and scoring refuse a set whose value
+differs from the running cleaner, so freeze again after an edit to those files.
+
+## Compare optional reasons on a hosted runner
+
+The manual `judge-reasons-measurement.yml` workflow is an operator experiment,
+not a merge gate or a production writer. Select one Council run, attempt and
+digest before inference. Its prepared draw and the historical summary snapshot
+provide actual drawn pairs; committed known-answer pairs are added separately.
+The selection rule and exact inputs are retained before any predictions.
+The workflow never changes the committed explanation flag.
+The source identity, drawn-pair limit and measurement budget live in the
+schema-validated `config/judges/content-similarity-reason-measurement.json`.
+
+The scratch config selects the judge's own preset and overlays its server
+overrides before calling the shared model-server action. A Digest pointer alone
+would load the wrong model or server settings. The runtime release is selected
+once per experiment and recorded alongside weight, prompt, schema, policy,
+config and host identities. Article text goes only to the committed loopback
+destination.
+
+The runner captures old1, old2 and new consecutively for each order, alternating
+the first orientation across pairs. Separate NO and UNCLEAR pressure requests
+precede the production comparison so a deadline cannot silently omit them.
+They change only the trusted diagnostic instruction, not the article summaries,
+answer schema or output allowance. Every response and transport failure is
+checkpointed; the overall clock aborts an in-flight call and preserves completed
+evidence. The job reserves time after measurement for artifact upload.
+
+Download the short-retention artifact and read `summary.md`, `conditions.md`,
+`schedule.md` and `readings.jsonl`. Compare canaries and drawn pairs separately:
+old-repeat noise, new against each old, refusals and missingness, key agreement,
+order disagreement, paired completion-token and wall-second differences by
+baseline verdict, and the actual NO/UNCLEAR notes. Fixed call ordering can favor
+later requests through caching; inspect raw cache and prefill timings before
+attributing wall differences solely to the reason.
+
+A partial run is partial evidence, not a pass. A parser refusal is not proof
+that generation was constrained. Even a short, valid answer under deliberate
+length pressure does not prove that the selected runtime's native grammar
+enforced the cap. This harness reports that proof as unmeasured unless separately
+established against the actual composed grammar. Do not enable from this report
+alone or infer history compatibility from stable answers in a small sample.
+Compare added cost with the source attempt's admitted shard deadline and measured
+baseline, not the longer experiment clock. Record the finding on the
+[owning judge page](../architecture/publishing/how-the-content-similarity-judge-follows-its-thresholds.md);
+keep raw run data out of Git.
 
 ## Collect labels without showing predictions
 
@@ -63,31 +114,35 @@ Collect the primary and independent reviews separately. Do not show the
 independent reviewer the primary marks. Record opaque reviewer keys, not names,
 and record real marking instants in UTC.
 
-Create an `EvaluationLabels` document with:
+Create an `EvaluationLabels` document (`EvaluationLabelsSchema`) with:
 
-- `set_sha256` from `document_sha256(EvaluationSet.read(set_path))`.
-- The agreed rubric text and `rubric_sha256` from `derive_text_digest(rubric)`.
+- `set_sha256` from `deriveEvaluationDocumentSha256(EvaluationSetSchema.parse(...))`.
+- The agreed rubric text and `rubric_sha256` from `deriveEvaluationTextDigest(rubric)`.
 - Each annotation's case/input hashes from the blind view, reviewer key,
   primary/independent role, actual human/model/unverified origin, literal
   YES/NO/UNCLEAR verdict and UTC `marked_at`.
 
-Use the native model to validate and serialize the file. Confirmation needs
-distinct primary and independent human reviewers in agreement. Development
-requires a human primary; a conflicting or non-human additional annotation
-still prevents qualification. Model marks remain development references, never
-independent human truth. Missing or disputed marks remain unresolved, not NO.
-Software validates these declarations; it cannot certify that a person really
-worked independently or used only the blinded view.
+Validate and serialize the file with `EvaluationLabelsSchema` and
+`formatEvaluationCanonicalJson`. Confirmation needs distinct primary and
+independent human reviewers in agreement. Development requires a human primary;
+a conflicting or non-human additional annotation still prevents qualification.
+Model marks remain development references, never independent human truth.
+Missing or disputed marks remain unresolved, not NO. Software validates these
+declarations; it cannot certify that a person really worked independently or
+used only the blinded view.
 
 ## Capture the actual model
 
 Start the operator-controlled model process using the preset named by
 `models_file` in `config/judges/content-similarity-judge.json`.
-This utility never starts a server or downloads weights. Its only destination
+This CLI never starts a server or downloads weights. Its only destination
 is `model_server.base_url` in the selected committed config; there is no
-destination or model override argument. Capture uses the production tokenizer
-and template checks, reader, request builder, decoder, parser and evidence
-policy, including both orders and any configured reasoning spans.
+destination or model override argument. Capture uses the production chat
+request builder (`score-chat-pair.ts`), verdict parser (`read-chat-verdict.ts`)
+and evidence policy, including both orders and the configured reasoning budget
+and strict JSON verdict response schema. The server renders the template and
+closes thought before the constrained answer; capture performs no tokenizer or
+closing-token proof.
 
 Supply a named JSON row describing the actual model host, not the caller or
 another run's machine. Run the
@@ -97,7 +152,22 @@ response, not the receipt wrapper. Set `ask_placement: false` in the capture
 context to omit the external placement request. Keep unavailable fields null.
 
 ```powershell
-python -m utilities.evaluate_content_similarity_judge capture --set backend\var\judge-evaluation\set-<set-hash>.json --split confirmation --host backend\var\judge-evaluation\host.json --output-root backend\var\judge-evaluation
+bun run --no-install services\content-similarity-judge\src\evaluate-similarity-judge-cli.ts capture `
+  --set backend\var\judge-evaluation\set-<set-hash>.json `
+  --split confirmation `
+  --host backend\var\judge-evaluation\host.json `
+  --output-root backend\var\judge-evaluation
+```
+
+To measure single-call warm and cold prefill/decode latency and check prefix
+reuse against the same committed `model_server.base_url` without altering
+evaluation state, use `measure-judge-call-cli.ts`:
+
+```powershell
+bun run --no-install services\content-similarity-judge\src\measure-judge-call-cli.ts `
+  --day frontend\public\digest\2026\09\14\digest.json `
+  --readings backend\var\judge-bench\calls.jsonl `
+  --page backend\var\judge-bench\what-a-judge-call-costs.md
 ```
 
 Capture records the current Git revision and loaded production configuration, model,
@@ -114,11 +184,10 @@ the unfinished reading absent. There is no manufactured refusal, retry or
 automatic resume. A new explicit capture is a separate observation; preserve
 the incomplete one rather than merging responses from different attempts.
 
-The entrypoint writes shared JSON event lines to stderr with UTC stamps.
+The entrypoint writes structured JSON event lines to stderr with UTC stamps.
 Capture progress retains only its safe artifact filename; reading and evidence
-refusals retain closed reasons and case identities. Unstructured library
-records become fixed evaluator diagnostics with exception type and package
-location when available, never raw library, article or model text. The stdout
+refusals retain closed reasons and case identities. Unstructured errors emit
+only the error class name, never raw library, article or model text. The stdout
 result fields are unchanged.
 
 ## Score saved evidence
@@ -129,12 +198,16 @@ Use the capture's committed model/config/policy inputs; changed instrument
 provenance blocks comparison rather than relabelling old replies.
 
 ```powershell
-python -m utilities.evaluate_content_similarity_judge score --set backend\var\judge-evaluation\set-<set-hash>.json --labels backend\var\judge-evaluation\labels.json --run backend\var\judge-evaluation\run-<capture-hash>.json --output-root backend\var\judge-evaluation
+bun run --no-install services\content-similarity-judge\src\evaluate-similarity-judge-cli.ts score `
+  --set backend\var\judge-evaluation\set-<set-hash>.json `
+  --labels backend\var\judge-evaluation\labels.json `
+  --run backend\var\judge-evaluation\run-<capture-hash>.json `
+  --output-root backend\var\judge-evaluation
 ```
 
 Omit `--labels` to record an explicit missing-label result. A measured report
 returns exit code 0; a blocked report is still saved and returns exit code 2.
-Input validation or transport failures fail the operation, never a successful
+Input validation or file-access failures fail the operation, never a successful
 empty report.
 
 Reports bind the complete set, label and run documents by canonical SHA-256.
@@ -147,18 +220,20 @@ is unknown, not zero accuracy.
 Missing, conflicting or unqualified labels, incomplete capture or mismatched
 provenance block all quality metrics. Coverage counts remain visible.
 Precision measures how often a predicted class is right; recall measures how
-often a reference class is recovered. Both use scikit-learn; SciPy builds
-percentile intervals by resampling whole event groups,
-not correlated individual pairs. Unsupported intervals remain null with
+often a reference class is recovered. Percentile confidence intervals resample
+whole event groups with a deterministic seeded generator rather than correlated
+individual pairs. Unsupported intervals remain null with
 `insufficient_groups`, `zero_denominator` or `undefined_resamples`; blocked
 metrics use `blocked`. Margin diagnostics describe recorded readings, not a
-confidence cutoff or a publication decision.
+confidence cutoff or a publication decision. Chat policy readings leave native
+margin diagnostics absent; old native readings retain their historical meaning
+and cannot be relabelled as chat evidence.
 
 The named `config/judges/content-similarity-evaluation.json` defaults to an
 input ceiling of 200 cases, 95% nominal interval coverage, 2,000 group resamples
-and repeatable arithmetic seed 0. `load_evaluation(config_dir)` is its only
-reader. Any strict integer seed is accepted; negative seeds are SHA-256 mapped
-to NumPy's nonnegative seed domain. These settings bound input and reporting
+and repeatable arithmetic seed 0. `loadSimilarityEvaluationTuning(configDir)`
+is its reader. Any strict integer seed is accepted, including negative seeds
+mapped deterministically via SHA-256. These settings bound input and reporting
 work; none is an accuracy acceptance threshold or an inference-determinism
 promise. Record the report settings with any real benchmark.
 Each saved report snapshots all actual settings in its required
@@ -183,21 +258,20 @@ Newer named retries replace the prior evidence for their date only on subsequent
 dates. They cannot change an earlier decision, contribute prior rows to their
 own decision, or count as a fresh date.
 
-The reader checks the named raw day files and uses the compact ledger door
-for attempts no longer in raw. It matches original row writer identity, not
-the compaction writer or the newest attempt. Raw settlements are checked in
-UTC write order; the compact files retain attempt identity, not original
-write time, so preserve the known filing order with the snapshot. If packing
-discarded a requested attempt, use a frozen snapshot that still has it. Do
-not substitute its retry. Missing exact history, incomplete verdicts, unreadable
-partitions and invalid input fail the command. An exact settlement that recorded
-zero returned pairs is an evidence hold instead.
+The reader checks the named raw day files through `@idhazh/ledger-file-writer`
+and uses the compact ledger door for attempts no longer in raw. It matches
+original row writer identity, not the compaction writer or the newest attempt.
+Raw settlements are checked in UTC write order; the compact files retain attempt
+identity, not original write time, so preserve the known filing order with the
+snapshot. If packing discarded a requested attempt, use a frozen snapshot that
+still has it. Do not substitute its retry. Missing exact history, incomplete
+verdicts, unreadable partitions and invalid input fail the command. An exact
+settlement that recorded zero returned pairs is an evidence hold instead.
 
-From the repository root with the backend development environment:
+From the repository root with the locked similarity-judge runtime installed:
 
 ```powershell
-$env:PYTHONPATH = "backend"
-python -m utilities.replay_similarity_threshold_advice `
+bun run --no-install services\content-similarity-judge\src\replay-threshold-advice-cli.ts `
   --state-root state --config-dir config --legacy-upper-reference 0.85 `
   --review 2026-11-27 2026-11-28-46104461607 1 `
   --review 2026-11-28 2026-11-29-46217875193 1

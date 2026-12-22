@@ -4,17 +4,44 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from typing import Any
 
 import pytest
-from support.judge_reader import native_reply
+from support.paths import FIXTURES_DIR, read_text
 
 from idhazh.llm import server
-from idhazh.llm.server import Completion, one_reply, parse_completion
+from idhazh.llm.server import Completion, parse_completion
+
+
+def _native_reply(
+    content: str,
+    *,
+    pieces: tuple[str, ...] | None = None,
+    alternatives: tuple[tuple[str, float], ...] = (("YES", -0.1), ("NO", -2.0), ("UN", -3.0)),
+    prompt_tokens: int = 7,
+    completion_tokens: int = 2,
+) -> bytes:
+    """The smallest native protocol input that carries selected positions and costs."""
+    positions: list[dict[str, Any]] = [
+        {"id": index, "token": piece, "bytes": list(piece.encode("utf-8"))}
+        for index, piece in enumerate((content,) if pieces is None else pieces)
+    ]
+    if positions:
+        positions[0]["top_logprobs"] = [
+            {"id": index, "token": token, "logprob": logprob}
+            for index, (token, logprob) in enumerate(alternatives)
+        ]
+    return json.dumps({
+        "content": content,
+        "completion_probabilities": positions,
+        "tokens_evaluated": prompt_tokens,
+        "tokens_predicted": completion_tokens,
+    }).encode("utf-8")
 
 
 def test_selected_positions_are_not_ranked_alternatives() -> None:
     """Sorting the alternatives must not replace the token the decoder emitted."""
-    raw = native_reply(
+    raw = _native_reply(
         "UNCLEAR", pieces=(" ", "UN", "CLEAR"),
         alternatives=(("Sure", -0.01), (" UN", -2.0)),
     ).decode()
@@ -65,19 +92,22 @@ def test_unreported_evidence_retains_compatible_defaults() -> None:
     )
 
 
-def test_one_reply_keeps_answer_evidence_and_both_spans_costs() -> None:
-    thought = parse_completion(native_reply("Reasoning", completion_tokens=5).decode())
-    answer = parse_completion(native_reply("NO", completion_tokens=2).decode())
-    reply = one_reply(thought=thought, answer=answer)
+def test_historical_alternatives_are_read_at_the_explicit_answer_position() -> None:
+    recorded = read_text(
+        FIXTURES_DIR / "completions" / "rendered" / "answer-behind-an-inline-think.json"
+    )
+    opening = parse_completion(recorded)
+    answer = parse_completion(recorded, answer_at=2)
+    past_the_end = parse_completion(recorded, answer_at=9)
 
-    assert reply.content == "NO"
-    assert reply.emitted_tokens == answer.emitted_tokens
-    assert reply.raw_response == answer.raw_response
-    assert reply.completion_tokens == 7
+    assert [choice.token for choice in opening.first_token_choices] == ["</think>", " So"]
+    assert [choice.token for choice in answer.first_token_choices] == ["NO", "YES", "UN"]
+    assert answer.first_token_choices[0].logprob == -0.88
+    assert past_the_end.first_token_choices == ()
 
 
 def test_an_explicit_answer_offset_excludes_earlier_positions() -> None:
-    reply = parse_completion(native_reply("YES", pieces=("thought", "Y", "ES")).decode(), answer_at=1)
+    reply = parse_completion(_native_reply("YES", pieces=("thought", "Y", "ES")).decode(), answer_at=1)
     assert reply.emitted_tokens == (
         server.EmittedToken(1, "Y", (89,)), server.EmittedToken(2, "ES", (69, 83))
     )

@@ -1,9 +1,9 @@
 # Generate and evaluate one summary
 
-**Last Updated**: 2026-11-09
+**Last Updated**: 2026-12-18
 
 How to dispatch `summary-eval-tests.yml` and inspect the generated answer,
-actual HHEM and applicable UniEval scores, machine readings and owned-process cleanup. This procedure
+actual HHEM (`faithfulness-scorer`) and applicable UniEval scores, machine readings and owned-process cleanup. This procedure
 is project-specific because it uses committed model declarations and the
 named shared services.
 
@@ -53,6 +53,7 @@ Use the intended verified ref and retain its actual
 ```powershell
 $inputs = Get-Content -Raw .\tests\fixtures\unieval-evaluator\workflow-inputs.json |
   ConvertFrom-Json -AsHashtable
+$inputs["evaluate_relevance"] = ([string]$inputs["evaluate_relevance"]).ToLowerInvariant()
 $inputs["consistency_source_mode"] = "all_source_windows"
 $inputs | ConvertTo-Json -Compress |
   gh workflow run summary-eval-tests.yml --ref main --json
@@ -88,8 +89,10 @@ upstream scorer's configurable constructor default. Inspect the actual generated
 coherence prompt: it must exceed that default and fit the configured resource
 allowance without clipping. Require all four actual scores, every planned
 sentence/window comparison, source spans from zero through the source's final
-character, both independently stopped API processes and their joined worker exits. Three completed dimensions, an
-unexercised larger setting or an offline recording cannot close live proof.
+character, confirmed exits for the separate TypeScript HHEM and Python UniEval
+API processes, and a joined exit for UniEval's model worker. Three completed
+dimensions, an unexercised larger setting or an offline recording cannot close
+live proof.
 
 For the default full-source mode, require one complete original-source span
 and one consistency comparison per native summary sentence, not a single
@@ -122,7 +125,7 @@ If preparation fails, inspect `run.json` and the report's Preparation row before
 looking for a generation receipt. The original safe preparation error is kept;
 generation and both evaluators remain not run. Missing server logs are expected before
 server startup. `ASSET_AUTH_MISSING` means the preparation step did not receive
-the platform token needed by the existing pinned-release lookup.
+the platform token needed by the runtime selection's release lookup.
 
 Do not treat a terminal log line as model proof. Inspect the validated
 generation/evaluator results and actual owned-process exits. No task adopts an
@@ -130,19 +133,24 @@ occupied listener, detaches a model or kills a process by name.
 
 ## Local checks and execution
 
-Use the [gate guide](run-the-gates.md#independent-python-service-contracts) for
-model-free checks. The workflow itself uses CPython 3.12, pinned Bun dependencies
-and `uv --frozen --extra model --no-dev`. Its native executable and assets target
-the stock Ubuntu runner. Do not relax ordinary test socket guards to run the
-Linux ASGI coverage on Windows.
+Use the [gate guide](run-the-gates.md#independent-typescript-packages-and-services)
+for `@idhazh/summary-eval` and `services/faithfulness-scorer` checks, and
+[independent Python service contracts](run-the-gates.md#independent-python-service-contracts)
+for model-free `services/summary_evaluator` UniEval checks. The workflow itself
+uses pinned Bun dependencies (including `services/faithfulness-scorer` with
+`--ignore-scripts`) plus CPython 3.12 and `uv --frozen --extra model --no-dev`
+for standalone UniEval on the stock Ubuntu runner. Do not relax ordinary test
+socket guards to run the Linux ASGI coverage on Windows.
 
-The visible tasks prepare named native assets, generate once through the native server,
-stop the native model, evaluate through separate scorer APIs and create the report.
-Machine preparation installs shared hosting, fingerprinting and probes without
-feed-ingest-plan or data-delivery. It copies only named machine configuration;
-`config/hono-server.json` owns the listener and supervision waits.
-The [evaluator](../reference/summary-evaluator-api.md) and
-[pipeline API](../reference/serve-pipeline-apis.md) references own listener,
+The visible tasks (`tools/summary-eval/src/run-summary-eval.ts` and
+`src/run-summary-report.ts`) prepare named native `llama.cpp`, ONNX HHEM and
+UniEval assets, generate once through `llama-server`, stop the native model,
+evaluate concurrently through `services/faithfulness-scorer` (`127.0.0.1:8797`)
+and `services/summary_evaluator --routes unieval` (`127.0.0.1:3011`), and write
+the escaped report. `config/hono-server.json` owns the `machine` and
+`faithfulness-scorer` listeners and supervision waits; `config/summary-evals/api.json`
+owns UniEval's listener. The [evaluator](../reference/summary-evaluator-api.md)
+and [pipeline API](../reference/serve-pipeline-apis.md) references own listener,
 readiness and process controls. The published site needs neither server.
 
 ## See also

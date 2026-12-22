@@ -8,6 +8,7 @@ import {
   FeedIngestCandidateSchema, FeedOutcomePayloadSchema, deriveUrlKey, writeTraceContext,
 } from "@idhazh/common-contracts";
 import { PLANNER_EVENT_SOURCE } from "../src/declare-event-source";
+import { deriveSanitizerIdentity } from "@idhazh/common-contracts/source-text";
 import type { DocumentWorkFact, FeedIngestEvent, OperationMetadata } from "@idhazh/common-contracts";
 import { harvestFeeds, loadHarvestInputs } from "@idhazh/feed-ingest-plan/harvest-feeds";
 import { sourceSnapshot } from "../src/harvest-feeds/load-harvest-inputs";
@@ -105,20 +106,21 @@ test("Feedsmith formats retain categories, author, ordinal and only entry-level 
   const json = await parseFeed(await Bun.file(new URL(
     "../../../tests/fixtures/feed-ingest-plan/harvest-json.json", import.meta.url,
   )).text());
+  const unhidden = { invisible_in_word_chars: 0, tag_chars_outside_flags: 0, bidi_override_chars: 0, readable_base64_runs: 0 };
   expect(json).toEqual([
-    { entry_ordinal: 0, title: "JSON feed entry", link: "https://json.example/story", categories: ["Science", "Science"],
-      author: "JSON Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
-    { entry_ordinal: 1, title: "Opaque identifier is not an article URL", link: null, categories: [],
+    { entry_ordinal: 0, title: "JSON feed entry", title_concealed_text: unhidden, link: "https://json.example/story",
+      categories: ["Science", "Science"], author: "JSON Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
+    { entry_ordinal: 1, title: "Opaque identifier is not an article URL", title_concealed_text: unhidden, link: null, categories: [],
       author: null, published_at: null, media_types: [] },
-    { entry_ordinal: 2, title: "URL identifier", link: "https://json.example/undated", categories: [],
+    { entry_ordinal: 2, title: "URL identifier", title_concealed_text: unhidden, link: "https://json.example/undated", categories: [],
       author: null, published_at: null, media_types: [] },
   ]);
   const rdf = await parseFeed(await Bun.file(new URL(
     "../../../tests/fixtures/feed-ingest-plan/harvest-rdf.xml", import.meta.url,
   )).text());
   expect(rdf).toEqual([
-    { entry_ordinal: 0, title: "RDF feed entry", link: "https://rdf.example/story", categories: ["Science"],
-      author: "RDF Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
+    { entry_ordinal: 0, title: "RDF feed entry", title_concealed_text: unhidden, link: "https://rdf.example/story",
+      categories: ["Science"], author: "RDF Reporter", published_at: "2026-10-21T06:30:00Z", media_types: ["image/jpeg"] },
   ]);
   for (const body of [
     recordings.bodies.rss, recordings.bodies.atom,
@@ -371,11 +373,13 @@ test("real inert DOM extraction retains prose and author but never calls a page 
     extractor_version: EXTRACTOR_VERSION, sanitizer_version: SANITIZER_FINGERPRINT,
   });
   expect(EXTRACTOR_VERSION).toMatch(/^defuddle-0\.19\.5-linkedom-0\.18\.13-turndown-7\.2\.4-bun-[\w.-]+-idhazh-[a-f0-9]{64}$/);
-  expect(SANITIZER_FINGERPRINT).toMatch(/^idhazh-typescript-sanitizer-3-[a-f0-9]{64}$/);
+  expect(SANITIZER_FINGERPRINT).toMatch(/^idhazh-sanitizer-4-[a-f0-9]{16}$/);
+  expect(SANITIZER_FINGERPRINT).toBe(deriveSanitizerIdentity());
   const implementation = createHash("sha256");
   for (const name of [
     "dom-extractor.ts", "../count-article-words.ts", "corroborated-words.ts", "extraction-quality.ts", "extraction-controls.ts",
     "parse-document.ts", "extraction-provenance.ts", "semantic-extractor.ts", "sanitize-dom.ts", "content-evidence.ts",
+    "concealed-text-evidence.ts", "decode-html-text.ts",
     "../api/prepare-article-input.ts",
   ]) {
     implementation.update(name).update("\0").update(
@@ -757,7 +761,7 @@ test("report settings remain available without changing the planning fingerprint
   }
 });
 
-test("planner inputs ignore catalog tiers and labels while feed lifecycle remains effective", async () => {
+test("planner inputs carry the configured tier but ignore catalog labels while feed lifecycle remains effective", async () => {
   const baseline = await inputs();
   const configured = baseline.sources[0]!;
   const label = `planner-test-${configured.id}`;
@@ -773,12 +777,14 @@ test("planner inputs ignore catalog tiers and labels while feed lifecycle remain
     const changed = loadHarvestInputs({
       config: baseline.config, sources: { feeds: [{ ...configured, tier }] }, extraction: baseline.extraction_settings,
     });
-    expect(changed.sources).toEqual(baseline.sources);
-    expect(changed.sources[0]).not.toHaveProperty("tier");
+    expect(changed.sources[0]).toEqual({ ...configured, tier });
     expect(changed).not.toHaveProperty("registry");
-    expect(changed.config_sha256).toBe(baseline.config_sha256);
+    expect(changed.config_sha256).not.toBe(baseline.config_sha256);
     expect(sourceSnapshot(changed.sources[0]!)).toEqual(sourceSnapshot(configured));
   }
+  expect(() => loadHarvestInputs({
+    config: baseline.config, sources: { feeds: [{ ...configured, tier: undefined }] }, extraction: baseline.extraction_settings,
+  })).toThrow("tier");
   const historical = source({ status: "retired", retired_on: "2026-10-20" });
   const loaded = loadHarvestInputs({
     config: baseline.config, sources: { feeds: [historical] }, extraction: baseline.extraction_settings,

@@ -143,7 +143,7 @@ def _settle_python_day(
     *,
     registry: paths.DoorRegistry,
 ) -> _DaySettlement | None:
-    """Settle one candidate raw day for a Python-owned ledger into Parquet bytes.
+    """Settle one candidate original-protocol raw day into Parquet bytes.
 
     Returns `_DaySettlement` with bytes or partial-fault counts, or `None` when
     the day folder has no files and no unreadable entries.

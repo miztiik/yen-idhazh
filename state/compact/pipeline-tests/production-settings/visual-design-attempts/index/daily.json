@@ -1,0 +1,33 @@
+{
+  "coverage": [
+    {"covers": "2026-11-14","state": "empty"},
+    {"covers": "2026-11-15","state": "empty"},
+    {"covers": "2026-11-16","state": "empty"},
+    {"covers": "2026-11-17","state": "empty"},
+    {"covers": "2026-11-18","state": "empty"},
+    {"covers": "2026-11-19","state": "empty"},
+    {"covers": "2026-11-20","state": "empty"},
+    {"covers": "2026-11-21","state": "empty"},
+    {"covers": "2026-11-22","state": "empty"},
+    {"covers": "2026-11-23","state": "empty"},
+    {"covers": "2026-11-24","state": "empty"},
+    {"covers": "2026-11-25","state": "empty"},
+    {"covers": "2026-11-26","state": "empty"},
+    {"covers": "2026-11-27","state": "empty"},
+    {"covers": "2026-11-28","state": "empty"},
+    {"covers": "2026-11-29","state": "empty"},
+    {"covers": "2026-11-30","state": "empty"},
+    {"covers": "2026-12-01","state": "empty"},
+    {"covers": "2026-12-02","state": "empty"},
+    {"covers": "2026-12-03","state": "empty"},
+    {"covers": "2026-12-04","state": "empty"},
+    {"covers": "2026-12-05","state": "empty"},
+    {"covers": "2026-12-06","state": "empty"}
+  ],
+  "entries": [
+    {"bytes": 9560,"covers": "2026-11-13","rows": 1}
+  ],
+  "ledger": "visual-design-attempts",
+  "period": "daily",
+  "version": "2026-11-25"
+}

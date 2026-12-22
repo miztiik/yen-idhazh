@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Measure / category",
+    "y": "Amount (\u20ac)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-63ad2v1syq3ya6jt",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "EU daily trade deficit with China","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Germany 2025 trade deficit with China","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Value of EU imports of Chinese hybrid vehicles","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "EU-China bilateral trade deficit","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-271-281","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "1000000000"},
+    {"derived": null,"element_id": "quantity-931-942","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "87000000000"},
+    {"derived": null,"element_id": "quantity-9121-9132","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "15000000000"},
+    {"derived": null,"element_id": "quantity-9183-9195","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "360000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "EU-China trade figures",
+  "type": "dot",
+  "version": "2026-11-25"
+}

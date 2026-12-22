@@ -21,7 +21,7 @@ from typing import Any, Final
 import pytest
 from pydantic import ValidationError
 
-from idhazh import assemble, ledger, telemetry
+from idhazh import ledger, telemetry
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain, LedgerEntry, LedgersConfig
@@ -493,7 +493,6 @@ def test_the_claimed_roots_differ_from_the_base_only_by_the_names_given() -> Non
         "digest-fragments",
         "gardener",
         "raw",
-        "digest",
         "run-shards",
         "task-performance",
         "harvest-corpus-runs",
@@ -525,7 +524,8 @@ def test_the_three_owners_build_the_paths_they_built_before() -> None:
             STATE, run_id="2026-09-18-1", attempt=1, job=ServerJob.WORK, shard=0
         ),
         "day record": day_metrics.day_metrics_path(STATE, A_DAY),
-        "run block": assemble.fragment_path(STATE, date=A_DAY, run_id=A_RUN),
+        "run block": ledger.path(STATE, LedgerName.DIGEST_FRAGMENTS, A_DAY)
+        / ledger.fragment_name(A_RUN),
     }
     spelled = {
         "trace": telemetry.committed_trace_relpath(

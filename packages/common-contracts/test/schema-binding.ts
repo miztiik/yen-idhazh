@@ -1,5 +1,6 @@
 /** Which actual input schemas do contract-binding and planner tests exercise? */
 import { z } from "zod";
+import { PublicationInventorySchema } from "../src/schemas/publication-inventory.schema";
 import {
   DiscoveredArticleRowSchema,
   ENVELOPE_VERSIONS, FILE_ENVELOPE_VERSION, FileEnvelopeSchema, FOOTER_METADATA_KEYS,
@@ -20,13 +21,18 @@ import {
   ROW_IDENTITY_COLUMN_VERSIONS, SourceSnapshotSchema, WriterIdentitySchema,
   SelectedArticleRowSchema, SelectedArticleRatingsSchema, SelectedArticleAdjustmentSchema,
   SelectedArticleMetadataSchema, SelectedArtifactArticleSchema, SelectedArticlesArtifactSchema,
+  DigestSelectedArticlesArtifactSchema,
   PublicationEntryInputSchema, PublicationInventoryInputSchema, PUBLICATION_INVENTORY_VERSION,
   RawArticleFreshnessSchema, AdmittedArticleFreshnessSchema, ScreenedCandidateSchema,
   NumericalSelectionInputSchema, NumericalSelectionOutputSchema,
-  FeedOutcomePayloadSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
+  FeedOutcomePayloadSchema, ReadTaskPerformanceRowSchema, TaskPerformanceRowSchema, CanaryRunRowSchema, CanaryVerdictRowSchema,
+  AcceptedActiveSliceSchema, LifecycleChangeSchema, StoryClustersRowSchema, StoryGroupingRowSchema,
+  WorkerSummaryReadSchema, WorkerHealthReadSchema, WORKER_SUMMARY_SUFFIX, WORKER_HEALTH_SUFFIX,
+  CouncilRunRecordSchema,
 } from "../src/index";
 
 export const runtimeSchemas = {
+  CouncilRunRecord: CouncilRunRecordSchema,
   RawArticleFreshness: RawArticleFreshnessSchema, AdmittedArticleFreshness: AdmittedArticleFreshnessSchema,
   ScreenedCandidate: ScreenedCandidateSchema, NumericalSelectionInput: NumericalSelectionInputSchema,
   NumericalSelectionOutput: NumericalSelectionOutputSchema,
@@ -36,6 +42,10 @@ export const runtimeSchemas = {
   PlannerFileEnvelope: PlannerFileEnvelopeSchema, FeedHealthRow: FeedHealthRowSchema,
   TaskPerformanceRow: TaskPerformanceRowSchema, CanaryRunRow: CanaryRunRowSchema,
   CanaryVerdictRow: CanaryVerdictRowSchema,
+  AcceptedActiveSlice: AcceptedActiveSliceSchema,
+  LifecycleChange: LifecycleChangeSchema,
+  StoryClustersRow: StoryClustersRowSchema,
+  StoryGroupingRow: StoryGroupingRowSchema,
   FetchedDocument: FetchedDocumentSchema,
   SourceArticleOutcome: SourceArticleOutcomeSchema, RejectedArticleRow: RejectedArticleRowSchema,
   ExtractionQuality: ExtractionQualitySchema, PlannerStageContext: PlannerStageContextSchema,
@@ -55,6 +65,7 @@ export const runtimeSchemas = {
   SelectedArticleAdjustment: SelectedArticleAdjustmentSchema,
   SelectedArticleMetadata: SelectedArticleMetadataSchema, SelectedArtifactArticle: SelectedArtifactArticleSchema,
   SelectedArticlesArtifact: SelectedArticlesArtifactSchema,
+  DigestSelectedArticlesArtifact: DigestSelectedArticlesArtifactSchema,
   FeedHealthStateRow: FeedHealthStateRowSchema, FeedHealthReliability: FeedHealthReliabilitySchema,
   FeedHealthRejectionCount: FeedHealthRejectionCountSchema, PlanRunRow: PlanRunRowSchema,
   PlanApiTiming: PlanApiTimingSchema,
@@ -74,8 +85,15 @@ export const publicationInputSchemas = {
   PublicationEntry: z.toJSONSchema(PublicationEntryInputSchema, { io: "input" }),
   PublicationInventory: z.toJSONSchema(PublicationInventoryInputSchema, { io: "input" }),
 };
+export const workerOutputInputSchemas = {
+  WorkerSummary: z.toJSONSchema(WorkerSummaryReadSchema, { io: "input" }),
+  WorkerHealth: z.toJSONSchema(WorkerHealthReadSchema, { io: "input" }),
+};
+export const publicationGateContractSchemas = {
+  PublicationInventory: z.toJSONSchema(PublicationInventorySchema, { io: "input" }),
+};
 const taskPerformanceCases = import.meta.main && process.argv.includes("--task-performance-cases")
-  ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => TaskPerformanceRowSchema.safeParse(value).success)
+  ? z.array(z.unknown()).parse(await Bun.stdin.json()).map((value) => ReadTaskPerformanceRowSchema.safeParse(value).success)
   : [];
 if (import.meta.main) process.stdout.write(`${JSON.stringify({
   ...schemas, __footer_keys: footerKeys, __optional_footer_keys: optionalFooterKeys,
@@ -86,5 +104,8 @@ if (import.meta.main) process.stdout.write(`${JSON.stringify({
   __row_identity_column_versions: ROW_IDENTITY_COLUMN_VERSIONS,
   __publication_inputs: publicationInputSchemas,
   __publication_input_versions: { PublicationInventory: PUBLICATION_INVENTORY_VERSION },
+  __worker_output_inputs: workerOutputInputSchemas,
+  __publication_gate_contract_schemas: publicationGateContractSchemas,
+  __worker_output_suffixes: { summary: WORKER_SUMMARY_SUFFIX, health: WORKER_HEALTH_SUFFIX },
   __task_performance_cases: taskPerformanceCases,
 })}\n`);

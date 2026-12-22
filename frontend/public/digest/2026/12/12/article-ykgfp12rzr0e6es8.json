@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Year of McKinsey survey",
+    "y": "Share of organizations using AI in at least one business function"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m4",
+      "m5"
+    ],
+    "size": [],
+    "time": [
+      "m2",
+      "m3"
+    ]
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-ykgfp12rzr0e6es8",
+  "marks": [
+    {"derived": null,"element_id": "quantity-1042-1045","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "%","value": "88"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-1143-1146"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-78","version": "2026-11-25"},"element_id": null,"mark_id": "m1","source_text": "78%","text": null,"time": null,"unit": "%","value": "-78"},
+    {"derived": null,"element_id": "date-1016-1020","mark_id": "m2","source_text": null,"text": "2025","time": "2025","unit": null,"value": null},
+    {"derived": null,"element_id": "date-972-976","mark_id": "m3","source_text": null,"text": "2026","time": "2026","unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "McKinsey 2025 survey","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "McKinsey 2025 survey","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "AI adoption share rose year over year (McKinsey survey via Stanford AI Index)",
+  "type": "line",
+  "version": "2026-11-25"
+}

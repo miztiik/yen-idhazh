@@ -1,6 +1,6 @@
 # The gardener's knobs and declarations
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-22
 
 What the gardener may delete and rewrite, and how each of its tasks is declared.
 Two inputs, both under `config/`: the gardener's own knobs in
@@ -9,15 +9,23 @@ Two inputs, both under `config/`: the gardener's own knobs in
 [../../architecture/publishing/idhazh-gardener.md](../../architecture/publishing/idhazh-gardener.md);
 what a knob is at all is [../config.md](../config.md).
 
+`GardenerConfigSchema` and `TaskPolicySchema`
+(`packages/common-contracts/src/schemas/gardener-config.schema.ts` and
+`gardener-task.schema.ts`) declare both inputs in TypeScript and admit what the
+tables below say; [Gardener contracts](../../architecture/contracts/schemas.md#gardener-contracts)
+says how they are held to the Python models until those are deleted.
+
 ## `config/gardener/config/idhazh_gardener.json`
 
 | Knob | Committed | What it decides |
 | --- | --- | --- |
-| `version` | `2026-10-06` | The UTC day this file's shape last changed |
+| `version` | `2026-12-22` | The UTC day this file's shape last changed |
 | `attempts` | `6` | How many times one shard may try to push. If every try fails and main did not move, main refused the push, and the shard exits 3. If main moved, other writers are landing, and the shard warns and exits 0 |
 | `shards` | `5` | The most shards a wake splits into. Fewer run when there are fewer tasks |
 | `task_names` | Named list in the file | The declarations to read under `config/gardener/`. Empty means no tasks. Missing named files and repeated names are refused. |
 | `max_downloaded_mb` | `128` | The most file content one shard may download for its tasks, in megabytes of 1024 x 1024 bytes. A shard checks out only its code and config, so this is the day and month folders its tasks read. A compaction takes only periods that fit what is left of it and stops at `ceiling` at the first that does not, or ends `failed` with fault `manual-action` when a period is larger than the whole budget. A shard that downloads more anyway runs its tasks, lands its record and exits 1, because a task downloaded without choosing by the budget. The number is an estimate. Reset it from what the wakes that did not stop at it downloaded, because one that stopped at it records the budget rather than what it needed ([why 128](../../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
+| `max_shard_minutes` | `12` | The most minutes one shard may spend running its tasks, counted from when it starts them. A task that reads the time left stops at the next period that does not fit and lands what it did, so a shard is not killed by its own work. A whole number, 1 or more; left out, it is 12. The number is a provisional estimate, not a measurement: the `run-tasks` job ends at 20 minutes (`timeout-minutes` in `.github/workflows/idhazh-gardener.yml`), and 12 leaves an unmeasured 8 for checkout, install and landing. The first measurement on `ubuntu-latest` replaces it. The Python Gardener does not read it: the job's own timeout is its only limit. The shard library hands every task how much of it is left as `time_left_ms()`, and no task reads that yet. The shard route runs the library under it and refuses a config whose number is not below the shard owner's wait, `shard_timeout_ms` in `config/gardener-service.json` (18 minutes), as the Gardener config with the closed word `shard-budget-past-owner-timeout`, so the owner never stops a shard that still has time. That wait sits under the job's 20 minutes, which no code can read, so the three numbers are kept in order by review: `max_shard_minutes` below `shard_timeout_ms` below `timeout-minutes` |
+| `github_request_timeout_seconds` | `30` | The seconds one request to GitHub may take before it is ended and read as GitHub not answering, for the two collection tasks and for the shard's lookup of the size of a file it never downloaded. A whole number, 1 or more; left out, it is 30, the number the Python collection driver has always used. That driver does not read the knob: it ends a request at a constant of the same value, a binding test holds the two equal, and the driver goes with the Python runner. The native shard route reads it and hands it to the GitHub transport it builds for each run's tasks and to the lookup of a tree's file sizes |
 | `first_ledger_year` | `"2026"` | The UTC year, as `YYYY`, from which a compaction looks for year and month files when one of a ledger's indexes is absent and is rebuilt from the files in the year folders it names ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#the-three-indexes-and-a-file-that-is-missing)). No folder from before it is named, because no ledger holds a row from before it: the repository was created on 2026-08-20. Required, with no default, so the loader refuses a file that leaves it out |
 
 **`attempts` must be above `shards`.** Every shard of a wake pushes to one
@@ -30,9 +38,6 @@ naming both values.
 
 A task is named by its file: `config/gardener/traces.json` declares the task
 `traces`. `task_names` in `config/gardener/config/idhazh_gardener.json` names the files to read.
-Thirty-three tasks ship today: five `retention`, two `collection`, twenty-five
-`compaction` - twenty-three for production ledgers and two for trial roots -
-and one `corpus-squash` history task.
 There is no `name` key inside a declaration. Both plan writers open the same
 named list, so adding an unrelated file cannot change a wake's plan.
 
@@ -46,8 +51,8 @@ Every declaration carries these keys, whatever its kind:
 | `lookback` | a count, optional | Extra earlier periods a scheduled pass checks beyond the period that just expired. Defaults to 7 days or 2 months; the pass reports only the periods it names. A compaction has no scheduled window, so for it this is only how many months before the month of its newest due day a first pass looks back for its oldest raw day; raw days older than that stay raw ([ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#a-day)) |
 | `dry_run` | `bool`, no default | True reports what a live pass would take and takes nothing |
 | `max_deletes_per_run` | a count, or `null` | The most one pass deletes. `null` is no ceiling and `0` is a survey. A collection pruned through GitHub's API spends a request a delete, so `null` there can use up the token's hourly allowance on one backlog |
-| `owns` or `owns_everything_else_under` | a list of folders | Exactly one of the two. `owns` names repository-relative folders; the second is the complement: every folder under its roots that no other task owns and no ledger family claims |
-| `reads` | a list of folders, default `[]` | Folders the task reads and does not own. Their file names are listed for it from the commit, whichever shard it lands in, and it may fetch and open their files; it never writes or deletes there. A task that asks about a folder it neither owns nor reads is refused rather than answered empty. A folder it owns, or one inside or around one, is refused here, and the complement task declares none |
+| `owns` | a list of folders, no default | The repository-relative folders the task may delete or write under, never a file. No key owns whatever no other task claims, and a declaration that spells one is refused as an unknown key |
+| `reads` | a list of folders, default `[]` | Folders the task reads and does not own. Their file names are listed for it from the commit, whichever shard it lands in, and it may fetch and open their files; it never writes or deletes there. A task that asks about a folder it neither owns nor reads is refused rather than answered empty. A folder it owns, or one inside or around one, is refused here |
 | `appends_to` | a list of ledger names, default `[]` | The ledgers a task files a report of its own into, through the ledger door: one new raw file under the wake's day, on a dry run too, because a report is what a dry run is for. Appending is not owning: the door mints each file's name, so it can overwrite nothing, and the runner refuses a report anywhere else before anything is staged |
 
 Each kind adds its own keys, and a key on the wrong kind is refused by name:
@@ -74,7 +79,7 @@ Why each tree gets the age it has is
 | `telemetry-aggregate` | no owned tree; appends `item-health-summary` | 14 months: `full-grain` 14 months, `aggregate` forever | a 366-day console read can open 14 month files; summaries are written from the native item-health ledger through the ledger door. It `reads` `state/raw/item-health`, `state/compact/item-health` and `state/raw/item-health-summary`, so it finds due and already summarised months whichever shard it lands in. It does not delete native rows or public copies |
 | `compact-item-health-summary` | `state/raw/item-health-summary`, `state/compact/item-health-summary` | 36 calendar months after year-end | the summary follows the same reviewed yearly policy as the other ledgers |
 | `traces` | `state/traces` | 7 days, at most 500 files a pass | an item inspection reads recent trace detail; item health keeps its stage measurements |
-| `trials` | everything under `state` that no other task owns and no ledger claims | 90 days | nothing reads a trial's rows, and 90 days is the artifact retention used everywhere else |
+| `trials` | the configured `state/raw/traces/pipeline-tests/<case>` folders only | 90 days, report only | these JSONL spans are not Parquet ledgers; the trial compactions own the Parquet separately |
 | `digest-fragments` | `state/digest-fragments` | 390 days | 30 days times `retention.image_months`, the window the archive page states; past it a run's block of a day is a second copy nothing reads |
 | `visual-prune` | `frontend/public/digest` | 390 days, at most 200 files a pass | the same stated window. It deletes rendered charts only, and files a report of every pass into `visual-prunes` |
 
@@ -85,7 +90,7 @@ daily runs. It does not change item-health compaction or the history squash.
 
 ## The compaction declarations that ship
 
-All twenty-two production ledger declarations pack live. They keep day files until 45 whole days
+All registered production and pipeline-test Parquet ledgers pack live. They keep day files until 45 whole days
 after their month ends, then month files until 93 whole days after their year
 ends. Indexed year files expire 36 calendar months after that UTC year ends.
 For example, 2026 expires on 2030-01-01 at 00:00 UTC. Each declaration has
@@ -102,35 +107,14 @@ folder and then that name for a ledger filed inside its family's folder, such as
 `compact-<folder>` with `/` written `-`.
 The raw-day packing wait remains one whole day for every ledger.
 
-Table A. All twenty-two production declarations use the same packing and expiry settings.
+The `compact-trial-*` declarations own separate trial roots: `item-health`,
+`summary-quality-evals` and `visual-design-attempts` per configured case,
+and shared `host-fingerprint` under `pipeline-tests`. Add or update a trial
+declaration when a test case begins writing a Parquet ledger. These roots use
+the same packing and expiry settings as production. The production declaration
+still governs production retention and manual prune refusals.
 
-| ID | Declaration | Daily to monthly / monthly to yearly / yearly expiry |
-| --- | --- | --- |
-| A1 | `compact-council-run-records` | 45 days / 93 days / 36 calendar months |
-| A2 | `compact-counterfactual-scores` | 45 days / 93 days / 36 calendar months |
-| A3 | `compact-feed-health` | 45 days / 93 days / 36 calendar months |
-| A4 | `compact-feed-retirements` | 45 days / 93 days / 36 calendar months |
-| A5 | `compact-gardener` | 45 days / 93 days / 36 calendar months |
-| A6 | `compact-host-fingerprint` | 45 days / 93 days / 36 calendar months |
-| A7 | `compact-item-health` | 45 days / 93 days / 36 calendar months |
-| A8 | `compact-item-health-summary` | 45 days / 93 days / 36 calendar months |
-| A9 | `compact-published` | 45 days / 93 days / 36 calendar months |
-| A10 | `compact-digest-run-plan` | 45 days / 93 days / 36 calendar months |
-| A11 | `compact-seen` | 45 days / 93 days / 36 calendar months |
-| A12 | `compact-summary-quality-evals` | 45 days / 93 days / 36 calendar months |
-| A13 | `compact-visual-prunes` | 45 days / 93 days / 36 calendar months |
-| A14 | `compact-content-similarity-judge-holdout-pairs` | 45 days / 93 days / 36 calendar months |
-| A15 | `compact-run-shards` | 45 days / 93 days / 36 calendar months |
-| A16 | `compact-feed-ingest-plan-discovered-articles` | 45 days / 93 days / 36 calendar months |
-| A17 | `compact-feed-ingest-plan-feed-health-state` | 45 days / 93 days / 36 calendar months |
-| A18 | `compact-feed-ingest-plan-plan-runs` | 45 days / 93 days / 36 calendar months |
-| A19 | `compact-feed-ingest-plan-selected-articles` | 45 days / 93 days / 36 calendar months |
-| A20 | `compact-feed-ingest-plan-rejected-articles` | 45 days / 93 days / 36 calendar months |
-| A21 | `compact-content-similarity-judge-pair-verdicts` | 45 days / 93 days / 36 calendar months |
-| A22 | `compact-content-similarity-judge-threshold-history` | 45 days / 93 days / 36 calendar months |
-
-The two `compact-trial-*` declarations use the separate trial policy under
-their named trial roots. Only shards that run one of the five planner declarations
+Only shards that run one of the five planner declarations
 install Bun 1.3.13 and the existing common-contracts and ledger-writer packages.
 That adds two locked package installs to those shards and lets TypeScript own
 planner row validation and compaction without a Python schema or codec copy.
@@ -180,13 +164,6 @@ has just written into the coarser one. The monthly window deletes rows. So
 whether the window's deletions are among the changes: a ledger can pack live
 while its window only reports, and a person turns the window live after reading
 what it would take. With `dry_run` `true` a pass changes nothing either way.
-
-The trial compactions are `compact-trial-item-health` and
-`compact-trial-host-fingerprint`. They pack live only under the roots they name.
-Each keeps 31 daily days and a three-month window, reports monthly deletion
-without deleting, and leaves yearly expiry disabled. This reaches the
-gardener's 90-day `trials` window. The production `compact-<folder>` remains the
-only declaration used for production retention and prune refusals.
 
 ## The collection declarations that ship
 
@@ -262,7 +239,6 @@ names the file an operator edits and the rule it broke.
 | --- | --- |
 | A file whose name is not lower-case words joined by hyphens | The name is the task |
 | Two tasks that own one folder, or a folder inside the other's, whatever their status | Both would delete in it. A retired task keeps its claim |
-| More than one task using the complement form | Each would claim what the other claims |
 | An owned entry that is a file | A shard lists the files under each folder a task owns, so a file would list nothing |
 | The declaration that governs `seen`, `counterfactual-scores`, `published` or `holdout-pairs` keeping less than the days `collect.seen_window_days`, `lens_weights.window_days`, `collect.published_window_days` or `similarity.holdout_reach_days` reads back: its retention task while the ledger is on CSV, its compaction once it moves | A reader still opens those days. `collect.published_window_days` and `similarity.holdout_reach_days` are 730, or two years. A negative value reads every day and is refused under enabled finite pruning. A ledger no declaration governs is deleted by nothing, so it meets every floor |
 | `telemetry-aggregate` with no series, a series that is not one of its trees, or one of its trees with no series | A tree with no window is a tree nothing bounds |
@@ -285,6 +261,70 @@ names the file an operator edits and the rule it broke.
 | A ledger consented for the Data explorer in `config/ledgers.json` whose compaction keeps its months forever and packs no year | A reader's first request would grow with the archive. Packing years bounds it: the month files last only until their year is packed, and the yearly index grows by one entry a year |
 | A published ledger whose periods reach back less than the widest `console.window_presets` | The widest span the console offers would have days no file holds |
 | A compaction reaching back less far than a series that still summarises its ledger's months | The two periods are the ledger's retention now, and a month they delete before the series is done with it is a month the summary never holds |
+
+**How a refusal names its rule.** A refused file is named by its committed path and
+one closed rule, and the rule is never the contract's own sentence, because a
+sentence can quote a committed folder
+([the grammar](../../reference/gardener-api.md#what-a-refused-config-names)). A file
+that cannot be read as JSON is `missing`, `unreadable` or `not-json`. A file a
+contract refuses is `<issue code>@<keys>`. A rule a reader checks by hand, which no
+contract names, is one word of a closed list, one word for a rule. The plan reads the
+config and each declaration it names through the TypeScript contracts, and the
+contracts' own tests pin the code and keys of each rule they wrote, so these are the
+ids a person sees for them:
+
+| Id | File | What it refuses |
+| --- | --- | --- |
+| `custom@task_names` | the config | A task named twice |
+| `custom@attempts` | the config | `attempts` at or below `shards` |
+| `custom@reads` | a declaration | A folder in `reads` that is, holds or sits inside one in `owns` |
+| `custom@state_roots` | a compaction | A state root named twice |
+| `custom@monthly_window` | a compaction | `monthly_keep_days` beside a `monthly_window` that is not forever |
+| `custom@monthly_keep_days` | a compaction | `monthly_keep_days` below `daily_keep_days` plus 32 |
+| `custom@yearly_keep_months` | a compaction | A finite `yearly_keep_months` with no `monthly_keep_days` |
+| `custom@yearly_prune_enable` | a compaction | `yearly_prune_enable` with no finite `yearly_keep_months` |
+
+Every other contract rule is the validator's own code at the key it failed on:
+`unrecognized_keys@` for a key the file's kind does not have, `invalid_union@kind`
+for a kind nobody declared, `too_small@window.value` for a window below 1,
+`invalid_type@first_ledger_year` for a year written as a number. The rules in the
+table above that check the declarations as a set, such as two tasks owning one
+folder, are the typed loader's and have no id yet: each gets one word of the closed
+list below when the planner takes it over.
+
+**The history job reads two files by hand.** The due check reads three keys of
+`config/gardener/corpus-squash.json` without the history contract, because a stamp it
+cannot read must stop it. A fault in the shape of the file, or in either day count,
+is a word of the closed list. The status is the one key it checks with the contract's
+own check, so its id is the contract's, `invalid_value@lifecycle_status`.
+
+| Word | What it refuses |
+| --- | --- |
+| `not-an-object` | JSON that is not an object |
+| `not-a-whole-day-count` | An `every_days` or a `window.value` that is not a whole number, 1 or more. The two keys share one word because the rule is one |
+| `window-not-days` | A `window` that is not `{unit: days, value}` |
+| `window-before-first-day` | A `window.value` so large that the cut falls before 0001-01-01, the first day the program can spell |
+| `ledger-registry-breaks-contract` | A `config/ledgers.json` the registry's own parser refuses, whatever its fault: the parser is not a schema and names no key, so one word covers them all |
+| `ledger-not-raw-and-compact` | A `config/ledgers.json` that does not hold the ledger a report is filed into as a raw-and-compact ledger, whether it names no such ledger or gives it another grain. The fix is the same for both, so they share one word |
+| `shard-budget-past-owner-timeout` | A `max_shard_minutes` in the Gardener config that is not below `shard_timeout_ms` in `config/gardener-service.json`, the wait of the shard owner, so the owner would stop a shard that still has time. The shard route reads both files and refuses it before the first task runs, naming the config |
+
+The commit identity the rewrite reads from `config/data-delivery.json` is checked by
+its own schema, so its faults are contract ids: `invalid_format@name` and
+`invalid_format@email` for a name or an address that could break out of a commit's
+author line, `unrecognized_keys@` for a key it does not have, and `invalid_type@email`
+for one it lacks. Neither file's refusal quotes a word of the file.
+
+**The ledger door reads two files.** To file its one report, the `visual-prune` task
+reads `config/ledgers.json`, the ledger registry, and the `ledger` keys of
+`config/idhazh.json`, the Parquet writer settings, before it deletes anything, and a
+file it cannot use stops the pass. A file that is `missing`, `unreadable` or `not-json`
+is named by those words. The registry has the last two words of the table above,
+because its parser is not a schema and names no key. The writer settings are checked by
+a schema, so their faults are contract ids: `invalid_type@ledger` for an app config
+with no `ledger` settings, `invalid_value@ledger.format` for a container other than
+Parquet, and `invalid_value@ledger.compression_raw` or
+`invalid_value@ledger.compression_compact` for a codec the writer does not take.
+Neither file's refusal quotes a word of the file.
 
 **The refusals that need the task modules are the runner's**: a declaration no
 module serves, a module no declaration uses, and a history task handed to it
@@ -370,7 +410,7 @@ a compaction has one, and the loader refuses a declaration that leaves a key out
 by its name, as `CLAUDE.md` Guardrail #3 asks of a configuration file. Keeping
 the defaults and writing only the keys that differ would leave the numbers out
 of the file again. The keys every kind shares to say what a task owns and
-reads, `owns` or its complement form, `reads` and `appends_to`, follow the
+reads, `owns`, `reads` and `appends_to`, follow the
 shared rules above, because none of them is a number a pass runs with.
 
 ## See also

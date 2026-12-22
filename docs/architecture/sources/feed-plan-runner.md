@@ -1,10 +1,10 @@
 # Running the isolated feed planner
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-18
 
 How do the API and CLI execute one real feed plan?
-Both compose the same units. The production Python news pipeline, digest
-workers and published global health data are unchanged.
+Both compose the same units. The digest workers read the selected-articles file
+the run writes, and published global health data is unchanged.
 
 ## Entry points and controls
 
@@ -12,9 +12,10 @@ From `services/feed-ingest-plan`, use `bun src/index.ts --serve` for the
 loopback listener or `bun src/index.ts --cli` for an awaited one-shot run.
 `config/feed-ingest-plan-service.json` supplies validated settings. Its service
 flag defaults off until production use is approved.
-Its `inputs.published_url_lookback_days` value overrides only the planner's
-published-URL exclusion window; the global value remains unchanged for other
-consumers. The local seven-day window is not the article-age limit.
+The planner's published-address window is not a service setting: it reads
+`collect.published_window_days` from `config/idhazh.json`, the value the
+publication step reads ([why](freshness.md#the-planner-and-the-publication-step-read-one-published-window)).
+It is not the article-age limit.
 Beside it, `inputs.selected_articles_publish_timeout_hours` controls the
 [temporary hold on another run's selections](planner-feed-history.md#curated-retirement-and-external-outcomes),
 independently of publication and article age.
@@ -68,6 +69,30 @@ This keeps completed partial metadata available after the planner exits.
 The [shared server contract](../../reference/serve-pipeline-apis.md) owns
 route groups, lifecycle evidence and failure-log filenames.
 
+By default the entry plans over the file that `inputs.sources` names, currently
+`config/sources.json`. A workflow step may set `SOURCES_FILE` to one
+checkout-relative POSIX path, such as a feed list an earlier step just wrote,
+and that invocation plans over exactly that file. The path comes from the
+workflow, never from fetched text. The file passes the same rules as the
+authored catalog: `feeds` is required, `retired` and `publishers` are optional,
+and publisher references and ids are checked. The feed entry is declared once in
+[`source.schema.ts`](../../../packages/common-contracts/src/schemas/source.schema.ts),
+so a writer and this reader share it. A blank value, an absolute path or a path
+that climbs out of the checkout fails on the `SOURCES_FILE` key; a missing or
+invalid file fails naming `SOURCES_FILE` and the file. Each fails before any
+request. The path travels to the child in the private startup settings, so both
+processes read the same file. Output stays under `RUNNER_TEMP`; naming a file
+changes no committing step.
+
+A digest run needs three controls the plan does not produce, and
+`scripts/read-digest-run-controls.ts` reads them after the planner finishes,
+from the planner's date and the dispatch inputs. A dispatched date must be a UTC
+day equal to the planner's, so a run cannot be pointed at another day; the
+scorer flag resolves to true when blank; and `run.shard_timeout_minutes` comes
+from the extraction file that `inputs.extraction` names. It writes the
+`shard_timeout_minutes` and `faithfulness` step outputs, reads no article text
+and writes no file.
+
 The private startup pipe carries validated effective settings and planning
 policy, a relative temporary output root and scalar execution identity.
 The child reloads named authored inputs, applies that invocation's effective
@@ -95,7 +120,7 @@ name is used for cleanup, and runner process tracking remains enabled.
 `POST /api/2026-11-07/plan-feed-ingestion` accepts optional numeric `article_limit` and `shards`,
 a configured `partition_strategy`, and the booleans `include_selected_urls` and `persist_article_text`.
 Unknown fields, strings in numeric or boolean API fields, invalid counts and
-null controls fail before work. Blank limit and partition CLI values mean
+null controls fail before work. Blank limit, worker count and partition CLI values mean
 omission. There is no date control.
 
 `response.include_selected_urls` in `config/feed-ingest-plan.json` defaults to
@@ -126,9 +151,53 @@ passes; unknown timing stays eligible with null age and zero recency. The
 effective-policy report names the value and configuration/override origin.
 Retired age-array and allocation controls fail validation, not conversion.
 Strategy `none` requires one
-worker; other counts obey configured partition bounds, currently one through
-twenty with four by default. `partition.enabled=false` bypasses worker
+worker; other counts obey `partition.min_shards` and `partition.max_shards`. A
+request that names no count gets one worker per `partition.shard_size` selected
+articles within those bounds ([partitioning](feed-partitioning.md#allocation-and-persistence)).
+`partition.enabled=false` bypasses worker
 assignment without bypassing article selection.
+
+## Planning pages a test names
+
+How does a test give the planner pages and get the digest's input file?
+`scripts/plan-given-pages.ts` (package script `plan-given-pages`) reads each
+named page with the planner's own units and writes the selected-articles file
+for them, without ranking. It is a script and not a route: it reads no planner
+history, selects and partitions nothing, and writes no ledger row.
+
+`--request` names one JSON file and `--output` the file to write, both
+checkout-relative POSIX paths. The request is declared once in
+[`declare-given-pages-request.ts`](../../../services/feed-ingest-plan/src/declare-given-pages-request.ts):
+`execution`, `commit`, `shard_count` and `pages` of `feed_id`, `url` and `title`.
+The attempt comes from `GITHUB_RUN_ATTEMPT` and is 1 when blank. Stdout carries
+only `date=` and `item_ids=`, so a workflow can append it to its step outputs;
+a refusal goes to stderr, exits 1 and writes no file.
+
+- **Feed.** A page's feed must be an active feed in the file `inputs.sources`
+  names. It supplies the tier, weight and publisher; an inactive or unknown feed
+  is refused before any request.
+- **Read.** Pages are read in the order named, one at a time, through
+  `createSourceFetcher` (target, redirect, retry and body-limit checks),
+  `parseDocument("article")` (extraction and the sanitiser) and
+  `prepareArticleInput` (the input word limit), under the same configuration
+  the planning run applies to an offered article. The headline is the test's;
+  the page's own is never used.
+- **Refusal.** A page that cannot be read - a failed fetch or parse, a paywall,
+  no usable text or an extraction the quality rules reject - fails the run after
+  every page was tried. The message names each page by its address without query
+  or credentials, its feed and one cause from a closed vocabulary, and never
+  anything the host wrote.
+- **File.** The shared assembler writes the digest's
+  [selected-articles file](#first-sight-and-retained-output) with its usual schema.
+  Position is the editorial rank and the worker is the position modulo
+  `shard_count`. Every rating is zero, no page has an age, and publication and
+  the freshness cutoff are the selection's own instant. Word counts come from
+  the planner's counter after the input cut, and `config_sha256` is the
+  planner's own configuration hash.
+
+Screening's own gates (press-release, link-heavy and concealed-text filters, the
+screening word minimum, blocked categories and URL markers) do not run, because
+the test names its articles. Extraction's own quality verdict does.
 
 ## Real composition and identity
 
@@ -448,10 +517,23 @@ synchronous DOM work. Separate execution state prevents concurrent plans
 from mixing data or clocks. Explicit independent outputs preserve useful work
 without reporting a failed stage as completed planning.
 
-Maintainer decision, 2026-10-27 UTC: the isolated planner uses a local
-seven-day published-URL exclusion window. The global 730-day setting remains
-unchanged for its other readers. Seven days permits the same URL to be selected
-again after that window; the separate article-age limit remains unchanged.
+The sources file is named through the same `inputs.sources` setting the authored
+catalog uses, so the private startup settings carry it to the child and the
+planner keeps one reader and one rule set. That limits the file to the checkout,
+because the child resolves the path against its own working directory. A file
+outside the checkout would need a second startup field and a path rule that
+allows climbing; add both together if a caller ever needs one. A named file is
+read only by the invocation that follows its writer, so it carries no version
+stamp; `config/sources.json` keeps its own versioned contract.
+
+The given-pages entry composes the planner's fetch, parse and input-limit units
+in a script and not a route. The HTTP chain needs planner history under
+`state/`, selection ranks and drops older pages, and persistence writes
+selected-article ledger rows; a test needs none of that, and a route would widen
+the production API for one workflow. Its request file carries no version stamp
+for the same reason as a named sources file. Tier, weight and publisher come
+from the catalog the planner reads, so a test's articles carry what the planner
+would give them, and a rating the test cannot know is zero rather than invented.
 
 ## See also
 

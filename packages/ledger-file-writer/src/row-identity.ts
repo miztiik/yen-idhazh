@@ -1,10 +1,25 @@
 /** Applies Python ledger row precedence, ranked-cell refusal, and read-side identity validation. */
 import { CandidateIdSchema, RowIdentitySchema } from "@idhazh/common-contracts";
-import type { WriterIdentity } from "@idhazh/common-contracts";
+import type { RowIdentity, WriterIdentity } from "@idhazh/common-contracts";
 import type { z } from "zod";
 import type { LedgerPeriod } from "./ledger-types";
 
 const RANKED_IDENTITY_CELLS = ["attempt", "unit_id", "pipeline_name", "task_name"] as const;
+// These raw ledger contracts store the run described by the row, not the filing run.
+const SOURCE_RUN_LEDGERS = new Set<RowIdentity["ledger"]>([
+  "summary-quality-evals", "item-health", "run-shards", "pair-verdicts", "threshold-history",
+]);
+
+export function rawRowMatchesWriter(
+  row: RowIdentity, writer: WriterIdentity, unitId: string,
+): boolean {
+  // Readers verify the row's ledger and period against the envelope before this comparison.
+  return row.unit_id === unitId
+    && (SOURCE_RUN_LEDGERS.has(row.ledger) || row.run_id === writer.run_id)
+    && row.attempt === writer.attempt && row.job === writer.job
+    && row.pipeline_name === writer.pipeline_name && row.task_name === writer.task_name
+    && row.shard === writer.shard;
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,7 +106,7 @@ export function buildStoredCompactRow<T extends object>(
   return stored;
 }
 
-const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
+export const PLANNER_ROW_KEYS: Readonly<Record<string, readonly string[]>> = {
   "discovered-articles": ["url_key"],
   "selected-articles": ["run_id", "attempt", "url_key"],
   "rejected-articles": ["run_id", "attempt", "candidate_id"],

@@ -21,9 +21,9 @@ from collections import Counter
 from pathlib import Path
 
 from idhazh import ledger
-from idhazh.assemble import month_of
 from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.month_partition import month_of
 
 
 def _day_files(state_root: Path, date: str) -> list[Path]:

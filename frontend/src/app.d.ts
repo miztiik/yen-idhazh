@@ -44,10 +44,12 @@ declare global {
 	const __CONSOLE__: import('$lib/server/config').ConsoleDefine;
 	const __OPERATIONS_CHART__: Pick<import('$lib/server/config').ChartConfig, 'tick_density' | 'readout_max_share'>;
 	const __OPERATIONS_CORPUS__: import('$lib/server/config').OperationsCorpusConfig;
+	const __OPERATIONS_GARDENER__: import('$lib/server/config').OperationsGardenerConfig;
 	const __OPERATIONS_JUDGE_NAMES__: readonly string[];
 
 	/** Data explorer route knobs, injected by `vite.config.ts`. */
 	const __EXPLORER_CONFIG__: import('$lib/server/config').ExplorerConfig;
+	const __TRIAL_LEDGER_SOURCES__: readonly import('$lib/console/explorer/registry').TrialLedgerSource[];
 
 	/** Frame knobs, injected by `vite.config.ts`. */
 	const __FRAME_CONFIG__: import('$lib/server/config').FrameConfig;

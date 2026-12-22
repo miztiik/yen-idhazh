@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 export const ENCODER_VERSION = "2026-12-08" as const;
+export const ENCODER_SETTINGS_VERSION = "2026-12-21" as const;
 export const ENCODER_GROUP = "text-encoder" as const;
 export const ENCODER_RUNTIME = "transformers-js-onnx-fp32" as const;
 const route = `/api/${ENCODER_VERSION}`;
@@ -48,14 +49,37 @@ export const EncoderPresetSchema = z.strictObject({
     .refine(assets => new Set(assets.map(asset => asset.path)).size === assets.length),
 }).meta(meta);
 export type EncoderPreset = z.infer<typeof EncoderPresetSchema>;
-export const EncoderSettingsSchema = z.strictObject({
-  ...stamped, default_preset_file: PresetFileSchema, asset_timeout_ms: positive,
+const EncoderSettingsShape = z.strictObject({
+  version: z.enum(["2026-12-08", "2026-12-11", "2026-12-15", "2026-12-20", ENCODER_SETTINGS_VERSION]),
+  changelog: z.array(z.strictObject({ version: z.iso.date(), change: z.string().min(1) }))
+    .min(1).max(5).refine(entries =>
+      entries.every((entry, index) => index === 0 || entry.version < entries[index - 1]!.version)),
+  default_preset_file: PresetFileSchema,
+  asset_timeout_ms: positive,
   max_body_bytes: positive, body_read_timeout_ms: positive,
   max_texts: positive, max_text_chars: positive, max_work_tokens: positive,
   max_response_bytes: positive, request_timeout_ms: positive, lease_bytes: positive.min(16),
   logging: z.strictObject({ level: z.enum(["DEBUG", "INFO", "WARNING", "ERROR"]) }),
-}).refine(value => value.body_read_timeout_ms < value.request_timeout_ms
-  && value.max_text_chars <= value.max_body_bytes).meta(meta);
+}).refine(value =>
+  value.changelog[0]?.version === value.version
+  && value.body_read_timeout_ms < value.request_timeout_ms
+  && value.max_text_chars <= value.max_body_bytes);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function stripLegacyVerifierSettings(value: unknown): unknown {
+  if (!isRecord(value) || value.version === ENCODER_SETTINGS_VERSION) return value;
+  const settings = { ...value };
+  delete settings.verifier_preset_file;
+  delete settings.max_verify_pairs;
+  delete settings.max_verify_pair_chars;
+  delete settings.max_verify_work_tokens;
+  return settings;
+}
+
+export const EncoderSettingsSchema = z.preprocess(stripLegacyVerifierSettings, EncoderSettingsShape).meta(meta);
 export type EncoderSettings = z.infer<typeof EncoderSettingsSchema>;
 
 export const EncoderIdentitySchema = z.strictObject({ ...modelFields, preset_sha256: sha256 }).meta(meta);

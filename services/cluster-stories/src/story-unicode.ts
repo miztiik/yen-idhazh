@@ -21,7 +21,7 @@ if ("\u{1e030}".normalize("NFKC") !== "\u0430" || !alnum.test("\u{11f04}")) {
 }
 
 // Mask newer assignments before NFKC. Unassigned scalars are nonword boundaries.
-const publishedScalars = (text: string) => text.replace(unknown, "\ufffd");
+export const publishedScalars = (text: string) => text.replace(unknown, "\ufffd");
 export const containsPublishedAlnum = (text: string) => alnum.test(publishedScalars(text));
 export const splitPublishedWords = (text: string) => text.split(spaces).filter(Boolean);
 export const publishedLower = (text: string) =>

@@ -3,12 +3,8 @@ import { Hono } from "hono";
 import { isDeepStrictEqual } from "node:util";
 import {
   CANARY_RUN_VERSION,
-  createChildContext,
-  createRootContext,
-  readTraceContext,
   writeTraceContext,
 } from "@idhazh/common-contracts";
-import type { OperationMetadata } from "@idhazh/common-contracts";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
 import { CommandBodyError, readOperatorCommand } from "@idhazh/serve-pipeline-apis/operator-command";
 import {
@@ -18,19 +14,20 @@ import {
   RUN_MODEL_CANARIES_PATH,
 } from "./api-paths";
 import type { CanarySummaryScope } from "./declare-canary-exchange";
+import type { ResolvedCanaryResultsScope } from "./declare-canary-results-scope";
 import { JUDGE_CANARIES_FAILURE, JudgeCanariesRequestSchema } from "./declare-judge-api";
 import { PreparedJudgeRequestSchema } from "./declare-prepared-judge-contracts";
+import { BODY_READ_TIMEOUT_MS, MAX_REQUEST_BYTES } from "./declare-request-limits";
 import type { PreparedJudge } from "./judge-prepared-canary-shard";
 import { executeJudgeCanaries } from "./judge-canaries";
 import type { LoadedGuardrailsConfig } from "./load-canaries";
 import type { ActiveModelRuntime, ModelTransport } from "./load-model-runtime";
+import { mountCanaryRoutes } from "./mount-canary-routes";
 import { observeJudgeWork } from "./observe-judge-work";
 import type { JudgeDiagnosticSettings, JudgeObservation } from "./observe-judge-work";
 import { startCanaryExchangeReport } from "./record-canary-exchange";
+import { requestOperationContext } from "./read-request-context";
 import { executeModelCanaries, RunCanariesRequestSchema } from "./run-canaries";
-
-const MAX_REQUEST_BYTES = 65_536;
-const BODY_READ_TIMEOUT_MS = 5_000;
 
 type StandaloneGuardrailsInputs = {
   config: LoadedGuardrailsConfig;
@@ -42,19 +39,12 @@ type StandaloneGuardrailsInputs = {
   now?: () => Date;
   judgeDiagnostics?: JudgeDiagnosticSettings;
   summaryScope?: CanarySummaryScope;
+  canaryResults?: ResolvedCanaryResultsScope;
 };
 export type GuardrailsAppInputs = StandaloneGuardrailsInputs | {
   config: LoadedGuardrailsConfig;
   prepared: PreparedJudge;
 };
-
-function requestOperationContext(request: Request): OperationMetadata {
-  const parent = readTraceContext({
-    traceparent: request.headers.get("traceparent") ?? undefined,
-    tracestate: request.headers.get("tracestate") ?? undefined,
-  });
-  return parent === undefined ? createRootContext() : createChildContext(parent);
-}
 
 export function createGuardrailsApp(input: GuardrailsAppInputs): ApiApplication {
   const app = new Hono<{ Bindings: ApiBindings }>({ strict: true });
@@ -253,4 +243,5 @@ function mountStandaloneRoutes(app: Hono<{ Bindings: ApiBindings }>, input: Stan
     }
   });
 
+  mountCanaryRoutes(app, input);
 }

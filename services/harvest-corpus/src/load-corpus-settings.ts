@@ -5,6 +5,7 @@ import { z } from "zod";
 import { PositiveCountSchema } from "@idhazh/common-contracts";
 
 export const CORPUS_SETTINGS_VERSION = "2026-12-08" as const;
+export const CORPUS_SETTINGS_PATH = "config/corpus-harvester/harvest-corpus.json";
 const REPOSITORY_ROOT = new URL("../../../", import.meta.url);
 const BytesSchema = PositiveCountSchema.max(constants.MAX_LENGTH - 1);
 const TimeoutSchema = PositiveCountSchema.max(2 ** 31 - 1);
@@ -48,7 +49,7 @@ export type CorpusSettings = z.infer<typeof CorpusSettingsSchema>;
 export type CorpusSelectionSettings = CorpusSettings["selection"];
 
 export async function loadCorpusSettings(
-  path: string = fileURLToPath(new URL("config/corpus-harvester/harvest-corpus.json", REPOSITORY_ROOT)),
+  path: string = fileURLToPath(new URL(CORPUS_SETTINGS_PATH, REPOSITORY_ROOT)),
 ): Promise<CorpusSettings> {
   return CorpusSettingsSchema.parse(await Bun.file(path).json());
 }

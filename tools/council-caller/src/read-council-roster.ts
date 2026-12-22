@@ -1,7 +1,7 @@
 /** Read declarations from the roster, without loading any judge's implementation. */
 import { z } from "zod";
 import { CouncilDateSchema, CouncilJudgeStatusSchema, JobNameSchema, SlugSchema } from "@idhazh/common-contracts";
-import type { CouncilSelection } from "@idhazh/common-contracts";
+import type { CouncilSelectedJudge, CouncilSelection } from "@idhazh/common-contracts";
 import { offsetDay, readCouncilJson } from "./council-invocation";
 
 const RosterSchema = z.strictObject({
@@ -47,19 +47,25 @@ export function scheduledWindow(roster: CouncilRoster, anchor: string): string[]
 export const sameList = (left: readonly string[], right: readonly string[]) =>
   left.length === right.length && left.every((value, index) => value === right[index]);
 
+type Scope = Pick<CouncilSelection, "mode" | "anchor_date" | "window">;
+
+/** Does one judge's answer fit its committed declaration and the window it was offered? */
+export function checkSelectedJudge(roster: CouncilRoster, selected: Scope, judge: CouncilSelectedJudge): void {
+  const declared = roster.declaration(judge.tenant);
+  if (judge.status !== declared.lifecycle_status || (judge.model !== null) !== declared.runs_model
+    || judge.shards > roster.shards || judge.dates.some(day => !selected.window.includes(day))
+    || (selected.mode === "scheduled"
+      && judge.dates.filter(day => day !== selected.anchor_date).length > roster.repair_dates_a_night)) {
+    throw new Error("Council selection differs from a committed judge declaration");
+  }
+}
+
 export function checkSelectedRoster(roster: CouncilRoster, selected: CouncilSelection): void {
   if (selected.mode === "scheduled" && (!sameList(roster.active, selected.judges.map(judge => judge.tenant))
     || !sameList(scheduledWindow(roster, selected.anchor_date), selected.window))) {
     throw new Error("Council selection differs from the committed schedule");
   }
-  for (const judge of selected.judges) {
-    const declared = roster.declaration(judge.tenant);
-    if (judge.status !== declared.lifecycle_status || (judge.model !== null) !== declared.runs_model
-      || judge.shards > roster.shards || (selected.mode === "scheduled"
-        && judge.dates.filter(day => day !== selected.anchor_date).length > roster.repair_dates_a_night)) {
-      throw new Error("Council selection differs from a committed judge declaration");
-    }
-  }
+  for (const judge of selected.judges) checkSelectedJudge(roster, selected, judge);
 }
 
 export function selectManualNames(roster: CouncilRoster, raw: string | undefined): string[] {

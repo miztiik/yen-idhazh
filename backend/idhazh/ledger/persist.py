@@ -37,13 +37,14 @@ Every instant here is UTC (CLAUDE.md section 2).
 from __future__ import annotations
 
 import hashlib
+import threading
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any, Final, Literal, cast
+from typing import Any, Final, Literal, cast, overload
 
 from pydantic import ValidationError
 
@@ -69,10 +70,22 @@ from idhazh.contracts.host_fingerprint import (
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.run_shards import RunShards, RunShardsProvenance
-from idhazh.contracts.story_clusters_row import StoryClustersRow
+from idhazh.contracts.story_clusters_row import STORY_CLUSTERS_READ_VERSIONS, StoryClustersRow
+from idhazh.contracts.task_performance import (
+    LEGACY_SERVING_COLUMNS,
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TASK_PERFORMANCE_VERSION,
+    TASK_PROCESS_COLUMNS,
+    TaskPerformanceRow,
+)
 from idhazh.ledger import arrow_schema, filenames, host_storage, json_lines, lifecycle, paths
 from idhazh.ledger.arrow_schema import Column
-from idhazh.ledger.keys import DATE_CELL
+from idhazh.ledger.judge_contract import (
+    JudgeLedgerDeclaration,
+    describe_ledger,
+)
+from idhazh.ledger.keys import DATE_CELL, DoorContract
 from idhazh.ledger.paths import compact_path, raw_path
 
 #: The committed config file the `ledger` block is read from.
@@ -91,13 +104,31 @@ _IDENTITY_COLUMNS: Final[tuple[Column, ...]] = arrow_schema.columns_of(RowIdenti
 _COUNT_PROVENANCE_COLUMNS: Final[tuple[Column, ...]] = arrow_schema.columns_of(RunShardsProvenance)
 
 #: The identity cells a row's own contract may not contradict, because the
-#: union ranks and groups on them: a row carrying another try than its writer's
+#: union ranks and groups on them: a row carrying another try than the writer's
 #: would be kept or dropped for a try that never wrote it.
 _RANKED_CELLS: Final = ("attempt", "unit_id", "pipeline_name", "task_name")
 
+_CLOCK_LOCK: Final = threading.Lock()
+_last_clock_ms: int = -1
+_last_issued_ms: int = -1
+
+
+def _next_written_at_ms() -> int:
+    """Return a UTC millisecond instant that strictly advances across rapid in-process writes."""
+    global _last_clock_ms, _last_issued_ms
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    with _CLOCK_LOCK:
+        if now_ms < _last_clock_ms:
+            _last_clock_ms = now_ms
+            _last_issued_ms = now_ms
+            return now_ms
+        _last_clock_ms = now_ms
+        _last_issued_ms = now_ms if now_ms > _last_issued_ms else _last_issued_ms + 1
+        return _last_issued_ms
+
 
 @dataclass(frozen=True, slots=True)
-class StoredRow[C: Contract]:
+class StoredRow[C: Contract | dict[str, Any]]:
     """One row as a ledger file holds it: the identity cells beside the contract's own."""
 
     identity: RowIdentity
@@ -110,7 +141,7 @@ class StoredRow[C: Contract]:
         return self.identity.covers
 
 
-LedgerStoredRow = StoredRow[Contract]
+LedgerStoredRow = StoredRow[Contract | dict[str, Any]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,10 +215,16 @@ def _compression(fmt: Format, tier: Tier, knobs: LedgerConfig) -> Compression:
     return knobs.compression_raw if tier is Tier.RAW else knobs.compression_compact
 
 
-def file_columns[C: LedgerContract](
-    model: type[C], *, envelope_version: str | None = None
+def file_columns(
+    model: DoorContract, *, envelope_version: str | None = None
 ) -> tuple[Column, ...]:
     """The row's columns plus writer cells declared by this envelope version."""
+    if isinstance(model, JudgeLedgerDeclaration):
+        return model.columns + tuple(
+            column for column in model.file_columns[len(model.columns):]
+            if envelope_version is None
+            or RowIdentity.__column_versions__.get(column.name, "") <= envelope_version
+        )
     own = arrow_schema.columns_of(model)
     return own + tuple(
         column
@@ -198,6 +235,53 @@ def file_columns[C: LedgerContract](
             or RowIdentity.__column_versions__.get(column.name, "") <= envelope_version
         )
     ) + (_COUNT_PROVENANCE_COLUMNS if model is RunShards else ())
+
+
+@cache
+def _task_layout_columns(stamp: str, envelope_version: str) -> tuple[tuple[Column, ...], ...]:
+    columns = file_columns(TaskPerformanceRow, envelope_version=envelope_version)
+    before_cgroup = tuple(col for col in columns if col.name != "task_cgroup")
+    before_processes = tuple(col for col in before_cgroup if col.name not in TASK_PROCESS_COLUMNS)
+    before_work = tuple(
+        col for col in before_processes if col.name not in {"work_window", "completed_count"}
+    )
+    if stamp == NATIVE_SERVING_TASK_PERFORMANCE_VERSION:
+        return (tuple(col for col in before_work if col.name != "machine_memory_total_kib"),)
+    layouts: list[tuple[Column, ...]] = []
+    if stamp == TASK_PERFORMANCE_VERSION:
+        layouts.extend((columns, before_cgroup, before_processes))
+        old_names = {native: old for old, native in LEGACY_SERVING_COLUMNS.items()}
+        layouts.extend(
+            tuple(Column(old_names.get(col.name, col.name), col.type, col.nullable) for col in held)
+            for held in (before_cgroup, before_processes)
+        )
+    if stamp == MACHINE_RAM_TASK_PERFORMANCE_VERSION:
+        layouts.append(before_work)
+    return tuple(layouts)
+
+
+def task_performance_file_columns(
+    envelope: FileEnvelope, names: Sequence[str],
+) -> tuple[Column, ...]:
+    """Choose one exact published layout before projecting or defaulting cells."""
+    for columns in _task_layout_columns(envelope.row_schema_version, envelope.version):
+        if len(columns) == len(names) and {col.name for col in columns} == set(names):
+            return columns
+    return file_columns(TaskPerformanceRow, envelope_version=envelope.version)
+
+
+def verify_task_performance_layout(envelope: FileEnvelope, schema: Any) -> None:
+    layouts = _task_layout_columns(envelope.row_schema_version, envelope.version)
+    if not layouts:
+        return
+    from idhazh.ledger import parquet
+
+    for columns in layouts:
+        if len(columns) != len(schema) or {col.name for col in columns} != set(schema.names):
+            continue
+        if all(schema.field(field.name).equals(field) for field in parquet.schema_of(columns)):
+            return
+    raise ValueError("task performance has an undeclared raw layout")
 
 
 def _unit(ledger: LedgerName, covers: str, identity: WriterIdentity) -> uuid.UUID:
@@ -262,10 +346,10 @@ def _envelope(
     return name, envelope
 
 
-def _rendered[C: LedgerContract](
+def _rendered(
     stored: Sequence[Mapping[str, Any]],
     *,
-    model: type[C],
+    model: DoorContract,
     ledger: LedgerName,
     covers: str,
     identity: WriterIdentity,
@@ -284,7 +368,10 @@ def _rendered[C: LedgerContract](
     """
     digest = hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest()
     name, envelope = _envelope(
-        row_schema_version=model.schema_version() if host_layout is None else host_layout.stamp,
+        row_schema_version=(
+            model.schema_version if isinstance(model, JudgeLedgerDeclaration)
+            else model.schema_version()
+        ) if host_layout is None else host_layout.stamp,
         ledger=ledger,
         covers=covers,
         identity=identity,
@@ -388,6 +475,8 @@ def persist(
         return []
     if paths.is_planner_ledger(ledger):
         raise ValueError("planner rows are written by the TypeScript ledger owner")
+    if paths.is_judge_ledger(ledger):
+        raise ValueError("judge rows are written by the TypeScript ledger owner")
     model = _one_contract(rows)
     if ledger is LedgerName.HOST_FINGERPRINT and not (
         model is HostHardwareRow or (
@@ -401,11 +490,23 @@ def persist(
     knobs = _knobs()
     chosen = knobs.format if fmt is None else fmt
     compression = _compression(chosen, Tier.RAW, knobs)
-    written_at_ms = int(datetime.now(UTC).timestamp() * 1000)
+    written_at_ms = _next_written_at_ms()
     built: list[tuple[Path, bytes]] = []
     for day, batch in sorted(_by_day(rows, model=model, covers=covers).items()):
         if identity is None:
             raise ValueError("raw ledger writes require their writer identity")
+        unit = _unit(ledger, day, identity)
+        day_ms = written_at_ms
+        if ledger is not LedgerName.STORY_CLUSTERS:
+            while raw_path(
+                state_dir,
+                ledger,
+                day,
+                filenames.file_id(unit=unit, attempt=identity.attempt, written_at_ms=day_ms),
+                fmt=chosen,
+                registry=registry,
+            ).exists():
+                day_ms += 1
         stamped = {
             "ledger": ledger.value,
             "covers": day,
@@ -415,7 +516,7 @@ def persist(
             "pipeline_name": identity.pipeline_name,
             "task_name": identity.task_name,
             "shard": identity.shard,
-            "unit_id": str(_unit(ledger, day, identity)),
+            "unit_id": str(unit),
         }
         own = [row.model_dump(mode="json") for row in batch]
         if model is HostHardwareRow:
@@ -423,21 +524,13 @@ def persist(
                 HostHardwareRow.model_validate(cells)
                 if any(cells[name] != stamped[name] for name in ("run_id", "job", "shard")):
                     raise ValueError("hardware capture must match its original writer identity")
-        elif ledger is LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY:
-            # Feedback names exact inputs, but the row's own model has no attempt cell.
-            for cells in own:
-                try:
-                    model.model_validate(cells, context=identity)
-                except ValidationError as refusal:
-                    facts = _refusal_facts(refusal, declared=model.model_fields)
-                    raise ValueError(f"{ledger.value} {day}: refused row: {facts}") from None
         _refuse_a_row_that_names_another_try(stamped, own, where=f"{ledger.value} {day}")
         if model is RunShards:
             stamped |= RunShardsProvenance(
-                written_at_ms=written_at_ms,
+                written_at_ms=day_ms,
                 file_id=str(filenames.file_id(
-                    unit=_unit(ledger, day, identity), attempt=identity.attempt,
-                    written_at_ms=written_at_ms,
+                    unit=unit, attempt=identity.attempt,
+                    written_at_ms=day_ms,
                 )),
             ).model_dump(mode="json")
         stored = [stamped | cells for cells in own]
@@ -453,7 +546,7 @@ def persist(
             built_from=None,
             fmt=chosen,
             compression=compression,
-            written_at_ms=written_at_ms,
+            written_at_ms=day_ms,
         )
         built.append((raw_path(state_dir, ledger, day, name, fmt=chosen, registry=registry), data))
     for target, data in built:
@@ -471,8 +564,8 @@ def _inside(day: str, covers: str) -> bool:
     return day == covers or day.startswith(f"{covers}-")
 
 
-def _refuse_rows_outside_the_period[C: LedgerContract](
-    rows: Sequence[object], *, model: type[C], ledger: LedgerName, covers: str
+def _refuse_rows_outside_the_period(
+    rows: Sequence[object], *, model: DoorContract, ledger: LedgerName, covers: str
 ) -> None:
     """Every row is one `model` row, filed into this ledger inside this period, or none is kept.
 
@@ -484,11 +577,15 @@ def _refuse_rows_outside_the_period[C: LedgerContract](
         if not isinstance(held, StoredRow):
             raise ValueError("compact rows require original writer identity")
         stored_rows.append(held)
-    strays = sorted(
-        {type(held.row).__name__ for held in stored_rows if type(held.row) is not model}
-    )
+    native = isinstance(model, JudgeLedgerDeclaration)
+    if native != paths.is_judge_ledger(ledger) or (native and model != describe_ledger(ledger)):
+        raise ValueError("compact row declaration differs from its registered ledger")
+    strays = sorted({
+        type(held.row).__name__ for held in stored_rows
+        if type(held.row) is not (dict if native else model)
+    })
     if strays:
-        raise TypeError(f"one file holds rows of one contract, and {model.__name__} met {strays}")
+        raise TypeError("compact rows differ from their declared contract")
     outside = sorted(
         {
             f"{held.identity.ledger.value} {held.identity.covers}"
@@ -510,7 +607,7 @@ def _stored(rows: Sequence[LedgerStoredRow]) -> list[dict[str, Any]]:
         dict(held.original_host_cells) if held.original_host_cells is not None else
         held.identity.model_dump(mode="json")
         | (held.provenance.model_dump(mode="json") if held.provenance is not None else {})
-        | held.row.model_dump(mode="json")
+        | (held.row if isinstance(held.row, dict) else held.row.model_dump(mode="json"))
         for held in rows
     ]
 
@@ -528,11 +625,11 @@ def preserves_host_cells(
     return facts(source) == facts(packed)
 
 
-def render_period[C: LedgerContract](
+def render_period(
     state_dir: Path,
     rows: Sequence[LedgerStoredRow],
     *,
-    model: type[C],
+    model: DoorContract,
     ledger: LedgerName,
     period: Period,
     covers: PeriodStamp,
@@ -588,11 +685,11 @@ def render_period[C: LedgerContract](
     return PeriodFile(path, data, len(rows))
 
 
-def render_grouped_period[C: LedgerContract](
+def render_grouped_period(
     state_dir: Path,
     groups: Iterable[Sequence[LedgerStoredRow]],
     *,
-    model: type[C],
+    model: DoorContract,
     ledger: LedgerName,
     period: Period,
     covers: PeriodStamp,
@@ -648,7 +745,10 @@ def render_grouped_period[C: LedgerContract](
 
     def envelope() -> dict[bytes, bytes]:
         return _envelope(
-            row_schema_version=model.schema_version() if host_layout is None else host_layout.stamp,
+            row_schema_version=(
+                model.schema_version if isinstance(model, JudgeLedgerDeclaration)
+                else model.schema_version()
+            ) if host_layout is None else host_layout.stamp,
             ledger=ledger,
             covers=covers,
             identity=identity,
@@ -678,11 +778,11 @@ def render_grouped_period[C: LedgerContract](
     return PeriodFile(path, data, counted)
 
 
-def persist_period[C: LedgerContract](
+def persist_period(
     state_dir: Path,
     rows: Sequence[LedgerStoredRow],
     *,
-    model: type[C],
+    model: DoorContract,
     ledger: LedgerName,
     period: Period,
     covers: PeriodStamp,
@@ -836,6 +936,11 @@ def _opened(path: Path) -> tuple[FileEnvelope, list[dict[str, Any]], Any | None]
         raise ValueError(f"{path.name} is neither a parquet nor a JSON-lines ledger file")
     _refuse_planner_file(metadata, path)
     envelope = envelope_from_metadata(metadata).validate_container(container)
+    if envelope.ledger is LedgerName.TASK_PERFORMANCE:
+        if envelope.tier is Tier.RAW and schema is not None:
+            verify_task_performance_layout(envelope, schema)
+        if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
+            raise ValueError(f"{path.name}: task performance does not match its content digest")
     if envelope.ledger is LedgerName.STORY_CLUSTERS:
         if hashlib.sha256(json_lines.rows_bytes(stored)).hexdigest() != envelope.content_sha256:
             raise ValueError(f"{path.name}: cluster observation does not match its content digest")
@@ -944,6 +1049,8 @@ def load_stored[C: Contract](
     if model is RunShards:
         added |= {column.name for column in _COUNT_PROVENANCE_COLUMNS}
     declared = {column.name for column in _IDENTITY_COLUMNS} | set(model.model_fields)
+    if model.model_config.get("serialize_by_alias"):
+        declared.update(column.name for column in arrow_schema.columns_of(model))
     declared |= added
     held: list[StoredRow[C]] = []
     for path in paths:
@@ -951,7 +1058,7 @@ def load_stored[C: Contract](
         host = model in (HostFingerprintRow, HostHardwareRow)
         if model is StoryClustersRow and (
             envelope.ledger is not LedgerName.STORY_CLUSTERS
-            or envelope.row_schema_version != wanted
+            or envelope.row_schema_version not in STORY_CLUSTERS_READ_VERSIONS
             or not stored
             or (envelope.tier is Tier.RAW and len(stored) != 1)
         ):
@@ -1020,19 +1127,46 @@ def _check_story_clusters_identity(
             raise ValueError(f"{path.name}: cluster observation differs from its raw writer")
 
 
-def load_registered_stored[C: LedgerContract](
-    file_paths: Sequence[Path], *, ledger: LedgerName, model: type[C]
+def load_registered_stored(
+    file_paths: Sequence[Path], *, ledger: LedgerName, model: DoorContract
 ) -> list[LedgerStoredRow]:
     """Read one original-protocol ledger; planner files are owned by TypeScript."""
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} rows require the TypeScript ledger reader")
+    if paths.is_judge_ledger(ledger):
+        from idhazh.ledger.judge_storage import load_judge_stored
+
+        if model != describe_ledger(ledger):
+            raise ValueError("judge rows require their native declaration")
+        return list(load_judge_stored(file_paths, ledger=ledger))
+    if isinstance(model, JudgeLedgerDeclaration):
+        raise ValueError("native judge declaration cannot read another ledger")
     return list(load_stored(file_paths, model=model))
 
 
+@overload
 def rows_for_model[C: LedgerContract](
     rows: Iterable[LedgerStoredRow], *, model: type[C]
-) -> list[C]:
-    """Recover the caller's concrete model type after registered-format dispatch."""
+) -> list[C]: ...
+
+
+@overload
+def rows_for_model(
+    rows: Iterable[LedgerStoredRow], *, model: JudgeLedgerDeclaration,
+) -> list[dict[str, Any]]: ...
+
+
+def rows_for_model[C: LedgerContract](
+    rows: Iterable[LedgerStoredRow], *, model: type[C] | JudgeLedgerDeclaration,
+) -> list[C] | list[dict[str, Any]]:
+    """Recover model instances or admitted native dictionaries after registered dispatch."""
+    if isinstance(model, JudgeLedgerDeclaration):
+        native: list[dict[str, Any]] = []
+        for held in rows:
+            if not isinstance(held.row, dict):
+                raise ValueError("stored row differs from the native declaration")
+            native.append(held.row)
+        return native
     values: list[C] = []
     for held in rows:
         row = held.row

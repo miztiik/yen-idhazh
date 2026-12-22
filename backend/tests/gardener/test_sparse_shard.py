@@ -14,6 +14,7 @@ count what the clone downloaded from git's own trace of it.
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -27,12 +28,15 @@ from idhazh.config import GardenerSettings
 from idhazh.contracts.base import ServerJob
 from idhazh.contracts.collection_prune import CollectionPruneRow, StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
+from idhazh.contracts.gardener_events import ShardPublished
 from idhazh.contracts.ledger_index import CompactEntry, CompactIndex, EntryState
 from idhazh.contracts.ledger_name import LedgerName
+from idhazh.contracts.shard_landing import ShardLanding
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.gardener.outcome import EXIT_INTEGRITY, EXIT_OK, EXIT_TASK_FAILED, Outcome
 from utilities import gardener_publish
 
+from ._events import the_event
 from ._garden import (
     GARDENER_FIXTURES,
     OriginTrees,
@@ -44,6 +48,7 @@ from ._garden import (
     on_origin,
     planner_raw_fixture,
     quiet_git,
+    write,
 )
 from ._garden import task_package as a_package
 
@@ -116,8 +121,10 @@ def landed(
     return outcome, rows, said, lazy_fetches(trace)
 
 
-def test_a_shard_that_decides_from_names_downloads_nothing_and_its_deletion_lands(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("moved_path", [None, AGED], ids=["unrelated", "stale-target"])
+def test_a_shard_that_decides_from_names_verifies_the_whole_batch_without_downloading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    moved_path: str | None,
 ) -> None:
     """Every task here decides from the day in a path, the complement's included.
 
@@ -125,13 +132,41 @@ def test_a_shard_that_decides_from_names_downloads_nothing_and_its_deletion_land
     lands its deletion. The shard's weight still counts every file it owns.
     """
     origin, shard, settings = a_shard(tmp_path, monkeypatch)
+    mover = tmp_path / "mover"
+    git(tmp_path, "clone", "--quiet", str(origin), str(mover))
+    changed = moved_path or "unrelated.txt"
+    write(mover / changed, "Another writer advanced main.\n")
+    git(mover, "add", "--", changed)
+    git(mover, "commit", "--quiet", "-m", "Move main before delivery")
+    git(mover, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+    moved = git(mover, "rev-parse", "HEAD").strip()
+    index = shard / ".git" / "index"
+    index_before = index.read_bytes()
 
-    outcome, rows, said, downloads = landed(
-        ("old-days", "rehearsal", "trials"), settings, shard, origin, monkeypatch
-    )
+    with caplog.at_level(logging.INFO):
+        outcome, rows, said, downloads = landed(
+            ("old-days", "rehearsal", "trials"), settings, shard, origin, monkeypatch
+        )
 
     assert outcome.exit_code == EXIT_OK, said
+    terminal = the_event(caplog.records, ShardPublished)
     assert downloads == 0, "a task that decides from names downloaded a file"
+    assert index.read_bytes() == index_before
+    assert [task.task for task in outcome.finished_tasks] == ["old-days", "rehearsal", "trials"]
+    assert outcome.record is not None
+    record = outcome.record.relative_to(shard).as_posix()
+    assert on_origin(origin, changed) == "Another writer advanced main.\n"
+    if moved_path is not None:
+        assert terminal.landing is ShardLanding.STALE
+        assert git(origin, "rev-parse", "main").strip() == moved
+        assert on_origin(origin, record) is None, "a stale shard must not land even its record"
+        return
+    assert git(origin, "rev-parse", "main^").strip() == moved
+    assert terminal.landing is ShardLanding.LANDED
+    assert git(origin, "ls-tree", "main", "--", record).split()[0] == "100644"
+    assert git(origin, "rev-parse", f"main:{record}").strip() == git(
+        shard, "hash-object", "--no-filters", "--", record
+    ).strip()
     assert on_origin(origin, AGED) is None, "the deletion of a file never downloaded did not land"
     assert on_origin(origin, FRESH) == FILES[FRESH]
     assert on_origin(origin, STRAY) == FILES[STRAY], "a dry run deleted a file"

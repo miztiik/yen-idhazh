@@ -8,6 +8,7 @@ from typing import TextIO, cast
 from fastapi import APIRouter, FastAPI
 from local_api_host.compose_api import compose_api
 from local_api_host.contracts import HostSettings
+from local_api_host.contracts import ListenerSettings as HostListenerSettings
 from local_api_host.create_api_component import (
     ApiComponentRuntime,
     HealthRenderer,
@@ -71,25 +72,46 @@ def _json_response(
     )
 
 
+def create_host_settings(settings: GlinerSettings) -> HostSettings:
+    """Derive standalone guarded host bounds directly from GLiNER settings."""
+    return HostSettings(
+        title=APPLICATION_TITLE,
+        schema_version=API_VERSION,
+        health_path=HEALTH_PATH,
+        schema_path=SCHEMA_PATH,
+        listener=HostListenerSettings(
+            host=settings.listener.host,
+            port=settings.listener.port,
+            max_body_bytes=settings.listener.max_body_bytes,
+            body_read_timeout_ms=settings.listener.body_read_timeout_ms,
+        ),
+        shutdown_timeout_ms=settings.listener.shutdown_timeout_ms,
+        propagate_trace_context=True,
+    )
+
+
 def create_app(
     settings: GlinerSettings,
-    transport: HostSettings,
+    transport: HostSettings | None = None,
     *,
     root: Path,
     stream: TextIO | None = None,
 ) -> FastAPI:
-    """Consume existing listener bounds without importing another provider's model code."""
-    if not transport.propagate_trace_context:
-        raise ValueError("The GLiNER API requires W3C trace transport.")
-    hosting = HostSettings.model_validate(
-        transport.model_dump()
-        | {
-            "title": APPLICATION_TITLE,
-            "schema_version": API_VERSION,
-            "health_path": HEALTH_PATH,
-            "schema_path": SCHEMA_PATH,
-        }
-    )
+    """Bind native GLiNER operations to standalone or caller-supplied host bounds."""
+    if transport is None:
+        hosting = create_host_settings(settings)
+    else:
+        if not transport.propagate_trace_context:
+            raise ValueError("The GLiNER API requires W3C trace transport.")
+        hosting = HostSettings.model_validate(
+            transport.model_dump()
+            | {
+                "title": APPLICATION_TITLE,
+                "schema_version": API_VERSION,
+                "health_path": HEALTH_PATH,
+                "schema_path": SCHEMA_PATH,
+            }
+        )
     emitter = EventEmitter(settings.logging, stream)
     runtime = ModelRuntime(settings, root, hosting.shutdown_timeout_ms)
     service_operation = create_root_operation()

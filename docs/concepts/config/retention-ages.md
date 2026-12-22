@@ -1,6 +1,6 @@
 # Instrument switches and cleanup ages
 
-**Last Updated**: 2026-11-12
+**Last Updated**: 2026-12-13
 
 live in one JSON block - `observability` in `config/idhazh.json` - with the ages
 a publisher reads, because a switch that stops a record being written and an age
@@ -84,17 +84,17 @@ names each one under `series`.
 
 | Ledger | Full record retention | After expiry | Configuration |
 | --- | --- | --- | --- |
-| `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | 45 to 76 days of daily files, then 14 absorbed months of full records | Delete expired month files and raw files in those months; no aggregate | `config/gardener/compact-visual-design-attempts.json` |
-| the feed-health ledger, `state/raw/feed-health/` and `state/compact/feed-health/` | the 14-month `monthly_window` of its compaction | none - a per-feed-per-run record is not a total worth keeping | `config/gardener/compact-feed-health.json` |
-| the host-fingerprint ledger, `state/raw/host-fingerprint/` and `state/compact/host-fingerprint/` | the 14-month `monthly_window` of its compaction | none - one job's silicon on one run, and a total over an old month names no machine | `config/gardener/compact-host-fingerprint.json`; native read floors stay enforced |
+| `state/raw/visual-design-attempts/`, `state/compact/visual-design-attempts/` | Full records through the standard yearly policy | No aggregate; old year files expire | `config/gardener/compact-visual-design-attempts.json` |
+| the feed-health ledger, `state/raw/feed-health/` and `state/compact/feed-health/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - a per-feed-per-run record is not a total worth keeping | `config/gardener/compact-feed-health.json` |
+| the host-fingerprint ledger, `state/raw/host-fingerprint/` and `state/compact/host-fingerprint/` | 45 to 76 days of daily files, then month files, then year files that expire 36 calendar months after year-end | none - one job's silicon on one run, and a total over an old month names no machine | `config/gardener/compact-host-fingerprint.json`; native read floors stay enforced |
 
-Visual attempt retention has one authoritative value: `monthly_window.value`
-in its compaction declaration, set to 14 months. Standard compaction counts
-that window after the month becomes absorbable, 45 days after its UTC end.
-It packs full rows without loss and deletes expired months live, in bounded
-passes. It does not pack years or retain permanent totals. The old
-`observability.visuals_full_grain_months` and `visual_aggregate_keep_months`
-names are refused with the other retired knobs.
+Production and pipeline-test Parquet follow the same chain: live packing, month
+files kept until their year is packed, and a year expiring 36 calendar months
+after it ends
+([the declarations that ship](idhazh-gardener.md#the-compaction-declarations-that-ship)).
+
+The old `observability.visuals_full_grain_months` and
+`visual_aggregate_keep_months` names are refused with the other retired knobs.
 
 The telemetry and run-timeline public copies and their switches and retention
 knobs are retired. A config still spelling a removed observability knob is
@@ -112,7 +112,7 @@ the read opens is refused.** The seen ledger's compaction is held above
 `collect.seen_window_days`, counterfactual scores above `lens_weights.window_days`,
 published addresses above `collect.published_window_days`, and the similarity
 holdout's hand marks above `similarity.holdout_reach_days`; the last two are 730
-days, or two years. All sixteen ledgers follow the
+days, or two years. All Parquet ledgers follow the
 [yearly policy](idhazh-gardener.md#the-compaction-declarations-that-ship).
 A forever reader is refused while finite yearly pruning is enabled.
 Each floor belongs to the ledger and is held against the compaction that
@@ -125,13 +125,9 @@ evidence an operator opens to see one recent run step by step, and the committed
 record is the span rollup, so a trace past its window is deleted whole rather
 than folded - a fold would invent a total nobody reads. Seven days covers a week
 of runs and keeps the tree one size whatever the project's age (Guardrail #12).
-`state/<run.trial_state_dirname>/<run.trial_case_dirname>/` keeps 90 days when a
-case slug is set, the window of `config/gardener/trials.json`. Nothing reads
-those rows at all - no published series, no gate, no console band. That age is
-about disk and about a reader who opens `state/` and wonders what a directory
-is, so it needs no full-grain window, no summary and no published pair. Ninety
-days is the artifact retention this project already uses everywhere else, so a
-trial's rows outlive the run's own artifacts by nothing.
+`state/raw/traces/pipeline-tests/<case>/` has a separate 90-day report-only
+window in `config/gardener/trials.json`. Trial Parquet uses the yearly policy;
+that trace task neither reads nor deletes it.
 
 **A summary is kept forever unless a value says otherwise, and a finite value
 must sit above its own full-grain window.** The gardener loader refuses any
@@ -208,8 +204,8 @@ still spelling a moved name is refused the same way, naming the new place:
 | `observability.public_telemetry_keep_months` | 14 | retired with the public copy; no replacement |
 | `observability.scores_full_grain_months` | 14 | `monthly_window` in `config/gardener/compact-summary-quality-evals.json`, as `forever` since 2026-09-30 |
 | `observability.score_archive_keep_months` | null | `monthly_window` in `config/gardener/compact-summary-quality-evals.json`, as `forever`: no month is summarised |
-| `observability.feed_health_keep_months` | 14 | `monthly_window` in `config/gardener/compact-feed-health.json` |
-| `observability.host_fingerprint_keep_months` | 14 | `monthly_window` in `config/gardener/compact-host-fingerprint.json` |
+| `observability.feed_health_keep_months` | 14 | `monthly_window` in `config/gardener/compact-feed-health.json`, as `forever` under the yearly policy |
+| `observability.host_fingerprint_keep_months` | 14 | `monthly_window` in `config/gardener/compact-host-fingerprint.json`, as `forever` under the yearly policy |
 | `observability.trace_window_days` | 7 | `window` in `config/gardener/traces.json`, in days |
 | `retention.trial_state_days` | 90 | `window` in `config/gardener/trials.json`, in days |
 | `retention.max_deletes_per_run` | 200 | `max_deletes_per_run` in `config/gardener/visual-prune.json` |
@@ -223,7 +219,9 @@ holds the same one, key by key. **One value changed later, on purpose.** The eva
 rows' 14 months became `forever` when every eval row was kept for ever and
 nothing summarised a month, so both score names now point at
 the compaction window that keeps every row, and the test names that one change
-with its reason.
+with its reason. The yearly policy later made the feed-health and
+host-fingerprint `monthly_window` `forever` too; the test reads the declarations
+as recorded before that policy, so it still sees the 14 months they moved with.
 
 **Validation reads `config/appearance.json`.** That file owns the console window
 the published site really uses, and `AppConfig.console` is the layer under it, so
@@ -259,9 +257,11 @@ stands, and the measurement only strengthens it.
 
 **Each of these ages is one task's own window, and that task spends it.** The
 `telemetry-aggregate` task summarises an item-health month past its `full-grain`
-series and deletes no source rows or public files. The item-health, host-fingerprint and feed-health rows are deleted by each ledger's
-compaction past its `monthly_window`, and the eval rows' compaction keeps every
-month.
+series and deletes no source rows or public files. The item-health,
+host-fingerprint and feed-health rows leave with their year, 36 calendar months
+after it ends
+([../../architecture/publishing/ledger-compaction.md](../../architecture/publishing/ledger-compaction.md#yearly-expiry)),
+and the eval rows' compaction keeps every month.
 
 **Every eval row is kept, and nothing summarises a month.** The ledger is the
 evidence behind every published quality claim, so its rows are kept for ever,
@@ -271,41 +271,29 @@ and a chart that wants a monthly figure computes it from the rows when it draws
 month and never drops one, and its `monthly_keep_days` packs a finished year's
 months into one year file.
 
-**Feed health is deleted and never summarised.** Its rows are per-feed-per-run
-evidence, the quarantine reads 31 days, and the console reaches at most 366 - so
-no older total has a reader, and writing one would persist a shape nothing
-consumes. That is why the table above gives it a full-grain age and no summary
-beside it. The seen ledger is not on that list at all because it is a lookup
-rather than a measurement: its compaction's monthly window is what drops an
-old month, and that window may not reach back fewer days than
+**Feed health expires and is never summarised.** Its rows are per-feed-per-run
+evidence, the source-health publisher reads 31 days, and the console reaches at
+most 366 - so no older total has a reader, and writing one would persist a shape
+nothing consumes. That is why the table above gives it a retention chain and no
+summary beside it. No job files a feed-health row now, so the saved rows are the
+last a writer filed, and they leave with their year: the 2026 year cannot expire
+before 2030-01-01. The seen ledger is not on that list at all because it is a lookup
+rather than a measurement: its compaction follows the same chain, and the loader
+refuses a declaration that would delete a day inside
 `collect.seen_window_days`.
 
-**Each retention task has its own deletion switch.** `visual-prune` now carries
-`dry_run: false`, with the same 390-day window and 200-file ceiling. The other
-retention declarations keep `dry_run: true`: their passes report candidates
-and remove none of them. Enabling visual pruning does not enable those tasks.
+**Each retention task has its own deletion switch.** `visual-prune` carries
+`dry_run: false`, with the same 390-day window and 200-file ceiling, and `traces`
+carries it too. The other retention declarations keep `dry_run: true`: their
+passes report candidates and remove none of them. Enabling visual pruning does
+not enable those tasks.
 The `history` job of `.github/workflows/idhazh-gardener.yml` squashes and force-pushes
 `main` on a schedule, so a state file deleted here stops being recoverable from
 history once that prune passes over it (`CLAUDE.md` section 8) - which makes
 "read the list first" the only safe order. Turning one task's deletion on is a
 change to that task's own declaration and its matching behavior test
 ([../../how-to/run-the-pipeline.md](../../how-to/run-the-pipeline.md#turning-state-cleanup-on)).
-Measured on this checkout on 2026-09-13: a live run today
-removes nothing, and the first files the fourteen-month rules take are the day
-files under `state/item-health/2026/08/`, `frontend/public/telemetry/2026-08.csv`,
-the day files under `state/feed-health/2026/08/` and the day files under
-`state/scores/2026/08/`,
-together, on **2027-10-01**.
-Reading committed files against a fixed calendar is deterministic, so the spread
-is zero. The item-health and eval rows have since moved to the ledger door, so
-they no longer go on that date. The seen ledger moved too: its first day was to
-go on 2026-11-22 under its old retention task, and its compaction's 2-month
-window now only reports what it would delete. Feed health followed: its
-compaction's 14-month window only reports, and its first month, August 2026,
-would go at the first wake on or after 2027-12-16 once a person turns that
-window live. The item-health rows go when the 15-month
-`monthly_window` of their compaction passes, and that compaction packs live; no
-eval row is ever deleted. A compaction's window has a switch of its own,
+A compaction's window has a switch of its own,
 `month_deletes_dry_run`, so a ledger can pack live while its window only
 reports what it would delete; the item-health and host-fingerprint windows are
 live with their packing

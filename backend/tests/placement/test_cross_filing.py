@@ -54,7 +54,7 @@ CROSS_FILED_BOUNDS = {
 
 
 def published_day(items: list[DigestItem]) -> DigestDay:
-    """The day payload `assemble.build_day` writes, built here from the items.
+    """The day payload the assembly writes for legacy items, built here from the items.
 
     Every name any story holds gets a ref, so a second desk cannot be a topic
     the day never listed. The counts are handed to the real contract rather than

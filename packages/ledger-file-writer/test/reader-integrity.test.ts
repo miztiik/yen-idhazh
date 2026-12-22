@@ -6,15 +6,17 @@ import { tableFromIPC } from "apache-arrow";
 import initialize, { readMetadata, readParquet } from "parquet-wasm/esm";
 import {
   WriterIdentitySchema,
+  RowIdentitySchema,
   PLANNER_ENVELOPE_VERSION,
   deriveUrlKey,
 } from "@idhazh/common-contracts";
 import { z } from "zod";
 import {
-  appendIdentityColumns, describeObjectSchema, digestRows, persistLedger, readPlannerParquet,
+  appendIdentityColumns, createUnitId, describeObjectSchema, digestRows, persistLedger, readPlannerParquet,
 } from "@idhazh/ledger-file-writer";
 import { plannerRecordings } from "./planner-recordings";
 import { serializeParquet } from "../src/parquet/wasm-serializer";
+import { buildIdentityCells, rawRowMatchesWriter } from "../src/row-identity";
 
 function normalizeValue(value: unknown): unknown {
   if (typeof value === "bigint") return Number(value);
@@ -23,6 +25,26 @@ function normalizeValue(value: unknown): unknown {
   if ("toJSON" in value && typeof value.toJSON === "function") return normalizeValue(value.toJSON());
   return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, normalizeValue(child)]));
 }
+
+test("source-run precedence does not relax ranked writer identity", () => {
+  const writer = WriterIdentitySchema.parse({
+    run_id: "2026-10-21-10", attempt: 1, job: "assemble", shard: 0,
+    pipeline_name: "digest", task_name: "assemble", producer: "tests.integrity",
+    git_sha: "a".repeat(40),
+  });
+  const unitId = createUnitId({
+    ledger: "summary-quality-evals", covers: "2026-10-21", runId: writer.run_id,
+    job: writer.job, pipelineName: writer.pipeline_name, taskName: writer.task_name,
+    shard: writer.shard, producer: writer.producer,
+  });
+  const identity = RowIdentitySchema.parse({
+    ...buildIdentityCells("summary-quality-evals", "2026-10-21", writer, unitId),
+    run_id: "2026-10-21-9",
+  });
+  expect(rawRowMatchesWriter(identity, writer, unitId)).toBe(true);
+  expect(rawRowMatchesWriter({ ...identity, attempt: 2 }, writer, unitId)).toBe(false);
+  expect(rawRowMatchesWriter({ ...identity, ledger: "published" }, writer, unitId)).toBe(false);
+});
 
 test("public schema descriptors and digest verify native raw readback", async () => {
   const root = await mkdtemp(join(process.cwd(), ".tmp_ledger-reader-integrity-"));

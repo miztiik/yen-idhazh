@@ -122,6 +122,7 @@
 							use:columnPick={{ marks, width: box.width, showing: shown >= 0 ? shown : null,
 								onPick: (index) => onPick(calendar[index]) }}>
 							<ChartCrosshair x={timeline.columns[shown]?.x} top={box.top} bottom={box.bottom}
+								bandWidth={Math.max(8, drawing.blockWidth + 6)} bandLeft={box.left} bandRight={box.right}
 								attributes={shown === picked ? { 'data-canary-selection': selected } : undefined} />
 							<text x={box.left - TICK} y={box.top} dy="0.32em" text-anchor="end">100%</text>
 							<text x={box.left - TICK} y={drawing.stripBottom} dy="0.32em" text-anchor="end">0%</text>
@@ -186,7 +187,7 @@
 	.legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); list-style: none; margin: 0; padding: 0; }
 	.legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
 	.legend span { inline-size: var(--space-3); block-size: var(--space-3); border: 1px solid var(--color-rule-strong); }
-	svg { display: block; max-inline-size: 100%; }
+	svg { display: block; max-inline-size: 100%; cursor: crosshair; }
 	svg:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 	text { fill: var(--color-text-secondary); }
 </style>

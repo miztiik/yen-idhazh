@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from idhazh.contracts.knobs.collect import CollectConfig
 from idhazh.contracts.sources import Sources
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.watchlist import Watchlist
 
 
 def bind_source_classification(
-    *, taxonomy: Taxonomy, sources: Sources, watchlist: Watchlist, collect: CollectConfig
+    *, taxonomy: Taxonomy, sources: Sources, watchlist: Watchlist
 ) -> None:
     """Refuse broken references before a run can fetch or rank a source."""
     tiers = {entry.id: entry for entry in taxonomy.source_tiers}
@@ -40,4 +39,3 @@ def bind_source_classification(
                     f"entity {entity.id} feed {entity_feed.id} tier {entity_feed.tier} "
                     "is not active and registered"
                 )
-    collect.bind_source_tiers(taxonomy.source_tiers)

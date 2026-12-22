@@ -98,5 +98,5 @@ def install(level: str, *, github: bool = False) -> None:
 
 def _as_text(record: logging.LogRecord) -> LoggedText:
     """A record some other module logged as text, as the event that keeps what it said."""
-    error, where = cause_of(None if record.exc_info is None else record.exc_info[1])
+    error, where = cause_of(record.exc_info[1] if record.exc_info else None)
     return LoggedText(logger=record.name, message=record.getMessage(), error=error, where=where)

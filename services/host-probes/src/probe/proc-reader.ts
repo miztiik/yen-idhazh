@@ -18,12 +18,12 @@ export interface ProbeContext {
 }
 
 export function readProcFile(
-  name: "stat" | "meminfo" | "vmstat" | "loadavg" | "self/cgroup" | `${number}/${"stat" | "status" | "comm"}`,
+  name: "stat" | "meminfo" | "vmstat" | "loadavg" | `${number}/${"stat" | "status" | "comm"}`,
   maxBytes: number,
   context: ProbeContext,
   scratch?: Buffer,
 ): Observation<string> {
-  if (!/^(stat|meminfo|vmstat|loadavg|self\/cgroup|[1-9]\d*\/(stat|status|comm))$/.test(name)) {
+  if (!/^(stat|meminfo|vmstat|loadavg|[1-9]\d*\/(stat|status|comm))$/.test(name)) {
     throw new Error("Invalid named proc input");
   }
   if ((context.platform ?? process.platform) !== "linux") {

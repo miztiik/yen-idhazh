@@ -10,8 +10,8 @@ in `ledger/persist.py` files under `state/raw/` and `state/compact/`. A judge's
 ledgers sit in a second part of the table, whose contracts are imported on
 first use, for the reason beside `_JUDGE_DOOR_SHAPES`.
 
-Where a ledger's file lives is a different question with its own home, which is
-why `paths` imports nothing from here and this module imports nothing from it.
+Native judge declarations supply their own settle keys through the fixed bridge.
+The per-ledger route is separate from the planner family's maintenance route.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ from idhazh.contracts.item_health_summary import ItemHealthSummaryRow
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.live_telemetry_run import LiveTelemetryRunRow
 from idhazh.contracts.pages_publication import PagesPublicationRow
-from idhazh.contracts.run_plan import RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.seen import PublishedRow, SeenRow
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
@@ -43,6 +42,10 @@ from idhazh.contracts.story_grouping_row import StoryGroupingRow
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.contracts.visual_telemetry import VisualAttemptRow
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration, describe_ledger
+from idhazh.ledger.paths import is_judge_ledger
+
+type DoorContract = type[LedgerContract] | JudgeLedgerDeclaration
 
 #: The column the door files a dated row under, read out of the row's own cells.
 #: Named once here because a second spelling of it would file a row under a day
@@ -118,30 +121,6 @@ COUNTERFACTUAL_SCORE_KEY: Final = ("date", "run_id", "vertical", "url_key")
 HOLDOUT_PAIR_KEY: Final = ("left_url", "right_url")
 
 
-#: What makes two pair-verdict rows the same record: one pair, put to the judge by
-#: one part of one council run. `run_id` is in the key because two runs of one
-#: night judge the same pair twice and both readings are facts worth keeping, and
-#: `work_part_index` follows it because a row about one part of the split is keyed
-#: on its part, so two parts of one run never settle into one record.
-#:
-#: The shape these cells name is `idhazh.contracts.story_similarity_pair_verdict`,
-#: and the door table below imports it only when its ledger is asked about, for
-#: the reason beside `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_PAIR_VERDICT_KEY: Final = ("date", "run_id", "work_part_index", "pair_key")
-
-
-#: What makes two threshold-history rows the same record. One run reads both
-#: thresholds for one date once, so a second row under those two cells is a second
-#: attempt at one execution rather than a second answer. Both attempts read the
-#: same pair verdicts and reach the same numbers, so the first row wins and there
-#: is nothing for a preference rule to choose between.
-#:
-#: The shape these cells name is
-#: `idhazh.contracts.story_similarity_threshold_history_row`, and the door table
-#: below imports it only when its ledger is asked about, for the reason beside
-#: `_JUDGE_DOOR_SHAPES`.
-STORY_SIMILARITY_THRESHOLD_HISTORY_KEY: Final = ("date", "run_id")
-
 #: One canary run per canary ID per digest execution on a UTC day.
 MODEL_GUARDRAILS_CANARY_RUN_KEY: Final = ("date", "run_id", "canary_id")
 
@@ -176,9 +155,6 @@ COUNCIL_RUN_RECORD_KEY: Final = (
 )
 
 
-# One plan is the settled planning answer for one execution of one UTC day.
-RUN_PLAN_KEY: Final = ("date", "run_id")
-
 #: One Pages publication record per workflow run attempt on its recorded UTC day.
 PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
@@ -186,6 +162,9 @@ PAGES_PUBLICATIONS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attemp
 LIVE_TELEMETRY_RUNS_KEY: Final = ("date", "workflow_run_id", "workflow_run_attempt")
 
 STORY_GROUPING_KEY: Final = ("date",)
+
+#: One cluster observation per accepted intraday revision of a UTC digest day.
+STORY_CLUSTERS_KEY: Final = ("date", "observation_revision")
 
 #: One selected Top story per slot per assemble run, preserving front-page
 #: evolution across runs and preventing ghost positions when a later run
@@ -209,10 +188,10 @@ OBSERVATION_KEY: Final = ("url_key", "output_digest", "scorer_version")
 
 
 #: What makes two first-sight rows the same record. One address, first seen by
-#: one run. The plan stage files an address once, in the run that first sees it,
-#: so a second row holding both cells is that sighting written twice, cell for
-#: cell. The first row wins, and there is nothing for a preference to choose
-#: between.
+#: one run. The Python plan stage filed an address once, in the run that first
+#: saw it, so a second row holding both cells is that sighting written twice,
+#: cell for cell. The first row wins, and there is nothing for a preference to
+#: choose between.
 SEEN_KEY: Final = ("url_key", "first_seen_run")
 
 
@@ -235,7 +214,7 @@ def _feed_health_rule(later: dict[str, str], kept: dict[str, str]) -> bool:
 
     Parsed here rather than compared cell by cell so the rule is written once,
     in the contract that owns what a feed result means. A row that no longer
-    parses keeps whatever is already on record - the same choice `load_health`
+    parses keeps whatever is already on record - the same choice `load_health_history`
     makes, and for the same reason: this ledger is diagnostic, and refusing
     would cost a run the whole read or compaction this pass was called from.
     """
@@ -351,7 +330,6 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
     LedgerName.FEED_HEALTH: _DoorShape(FEED_HEALTH_KEY, FeedHealthRow),
     LedgerName.SEEN: _DoorShape(SEEN_KEY, SeenRow),
     LedgerName.PUBLISHED: _DoorShape(PUBLISHED_KEY, PublishedRow),
-    LedgerName.DIGEST_RUN_PLAN: _DoorShape(RUN_PLAN_KEY, RunPlan),
     LedgerName.RUN_SHARDS: _DoorShape(("date", "run_id"), RunShards),
     LedgerName.COUNCIL_RUN_RECORDS: _DoorShape(
         COUNCIL_RUN_RECORD_KEY, CouncilRunRecord
@@ -363,7 +341,7 @@ _DOOR_SHAPES: Final[dict[LedgerName, _DoorShape]] = {
         LIVE_TELEMETRY_RUNS_KEY, LiveTelemetryRunRow
     ),
     LedgerName.STORY_GROUPING: _DoorShape(STORY_GROUPING_KEY, StoryGroupingRow),
-    LedgerName.STORY_CLUSTERS: _DoorShape(("date",), StoryClustersRow),
+    LedgerName.STORY_CLUSTERS: _DoorShape(STORY_CLUSTERS_KEY, StoryClustersRow),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: _DoorShape(
         SELECTED_TOP_STORIES_KEY, SelectedTopStoryRow
     ),
@@ -378,22 +356,6 @@ def _similarity_holdout_pair() -> type[Contract]:
     from idhazh.contracts.similarity_holdout_pair import SimilarityHoldoutPair
 
     return SimilarityHoldoutPair
-
-
-def _story_similarity_pair_verdict() -> type[Contract]:
-    """The pair verdict's row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-
-    return StorySimilarityPairVerdict
-
-
-def _story_similarity_threshold_history_row() -> type[Contract]:
-    """The night's threshold row contract, imported when its ledger is first asked about."""
-    from idhazh.contracts.story_similarity_threshold_history_row import (
-        StorySimilarityThresholdHistoryRow,
-    )
-
-    return StorySimilarityThresholdHistoryRow
 
 
 def _model_guardrails_canary_run_row() -> type[Contract]:
@@ -424,14 +386,6 @@ _JUDGE_DOOR_SHAPES: Final[
         HOLDOUT_PAIR_KEY,
         _similarity_holdout_pair,
     ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: (
-        STORY_SIMILARITY_PAIR_VERDICT_KEY,
-        _story_similarity_pair_verdict,
-    ),
-    LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY: (
-        STORY_SIMILARITY_THRESHOLD_HISTORY_KEY,
-        _story_similarity_threshold_history_row,
-    ),
     LedgerName.MODEL_GUARDRAILS_CANARY_RUNS: (
         MODEL_GUARDRAILS_CANARY_RUN_KEY,
         _model_guardrails_canary_run_row,
@@ -445,7 +399,9 @@ _JUDGE_DOOR_SHAPES: Final[
 
 def door_table_ledgers() -> frozenset[LedgerName]:
     """Every ledger the door table holds a key and a row contract for."""
-    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES)
+    return frozenset(_DOOR_SHAPES) | frozenset(_JUDGE_DOOR_SHAPES) | frozenset(
+        which for which in LedgerName if is_judge_ledger(which)
+    )
 
 
 def _door_shape(ledger: LedgerName) -> _DoorShape:
@@ -462,11 +418,15 @@ def _door_shape(ledger: LedgerName) -> _DoorShape:
     return held
 
 
-def door_contract(ledger: LedgerName) -> type[LedgerContract]:
+def door_contract(ledger: LedgerName) -> DoorContract:
     """The contract one row of this door ledger is read by."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger)
     return _door_shape(ledger).model
 
 
 def door_key(ledger: LedgerName) -> tuple[str, ...]:
     """What makes two rows of this door ledger the same record."""
+    if is_judge_ledger(ledger):
+        return describe_ledger(ledger).settle_key
     return _door_shape(ledger).key

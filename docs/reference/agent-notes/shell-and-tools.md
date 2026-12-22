@@ -1,6 +1,6 @@
 # Agent Notes - Shell and Tools
 
-**Last Updated**: 2026-11-07
+**Last Updated**: 2026-12-19
 
 Checks before trusting command output or an editor operation. Keep instructions portable; omit machine configuration and session transcripts.
 
@@ -45,6 +45,28 @@ If the install still resolves a copied package, bind only the confirmed local
 junction to the manifest's exact `file:` target and verify `realpath` again.
 Never remove its target, edit package sources, or change shared package settings.
 
+**A first frozen install of a package with `file:` dependencies can fail with `EPERM: failed copying files from cache to destination` (seen 2026-12-18, Bun 1.3.13, Windows).**
+The registry dependencies install, the exit code is 1 and the dependency's directory under `node_modules/@idhazh/` is left empty. The same frozen install with `--force --linker=isolated` succeeds; run `git status` after it, because a lockfile it rewrote is not a result to keep.
+
+**`bun run --cwd services/feed-ingest-plan check` prints hundreds of `Cannot find module` errors after the planner's own install finished (seen 2026-12-19, Bun 1.3.13, Windows, a fresh worktree).**
+The check compiles the source of every package the planner links, and each resolves `zod` and its own imports from its own `node_modules`, which the planner's install does not create. With only the planner installed by `--frozen-lockfile --force --linker=isolated` the check printed 683 errors, 189 of them `Cannot find module` (104 for `zod`); a plain frozen install printed 1,695, because its `file:` copies failed first. The tell: the first error paths start with `../`, not `src/`. Install the planner and the eight packages it reaches the same way, then check again (it passed with no output in 244 s):
+```powershell
+'services/feed-ingest-plan','packages/common-contracts','packages/data-delivery','packages/ledger-file-writer','services/serve-pipeline-apis','services/host-fingerprints','services/task-performance','services/host-probes','services/summary-generator' | ForEach-Object { bun install --frozen-lockfile --force --linker=isolated --cwd $_ }
+```
+`services/host-fingerprints` exited 1 on both of its installs (`EEXIST: File exists: failed to link package @idhazh/common-contracts`) with every package installed and the check passing, so judge by the check and not by that exit code.
+
+## Bun request bodies
+
+**A request refused for its `Content-Length` can hang on Windows, and its listener then cannot stop (seen 2026-12-14, Bun 1.3.13; not tried on Linux).**
+`readOperatorCommand` awaits `request.body.cancel()` before it throws its 413. On a request that `createApiApp` has re-wrapped, that promise never settles, so no response is sent and `server.stop()` waits on it.
+The tell: a test that posts a body over a handler's bound through a real listener runs until its timeout. Check that refusal in process instead: `createMachineApp(...).fetch(new Request(...))`.
+
+## Bun test listeners
+
+**`server.stop(true)` waits for a handler that never settles, even after its client has gone (seen 2026-12-15, Bun 1.3.13, Windows; not tried on Linux).**
+A test listener whose handler awaits a promise nothing resolves leaves `stop(true)` pending, so the file hangs after its assertions have run.
+The tell: the client side has already failed or timed out, and the test then reports nothing until its own timeout. Hold the handler on a promise the test owns and settle it before `stop(true)`; stopping then takes no time. `services/content-similarity-judge/test/request-cluster-draw.test.ts` does this.
+
 ## Nested subagents
 
 - Check the [host's delegation requirements](https://code.visualstudio.com/docs/agents/run/subagents#_nested-subagents) before relying on nested calls. Verify required tools are available; report a blocked consultation to the coordinating agent.
@@ -55,6 +77,13 @@ Never remove its target, edit package sources, or change shared package settings
 - Use an interpreter supported by the project's declared version range. Verify imports and package paths in the intended checkout before running checks.
 - Isolate environment changes to the task. Do not rebuild or change a shared environment while another task uses it.
 - A `.venv` copied from another worktree keeps an editable install of the project that points at that other worktree, so `import idhazh` fails once that worktree is removed. Run `pip install --no-deps -e .` with the copied environment's Python, from the new worktree's root, to point it at the new worktree (plan 62's row L18, 2026-10-07).
+- **A successful install with an extra does not validate the base install.** An
+  extra can keep a shared package on an older version than the base environment.
+  If the same commit works in one job and fails in another, compare the installed
+  versions before blaming the shared code:
+  ```powershell
+  gh run view <run-id> --job <job-id> --log | Select-String '<package>-[0-9]'
+  ```
 
 ## Downloads
 

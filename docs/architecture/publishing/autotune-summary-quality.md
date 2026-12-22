@@ -1,13 +1,15 @@
 # Autotuning summary quality: the metrics and the loop
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-19
 
 How yen-idhazh measures whether a summary is good, and how the thresholds tune themselves with no human
 in the loop.
 
 **Status: design of record, not deployed behaviour.** Faithfulness (HHEM) ships today and is defined
-on [../../concepts/evaluation.md](../../concepts/evaluation.md#faithfulness-scored-twice). Coherence is recorded today;
-fluency and the autotuning loop below are the target design. Plan 36 was to build it; on 2026-10-11 the maintainer moved plan 36 into
+on [../../concepts/evaluation.md](../../concepts/evaluation.md#faithfulness-scored-twice). Adjacent-sentence
+coherence was retired on 2026-12-19; its current status and read compatibility are in
+[summary metrics](../../concepts/summary-metrics.md#design-rationale). Fluency and the autotuning loop
+below remain target design. Plan 36 was to build it; on 2026-10-11 the maintainer moved plan 36 into
 [plan 65](../../../TODO/20261011-65-summary-fidelity-judge-plan.md), which decides, question by question, what of this design is built. The design
 reuses the `LLM-COUNCIL` workflow that the same-story similarity judge runs in
 ([how-the-content-similarity-judge-follows-its-thresholds.md](how-the-content-similarity-judge-follows-its-thresholds.md)).
@@ -17,13 +19,12 @@ reuses the `LLM-COUNCIL` workflow that the same-story similarity judge runs in
 We are a summarizer, not a retriever answering a query. RAGAS measures a
 retriever plus a generator answering a query; we have neither a retriever nor a query, so its
 `Context Precision` and `Context Recall` have nothing to score here, and `Answer Relevance` is a
-question-answering metric with no question. The chart labels are `Faithfulness`, `Coherence` and `Fluency`. Lexical coverage and
+question-answering metric with no question. The chart labels are `Faithfulness` and `Fluency`. Lexical coverage and
 number/copying heuristics are retired, not replacement gates.
 
 | Chart label | Instrument | Reads | Output | Stage | Role |
 | --- | --- | --- | --- | --- | --- |
 | Faithfulness | HHEM-2.1-Open cross-encoder | article + summary | 0..1 | same-day digest job | gate: block (absolute) + downgrade (adaptive) |
-| Coherence | MiniLM adjacent-sentence cosine | summary only | -1..1 | same-day digest job | monitor (watch) |
 | Fluency | G-Eval (summariser as judge) | summary only | 0..1 | next-day council, sampled | monitor (watch), next-day |
 
 ### Recognised-name mapping (for anyone arriving with RAG vocabulary)
@@ -31,7 +32,6 @@ number/copying heuristics are retired, not replacement gates.
 | Our label | SummEval | RAGAS (why it does not fit) |
 | --- | --- | --- |
 | Faithfulness | consistency | Faithfulness - the one clean overlap (grounded in the source, no invention) |
-| Coherence | coherence | none |
 | Fluency | fluency | none |
 | (not measured) | - | Context Precision, Answer Relevance - retriever/QA metrics, no retriever, no query |
 
@@ -42,16 +42,11 @@ number/copying heuristics are retired, not replacement gates.
   the windowing, the two scorings and what the gap between them means. What matters here is only its
   role in the loop: it is the one metric reliable enough to WITHHOLD a story, and it withholds at the
   proposed absolute 0.50 line, never at the drifting adaptive floor (see the publish gate).
-- **Coherence** = mean cosine of adjacent summary sentences. With unit vectors `v_1..v_n` for the
-  summary's sentences, `coherence = (1 / (n-1)) * sum_{i=1..n-1} dot(v_i, v_{i+1})`. Summary-only.
-  Null for a one-sentence summary. A monitor, never a gate: a repeated sentence reads as maximally
-  coherent, so it is the wrong instrument to drop an item on.
 - **Fluency** = G-Eval. The summariser judges its own output's readability on a 1-5 scale, one
   grammar-constrained digit, scored from the first-token probabilities rather than the digit itself:
   `raw = sum_{i=1..5} p_i * i`, stored as `(raw - 1) / 4` in `[0,1]`. Input is the **summary only**
   (no source needed, which is what lets it run next-day). It judges fluency and nothing else -
-  coherence is already measured for free, and a holistic "good summary" score collapses dimensions
-  and games easily.
+  a holistic "good summary" score collapses dimensions and games easily.
 
 ## The autotuning loop
 
@@ -69,15 +64,13 @@ flowchart TD
     art["source article"]
     sum --> hhem["HHEM<br/>Faithfulness 0..1"]
     art --> hhem
-    sum --> mini["MiniLM adjacent cosine<br/>Coherence -1..1"]
     hhem --> row[("EvalRow<br/>state/raw/summary-quality-evals")]
-    mini --> row
   end
 
   band["yesterday's FittedMetricBand"] --> gate{"Publish gate (veto chain)<br/>faithfulness &lt; 0.50 absolute?"}
   hhem --> gate
   gate -- "yes -> withhold" --> withheld["withheld (not published)"]
-  gate -- "no -> publish<br/>(adaptive floor downgrades faithfulness;<br/>coherence watch only)" --> pub["published item<br/>+ publish_decision stamp"]
+  gate -- "no -> publish<br/>(adaptive floor downgrades faithfulness)" --> pub["published item<br/>+ publish_decision stamp"]
 
   subgraph nextday["Next-day - LLM-COUNCIL (reads committed EvalRows only)"]
     sample["stratified sample<br/>~30 summaries/day"] --> geval["G-Eval judge<br/>Fluency 1..5 -> 0..1"]
@@ -98,8 +91,7 @@ grows with the archive), then walk the slots from the low tail. Each metric's ba
 - **Block floor - absolute, not adaptive.** The proposed absolute HHEM 0.50 line - and it does not move with the fleet. Only faithfulness has one,
   because a false claim is the one failure where no story beats the story.
 - **Downgrade/watch floor - adaptive p05** of the rolling distribution. Below it, faithfulness
-  DOWNGRADES (the low-confidence marker) and the other metrics only WATCH (an operator alarm), because
-  adjacent-cosine can read a repeated sentence as maximally coherent.
+  DOWNGRADES (the low-confidence marker) and the other metrics only WATCH (an operator alarm).
 - **Damping 0.15 new / 0.85 old, one-directional - damp the raise.** Raising a floor withholds or
   marks MORE, which is the invisible-deletion direction (a withheld good summary is a story the reader
   never sees), so a rise is damped and needs sustained evidence; a fall (act less) lands at once. This
@@ -130,7 +122,6 @@ instrumented and the action is a knob, not a hardcode. The proposed defaults:
 | Metric | Default action | Why |
 | --- | --- | --- |
 | Faithfulness | **block** below 0.50 (absolute), **downgrade** below the adaptive floor | A false claim is the one failure where silence beats the story |
-| Coherence | **watch** | Adjacent-cosine reads a repeated sentence as coherent - its low tail is not reliably "bad" |
 | Fluency | **watch** | Scored next-day, after the item shipped - it can only alarm on a fleet-wide slide |
 
 Under this proposal, below-0.50 faithfulness is **withheld**; a faithfulness below its
@@ -150,8 +141,8 @@ withhold rate is a bad-summariser day an operator must see, not a digest silentl
 
 The binding constraint is that article bodies are gitignored and gone the next day. So anything that
 needs the source (faithfulness) is computed the day the item is fresh; only summary-only
-metrics (coherence, fluency) can be computed next-day in the council. Faithfulness and
-coherence all land on one committed eval row same-day; the council next-day only folds those numbers
+metrics (fluency) can be computed next-day in the council. Faithfulness lands on one committed eval
+row same-day; the council next-day only folds those numbers
 into distributions, fits the bands, and spends the one decode G-Eval fluency needs on a small daily
 sample.
 

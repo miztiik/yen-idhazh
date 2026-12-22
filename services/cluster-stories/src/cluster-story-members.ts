@@ -1,14 +1,37 @@
 /** Apply the strongest available merge and recheck only its candidate neighbors. */
 import { ClusterDeadlineError } from "./cluster-errors";
-import type { Article } from "./declare-cluster-contracts";
-import { evaluateStoryMerge, mergeStoryMembers } from "./evaluate-story-merge";
-import type { StoryMergeCluster } from "./evaluate-story-merge";
+import type { Article, MergesByTrigger, MergesVetoedByGuard, MergeTrigger } from "./declare-cluster-contracts";
+import { evaluateStoryMergeOutcome, mergeStoryMembers } from "./evaluate-story-merge";
+import type { StoryMergeCluster, StoryMergeGuards } from "./evaluate-story-merge";
 import { compareStoryStrength } from "./order-story-members";
-import { scoreStoryPair } from "./score-story-window";
+import { prepareStoryClusterGuards, scoreStoryClusterPair } from "./score-story-window";
 import type { StoryPairScore, StoryScoring } from "./score-story-window";
 import { storyNorm, unitStoryVector } from "./score-story-vectors";
 
-type Merge = { score: number; leftId: number; left: Article; rightId: number; right: Article };
+type Merge = {
+  score: number;
+  rawCosine: number;
+  trigger: MergeTrigger;
+  sameOutlet: boolean;
+  weakestLeft: string;
+  weakestRight: string;
+  leftId: number;
+  left: Article;
+  rightId: number;
+  right: Article;
+};
+export type MergeTraceStep = {
+  leftMembers: string[];
+  rightMembers: string[];
+  anchorLeft: string;
+  anchorRight: string;
+  weakestLeft: string;
+  weakestRight: string;
+  score: number;
+  rawCosine: number;
+  trigger: MergeTrigger;
+  sameOutlet: boolean;
+};
 const compareMerges = (left: Merge, right: Merge) => right.score - left.score
   || compareStoryStrength(left.left, right.left)
   || compareStoryStrength(left.right, right.right)
@@ -63,19 +86,41 @@ function readTitleUnits(scoring: StoryScoring, titles: ReadonlyMap<string, reado
   return units;
 }
 
-export function clusterStoryMembers(
+export function clusterStoryMembersWithTriggers(
   scoring: StoryScoring,
   rawTitleVectors: ReadonlyMap<string, readonly number[]>,
   deadline: number,
-): string[][] {
+  options?: { blockedPairs?: ReadonlySet<string> },
+): {
+  groups: string[][];
+  mergesByTrigger: MergesByTrigger;
+  mergesVetoedByGuard: MergesVetoedByGuard;
+  mergeTrace: MergeTraceStep[];
+  anchorVetoPairs: Set<string>;
+} {
   const today = scoring.today.map(({ article }) => article.item_id);
   const earlier = [...scoring.earlierIds].sort();
   const ids = [...today, ...earlier];
   const active = new Map<number, StoryMergeCluster>();
   const adjacent = new Map<number, Set<number>>();
   const heap: Merge[] = [];
+  const mergesByTrigger: MergesByTrigger = {
+    headline: 0, singleton_cosine: 0, centroid_guard: 0, title_relax: 0,
+  };
+  const mergesVetoedByGuard: MergesVetoedByGuard = {
+    anchor: 0, same_outlet: 0, diameter: 0,
+  };
+  const mergeTrace: MergeTraceStep[] = [];
+  const anchorVetoPairs = new Set<string>();
+  const seenVetoWitnesses = new Set<string>();
   const policy = scoring.recipe.policy;
   const titleVectors = readTitleUnits(scoring, rawTitleVectors);
+  const { hubness, anchorsById } = prepareStoryClusterGuards(scoring);
+  const mergeGuards: StoryMergeGuards = {
+    outletById: scoring.outletById,
+    anchorsById,
+    blockedPairs: options?.blockedPairs,
+  };
   const candidateFloor = titleVectors.size ? policy.relax_member_min : policy.guard_member_min;
   let nextId = ids.length;
   ids.forEach((id, index) => {
@@ -95,18 +140,34 @@ export function clusterStoryMembers(
     if (!scoring.earlierIds.has(left) || !scoring.earlierIds.has(right)) return todayPairs.get(key) ?? null;
     const cached = earlierPairs.get(key);
     if (cached !== undefined) return cached;
-    const terms = scoreStoryPair(left, right, scoring);
+    const terms = scoreStoryClusterPair(left, right, scoring, hubness);
     earlierPairs.set(key, terms);
     return terms;
   }
 
   function enqueue(leftId: number, rightId: number): void {
     const left = active.get(leftId)!, right = active.get(rightId)!;
-    const score = evaluateStoryMerge(left, right, policy, titleVectors, pair);
-    if (score === null) return;
+    const outcome = evaluateStoryMergeOutcome(left, right, policy, titleVectors, pair, mergeGuards);
+    if (outcome.kind === "veto") {
+      const witnessKey = pairKey(outcome.witnessLeft, outcome.witnessRight);
+      if (outcome.guard === "anchor") anchorVetoPairs.add(witnessKey);
+      if (!seenVetoWitnesses.has(witnessKey)) {
+        seenVetoWitnesses.add(witnessKey);
+        mergesVetoedByGuard[outcome.guard]++;
+      }
+      return;
+    }
+    if (outcome.kind !== "merge") return;
+    const { score, rawCosine, trigger, weakestLeft, weakestRight, sameOutlet } = outcome;
     pushMerge(heap, compareStoryStrength(left.strongest, right.strongest) <= 0
-      ? { score, leftId, left: left.strongest, rightId, right: right.strongest }
-      : { score, leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest });
+      ? {
+        score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight,
+        leftId, left: left.strongest, rightId, right: right.strongest,
+      }
+      : {
+        score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight,
+        leftId: rightId, left: right.strongest, rightId: leftId, right: left.strongest,
+      });
   }
 
   for (let leftId = 0; leftId < today.length; leftId++) {
@@ -114,7 +175,7 @@ export function clusterStoryMembers(
     for (let rightId = leftId + 1; rightId < ids.length; rightId++) {
       checkStoryClusterDeadline(deadline);
       const right = ids[rightId]!;
-      const terms = scoreStoryPair(left, right, scoring);
+      const terms = scoreStoryClusterPair(left, right, scoring, hubness);
       if (!terms || (!terms.headline && terms.score < candidateFloor)) continue;
       todayPairs.set(pairKey(left, right), terms);
       adjacent.get(leftId)!.add(rightId);
@@ -125,10 +186,25 @@ export function clusterStoryMembers(
 
   while (heap.length) {
     checkStoryClusterDeadline(deadline);
-    const { leftId, rightId } = popMerge(heap);
+    const { leftId, rightId, score, rawCosine, trigger, sameOutlet, weakestLeft, weakestRight } = popMerge(heap);
     if (!active.has(leftId) || !active.has(rightId)) continue;
+    const leftCluster = active.get(leftId)!;
+    const rightCluster = active.get(rightId)!;
+    mergesByTrigger[trigger]++;
+    mergeTrace.push({
+      leftMembers: [...leftCluster.members],
+      rightMembers: [...rightCluster.members],
+      anchorLeft: leftCluster.strongest.item_id,
+      anchorRight: rightCluster.strongest.item_id,
+      weakestLeft,
+      weakestRight,
+      score,
+      rawCosine,
+      trigger,
+      sameOutlet,
+    });
     const mergedId = nextId++;
-    active.set(mergedId, mergeStoryMembers(active.get(leftId)!, active.get(rightId)!));
+    active.set(mergedId, mergeStoryMembers(leftCluster, rightCluster));
     active.delete(leftId);
     active.delete(rightId);
     const neighbors = new Set([...adjacent.get(leftId)!, ...adjacent.get(rightId)!]);
@@ -146,5 +222,14 @@ export function clusterStoryMembers(
       enqueue(mergedId, neighbor);
     }
   }
-  return [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
+  const groups = [...active.values()].filter(cluster => cluster.hasToday).map(cluster => cluster.members);
+  return { groups, mergesByTrigger, mergesVetoedByGuard, mergeTrace, anchorVetoPairs };
+}
+
+export function clusterStoryMembers(
+  scoring: StoryScoring,
+  rawTitleVectors: ReadonlyMap<string, readonly number[]>,
+  deadline: number,
+): string[][] {
+  return clusterStoryMembersWithTriggers(scoring, rawTitleVectors, deadline).groups;
 }

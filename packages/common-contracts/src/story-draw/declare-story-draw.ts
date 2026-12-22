@@ -7,12 +7,32 @@ export const MAX_SCORE_BINS = 200;
 export const BUCKETS = ["fully_dissimilar", "lower_thin", "middle_coarse", "upper_thin", "fully_similar"] as const;
 export const BucketSchema = z.enum(BUCKETS);
 export type Bucket = z.infer<typeof BucketSchema>;
+export const JUDGE_DECISION_STRATA = [
+  "accepted_merge",
+  "title_relaxed_merge",
+  "headline_override",
+  "same_outlet_fold",
+  "anchor_vetoed",
+  "near_floor_rejected",
+  "random_noncandidate",
+] as const;
+export const PRIORITY_DRAW_STRATA = [
+  "accepted_merge",
+  "title_relaxed_merge",
+  "same_outlet_fold",
+  "anchor_vetoed",
+  "near_floor_rejected",
+] as const;
+export const JudgeDecisionStratumSchema = z.enum(JUDGE_DECISION_STRATA);
+export type JudgeDecisionStratum = z.infer<typeof JudgeDecisionStratumSchema>;
 export const Score = z.number().min(-1).max(1);
 export const UtcDay = z.iso.date().refine(day => !day.startsWith("0000-"));
 
 // Ignore floating-point noise when a quotient should sit on a whole slice.
 export const GRID_NOISE = 1e-9;
+const NonNegativeCount = z.int().nonnegative();
 const PositiveCount = z.int().positive();
+const UnitShare = z.number().min(0).max(1);
 const UnitPositive = z.number().gt(0).max(1);
 export const DrawKnobs = z.strictObject({
   pair_budget: PositiveCount,
@@ -44,6 +64,26 @@ export const ScoreIntervalSchema = z.strictObject({ low: Score, high: Score }).r
 export const DrawSliceSchema = ScoreIntervalSchema.safeExtend({ bucket: BucketSchema });
 export type DrawSlice = z.infer<typeof DrawSliceSchema>;
 
+const PROBABILITY_TOLERANCE = 1e-6;
+export const DrawStratumSummarySchema = z.strictObject({
+  stratum: JudgeDecisionStratumSchema,
+  eligible_count: NonNegativeCount,
+  sampled_count: NonNegativeCount,
+  sampling_probability: UnitShare,
+}).refine(entry => entry.sampled_count <= entry.eligible_count
+  && Math.abs(
+    entry.sampling_probability - (entry.eligible_count === 0 ? 0 : entry.sampled_count / entry.eligible_count),
+  ) <= PROBABILITY_TOLERANCE);
+export type DrawStratumSummary = z.infer<typeof DrawStratumSummarySchema>;
+
+export const DrawSliceStratumSchema = z.strictObject({
+  slice_index: NonNegativeCount,
+  stratum: JudgeDecisionStratumSchema,
+  eligible_count: PositiveCount,
+  sampled_count: NonNegativeCount,
+}).refine(entry => entry.sampled_count <= entry.eligible_count);
+export type DrawSliceStratum = z.infer<typeof DrawSliceStratumSchema>;
+
 export const DrawSamplingSchema = z.strictObject({
   ...DrawAttemptSchema.shape,
   version: z.literal(SAMPLING_VERSION),
@@ -69,6 +109,34 @@ export const DrawSamplingSchema = z.strictObject({
     && (feedback_source === null || feedback_source.date < draw.date);
 }, "Similarity sampling must partition the signed range in bucket order around both references");
 export type DrawSampling = z.infer<typeof DrawSamplingSchema>;
+
+export function validateDecisionStrataCells(
+  sliceCount: number,
+  pairBudget: number | null,
+  decisionStrata: readonly DrawStratumSummary[] | null,
+  sliceStrata: readonly DrawSliceStratum[] | null,
+): boolean {
+  if (decisionStrata === null) return sliceStrata === null;
+  if (decisionStrata.length !== JUDGE_DECISION_STRATA.length) return false;
+  if (!decisionStrata.every((entry, idx) => entry.stratum === JUDGE_DECISION_STRATA[idx])) return false;
+  if (pairBudget !== null && decisionStrata.reduce((sum, entry) => sum + entry.sampled_count, 0) > pairBudget) return false;
+  if (sliceStrata === null) return true;
+  const orderedCells = sliceStrata.every((cell, idx) => {
+    if (cell.slice_index >= sliceCount) return false;
+    if (idx === 0) return true;
+    const prev = sliceStrata[idx - 1]!;
+    return prev.slice_index < cell.slice_index || (
+      prev.slice_index === cell.slice_index
+      && JUDGE_DECISION_STRATA.indexOf(prev.stratum) < JUDGE_DECISION_STRATA.indexOf(cell.stratum)
+    );
+  });
+  if (!orderedCells) return false;
+  return decisionStrata.every(summary => {
+    const matching = sliceStrata.filter(cell => cell.stratum === summary.stratum);
+    return matching.reduce((sum, cell) => sum + cell.eligible_count, 0) === summary.eligible_count
+      && matching.reduce((sum, cell) => sum + cell.sampled_count, 0) === summary.sampled_count;
+  });
+}
 
 export const ScorePoolHistogram = z.strictObject({
   stamp: Sha256Schema,

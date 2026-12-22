@@ -9,10 +9,12 @@
   "shards": 1,
   "judge_temperature": 0.0,
   "max_output_tokens": 4,
-  "disable_thinking": true,
+  "reasoning": {
+    "mode": "off"
+  },
   "lookback_days": 7,
   "request_timeout_minutes": 15,
   "prompt_file": "prompts/judge-model-guardrails.txt",
   "self_checks_file": "judges/model-guardrails-self-checks.json",
-  "version": "2026-12-05"
+  "version": "2026-12-21"
 }

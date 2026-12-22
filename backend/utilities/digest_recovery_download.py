@@ -7,7 +7,7 @@ import json
 import re
 import subprocess
 from collections.abc import Callable, Sequence
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import ConfigDict, PositiveInt, TypeAdapter
 
@@ -15,6 +15,12 @@ from idhazh.contracts.base import CommitSha, Model, Timestamp
 from utilities.digest_recovery_refusal import RecoveryRefusalError, RefusalReason
 
 type PlatformCall = Callable[[str, str], bytes]
+
+#: The key the planner's archive is returned under, so a reader finds it without the run id.
+SELECTION_KEY: Final = "selection"
+
+#: The planner artifact is uploaded as `<prefix>-<run id>-<run attempt>`.
+PLANNER_ARTIFACT_PREFIX: Final = "planner-article-text"
 
 
 class SourceRun(Model):
@@ -78,11 +84,24 @@ def pages(repository: str, path: str, key: str, call_api: PlatformCall = api) ->
         page += 1
 
 
+def planner_artifact_name(source: SourceRun) -> str:
+    """The one planner artifact the source attempt uploaded."""
+    return f"{PLANNER_ARTIFACT_PREFIX}-{source.id}-{source.run_attempt}"
+
+
 def select_artifacts(source: SourceRun, values: Sequence[object]) -> dict[str, Artifact]:
-    """Refuse expired, ambiguous, foreign or earlier-attempt recovery inputs."""
+    """Refuse expired, ambiguous, foreign or earlier-attempt recovery inputs.
+
+    The planner artifact is keyed `SELECTION_KEY` and each worker's `items-<N>` by its own name.
+    """
+    planner = planner_artifact_name(source)
     selected: dict[str, Artifact] = {}
     for artifact in TypeAdapter(list[Artifact]).validate_python(values):
-        if artifact.name != "plan" and not re.fullmatch(r"items-[0-9]+", artifact.name):
+        if artifact.name == planner:
+            key = SELECTION_KEY
+        elif re.fullmatch(r"items-[0-9]+", artifact.name):
+            key = artifact.name
+        else:
             continue
         if (
             artifact.expired
@@ -90,21 +109,21 @@ def select_artifacts(source: SourceRun, values: Sequence[object]) -> dict[str, A
             or artifact.workflow_run.head_sha != source.head_sha
             or artifact.created_at < source.run_started_at
             or not re.fullmatch(r"sha256:[0-9a-f]{64}", artifact.digest)
-            or artifact.name in selected
+            or key in selected
         ):
             raise RecoveryRefusalError(
                 RefusalReason.ARTIFACT_EXPIRED_FOREIGN_OR_AMBIGUOUS, (artifact.name,)
             )
-        selected[artifact.name] = artifact
-    if "plan" not in selected:
-        raise RecoveryRefusalError(RefusalReason.NO_PLAN_ARTIFACT)
+        selected[key] = artifact
+    if SELECTION_KEY not in selected:
+        raise RecoveryRefusalError(RefusalReason.NO_PLANNER_ARTIFACT, (planner,))
     return selected
 
 
 def fetch_source(
     execution: str, repository: str, call_api: PlatformCall
 ) -> tuple[SourceRun, dict[str, bytes], frozenset[int]]:
-    """Fetch and checksum one run's saved plan and items through the given platform client."""
+    """Fetch and checksum one run's planner artifact and items through the given platform client."""
     source = SourceRun.model_validate_json(call_api(repository, f"actions/runs/{execution}"))
     if source.id != int(execution):
         raise RecoveryRefusalError(RefusalReason.ANOTHER_SOURCE_RUN)
@@ -116,8 +135,6 @@ def fetch_source(
             call_api,
         )
     )
-    if not any(job.name == "plan" and job.conclusion == "success" for job in jobs):
-        raise RecoveryRefusalError(RefusalReason.NO_SUCCESSFUL_PLAN_JOB)
     failed = frozenset(
         int(match[1])
         for job in jobs
@@ -128,16 +145,16 @@ def fetch_source(
         pages(repository, f"actions/runs/{execution}/artifacts", "artifacts", call_api),
     )
     archives: dict[str, bytes] = {}
-    for name, artifact in selected.items():
+    for key, artifact in selected.items():
         data = call_api(repository, f"actions/artifacts/{artifact.id}/zip")
         if f"sha256:{hashlib.sha256(data).hexdigest()}" != artifact.digest:
-            raise RecoveryRefusalError(RefusalReason.CHECKSUM_DIFFERS_FROM_DIGEST, (name,))
-        archives[name] = data
+            raise RecoveryRefusalError(RefusalReason.CHECKSUM_DIFFERS_FROM_DIGEST, (artifact.name,))
+        archives[key] = data
     return source, archives, failed
 
 
 def download(execution: str) -> tuple[SourceRun, dict[str, bytes], frozenset[int]]:
-    """Download and checksum the saved plan and items, not evidence or model captures."""
+    """Download and checksum the planner artifact and items, not evidence or model captures."""
     if not re.fullmatch(r"[1-9][0-9]*", execution):
         raise RecoveryRefusalError(RefusalReason.RUN_ID_NOT_POSITIVE)
     repository = subprocess.run(

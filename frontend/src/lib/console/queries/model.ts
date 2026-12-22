@@ -52,8 +52,23 @@ export const articleInputCutsQuery = {
 
 export const storyClustersQuery = {
 	name: 'storyClustersQuery', ledger: 'story-clusters',
-	columns: ['date', 'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds',
-		'largest_group_size', 'recipe_sha256'],
+	columns: [
+		'date', 'observation_revision', 'digest_revision', 'source_delivery', 'recipe_sha256',
+		'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds', 'largest_group_size',
+		'observed_at_utc', 'multi_outlet_groups_today', 'same_outlet_only_groups_today',
+		'faithful_outlet_coverage_sum', 'total_outlet_coverage_sum',
+		'groups_with_earlier_outlets_36h', 'items_linked_earlier_36h',
+		'grouped_centroid_mean_cosine', 'worst_group_centroid_min_cosine', 'p10_group_centroid_min_cosine',
+		'boilerplate_collapsed_groups', 'grouped_median_summary_words',
+		'silhouette_grouped', 'silhouette_all', 'davies_bouldin_index', 'calinski_harabasz_index',
+		'dbcv_index', 'hubness_skewness_k10', 'items_skipped_missing_time', 'items_skipped_other',
+		'merges_by_headline', 'merges_by_singleton_cosine', 'merges_by_centroid_guard', 'merges_by_title_relax',
+		'merges_vetoed_anchor', 'merges_vetoed_same_outlet', 'merges_vetoed_diameter',
+		'merges_verified_same_event', 'merges_rejected_different_event', 'merges_deferred_stage2',
+		'active_cluster_count', 'lifecycle_merged_count', 'lifecycle_expired_count',
+		'encode_elapsed_ms', 'cluster_elapsed_ms', 'verify_elapsed_ms',
+		'vector_cache_hits', 'vector_cache_misses'
+	],
 	span: 'window'
 } as const satisfies PanelQuery;
 

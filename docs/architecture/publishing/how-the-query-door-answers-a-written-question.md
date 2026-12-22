@@ -49,7 +49,17 @@ The explorer reads `config/ledgers.json` and compact output under `state/compact
 
 When `ledger.live_base_url` is nonempty (and offline fixture mode has not disabled remote sources via empty `__ARCHIVE_BASE_URL__`), the explorer also creates a session-scoped live keeper (`liveBytes` in `fetched-bytes.ts`) rooted at `<live_base_url>/state/live/`. It fetches `state/live/index.json` once per session and reads uncompacted daily Parquet snapshots from `state/live/<prefix>/<YYYY>/<MM>/<DD>.parquet` using `cache: 'no-store'` and version token `<rows>-<bytes>-<sha256[:8]>`. `asset-base.js` adds `liveOrigins()` to `connect-src`. See [live telemetry snapshots](live-telemetry.md) for the publisher and branch layout.
 
-The registry parser produces one immutable catalog per session. [Explorer consent](../contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog) controls both the offered names and every request. A registered name without consent is refused before its indexes are read. Consent does not promise packed data. Build-time publication membership does not decide explorer membership.
+The registry parser produces one immutable catalog per session. [Explorer consent](../contracts/ledger-registry.md#explorer-consent-and-its-runtime-catalog) controls both the offered names and every request. A registered name without consent is refused before its indexes are read. Consent does not promise packed data. Build-time publication membership does not decide production Explorer membership.
+
+The site build derives pipeline-test table addresses from the Gardener's named
+trial compaction declarations. Explorer offers a trial table only when the
+runtime registry consents to its underlying ledger. The SQL name joins the
+compact prefix with hyphens, for example
+`"pipeline-tests-production-settings-summary-quality-evals"`. It reads only
+that trial's indexes and Parquet, which retain the underlying ledger name.
+Trial tables do not use production files or live snapshots. New packed trial
+data is read directly from the repository; local fixture mode only sees the
+trial files it was given.
 
 Refresh fences old page results, ends the old reader session, drops its owned views and releases its compact and live files, imports and cached indexes (including `state/live/index.json`). It then fetches a fresh registry and starts a new reader. Registry, compact indexes, live manifest and live Parquet files use `cache: 'no-store'`; immutable versioned compact archive `.parquet?v=<rows>-<bytes>` files use `cache: 'default'` so the browser HTTP cache can reuse unchanged versions. Refresh may describe columns, but never runs the operator's SQL. Press Run explicitly.
 
@@ -137,6 +147,13 @@ Native `From (UTC)` and `To (UTC)` inputs use the configured reach. Presets end 
 Invalid, reversed or out-of-reach dates produce a notice and reset to a supported window. Saved questions and History use the same date checks; an invalid entry is dropped with a console message. [Explorer state](data-explorer-state.md) owns browser storage and sharing.
 
 ## Design rationale
+
+**Trial tables reuse compact files, not a second registry.** The same ownership
+that tells Gardener where a trial packs determines its Explorer address. The
+query name separates the trial from production without changing the saved
+file's ledger identity or copying trial rows into the site. Adding a trial
+declaration requires a site build to offer the new name, not to read its next
+packed period.
 
 **One direct compact source makes existing pages see new records.** Maintainer-directed decision: 2026-10-22 UTC. A site's compiled publication list and staged files cannot reveal a newly consented ledger or newly packed data without rebuilding. The existing committed repository origin and three indexes already identify the required files. Using them directly removes that build dependency without a new manifest, directory API, raw discovery or runtime server. This is the approved section 4 exception in `CLAUDE.md`; static publication, sanitization and operator-controlled destinations remain boundaries. The trade-off is packing delay and explicit repository failures, not silent stale answers. HTTP no-store avoids local cache reuse but does not promise immediate propagation through every origin cache.
 

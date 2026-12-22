@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Seabird species",
+    "y": "Percentage of vessel sounds attributed to untracked vessels"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-sw798a1a29vfmtwc",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Northern gannets (raw detections)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Northern gannets (distance-adjusted estimate)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Balearic shearwaters (distance-adjusted estimate)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2074-2077","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "32"},
+    {"derived": null,"element_id": "quantity-2458-2461","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "57"},
+    {"derived": null,"element_id": "quantity-2512-2515","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "20"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Share of vessel sounds from untracked vessels, by seabird species",
+  "type": "bar",
+  "version": "2026-11-25"
+}

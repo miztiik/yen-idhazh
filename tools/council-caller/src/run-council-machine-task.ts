@@ -100,6 +100,7 @@ export async function runCouncilMachineTask(input: { root: string; env: NodeJS.P
       const execution = councilScope(input.env, "run").execution;
       return {
         execution, memoryEnabled: await memoryEnabled(input.root, input.env),
+        ...(execution.runner_job === "judge" ? { taskCgroup: "council-judge" as const } : {}),
         ...(input.env.COUNCIL_RETAIN_REPORT_EVIDENCE === "true" ? {
           retainServerEvidence: async (directory, run) => {
             const { outgoing } = reportSlots(reportWriter(input.env));

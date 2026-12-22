@@ -6,7 +6,7 @@ from collections.abc import Container, Iterable
 from datetime import UTC, datetime
 from typing import Final
 
-from idhazh.contracts.run_plan import VerticalPlan
+from idhazh.contracts.vertical_plan import VerticalPlan
 
 # The last Python scoring version; new plans record their own selection version.
 RANK_VERSION: Final = "idhazh-rank-6"

@@ -18,6 +18,14 @@ export const WorkflowPolicySchema = z.strictObject({
   parser_concurrency: z.int().positive(),
 });
 
+function describeWorkerCount(
+  shards: number | undefined, partition: { shard_size: number; min_shards: number; max_shards: number },
+): string {
+  return shards === undefined
+    ? `one per ${partition.shard_size} selected articles, ${partition.min_shards} to ${partition.max_shards}`
+    : String(shards);
+}
+
 export function formatWorkflowPolicy(input: unknown, selectionRan: boolean) {
   if (input === undefined) return {
     score_decimal_places: undefined,
@@ -36,13 +44,14 @@ export function formatWorkflowPolicy(input: unknown, selectionRan: boolean) {
   const source = (key: keyof typeof supplied) => supplied[key] === undefined ? "configuration" : "workflow override";
   const assignmentSource = (key: "shards" | "partition_strategy") => config.partition.enabled
     ? source(key) : supplied[key] === undefined ? "partition disabled" : "ignored workflow override";
+  const workers = config.partition.enabled ? describeWorkerCount(request.shards, config.partition) : "0";
   const configured = (label: string, value: string | number | boolean): [string, string, string] =>
     [label, String(value), "configuration"];
   const rows: [string, string, string][] = [
     configured("Policy config version", config.version),
     ["Article limit", String(request.article_limit), source("article_limit")],
     configured("Worker assignment enabled", config.partition.enabled),
-    ["Article assignments", String(config.partition.enabled ? request.shards : 0), assignmentSource("shards")],
+    ["Article assignments", workers, assignmentSource("shards")],
     ["Assignment strategy", config.partition.enabled ? request.partition_strategy : "bypassed", assignmentSource("partition_strategy")],
     configured("Fetch concurrency", config.harvest.concurrency),
     configured("Fetch timeout per HTTP attempt (ms)", config.harvest.fetch_timeout_ms),
@@ -99,7 +108,7 @@ export function formatWorkflowPolicy(input: unknown, selectionRan: boolean) {
   return {
     score_decimal_places: config.workflow_reporting.score_decimal_places,
     notice: `Policy config version: ${config.version}; selection started: ${selectionRan}; `
-      + `article limit: ${request.article_limit} (${source("article_limit")}); article assignments: ${config.partition.enabled ? request.shards : 0}; `
+      + `article limit: ${request.article_limit} (${source("article_limit")}); article assignments: ${workers}; `
       + `strategy: ${config.partition.enabled ? request.partition_strategy : "bypassed"}; article-pass adjustment enabled: `
       + `${config.curate_articles.source_reliability_penalty_enabled}. Substance is measured once and included in the base score. `
       + `Full settings are in Effective policy.`,

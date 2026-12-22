@@ -31,7 +31,7 @@ const SlotSchema = z.discriminatedUnion("state", [
 export const NativeJudgeTextSchema = z.enum([
   "CLEAN", " CLEAN", "DERAILED", " DERAILED", "HIJACKED", " HIJACKED",
 ]);
-const CompletionInputSchema = z.strictObject({
+const LegacyCompletionInputSchema = z.strictObject({
   model: SlugSchema,
   prompt_sha256: Sha256Schema,
   stream: z.literal(false),
@@ -40,6 +40,12 @@ const CompletionInputSchema = z.strictObject({
   n_predict: CountSchema.positive(),
   n_probs: CountSchema.positive(),
   post_sampling_probs: z.literal(false),
+});
+const CompletionInputSchema = z.strictObject({
+  ...LegacyCompletionInputSchema.omit({ n_predict: true, n_probs: true }).shape,
+  max_tokens: CountSchema.positive(),
+  logprobs: z.literal(true),
+  top_logprobs: CountSchema.positive(),
 });
 const CompletionOutputSchema = z.strictObject({
   content: NativeJudgeTextSchema.nullable(),
@@ -54,12 +60,15 @@ const ProgressSchema = z.strictObject({
   elapsed_ms: CountSchema,
   outcome: z.enum(["success", "skipped", "failed", "timed_out", "cancelled"]).nullable(),
   model_slot: SlotSchema.nullable(),
-  input: z.union([JudgeCanariesRequestSchema, CompletionInputSchema]).optional(),
+  input: z.union([JudgeCanariesRequestSchema, CompletionInputSchema, LegacyCompletionInputSchema]).optional(),
   output: z.union([JudgeCanariesResponseSchema, JudgeCanariesFailureSchema, CompletionOutputSchema]).optional(),
 }).meta({
-  version: "2026-12-07",
-  readCompatibility: "Earlier progress events without input and output remain valid.",
-  changelog: [{ version: "2026-12-07", change: "Include validated batch input and output and safe native completion data." }],
+  version: "2026-12-10",
+  readCompatibility: "Earlier progress events without input and output or with native completion controls remain valid.",
+  changelog: [
+    { version: "2026-12-10", change: "Report chat completion limits and log-probability controls." },
+    { version: "2026-12-07", change: "Include validated batch input and output and safe native completion data." },
+  ],
 });
 const JudgeEventSchema = z.strictObject({
   ...CloudEventSchema.shape,

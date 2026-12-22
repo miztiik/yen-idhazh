@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import shutil
@@ -19,7 +18,6 @@ from support.paths import CONFIG_DIR, REPO_ROOT, read_text
 PROBE_URL_VALUE = "http://127.0.0.1:8080"
 START_SERVER_MODULE = REPO_ROOT / "backend" / "utilities" / "model_runtime.py"
 
-TAKE_STATE_MODULE = REPO_ROOT / "backend" / "utilities" / "take_state_from_the_tip.py"
 PRUNE_PUSH_MODULE = REPO_ROOT / "backend" / "utilities" / "corpus_history.py"
 SQUASH_DUE_MODULE = REPO_ROOT / "backend" / "utilities" / "corpus_squash_due.py"
 GARDENER_PLAN_MODULE = REPO_ROOT / "backend" / "utilities" / "gardener_shards.py"
@@ -27,8 +25,20 @@ CRASH_TRACE_MODULE = REPO_ROOT / "backend" / "idhazh" / "crash_trace.py"
 PACKAGE_INIT_MODULE = REPO_ROOT / "backend" / "idhazh" / "__init__.py"
 PUBLISH_DECISION_MODULE = REPO_ROOT / "backend" / "utilities" / "publish_decision.py"
 
-SUBSTITUTED_DATE = "2026-08-25"
-SUBSTITUTED_EXECUTION = "40000000001"
+#: What the publication check runs, from a checkout's frontend, to project a day whose items
+#: carry section labels for serving. The projector imports nothing else when it runs.
+PROJECTOR_FILES = (
+    "frontend/asset-base.js",
+    "frontend/scripts/stage-publication.mjs",
+    "frontend/scripts/staged-publication.mjs",
+    "frontend/src/lib/payload/project.ts",
+)
+
+
+
+def projector_files() -> dict[str, str]:
+    """The named projector files as an origin's seed, so every clone can project a day."""
+    return {name: read_text(REPO_ROOT / name) for name in PROJECTOR_FILES}
 
 
 def _copy_config(target: Path, *, models_file: str | None = None) -> None:
@@ -39,6 +49,8 @@ def _copy_config(target: Path, *, models_file: str | None = None) -> None:
         "llm_council.json",
         "judges/content-similarity-judge.json",
         "judges/model-guardrails-judge.json",
+        "cluster-stories/settings.json",
+        "cluster-stories/presets/initial.json",
         "sources.json",
         "taxonomy.json",
         "watchlist.json",
@@ -46,7 +58,6 @@ def _copy_config(target: Path, *, models_file: str | None = None) -> None:
         "hono-server.json",
         "pipeline-tests.json",
         "push-retry.json",
-        "llama-cpp-pin.json",
         "ledgers.json",
         pointer,
     )
@@ -165,81 +176,3 @@ def _race(tmp_path: Path, env: dict[str, str], relative: str, text: str) -> None
     _git(other, env, "add", relative)
     _git(other, env, "commit", "-m", "racing change")
     _git(other, env, "push", "origin", "main")
-
-
-def _run_commit_script(
-    runner: Path,
-    env: dict[str, str],
-    staged_paths: Sequence[str],
-    settings: dict[str, str],
-    *,
-    authority: Sequence[str] = ("frontend/public",),
-) -> subprocess.CompletedProcess[str]:
-    """Drive the shared publisher with explicit fixture evidence."""
-    import dataclasses
-
-    from idhazh.contracts.base import ServerJob
-    from idhazh.contracts.file_envelope import WriterIdentity
-    from utilities.digest_publish import INVENTORY, inventory_preparation
-    from utilities.publication_evidence import confirmed
-    from utilities.publication_git import Repository
-    from utilities.publication_request import PublicationRequest
-    from utilities.publish_to_repo import publish
-    from utilities.push_retry import PushRetry
-
-    git = Repository(runner)
-    source = _git(runner, env, "rev-parse", "HEAD").strip()
-    hashes = {
-        path: hashlib.sha256((runner / path).read_bytes()).hexdigest() for path in staged_paths
-    }
-    request = PublicationRequest(
-        WriterIdentity(
-            run_id=f"{SUBSTITUTED_DATE}-{SUBSTITUTED_EXECUTION}",
-            attempt=1,
-            job=ServerJob(settings.get("GITHUB_JOB", "work")),
-            shard=0,
-            producer="tests.completed-publication",
-            git_sha=source,
-        ),
-        settings["COMMIT_MESSAGE"],
-        source,
-        tuple(authority),
-        (),
-        confirmed(git, hashes, source=source, permissions=tuple(authority), mutable=(INVENTORY,)),
-        preparation_scopes=(INVENTORY,) if INVENTORY in hashes else (),
-    )
-    if INVENTORY in hashes:
-        request = dataclasses.replace(request, prepare=inventory_preparation(runner, request))
-    result = publish(
-        request,
-        repo=runner,
-        retry=PushRetry({"default": 120}, 0.001, 0.001, 1),
-    )
-    return subprocess.CompletedProcess(
-        ["shared-publisher"],
-        result.exit_code,
-        json.dumps(dataclasses.asdict(result), default=str),
-        result.detail,
-    )
-
-
-def _reject_the_first_pushes(origin: Path, count: int) -> None:
-    """Make the origin reject the next pushes before accepting later ones."""
-    budget = origin / "reject-this-many-pushes"
-    budget.write_text(f"{count}\n", encoding="utf-8", newline="\n")
-    hook = origin / "hooks" / "pre-receive"
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    hook.write_text(
-        "#!/bin/sh\n"
-        'budget="$(dirname "$0")/../reject-this-many-pushes"\n'
-        'left=$(cat "$budget" 2>/dev/null || echo 0)\n'
-        'if [ "$left" -gt 0 ]; then\n'
-        '  echo $((left - 1)) > "$budget"\n'
-        '  echo "rejecting this push on purpose, $left left" >&2\n'
-        "  exit 1\n"
-        "fi\n"
-        "exit 0\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    hook.chmod(0o755)

@@ -168,6 +168,15 @@
 		background: var(--color-accent);
 	}
 
+	.route-tabs[data-tab-count='5'] {
+		flex-wrap: wrap;
+		overflow-x: visible;
+	}
+
+	.route-tabs[data-tab-count='5'] .route-tab {
+		padding-inline: var(--console-control-padding-inline);
+	}
+
 	@media (max-width: 639px) {
 		.route-tabs {
 			margin-block-end: var(--console-control-gap);
@@ -180,11 +189,43 @@
 			overflow-x: visible;
 		}
 
+		.route-tabs[data-tab-count='5'] {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: 0;
+			border: 1px solid var(--color-rule);
+			border-radius: var(--console-control-radius);
+			background: var(--color-surface-sunken);
+			overflow: hidden;
+		}
+
+		.route-tabs[data-tab-count='5'] .route-tab {
+			justify-content: flex-start;
+			padding-inline: 0.625rem;
+			border-radius: 0;
+			border-block-end: 1px solid var(--color-rule);
+			white-space: normal;
+			text-align: start;
+		}
+
+		.route-tabs[data-tab-count='5'] .route-tab:nth-child(odd):not(:last-child) {
+			border-inline-end: 1px solid var(--color-rule);
+		}
+
+		.route-tabs[data-tab-count='5'] .route-tab:nth-child(5) {
+			grid-column: 1 / -1;
+			border-block-end: 0;
+		}
+
+		.route-tabs[data-tab-count='5'] .route-tab[aria-selected='true'] {
+			background: var(--color-surface);
+		}
+
 		.route-tab {
 			justify-content: center;
 			min-inline-size: 0;
 			min-block-size: 2.5rem;
-			gap: 0.25rem;
+			gap: 0.3rem;
 			padding: 0.25rem 0.35rem;
 			font-size: 0.78125rem;
 			line-height: 1.15;

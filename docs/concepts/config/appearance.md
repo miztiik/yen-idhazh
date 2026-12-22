@@ -1,6 +1,6 @@
 # What the page is drawn from
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-19
 
 Every knob a reader's page or an operator's console is drawn from: the file that
 owns them, the rule that decides which file owns a key when two name it, the
@@ -55,11 +55,11 @@ Encoder inputs and asset settings remain in the pipeline configuration.
 the requested UTC dates. A positive value selects that many newest eligible
 months. Day-page coverage remains separate.
 
-**Two more of the block are the pipeline's, and only the pipeline file declares them now.** `max_tokens` and `min_readable_letter_share` are the encoder's, read by `backend/idhazh/embed.py`. They sat in the appearance file as well as the pipeline one, with the same values, which was tolerated - and the tolerance was correct while the page received them, because the appearance file was the last merge layer. It stopped being correct the moment the keep-list landed: from then on the browser was handed neither, so the appearance copies were read by nothing, which is where `assist.recall_min` had been an hour earlier. Both were deleted on 2026-09-05 for that reason. Until that keep-list all four of the pipeline's knobs were merged straight into the prerendered `/archive/` document, because `assistConfig` returned the raw merge. It now keeps exactly what `AssistConfig` declares. A keep-list rather than a strip-list: a strip-list has to be extended every time a knob lands in the block and ships it to readers in silence when somebody forgets, while a keep-list's own failure - a browser knob added to the file and not to the interface - is refused by the compiler at the component that reads it. Measured on a real build, 2026-09-05: `frontend/build/archive/index.html` went from 18,659 to 18,567 bytes, so the four knobs were 92 bytes on every load of that page.
+**Two more of the block are the pipeline's, and only the pipeline file declares them now.** The writer passes `max_tokens` to the [job-local search encoder](../../architecture/text-encoder.md#calling-it-from-python) and uses `min_readable_letter_share` to decide which items merit a vector. They sat in the appearance file as well as the pipeline one, with the same values, which was tolerated - and the tolerance was correct while the page received them, because the appearance file was the last merge layer. It stopped being correct the moment the keep-list landed: from then on the browser was handed neither, so the appearance copies were read by nothing, which is where `assist.recall_min` had been an hour earlier. Both were deleted on 2026-09-05 for that reason. Until that keep-list all four of the pipeline's knobs were merged straight into the prerendered `/archive/` document, because `assistConfig` returned the raw merge. It now keeps exactly what `AssistConfig` declares. A keep-list rather than a strip-list: a strip-list has to be extended every time a knob lands in the block and ships it to readers in silence when somebody forgets, while a keep-list's own failure - a browser knob added to the file and not to the interface - is refused by the compiler at the component that reads it. Measured on a real build, 2026-09-05: `frontend/build/archive/index.html` went from 18,659 to 18,567 bytes, so the four knobs were 92 bytes on every load of that page.
 
 **Five more are the build's, and neither file's readers are in a tab.** `model_base_url`, `model_cdn_origins`, `model_revision`, `model_digests` and `model_fetch_deadline_ms` are the encoder's failover leg, read by `vite.config.ts` and `svelte.config.js` through `frontend/asset-base.js`. The pipeline file declares them and the appearance file declares none of them, for the same reason as the two above: nothing the published surface is drawn from reads any of them. One of them is roughly 600 bytes of hex, so the keep-list matters more than it did - declared in `AssistConfig` on the frontend they would ride in the prerendered `/archive/` document and its `__data.json` twin, against a ceiling of 7,553 gzipped bytes, for a value no component reads.
 
-**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. What changed on 2026-09-05 is what the gate compares it against. `test_the_browser_reads_a_query_exactly_as_far_as_the_runner_read_the_items` in `backend/tests/test_embed.py` compared the literal against `AssistConfig.max_tokens` - the contract default - while `Embedder` truncates at `self._assist.max_tokens`, the committed knob. Set `assist.max_tokens` to 384 in `config/idhazh.json` and leave `loader.ts` alone and the old assertion was still `256 == 256`: green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
+**A mirror pinned to the default is only right where a fallback is what it pins.** The browser needs a token cap of its own and holds a hardcoded 256 in `frontend/src/lib/assist/loader.ts`. That copy stays, because `loader.ts` runs in a tab and cannot open `config/idhazh.json`; putting the cap back on the page would undo the 92 bytes the keep-list just took off it. What changed on 2026-09-05 is what the gate compares it against. `test_the_browser_reads_a_query_exactly_as_far_as_the_runner_read_the_items` in `backend/tests/test_pack_vectors.py` compares the literal against the committed `assist.max_tokens`, the cap the digest hands the search encoder. It first compared the contract default, `AssistConfig.max_tokens`, while the runner truncated at the committed knob. Set `assist.max_tokens` to 384 in `config/idhazh.json` and leave `loader.ts` alone and that assertion was still `256 == 256`: green, with the runner reading 384 tokens of every item and a tab reading 256 of the query. Nothing else would have caught it - no error, no 404, just worse search results.
 
 The rule the two shapes of mirror follow:
 
@@ -164,10 +164,15 @@ switches retain their existing fallbacks.
 Shared console knobs stay in `config/appearance.json`. Each route owns its panel
 order, judged ids and route-only numeric knobs in `config/console/<route>.json`.
 The route ids are declared by the browser Console destination inventory. The
-route id is a file name, not the label an operator sees. Operations mark colors
+route id is a file name, not the label an operator sees. Operations mark colors (`operation_written`, `operation_partial`,
+`operation_deferred`, `operation_limit`, `operation_failed`, `operation_no_run`)
 are separate light and dark `console_style.colors` values; they do not change
-confidence or category colors. The Recovery diamond uses the theme's neutral
-`text_tertiary` value, not a categorical slot.
+confidence or category colors, while `operation_recovered` binds to categorical
+slot 6 for inline recovery marks. `chart_crosshair` supplies the theme-adaptive
+botanical green vertical guide (`--chart-crosshair`) and centralized pinned
+column band (`--pin-band-color`, `--pin-band-fill`, `--pin-band-hover-fill`,
+`--pin-band-side`) shared across SVG charts (`ChartCrosshair.svelte`) and HTML
+day horizons and tile grids.
 `chart_stage_extract`, `chart_type_proposed` and the `chart_run_*` colors are
 explicit theme values, independent of positional slots, generic publication
 and confidence colors. `chart_run_published` supplies the three publication
@@ -361,9 +366,10 @@ column types and info tints therefore do not change with the plot palette.
 `console_style.colors.{light,dark}.chart_measure` independently sets the clear
 blue used by ordinary single-measure charts. Older files use the declared
 default if they omit this role. Reader colours remain untouched.
-`memory_plot_limit_gib` in `config/console/machine.json` sets the shared
-memory guide, and `memory_bar_gap_share` sets the gap between dates. The
-guide clips the drawing, never the underlying memory reading.
+`memory_room_guide_gib` in `config/console/machine.json` sets a display guide
+relative to each recorded capacity, not a limit. `memory_tightest_shards`
+caps the selectable shard details and `serving_processor_limit` caps the
+processor/cache pairs in the serving comparison.
 
 The CSS producer uses D3 colour/interpolation and build-time Culori contrast
 comparison to select readable shades of the stock colours for the existing
@@ -414,7 +420,8 @@ previous day may take ahead of today's; past it they only fill a seat nothing
 dated today could. None of them is handed to a browser: the block is decided before
 the page sees it, and the page draws what it is handed.
 
-Where the weight came from, and why it must stay under `collect.carriage_step`, is
+Where the weight came from, and why a shared subject is worth less than a second
+carrier, is
 [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md#why-a-shared-subject-is-worth-less-than-a-second-carrier).
 
 `ui.items_per_topic` is retired. It was how many of a topic's stories the
@@ -530,8 +537,9 @@ of them are set from what was measured rather than from taste.
  the longest is 280, so 256 reads 99.95 percent of every token published. The
  0.58 percent of items that do run over lose a mean of 13 tokens off the end.
  Raising it would buy that 0.05 percent and re-date every committed vector, so
- it stays. `backend/utilities/token_budget.py` reproduces the sweep, and a test
- fails if a future day's p95 ever climbs above the cap.
+ it stays. What each cap drops is recorded on the
+ [standing reading](../../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md#what-each-cap-drops),
+ and `backend/utilities/measure_encoder_parity.py --statistic p5` reproduces it.
 - `assist.min_readable_letter_share` (0.5) is how much of an item's alphabet the
  encoder has to know before the item gets a vector at all. The committed
  weights carry an English uncased vocabulary. An item in another script still

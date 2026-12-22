@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Final, Self
+from typing import Annotated, Any, ClassVar, Final, Self, get_args
 
 from pydantic import Field, StringConstraints, model_validator
 
@@ -261,11 +261,6 @@ COLUMN_READERS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
             "visual_plan_tokens_written",
         ),
         "backend/utilities/server_memory_mark.py": ("llama_rss_peak_bytes",),
-        "backend/utilities/slot_probe.py": (
-            "slot_id",
-            "kv_tokens_at_start",
-            "prefix_shared_with_previous",
-        ),
         "backend/idhazh/visual_population.py": (
             "planned_type", "rendered_type", "downgrade_depth", "marks",
         ),
@@ -315,6 +310,9 @@ UNREAD_CELLS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         ),
         "how a call ended, and how much of its prompt the server already held": (
             "recovered",
+            "slot_id",
+            "kv_tokens_at_start",
+            "prefix_shared_with_previous",
             "label_cache_pct",
             "label_prefill_tokens_per_s",
             "summary_cache_pct",
@@ -727,8 +725,8 @@ class ItemHealthRow(Contract):
         default=None,
         ge=0,
         description=(
-            "Which worker of the run took this item's readings, numbered the way "
-            "stages.common.shard_of numbers them. The host-fingerprint ledger carries "
+            "Which worker of the run took this item's readings: the worker the planner "
+            "assigned the article to. The host-fingerprint ledger carries "
             "the same number at the job grain, so a per-shard rate can be read against "
             "the machine that ran it. Null means no worker claimed the row: assemble "
             "writes the day's census from one job and cannot know which machine an item "
@@ -1621,8 +1619,13 @@ class ItemHealthRow(Contract):
                 payload[current] = row.get(retired, "")
         # Derived, never listed: a hand-written roll of the nullable columns is one
         # a new nullable column gets left out of, and the row then refuses to parse.
+        # A nullable column with no default is one too: a writer must name it, and
+        # an empty cell is how a row says it has none.
         for name, field in cls.model_fields.items():
-            if payload[name] == "" and field.default is None:
+            absent = field.default is None or (
+                field.is_required() and type(None) in get_args(field.annotation)
+            )
+            if payload[name] == "" and absent:
                 payload[name] = None
         return cls.model_validate(payload)
 

@@ -1,4 +1,4 @@
-"""Read consumed server flags through the pinned runtime's recorded declarations."""
+"""Read consumed server flags through recorded alias declarations."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ DIGESTED_FLAGS: Final = (
     "--no-reasoning-preserve",
 )
 
-# The resource is the pinned binary's specification, bound to the pin by a test.
+# Historical alias evidence; it does not select or constrain the executing build.
 RECORDED_SERVER_HELP: Final = "b12359-llama-server-help.txt"
 _CONSUMED_FLAGS: Final = frozenset((*SETTING_KEYS.values(), *DIGESTED_FLAGS))
 _DECLARATION: Final = re.compile(

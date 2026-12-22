@@ -37,7 +37,7 @@ export async function modelRoute(report: string, evidence: 'missing' | 'quiet' |
 			const scores = evidence === 'quiet' ? [] : [1, 2].map((index) => ({
 				...score, version: '2026-10-11', date: '2030-06-14', run_id: `2030-06-14-${index}`,
 				model_id: 'recorded-model', hhem: 0.4, truncation_flagged: false,
-				summary_words: 100, source_words: 500, source_words_before_cap: 500, coherence: -0.25
+				summary_words: 100, source_words: 500, source_words_before_cap: 500
 			}));
 			const articles = evidence === 'quiet' ? [] : [{
 				...article, version: '2026-10-11', date: '2030-06-14', run_id: '2030-06-14-1',
@@ -52,7 +52,7 @@ export async function modelRoute(report: string, evidence: 'missing' | 'quiet' |
 					...score, version: '2026-10-11', date, run_id: `${date}-one`, model_id: model,
 					url_key: `${date}-${index}`, hhem: 0.5 + index / (sufficientCount * 2), hhem_delta: 0,
 					summary_words: 100 + index * 5, source_words: 500, source_words_before_cap: 500,
-					compression: 0.2, score_ms: 1000 + index * 200, coherence: -0.25
+					compression: 0.2, score_ms: 1000 + index * 200
 				})) : scores;
 				const measuredItems = evidence === 'sufficient' ? Array.from({ length: sufficientCount }, (_, index) => ({
 					...article, version: '2026-10-11', date, run_id: `${date}-one`, model_id: model,

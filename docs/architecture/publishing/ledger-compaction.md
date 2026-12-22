@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-22
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -197,6 +197,17 @@ Days go in order, each on its own. For each one the pass reads every raw file of
 the day and settles the rows: one file's rows per work unit - the last file of
 its highest attempt - then the first row of each key. It writes the day's day
 file and no raw listing.
+For exactly `pair-verdicts` and `threshold-history`, row admission, ordered
+columns and settle keys come from their native TypeScript declarations through
+the [judge bridge](../contracts/persistence.md#the-door). Original physical
+digests and identities are checked before historical admission. The Python
+gardener still performs daily, monthly, reopened-month and grouped yearly
+packing with the same PyArrow renderer; live snapshots and day removal use
+the same route. Historical rows remain readable, including older layouts with
+the current date stamp. No Python row mirror or second publication projection
+is retained. Native behavioral tests and Python lifecycle tests protect that
+boundary. `holdout-pairs` does not use this bridge.
+
 The four current planner ledgers instead use their declared row identities
 and TypeScript-owned minimal envelope. They never add generic `unit_id`, Git
 SHA or writer-identity columns. Discovery retains the global earliest URL
@@ -211,8 +222,54 @@ TypeScript writer. Initial checkout acquires the planner's saved data with code.
 That adapter checks exact canonical local raw and compact paths, settles rows through their declared identities,
 and returns verified output bytes and exact deletion paths. Missing, changed
 or unsupported members refuse the period; no Python planner row model or
-second scheduler is added. Readers include late raw planner work beside
+second scheduler is added. An empty planner period advances its index without
+writing a Parquet file, so an entire batch of empty days cannot block later
+raw days. A missing file named by an index is refused, not marked empty.
+Readers include late raw planner work beside
 compact coverage; another family keeps its existing compact-first rule.
+
+**The packing of one period also exists in TypeScript, and this pass does not
+call it yet.** `maintainLedgerPeriod` in `packages/ledger-file-writer` turns one
+period the caller chose and the files it names into a verified compact file under
+a staging folder, and the exact paths that may then be deleted; how it reads,
+settles, writes and refuses is
+[../contracts/persistence.md](../contracts/persistence.md#the-door). It reads what
+this pass reads and writes what it writes: its content digest, rows, column types
+and envelope are held equal to this pass's own `_take`, `_close` and `_pack` by
+`backend/tests/ledger/test_period_maintainer_typescript.py`. It chooses nothing.
+Which periods exist and in what order, the marks, the indexes, the lost and empty
+days, the file set aside when one cannot be read, expiry, the budget and the
+commit all stay in this pass.
+
+**What this pass decides also exists in TypeScript, and nothing calls it yet.**
+`services/gardener` holds, as functions over plain values, what the pass decides
+before it touches a file: the three marks (`workOutMarks`), the periods one wake
+takes and the idle word of a wake that takes none (`chooseCompactionPeriods`,
+`nameIdleOutcome`), when a year file expires (`decideYearlyExpiry`), which years,
+months and days an index rebuild reads (`pickYears`, `pickMonths`, `pickDays`),
+which raw days are reopened, refused or left for a later wake (`classifyRawDays`),
+how many of the chosen periods the download budget holds (`fitPeriodsToBudgets`),
+the compact index the entries of a period make (`buildCompactIndex`) and the lists
+the pass records of what it took (`createPeriodsTaken`). None reads a file, a
+clock or the environment. The marks are held as a pass holds them: worked out from
+the indexes when the pass starts and again after a rebuild or an expiry, moved
+forward by each step, and never worked out again from the entries an index still
+names. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+runs this pass's own functions and these over one generated table of several
+thousand cases, ten families in all - marks, UTC day, operator range, cap, policy,
+leap years, month and year ends - and fails on the first difference; the raw-day
+classification is a function of its own here (`classify_raw_days`) so that the
+test calls the code that runs. Which stop
+ends a pass and the pass it files are decided inline here, so no case can be put
+to them and only the TypeScript tests hold them. Three differences are on purpose.
+A declaration whose `monthly_window` is not `forever` is not served and the
+TypeScript never drops a month: every committed declaration sets
+`monthly_keep_days`, which requires `forever`, so those drops are unreachable
+today. A month or year shift that leaves the years 0001 to 9999 is refused where
+this pass printed a stamp such as `0000-12` or `10000-01`. And the fit takes a
+time budget and a size budget beside the bytes, which this pass has no twin of;
+the per-cell and per-pack figures that turn a period into a time are estimates,
+named as such in `estimate-pack-cost.ts`.
 
 ### Host fingerprint packing
 
@@ -1025,8 +1082,8 @@ the bundle gate's line of 2,200 gzipped bytes for a file under
 `state/compact/<ledger>/index/` in about 150 years (measured 2026-10-05: the
 155th entry crosses it). The bundle gate is the alarm: it fails the build when
 an index file crosses that line. It covers only a ledger the site publishes.
-`compact-digest-run-plan` also packs years and is not published, so its yearly index
-has no alarm yet. Fowler review, 2026-10-04; maintainer to confirm.
+A ledger that packs years and is not published has no alarm on its yearly index
+yet. Fowler review, 2026-10-04; maintainer to confirm.
 
 | # | Option | Why rejected | What it would cost to take |
 | --- | --- | --- | --- |

@@ -10,15 +10,17 @@ from pathlib import Path
 from typing import Final
 
 from idhazh.atomic_write import write_atomic_bytes
-from idhazh.contracts.task_performance import TaskPerformanceOutcome
+from idhazh.contracts.task_performance import (
+    CONTEXT_PEAK,
+    GENERATION_SECONDS,
+    GENERATION_TOKENS,
+    PROMPT_SECONDS,
+    PROMPT_TOKENS,
+    TaskPerformanceOutcome,
+)
 
 # The existing capture limit applies to the final metrics body.
 CAPTURE_BYTES: Final = 1 << 20
-PROMPT_TOKENS: Final = "llamacpp:prompt_tokens_total"
-PROMPT_SECONDS: Final = "llamacpp:prompt_seconds_total"
-GENERATION_TOKENS: Final = "llamacpp:tokens_predicted_total"
-GENERATION_SECONDS: Final = "llamacpp:tokens_predicted_seconds_total"
-CONTEXT_PEAK: Final = "llamacpp:n_tokens_max"
 LOG = logging.getLogger(__name__)
 
 
@@ -121,11 +123,11 @@ def serving_measurement(
         "started_at": started_at,
         "finished_at": finished_at,
         "model_load_ms": None,
-        "server_prompt_tokens": prompt_tokens,
-        "server_prompt_seconds": prompt_seconds,
-        "server_generation_tokens": generation_tokens,
-        "server_generation_seconds": generation_seconds,
-        "server_context_peak_tokens": context_peak,
+        PROMPT_TOKENS: prompt_tokens,
+        PROMPT_SECONDS: prompt_seconds,
+        GENERATION_TOKENS: generation_tokens,
+        GENERATION_SECONDS: generation_seconds,
+        CONTEXT_PEAK: context_peak,
     }
 
 

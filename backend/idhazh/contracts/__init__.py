@@ -30,13 +30,6 @@ from idhazh.contracts.base import (
 )
 from idhazh.contracts.collection_prune import CollectionPruneRow
 from idhazh.contracts.console_band import ConsoleBand
-from idhazh.contracts.content_similarity_judge_evaluation import (
-    EvaluationLabels,
-    EvaluationReport,
-    EvaluationRun,
-    EvaluationSet,
-)
-from idhazh.contracts.corpus_handoff import CorpusHandoff
 from idhazh.contracts.corpus_squash_checkpoint import CorpusSquashCheckpoint
 from idhazh.contracts.council_invocation import PreparationReceipt, Selection, ShardFiles
 from idhazh.contracts.council_run_record import CouncilRunRecord
@@ -108,7 +101,7 @@ from idhazh.contracts.run_manifest import (
     RunStatus,
     VerticalCount,
 )
-from idhazh.contracts.run_plan import PlannedItem, RunPlan, VerticalPlan
+from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.search_index import SearchIndex
 from idhazh.contracts.seen import PublishedRow, SeenRow
@@ -125,14 +118,6 @@ from idhazh.contracts.story_encoder_candidate import (
     PinnedEncoderCandidate,
 )
 from idhazh.contracts.story_grouping_row import StoryGroupingRow
-from idhazh.contracts.story_similarity_draw_sampling import ContentSimilarityDrawSampling
-from idhazh.contracts.story_similarity_judge_feedback import JudgeFeedback
-from idhazh.contracts.story_similarity_pair_verdict import StorySimilarityPairVerdict
-from idhazh.contracts.story_similarity_runner_report import StorySimilarityRunnerReport
-from idhazh.contracts.story_similarity_score_pool import ContentSimilarityScorePool
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    StorySimilarityThresholdHistoryRow,
-)
 from idhazh.contracts.summary import Summary, SummaryStatus
 from idhazh.contracts.task_performance import TaskPerformanceRow
 from idhazh.contracts.taxonomy import (
@@ -145,6 +130,7 @@ from idhazh.contracts.taxonomy import (
     Taxonomy,
     VerticalDef,
 )
+from idhazh.contracts.vertical_plan import VerticalPlan
 from idhazh.contracts.visual import VisualPlan
 from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import VisualDecision, VisualKind, VisualState
@@ -169,10 +155,7 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     CollectionPruneRow,
     CompactIndex,
     ConsoleBand,
-    ContentSimilarityDrawSampling,
-    ContentSimilarityScorePool,
     CorpusSquashCheckpoint,
-    CorpusHandoff,
     CouncilRunRecord,
     Selection,
     PreparationReceipt,
@@ -184,10 +167,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     DigestView,
     ElementTable,
     EvalRow,
-    EvaluationLabels,
-    EvaluationReport,
-    EvaluationRun,
-    EvaluationSet,
     EvidenceItem,
     FeedHealthRow,
     FeedRetirementRow,
@@ -196,7 +175,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     HostFingerprintRow,
     ItemHealthRow,
     ItemHealthSummaryRow,
-    JudgeFeedback,
     LabelRow,
     LiveIndex,
     LiveTelemetryRunRow,
@@ -219,7 +197,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     VisualDecision,
     RunManifest,
     PublishedRow,
-    RunPlan,
     RunShards,
     SearchIndex,
     SeenRow,
@@ -230,9 +207,6 @@ CONTRACTS: Final[tuple[type[Contract], ...]] = (
     Sources,
     StoryClustersRow,
     StoryGroupingRow,
-    StorySimilarityPairVerdict,
-    StorySimilarityRunnerReport,
-    StorySimilarityThresholdHistoryRow,
     Summary,
     TaskPerformanceRow,
     HarvestCorpusRun,
@@ -262,9 +236,7 @@ __all__ = [
     "CompactIndex",
     "ConfidenceBand",
     "ConfigDigest",
-    "ContentSimilarityScorePool",
     "Contract",
-    "CorpusHandoff",
     "CorpusObservation",
     "CorpusSquashCheckpoint",
     "DigestCoverage",
@@ -280,10 +252,6 @@ __all__ = [
     "EntityDef",
     "EntityFeed",
     "EvalRow",
-    "EvaluationLabels",
-    "EvaluationReport",
-    "EvaluationRun",
-    "EvaluationSet",
     "EventDef",
     "FeedDef",
     "FileEnvelope",

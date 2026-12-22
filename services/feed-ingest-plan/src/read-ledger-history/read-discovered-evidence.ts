@@ -15,7 +15,7 @@ import { readPlannerDay, createPlannerHistoryCache, readHistoryJson } from "./re
 import { readPlannerParquet } from "./read-planner-parquet";
 import { mapPool } from "../harvest-feeds/harvest-pool";
 import { classifyPlannerHistoryGap } from "./planner-history-gap";
-import { LedgerHistoryReadError } from "./ledger-history-error";
+import { LedgerHistoryReadError } from "@idhazh/ledger-file-writer";
 
 export function parseDiscoveredDays(days: readonly LedgerDayInput[]): LedgerDayInput[] {
   const parsed = days.map(day => LedgerDayInputSchema.parse(day));

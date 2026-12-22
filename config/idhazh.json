@@ -1,19 +1,5 @@
 {
   "assemble": {
-    "group_identical_titles": true,
-    "same_story": {
-      "cosine_weight": 1.0,
-      "floor_min": 0.85,
-      "guard_member_min": 0.75,
-      "guard_title_pair_min": 0.65,
-      "match_member_median_min": 0.8,
-      "match_title_centroid_min": 0.8,
-      "relax_member_min": 0.7,
-      "use_title_vectors": true,
-      "veto_full_ceiling": 0.88,
-      "veto_title_below": 0.55
-    },
-    "same_story_window_hours": 36.0,
     "top_stories_api": {
       "enabled": true,
       "max_response_bytes": 1048576,
@@ -127,26 +113,11 @@
     "tokenizer_file": "tokenizer.json"
   },
   "collect": {
-    "availability_rest_runs": 5,
     "availability_strikes_before_rest": 5,
-    "blocked_url_markers": [
-      "fool.com/the-ascent/"
-    ],
-    "carriage_step": 0.25,
-    "dedup_enforce": false,
-    "dedup_similarity_min": 0.94,
-    "feed_http_410_runs_before_retirement": 5,
-    "max_age_hours": 24.0,
     "max_future_hours": 6.0,
-    "max_per_source": 2,
-    "max_source_share_per_day": 0.05,
     "published_window_days": 730,
-    "recency_half_life_hours": 18.0,
-    "recency_weight": 0.6,
     "reliability_floor": 0.5,
     "reliability_window_days": 30,
-    "robots_denied_recheck_runs": 1,
-    "robots_unreachable_recheck_runs": 1,
     "seen_window_days": 90,
     "settled_failure_codes": [
       "not_attempted",
@@ -180,8 +151,7 @@
     "source_quality_dwell_days": 14,
     "source_yield_alarm_min_decisions": 30,
     "source_yield_alarm_point": 0.5,
-    "source_yield_min_complete_days": 30,
-    "watchlist_bonus": 0.5
+    "source_yield_min_complete_days": 30
   },
   "console": {
     "default_window_days": 14,
@@ -227,6 +197,7 @@
     "labellers": [
       "miztiik"
     ],
+    "max_window_response_bytes": 1024,
     "spot_checks_per_week": 10
   },
   "extract": {
@@ -311,13 +282,17 @@
       "state/compact/content-similarity-judge/threshold-history/index/": 2200,
       "state/compact/council-run-records/index/": 2088,
       "state/compact/counterfactual-scores/index/": 2200,
-      "state/compact/feed-ingest-plan/discovered-articles/index/": 2200,
-      "state/compact/feed-ingest-plan/feed-health-state/index/": 2200,
-      "state/compact/feed-ingest-plan/plan-runs/index/": 2200,
-      "state/compact/feed-ingest-plan/selected-articles/index/": 2200,
+      "state/compact/feed-health/index/": 2200,
+      "state/compact/feed-ingest-plan/discovered-articles/index/": 8000,
+      "state/compact/feed-ingest-plan/feed-health-state/index/": 8000,
+      "state/compact/feed-ingest-plan/plan-runs/index/": 8000,
+      "state/compact/feed-ingest-plan/rejected-articles/index/": 8000,
+      "state/compact/feed-ingest-plan/selected-articles/index/": 8000,
+      "state/compact/feed-retirements/index/": 2200,
       "state/compact/gardener/index/": 2064,
       "state/compact/harvest-corpus-runs/index/": 2200,
       "state/compact/host-fingerprint/index/": 2200,
+      "state/compact/item-health-summary/index/": 2200,
       "state/compact/item-health/index/": 2200,
       "state/compact/live-telemetry-runs/index/": 2200,
       "state/compact/model-guardrails/canary-runs/index/": 2200,
@@ -331,7 +306,9 @@
       "state/compact/summary-quality-evals/index/": 2200,
       "state/compact/task-performance/index/": 2200,
       "state/compact/top-stories/selected-top-stories/index/": 2200,
-      "state/compact/top-stories/selection-runs/index/": 2200
+      "state/compact/top-stories/selection-runs/index/": 2200,
+      "state/compact/visual-design-attempts/index/": 2200,
+      "state/compact/visual-prunes/index/": 2200
     }
   },
   "placement": {
@@ -362,10 +339,6 @@
     "site_budget_mb": 800
   },
   "run": {
-    "max_parallel": 8,
-    "safety_ceiling_per_day": 640,
-    "safety_ceiling_per_run": 80,
-    "shard_size": 5,
     "shard_timeout_minutes": 200,
     "shard_wrap_up_minutes": 12,
     "success_floor_pct": 70,
@@ -387,6 +360,7 @@
   "text_analysis": {
     "base_url": "http://127.0.0.1:3020",
     "language": "en",
+    "max_response_bytes": 8388608,
     "request_timeout_seconds": 15.0
   },
   "ui": {
@@ -417,7 +391,7 @@
     "tagline": "Daily news summaries, with links to their sources.",
     "theme_default": "dark"
   },
-  "version": "2026-12-08",
+  "version": "2026-12-19",
   "visuals": {
     "asset_base_url": "",
     "downgrade_enabled": false,

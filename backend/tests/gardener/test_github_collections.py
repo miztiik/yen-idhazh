@@ -7,12 +7,11 @@ oldest end. So the test drives it with recorded answers - what
 `GET /repos/{account}/{repo}`, `.../actions/artifacts` and `.../actions/runs`
 really returned - and never the network (Guardrail #7).
 
-The transport is the declared injection point, the way `idhazh.fetch` takes its
-connection class. Nothing here is a stand-in for the adapter: the adapter runs,
-against bytes an API really produced. The runs and the repository were recorded
-from this repository on 2026-10-04, each run trimmed to the fields that say
-which run it is; the artifacts on 2026-10-05, each trimmed to the four fields
-`describe` reads.
+The transport is the declared injection point. Nothing here is a stand-in for the
+adapter: the adapter runs, against bytes an API really produced. The runs and the
+repository were recorded from this repository on 2026-10-04, each run trimmed to
+the fields that say which run it is; the artifacts on 2026-10-05, each trimmed to
+the four fields `describe` reads.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ from typing import Any, Final
 import pytest
 from support.paths import FIXTURES_DIR
 
+from idhazh import prune_pass
 from idhazh.contracts.collection_prune import Recovery, StopReason
 from idhazh.contracts.gardener_events import ListEndMissing, PageCountChanged, PageOutOfOrder
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
@@ -157,7 +157,7 @@ class ShrinkingDay:
 
 
 def fixture(name: str) -> Path:
-    """Read inside the test that wants it, never at module scope (CLAUDE.md section 13)."""
+    """Read inside the test that wants it, never at module scope (CLAUDE.md section 12)."""
     return FIXTURES_DIR / "github-collections" / name
 
 
@@ -416,7 +416,7 @@ def test_a_failed_delete_stops_the_pass_and_keeps_what_went_before() -> None:
     first, second = (str(raw["id"]) for raw in oldest_first(4)[:2])
     api = RecordedAnswers(fixture(ARTIFACT_PAGES), fails_at=second)
 
-    with pytest.raises(one_at_a_time.PruneInterruptedError) as stop:
+    with pytest.raises(prune_pass.PruneInterruptedError) as stop:
         one_at_a_time.take(
             github_collections.artifacts(api, through=RECORDED_LINE),
             window=Window.older_than(today="2026-10-05", days=30),
@@ -485,7 +485,7 @@ def test_an_answer_that_says_the_request_was_wrong_stops_the_pass_as_a_defect() 
         fixture(ARTIFACT_PAGES), refusing={f"actions/artifacts/{second}": HTTPStatus.FORBIDDEN}
     )
 
-    with pytest.raises(one_at_a_time.PruneInterruptedError) as stop:
+    with pytest.raises(prune_pass.PruneInterruptedError) as stop:
         one_at_a_time.take(
             github_collections.artifacts(api, through=RECORDED_LINE),
             window=Window.older_than(today="2026-10-05", days=30),
@@ -509,7 +509,7 @@ def test_a_page_github_could_not_serve_defers_the_pass_and_its_mark_does_not_mov
     """THE ORACLE for an outage: the first page answers 503, so nothing past the mark was read."""
     api = RecordedAnswers(fixture(ARTIFACT_PAGES), refusing={artifact_page(1): status})
 
-    with pytest.raises(one_at_a_time.PruneInterruptedError) as stop:
+    with pytest.raises(prune_pass.PruneInterruptedError) as stop:
         one_at_a_time.take(
             github_collections.artifacts(api, through=RECORDED_LINE),
             window=Window(until=RECORDED_LINE),

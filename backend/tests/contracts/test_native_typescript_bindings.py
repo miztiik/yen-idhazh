@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -12,8 +14,12 @@ from pydantic import ValidationError
 from support.paths import REPO_ROOT
 
 from idhazh.contracts.task_performance import (
+    COUNCIL_TASK_PERFORMANCE_VERSION,
     GENERATION_TASK_PERFORMANCE_VERSION,
     LEGACY_TASK_PERFORMANCE_VERSION,
+    MACHINE_RAM_TASK_PERFORMANCE_VERSION,
+    NATIVE_SERVING_TASK_PERFORMANCE_VERSION,
+    TaskCgroupReading,
     TaskPerformanceRow,
 )
 
@@ -31,24 +37,46 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
     legacy_serving = serving | {
         "version": LEGACY_TASK_PERFORMANCE_VERSION, "server_prompt_tokens": 0,
     }
-    generation = {"server_generation_tokens": 0, "server_generation_seconds": 0.25}
+    generation = {"llamacpp:tokens_predicted_total": 0, "llamacpp:tokens_predicted_seconds_total": 0.25}
     generation_serving = serving | generation | {"version": GENERATION_TASK_PERFORMANCE_VERSION}
-    peak = {"server_context_peak_tokens": 1927}
+    peak = {"llamacpp:n_tokens_max": 1927}
     judging = {"drawn_pairs_per_minute": 1.5, "cgroup_nr_throttled": 0, "cgroup_throttled_usec": 0}
+    council = {"version": COUNCIL_TASK_PERFORMANCE_VERSION}
+    sampled_ram = {"version": MACHINE_RAM_TASK_PERFORMANCE_VERSION}
+    ram = {"machine_memory_available_min_kib": 0, "machine_memory_total_kib": 8192}
+    window = {
+        "work_window": "ready-work",
+        "started_at": "2026-11-25T00:00:00Z", "finished_at": "2026-11-25T00:00:01Z",
+    }
+    worker = {"role": "digest-worker", "slot": 0, "cpu_time_ms": 0, "rss_peak_sampled_kib": None}
+    inventory = {"process_measurements": [worker], "process_inventory_coverage": "partial"}
+    empty_group = dict.fromkeys(TaskCgroupReading.model_fields)
+    cpu_only = empty_group | {"usage_usec": 0, "memory_reason": "configured_off"}
+    measured_group = cpu_only | {
+        "memory_reason": None, "memory_baseline_bytes": 2048, "memory_current_bytes": 1024,
+        "memory_peak_bytes": 3072, "peak_method": "exact",
+        "memory_high_state": "finite", "memory_high_bytes": 4096,
+        "memory_max_state": "unlimited",
+    }
     return {
         "phase with measurements missing": (phase, True),
         "judge with a measured zero": (judge | {"model_calls": 0}, True),
-        "serving with only one observed zero": (serving | {"server_prompt_tokens": 0}, True),
+        "serving with only one observed zero": (serving | {"llamacpp:prompt_tokens_total": 0}, True),
+        "current row rejects legacy columns": (serving | {"server_prompt_tokens": 0}, False),
         "serving generation without a prompt reading": (serving | generation, True),
         "serving without generation in the original format": (legacy_serving, True),
+        "legacy row refuses both names for one reading": (
+            legacy_serving | {"llamacpp:prompt_tokens_total": 0}, False,
+        ),
         "generation not supported in the original format": (legacy_serving | generation, False),
-        "only one generation total": (serving | {"server_generation_tokens": 1}, False),
+        "only one generation total": (serving | {"llamacpp:tokens_predicted_total": 1}, False),
         "generation on a judge": (judge | generation, False),
-        "negative generation time": (serving | generation | {"server_generation_seconds": -1}, False),
-        "unsafe generation count": (serving | generation | {"server_generation_tokens": 1 << 53}, False),
+        "negative generation time": (serving | generation | {"llamacpp:tokens_predicted_seconds_total": -1}, False),
+        "unsafe generation count": (serving | generation | {"llamacpp:tokens_predicted_total": 1 << 53}, False),
         "historical generation layout": (generation_serving, True),
         "context without a speed": (serving | peak, True),
         "context on historical generation": (generation_serving | peak, False),
+        "context on the Council layout": (serving | peak | council, True),
         "context on a judge": (judge | peak, False),
         "drawn-pair instrumentation": (judge | judging, True),
         "incomplete cgroup deltas": (judge | judging | {"cgroup_throttled_usec": None}, False),
@@ -69,11 +97,70 @@ def task_performance_cases() -> dict[str, tuple[dict[str, Any], bool]]:
         "judge without subject": (judge | {"subject_id": None}, False),
         "serving without subject": (serving | {"subject_id": None, "model_load_ms": 1}, False),
         "serving without measurements": (serving, False),
-        "serving cell on a phase": (phase | {"server_prompt_seconds": 0}, False),
+        "serving cell on a phase": (phase | {"llamacpp:prompt_seconds_total": 0}, False),
         "phase cell on serving": (serving | {"model_load_ms": 1, "tokens_out": 0}, False),
         "CPU percentage past its bound": (phase | {"machine_cpu_busy_pct": 100.1}, False),
+        "zero available with measured total": (phase | ram, True),
+        "original RAM layout keeps paired capacity": (phase | sampled_ram | ram, True),
+        "historical minimum with no matching total": (
+            phase | council | {"machine_memory_available_min_kib": 0}, True,
+        ),
+        "historical version with new RAM evidence": (
+            phase | ram | {"version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION}, False,
+        ),
+        "capacity without an observed minimum": (phase | {"machine_memory_total_kib": 8192}, False),
+        "zero reported capacity": (phase | ram | {"machine_memory_total_kib": 0}, False),
+        "available exceeds capacity": (phase | ram | {"machine_memory_available_min_kib": 8193}, False),
         "unsafe integer reading": (phase | {"worker_rss_peak_kib": 1 << 53}, False),
         "negative CPU time": (phase | {"worker_cpu_time_ms": -1}, False),
+        "ready work can have no resource samples and a known zero": (
+            phase | window | {"completed_count": 0}, True,
+        ),
+        "judge can have an unknown finalized count": (judge | window, True),
+        "count without a work window": (phase | {"completed_count": 0}, False),
+        "ready work without a closing endpoint": (phase | {"work_window": "ready-work"}, False),
+        "ready work on the older native stamp": (
+            phase | {"version": NATIVE_SERVING_TASK_PERFORMANCE_VERSION} | window, False,
+        ),
+        "ready work on a serving lifetime": (serving | window | generation, False),
+        "unsafe finalized count": (judge | window | {"completed_count": 1 << 53}, False),
+        "CPU-only private scope retains an observed zero": (
+            phase | window | {"task_cgroup": cpu_only}, True,
+        ),
+        "group RAM threshold is independent of a hard limit": (
+            judge | window | {"task_cgroup": measured_group}, True,
+        ),
+        "unverified ownership does not imply a zero": (
+            phase | window | {"task_cgroup": empty_group | {"reason": "ownership_unverified"}}, True,
+        ),
+        "unverified groups cannot contain usage": (
+            phase | window | {"task_cgroup": cpu_only | {"reason": "ownership_unverified"}}, False,
+        ),
+        "group readings outside ready work": (phase | {"task_cgroup": cpu_only}, False),
+        "memory off rejects group charge": (
+            phase | window | {"task_cgroup": cpu_only | {"memory_baseline_bytes": 0}}, False,
+        ),
+        "peak cannot precede a higher measured baseline": (
+            phase | window | {"task_cgroup": measured_group | {"memory_peak_bytes": 2047}}, False,
+        ),
+        "group process identity cannot leave the collector": (
+            phase | window | {"task_cgroup": cpu_only | {"pid": 42}}, False,
+        ),
+        "named process evidence can be partial": (phase | window | inventory, True),
+        "named process evidence cannot duplicate a flat reading": (
+            phase | window | inventory | {"worker_cpu_time_ms": 0}, False,
+        ),
+        "two workers cannot share a slot": (
+            phase | window | inventory | {"process_measurements": [worker, worker]}, False,
+        ),
+        "process pin cannot enter a durable row": (
+            phase | window | inventory | {"process_measurements": [worker | {"pid": 42}]}, False,
+        ),
+        "process evidence must be bounded": (
+            phase | window | inventory | {
+                "process_measurements": [worker | {"slot": i} for i in range(17)]
+            }, False,
+        ),
         "payload stamps a writer identity": (phase | {"attempt": 1}, False),
         "raw samples instead of a summary": (phase | {"samples": []}, False),
     }
@@ -91,7 +178,16 @@ def typescript_schemas() -> dict[str, Any]:
         capture_output=True,
         check=True,
     )
-    return cast(dict[str, Any], json.loads(completed.stdout))
+    publication = subprocess.run(
+        [bun, "run", "src/publication-binding.ts"],
+        cwd=REPO_ROOT / "tools" / "check-publication",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    schemas = cast(dict[str, Any], json.loads(completed.stdout))
+    schemas["__publication_gate_bindings"] = json.loads(publication.stdout)
+    return schemas
 
 
 def normalized_shape(node: dict[str, Any], root: dict[str, Any]) -> Any:
@@ -170,6 +266,9 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
     from idhazh.contracts.model_guardrails_canary_run import CanaryRunRow
     from idhazh.contracts.model_guardrails_canary_verdict import CanaryVerdictRow
     from idhazh.contracts.publication_inventory import PublicationEntry, PublicationInventory
+    from idhazh.contracts.story_cluster_identity import AcceptedActiveSlice, LifecycleChange
+    from idhazh.contracts.story_clusters_row import StoryClustersRow
+    from idhazh.contracts.story_grouping_row import StoryGroupingRow
 
     with pytest.raises(
         ValidationError,
@@ -185,13 +284,17 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         "TaskPerformanceRow": TaskPerformanceRow.json_schema(),
         "CanaryRunRow": CanaryRunRow.json_schema(),
         "CanaryVerdictRow": CanaryVerdictRow.json_schema(),
+        "AcceptedActiveSlice": AcceptedActiveSlice.model_json_schema(),
+        "LifecycleChange": LifecycleChange.model_json_schema(),
+        "StoryClustersRow": StoryClustersRow.json_schema(),
+        "StoryGroupingRow": StoryGroupingRow.json_schema(),
     }
     for name, native in native_schemas.items():
         typescript = typescript_schemas[name]
         assert normalized_shape(typescript, typescript) == normalized_shape(native, native)
 
     assert list(typescript_schemas["TaskPerformanceRow"]["properties"]) == list(
-        TaskPerformanceRow.model_fields
+        native_schemas["TaskPerformanceRow"]["properties"]
     )
     assert typescript_schemas["__footer_keys"] == list(file_envelope._KEYS)
     assert set(typescript_schemas["__optional_footer_keys"]) == file_envelope._OPTIONAL_KEYS
@@ -227,6 +330,55 @@ def test_native_typescript_shapes_match_the_python_owned_contracts(
         )
 
 
+def test_accepted_story_cluster_days_matches_typescript_retention() -> None:
+    from datetime import date
+
+    from idhazh.gardener.period_inputs import accepted_story_cluster_days
+
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native TypeScript contract binding gate"
+    script = """
+import { resolve } from "node:path";
+import { acceptedStoryClusterDays } from "./src/index.ts";
+
+const configDir = resolve("../../config");
+const probes = ["2026-12-06", "2026-12-15", "2029-12-31", "2030-01-01"];
+const out: Record<string, string[]> = {};
+for (const probe of probes) {
+  out[probe] = await acceptedStoryClusterDays(probe, configDir);
+}
+console.log(JSON.stringify(out));
+"""
+    completed = subprocess.run(
+        [bun, "--no-install", "--eval", script],
+        cwd=REPO_ROOT / "packages" / "ledger-file-writer",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    ts_days: dict[str, list[str]] = json.loads(completed.stdout)
+    for stamp, expected in ts_days.items():
+        actual = list(
+            accepted_story_cluster_days(date.fromisoformat(stamp), config_dir=REPO_ROOT / "config")
+        )
+        assert actual == expected
+
+
+
+def test_council_record_fields_and_refusal_vocabulary_match(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.council_run_record import CouncilRunRecord
+
+    native = CouncilRunRecord.json_schema()
+    copied = typescript_schemas["CouncilRunRecord"]
+    assert list(copied["properties"]) == list(native["properties"])
+    assert normalized_shape(copied["properties"]["refused_ledger"], copied) == normalized_shape(
+        native["properties"]["refused_ledger"], native,
+    )
+    assert CouncilRunRecord.schema_version() == copied["properties"]["version"]["const"]
+
+
 def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict[str, Any]) -> None:
     cases = task_performance_cases()
     native_results = typescript_schemas["__task_performance_cases"]
@@ -237,6 +389,287 @@ def test_task_performance_kind_and_boundary_rules_agree(typescript_schemas: dict
         else:
             with pytest.raises(ValidationError):
                 TaskPerformanceRow.model_validate(payload)
+
+
+def test_worker_output_projections_name_only_fields_the_python_contracts_declare(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    """The reader a TypeScript service uses on a worker's saved item cannot drift from Python."""
+    from idhazh.contracts.item_health import ItemHealthRow
+    from idhazh.contracts.summary import Summary
+    from idhazh.telemetry.record import HEALTH_SUFFIX
+
+    projections = typescript_schemas["__worker_output_inputs"]
+    for name, native in {
+        "WorkerSummary": Summary.json_schema(),
+        "WorkerHealth": ItemHealthRow.json_schema(),
+    }.items():
+        projected = projections[name]
+        for field, child in projected["properties"].items():
+            assert field in native["properties"], f"{name}.{field} is not a Python field"
+            assert (field in projected.get("required", [])) == (
+                field in native.get("required", [])
+            ), f"{name}.{field} differs in requiredness"
+            assert normalized_shape(child, projected) == normalized_shape(
+                native["properties"][field], native
+            ), f"{name}.{field} differs in type, default or vocabulary"
+    assert typescript_schemas["__worker_output_suffixes"]["health"] == HEALTH_SUFFIX
+
+
+def test_native_site_limit_projection_matches_pydantic_fields(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.knobs.retention import RetentionConfig
+
+    projected = typescript_schemas["__publication_gate_bindings"]["siteLimitsSchema"]
+    native = RetentionConfig.model_json_schema()
+    assert set(projected["properties"]) == {"site_budget_mb", "pages_hard_cap_mb"}
+    for field, child in projected["properties"].items():
+        expected = native["properties"][field]
+        for key in ("type", "minimum", "default"):
+            assert child.get(key) == expected.get(key), f"{field}.{key} differs"
+        # JavaScript cannot represent integers beyond this bound exactly.
+        assert child["maximum"] == expected.get("maximum", (1 << 53) - 1), field
+
+
+def test_native_publication_inventory_projection_matches_pydantic_fields(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.publication_inventory import PublicationInventory
+
+    projected = typescript_schemas["__publication_gate_contract_schemas"]["PublicationInventory"]
+    native = PublicationInventory.json_schema()
+    assert set(projected["properties"]) == set(native["properties"])
+    assert set(projected.get("required", [])) == set(native.get("required", []))
+    for field, child in projected["properties"].items():
+        assert normalized_shape(child, projected) == normalized_shape(
+            native["properties"][field], native
+        ), f"PublicationInventory.{field} differs in type, default or vocabulary"
+
+
+def test_native_summary_input_settings_match_the_python_contracts() -> None:
+    from idhazh.contracts.app_config import AppConfig
+    from idhazh.contracts.sources import Sources
+    from idhazh.extract import words_at_token_cap
+
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native summary-input contract binding"
+
+    source_config = json.loads((REPO_ROOT / "config" / "sources.json").read_text(encoding="utf-8"))
+    sources = Sources.model_validate(source_config)
+    app_config = json.loads((REPO_ROOT / "config" / "idhazh.json").read_text(encoding="utf-8"))
+    app = AppConfig.model_validate(app_config)
+
+    minimal_source = {
+        "feeds": [{
+            "id": "live-feed", "title": "Live feed",
+            "url": "https://example.test/live", "tier": 1,
+        }],
+        "salience": [],
+    }
+    source_cases = [
+        minimal_source,
+        minimal_source | {
+            "retired": [{
+                "id": "retired-feed", "title": "Retired feed",
+                "url": "https://example.test/retired", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {
+            "retired": [{
+                "id": "live-feed", "title": "Duplicate feed",
+                "url": "https://example.test/duplicate", "tier": 1,
+                "status": "retired", "retired_on": "2026-12-01",
+            }],
+        },
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "id": "Not a slug"}]},
+        minimal_source | {"feeds": [{**minimal_source["feeds"][0], "title": ""}]},
+    ]
+    source_expected: list[dict[str, bool | dict[str, str] | None]] = []
+    for payload in source_cases:
+        try:
+            validated_source = Sources.model_validate(payload)
+        except ValidationError:
+            source_expected.append({"accepted": False, "feedNames": None})
+        else:
+            source_expected.append({
+                "accepted": True,
+                "feedNames": {feed.id: feed.title for feed in validated_source.known_feeds()},
+            })
+
+    app_without_extract = {key: value for key, value in app_config.items() if key != "extract"}
+    app_with_invalid_cap = app_config | {
+        "extract": app_config["extract"] | {"truncation_cap_tokens": 255},
+    }
+    app_cases = [app_config, app_without_extract, app_with_invalid_cap]
+    app_expected: list[dict[str, bool | int | None]] = []
+    for payload in app_cases:
+        try:
+            validated_app = AppConfig.model_validate(payload)
+        except ValidationError:
+            app_expected.append({"accepted": False, "capTokens": None})
+        else:
+            app_expected.append({
+                "accepted": True,
+                "capTokens": validated_app.extract.truncation_cap_tokens,
+            })
+
+    cap_tokens = [0, 1, 100, app.extract.truncation_cap_tokens - 1,
+                  app.extract.truncation_cap_tokens, app.extract.truncation_cap_tokens + 1, 100_000]
+    completed = subprocess.run(
+        [bun, "run", "test/summary-input-binding.ts"],
+        cwd=REPO_ROOT / "packages" / "common-contracts",
+        input=json.dumps({
+            "appConfigs": app_cases,
+            "capTokens": cap_tokens,
+            "sourceCases": source_cases,
+            "sourceConfig": source_config,
+        }),
+        text=True,
+        encoding="utf-8",
+        capture_output=True,
+        check=True,
+    )
+    native = json.loads(completed.stdout)
+    assert list(native["feedNames"].items()) == [
+        (feed.id, feed.title) for feed in sources.known_feeds()
+    ]
+    assert native["sourceResults"] == source_expected
+    assert native["appResults"] == app_expected
+    assert native["capWords"] == [words_at_token_cap(cap) for cap in cap_tokens]
+
+
+def test_python_owned_publication_columns_match_pydantic_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.ledger_name import LedgerName
+    from idhazh.contracts.ledgers import LedgersConfig
+    from idhazh.ledger import keys
+    from idhazh.ledger.arrow_schema import ColumnType, LogicalType
+    from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
+    from idhazh.ledger.persist import file_columns
+
+    def type_shape(value: ColumnType | LogicalType, nullable: bool, column_type: bool) -> dict[str, Any]:
+        if isinstance(value, ColumnType):
+            return {
+                "kind": "scalar",
+                "nullable": nullable,
+                "columnType": column_type,
+                "scalar": value.value,
+            }
+        shape: dict[str, Any] = {
+            "kind": value.kind,
+            "nullable": nullable,
+            "columnType": column_type,
+        }
+        if value.kind == "scalar":
+            shape["scalar"] = value.scalar
+        elif value.kind == "list":
+            assert value.item_type is not None
+            shape["itemNullable"] = value.item_nullable
+            shape["itemType"] = type_shape(value.item_type, value.item_type.nullable, False)
+        else:
+            shape["fields"] = [
+                {
+                    "name": field.name,
+                    "nullable": field.nullable,
+                    "type": type_shape(field.type, field.type.nullable, False),
+                }
+                for field in value.fields
+            ]
+        return shape
+
+    def columns_shape(columns: tuple[Any, ...]) -> list[dict[str, Any]]:
+        return [
+            {
+                "name": column.name,
+                "nullable": column.nullable,
+                "type": type_shape(
+                    column.type,
+                    column.nullable if isinstance(column.type, ColumnType) else column.type.nullable,
+                    isinstance(column.type, ColumnType),
+                ),
+            }
+            for column in columns
+        ]
+
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    projections = bindings["pythonOwnedLedgerProjections"]
+    registry = LedgersConfig.model_validate_json(
+        (REPO_ROOT / "config" / "ledgers.json").read_text(encoding="utf-8")
+    )
+    assert set(projections) <= {ledger.value for ledger in registry.data_explorer_ledgers}
+    for name, projection in projections.items():
+        model = keys.door_contract(LedgerName(name))
+        assert not isinstance(model, JudgeLedgerDeclaration)
+        assert projection["schemaVersion"] == model.schema_version(), name
+        assert projection["fields"] == columns_shape(file_columns(model)), name
+
+
+def test_host_compatibility_vocabularies_match_python_contracts(
+    typescript_schemas: dict[str, Any],
+) -> None:
+    from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.host_fingerprint import (
+        HOST_FINGERPRINT_READ_VERSIONS,
+        HOST_FINGERPRINT_VERSION,
+        HOST_HARDWARE_VERSION,
+        HOST_MODEL_FIELDS,
+        LEGACY_CPU_FIELDS,
+        LEGACY_HOST_VERSIONS,
+        RETIRED_HOST_CLOCK,
+    )
+
+    bindings = typescript_schemas["__publication_gate_bindings"]
+    host = bindings["hostCompatibility"]
+    assert host["fingerprintVersion"] == HOST_FINGERPRINT_VERSION
+    assert host["hardwareVersion"] == HOST_HARDWARE_VERSION
+    assert host["legacyVersions"] == list(LEGACY_HOST_VERSIONS)
+    assert host["fingerprintReadVersions"] == sorted(HOST_FINGERPRINT_READ_VERSIONS)
+    assert host["legacyCpuFields"] == sorted(LEGACY_CPU_FIELDS)
+    assert host["modelFields"] == sorted(HOST_MODEL_FIELDS)
+    assert host["retiredClock"] == RETIRED_HOST_CLOCK
+    assert bindings["serverJobs"] == [job.value for job in ServerJob]
+
+
+def test_native_site_gate_checks_python_parquet_without_planner_files(tmp_path: Path) -> None:
+    from idhazh import ledger
+    from idhazh.contracts.base import ServerJob
+    from idhazh.contracts.feed_retirement import FeedRetirementRow, RetirementCause
+    from idhazh.contracts.file_envelope import Period, WriterIdentity
+    from idhazh.contracts.ledger_name import LedgerName
+
+    day, run_id = "2026-11-19", "2026-11-19-2"
+    row = FeedRetirementRow(
+        version=FeedRetirementRow.schema_version(), feed_id="example-feed",
+        endpoint_key="a" * 64, retired_on=day, decided_by_run=run_id,
+        cause=RetirementCause.HTTP_410, evidence_run_ids=("2026-11-19-1",),
+    )
+    writer = WriterIdentity(
+        run_id=run_id, attempt=1, job=ServerJob.RUN_TASKS,
+        shard=0, producer="validation", git_sha="a" * 40,
+    )
+    name = LedgerName.FEED_RETIREMENTS
+    site = tmp_path / "build"
+    raw = ledger.persist(
+        tmp_path / "input" / "state", [row], ledger=name, covers=day, identity=writer,
+    )
+    packed = ledger.render_period(
+        site / "state", ledger.load_stored(raw, model=FeedRetirementRow),
+        model=FeedRetirementRow, ledger=name, period=Period.DAILY,
+        covers=day, identity=writer, built_from=1,
+    )
+    packed.path.parent.mkdir(parents=True)
+    packed.path.write_bytes(packed.data)
+    bun = shutil.which("bun")
+    assert bun, "Install Bun to run the native publication gate"
+    result = subprocess.run(
+        [bun, "run", "src/check-built-site.ts", "--site-tree", str(site)],
+        cwd=REPO_ROOT / "tools" / "check-publication",
+        text=True, capture_output=True, check=True,
+    )
+    assert "published-columns checked 1 registered Parquet file" in result.stdout
 
 
 def test_harvest_receipt_preserves_observation_cells_without_claiming_preparation_landed() -> None:
@@ -276,3 +709,99 @@ def test_harvest_receipt_preserves_observation_cells_without_claiming_preparatio
     ):
         with pytest.raises(ValidationError):
             HarvestCorpusRun.model_validate(receipt_cells | changes)
+
+
+def test_css_projection_tracks_appearance_owner() -> None:
+    from idhazh.contracts.appearance_config import AppearanceConfig
+    from idhazh.contracts.knobs.reader_palette import (
+        DARK_CONFIDENCE_COLORS,
+        LIGHT_CONFIDENCE_COLORS,
+    )
+
+    cases = [
+        {},
+        {"story_comparison_colors": {}},
+        {"story_comparison_colors": {"light": {"measure": "#000000"}}},
+        {"frame": {"reading_max_px": 1500, "console_max_px": 1200}},
+        {"frame": {"gutter_min_px": 32, "gutter_max_px": 16}},
+        {"frame": {"zone_rail_rem": 24, "zone_aside_rem": 12}},
+        {"frame": None},
+        {"theme": {"surface_tint_alpha": 0.16}},
+        {"theme": {"movement_good_light": "#96453a"}},
+        {"motion": {"duration_fast_ms": 250}},
+        {"chart": {"palette": "unknown"}},
+        {"console_style": {"layout": {"rail_width_rem": 7}}},
+        {"console_style": {"layout": {"rail_width_rem": None}}},
+        {"console_style": {"typography": {"ui_face": "unknown"}}},
+        {"console_style": {"typography": {"body": {"size_rem": 2}}}},
+        {"console_style": {"colors": {"light": {"categorical": ["#000000"] * 8}}}},
+        {"reader_palette": {"light": {"sentiment": {
+            "positive": {"bg": "#1a7f4b", "text": "#000000", "border": "#ffffff"},
+        }}}},
+        {"reader_palette": {"light": {"label_ramp": {"count": 5}}}},
+        {"reader_palette": {"light": {"label_ramp": {"bg_lightness": 0.36}}}},
+        {"story_comparison_colors": {"light": {"above_zero": "#a02b43"}}},
+    ]
+    completed = subprocess.run(
+        [shutil.which("bun") or "bun", "run", "tests/appearance-binding.ts"],
+        cwd=REPO_ROOT / "frontend",
+        input=json.dumps(cases),
+        env=os.environ | {
+            "NODE_PATH": os.pathsep.join(filter(None, (
+                str(REPO_ROOT / "packages" / "common-contracts" / "node_modules"),
+                os.environ.get("NODE_PATH", ""),
+            ))),
+        },
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+    native = json.loads(completed.stdout)
+    owner = AppearanceConfig.model_validate({})
+    for section in (owner.frame, owner.theme, owner.motion):
+        for name, value in section.model_dump(mode="json").items():
+            if name in native["defaults"]:
+                assert native["defaults"][name] == value, name
+    assert native["consoleDefaults"] == owner.console_style.model_dump(mode="json")
+    assert native["readerDefaults"] == owner.reader_palette.model_dump(mode="json")
+    assert native["comparisonDefaults"] == owner.story_comparison_colors.model_dump(mode="json")
+    assert native["confidence"]["light"] == sorted(LIGHT_CONFIDENCE_COLORS)
+    assert native["confidence"]["dark"] == sorted(DARK_CONFIDENCE_COLORS)
+    for case, accepted in zip(cases, native["results"], strict=True):
+        try:
+            AppearanceConfig.model_validate(case)
+            expected = True
+        except ValidationError:
+            expected = False
+        assert accepted == expected, case
+
+    python_schema = AppearanceConfig.model_json_schema()
+
+    def dereference(node: dict[str, Any]) -> dict[str, Any]:
+        if "$ref" in node:
+            return cast(dict[str, Any], python_schema["$defs"][node["$ref"].split("/")[-1]])
+        return node
+
+    def compare_projection(projected: dict[str, Any], source: dict[str, Any], path: str) -> None:
+        source = dereference(source)
+        if "anyOf" in projected:
+            assert "anyOf" in source, path
+            for native_branch, python_branch in zip(projected["anyOf"], source["anyOf"], strict=True):
+                compare_projection(native_branch, python_branch, path)
+            return
+        for keyword in (
+            "type", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+            "minItems", "maxItems", "pattern", "enum",
+        ):
+            if keyword in projected or keyword in source:
+                assert projected.get(keyword) == source.get(keyword), (path, keyword)
+        if "properties" in projected:
+            source_properties = source["properties"]
+            for name, child in projected["properties"].items():
+                assert name in source_properties, f"{path}.{name}"
+                compare_projection(child, source_properties[name], f"{path}.{name}")
+        if "items" in projected and isinstance(projected["items"], dict):
+            if isinstance(source.get("items"), dict):
+                compare_projection(projected["items"], source["items"], f"{path}[]")
+
+    compare_projection(native["schema"], python_schema, "appearance")

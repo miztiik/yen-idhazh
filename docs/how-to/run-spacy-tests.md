@@ -1,10 +1,10 @@
 # Run text analysis and inspect results
 
-**Last Updated**: 2026-11-11
+**Last Updated**: 2026-12-17
 
 How to dispatch `ner-tests.yml` for one source and inspect the native spaCy
 and GLiNER results. This procedure is project-specific because it uses the
-committed text-analysis providers and their shared listener.
+committed text-analysis providers and their dedicated loopback listeners.
 
 ## Select the ref and inputs
 
@@ -25,9 +25,10 @@ selects its configured defaults.
 
 GLiNER uses distinct presentation types from `named_entities.label_map` in
 `config/text-analysis/settings.json`, in configuration order. An empty label
-selection is refused. `config/text-analysis/caller.json` owns the native
-descriptions, optional event structure and output controls, declared by
-`CallerAnalysisSettings` and validated with Pydantic and the SDK's `SchemaInput`.
+selection is refused. `config/text-analysis/caller.json` (`2026-12-17`, keeping
+`2026-11-10` readable) owns the native descriptions, optional event structure
+and output controls, declared by `CallerSettingsSchema` in
+`@idhazh/text-analysis-caller` (`tools/text-analysis-caller/`).
 Its described entity keys must exactly match that ordered presentation
 offering; there is no fallback label map.
 Extraction has no separate dispatch source or entity-label input.
@@ -42,15 +43,14 @@ GLiNER requests; the API itself independently defaults each flag to false.
 
 GLiNER also classifies the unchanged source in one separate request. The workflow
 has no classification-task input and uses the configured default tasks from
-`config/taxonomy.json`: single-label `vertical` and `desk` use active vertical
-definitions, and multi-label `lenses` uses active lens definitions.
+`config/taxonomy.json`: single-label `vertical` and `desk` use active section
+(historical `vertical`) definitions, and multi-label `lenses` uses active tag
+(historical `lens`) definitions.
 Draft and retired entries are excluded. The caller validates these defaults with
-the native `Taxonomy` model and converts them into ordered native
+`TaxonomyConfigSchema` and converts them into ordered native
 `schema.classifications` entries. Invalid defaults fail classification explicitly
 without preventing NER. Both GLiNER requests use `analyze-text-gliner`; they are
 not combined and neither failure hides the other.
-The workflow exposes the backend source root for default validation without
-installing the backend runtime or copying a taxonomy schema.
 Caller-defined tasks remain supported by the underlying
 [native GLiNER API](../reference/gliner-api.md), not the workflow dispatch form.
 
@@ -185,15 +185,15 @@ the Summary points to both complete provider reports rather than truncating or
 referring to an unuploaded combined file.
 
 The manual workflow reports results, not recognition quality, performance or
-API correctness. It makes one spaCy analysis POST and dispatches one GLiNER
-entity/event extraction POST and one classification POST concurrently for
-the same source.
-Both GLiNER calls finish before the shared API process stops. This is
+API correctness. It makes one spaCy analysis POST (`127.0.0.1:3020`) and
+dispatches one GLiNER entity/event extraction POST and one classification POST
+concurrently (`127.0.0.1:3021`) for the same source.
+Both GLiNER calls finish before the standalone API processes stop. This is
 concurrent client dispatch, not parallel native model inference: the existing
-provider serializes operations on one loaded model. No second server, model,
-download, live-check suite or inference retry is added. Ordinary required CI
-is separate. See the [shared API procedure](run-ner-api-tests.md) for preparation
-and process ownership.
+provider serializes operations on one loaded model. No extra model, download,
+live-check suite or inference retry is added. Ordinary required CI
+is separate. See the [independent API procedure](run-ner-api-tests.md) for
+preparation and process ownership.
 
 ## Console and saved events
 
@@ -230,12 +230,12 @@ Download each artifact into its matching `spacy` or `gliner` directory under
 one results directory, then run:
 
 ```powershell
-python tools\text-analysis-caller\write_reports.py <results-directory>
+bun run .\tools\text-analysis-caller\src\write-reports.ts <results-directory>
 ```
 
-This standard-library-only command reads named saved native files and rewrites
-each provider's `report.md`. It does not import provider runtimes, access the
-network or load current repository configurations. Classification reuses only
+This command reads named saved native files and rewrites each provider's
+`report.md`. It does not import provider runtimes, access the network or load
+current repository configurations. Classification reuses only
 its saved native request and response, retaining exact task names, label text,
 selections and scores. Historical requests including `events` remain replayable
 unchanged; a historical `taxonomy.json` is not read or required.
@@ -258,23 +258,22 @@ regeneration cannot recover source when no request was saved. Artifacts
 without classification evidence retain their original not-requested state.
 Saved failures or missing responses remain failures, with a nonzero exit.
 
-The bounded caller checks do not install or import either provider:
+The bounded caller checks do not install or import either Python provider:
 
 ```powershell
-python tools\text-analysis-caller\test_reports.py
-python -m ruff check --config services\text_analysis\gliner\pyproject.toml tools\text-analysis-caller
-python -m mypy --ignore-missing-imports --follow-imports=skip --platform linux --python-version 3.12 --strict tools\text-analysis-caller
+bun install --frozen-lockfile --cwd .\packages\common-contracts
+bun install --frozen-lockfile --cwd .\tools\text-analysis-caller
+bun run --cwd .\tools\text-analysis-caller check
+bun run --cwd .\tools\text-analysis-caller test
 npm --prefix frontend run test:changed -- --list
 ```
 
-Ordinary CI also runs the pure report assertions without starting a provider.
-The separate Linux native-contract job validates caller configuration with
-the real SDK and exercises the model-free provider suite; its commands and
-execution boundary are in the [gate guide](run-the-gates.md#independent-gliner2-api).
-These checks exercise rendering, independent outcomes, in-memory caller
-scheduling and bounded stream delivery, not workflow declarations or provider
-execution. Native event validation and console/file routing are observed on
-the Linux reporting run.
+Ordinary CI runs the caller's TypeScript type-checks, Zod contract validation,
+report projections, stream-framing tests and loopback supervision checks in the
+selected Bun gate without starting a Python ML provider.
+The separate Linux native-contract check exercises the model-free GLiNER
+provider suite; its commands and execution boundary are in the
+[gate guide](run-the-gates.md#independent-gliner2-api).
 
 ## Design rationale
 

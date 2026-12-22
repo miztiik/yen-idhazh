@@ -43,7 +43,12 @@ async function readConfigFile(root: string, path: string, directory: string) {
   return { name, raw: await readFile(join(root, name)) };
 }
 
-export async function loadEncoderConfig(options: { root?: string; settings?: string; preset?: string; assets?: string }) {
+export async function loadEncoderConfig(options: {
+  root?: string;
+  settings?: string;
+  preset?: string;
+  assets?: string;
+}) {
   const root = await realpath(resolve(options.root ?? process.cwd()));
   const settingsFile = await readConfigFile(root, options.settings ?? "config/text-encoder/settings.json", "config/text-encoder");
   const settings = EncoderSettingsSchema.parse(JSON.parse(settingsFile.raw.toString("utf8")));

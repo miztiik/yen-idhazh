@@ -13,56 +13,6 @@ from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 
 class RunConfig(Model):
-    safety_ceiling_per_run: int = Field(
-        default=80,
-        ge=1,
-        description=(
-            "What one run may hand the workers. It protects a worker from its own "
-            "timeout: this number sizes the worst case a work shard and the route "
-            "stage have to finish, and a worker killed at run.shard_timeout_minutes "
-            "uploads nothing, so the items it held are lost. It is a guardrail and it "
-            "only ever refuses - it never chooses content, ranks it, or reorders it. "
-            "It began as a crash guard against a mis-parsed feed and supply overtook "
-            "it: items_planned has matched this ceiling on every run since "
-            "2026-08-25. The configured value is in config/idhazh.json. What it is "
-            "NOT is a bound on the day - use safety_ceiling_per_day for that, "
-            "configured in the same file."
-        ),
-    )
-    safety_ceiling_per_day: int = Field(
-        default=640,
-        ge=1,
-        description=(
-            "What the whole day may publish, across every run of it. The configured "
-            "value is in config/idhazh.json. A guardrail like its neighbour - it only "
-            "ever refuses, and a day under it is untouched. It counts what earlier "
-            "runs of this date actually put in front of a reader, so a run that failed "
-            "to publish costs the day nothing. Lowering it is an editorial decision "
-            "about how long a day should be, and it is the maintainer's."
-        ),
-    )
-    shard_size: int = Field(
-        default=5,
-        ge=1,
-        description=(
-            "URLs per worker VM. Set by measured model-load amortization, not by "
-            "taste. It does not decide the fan-out on its own and has not since the "
-            "run ceiling came down: the fan-out is "
-            "min(ceil(safety_ceiling_per_run / shard_size), max_parallel), so this "
-            "setting changes the shard size only when it limits that calculation. "
-            "The committed settings are in config/idhazh.json. Re-derived on "
-            "2026-09-14 against the two-span item; a worker carrying more items is "
-            "the opposite of what a longer item wants."
-        ),
-    )
-    max_parallel: int = Field(
-        default=8,
-        ge=1,
-        description=(
-            "The most workers a run may derive for itself. The workflow supports "
-            "the configured width for scheduled runs and bounds the manual choices."
-        ),
-    )
     shard_timeout_minutes: int = Field(
         default=200,
         ge=1,
@@ -76,8 +26,8 @@ class RunConfig(Model):
             "item since 2026-11-17, and the timeout was not lowered with it. It is "
             "sized from the worst measured shard, not the median; the measurements "
             "are documented in docs/reference/pipeline-cost.md. A slow worker is "
-            "still answered by lowering safety_ceiling_per_run, never by raising "
-            "this."
+            "answered by lowering the planner's article_limit or widening its "
+            "partition.max_shards, not by raising this."
         ),
     )
     shard_wrap_up_minutes: int = Field(
@@ -150,11 +100,15 @@ class RunConfig(Model):
 #: `settled_fold_after_days` is the fifth. It moved to the gardener's closed-day
 #: fold, and the fold went with the CSV day trees it settled, so nothing
 #: replaces it.
+#: `shard_size` and `max_parallel` are the sixth and seventh. The feed planner
+#: decides how many workers a run dispatches, so both moved to its own file.
 SUPERSEDED_RUN_NAMES: Final[Mapping[str, str]] = MappingProxyType(
     {
         "judge_shard_timeout_minutes": "council.shard_timeout_minutes",
+        "max_parallel": "partition.max_shards in config/feed-ingest-plan.json",
         "route_budget_minutes": "",
         "settled_fold_after_days": "",
+        "shard_size": "partition.shard_size in config/feed-ingest-plan.json",
         "two_calls_per_item": "",
         "visual_planner_budget_minutes": "",
     }

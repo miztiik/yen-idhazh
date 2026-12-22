@@ -634,6 +634,16 @@ class AppearanceConfig(Contract):
     )
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-15",
+            change="Add Console chart_crosshair color for green guides and side-outlined bands.",
+            why="Older appearance files inherit theme-tuned botanical green crosshair defaults.",
+        ),
+        ChangelogEntry(
+            version="2026-12-14",
+            change="Add Operations partial, limit, and no-run colors and refine deferred/failed.",
+            why="Older appearance files inherit distinct Gardener and Operations status defaults.",
+        ),
+        ChangelogEntry(
             version="2026-12-09",
             change="Add Console headline delta good/bad colors for HeadlineMetric pills.",
             why="Older appearance files inherit headline delta defaults without repainting charts.",
@@ -642,16 +652,6 @@ class AppearanceConfig(Contract):
             version="2026-12-08",
             change="Add Console heading roles, collapsible rail width, and panel elevation.",
             why="Older appearance files inherit new heading, rail, and elevation defaults.",
-        ),
-        ChangelogEntry(
-            version="2026-12-07",
-            change="Share the thermal ramp and add chart typography and ranked input-cut colors.",
-            why="Older appearance files inherit the new roles and keep their configured face.",
-        ),
-        ChangelogEntry(
-            version="2026-12-06",
-            change="Add flow, timing and Judgement colors and a Hardware prompt room scale.",
-            why="Older files inherit the colors and room stops without changing recorded data.",
         ),
         ChangelogEntry(
             version="2026-09-30",

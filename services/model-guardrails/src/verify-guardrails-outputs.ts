@@ -6,17 +6,16 @@ import { z } from "zod";
 import {
   CanaryRunRowContract,
   CanaryVerdictRowContract,
-  CurrentTaskPerformanceRowSchema,
   HOST_FINGERPRINT_PRODUCER,
   HOST_HARDWARE_VERSION,
   HostHardwareRowSchema,
-  TASK_PERFORMANCE_VERSION,
+  TaskPerformanceRawContracts,
 } from "@idhazh/common-contracts";
 import type {
   CanaryRunRow,
   CanaryVerdictRow,
-  CurrentTaskPerformanceRow,
   HostHardwareRow,
+  StoredTaskPerformanceRow,
   WriterIdentity,
 } from "@idhazh/common-contracts";
 import type { DeliveryFileMapping } from "@idhazh/data-delivery-api/contracts";
@@ -55,7 +54,6 @@ const LEDGER_NAMES: readonly GuardrailsLedgerName[] = [
 ];
 
 const HOST_CONTRACT = { schema: HostHardwareRowSchema, schemaVersion: HOST_HARDWARE_VERSION };
-const TASK_CONTRACT = { schema: CurrentTaskPerformanceRowSchema, schemaVersion: TASK_PERFORMANCE_VERSION };
 
 export async function loadGuardrailsDeliveryRegistrations(configRoot: string): Promise<GuardrailsRegistrations> {
   const raw = JSON.parse(await readFile(join(configRoot, "ledgers.json"), "utf8"));
@@ -126,12 +124,13 @@ function expectedWriter(
       git_sha: execution.git_sha,
     };
   }
+  // The writer's own task name is part of its identity, so each job's files are checked against its own execution.
   return {
     run_id: execution.run_id,
     attempt: execution.attempt,
     job: null,
     pipeline_name: execution.pipeline_name,
-    task_name: ledger === "canary-verdicts" ? "judge-model-canaries" : "run-model-canaries",
+    task_name: execution.task_name,
     shard: execution.shard,
     producer: ledger === "canary-verdicts" ? JUDGE_PRODUCER : MODEL_GUARDRAILS_PRODUCER,
     git_sha: execution.git_sha,
@@ -212,11 +211,11 @@ export async function verifyGuardrailsDeliveryFiles(input: {
         break;
       }
     } else if (ledger === "task-performance") {
-      for await (const file of readPrivateRawDay<CurrentTaskPerformanceRow>(
+      for await (const file of readPrivateRawDay<StoredTaskPerformanceRow>(
         input.stateRoot,
         registration,
         input.date,
-        TASK_CONTRACT,
+        TaskPerformanceRawContracts,
       )) {
         if (!matchReceipt(receipt, file)) continue;
         const row = file.rows[0]?.row;

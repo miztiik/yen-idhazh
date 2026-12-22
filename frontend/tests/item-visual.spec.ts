@@ -8,7 +8,7 @@ import { isVisualData, MAX_PIE_PARTS, publishedVisualData, refusedVisualData, RE
 import { drawBars, drawDots, drawLines, drawSlopes, drawVisual, statedBars, statedDots, statedLines, statedSlopes, statedDrawing } from '../src/lib/visual/bar';
 import { formatNumber, numberFormat } from './support/number-format';
 import { drawScatter, statedScatter } from '../src/lib/visual/scatter';
-import { fitChartGeometry, fitChartTicks } from '../src/lib/visual/viewport';
+import { fitChartGeometry } from '../src/lib/visual/fit-chart';
 import type { VisualData } from '../src/lib/payload/types';
 import {
     chartConfig,
@@ -85,40 +85,41 @@ test('negative magnitude provenance is readable without changing the drawing pro
     expect(refusedVisualData(data)).toBeNull();
 });
 
-test('viewport sizing preserves every supported family without a density or fixed-height floor', () => {
-    for (const filename of [
-        'dot-from-wind.json', 'slope-from-wind.json', 'line-from-wind.json',
-        'line-multiple-series-from-wind.json',
-        'scatter-relationship.json', 'bubble-relationship.json'
-    ]) {
-        const data = sourceCompiledChart(filename);
-        for (const type of data.type === 'dot' ? ['bar', 'dot'] as const : [data.type]) {
-            data.type = type;
-            const short = fitChartGeometry(data, geometry, { height: 0, textHeight: 18 });
-            const tall = fitChartGeometry(data, geometry, { height: 700, textHeight: 18 });
-            expect(short.row_height_px).toBeGreaterThanOrEqual(geometry.row_height_px);
-            expect(tall.line_min_height_px).toBeGreaterThanOrEqual(700);
-            expect(tall.scatter_height_px).toBeGreaterThanOrEqual(700);
-            expect(tall.slope_min_height_px).toBeGreaterThanOrEqual(700);
-            expect(short.line_min_height_px).toBeLessThan(geometry.line_min_height_px);
-            expect(short.scatter_height_px).toBeLessThan(geometry.scatter_height_px);
-            expect(fitChartTicks(data, tall, 18, 8)).toBe(8);
-            const shortDrawing = drawVisual(data, 360, formatNumber, numberFormat, 4, short);
-            const tallDrawing = drawVisual(data, 360, formatNumber, numberFormat, 4, tall);
-            expect(statedDrawing(shortDrawing)).toBe(statedDrawing(tallDrawing));
-            if (shortDrawing.type === 'stacked_bar' || tallDrawing.type === 'stacked_bar') {
-                expect(shortDrawing.type).toBe('stacked_bar');
-                expect(tallDrawing.type).toBe('stacked_bar');
-                continue;
-            }
-            if (type === 'bar' || type === 'dot') {
-                expect(shortDrawing.height).toBe(tallDrawing.height);
-            } else {
-                expect(fitChartTicks(data, short, 18, 8)).toBe(1);
-                expect(shortDrawing.height).toBeLessThan(tallDrawing.height);
-            }
-        }
-    }
+test('a story line grows for larger text and more readings without changing its facts', () => {
+    const data = sourceCompiledChart('line-from-wind.json');
+    const ticks = chartConfig().tick_density;
+    const width = 360;
+    const labels = { fontSize: 12, leading: 18, tracking: 0 };
+    const plot = (series: VisualData, leading: number) => drawLines(
+        series, width, formatNumber, numberFormat, ticks,
+        fitChartGeometry(series, geometry, { width, labels: { ...labels, leading } }, ticks)
+    );
+    const compact = plot(data, labels.leading);
+    const largerText = plot(data, labels.leading * 2);
+    expect(largerText.height).toBeGreaterThan(compact.height);
+    expect(statedLines(largerText)).toBe(statedLines(compact));
+
+    const shorter = structuredClone(data);
+    const removed = [shorter.encoding.quantity.pop(), shorter.encoding.time.pop()];
+    shorter.marks = shorter.marks.filter((mark) => !removed.includes(mark.mark_id));
+    expect(plot(shorter, labels.leading).height).toBeLessThan(compact.height);
+});
+
+test('crowded slope readings move out of the plot rather than stretching it', () => {
+    const data = sourceCompiledChart('slope-from-wind.json');
+    const width = 360;
+    const ticks = chartConfig().tick_density;
+    const labels = { fontSize: 12, leading: 16, tracking: 0 };
+    const plot = () => drawSlopes(
+        data, width, formatNumber, fitChartGeometry(data, geometry, { width, labels }, ticks), labels
+    );
+    const spaced = plot();
+    expect(spaced.inlineValues).toBe(true);
+    data.marks.find((mark) => mark.mark_id === data.encoding.quantity[2])!.value = '1200.01';
+    const crowded = plot();
+    expect(crowded.height).toBe(spaced.height);
+    expect(crowded.inlineValues).toBe(false);
+    expect(statedSlopes(crowded)).toContain('2024 1200.01 mw');
 });
 
 test('a fitted chart label keeps the source prefix and visible suffix', () => {
@@ -133,16 +134,21 @@ test('a fitted chart label keeps the source prefix and visible suffix', () => {
 test('pie geometry and its visible readout preserve every share and the stated total', () => {
     const data = sourceCompiledChart('pie-from-declared-whole.json');
     expect(refusedVisualData(data)).toBeNull();
-    const narrow = drawVisual(data, 360, formatNumber, numberFormat, 4, geometry, 420);
-    const wide = drawVisual(data, 1200, formatNumber, numberFormat, 4, geometry, 700);
+    const narrow = drawVisual(data, 360, formatNumber, numberFormat, 4, geometry);
+    const wide = drawVisual(data, 1200, formatNumber, numberFormat, 4, geometry);
     expect(narrow.type).toBe('pie');
     expect(wide.type).toBe('pie');
     if (narrow.type !== 'pie' || wide.type !== 'pie') throw new Error('pie fixture drew another chart type');
     expect(narrow.geometry.slices).toHaveLength(4);
     expect(narrow.geometry.slices.map((slice) => slice.label)).toEqual(['Wind', 'solar', 'hydro', 'tidal']);
     expect(narrow.geometry.slices.every((slice) => slice.path.length > 0)).toBe(true);
-    expect(narrow.geometry.radius).toBeLessThanOrEqual(180);
-    expect(wide.geometry.radius).toBeGreaterThan(narrow.geometry.radius);
+    expect(wide.geometry.radius).toBe(narrow.geometry.radius);
+    const larger = drawVisual(data, 360, formatNumber, numberFormat, 4, geometry, {
+        fontSize: 18, leading: 24, tracking: 0
+    });
+    expect(larger.type).toBe('pie');
+    if (larger.type !== 'pie') throw new Error('pie fixture drew another chart type');
+    expect(larger.geometry.radius).toBeGreaterThan(narrow.geometry.radius);
     const words = statedDrawing(narrow);
     expect(words).toContain('Declared total: 76 MW');
     for (const label of ['Wind', 'solar', 'hydro', 'tidal']) expect(words).toContain(label);
@@ -151,7 +157,7 @@ test('pie geometry and its visible readout preserve every share and the stated t
 
 test('the pie component visibly prints the source total and each named share', async () => {
     const data = sourceCompiledChart('pie-from-declared-whole.json');
-    const drawing = drawVisual(data, 390, formatNumber, numberFormat, 4, geometry, 640);
+    const drawing = drawVisual(data, 390, formatNumber, numberFormat, 4, geometry);
     if (drawing.type !== 'pie') throw new Error('pie fixture drew another chart type');
     const modulePath = await serverCompiler(join(process.cwd(), 'test-results', 'pie-chart'))(
         'src/lib/visual/PieChart.svelte',

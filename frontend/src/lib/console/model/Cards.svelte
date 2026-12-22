@@ -4,22 +4,18 @@
 	import KpiCard from '../../components/KpiCard.svelte';
 	import Sparkline from '../../components/Sparkline.svelte';
 	import { buildCardTrends } from '../model-cards';
-	import { RECORDED } from '../eval-instruments';
 	import { cardColumns, cardValue, cardText, cardTrendDays, cardReadState, cardModelRule, type CardReads } from './cards';
 	import type { ChartConfig } from '../../server/config';
 	import { nameSpan } from '../span-words';
-	import { formatNumber } from '$lib/number-format';
-	let { days, reads, instruments, start, end, rule, chart, windowDays }: {
+	let { days, reads, start, end, rule, chart, windowDays }: {
 		days: readonly ModelDay[] | null;
 		reads?: CardReads;
-		instruments: readonly { date: string; recorded: Readonly<Record<string, number | null>> }[];
 		start: string; end: string; rule: ModelRule; chart: ChartConfig; windowDays: number;
 	} = $props();
 	const ordered = $derived((days ?? []).filter((day) => day.date >= start && day.date <= end).toSorted((a, b) => a.date.localeCompare(b.date)));
 	const newest = $derived(ordered.at(-1));
 	const empty = $derived(days === null || reads === undefined ? 'missing' : cardReadState(reads, { start, end }));
 	const trends = $derived(buildCardTrends(cardColumns.map((c) => c.key), cardTrendDays(ordered), cardValue, []));
-	const extra = RECORDED.filter((i) => i.id === 'coherence');
 	const ruleContext = $derived('changes' in rule && rule.changes.length > 0 ? 'model-card-changes' : undefined);
 </script>
 
@@ -84,23 +80,15 @@
 		<div class="console-table" data-eval-panel="daily-figures" data-windowed="daily-figures" data-window-days={windowDays} data-model="table">
 			<table data-model-table>
 				<caption>One row per recorded UTC day.</caption>
-				<thead><tr><th scope="col">Day</th>{#each cardColumns as column}<th scope="col">{column.label}</th>{/each}
-					{#each extra as instrument}<th scope="col">{instrument.label}</th>{/each}</tr></thead>
+				<thead><tr><th scope="col">Day</th>{#each cardColumns as column}<th scope="col">{column.label}</th>{/each}</tr></thead>
 				<tbody>{#each ordered.toReversed() as day (day.date)}
 					<tr data-model-day={day.date}><th scope="row">{day.date}</th>
 						{#each cardColumns as column}<td data-model-cell={column.key}>{cardText(cardValue(day, column.key), column.key)}
 							{#if column.key === 'per-item' && day.perItemCutMs !== null}<span data-model-aside="per-item">{cardText(day.perItemCutMs, column.key)} when cut short</span>{/if}
 						</td>{/each}
-						{#each extra as instrument}
-							{@const value = instruments.find((entry) => entry.date === day.date)?.recorded[instrument.id] ?? null}
-							<td data-instrument={instrument.id}>{value === null ? 'not measured' : instrument.unit === 'cosine'
-								? formatNumber(value, chart.number_format, { si: false })
-								: `${formatNumber(value, chart.number_format, { si: false })}%`}</td>
-						{/each}
 					</tr>
 				{/each}</tbody>
 			</table>
-			{#each extra as instrument}<p><strong>{instrument.label}</strong> {instrument.note}</p>{/each}
 		</div>
 	</details>
 </div>

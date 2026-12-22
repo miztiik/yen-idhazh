@@ -2,6 +2,7 @@
 import { promptRate } from '../../charts/machine-colour';
 import type { Row } from '../../data/ledger';
 import { HOST_SCHEMA_VERSION } from '../../data/host-fingerprint';
+import { SERVING_SERIES } from '../../data/serving-metric-columns';
 import { finiteCell } from '../rates';
 
 // Writer identities, not tunables. Other serving scopes measure different work.
@@ -11,14 +12,14 @@ export const SERVE_SUMMARIZER = 'serve-summarizer';
 export const MODEL_SERVING = 'model-serving';
 const FIRST_HOST_WITH_PROMPT_TOTALS = '2026-09-19';
 
-function hostKey(unit: Row[string], run: Row[string], attempt: Row[string]): string | null {
+export function hostKey(unit: Row[string], run: Row[string], attempt: Row[string]): string | null {
 	return typeof unit === 'string' && unit !== '' && typeof run === 'string' && run !== '' &&
 		typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
 		? JSON.stringify([unit, run, attempt])
 		: null;
 }
 
-function pairedSpeed(count: Row[string], time: Row[string]): number | null {
+export function pairedSpeed(count: Row[string], time: Row[string]): number | null {
 	const tokens = finiteCell(count);
 	const seconds = finiteCell(time);
 	if (tokens === null || !Number.isSafeInteger(tokens) || tokens < 0) return null;
@@ -27,7 +28,7 @@ function pairedSpeed(count: Row[string], time: Row[string]): number | null {
 }
 
 function promptSpeed(row: Row): number | null {
-	return pairedSpeed(row.server_prompt_tokens, row.server_prompt_seconds);
+	return pairedSpeed(row[SERVING_SERIES.promptTokens], row[SERVING_SERIES.promptSeconds]);
 }
 
 export function servingSpeeds(rows: readonly Row[]): ReadonlyMap<string, number | null> {
@@ -55,7 +56,8 @@ export function speedForHost(host: Row, version: string, serving: ReadonlyMap<st
 		// Null is an observed but unusable pair, not permission to fall back.
 		if (speed !== undefined) return speed;
 	}
-	return version >= FIRST_HOST_WITH_PROMPT_TOTALS && version !== HOST_SCHEMA_VERSION ? promptSpeed(host) : null;
+	return version >= FIRST_HOST_WITH_PROMPT_TOTALS && version !== HOST_SCHEMA_VERSION
+		? pairedSpeed(host.server_prompt_tokens, host.server_prompt_seconds) : null;
 }
 
 export type CouncilServingSpeed = { prefill: number | null; generation: number | null };
@@ -76,7 +78,7 @@ export function councilServingSpeeds(rows: readonly Row[]): ReadonlyMap<string, 
 				task: `judge-${row.task_name.slice('serve-'.length)}`,
 				speed: {
 					prefill: promptSpeed(row),
-					generation: pairedSpeed(row.server_generation_tokens, row.server_generation_seconds)
+					generation: pairedSpeed(row[SERVING_SERIES.generationTokens], row[SERVING_SERIES.generationSeconds])
 				}
 			});
 		}

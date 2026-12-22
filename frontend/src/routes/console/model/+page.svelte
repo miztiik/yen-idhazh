@@ -286,15 +286,15 @@
 					wide={id === 'merged-stories' || id === 'top-stories-coverage' || id === 'summary-input'}
 					anchor={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? id : null}
 					heading={id === 'merged-stories' || id.startsWith('top-stories-') || id === 'summary-input' ? 'h3' : 'h2'}
-					chartHeading={id === 'summary-input'}
-					titleHelp={id === 'summary-input' ? summaryInputMethod : null}
+					chartHeading={id === 'summary-input' || id === 'merged-stories'}
+					titleHelp={id === 'summary-input' ? summaryInputMethod : id === 'merged-stories' ? storyClustersMethod : null}
 					note={id === 'model-cards' ? "Model work and summary checks for each recorded day's articles."
 						: id === 'summary-input' ? 'Evaluated inputs that produced summaries. Words on a log scale.' : null}>
 					<div data-panel-question={titles[id]}
 						data-comparison={id === 'summary-input' ? 'Daily evaluated input lengths against recorded cuts and the current extraction cap' : undefined}>
 					{#if id === 'model-cards'}
 						<WindowCoverage span={cardCoverage} common={publishedWindow} />
-						<Cards days={data.cardDays} reads={data.cardReads} instruments={data.instruments} start={cardSpan.start} end={cardSpan.end}
+						<Cards days={data.cardDays} reads={data.cardReads} start={cardSpan.start} end={cardSpan.end}
 							rule={cardRule} chart={data.chart} {windowDays} />
 					{:else if id === 'summary-input'}
 						<Query queries={panelQueries[id]} {reach} common={nativeWindow}
@@ -314,7 +314,7 @@
 							retry={0} height={knobs.chart_height} width={knobs.chart_width} name={id}
 							onAnswer={(name, answer) => { answers[name] = answer; }}>
 							{#snippet evidence(answer, range)}
-								<StoryClusters {answer} {range} chart={data.chart} />
+								<StoryClusters {answer} {range} chart={data.chart} committedFloor={data.committedFloor} />
 							{/snippet}
 						</Query>
 					{:else if id === 'top-stories-coverage'}
@@ -384,8 +384,25 @@
 	</ChartMethod>
 {/snippet}
 
+{#snippet storyClustersMethod()}
+	<ChartMethod label="How story clustering and verification work">
+		{#snippet children(_close)}
+			<strong>How story clustering and verification work</strong>
+			<p>Stage 1 compares complete headlines and summaries across a 36-hour UTC window using local neighborhood scaling (CSLS) against the configured {formatNumber(data.committedFloor * 100, data.chart.number_format, { si: false })}% merge floor.</p>
+			<p>Cohesion &amp; Separation reports group-centre cosine tightness in %, Silhouette separation, density separation (DBCV), within-to-between scatter (Davies-Bouldin), and between-to-within variance (Calinski-Harabasz).</p>
+			<p>Crowding &amp; Guardrails tracks 10-nearest-neighbor occurrence skewness alongside Stage-1 accepted merges, event-compatibility vetoes, and Stage-2 grey-zone checks. Judge &amp; Purity plots inverse-probability-weighted (Horvitz-Thompson) merge error rates and precision-weighted (F0.5) Judge scores.</p>
+		{/snippet}
+	</ChartMethod>
+{/snippet}
+
 <style>
-	:global([data-console-panels='model'] [data-lede]) { font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: 600; }
+	:global([data-console-panels='model'] [data-lede]:not(.kpi-value)) {
+		font-size: 0.96875rem;
+		line-height: 1.45;
+		font-weight: 500;
+		max-inline-size: 72ch;
+		color: var(--color-text);
+	}
 	:global([data-console-panels='model'] .kpi-value.lede) { font-size: var(--text-3xl); }
 	:global([data-console-panels='model'] table) { font-size: var(--text-xs); border-collapse: collapse; }
 	:global([data-console-panels='model'] td), :global([data-console-panels='model'] th) { padding: var(--space-2); }

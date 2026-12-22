@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
-import re
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from idhazh import embed, tag
+from idhazh import tag
+from idhazh.ask_search_encoder import SearchEncoderClient
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import Slug
 from idhazh.contracts.knobs.classification_encoding import (
@@ -24,12 +23,10 @@ from idhazh.contracts.knobs.classification_encoding import (
 )
 from idhazh.contracts.taxonomy import LifecycleStatus, Taxonomy
 from idhazh.contracts.watchlist import Watchlist
+from idhazh.declare_encoder_protocol import Encoder
+from idhazh.run_optional_step import OptionalStep
 
-LOG = logging.getLogger("idhazh")
 _SLUG = TypeAdapter(Slug)
-_ENCODER_RUNTIME_FAILURES: tuple[type[Exception], ...] = (
-    ImportError, OSError, RuntimeError, MemoryError
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,12 +46,11 @@ class Group:
 @dataclass(frozen=True, slots=True)
 class ClassificationContext:
     groups: tuple[Group, ...]
-    session: Any | None
-    tokenizer: Any | None
-    dimensions: int | None
+    encoder: Encoder | None
+    dimensions: int
     taxonomy: Taxonomy
     watchlist: Watchlist
-    runtime_failures: tuple[type[Exception], ...] = _ENCODER_RUNTIME_FAILURES
+    step: OptionalStep
 
 
 def load_context(
@@ -72,6 +68,26 @@ def load_context(
             "the article-classification stage"
         )
 
+    context = read_context(
+        config=config,
+        repo_root=repo_root,
+        config_dir=config_dir,
+        taxonomy=taxonomy,
+        watchlist=watchlist,
+    )
+    encoder = SearchEncoderClient(max_tokens=config.max_tokens, config_dir=config_dir)
+    return encode_targets(context, encoder, allow_unencoded=True)
+
+
+def read_context(
+    *,
+    config: ClassificationEncodingConfig,
+    repo_root: Path,
+    config_dir: Path,
+    taxonomy: Taxonomy,
+    watchlist: Watchlist,
+) -> ClassificationContext:
+    """Check the committed inputs without asking an encoder for any vectors."""
     source_cache: dict[str, Mapping[str, Any]] = {}
     groups = tuple(
         Group(
@@ -128,50 +144,26 @@ def load_context(
             f"{config.dimensions}, but config.json.hidden_size is {model_width}"
         )
 
-    model_path = _asset_path(asset_root, config.model_file, "model_file")
-    tokenizer_path = _asset_path(asset_root, config.tokenizer_file, "tokenizer_file")
-    runtime_failures = _ENCODER_RUNTIME_FAILURES
-    try:
-        runtime_failures = _encoder_failure_types()
-        session = embed.build_encoder_session(model_path)
-        tokenizer = embed.build_tokenizer_file(tokenizer_path, max_tokens=config.max_tokens)
-        outputs = session.get_outputs()
-    except runtime_failures as error:
-        return _phrase_fallback(
-            groups, config.dimensions, taxonomy, watchlist, "loading", error
-        )
-    if not outputs or not outputs[0].shape:
-        raise ValueError(
-            "classification encoder output metadata does not declare a vector width"
-        )
-    output_width = outputs[0].shape[-1]
-    if isinstance(output_width, int) and output_width != config.dimensions:
-        raise ValueError(
-            "config/idhazh.json classification_encoding.dimensions is "
-            f"{config.dimensions}, but the configured model emits {output_width}"
-        )
-    if not isinstance(output_width, int):
-        try:
-            probe = embed.encode_texts(session, tokenizer, ["classification"])[0]
-        except runtime_failures as error:
-            return _phrase_fallback(
-                groups, config.dimensions, taxonomy, watchlist, "checking model width", error
-            )
-        if len(probe) != config.dimensions:
-            raise ValueError(
-                "config/idhazh.json classification_encoding.dimensions is "
-                f"{config.dimensions}, but the configured model emits {len(probe)}"
-            )
+    _asset_path(asset_root, config.model_file, "model_file")
+    _asset_path(asset_root, config.tokenizer_file, "tokenizer_file")
+    return ClassificationContext(
+        groups, None, config.dimensions, taxonomy, watchlist, OptionalStep("article-tags")
+    )
 
-    texts = [target.text for group in groups for target in group.targets]
-    try:
-        vectors = embed.encode_texts(session, tokenizer, texts)
-    except runtime_failures as error:
-        return _phrase_fallback(
-            groups, config.dimensions, taxonomy, watchlist, "preparing targets", error
-        )
+
+def encode_targets(
+    context: ClassificationContext, encoder: Encoder, *, allow_unencoded: bool = False
+) -> ClassificationContext:
+    """Bind targets to one encoder; a production shard can proceed with phrases alone."""
+    texts = [target.text for group in context.groups for target in group.targets]
+    vectors = (
+        context.step.attempt(lambda: encoder.encode(texts), otherwise=None)
+        if allow_unencoded else encoder.encode(texts)
+    )
+    if vectors is None:
+        return context
     if len(vectors) != len(texts) or any(
-        len(vector) != config.dimensions for vector in vectors
+        len(vector) != context.dimensions for vector in vectors
     ):
         raise ValueError(
             "classification encoder target vectors do not match "
@@ -180,73 +172,16 @@ def load_context(
 
     vector_iter = iter(vectors)
     encoded_groups = tuple(
-        Group(
-            config=group.config,
+        replace(
+            group,
             targets=tuple(
-                Target(
-                    id=target.id,
-                    text=target.text,
-                    evidence_phrases=target.evidence_phrases,
-                    vector=tuple(next(vector_iter)),
-                )
+                replace(target, vector=tuple(next(vector_iter)))
                 for target in group.targets
             ),
         )
-        for group in groups
+        for group in context.groups
     )
-    return ClassificationContext(
-        encoded_groups, session, tokenizer, config.dimensions, taxonomy, watchlist,
-        runtime_failures,
-    )
-
-
-def _phrase_fallback(
-    groups: tuple[Group, ...],
-    dimensions: int,
-    taxonomy: Taxonomy,
-    watchlist: Watchlist,
-    stage: str,
-    error: Exception,
-) -> ClassificationContext:
-    LOG.warning(
-        "classification encoder failed while %s; phrase tags will be used for this work run: %s",
-        stage,
-        _failure_reason(error),
-    )
-    return ClassificationContext(groups, None, None, dimensions, taxonomy, watchlist)
-
-
-def _encoder_failure_types() -> tuple[type[Exception], ...]:
-    return (*_ENCODER_RUNTIME_FAILURES, *_onnx_runtime_failures())
-
-
-def _failure_reason(error: Exception) -> str:
-    detail = str(error).splitlines()[0] if str(error) else "no error detail"
-    detail = re.sub(r"(?i)\b[A-Z]:\\[^,;\r\n]+|\\\\[^,;\r\n]+", "<local path>", detail)
-    detail = re.sub(r"(?<![\w.])/(?:[^,;\r\n]+)", "<local path>", detail)
-    return f"{type(error).__name__}: {detail}"
-
-
-def _onnx_runtime_failures() -> tuple[type[Exception], ...]:
-    try:
-        import onnxruntime.capi.onnxruntime_pybind11_state as state
-    except ImportError:
-        return ()
-    names = (
-        "DeviceReset",
-        "EPFail",
-        "EngineError",
-        "Fail",
-        "ModelLoadCanceled",
-        "ModelRequiresCompilation",
-        "RuntimeException",
-    )
-    return tuple(
-        error_type
-        for name in names
-        if isinstance((error_type := getattr(state, name, None)), type)
-        and issubclass(error_type, Exception)
-    )
+    return replace(context, groups=encoded_groups, encoder=encoder)
 
 
 def assign(article: Article, context: ClassificationContext) -> Article:
@@ -254,7 +189,7 @@ def assign(article: Article, context: ClassificationContext) -> Article:
     if article.status is not ArticleStatus.OK:
         return article
     text = f"{article.title or ''}. {article.text or ''}"
-    comparisons = _compare(article.item_id, text, context)
+    comparisons = _compare(text, context)
     if article.vertical is None:
         if comparisons is None:
             return article.model_copy(update={
@@ -295,7 +230,7 @@ def collect_label_evidence(
 ) -> tuple[dict[str, object], dict[str, object]]:
     """Return decision evidence and the existing event/entity fields from the same comparison."""
     text = f"{title or ''}. {body}"
-    comparisons = _compare(item_id, text, context)
+    comparisons = _compare(text, context)
     if comparisons is None:
         lens_terms = context.taxonomy.lens_terms()
         matched = tag.tags(
@@ -319,25 +254,23 @@ def collect_label_evidence(
     )
 
 
-def _compare(
-    item_id: str, text: str, context: ClassificationContext
-) -> dict[str, dict[str, float]] | None:
-    if context.session is None or context.tokenizer is None:
+def _compare(text: str, context: ClassificationContext) -> dict[str, dict[str, float]] | None:
+    encoder = context.encoder
+    if encoder is None:
         return None
-    try:
-        vectors = embed.encode_texts(context.session, context.tokenizer, [text])
-    except context.runtime_failures as error:
-        LOG.warning(
-            "classification encoder failed for article %s; phrase tags are used: %s",
-            item_id,
-            _failure_reason(error),
-        )
+    vectors = context.step.attempt(lambda: encoder.encode([text]), otherwise=None)
+    if vectors is None:
         return None
     if len(vectors) != 1:
         raise ValueError("classification encoder must return one vector for one article")
     (vector,) = vectors
-    if context.dimensions is None:
-        raise ValueError("classification context has no declared dimensions")
+    return compare_article_vector(context, vector)
+
+
+def compare_article_vector(
+    context: ClassificationContext, vector: list[float]
+) -> dict[str, dict[str, float]]:
+    """Compare one article vector with the same targets used for assignment."""
     if len(vector) != context.dimensions:
         raise ValueError(
             "classification encoder returned an unexpected article vector width: "

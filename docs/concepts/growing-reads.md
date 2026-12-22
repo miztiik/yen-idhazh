@@ -1,6 +1,6 @@
 # Growing Reads
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-17
 One question, asked of every read:
 
 > **Does this read cost more when a run appended more?**
@@ -58,31 +58,23 @@ Every read here gives one of them.
 
 The cover is a number of days, set in `config/` or as a named constant, and the
 reader opens only the partitions in range. This is the right shape when the
-question itself has a time bound: *is this source still working*, *how old is
-this address*.
+question itself has a time bound: *is this source still working*, *was this
+address published inside the cover*.
 
-`month_partition.shards_in_window` turns the span into a list of stems, so a plan run
-opens one or two month files instead of every month the project has written.
+`day_partition.days_in_window` turns the span into the list of days to open, both
+ends included, so a read opens those days instead of every day the project has
+written.
 
-**The worked example is the one that ships open.** `ledger.load_published`
+**The worked example is the published guard.** `ledger.load_published`
 answers *have we published this address before*, and it takes `today` and
 `within_days`. Given a finite cover it asks `ledger.load_days` for the dates in
 range and reads those days and no others. Given `-1` it lists the months the
 ledger holds with `held_months` and reads them one month at a time through
 `load_days`, so it holds one month's rows and the answer at once. The committed
-`collect.published_window_days` is **`-1`**, so today's answer is every address
-ever published - the guarantee the guard has always given. The machinery landed;
-turning it down is a later decision on evidence, and
+`collect.published_window_days` is **730**, or two years, so the answer is every
+address published inside two years; `-1` would read every held month.
 [freshness.md](../architecture/sources/freshness.md#the-published-ledger-files-by-day-and-the-read-carries-a-cover)
 carries the reasoning and the day grain.
-
-**Equal is a hole, not a bound.** `CollectConfig` accepts `-1` or a value
-strictly greater than `collect.seen_window_days`, and refuses everything between
-including equal. At 90 and 90 both ledgers forget the same address on the same
-day: an undated address whose first-sighting row has just expired reads as
-first-seen-today and republishes as new. The check is a cross-field validator,
-so raising the sight window past a finite cover fails the config rather than
-opening the hole quietly.
 
 **`-1` is the only sentinel.** Not `0`, not `null`, and not a very large number -
 a large number is a cover that silently becomes finite the day the archive
@@ -94,12 +86,10 @@ Sometimes a clock would answer a different question from the one asked. Then the
 answer is a cheaper cover, not a shorter memory. Two shapes, both in service
 today.
 
-**One run, or one date.** `ledger.load_source_counts` takes a date and reads that one day through
-`ledger.load_days`. An audit that asks about one run reads the host-fingerprint
-ledger the same way, because a run id already names its date.
-`corpus.scored_from_items` reads one run's own items directory. These are bounded
-by construction - the input never had a clock, and putting one on it could only
-lose work the run just did.
+**One run, or one date.** `telemetry.item.report` takes a date and reads that one
+day of item-health rows through `ledger.load_days`, and `server_memory_mark.py --day`
+does the same for a spot check. These are bounded by construction - the date is
+the question, and a clock on it would only change the question.
 
 **The distinct inputs themselves.** `fingerprint.append_new` carries digests
 rather than built rows, and the set stops growing when the inputs stop changing.
@@ -110,12 +100,12 @@ This is Guardrail #12's escape hatch taken in writing. Each of these reads opens
 everything it holds, and each carries a line naming what it reads and why a
 bounded input cannot answer the question.
 
-**A retirement is permanent.** `ledger.load_retirements` declares `-1`. Any cover
-in days would forget the oldest, and the run would ask a dead server again
-tomorrow. Its ledger is bounded instead, by `compact-feed-retirements` once that
-task runs live: a month of retirements goes 60 months after it, and an address
-retired that long ago is asked for once more, then retired again if it is still
-gone.
+**A retirement is permanent.** `ledger.load_retirements` declares `-1`. A cover
+in days would forget the oldest retirement, and the source-health fold would stop
+marking its address as retired. Its ledger is bounded instead, by
+`compact-feed-retirements`: the compaction packs each finished year and expires
+it 36 calendar months after the year ends, and the committed ledger holds no
+row today.
 
 **A report about a whole series has no time bound.** `ledger.load_visual_prunes`
 answers *is the picture backlog shrinking*, which is a question about every pass
@@ -180,30 +170,25 @@ reads are here and not how many. These are `backend/`'s;
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `ledger.load_seen` | the days it is handed, through `ledger.load_days`: the compact indexes of `state/compact/seen/`, the compact file that serves each day, and the raw files under `state/raw/seen/` of only the days no index names | `collect.seen_window_days`, committed at 90 |
-| `ledger.load_health` | the newest `within_days` days the feed-health ledger holds a row for, named from its indexes and raw folder names alone (`ledger_files.held_days`), then those days through `ledger.load_days`: the compact indexes of `state/compact/feed-health/`, the compact file that serves each day, and the raw files under `state/raw/feed-health/` of only the days no index names | `ledger.HEALTH_WINDOW_DAYS`, 31 |
-| `ledger.load_days` | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names. Native readers include the drift review, `console_band.publish`, `day_metrics`, `source_health._recent_item_health`, `reconcile_prefill.py` and the `telemetry-aggregate` task |
-| `content_similarity_judge.ledger_reads.load_pair_verdicts`, called by the tenant's `nights_outstanding` | the days of the window the council offers, through `ledger.load_days`: the compact indexes of `state/compact/content-similarity-judge/pair-verdicts/`, the compact file that serves each day, and the raw files under `state/raw/content-similarity-judge/pair-verdicts/` of only the days no index names; then the raw files of each of those days through `load_pair_verdicts_filed_on`, which opens that one day's folder whatever the indexes say, so a night repaired after the gardener recorded it as quiet is not named again | the council's offered window, a handful of nights the venue hands in, so the same days on the thousandth night as on the first. The ledger is asked for those days and never walked |
-| `content_similarity_judge.ledger_reads.read_pair_attempts` and `load_pair_verdicts_filed_on`, called by `stages.review_thresholds` | the days `review_days` names, through `ledger.load_stored_days`, and tonight's raw folder for the learned review. Advice uses only the just-filed batch for tonight. For a frozen check, the exact reader opens the raw files or packed shard of each named attempt, never another attempt's rows | `thresholds.max_window_nights` (falling back to `thresholds.window_nights`): the days ending on the reviewed digest, named by date arithmetic. The same declared dates bound frozen verification and the collecting job's sparse checkout |
+| `ledger.load_health_history`, called by `console_band.publish` on every publication and by `telemetry.publish.source_health` when its fold is run on demand | the newest `within_days` days the feed-health ledger holds a row for, named from its indexes and raw folder names alone (`ledger_files.held_days`), then those days through `ledger.load_days`: the compact indexes of `state/compact/feed-health/`, the compact file that serves each day, and the raw files under `state/raw/feed-health/` of only the days no index names | the widest console preset (the band); `ledger.HEALTH_WINDOW_DAYS`, 31, or `collect.reliability_window_days` when that is larger (the source-health fold) |
+| `ledger.load_days` | the compact indexes of one door ledger, the one compact file that serves each day it is handed, and the raw files of only the days no index names. A day of a packed year opens that year's whole file, once however many of its days are asked | the days its caller names. Native readers include the drift review, `console_band.publish`, `day_metrics`, `telemetry.publish.source_health._recent_item_health`, `reconcile_prefill.py` and the `telemetry-aggregate` task |
+| `prepareSimilarityWork`, called by Council preparation | the days of the window the council offers, through `openCouncilLedgerReader`: the compact indexes of `state/compact/content-similarity-judge/pair-verdicts/`, the compact file that serves each day, and the raw files under `state/raw/content-similarity-judge/pair-verdicts/` of only the days no index names; plus each offered day's raw folder so a night repaired after the gardener recorded it as quiet is not named again | the council's offered window, a handful of nights the venue hands in, so the same days on the thousandth night as on the first. The ledger is asked for those days and never walked |
+| `settleSimilarity` and `replayThresholdAdvice`, reading `pair-verdicts` | the days the review window names, through `openCouncilLedgerReader`, and tonight's raw folder for the learned review. Advice uses only the just-filed batch for tonight. For a frozen check, the exact reader opens the raw files or packed shard of each named attempt, never another attempt's rows | `thresholds.max_window_nights` (falling back to `thresholds.window_nights`): the days ending on the reviewed digest, named by date arithmetic. The same declared dates bound frozen verification and the collecting job's sparse checkout |
 | `followSimilarityHistory`, called by Council preparation | named prior UTC days in `threshold-history`, filtered to the selected scorer; the newest compatible row can supply a gap without opening any verdict shard | `draw.thresholds_lookback_days` in the Judge settings |
-| `content_similarity_judge.ledger_reads.read_threshold_attempts`, called by `stages.review_thresholds` | the days `review_days` names, through `ledger.load_stored_days`. This digest's raw history is also read so a packed quiet day repaired after packing can identify a retry. A frozen check can read the original proposal attempt's exact draw references and fit pull. Learned and drift reads do not overlay earlier raw repairs | the union of the prior draw, pull and drift lookbacks (currently a maximum of 28 days) and the existing verdict window ending on the reviewed digest. The same union is declared to the sparse checkout; the learned fit still uses only its prior draw and pull dates |
+| `readSimilarityReviewHistory`, called by `settleSimilarity` | the days the review window names, through `openCouncilLedgerReader`. This digest's raw history is also read so a packed quiet day repaired after packing can identify a retry. A frozen check can read the original proposal attempt's exact draw references and fit pull. Learned and drift reads do not overlay earlier raw repairs | the union of the prior draw, pull and drift lookbacks (currently a maximum of 28 days) and the existing verdict window ending on the reviewed digest. The same union is declared to the sparse checkout; the learned fit still uses only its prior draw and pull dates |
 | the window refusal count | the item-health days, through `ledger.load_days` since the ledger moved to the door | 30 days ending at the run date. **It took no new read.** The question - how many items the call would not fit in the window - is about the recent tail, and an answer over a longer span is dominated by shapes the pipeline no longer sends. The 30 dates are named by date arithmetic, never by a directory walk, so the cost is 30 days whatever the archive holds. Read once on 2026-09-13 and written up in [the throughput page](../architecture/summarize/throughput.md); it is a verb a person types, off the daily path |
-| `telemetry.source_health.reliability` | the feed-health day files in range | `collect.reliability_window_days` |
-| `ledger.load_published` | the days in range through `ledger.load_days`, or with `-1` every month `held_months` lists, one month at a time: the compact indexes of `state/compact/published/`, the compact file that serves each day, and the raw files under `state/raw/published/` of only the days no index names. Once a year is packed - 2027-04-04 at the earliest - each of its months opens that year's whole file, so the read then holds a year's rows at its peak and opens the file twelve times | `collect.published_window_days`, **committed at `-1`** |
+| `ledger.load_published` | the days in range through `ledger.load_days`, or with `-1` every month `held_months` lists, one month at a time: the compact indexes of `state/compact/published/`, the compact file that serves each day, and the raw files under `state/raw/published/` of only the days no index names. With `-1`, once a year is packed - 2027-04-04 at the earliest - each of its months opens that year's whole file, so that read then holds a year's rows at its peak and opens the file twelve times | `collect.published_window_days`, **committed at 730**, or two years |
 | `evals.retrieval.load_corpus` | day directories of `frontend/public/digest/` | `assist.eval_corpus_through`, a pinned day rather than a rolling count. The day is read off the path and a later one is never opened, which is the whole saving: the gate was loading 32 days to score 6. A rolling count would be the wrong cover here - the pin holds the competitor set still for a frozen label set, so a cover that moved with the calendar would put the gate back where it was. `None` reads every day and is what the operator surface asks for |
 | `evals.retrieval.load_index_corpus`, pinned | one month shard of `frontend/public/assist/index/` | `assist.eval_corpus_through` again, matched against the shard **stem** before the file is opened, then the rows narrowed to the day. A month shard is coarser than a pin, so the second step is what makes the read exact - and it is cheap only because the first already refused every later shard |
 | `evals.retrieval.load_index_corpus`, live | the newest shards of the same directory | `assist.search_months` and `assist.search_min_days`, the two knobs `readScope` in `search.ts` reads. Newest-first, so it is at most `months + 1` shards whatever the archive holds |
-| `stages.assemble._earlier_days` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
+| `assembleStoryDay` in `services/cluster-stories` | `digest.json` for the published days the request cutoff can still reach; the API encodes eligible text from those days | the selected recipe's `window_hours`; at 36 hours, at most two named prior UTC days |
 | the gardener's compaction, taking days, months and years | the raw files of each day a pass takes, the day file a re-run's day already has, the day files of each month it absorbs, and the month files of each year it packs, one month at a time | `max_periods_per_run`, committed at 8: at most that many days, and separately that many months and that many years, a pass, with the days a re-run wrote into counted first. A day it takes is a day no later pass opens again, unless a re-run writes into it, and a year is read once, when it is packed |
 
 ### A cover that is not a clock
 
 | Read | What it opens | Its cover |
 | --- | --- | --- |
-| `ledger.persist` on `LedgerName.COUNTERFACTUAL_SCORES` | one raw file of `state/raw/counterfactual-scores/` | one date, and inside it the run's own bounded pool - every item the run took plus `lens_weights.counterfactual_refused_per_desk` refused candidates a desk. A run's write costs the same on a five-year archive as on a fresh clone |
-| `ledger.load_source_counts` | one item-health day, through `ledger.load_days` | one date |
-| `ledger.held_days`, `ledger.held_months` | the compact indexes of one door ledger and the names of its raw day folders, never a data file | the days and months the ledger holds. It grows by one name a raw day until a compaction packs it, and by one index entry a packed day, month or year. `source_health._recent_item_health` and the `telemetry-aggregate` task ask it which days or months exist. `idhazh telemetry prune` on a door ledger asks it how many days lie outside its range, and reads the same indexes through `ledger.find_holding_files` to find the files that hold the range |
-| `corpus.scored_from_items` | one run's items directory | one run |
+| `ledger.held_days`, `ledger.held_months` | the compact indexes of one door ledger and the names of its raw day folders, never a data file | the days and months the ledger holds. It grows by one name a raw day until a compaction packs it, and by one index entry a packed day, month or year. `telemetry.publish.source_health._recent_item_health` and the `telemetry-aggregate` task ask it which days or months exist. `idhazh telemetry prune` on a door ledger asks it how many days lie outside its range, and reads the same indexes through `ledger.find_holding_files` to find the files that hold the range |
 | `evals.retrieval.index_months` | one listing of `frontend/public/assist/index/` | the shards' own names. The question is which months exist, and a file answers it without being opened. The eval's knob check used to load every shard to learn the same thing |
 | `gardener_publish.Checkout.committed_folders`, which names task folders | one `git ls-tree -d --name-only HEAD -- state/ <each owned folder>` over the object database, no `-r` | the folders directly under `state/` plus one entry per owned folder, never a file. It grows only when a family or a task is added, not with the rows any of them hold. A bounded input cannot answer it: a wake whose checkout is empty for a named task folder can only ask the commit |
 | the `trials` task's walk of each folder the listing hands it | files under the declared case trace folders, currently `state/raw/traces/pipeline-tests/<case>/` | only those trace folders, and its window reports old files. The configured policy is report-only. Trial ledger files remain outside those trace folders |
@@ -213,7 +198,7 @@ reads are here and not how many. These are `backend/`'s;
 
 | Read | What it opens | Why no cover |
 | --- | --- | --- |
-| `ledger.load_retirements` | the two compact indexes of `feed-retirements`, every month and day file they name, and the raw files of the days neither names | a retirement is permanent within its ledger; forget one and the run asks a dead server again. The ledger is bounded instead: once `compact-feed-retirements` runs live this is at most 60 month files, 45 to 76 day files and the raw days not compacted yet. Until then no index exists, and it reads every raw file - one file per day a retirement happened, and none on the days nothing retired |
+| `ledger.load_retirements` | the compact indexes of `feed-retirements`, every file they name, and the raw files of the days none names | a retirement is permanent within its ledger; forget one and the source-health fold stops marking its address as retired. The ledger is bounded instead, by the compaction's yearly expiry, and it holds no row today |
 | `ledger.load_visual_prunes` | the same three kinds of file of `visual-prunes` | the report is about the whole series. Once `compact-visual-prunes` runs live it is at most 13 month files and 45 to 76 day files; until then it opens one raw file per run, about 1,825 more files a year; no scheduled job calls it today |
 | `read_article_corpus.read_snapshot` | one manifest and its named clean article parts | verified against dedicated harvester part and snapshot byte bounds |
 | `contracts.base.Contract.read` | one payload | a validator cannot skip what it has not read |
@@ -224,7 +209,6 @@ reads are here and not how many. These are `backend/`'s;
 | `build_reference_dataset.archive_candidates` | every committed `digest.json` under `frontend/public/digest/` | the candidate pool for the frozen reference set has to be every article the pipeline has published, because the set is drawn on **outlet diversity** and a window would hide the outlets that publish rarely. It is a verb a person types, off the daily path and run once a set (2026-09-13) |
 | `item_health_provenance.archive_columns` | every row of the item-health ledger, through `ledger.load_ledger_rows` | the question is whether ANY run has ever written a column, and a window answers only for the days inside it - so it would report a column retired last year and a column nothing was ever wired to fill as the same thing. It is an on-demand [column diagnostic](../architecture/sources/item-health.md#diagnosing-missing-columns), not a saved architecture report. No test repeats it (`CLAUDE.md` section 13) |
 | `empty_column_census.census` | every row of the item-health and host-fingerprint ledgers, through `ledger.load_ledger_rows` | same question as the row above, asked of every published ledger rather than one, and crossed with the reader map on each contract so that a column with neither a reader nor a writer exits non-zero. A window cannot answer it for the same reason, and a test cannot hold it for a second one: an assertion that a column is empty goes red the day it first fills, which is a date rather than an edit. It is a verb a person types, off the daily path. Measured 2026-09-21: 29 day files and 14,026 item rows, 6 day files and 76 host rows |
-| `sample_sheet.index` | every committed `digest.json` under `frontend/public/digest/` | a drawn pair can straddle midnight, so its two articles are not always on the draw's own date - resolving against that date alone lost 2,035 of the 2,804 pairs drawn over 29 days. It is a verb a person types when labelling the holdout ([../how-to/label-the-similarity-holdout.md](../how-to/label-the-similarity-holdout.md)), off the daily path, and nothing in the pipeline reads what it writes |
 | `measure_retrieval.report` | every published day and every committed month shard | it asks whether the index names every published item. A window would compare the days inside it and say nothing about the ones outside, which is the only place a dropped item can hide. It is a verb a person types, off the daily path, and it was a gated test until 2026-09-22 |
 | `ledger_families.listing` | every file under every ledger's folder in `state/` | the question is how many files each ledger holds, and only a listing answers it. It is a verb a person types, off the daily path, and its test drives it from a registry and a state tree the test writes (2026-09-27) |
 | the gardener's `run-tasks` listing, `gardener_publish.read_the_listing` | the name and size of every file under the folders one shard's tasks own or read, from one `git ls-tree -r -l` over the commit, and for a file the clone never downloaded one GitHub trees API request per listed folder. No file content | a task deletes what its window no longer keeps, so it has to see every name it owns. What still grows is the number of names listed, one entry a file: measured 2026-09-30, the whole repository held 3,493 files and 980 of them under `state/`. What no longer grows with the tree is what the shard downloads: its checkout holds only code and config, and a task fetches only the day or month folders it reads. Every row carries that as `downloaded_bytes` beside the owned folders' weight as `cone_bytes`, and a shard over `max_downloaded_mb` - committed at 128, an estimate - exits 1 once its record has landed ([the reasoning](../architecture/publishing/idhazh-gardener.md#what-a-shard-downloads)) |
@@ -233,7 +217,7 @@ reads are here and not how many. These are `backend/`'s;
 | `pipeline_test_state_verifier.refusals` | the raw days, compact periods and indexes under the roots, ledgers and UTC months a caller names | it is a proof command for a migration or trial cutover. The caller names each root, each ledger and each month, so another committed trial root or another month on disk adds no read until the command names it. The command validates stored files through the door's raw and compact checkers rather than walking `state/` to discover cases |
 
 **Two reads on this table are scheduled by nothing, and that is the whole of
-their cover.** `plan` is one of four verbs on
+their cover.** `plan` is a verb on
 `backend/utilities/build_reference_dataset.py`, a person runs it by hand, and its
 sibling `verify` - the one anybody might run twice - reads only the frozen set
 and the capped fine-tuning window. Measured 2026-09-13 on an Intel Core i7-1265U:
@@ -617,12 +601,12 @@ them apart.
 | Option | Why rejected |
 | --- | --- |
 | A test that scans the tree for unbounded reads | It is the archive guard again. A guard over a hazard list is wrong the day after it is written, and its own cost grows with the collections it does not cover. Review is the control, and the reviewer's question is the one at the top of this page. |
-| A finite default for `collect.published_window_days` | Every case where forgetting helps happens within days; every case where it hurts happens after months. A finite value is a later decision on the evidence the guard now records, and it is an escalation for any agent. |
+| A finite default for `collect.published_window_days` | Every case where forgetting helps happens within days; every case where it hurts happens after months. The contract default stays `-1`, so a config that says nothing never forgets; a finite cover is set in `config/idhazh.json` (730 days today) on evidence, and changing it is an escalation for any agent. |
 | `0` or `null` as the unbounded sentinel | `0` is a legitimate finite cover and `null` is indistinguishable from a knob nobody set. Neither says a person chose. |
 | A very large number instead of `-1` | A cover that silently becomes finite the day the archive outgrows it, with no diff and no error at the moment it starts forgetting. |
 | A clock on the eval writer's dedupe | It would let a January observation back in February, turning a count of measurements into a count of times the pipeline looked. The cheaper representation keeps the answer and drops 90.7 percent of the bytes. |
 | Re-validating published days on a window | A frozen day cannot stop matching a contract on its own, so a window would re-read the same bytes to reach the same verdict, on a schedule. What a rule change needs is one full sweep, and a sweep is what the gate does anyway - the skip that made it cheap was decommissioned on 2026-09-27 for settling a day on a recorded payload length. |
-| Windowing the retirement, corpus and contract reads for consistency | Each would lose something real - a dead endpoint woken again, a census computed off part of its own window, a payload passed on the half that was read first. Consistency is not a reason to make a read wrong. |
+| Windowing the retirement, corpus and contract reads for consistency | Each would lose something real - a retirement the source-health fold forgets, a census computed off part of its own window, a payload passed on the half that was read first. Consistency is not a reason to make a read wrong. |
 
 ## See also
 

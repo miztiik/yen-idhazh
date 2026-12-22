@@ -10,6 +10,7 @@ import type { ScreeningInput } from "./screening-input";
 import { indexDiscoveredEvidence } from "./discovered-evidence";
 import { matchMediaArticle } from "../harvest-feeds/media-filter";
 import { excludeArticleContent } from "./content-filters";
+import { excludeConcealedText } from "./concealed-text-filter";
 import { rejectArticleAge } from "../article-freshness-policy";
 import { createSubstanceScorer } from "./score-article-substance";
 
@@ -42,6 +43,7 @@ export async function screenArticleCandidates(
     const failureCode = exclusions?.settled_failure_codes[candidate.url_key];
     const media = matchMediaArticle(candidate.canonical_url, candidate.canonical_url, [], planning.config);
     const content = excludeArticleContent(observation?.content_evidence, candidate.word_count, planning.config.content_filters);
+    const concealed = excludeConcealedText(observation?.concealed_text_evidence, planning.config.concealed_text);
     if (blockedUrl !== undefined) {
       rejection = { drop_reason: "BLOCKED_URL_MARKER", details: {
         matched_url_key: candidate.url_key, matched_url_marker: urlExclusionMarker(blockedUrl),
@@ -65,6 +67,8 @@ export async function screenArticleCandidates(
       rejection = { drop_reason: "MEDIA_CONTENT", details: media };
     } else if (content !== null) {
       rejection = content;
+    } else if (concealed !== null) {
+      rejection = concealed;
     } else if (candidate.word_count < required) {
       rejection = { drop_reason: "REJECTED_SCREENING_MIN_WORDS", details: { words_found: candidate.word_count, words_required: required } };
     } else {

@@ -1,9 +1,23 @@
 # Which probabilities llama-server returns under a grammar, 2026-09-21
 
-**Last Updated**: 2026-09-21
+**Last Updated**: 2026-12-10
 Living, one question one answer. The reading below was taken on one day and the
 date is in the title; a re-run of this measurement REPLACES this page and moves
 **Last Updated**, and git history holds what it said.
+
+The recorded reading below used the native completion route. The current
+`backend/utilities/measure_probability_mode.py` posts typed chat messages to
+`/v1/chat/completions` and requests `logprobs` and `top_logprobs`. Non-thinking
+models retain the literal-word grammar. Thinking models use a strict JSON
+string-enum schema: b12359 incorporates the reasoning prefix in its schema
+grammar, while caller-supplied raw grammar would bind reasoning itself.
+The output budget stays unchanged. Its report keeps the historical field names
+(`asked_n_probs`, `grammar`, `no_grammar`); `grammar` records the selected GBNF
+or serialized schema. Readers still accept native probability envelopes.
+The instrument reports the first decoded position, not a reconstructed answer
+offset, so a thinking/schema reading may describe reasoning or a JSON delimiter
+and is not comparable to the historical literal-word opening distribution.
+No new model measurement accompanies the transport change.
 
 **The numbers that come back are the model's own, before the grammar touched
 them.** A window of 25 carries 17 tokens the grammar forbids, and the window a

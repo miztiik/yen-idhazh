@@ -1,6 +1,6 @@
 # Feed candidate screening
 
-**Last Updated**: 2026-11-02
+**Last Updated**: 2026-12-14
 
 Which parsed articles can reach numeric selection?
 Screening validates the complete server-owned candidate batch, current
@@ -37,10 +37,10 @@ trimmed, case-folded tags. One first failed gate produces one terminal
 exclusion.
 
 After category admission, the enabled `content_filters` apply media addresses,
-opening press-release markers, then link-heavy content before the configured
-word minimum and age gate. These are heuristic exclusions, not model quality
-scores. Media can stop earlier at
-[harvest preflight](feed-harvesting.md#inputs-and-identity).
+opening press-release markers, then link-heavy content. These are heuristic
+exclusions, not model quality scores. The [concealed-text rule](#concealed-text)
+follows them, then the configured word minimum and age gate. Media can stop
+earlier at [harvest preflight](feed-harvesting.md#inputs-and-identity).
 
 The opening sample is the first configured number of extracted Markdown
 characters, 600 by default. Configured markers match without case sensitivity
@@ -91,6 +91,43 @@ offers require no article requests.
 Selected metadata preserves known timing or explicit null/`unavailable`
 timing and always carries the UTC policy cutoff. Its separate
 selection-time publication fallback never changes admission age or recency.
+
+## Concealed text
+
+A page that hides text is refused with reason `CONCEALED_TEXT`. The
+[trust boundary](trust-boundary.md#a-page-that-hides-text-is-refused-not-cleaned)
+says what is counted and why an honest page has none; the parser
+[measures it before the text is cleaned](extraction-quality.md#concealed-text-evidence).
+Screening reads those numbers and decides. An article is refused when its title
+or its body reaches the limit for any one of the four counts. A count below its
+limit changes nothing, and a missing measurement is unknown, not clean.
+
+`concealed_text` in `config/feed-ingest-plan.json`, beside `content_filters`,
+holds the switch and the limits. Each limit is the smallest count that refuses.
+
+Table A - The `concealed_text` keys
+
+| Id | Key | Default | Meaning |
+| --- | --- | --- | --- |
+| A1 | `enabled` | `true` | `false` admits every article this rule would refuse. |
+| A2 | `refuse_at_invisible_in_word_chars` | 3 | Invisible characters between two Latin letters. One stray character is below it. |
+| A3 | `refuse_at_tag_chars_outside_flags` | 1 | Tag characters outside the flag emoji of England, Scotland and Wales. |
+| A4 | `refuse_at_bidi_override_chars` | 1 | Bidirectional override characters. |
+| A5 | `refuse_at_readable_base64_runs` | 1 | Encoded runs of forty or more characters that decode to three words in a row. |
+
+The defaults are estimates, to be set from the refused articles of a feed that is
+known to be honest. Each limit is a positive whole number, and a missing block
+takes the defaults. An unknown key or a value that is not a positive whole number
+fails validation by its key name.
+
+The rule runs after the content filters and before the word minimum, so a page
+that hides text is recorded as hiding text whatever its length. The refusal is an
+ordinary article exclusion: it has no source-failure attribution and no effect on
+a feed's health, rest or retirement. The `rejected-articles` row names the feed and
+`CONCEALED_TEXT`; no count of characters is kept in the row, in the grouped
+counts or in a log. The run report counts the refused articles of each feed, so a
+person can see which feed does it and retire that feed in `config/sources.json`.
+The planner takes no action on the feed.
 
 ## Cached substance evidence
 

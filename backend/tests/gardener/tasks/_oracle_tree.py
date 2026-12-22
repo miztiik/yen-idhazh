@@ -2,9 +2,9 @@
 
 A fixed checkout, with files on both sides of every window the committed
 config drew on `TODAY`, so the files a task takes can be held to the files the
-pass it replaced took from the same tree. Every ledger file is written by that
-ledger's own producer, so a task that read a file differently from the pass
-would read a real file differently.
+pass it replaced took from the same tree. Every ledger file is written through
+the ledger door, so a task that read a file differently from the pass would read
+a real file differently.
 
 The pass side was recorded once, before the passes were deleted, into
 `tests/fixtures/gardener/prune-oracle/removals.json`; this builder is what that
@@ -13,7 +13,7 @@ record was taken over, so changing a file here changes what the record means.
 Since then six ledgers - item-health, scores, host-fingerprint, the
 counterfactual scores, the first sights and feed health - moved off CSV onto
 the ledger door, so this tree files their rows under `state/raw/`, the way
-their writers file them now. The record's paths under their old trees name
+the door files them. The record's paths under their old trees name
 files this tree no longer holds, and `test_every_task_takes_what_its_pass_took.py`
 says what that leaves each task answering for.
 """
@@ -27,7 +27,13 @@ from pathlib import Path
 from typing import Final
 
 from retention._trees import TERMINAL_ORDER, health_row
-from support.ledger import seed_host_fingerprint, seed_item_health, seed_scores, writer_identity
+from support.ledger import (
+    PLAN_PRODUCER,
+    seed_host_fingerprint,
+    seed_item_health,
+    seed_scores,
+    writer_identity,
+)
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
 
 from idhazh import ledger, telemetry
@@ -39,7 +45,6 @@ from idhazh.contracts.host_fingerprint import HostFingerprintRow
 from idhazh.contracts.item_health import ItemStage
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.seen import SeenRow
-from idhazh.stages import plan
 
 #: The day every window is measured from. Late enough that each fourteen-month
 #: window has months on both sides of it, and the 390-day one days on both sides.
@@ -127,9 +132,8 @@ def _write(path: Path, text: str) -> None:
 
 
 def _seen_day(state: Path, day: str) -> None:
-    ledger.append_seen(
+    ledger.persist(
         state,
-        day,
         [
             SeenRow(
                 version=SeenRow.schema_version(),
@@ -138,7 +142,9 @@ def _seen_day(state: Path, day: str) -> None:
                 first_seen_run=f"{day}-1",
             )
         ],
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        ledger=LedgerName.SEEN,
+        covers=day,
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 
@@ -162,7 +168,7 @@ def _counterfactual_day(state: Path, day: str) -> None:
         ],
         ledger=LedgerName.COUNTERFACTUAL_SCORES,
         covers=day,
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 
@@ -202,7 +208,7 @@ def _feed_health(state: Path, month: str, index: int) -> None:
         ],
         ledger=LedgerName.FEED_HEALTH,
         covers=day,
-        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=plan.PRODUCER),
+        identity=writer_identity(f"{day}-1", job=ServerJob.PLAN, producer=PLAN_PRODUCER),
     )
 
 

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import io
 import json
 import subprocess
 import sys
+import tarfile
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,12 +22,72 @@ from support.paths import FIXTURES_DIR
 from idhazh.contracts.model_server_pin import MODEL_SERVER_PIN_VERSION, ModelServerPin
 from idhazh.telemetry.host import process_start_ticks
 from utilities import model_refs, model_runtime, own_native_model
+from utilities.runtime_release import RuntimeRelease
 
 WEIGHTS = b"the weights, as bytes"
 COMPANION = b"a draft head"
 
 #: Where a fetched file lands, read off the reader rather than spelled again.
 MODELS_DIR = Path(model_refs.MODELS_DIR)
+
+
+def test_runtime_release_json_round_trips_and_refuses_what_its_archive_does_not_name() -> None:
+    cpu = "llama-b2-bin-ubuntu-x64.tar.gz"
+    release = RuntimeRelease("b2", cpu, "a" * 64)
+    assert RuntimeRelease.from_json(release.to_json()) == release
+    with pytest.raises(ValueError, match="build"):
+        RuntimeRelease.from_json(json.dumps({"build": "b3", "asset": cpu, "sha256": None}))
+    with pytest.raises(ValueError, match="sha256"):
+        RuntimeRelease.from_json(json.dumps({"build": "b2", "asset": cpu, "sha256": "sha256:bad"}))
+
+
+@pytest.mark.parametrize("integrity", ["match", "missing", "mismatch"])
+def test_install_uses_handed_off_archive_without_metadata_or_credentials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, integrity: str,
+) -> None:
+    content = b"native executable"
+    stream = io.BytesIO()
+    with tarfile.open(fileobj=stream, mode="w:gz") as archive:
+        entry = tarfile.TarInfo("distribution/llama-server")
+        entry.size = len(content)
+        archive.addfile(entry, io.BytesIO(content))
+    body = stream.getvalue()
+    digest = None if integrity == "missing" else hashlib.sha256(body).hexdigest()
+    if integrity == "mismatch":
+        digest = "0" * 64
+    release = RuntimeRelease("b99", "llama-b99-bin-ubuntu-x64.tar.gz", digest)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("LLAMA_CPP_RELEASE", release.to_json())
+    monkeypatch.setenv("LLAMA_CPP_BUILD", release.build)
+    served = _Served({release.url: body})
+    monkeypatch.setattr(urllib.request, "urlopen", served)
+    if integrity == "mismatch":
+        with pytest.raises(SystemExit, match="release metadata declares"):
+            model_runtime.install_runtime()
+        assert not model_runtime.SERVER_BINARY.exists()
+    else:
+        model_runtime.install_runtime()
+        assert model_runtime.SERVER_BINARY.read_bytes() == content
+    assert served.asked == [release.url]
+
+
+def test_install_installs_the_release_it_is_given_and_never_looks_one_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release = RuntimeRelease("b99", "llama-b99-bin-ubuntu-x64.tar.gz", "0" * 64)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLAMA_CPP_RELEASE", raising=False)
+    monkeypatch.delenv("LLAMA_CPP_BUILD", raising=False)
+    served = _Served({release.url: b"not the declared archive"})
+    monkeypatch.setattr(urllib.request, "urlopen", served)
+    with pytest.raises(SystemExit, match="release metadata declares"):
+        model_runtime.install_runtime(release)
+    assert served.asked == [release.url]
+    served.asked.clear()
+    with pytest.raises(SystemExit, match="LLAMA_CPP_RELEASE"):
+        model_runtime.install_runtime()
+    assert served.asked == []
 
 
 def _entry(**extra: object) -> dict[str, object]:
@@ -184,9 +246,11 @@ def test_close_serving_observation_records_counters_without_warnings(
             ).to_json(),
             encoding="utf-8",
         )
-        measurement = model_runtime.close_serving_observation(
-            config_root, "llama-server", "success",
+        (tmp_path / "backend" / "var").mkdir(parents=True)
+        model_runtime.close_serving_to_slot(
+            tmp_path, config_root, "llama-server", "success", "backend/var/serving.json",
         )
+        measurement = json.loads((tmp_path / "backend" / "var" / "serving.json").read_text())
         assert child.wait(timeout=5) is not None
     finally:
         if child.poll() is None:
@@ -194,7 +258,7 @@ def test_close_serving_observation_records_counters_without_warnings(
             child.wait(timeout=5)
     assert measurement is not None
     assert measurement["model_load_ms"] is None
-    assert measurement["server_prompt_tokens"] == 30538
+    assert measurement["llamacpp:prompt_tokens_total"] == 30538
     assert capsys.readouterr().err == ""
 
 
@@ -372,9 +436,3 @@ def test_the_byte_download_sends_no_request_header(
     model_runtime._download("https://example.invalid/w.gguf", tmp_path / "w.gguf")
 
     assert seen == ["https://example.invalid/w.gguf"], "the download must pass a bare address"
-
-    source = Path(model_runtime.__file__).read_text(encoding="utf-8")
-    holders = [
-        line for line in source.splitlines() if "Authorization" in line and "#" not in line.strip()[:1]
-    ]
-    assert len(holders) == 1, f"exactly one call may set a header: {holders}"

@@ -1,13 +1,32 @@
 {
-  "version": "2026-12-08",
+  "version": "2026-12-21",
   "listeners": {
     "planning": { "hostname": "127.0.0.1", "port": 8787 },
     "machine": { "hostname": "127.0.0.1", "port": 8788 },
     "delivery": { "hostname": "127.0.0.1", "port": 8789 },
-    "assembly": { "hostname": "127.0.0.1", "port": 8790 },
+    "top-stories": { "hostname": "127.0.0.1", "port": 8790 },
+    "digest-publisher": {
+      "hostname": "127.0.0.1",
+      "port": 8799,
+      "supervision": {
+        "readiness_timeout_ms": 30000,
+        "shutdown_timeout_ms": 60000,
+        "forced_exit_timeout_ms": 5000
+      }
+    },
     "guardrails": { "hostname": "127.0.0.1", "port": 8791 },
     "corpus": { "hostname": "127.0.0.1", "port": 8792 },
     "similarity-judge": { "hostname": "127.0.0.1", "port": 8793 },
+    "faithfulness-scorer": {
+      "hostname": "127.0.0.1",
+      "port": 8797,
+      "supervision": {
+        "readiness_timeout_ms": 180000,
+        "shutdown_timeout_ms": 150000,
+        "forced_exit_timeout_ms": 10000
+      }
+    },
+    "search-encoder": { "hostname": "127.0.0.1", "port": 8798 },
     "text-encoder": {
       "hostname": "127.0.0.1",
       "port": 8796,
@@ -16,7 +35,8 @@
         "shutdown_timeout_ms": 10000,
         "forced_exit_timeout_ms": 10000
       }
-    }
+    },
+    "gardener": { "hostname": "127.0.0.1", "port": 8800 }
   },
   "idle_timeout_seconds": 30,
   "supervision": {

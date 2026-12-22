@@ -87,18 +87,18 @@ from pathlib import Path
 from typing import Final
 
 from idhazh import ledger
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.collection_prune import StopReason
 from idhazh.contracts.file_envelope import Period, WriterIdentity
 from idhazh.contracts.gardener_events import CompactionStep, StepChoice
 from idhazh.contracts.gardener_fault import GardenerFault, RecoveryNote
 from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactEntry, EntryState
+from idhazh.error_cause import OverBudgetError
 from idhazh.gardener import ledger_marks, named_trees
-from idhazh.gardener.file_listing import OverBudgetError
 from idhazh.gardener.tasks import _reopened_month
 from idhazh.gardener.tasks._compact_tree import CompactTree, PeriodFetch, Stop
 from idhazh.ledger.host_storage import HostStorageError
+from idhazh.ledger.keys import DoorContract
 
 #: The step a day this module refuses is named under.
 _STEP: Final = CompactionStep.PACK_DAYS
@@ -154,12 +154,12 @@ def _days_from(first: str, last: str) -> list[str]:
     return [(start + timedelta(days=step)).isoformat() for step in range((end - start).days + 1)]
 
 
-def _take[C: LedgerContract](
+def _take(
     tree: CompactTree,
     policy: CompactionPolicy,
     day: str,
     *,
-    model: type[C],
+    model: DoorContract,
     key: tuple[str, ...],
     identity: WriterIdentity,
 ) -> Stop | None:
@@ -259,13 +259,13 @@ def _advance(tree: CompactTree, day: str) -> None:
         tree.daily_through = day
 
 
-def _record[C: LedgerContract](
+def _record(
     tree: CompactTree,
     day: str,
     settled: list[ledger.LedgerStoredRow],
     existing: Path | None,
     *,
-    model: type[C],
+    model: DoorContract,
     identity: WriterIdentity,
     built_from: int,
     set_aside: int,
@@ -316,6 +316,37 @@ def _fetched(tree: CompactTree, day: str) -> PeriodFetch:
     )
 
 
+def classify_raw_days(
+    tree: CompactTree, *, first_kept: str | None
+) -> tuple[list[str], list[str], list[str]]:
+    """Sort the raw days at or below the daily mark: months to re-open, days refused, days again.
+
+    A raw day above the mark is a new day, which the choice names, so it is not
+    sorted here. One in a month the monthly index names, outside a packed year,
+    re-opens that month, once, unless the keep line leaves the month to the drop
+    steps. One in a month the monthly mark is past that no entry names - it never
+    closed, was dropped, or sits in a packed year - has no month to re-open, so it
+    is refused and its files wait for a person. Any other is a packed day that raw
+    files landed in again.
+    """
+    closed: list[str] = []
+    refused: list[str] = []
+    again: list[str] = []
+    for day in tree.raw_days:
+        if tree.daily_through is None or day > tree.daily_through:
+            continue
+        month = day[:7]
+        if month in tree.monthly and month[:4] not in tree.yearly:
+            # A closed month past the keep line is the drop steps', live or only reported.
+            if (first_kept is None or month >= first_kept) and month not in closed:
+                closed.append(month)
+        elif tree.monthly_through is not None and month <= tree.monthly_through:
+            refused.append(day)
+        else:
+            again.append(day)
+    return closed, refused, again
+
+
 def compact(
     tree: CompactTree,
     policy: CompactionPolicy,
@@ -344,25 +375,18 @@ def compact(
     )
     tree.name_days([*(_days_from(*rerun_span) if rerun_span is not None else []), *new])
     if ledger.paths.is_planner_ledger(tree.ledger):
-        return _compact_planner(tree, policy, new, first_kept=first_kept)
+        planned = _compact_planner(tree, policy, new, first_kept=first_kept)
+        if (
+            not planned and choice.stopped_because is StopReason.CEILING
+            and choice.resume_from is not None
+        ):
+            return (Stop(StopReason.CEILING, choice.resume_from),)
+        return planned
     model, key = ledger.door_contract(tree.ledger), ledger.door_key(tree.ledger)
-    stops: list[Stop] = []
-    closed: list[str] = []
-    again: list[str] = []
-    for day in tree.raw_days:
-        if tree.daily_through is None or day > tree.daily_through:
-            continue
-        month = day[:7]
-        if month in tree.monthly and month[:4] not in tree.yearly:
-            # A closed month past the keep line is the drop steps', live or only reported.
-            if (first_kept is None or month >= first_kept) and month not in closed:
-                closed.append(month)
-        elif tree.monthly_through is not None and month <= tree.monthly_through:
-            # The month never closed, was dropped, or sits in a packed year, so
-            # there is no month to re-open: its files wait for a person.
-            stops.append(tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN))
-        else:
-            again.append(day)
+    closed, refused, again = classify_raw_days(tree, first_kept=first_kept)
+    stops: list[Stop] = [
+        tree.refuse(_STEP, day, fault=GardenerFault.NO_MONTH_TO_REOPEN) for day in refused
+    ]
     taken = 0
     for month in closed:
         if taken == policy.max_periods_per_run:
@@ -461,10 +485,7 @@ def _compact_planner(
         else:
             again.append(day)
 
-    raw_days = set(tree.raw_days)
     for day in [*again, *days]:
-        if day not in raw_days:
-            continue
         month, year = day[:7], day[:4]
         if year in tree.yearly:
             period, covers = Period.YEARLY, year

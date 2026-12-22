@@ -17,7 +17,7 @@ from pydantic import ValidationError
 from support.ledger import seed_feed_health, seed_item_health
 
 from idhazh import config, day_partition, ledger
-from idhazh.contracts.base import Contract, derive_url_key
+from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import (
     FeedHealthRow,
     FetchOutcome,
@@ -37,8 +37,9 @@ from idhazh.contracts.source_health_view import (
 )
 from idhazh.contracts.sources import FeedDef
 from idhazh.ledger import ledger_files, raw_files
+from idhazh.ledger.keys import DoorContract
+from idhazh.ledger.persist import LedgerStoredRow
 from idhazh.telemetry.publish import source_health
-from idhazh.telemetry.source_health import reliability
 
 DATE = "2026-08-20"
 COLLECT = CollectConfig()
@@ -600,16 +601,12 @@ def test_the_legacy_snapshot_does_not_infer_new_yield_or_permission() -> None:
     assert "vertical" not in row.model_dump(mode="json")
 
 
-def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """THE ORACLE: the page's factor equals `telemetry.source_health.reliability`.
+def test_the_published_factor_counts_only_the_reads_inside_its_window(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """The factor is reduced over the unsettled rows of `collect.reliability_window_days`.
 
-    Both cases read the same written ledger through their own loader, which is
-    the only way this catches the two divergences that were live while the field
-    was being added. The ranker groups what `load_health` returned and never
-    settles the rows; this view settles them everywhere else. And the ranker's
-    window is `collect.reliability_window_days` where the view is otherwise
-    built from the wider `HEALTH_WINDOW_DAYS`. Reducing the wrong row set fails
-    here rather than on the page.
+    The view settles the rows everywhere else, and its window is otherwise the
+    wider `HEALTH_WINDOW_DAYS`. Reducing the wrong row set fails here rather than
+    on the page.
     """
     state = tmp_path / "state"
     settings = config.load()
@@ -627,7 +624,7 @@ def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  
                 health(bad, date=date, n=offset + 1, outcome=FetchOutcome.OK, items=0),
             ],
         )
-    # A read one day past the far edge, which the ranker does not see either.
+    # A read one day past the far edge, which the window does not reach.
     stale = day_partition.days_in_window(DATE, collect.reliability_window_days + 1)[-1]
     seed_feed_health(
         state, stale, [health(bad, date=stale, n=9, outcome=FetchOutcome.OK, items=7)]
@@ -642,14 +639,6 @@ def test_the_published_factor_is_the_one_the_ranker_applied(tmp_path) -> None:  
         state_root=state,
         path=tmp_path / "public" / source_health.PUBLIC_FILENAME,
     )
-    ranked = reliability(
-        state,
-        today=DATE,
-        within_days=collect.reliability_window_days,
-        floor=collect.reliability_floor,
-    )
-    for row in view.sources:
-        assert row.reliability == pytest.approx(ranked.get(row.source_id, 1.0)), row.source_id
 
     drawn = {row.source_id: row for row in view.sources}
     assert drawn[good].reliability == pytest.approx(1.0)
@@ -816,7 +805,9 @@ def test_a_source_that_answers_but_does_not_read_is_named() -> None:
     alarm = source_health.yield_alarm(view, alarm_point=0.5, min_decisions=30)
     assert alarm is not None
     assert "wall 4/111 (4%)" in alarm
-    assert "probe_feeds.py" in alarm, "an alarm that names no next step is a nag"
+    assert "packages/feed-probe probe-feeds --from-config feeds --id <id>" in alarm, (
+        "an alarm that names no next step is a nag"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1084,7 +1075,7 @@ def test_publish_opens_only_the_files_that_hold_the_selected_dates(
     root = ledger.raw_root(state, LedgerName.ITEM_HEALTH)
     opened: set[str] = set()
     real_envelope = ledger.read_envelope
-    real_rows = ledger.load_stored
+    real_rows = ledger.load_registered_stored
 
     def note(path: Path) -> None:
         if root in path.parents:
@@ -1097,13 +1088,15 @@ def test_publish_opens_only_the_files_that_hold_the_selected_dates(
         note(path)
         return real_envelope(path)
 
-    def rows(paths: Sequence[Path], *, model: type[Contract]) -> list[ledger.StoredRow[Contract]]:
+    def rows(
+        paths: Sequence[Path], *, ledger: LedgerName, model: DoorContract,
+    ) -> list[LedgerStoredRow]:
         for path in paths:
             note(path)
-        return real_rows(paths, model=model)
+        return real_rows(paths, ledger=ledger, model=model)
 
     monkeypatch.setattr(raw_files, "read_envelope", envelope)
-    monkeypatch.setattr(ledger_files, "load_stored", rows)
+    monkeypatch.setattr(ledger_files, "load_registered_stored", rows)
     settings = config.load()
     source_health.publish(
         sources=settings.sources,

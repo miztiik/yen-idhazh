@@ -22,7 +22,8 @@ export function adviceInputs(review: AdviceReview, config: ReviewJudgeKnobs) {
   const oldest = evidenceDays(review.date, maxEvidenceDays(config.thresholds))[0]!;
   const prior = review.prior.filter(row => row.date >= oldest && row.date < review.date).sort(byDate);
   const rows = reading === null ? [] : currentPairs([...prior, ...review.returned], reading[0])
-    .filter(row => !row.headline && row.judge_temperature === reading[1] && (row.verdict === "YES" || row.verdict === "NO"))
+    .filter(row => !row.headline && row.decision_stratum !== "same_outlet_fold"
+      && row.judge_temperature === reading[1] && (row.verdict === "YES" || row.verdict === "NO"))
     .sort(byDateAndPair);
   return { review, reading, rows, missing: identities.length > 1 ? "mixed_readings" : "no_reading_identity" };
 }

@@ -13,6 +13,8 @@ runs:
         ONNXRUNTIME_NODE_INSTALL: skip
       run: |
         set -euo pipefail
+        bun install --frozen-lockfile --cwd services/serve-pipeline-apis
+        bun install --frozen-lockfile --cwd services/top-stories
         bun install --frozen-lockfile --cwd services/text-encoder
         bun install --frozen-lockfile --cwd services/cluster-stories
         preset="$(bun run --no-install services/cluster-stories/src/select-encoder-preset.ts)"

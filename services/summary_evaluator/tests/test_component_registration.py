@@ -1,7 +1,8 @@
-"""Verify that one registration integrates native startup, health, refusal and cleanup."""
+"""Verify that standalone UniEval registration integrates startup, health, refusal and cleanup."""
 
 import asyncio
 import io
+from functools import partial
 from http import HTTPStatus
 from pathlib import Path
 from typing import get_args
@@ -26,16 +27,10 @@ from local_api_host.create_api_component import (
 from pydantic import BaseModel
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Scope
 from summary_evaluator_cases.contract_examples import API_SETTINGS_FILE, REPOSITORY
-from summary_evaluator_cases.replay_predictions import Scenario
-from summary_evaluator_cases.service_cases import EventLog, RecordedSupervisor, service_settings
 from summary_evaluator_cases.unieval_cases import RecordedUnievalSupervisor, unieval_settings
 
-from summary_evaluator.hhem.contracts.evaluation_result import EvaluationResult
-from summary_evaluator.hhem.create_api_component import (
-    create_api_component as create_hhem_component,
-)
-from summary_evaluator.hhem.fail_evaluation import EvaluationFailure
 from summary_evaluator.serve_http.api_settings import load_scorer_api_settings
 from summary_evaluator.serve_http.compose_api import (
     ComponentRegistration,
@@ -46,18 +41,18 @@ from summary_evaluator.serve_http.contracts.api_settings import ApiComponent
 from summary_evaluator.serve_http.contracts.server_event import (
     ApiDiagnosticData,
     DiagnosticComponent,
+    ServerEvent,
 )
 from summary_evaluator.serve_http.emit_events import EventWriter
 from summary_evaluator.serve_http.serve_api import create_app
-from summary_evaluator.shared.contracts.api_paths import (
-    API_HEALTH_PATH,
-    EVALUATE_PATH,
-    HHEM_HEALTH_PATH,
-)
+from summary_evaluator.shared.contracts.api_paths import API_HEALTH_PATH
 from summary_evaluator.shared.contracts.diagnostic_data import LifecycleFields
 from summary_evaluator.shared.contracts.service_settings import StartupContext
 from summary_evaluator.shared.fail_runtime import RuntimeFailure
 from summary_evaluator.unieval.contracts.unieval_result import UnievalResult
+from summary_evaluator.unieval.create_api_component import (
+    create_api_component as create_unieval_component,
+)
 from summary_evaluator.unieval.unieval_router import UNIEVAL_HEALTH_PATH, UNIEVAL_PATH
 
 
@@ -65,14 +60,59 @@ class NeutralHostHealth(BaseModel):
     ready: bool
 
 
+class DirectAsgiProbe:
+    def __init__(
+        self,
+        body: bytes,
+        *,
+        path: str = UNIEVAL_PATH,
+        headers: tuple[tuple[bytes, bytes], ...] = (),
+    ) -> None:
+        self.body = body
+        self.path = path
+        self.headers = headers
+        self.body_reads = 0
+        self.messages: list[Message] = []
+
+    async def run(self, app: ASGIApp) -> None:
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": self.path,
+            "raw_path": self.path.encode(),
+            "query_string": b"",
+            "headers": [
+                (b"host", b"127.0.0.1:3011"),
+                (b"content-type", b"application/json"),
+                *self.headers,
+            ],
+            "client": ("127.0.0.1", 12345),
+            "server": ("127.0.0.1", 3011),
+        }
+
+        async def receive() -> Message:
+            self.body_reads += 1
+            return {"type": "http.request", "body": self.body, "more_body": False}
+
+        async def send(message: Message) -> None:
+            self.messages.append(message)
+
+        await app(scope, receive, send)
+
+
 def test_registration_requires_the_complete_distinct_declared_vocabulary(tmp_path: Path) -> None:
-    api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
+    api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval").model_copy(
         update={"enabled_routes": ()}
     )
     registration = ComponentRegistration(
-        "hhem",
-        "controller",
-        lambda host, events: create_hhem_component(host, None, writer=events.write),
+        "unieval",
+        "unieval",
+        lambda host, events: create_unieval_component(
+            host, writer=partial(events.component_diagnostic, "unieval")
+        ),
     )
     for registrations in ((), (registration, registration)):
         with pytest.raises(ValueError, match="must match the declared component vocabulary"):
@@ -88,35 +128,26 @@ def test_registration_requires_the_complete_distinct_declared_vocabulary(tmp_pat
 def test_historical_component_diagnostics_retain_the_native_envelope(
     component: DiagnosticComponent,
 ) -> None:
-    api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem")
-    log = EventLog()
+    api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval")
+    log = io.StringIO()
     writer = EventWriter(api.logging, log)
     data = LifecycleFields(action="failed", level="ERROR", code="WORKER_EXITED")
     writer.component_diagnostic(component, data)
-    envelope = log.envelopes[0]
+    envelope = ServerEvent.model_validate_json(log.getvalue().splitlines()[0])
     assert isinstance(envelope.data, ApiDiagnosticData)
     assert envelope.data.component == component
     assert envelope.data.model_dump(exclude={"component"}) == data.model_dump()
     assert envelope.type == f"fastapi-server.{component}.failed"
 
 
-@pytest.mark.parametrize("component", ["hhem", "unieval"])
 @pytest.mark.parametrize("mismatch", ["listener", "shutdown"])
-def test_each_adapter_validates_shared_bounds_and_closes_construction_logs(
-    component: ApiComponent,
+def test_unieval_adapter_validates_shared_bounds_and_closes_construction_logs(
     mismatch: str,
     tmp_path: Path,
 ) -> None:
-    api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
-        update={"enabled_routes": (component,)}
-    )
-    hhem = service_settings()
+    api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval")
     _, unieval = unieval_settings()
     unieval = unieval.model_copy(update={"listener": api.listener, "logging": api.logging})
-    shutdown_wait = {
-        "hhem": hhem.worker.shutdown_timeout_ms,
-        "unieval": unieval.worker.shutdown_timeout_ms,
-    }[component]
     if mismatch == "listener":
         api = api.model_copy(
             update={
@@ -126,12 +157,11 @@ def test_each_adapter_validates_shared_bounds_and_closes_construction_logs(
             }
         )
     else:
-        api = api.model_copy(update={"shutdown_timeout_ms": shutdown_wait - 1})
+        api = api.model_copy(update={"shutdown_timeout_ms": unieval.worker.shutdown_timeout_ms - 1})
     events = EventWriter(api.logging, io.StringIO(), directory=tmp_path / "logs")
     with pytest.raises(ValueError, match="shared|shutdown"):
         create_app(
             api,
-            hhem,
             tmp_path,
             writer=events,
             unieval_settings=unieval,
@@ -139,105 +169,77 @@ def test_each_adapter_validates_shared_bounds_and_closes_construction_logs(
     assert events.file_handler is not None and events.file_handler.stream is None
 
 
-def test_all_registered_scorers_start_before_requests_and_keep_native_health_and_refusals(
+def test_registered_unieval_starts_before_requests_and_keeps_native_health_and_refusals(
     tmp_path: Path,
 ) -> None:
-    from summary_evaluator_cases.service_cases import DirectRequest
-
     async def check() -> None:
-        api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
-            update={"enabled_routes": ("unieval", "hhem")}
-        )
-        hhem = service_settings()
+        api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval")
         _, unieval = unieval_settings()
         unieval = unieval.model_copy(update={"listener": api.listener, "logging": api.logging})
-        hhem_worker = RecordedSupervisor(hhem, (Scenario(),))
         unieval_worker = RecordedUnievalSupervisor(unieval)
-        log = EventLog()
+        log = io.StringIO()
         startup = StartupContext(run_id="component-registration")
         app = create_app(
             api,
-            hhem,
             tmp_path,
             startup,
             writer=EventWriter(api.logging, log),
-            supervisor=hhem_worker,
             unieval_settings=unieval,
             unieval_supervisor=unieval_worker,
         )
-        assert set(app.state.components) == set(get_args(ApiComponent))
-        controllers = (app.state.controller, app.state.unieval)
-        assert all(controller.worker.process is None for controller in controllers)
-        assert app.state.controller.context == startup
-        try:
-            async with app.router.lifespan_context(app):
-                assert all(controller.loading_task is not None for controller in controllers)
-                await asyncio.gather(*(controller.loading_task for controller in controllers))
-                assert all(controller.status == "ready" for controller in controllers)
-                assert len({controller.worker.worker.pid for controller in controllers}) == len(
-                    controllers
-                )
-                async with httpx.AsyncClient(
-                    transport=httpx.ASGITransport(app),
-                    base_url=f"http://{api.listener.host}:{api.listener.port}",
-                    trust_env=False,
-                ) as client:
-                    shared = await client.get(API_HEALTH_PATH)
-                    assert shared.status_code == 200
-                    assert shared.json()["enabled_routes"] == list(api.enabled_routes)
-                    for name, path in (
-                        ("hhem", HHEM_HEALTH_PATH),
-                        ("unieval", UNIEVAL_HEALTH_PATH),
-                    ):
-                        native = await client.get(path)
-                        assert native.status_code == 200
-                        assert shared.json()[name] == native.json()
-                        assert native.json()["service_instance_id"] == app.state.service_instance_id
-                    assert (await client.get(API_HEALTH_PATH)).status_code == 200
-                    assert (
-                        len(
-                            [
-                                event
-                                for event in log.envelopes
-                                if isinstance(event.data, ApiDiagnosticData)
-                                and event.data.component == "api"
-                                and event.data.action == "ready"
-                            ]
-                        )
-                        == 1
+        assert set(app.state.components) == set(get_args(ApiComponent)) == {"unieval"}
+        assert app.state.unieval.worker.process is None
+        async with app.router.lifespan_context(app):
+            assert app.state.unieval.loading_task is not None
+            await app.state.unieval.loading_task
+            assert app.state.unieval.status == "ready"
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app),
+                base_url=f"http://{api.listener.host}:{api.listener.port}",
+                trust_env=False,
+            ) as client:
+                shared = await client.get(API_HEALTH_PATH)
+                assert shared.status_code == 200
+                assert shared.json()["enabled_routes"] == ["unieval"]
+                assert "hhem" not in shared.json()
+                native = await client.get(UNIEVAL_HEALTH_PATH)
+                assert native.status_code == 200
+                assert shared.json()["unieval"] == native.json()
+                assert native.json()["service_instance_id"] == app.state.service_instance_id
+                envelopes = [
+                    ServerEvent.model_validate_json(line) for line in log.getvalue().splitlines()
+                ]
+                assert (
+                    len(
+                        [
+                            event
+                            for event in envelopes
+                            if event.data.component == "api" and event.data.action == "ready"
+                        ]
                     )
-                    for headers, code in (
-                        (((b"origin", b"https://example.invalid"),), "ORIGIN_FORBIDDEN"),
-                        (((b"host", b"example.invalid"),), "HOST_FORBIDDEN"),
-                    ):
-                        for path in (EVALUATE_PATH, UNIEVAL_PATH):
-                            request = DirectRequest(
-                                b"PrivateUnreadInputCanary", path=path, headers=headers
-                            )
-                            await request.run(app)
-                            assert request.body_reads == 0 and request.messages[0]["status"] == 403
-                            body = request.messages[1]["body"]
-                            if path == EVALUATE_PATH:
-                                assert (
-                                    EvaluationResult.model_validate_json(body).errors[0].code
-                                    == code
-                                )
-                            else:
-                                assert (
-                                    UnievalResult.model_validate_json(body).errors[0].code == code
-                                )
-                            assert b"PrivateUnreadInputCanary" not in body
-                    assert all(controller.queue.depth == 0 for controller in controllers)
-        finally:
-            hhem_worker.close_controls()
-        assert all(controller.worker.exit_confirmed for controller in controllers)
+                    == 1
+                )
+                for headers, code in (
+                    (((b"origin", b"https://example.invalid"),), "ORIGIN_FORBIDDEN"),
+                    (((b"host", b"example.invalid"),), "HOST_FORBIDDEN"),
+                ):
+                    request = DirectAsgiProbe(
+                        b"PrivateUnreadInputCanary", path=UNIEVAL_PATH, headers=headers
+                    )
+                    await request.run(app)
+                    assert request.body_reads == 0 and request.messages[0]["status"] == 403
+                    body = request.messages[1]["body"]
+                    assert UnievalResult.model_validate_json(body).errors[0].code == code
+                    assert b"PrivateUnreadInputCanary" not in body
+                assert app.state.unieval.queue.depth == 0
+        assert app.state.unieval.worker.exit_confirmed
 
     asyncio.run(check())
 
 
 def test_neutral_host_reports_startup_failure_without_stopped() -> None:
     async def check() -> None:
-        api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
+        api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval").model_copy(
             update={"enabled_routes": ()}
         )
         startup_failure = RuntimeError("Component startup failed.")
@@ -323,11 +325,11 @@ def test_neutral_host_reports_startup_failure_without_stopped() -> None:
 
 
 def test_evaluator_preserves_legacy_host_failure_diagnostics() -> None:
-    api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
+    api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval").model_copy(
         update={"enabled_routes": ()}
     )
     writer = EventWriter(api.logging, io.StringIO())
-    app = create_app(api, None, REPOSITORY, writer=writer)
+    app = create_app(api, REPOSITORY, writer=writer)
     try:
         data = app.state.host_events.data
         assert data.failed(HostFailure(phase="startup")) == ApiDiagnosticData(
@@ -345,17 +347,14 @@ def test_evaluator_preserves_legacy_host_failure_diagnostics() -> None:
         writer.close()
 
 
-def test_startup_failure_cleans_all_components_and_retains_native_errors() -> None:
+def test_startup_failure_cleans_unieval_component_and_retains_native_errors() -> None:
     async def check() -> None:
-        api = load_scorer_api_settings(API_SETTINGS_FILE, "hhem").model_copy(
-            update={"enabled_routes": ("hhem", "unieval")}
-        )
+        api = load_scorer_api_settings(API_SETTINGS_FILE, "unieval")
         _, unieval = unieval_settings()
         unieval = unieval.model_copy(update={"listener": api.listener, "logging": api.logging})
         stream = io.StringIO()
         app = create_app(
             api,
-            service_settings(),
             REPOSITORY,
             writer=EventWriter(api.logging, stream),
             unieval_settings=unieval,
@@ -364,12 +363,12 @@ def test_startup_failure_cleans_all_components_and_retains_native_errors() -> No
         with pytest.raises(BaseExceptionGroup) as observed:
             async with app.router.lifespan_context(app):
                 raise AssertionError("A failed startup cannot enter the request-serving lifespan")
-        assert isinstance(observed.value.exceptions[0], RuntimeFailure)
-        assert observed.value.exceptions[0].code == "LOGGING_FAILED"
-        assert len(observed.value.exceptions) == len(app.state.components) + 2
-        assert any(isinstance(error, EvaluationFailure) for error in observed.value.exceptions)
-        for controller in (app.state.controller, app.state.unieval):
-            assert controller.stopping and controller.loading_task is None
-            assert controller.worker.process is None and controller.worker.exit_confirmed
+        startup, component_cleanup, host_cleanup = observed.value.exceptions
+        assert isinstance(startup, RuntimeFailure) and startup.code == "LOGGING_FAILED"
+        assert isinstance(component_cleanup, RuntimeFailure)
+        assert component_cleanup.code == "LOGGING_FAILED"
+        assert isinstance(host_cleanup, RuntimeFailure) and host_cleanup.code == "LOGGING_FAILED"
+        assert app.state.unieval.stopping and app.state.unieval.loading_task is None
+        assert app.state.unieval.worker.process is None and app.state.unieval.worker.exit_confirmed
 
     asyncio.run(check())

@@ -69,7 +69,7 @@ class DatedDay:
 def _refuse_a_dated(parts: tuple[str, ...], expected: str) -> NoReturn:
     raise ValueError(
         f"{'/'.join(parts)} is not a {expected} of the published day tree. Everything below a "
-        "year directory here is written by assemble.day_dir, so a name this pass cannot read "
+        "year directory here uses the shared UTC day layout, so a name this pass cannot read "
         "as a date means something else is writing there - and a cleanup that skipped it "
         "quietly would leave files nothing accounts for"
     )

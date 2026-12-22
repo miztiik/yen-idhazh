@@ -1,7 +1,7 @@
 /** Which named compact period or raw UTC day holds the Council's evidence? */
 import { CompactIndexSchema, FileIdNameSchema, compactPeriods } from "@idhazh/common-contracts";
 import type { CompactIndex } from "@idhazh/common-contracts";
-import { CouncilLedgerSourceCorrupt, CouncilLedgerSourceMissing } from "./council-ledger-source";
+import { CouncilLedgerEvidenceRefused, CouncilLedgerSourceCorrupt, CouncilLedgerSourceMissing } from "./council-ledger-source";
 import type { CouncilLedgerSource } from "./council-ledger-source";
 import type { CouncilLedgerSpec } from "./council-ledger-registration";
 import { buildCompactPath, buildRawDayPath, toRelativePath } from "./ledger-paths";
@@ -24,16 +24,23 @@ export function reportCouncilLedgerGap(source: CouncilLedgerSource, ledger: stri
   process.stderr.write(`${JSON.stringify({ event: "council-ledger-evidence-unavailable", ledger, input, error: name })}\n`);
 }
 
+function parseCouncilCompactIndex(bytes: Uint8Array, registration: LedgerRegistration, period: CompactPeriod) {
+  try {
+    const index = CompactIndexSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+    if (index.ledger !== registration.name || index.period !== period) {
+      throw new Error("Council ledger index differs from its declared address");
+    }
+    return new Map(compactPeriods(index).map(entry => [entry.covers, entry]));
+  } catch (error) {
+    throw new CouncilLedgerEvidenceRefused(registration.name, "Council ledger index failed verification", { cause: error });
+  }
+}
+
 export async function loadCouncilCompactIndexes(source: CouncilLedgerSource, registration: LedgerRegistration) {
   const indexes = await Promise.all(PRECEDENCE.map(async period => {
     try {
       const bytes = await source.read(["compact", ...registration.prefix, "index", `${period}.json`].join("/"));
-      if (bytes === undefined) return undefined;
-      const index = CompactIndexSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
-      if (index.ledger !== registration.name || index.period !== period) {
-        throw new Error("Council ledger index differs from its declared address");
-      }
-      return new Map(compactPeriods(index).map(entry => [entry.covers, entry]));
+      return bytes === undefined ? undefined : parseCouncilCompactIndex(bytes, registration, period);
     } catch (error) {
       reportCouncilLedgerGap(source, registration.name, period, error);
       return null;
@@ -60,7 +67,7 @@ export async function readCouncilRawDay(source: CouncilLedgerSource, registratio
     for (const member of await source.members(path)) {
       try {
         if (!FileIdNameSchema.safeParse(member).success) {
-          throw new Error("Council ledger day contains an undeclared member");
+          throw new CouncilLedgerEvidenceRefused(registration.name, "Council ledger day contains an undeclared member");
         }
         const bytes = await source.read(`${path}/${member}`);
         if (bytes === undefined) throw new CouncilLedgerSourceMissing("An expected Council raw source is missing");
@@ -85,7 +92,7 @@ export async function readCouncilCompactSource(
   source: CouncilLedgerSource, registration: LedgerRegistration, spec: CouncilLedgerSpec, { period, entry }: CompactSource,
 ) {
   const compact = toRelativePath(".", buildCompactPath(".", registration.prefix, {
-    tier: "compact", period, covers: entry.covers, builtFrom: 0,
+    period, covers: entry.covers,
   }));
   const stem = compact.slice(0, -PATH_FORMATS[0].length);
   for (const format of PATH_FORMATS) {

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   CandidateRejectionRecordSchema, FeedIngestCandidateSchema,
-  ArticleContentEvidenceSchema,
+  ArticleConcealedTextEvidenceSchema, ArticleContentEvidenceSchema,
   FeedIngestEventSchema, FeedIngestEventDataSchema, FileEnvelopeSchema, PlannerFileEnvelopeSchema, PlannerStoredFileEnvelopeSchema,
   PlannerLedgerNameSchema, PLANNER_ROW_SCHEMA_VERSIONS,
   REASON_STAGES, REQUIRED_DETAILS, RejectionDetailsSchema,
@@ -217,7 +217,7 @@ describe("rejection evidence", () => {
     }).success).toBe(true);
     expect(CandidateRejectionRecordSchema.safeParse({ ...base, subject: "feed" }).success).toBe(false);
     expect(CandidateRejectionRecordSchema.safeParse({ ...base, canonical_url: null }).success).toBe(false);
-    for (const drop_reason of ["MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY"]) {
+    for (const drop_reason of ["MEDIA_CONTENT", "PRESS_RELEASE", "LINK_HEAVY", "CONCEALED_TEXT"]) {
       expect(CandidateRejectionRecordSchema.safeParse({
         ...base, subject: "feed", candidate_id: null, canonical_url: null, url_key: null, title: null,
         stage: "harvest-feeds", drop_reason, details: { media_match: "url", matched_url_marker: "configured/" },
@@ -237,6 +237,10 @@ describe("rejection evidence", () => {
         list_items: 11, opening_sample_chars: 600, press_release_marker_index: 0,
       },
       sample_chars_limit: 600, max_link_density: 0.4, max_list_items: 10, list_word_limit: 150,
+      concealed_text_evidence: {
+        title: { invisible_in_word_chars: 0, tag_chars_outside_flags: 0, bidi_override_chars: 0, readable_base64_runs: 0 },
+        body: { invisible_in_word_chars: 24, tag_chars_outside_flags: 10, bidi_override_chars: 0, readable_base64_runs: 1 },
+      },
       diagnostics: HarvestDiagnosticsSchema.parse({
         extraction_failure: "missing-document-root", failure_code: "unknown",
         stopped_stage: "extract", detail: "missing-document-root", fetch_ms: 1, extract_ms: 1,
@@ -252,6 +256,30 @@ describe("rejection evidence", () => {
         expect(CandidateRejectionRecordSchema.safeParse({ ...row, details: { ...details, [field]: null } }).success).toBe(false);
       }
     }
+  });
+
+  test("a concealed-text refusal travels as counts and a feed-and-reason row, never as page text", () => {
+    const none = { invisible_in_word_chars: 0, tag_chars_outside_flags: 0, bidi_override_chars: 0, readable_base64_runs: 0 };
+    const concealed_text_evidence = { title: none, body: { ...none, invisible_in_word_chars: 24, tag_chars_outside_flags: 10 } };
+    const record = {
+      ...rejection(), drop_reason: "CONCEALED_TEXT", details: { concealed_text_evidence },
+    };
+    expect(CandidateRejectionRecordSchema.parse(record).details.concealed_text_evidence).toEqual(concealed_text_evidence);
+    expect(CandidateRejectionRecordSchema.safeParse({ ...record, details: {} }).success).toBe(false);
+    expect(CandidateRejectionRecordSchema.safeParse({ ...record, stage: "harvest-feeds" }).success).toBe(false);
+    expect(CandidateRejectionRecordSchema.safeParse({ ...record, version: "2026-12-10" }).success).toBe(false);
+    for (const invalid of [
+      { ...concealed_text_evidence, raw_text: "hidden" }, { title: none }, { ...concealed_text_evidence, body: { ...none, extra: 1 } },
+      { ...concealed_text_evidence, body: { ...none, tag_chars_outside_flags: -1 } },
+      { ...concealed_text_evidence, body: { ...none, bidi_override_chars: 1.5 } },
+    ]) expect(ArticleConcealedTextEvidenceSchema.safeParse(invalid).success).toBe(false);
+    const row = {
+      run_id: run, attempt: 1, date: day, candidate_id: createCandidateId(), url_key: deriveUrlKey(url), feed_id: source.feed_id,
+      stage: "screen-article-candidates" as const, reason_code: "CONCEALED_TEXT", freshness_cutoff_at: null,
+    };
+    expect(RejectedArticleRowSchema.parse(row)).toEqual({ ...row, ...ArticleFetchEvidenceSchema.parse({}) });
+    expect(RejectedArticleRowSchema.safeParse({ ...row, stage: "harvest-feeds" }).success).toBe(false);
+    expect(RejectedArticleRowSchema.safeParse({ ...row, concealed_text_evidence }).success).toBe(false);
   });
 
   test("separates strict current reasons from bounded retained ledger reasons", async () => {

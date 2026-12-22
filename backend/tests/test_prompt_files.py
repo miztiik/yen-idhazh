@@ -2,31 +2,27 @@
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import re
 from pathlib import Path
+from string import Template
 from typing import TypedDict
 
 import pytest
 from pydantic import ValidationError
-from support.judge_reader import ProtocolReplies, native_reply
 from support.models import a_markers
 from support.paths import CONFIG_DIR
-from support.prompts import WIND_TEXT, candidates_for, chart_data_over
+from support.prompts import WIND_TEXT, chart_data_over, summary_payload
 
 from idhazh import config, summarize
 from idhazh.classify import calls
 from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article, ArticleStatus
 from idhazh.contracts.base import derive_text_digest, derive_url_key
-from idhazh.contracts.digest_day import DigestItem
-from idhazh.contracts.eval_row import ConfidenceBand
 from idhazh.contracts.knobs.prompts import PromptFilesConfig
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualType
 from idhazh.load_prompt_text import load_prompt_text
-from idhazh.similarity import judge, prompt, stamps
 from utilities import model_runtime
 
 
@@ -38,12 +34,18 @@ class PromptLocation(TypedDict):
 def configured_root(root: Path) -> config.Settings:
     """Copy the loader's named configuration inputs, with no prompt directory inventory."""
     current = config.load(CONFIG_DIR)
-    for digest in current.digests:
-        named = digest.path.removeprefix("config/")
+    cluster_pointer = json.loads((CONFIG_DIR / "cluster-stories" / "settings.json").read_text(encoding="utf-8"))
+    cluster_recipe = str(cluster_pointer["recipe_file"]).removeprefix("config/")
+    named_files = (
+        *(digest.path.removeprefix("config/") for digest in current.digests),
+        "appearance.json",
+        "cluster-stories/settings.json",
+        cluster_recipe,
+    )
+    for named in named_files:
         target = root / named
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((CONFIG_DIR / named).read_bytes())
-    (root / "appearance.json").write_bytes((CONFIG_DIR / "appearance.json").read_bytes())
     return config.load(root)
 
 
@@ -65,20 +67,6 @@ def article() -> Article:
         status=ArticleStatus.OK,
         extractor_version="test",
         sanitizer_version="test",
-    )
-
-
-def item(summary: str, index: int) -> DigestItem:
-    return DigestItem(
-        item_id=f"ai-0{index}",
-        vertical="ai",
-        title="Report",
-        source_url=f"https://example.test/{index}",
-        source_id="source",
-        source_name="Source",
-        summary=summary,
-        band=ConfidenceBand.HIGH,
-        introduced_by_run=1,
     )
 
 
@@ -206,14 +194,18 @@ def test_undeclared_placeholders_never_reach_a_request(tmp_path: Path, task: str
         if task == "summarize_article":
             summarize.system_prompt(prompt_files=files, config_dir=tmp_path)
         elif task == "compare_articles":
-            prompt.system_turn(prompt_files=files, config_dir=tmp_path)
+            Template(load_prompt_text(tmp_path, getattr(files, task))).substitute({})
         elif task == "classify_digest_editorial":
             calls.summary_system_prompt(
                 taxonomy=config.load(CONFIG_DIR).taxonomy, prompt_files=files, config_dir=tmp_path,
             )
+        elif task == "plan_visual":
+            calls.visual_user_turn(
+                (VisualType.BAR,), (), prompt_files=files, config_dir=tmp_path,
+            )
         else:
             calls.summary_system_prompt(
-                forms=(VisualType.BAR,), prompt_files=files, config_dir=tmp_path
+                prompt_files=files, config_dir=tmp_path
             )
 
 
@@ -226,6 +218,21 @@ def test_model_description_needs_no_unrelated_prompt_text(
     assert described["request"]["model"] == settings.models.summarizer.id
 
 
+def test_pre_2026_12_15_app_config_discards_retired_verify_story_event_and_current_refuses() -> None:
+    raw = json.loads((CONFIG_DIR / "idhazh.json").read_bytes())
+    raw["prompt_files"]["verify_story_event"] = "prompts/verify-story-event.txt"
+    raw["version"] = "2026-12-13"
+    loaded = AppConfig.model_validate(raw)
+    assert loaded.prompt_files == PromptFilesConfig()
+
+    raw["version"] = "2026-12-15"
+    with pytest.raises(
+        ValidationError,
+        match=re.escape("prompt_files.verify_story_event is gone and nothing replaces it"),
+    ):
+        AppConfig.model_validate(raw)
+
+
 def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> None:
     found = []
     for label in ("first-root", "second-root"):
@@ -233,6 +240,7 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
         settings = configured_root(root)
         texts = {
             "write_digest_summary": f"{label} quote at most $max_verbatim_words words.\n",
+            "classify_digest_editorial": f"{label} classification.\n",
             "plan_visual": f"{label} visual.\n",
             "summarize_article": f"{label} standalone.\n",
             "compare_articles": f"{label} comparison.\n",
@@ -243,42 +251,22 @@ def test_real_consumers_and_stamps_follow_two_selected_roots(tmp_path: Path) -> 
             target.write_text(text, encoding="utf-8", newline="\n")
         options: PromptLocation = {"prompt_files": settings.app.prompt_files, "config_dir": root}
         source = Article.model_validate(article().model_dump() | {"text": WIND_TEXT})
-        table, data = chart_data_over(source, WIND_TEXT, config_dir=root)
+        _, data = chart_data_over(source, WIND_TEXT, config_dir=root)
         for shown in (data, ()):
-            request = calls.build_summary_request(
-                source,
-                shown,
-                model_id=settings.models.summarizer.id,
-                server=settings.models.summarizer.server,
-                sampling=settings.models.summarizer.sampling,
-                markers=a_markers(),
-                candidates=candidates_for(table, WIND_TEXT),
-                **options,
-            )
-            rendered = str(request["prompt"])
+            request = summary_payload(source, data=shown, config_dir=root)
+            rendered = "\n".join(message["content"] for message in request["messages"])
             assert label in rendered
             assert (f"{label} visual." in rendered) is bool(shown)
             assert rendered.count(WIND_TEXT) == 1
         assert label in summarize.system_prompt(settings.app.summarize, **options)
-        plain = settings.models.summarizer.model_copy(update={"thinking_close": None})
-        settings = dataclasses.replace(
-            settings, models=settings.models.model_copy(update={"summarizer": plain, "judge": None}),
-            explicit_models_file=settings.app.models_file,
+        compare_digest = derive_text_digest(
+            load_prompt_text(root, settings.app.prompt_files.compare_articles)
         )
-        replies = ProtocolReplies(native_reply("YES"))
-        left, right = item("First report.", 1), item("Second report.", 2)
-        for a, b in ((left, right), (right, left)):
-            judge.read_once(
-                a.summary, b.summary, client=replies, settings=settings, markers=a_markers()
-            )
-        assert all(label in str(body["prompt"]) for body in replies.decodes)
-        stamp = stamps.judge_inputs(settings)
-        assert stamp.prompt_digest == derive_text_digest(prompt.prompt_text(**options))
         found.append(
             (
                 summarize.prompt_inputs(settings.app.summarize, **options),
                 calls.prompt_inputs(markers=a_markers(), **options),
-                stamp.prompt_digest,
+                compare_digest,
             )
         )
     assert all(left != right for left, right in zip(*found, strict=True))

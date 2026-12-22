@@ -1,25 +1,23 @@
 /** Deterministic model instruments rules over bounded fixtures; no browser, build, or layout matrix. */
 import { expect, test } from '@playwright/test';
-import { DRAWN_BY, UNDRAWN, RECORDED, evalDays, type EvalInput } from '../src/lib/console/eval-instruments';
+import { DRAWN_BY, UNDRAWN, evalDays, type EvalInput } from '../src/lib/console/eval-instruments';
 import { SCORE_COLUMNS } from '../src/lib/server/ledger-rows';
 const FIXTURE: EvalInput[] = [
-    { date: '2026-04-02', hhem: '0.90', hhem_delta: '0', compression: '0.20', coherence: '0.10' },
-    { date: '2026-04-02', hhem: '0.80', hhem_delta: '0', compression: '0.40', coherence: '-0.30' },
-    { date: '2026-04-01', hhem: '0.50', hhem_delta: '0.10', compression: '0.10' },
-    { date: '2026-04-01', hhem: '0.60', hhem_delta: '-0.20', compression: '0.30' },
-    { date: '2026-04-01', hhem: '0.70', hhem_delta: '0', compression: '0.50' },
-    { date: '2026-04-01', hhem: '0.90', hhem_delta: '0', compression: '0.70' },
-    { date: '2026-04-03', hhem: '', compression: '' },
+    { date: '2026-04-02', hhem: '0.90', hhem_delta: '0' },
+    { date: '2026-04-02', hhem: '0.80', hhem_delta: '0' },
+    { date: '2026-04-01', hhem: '0.50', hhem_delta: '0.10' },
+    { date: '2026-04-01', hhem: '0.60', hhem_delta: '-0.20' },
+    { date: '2026-04-01', hhem: '0.70', hhem_delta: '0' },
+    { date: '2026-04-01', hhem: '0.90', hhem_delta: '0' },
+    { date: '2026-04-03', hhem: '' },
     { date: '', hhem: '0.99' },
     { date: '2026-04-04', hhem: 'n/a' },
     { date: '2026-04-04', hhem: '0.85' }
 ];
-test('recorded instruments retain their approved receivers without inventing a checker result', () => {
-    const receivers: Readonly<Record<string, string>> = {
-        compression: 'summary-length', coherence: 'daily-figures'
-    };
-    expect(RECORDED.map((instrument) => instrument.id).sort()).toEqual(Object.keys(receivers).sort());
-    for (const id of Object.keys(receivers)) expect(DRAWN_BY[id]).toBe(receivers[id]);
+test('every current eval score has exactly one console receiver or an explicit non-measurement role', () => {
+    expect(DRAWN_BY.compression).toBe('summary-length');
+    expect(DRAWN_BY.coherence).toBeUndefined();
+    expect(SCORE_COLUMNS).not.toContain('coherence');
     for (const id of Object.keys(UNDRAWN)) {
         expect(DRAWN_BY[id]).toBeUndefined();
         expect(SCORE_COLUMNS).not.toContain(id);
@@ -44,14 +42,9 @@ test.describe('the arithmetic', () => {
         const blank = days[2];
         expect(blank.matched).toBe(0);
         expect(blank.matchMid).toBeNull();
-        expect(blank.recorded.compression).toBeNull();
         const bad = days[3];
         expect(bad.matched).toBe(1);
         expect(bad.matchMid).toBe(85);
-    });
-    test('a cosine keeps its own scale and is never read as a percent', () => {
-        const days = evalDays(FIXTURE);
-        expect(days[1].recorded.coherence).toBe(0.1);
     });
     test('a row with no day is dropped rather than pooled into an empty one', () => {
         const days = evalDays(FIXTURE);
@@ -65,7 +58,7 @@ test.describe('the arithmetic', () => {
             { date: '2026-05-01', hhem: '0.40', hhem_delta: '0' },
             { date: '2026-05-01', hhem: '0.90', hhem_delta: '-0.10' },
             { date: '2026-05-01', hhem: '0.70', hhem_delta: '0.20' },
-            { date: '2026-05-03', hhem: '', hhem_delta: '', compression: '0.333' }
+            { date: '2026-05-03', hhem: '', hhem_delta: '' }
         ]);
         expect(days.map((day) => day.date)).toEqual(['2026-05-01', '2026-05-02', '2026-05-03']);
         expect(days.map((day) => ({
@@ -75,8 +68,7 @@ test.describe('the arithmetic', () => {
             mid: day.matchMid,
             high: day.matchHigh,
             widerDiffers: day.widerDiffers,
-            widestGap: day.widestGap,
-            compression: day.recorded.compression
+            widestGap: day.widestGap
         }))).toEqual([
             {
                 date: '2026-05-01',
@@ -85,8 +77,7 @@ test.describe('the arithmetic', () => {
                 mid: 70,
                 high: 90,
                 widerDiffers: 2,
-                widestGap: 20,
-                compression: null
+                widestGap: 20
             },
             {
                 date: '2026-05-02',
@@ -95,8 +86,7 @@ test.describe('the arithmetic', () => {
                 mid: 80,
                 high: 80,
                 widerDiffers: 1,
-                widestGap: 5,
-                compression: null
+                widestGap: 5
             },
             {
                 date: '2026-05-03',
@@ -105,8 +95,7 @@ test.describe('the arithmetic', () => {
                 mid: null,
                 high: null,
                 widerDiffers: 0,
-                widestGap: 0,
-                compression: 33
+                widestGap: 0
             }
         ]);
     });

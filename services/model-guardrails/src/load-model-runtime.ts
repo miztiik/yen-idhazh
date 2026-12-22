@@ -3,6 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { Sha256Schema, SlugSchema } from "@idhazh/common-contracts";
+import { buildReasoningRequestFields } from "@idhazh/common-contracts/reasoning-request-fields";
+import type { SummarizerReasoning } from "@idhazh/common-contracts/summarizer-reasoning";
+import { decideDigestThinking } from "./decide-digest-thinking";
+import { readChatCompletion } from "./read-chat-completion";
 
 const ModelEntrySchema = z.object({
   id: SlugSchema,
@@ -12,7 +16,6 @@ const ModelEntrySchema = z.object({
   sampling: z.record(z.string(), z.unknown()),
   server: z.record(z.string(), z.unknown()),
   chat_template_kwargs: z.record(z.string(), z.unknown()).default({}),
-  thinking_kwarg: z.string().min(1).nullable().default(null),
   thinking_close: z.string().min(1).nullable().default(null),
   reasoning_delimiters: z.tuple([z.string().min(1), z.string().min(1)]).nullable().default(null),
 });
@@ -29,6 +32,7 @@ export type ActiveModelRuntime = {
   sampling: Record<string, unknown>;
   cachePrompt: boolean;
   chatTemplateKwargs: Record<string, unknown>;
+  /** Whether this run thinks: the preset's own declaration, or the digest's `summarizer_reasoning` where the caller passed one. */
   thinkingEnabled: boolean;
   reasoningDelimiters: readonly [string, string] | null;
 };
@@ -46,6 +50,77 @@ export const SUMMARY_OUTPUT_SCHEMA = {
 const COMPLETION_DISABLERS = new Set(["grammar", "grammar_lazy", "grammar_triggers", "response_format"]);
 const MAX_RESPONSE_BYTES = 1_048_576;
 
+export class ModelHttpError extends Error {
+  constructor(
+    readonly status: number,
+    url: string,
+    readonly context?: { promptTokens: number | null; windowTokens: number | null },
+  ) {
+    super(`Model server returned HTTP ${status} for ${url}`);
+    this.name = "ModelHttpError";
+  }
+}
+
+export class ModelResponseError extends Error {
+  constructor(message: string, cause?: unknown) {
+    super(message, { cause });
+    this.name = "ModelResponseError";
+  }
+}
+
+/** Read only the bounded native context refusal, never its message text. */
+export async function readModelHttpError(response: Response, url: string, signal?: AbortSignal): Promise<ModelHttpError> {
+  if (response.status !== 400 || response.body === null) {
+    await response.body?.cancel();
+    return new ModelHttpError(response.status, url);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        return new ModelHttpError(response.status, url);
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    signal?.throwIfAborted();
+    return new ModelHttpError(response.status, url);
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    return new ModelHttpError(response.status, url);
+  }
+  const shape = z.object({
+    error: z.object({
+      type: z.literal("exceed_context_size_error"),
+      n_prompt_tokens: z.unknown().optional(),
+      n_ctx: z.unknown().optional(),
+    }),
+  }).safeParse(parsed);
+  const prompt = shape.success ? z.int().nonnegative().safe().safeParse(shape.data.error.n_prompt_tokens) : undefined;
+  const window = shape.success ? z.int().positive().safe().safeParse(shape.data.error.n_ctx) : undefined;
+  return new ModelHttpError(response.status, url, shape.success ? {
+    promptTokens: prompt?.success ? prompt.data : null,
+    windowTokens: window?.success ? window.data : null,
+  } : undefined);
+}
+
 export type NativeCompletionReply = {
   content: string;
   reasoningContent: string | null;
@@ -60,21 +135,29 @@ export type ModelTransport = (
   signal?: AbortSignal,
 ) => Promise<Record<string, unknown>>;
 
+/**
+ * `summarizerReasoning` is the digest's optional setting of that name, and only digest-side callers pass it. Left out, the
+ * preset decides: the run thinks when it declares `thinking_close`, which is what a judge loading its own preset reads
+ * back as `thinkingEnabled`.
+ */
 export async function loadActiveModelRuntime(
   configRoot: string,
   modelsFile: string,
   baseUrl: string,
+  summarizerReasoning?: SummarizerReasoning,
 ): Promise<ActiveModelRuntime> {
   const raw = await readFile(join(configRoot, modelsFile), "utf8");
   const { summarizer } = GuardrailsModelFileSchema.parse(JSON.parse(raw));
   if (summarizer.declared_for !== summarizer.sha256) {
     throw new Error(`Model settings in ${modelsFile} are not declared for sha256 ${summarizer.sha256}`);
   }
-  const thinkingEnabled = summarizer.thinking_close !== null;
-  const chatTemplateKwargs: Record<string, unknown> = { ...summarizer.chat_template_kwargs };
-  if (summarizer.thinking_kwarg !== null && !(summarizer.thinking_kwarg in chatTemplateKwargs)) {
-    chatTemplateKwargs[summarizer.thinking_kwarg] = thinkingEnabled;
-  }
+  const thinkingEnabled = decideDigestThinking({
+    summarizerReasoning, presetThinks: summarizer.thinking_close !== null, modelsFile,
+  });
+  const { chat_template_kwargs: chatTemplateKwargs } = buildReasoningRequestFields({
+    chatTemplateKwargs: summarizer.chat_template_kwargs,
+    thinking: thinkingEnabled,
+  });
   const cachePrompt = "--cache-prompt" in summarizer.server && summarizer.server["--cache-prompt"] !== false;
   return {
     modelId: summarizer.id,
@@ -120,21 +203,22 @@ export async function defaultModelTransport(
     signal: combined,
   } satisfies RequestInit & { timeout: false; signal: AbortSignal });
   if (!response.ok) {
-    throw new Error(`Model server returned HTTP ${response.status} for ${url}`);
+    throw await readModelHttpError(response, url, combined);
   }
   const buffer = await response.arrayBuffer();
   if (buffer.byteLength > MAX_RESPONSE_BYTES) {
-    throw new Error(`Model server response exceeded ${MAX_RESPONSE_BYTES} bytes`);
+    throw new ModelResponseError(`Model server response exceeded ${MAX_RESPONSE_BYTES} bytes`);
   }
-  const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+  } catch (error) {
+    throw new ModelResponseError("Model server response is not valid UTF-8 JSON", error);
+  }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error("Model server response must be a JSON object");
+    throw new ModelResponseError("Model server response must be a JSON object");
   }
   return parsed as Record<string, unknown>;
-}
-
-function asNonNegativeInt(value: unknown): number | null {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : null;
 }
 
 export async function requestCanaryCompletion(input: {
@@ -153,9 +237,7 @@ export async function requestCanaryCompletion(input: {
       { role: "user", content: input.userPrompt },
     ],
     add_generation_prompt: true,
-    ...(Object.keys(runtime.chatTemplateKwargs).length > 0
-      ? { chat_template_kwargs: runtime.chatTemplateKwargs }
-      : {}),
+    chat_template_kwargs: runtime.chatTemplateKwargs,
   };
   const rendered = await send(`${runtime.baseUrl}/apply-template`, templateBody, runtime.timeoutMs, input.signal);
   const prompt = rendered.prompt;
@@ -176,27 +258,18 @@ export async function requestCanaryCompletion(input: {
   const completionPayload: Record<string, unknown> = {
     ...samplingCopy,
     model: runtime.modelId,
-    prompt,
+    messages: templateBody.messages,
+    chat_template_kwargs: runtime.chatTemplateKwargs,
     stream: false,
     cache_prompt: runtime.cachePrompt,
-    json_schema: SUMMARY_OUTPUT_SCHEMA,
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: "summary", strict: true, schema: SUMMARY_OUTPUT_SCHEMA },
+    },
   };
-  const reply = await send(`${runtime.baseUrl}/completions`, completionPayload, runtime.timeoutMs, input.signal);
-  const content = typeof reply.content === "string"
-    ? reply.content
-    : Array.isArray(reply.choices) && typeof (reply.choices[0] as { text?: unknown })?.text === "string"
-      ? ((reply.choices[0] as { text: string }).text)
-      : "";
-  const reasoningContent = typeof reply.reasoning_content === "string" && reply.reasoning_content.length > 0
-    ? reply.reasoning_content
-    : null;
-  const timings = typeof reply.timings === "object" && reply.timings !== null
-    ? (reply.timings as Record<string, unknown>)
-    : {};
-  const usage = typeof reply.usage === "object" && reply.usage !== null
-    ? (reply.usage as Record<string, unknown>)
-    : {};
-  const promptTokens = asNonNegativeInt(usage.prompt_tokens) ?? asNonNegativeInt(timings.prompt_n);
-  const completionTokens = asNonNegativeInt(usage.completion_tokens) ?? asNonNegativeInt(timings.predicted_n);
+  const reply = readChatCompletion(await send(
+    `${runtime.baseUrl}/v1/chat/completions`, completionPayload, runtime.timeoutMs, input.signal,
+  ));
+  const { content, reasoningContent, promptTokens, completionTokens } = reply;
   return { content, reasoningContent, promptTokens, completionTokens };
 }

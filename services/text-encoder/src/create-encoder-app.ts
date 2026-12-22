@@ -1,4 +1,4 @@
-/** Guard the three native routes and drain admitted encoder work before disposal. */
+/** Guard the native vector route and drain admitted work before disposal. */
 import { timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import type { ApiApplication, ApiBindings } from "@idhazh/serve-pipeline-apis/app";
@@ -96,7 +96,11 @@ export function createEncoderApp(input: {
     failed = true;
     return refuse(c.req.raw, "ENCODING_FAILED", 500);
   });
-  const methods = new Map([[ENCODE_PATH, "POST"], [HEALTH_PATH, "GET"], [SCHEMA_PATH, "GET"]]);
+  const methods = new Map([
+    [ENCODE_PATH, "POST"],
+    [HEALTH_PATH, "GET"],
+    [SCHEMA_PATH, "GET"],
+  ]);
   return {
     maxRequestBodyBytes: settings.max_body_bytes,
     idleTimeoutMode: "per_request_opt_out",

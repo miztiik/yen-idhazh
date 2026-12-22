@@ -32,7 +32,8 @@ export function resolvePlanRequest(raw: unknown, config: FeedIngestConfig) {
     throw new PlanError("INVALID_REQUEST", error.message, "shards");
   }
   return {
-    ...request, shards: partition.dispatch_count, partition_strategy: partition.strategy,
+    ...request, partition_strategy: partition.strategy,
+    ...(partition.shards === undefined ? {} : { shards: partition.shards }),
     article_limit: request.article_limit ?? config.curate_articles.article_limit,
   };
 }

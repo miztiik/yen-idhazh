@@ -1,6 +1,6 @@
 # Guards, alarms and limits
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-19
 
 Some numbers in `config/` are not there to be tuned. They are there to stop a
 bug running for six hours, to say out loud that something has changed, or to
@@ -11,22 +11,37 @@ one, is [../config.md](../config.md).
 
 ## The run shape, and who reads each number
 
-The plan step records the count this run dispatches. Without an operator choice,
-it derives `min(ceil(items / run.shard_size), run.max_parallel)` from the final
-planned items; a manual dispatch keeps the operator's `shards` choice. The
-worker matrix and its concurrency cap both read that recorded count. A config
-test ensures `run.max_parallel` does not exceed the largest dispatch choice,
-so a derived count cannot be silently clamped after planning.
+The feed planner decides how many workers a digest run dispatches. Unless a
+manual dispatch names a count, it derives the count from the articles it
+selected: `partition.shard_size` articles per worker, within `partition.min_shards` and
+`partition.max_shards` in `config/feed-ingest-plan.json`
+([partitioning](../../architecture/sources/feed-partitioning.md#allocation-and-persistence)).
+A count a manual dispatch names must fall inside the same bounds
+([dispatch inputs](../../reference/ci-dispatch-inputs.md)). The worker
+matrix and its concurrency cap both read the count the planner outputs.
+A config that still spells `run.shard_size` or `run.max_parallel` fails by name:
+they are `partition.shard_size` and `partition.max_shards` in
+`config/feed-ingest-plan.json`. A configuration dated before 2026-12-11 has them
+discarded on read.
 
-The `work` job reads its own timeout from `run.shard_timeout_minutes` from
-2026-08-27. That knob had no reader while the workflow set the job to 330
-minutes, so config said 150 and production ran 330.
+The retired `run.safety_ceiling_per_day` is discarded from configurations dated
+before 2026-12-19 and refused in current configurations. Publication checks
+actual site bytes rather than refusing eligible items based on a daily count.
+The retired `run.safety_ceiling_per_run` is discarded from explicitly stamped
+configurations through 2026-12-19, including the earlier same-day format; an
+unstamped configuration is current and refuses that key. Neither retired key
+affects sizing. The planner's `curate_articles.article_limit` is the only batch
+limit; an explicit positive dispatch value overrides it for that invocation.
 
-Treating a worker as five items is still false, and for the opposite reason:
-`shard_size` decides how few workers a small day is worth, and a full day at the
-item ceiling gives a worker 10 across eight workers. A model adoption measures
-the actual worker population and its own worst worker. It does not divide by
-five, and it does not assume this bound already fits it
+The `work` job's timeout is `run.shard_timeout_minutes`: the planner job reads it
+from `config/idhazh.json` and hands every worker the same value.
+
+Treating a worker as `partition.shard_size` items is still false:
+`partition.shard_size` decides how few workers a small batch is worth, and a
+batch spread across the configured maximum can give each worker more than that.
+A model adoption
+measures the actual worker population and its own worst worker. It does not
+divide by `partition.shard_size`, and it does not assume this bound already fits it
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
 
 ## Why the council's runner numbers are a block of their own
@@ -47,20 +62,30 @@ What stayed with the work shard: `run.shard_timeout_minutes` and `run.shard_wrap
 
 A guard, an alarm and a limit look identical in JSON, so the name and the comment carry the whole difference:
 
-- `run.safety_ceiling_per_run` is a **per-run safety ceiling**, configured in
-  [`config/idhazh.json`](../../../config/idhazh.json). `items_planned` has
-  matched the configured ceiling on every run since 2026-08-25, so supply
-  overtook the original crash guard and it now bounds the size of a run.
-  Maintainer decision, 2026-09-05: lower the ceiling so a run gives up items
-  less likely to be worth reading, such as a second copy of a story already
-  chosen or an item from a feed publishing badly - see
-  [../../architecture/sources/discovery.md](../../architecture/sources/discovery.md).
-  Which items are dropped is an editorial call and not an arbitrary cut: a
-  duplicate goes before a desk's only story. Lowering the ceiling also shrinks
-  the worst case every downstream bound is checked against - a smaller run is
-  a smaller worst shard - see [Design rationale](#design-rationale).
-- **the summarize entry carries no decode cap, and that is a decision rather than an omission.** It held two until 2026-09-21 - `max_answer_tokens` at 900 and `max_think_tokens` at null - and each sent a number where llama-server's own default is already unbounded by anything but the window, on a server started with no prediction flag. The answer cap guarded the single call `validate` sends and never reached the call a day actually makes. That call has a budget of its own: it runs to the model file's response limit, `sampling.max_tokens`, 8,192 in every committed model file. The thinking cap is the worked example of this section failing the other way: 256 was never read off any of these weights, it sat below every published thinking budget we could find, and it landed in the band where a thought is **cut rather than finished**, which scores worse than no thought at the same budget ([arxiv 2504.09858](https://arxiv.org/abs/2504.09858)). Maintainer ruling, 2026-09-17, made it null; on 2026-09-21 both fields went. What bounds a decode now already existed and already fails loudly per item: `request_timeout_minutes` lands `model_timed_out`, and the window with no context shift lands `context_exceeded`. A config still spelling either name, or the older `max_output_tokens`, is refused by name.
-- `models.summarizer.request_timeout_minutes` is a **per-request guard**. It limits one summarizer POST, not the shard. It sits beside the sampling block rather than inside it, because it is how long the client waits and never goes on the wire - a key inside that block is splatted into the request body. It protects the day from one model request that accepts a connection and never replies: that item records `model_timed_out`, and the worker continues. Size it from current slowest-host item measurements in [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md). `run.shard_timeout_minutes` stays the outer bound for the whole shard.
+- `curate_articles.article_limit` in `config/feed-ingest-plan.json` bounds one
+  selected batch. Worker fan-out follows the actual selected count; publication
+  has no additional count veto. Size a smaller batch or more workers when
+  measured shard duration requires it.
+- **The summarize config carries no decode cap.** It held two until 2026-09-21:
+  `max_answer_tokens` at 900, which applied to validation rather than the worker,
+  and `max_think_tokens`, which was null after a fixed allowance of 256 proved
+  too short for a finished thought ([arxiv 2504.09858](https://arxiv.org/abs/2504.09858)).
+  Current requests use the model file and the
+  [summary and visual budget rules](../../architecture/summarize/prompt.md#the-output-budget).
+  A config still spelling either retired name, or `max_output_tokens`, is refused by name.
+- `models.summarizer.request_timeout_minutes` is a **per-request guard**.
+  It is a client wait, not a sampling field. A thinking summary request keeps
+  twice the configured allowance because it covers both former spans; the
+  separate visual request gets one allowance. A summary timeout records
+  `model_timed_out`; a visual timeout leaves the valid summary publishable.
+  Size the setting from slowest-host item measurements in
+  [pipeline cost](../../reference/pipeline-cost.md).
+  `run.shard_timeout_minutes` stays the outer bound for the whole shard.
+- Native Digest Work bounds each owned reply before decoding it.
+  `text_analysis.max_response_bytes` caps entity and sentence evidence at
+  8 MiB by default; `evaluation.max_window_response_bytes` retains the 1 KiB
+  bound for a single faithfulness score. An oversized reply degrades the
+  affected analysis or score, not the shard.
 - `run.shard_timeout_minutes` is a **job backstop**, and it is the outer
   bound the previous line hands off to. Its current value is in
   [`config/idhazh.json`](../../../config/idhazh.json). It is not a budget: the
@@ -70,9 +95,10 @@ A guard, an alarm and a limit look identical in JSON, so the name and the commen
   slowest runner CPU family, not the median; the methodology lives in
   [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs).
   A worker that runs long is answered by lowering
-  `run.safety_ceiling_per_run`, never by raising this past the platform ceiling (Guardrail #2).
+  the planner's `curate_articles.article_limit` or increasing its worker fan-out,
+  never by raising this past the platform ceiling (Guardrail #2).
 - `collect.settled_failure_codes` is a **memory**, not a guard. The committed list names every failure code the planner can act on, including capacity and infrastructure failures. Removing a code permits its retry; an empty list disables this exclusion. The [same-day failure rule](../../architecture/sources/freshness.md#a-failed-article-is-not-retried-on-the-same-utc-day) owns the window and excluded vocabulary.
-- `run.visual_planner_budget_minutes` (40) was a **stage budget** and is gone. It said how long the separate visual planner stage could spend before it stopped asking the model and left the rest of the day undecided, sized *below* the `visuals` job's 50-minute timeout because a job killed at its timeout skips its upload step and loses every decision it had already made. Plan 11 row #6 retired the stage, the job and the knob on 2026-09-13: a picture is now decided inside the shard that read the article, so the only clock over it is `run.shard_timeout_minutes` ([../../architecture/publishing/visuals.md](../../architecture/publishing/visuals.md)).
+- `run.visual_planner_budget_minutes` (40) was a **stage budget** and is gone. It said how long the separate visual planner stage could spend before it stopped asking the model and left the rest of the day undecided, sized *below* the `visuals` job's 50-minute timeout because a job killed at its timeout skips its upload step and loses every decision it had already made. The stage, job and knob were retired on 2026-09-13. The [visual request](../../architecture/publishing/visuals.md) now runs inside the work shard under the request and shard bounds above.
 - `retention.site_budget_mb` (800) is an **alarm**: it logs the remaining headroom, fails no build and deletes nothing. Its 224 MiB margin below the platform cap gives time to respond. The planning target is 14 published days of warning, a maintenance allowance rather than a measured quantity. Check that margin against current built-site growth before claiming how many days it buys ([../../reference/site-weight.md](../../reference/site-weight.md#warning-and-hard-cap)). Deletion is governed separately by the [retention policy](../../architecture/publishing/retention.md).
 - `retention.pages_hard_cap_mb` (1024) is a **limit**, and the only one here that can be tightened and never loosened. Above it `idhazh site-weight` fails the job, because past it the bytes cannot be published at all. It was a `Final` in `backend/idhazh/retention.py` until 2026-09-06 - not editable, and so not readable out of config either, which meant the one number that stops a deploy could not be tightened without a source edit. It is now bounded `le=1024` in the schema: a config naming a smaller cap loads, and one naming a larger cap fails validation with a message naming the bound. That is Guardrail #2's "the budget is the platform, not a preference" held by the schema rather than by trusting nobody to edit a constant. Lowering it is the whole use - it buys an earlier and louder failure while there is still headroom to act in - and no value buys more room, because the 1 GB is GitHub's and not ours. It stays a separate number from the alarm above it: one reports and one stops, and a single number cannot do both jobs ([../../architecture/publishing/layout.md](../../architecture/publishing/layout.md)).
 - `page_weight.ceilings_bytes` names `/404`. It says how heavy a named prerendered page may be on the wire, gzipped, and `frontend/scripts/bundle-gate.mjs` fails the build above it. The unit is `gzip -5` and was `gzip -9` until that day, because `-9` is a level no origin serves - measured then, the live Pages origin served `/console/` in 46,917 bytes against 46,787 at `-5` and 45,077 at `-9`. The object is the single source: the `PageWeightConfig` default in the contract is empty, so a number lives here and nowhere else (Guardrail #6). **A route may be named only if its weight does not move when a run publishes.** `/404` passes - it moves when a person edits source. `/archive/`, `/console/`, `/console/model/` and `/console/machine/` were named until 2026-09-10 and were deleted, because they grow when the pipeline appends a day: the gate fired on ordinary publishing, and the only way past a firing was a bigger number - `/archive/` was raised twice in one day on 2026-08-26 and then removed. **The same numbers failed the other way at the same time**: `/console/` sat at 7.2 times the page it bounded for four days with the build green, because nothing fails when one drifts loose. Setting them all to twice the page, earlier on 2026-09-10, was the same instrument pointed further away and lasted one commit. What they were a proxy for is now asserted directly and with no size number in it: `frontend/scripts/bundle-gate.mjs` fails when a non-home document carries the `introduced_by_run:` day-item marker, and rejects dated documents. This catches the one regression this surface has ever had - a layout inlining a day, 313,300 gzipped bytes on 2026-08-26. A page that renders a day never took a number at all, for the neighbouring reason: the only way under one is to publish fewer items ([../../architecture/publishing/layout.md](../../architecture/publishing/layout.md)).
@@ -85,19 +111,27 @@ A guard set near the working range is the worst of both. It fires on good runs, 
 
 ## Design rationale
 
-**Shard fan-out (`run.max_parallel`) is the scaling lever for wall clock.**
-Each shard runs on its own runner with its own CPUs and RAM, so widening
-`run.max_parallel` shrinks the largest shard proportionally at the cost of
-additional runner setup and model cache restores.
+**Planner index ceilings cover a full window of verified file digests.**
+The compact planner index carries one file digest per packed period. A
+ceiling based on row counts and sizes alone would reject a healthy, filled
+planner window. The payload contract check sizes a full window with those
+digests and keeps the same twofold margin; neither the site cap nor the
+cold console load budget changes.
 
-**`run.safety_ceiling_per_run` and `run.shard_timeout_minutes` are sized
+**Shard fan-out (`partition.max_shards`) is the scaling lever for wall clock.**
+Each shard runs on its own runner with its own CPUs and RAM, so widening
+`partition.max_shards` shrinks the largest shard proportionally at the cost of
+additional runner setup and model cache restores. A digest run dispatches at most
+`partition.max_shards` workers.
+
+**The planner batch limit and `run.shard_timeout_minutes` are sized
 together from live worst-shard readings, never from a retired model's
 arithmetic.** When changing models, quantisations or prompt structure, measure
 the actual slowest-CPU shard population in `item-health` and `task-performance`
 rather than projecting from another model's throughput
 ([../../reference/pipeline-cost.md](../../reference/pipeline-cost.md#what-a-work-shard-costs)).
 If a shard approaches `run.shard_timeout_minutes`, lower
-`run.safety_ceiling_per_run` or widen `run.max_parallel` rather than pushing a
+`curate_articles.article_limit` or widen `partition.max_shards` rather than pushing a
 job timeout toward the 6-hour platform limit.
 
 ## Chart evidence bounds
@@ -115,10 +149,10 @@ or insufficient room selects summary-only without a retry or larger window.
 
 | Option | Why rejected | Authority |
 | --- | --- | --- |
-| A daily item cap as the run-shape knob | It decides how many good articles a day may have before knowing what the day contains. The safety ceiling catches the failure a cap was accidentally also catching. | Reader |
+| A daily item cap as the run-shape knob | It decides how many good articles a day may have before knowing what the day contains, without measuring site size. | Reader |
 | Using a role-level token budget as the summary length control | A length set by a token budget fails as a malformed object rather than as a long summary, so the error names the decoder instead of the prompt. The role's two budgets were retired on 2026-09-21 for a related reason: neither bounded anything the window and the timeout did not. | Andre |
 | Raising the `work` job's `timeout-minutes` so a bigger item ceiling fits | The budget is the platform, not a preference (Guardrail #2). The ceiling is the knob; the timeout is not. Since 2026-08-27 there is no `timeout-minutes` to raise - the job reads `run.shard_timeout_minutes`, and raising that needs a measured worker that does not fit. | Carmack |
-| Leaving the work fan-out a fixed four | It made `run.shard_size` read as configuration and behave as decoration, and it paid the weights restore four times on a day that needed one worker. | Fowler |
+| Leaving the work fan-out a fixed four | It made the shard-size knob read as configuration and behave as decoration, and it paid the weights restore four times on a day that needed one worker. | Fowler |
 | Deleting `run.shard_timeout_minutes` because nothing read it | It is the one number a model adoption sizes a worker against, so the fix was a reader, not a funeral. The knob-nothing-reads rule on [../config.md](../config.md#a-knob-nothing-reads-is-deleted) deletes a knob that describes a mechanism which does not exist; this one described a mechanism that did exist and was hardcoded somewhere else. | Fowler |
 | Raising `run.shard_timeout_minutes` to 330 so config matched the workflow | The same defect facing the other way. 330 was not measured either, it is more than half the six-hour platform maximum, and it is longer than the gap between two scheduled runs. | Carmack |
 | Page ceilings anywhere but `config/` | A ceiling is a limit a person chose and raises on purpose, which is what `config/` is for. The one alternative that existed - `frontend/bundle-baseline.json`, beside the recorded JavaScript weights - was deleted with that file on 2026-08-30. | Fowler |

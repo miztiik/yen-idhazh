@@ -15,7 +15,7 @@ export const LedgerNameSchema = z.enum([
   "item-health-summary", "published", "feed-retirements", "visual-prunes", "visual-design-attempts",
   "counterfactual-scores", "holdout-pairs", "pair-verdicts", "threshold-history",
   "traces", "day-metrics", "digest-fragments",
-  "gardener", "run-plan", "run-shards", "council-run-records",
+  "gardener", "run-shards", "council-run-records",
   "discovered-articles", "selected-articles", "rejected-articles", "feed-health-state", "plan-runs",
   "pages-publications", "live-telemetry-runs", "story-grouping", "story-clusters",
   "canary-runs", "canary-verdicts", "selected-top-stories", "selection-runs",

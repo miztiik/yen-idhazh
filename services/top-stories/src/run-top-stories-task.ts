@@ -62,18 +62,18 @@ export async function runTopStoriesTask(options: TopStoriesTaskRunOptions): Prom
   let privateDir: string | undefined;
   try {
     const [server, config] = await Promise.all([
-      loadHonoSettings(options.root, "assembly"),
+      loadHonoSettings(options.root, "top-stories"),
       loadTopStoriesConfig(join(options.root, "config", "top-stories.json")),
     ]);
     const varRoot = join(options.root, "backend", "var");
     await mkdir(varRoot, { recursive: true });
-    privateDir = await mkdtemp(join(varRoot, "assembly-task-"));
+    privateDir = await mkdtemp(join(varRoot, "top-stories-task-"));
     const directory = relative(options.root, privateDir).replaceAll("\\", "/");
     return await superviseTopStoriesTask({
       root: options.root,
       signal: cancellation.signal,
       startup: {
-        group: "assembly",
+        group: "top-stories",
         nonce: randomUUID(),
         server,
         directory,

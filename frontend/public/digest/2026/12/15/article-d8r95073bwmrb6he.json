@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Metric (tonnes per day unless noted)",
+    "y": "Quantity"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-d8r95073bwmrb6he",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Biodiesel capacity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Glycerine capacity","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "UCO collected (prior year)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "UCO target (this year)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1134-1144","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "tonne","value": "450"},
+    {"derived": null,"element_id": "quantity-1212-1222","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "tonne","value": "100"},
+    {"derived": null,"element_id": "quantity-1403-1415","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "tonne","value": "4679"},
+    {"derived": null,"element_id": "quantity-1480-1493","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "tonne","value": "15000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "M11 Energy Transition's UCO collection and production targets",
+  "type": "bar",
+  "version": "2026-11-25"
+}

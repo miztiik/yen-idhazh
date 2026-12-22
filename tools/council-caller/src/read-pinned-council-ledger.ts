@@ -120,7 +120,13 @@ export async function openPinnedCouncilLedger(input: {
         throw new CouncilLedgerSourceCorrupt("A pinned Council raw day is not a directory");
       }
       const children = entries(await requireGit("ls-tree", "-z", found.object));
-      for (const [name, child] of children) treeAt.set(`${path}/${name}`, Promise.resolve(child));
+      // A day lists plain files only: whatever else the tree holds there is a fault of the tree, not of any ledger's bytes.
+      for (const [name, child] of children) {
+        if (child.mode !== "100644" || child.type !== "blob") {
+          throw new CouncilLedgerSourceCorrupt("A pinned Council raw day member is not a plain Git blob");
+        }
+        treeAt.set(`${path}/${name}`, Promise.resolve(child));
+      }
       return [...children.keys()];
     },
   };

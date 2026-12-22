@@ -1,6 +1,6 @@
 # The ledger registry
 
-**Last Updated**: 2026-12-06
+**Last Updated**: 2026-12-21
 
 A ledger is a committed file or folder under `state/` that one run writes so that a later run can read it. A ledger exists in code only when it is registered, and registering it takes two edits. The first is one member of `LedgerName`, the ledger's one name in code. The second is one entry in `config/ledgers.json`, which puts the ledger in a family - one top-level folder under `state/` - and says where its files sit. When the code loads, it checks that the two edits agree, and the build stops if they do not.
 
@@ -18,32 +18,35 @@ It sits at the bottom of the contract graph rather than inside `backend/idhazh/l
 
 ## Visual-design attempts
 
-`visual-design-attempts` is an active raw-and-compact family with explorer
-consent false. `VisualAttemptRow` is its contract. Its business key is
+`visual-design-attempts` is an active raw-and-compact family with Explorer
+consent. `VisualAttemptRow` is its contract. Its business key is
 `(date, run_id, item_id, visual_id)`. Historical rows without the typed
 outcome, floor evidence, identity or `model_reason` still read with nulls,
 in either raw or compact Parquet. New writes copy the decision's identity and
 optional [model explanation](../summarize/prompt.md#the-model-proposes-rows-code-binds-the-supplied-readings).
 The explanation does not replace a refusal code and is not exported to item
-health, logs, the digest, chart data or the console.
+health, logs, the digest or chart data. Explorer can query it as untrusted
+ledger data, not as instructions or a validator finding.
 
-The worker calls `telemetry.visual_attempts.record` immediately after
-`two_calls_one_item` returns a decision. A writer identity uses the real run,
-attempt, work shard and checked-out commit. The producer's supported part
-suffix is the decision identity, so separate actual decisions do not replace
-one another during standard work-unit settlement. This is not a retry policy.
+Native Work files each validated visual decision and its extraction
+measurements before faithfulness scoring. The row does not depend on sealing
+the whole item. The writer uses the real run, attempt, work shard and
+checked-out commit, and preserves the existing producer identity with the
+decision ID as its suffix. Separate actual decisions therefore do not replace
+one another during standard work-unit settlement.
 
 The standard writer files immutable Parquet under
 `state/raw/visual-design-attempts/<YYYY>/<MM>/<DD>/<file_id>.parquet`.
-`ledger/staging.py` grants only WORK authority over that raw tree.
-`backend/utilities/digest_publish.py` collects the actual completed paths and
-the digest workflow publishes them even when a later item fails. Assemble does
-not rebuild or write a second attempt record.
+Only Work writes that raw tree, and Assemble delivers it. Work seals each
+completed attempt in its receipts archive and Assemble verifies and lands it
+independently of the sealed item Record output, so a later failure does not
+erase the attempt or turn an incomplete item into a publication candidate.
+Assemble does not write a second attempt record.
 
 `compact-visual-design-attempts` owns both that raw root and
 `state/compact/visual-design-attempts`. Standard packing preserves all rows,
 including their identities. The [retention reference](../../concepts/config/retention-ages.md)
-defines its finite monthly window. There is no aggregate family or permanent
+defines its yearly expiry. There is no aggregate family or permanent
 summary.
 
 ## Families and ledgers
@@ -66,6 +69,9 @@ and selecting the ledger in the Data explorer; false permits neither. Only
 `raw-and-compact` entries can opt in. Consent does not promise that files exist,
 and a paused or retired family can retain consent for its recorded history.
 This is a publication choice, not secrecy: the repository is public.
+Every registered production Parquet ledger opts in. Pipeline-test tables follow
+the consent of their underlying ledger but remain separate
+([Explorer sources](../publishing/how-the-query-door-answers-a-written-question.md#source-and-session)).
 
 `frontend/src/lib/data/ledger-catalog.ts` validates the grouped JSON and derives
 an immutable flat lookup. Entries keep their checked, relative POSIX prefix;
@@ -129,27 +135,42 @@ This rule concerns committed row storage. Scratch CSV passed between jobs of one
 
 ### Cluster observations
 
-`story-clusters` binds the grouping counts and accepted UUID state to the exact
-digest, recipe, Assembly commit, accepted base and source run. The raw file's
-writer identity links the typed publication receipt to Task Performance when
-that reading is available. The completed count covers distinct articles in
+`story-clusters` binds the grouping counts, accepted UUID state and (`2026-12-13`
+onward) scalar clustering, topology, guardrail and runtime rollups to the exact
+digest, recipe, Assembly commit, accepted base and source run, written as typed
+Parquet (`idhazh_typescript.ledger.parquet`) over the warm leased
+`/api/2026-12-10/record-story-clusters` route on `services/cluster-stories`
+through `packages/ledger-file-writer/src/story-clusters-ledger.ts`. The raw
+file's writer identity links the typed publication receipt to Task Performance
+when that reading is available. The completed count covers distinct articles in
 this digest whose full representation completed, not title passes or earlier
-articles in the request window.
+articles in the request window, and completed plus today's skipped articles sum
+to `items_published`. Historical `2026-12-07` rows remain readable with `null`
+on all rollup columns.
 
-The ledger opts in to the Data explorer for UUID lifecycle evidence. `active`
-contains SHA-256 keys of already published canonical article addresses, not
-URLs, article text, vectors or article source metadata. `lifecycle` contains
-only UUIDs, states and UTC clocks, including the survivor of a merge.
-Assembly reads `active` for matching, never `lifecycle`.
+The ledger opts in to the Data explorer for UUID lifecycle and per-run
+clustering evidence. `active` contains SHA-256 keys of already published
+canonical article addresses, not URLs, article text, vectors or article source
+metadata. `lifecycle` contains only UUIDs, states and UTC clocks, including the
+survivor of a merge. Assembly reads `active` for matching, never `lifecycle`.
 
-Assembly reads named dates from onboarding through the requested UTC day,
-bounded by the [compaction retention](../publishing/ledger-compaction.md#yearly-expiry).
-It reads late raw files beside the authoritative compact periods, not instead
-of them. Missing, unreadable or lost evidence refuses the read. Each day keeps
-its highest accepted revision, not the highest workflow attempt. That row
-carries forward same-day terminal entries, even when a merge's survivor later
-expires. Ordinary packing preserves the row; manual range pruning is refused
-because it would remove accepted evidence while still inside the retained window.
+The ledger's business key is `(date, observation_revision)`
+(`STORY_CLUSTERS_KEY`), so raw, compact and live daily, monthly and yearly
+containers preserve every accepted intraday revision in ascending
+`(date, observation_revision)` order while refusing conflicting observations at
+the same `(date, observation_revision)`. Compact-index row counts track distinct
+`(date, observation_revision)` keys, keeping legacy single-row daily compact
+files (`2026-12-08` through `2026-12-12`) and multi-revision days valid under one
+invariant. Assembly reads named dates from onboarding through the requested UTC
+day, bounded by the
+[compaction retention](../publishing/ledger-compaction.md#yearly-expiry),
+reading late raw files beside the authoritative compact periods rather than
+instead of them, and resolves active UUID continuity from
+`max(observation_revision)` per day (`readAcceptedStoryClusters`), carrying
+forward same-day terminal entries even when a merge's survivor later expires.
+Missing, unreadable or lost evidence refuses the read. Manual range pruning is
+refused because it would remove accepted evidence while still inside the
+retained window.
 
 `story-grouping` is retired, but its historical rows remain readable at their
 own paths. Its compaction stays active so raw observations are not stranded.
@@ -171,6 +192,14 @@ replaces only the same task. A late file can reopen a packed period without
 discarding tasks the retry did not run. Use a
 [named month range](../publishing/ledger-compaction.md#a-late-file) for
 historical arrivals outside the scheduled rerun window.
+
+The serving-column migration replaces named raw files with new receipts for
+the same work units and repacks named compact files with refreshed index
+sizes and hashes. It preserves measured cells, attempts and host links.
+The new raw receipts carry the current stamp; packed rows keep their
+original stamps. Previous receipts remain in Git history, and readers accept
+late files from runs that started before the change. Historical
+`host-fingerprint` observations keep their separate capture contract.
 
 ### Harvest corpus runs
 
@@ -202,14 +231,19 @@ digest can publish without a corpus update. See
 
 A judge ledger is one the council or the similarity judge's code writes: the council's own record of each step of its night, and the `content-similarity-judge` ledgers its code writes - `pair-verdicts` and `threshold-history`. All of them follow the rule below, so a reader who joins two of them meets one vocabulary.
 
-`holdout-pairs`, the hand marks, sits in the same folder and files through the door too, but a person writes it with `backend/utilities/sample_sheet.py --harvest`, so only the first two lines of the rule reach it: its row declares none of the door's names, and it has no `shard` field. Its key is the pair, `left_url` and `right_url`, never a run, because a pair marked again is still one pair, read with its newest mark ([persistence.md](persistence.md#reading-a-whole-ledger)). It files under the day the marks were made.
+`holdout-pairs`, the hand marks, sits in the same folder and files through the door too, but a person writes it with `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest` through `@idhazh/ledger-file-writer`, so only the first two lines of the rule reach it: its row declares none of the door's names, and it has no `shard` field. Its key is the pair, `left_url` and `right_url`, never a run, because a pair marked again is still one pair, read with its newest mark ([persistence.md](persistence.md#reading-a-whole-ledger)). It files under the day the marks were made.
 
 The council's own record has its door row contract: `CouncilRunRecord` in `backend/idhazh/contracts/council_run_record.py`. It names a step and a part. Its rows cross from one council job to the next in a scratch CSV file, which reads only this current shape; a row already filed keeps the schema stamp it was written under. The TypeScript collector files each judged date through the shared ledger writer in `save_council_results`.
 
-The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `StorySimilarityRunnerReport`, is a scratch file in the run's upload, not a ledger row. Settlement counts the admitted runner reports onto the night's threshold-history row.
+The collector uses one writer identity for the night. Similarity settlement names `stages.file_pair_verdicts` as the producer of pair rows and `stages.review_thresholds` as the producer of threshold rows. A runner's report, `SimilarityRunnerRowSchema` in `services/content-similarity-judge/src/declare-similarity-runner-row.ts`, is a scratch file in the run's upload, not a ledger row. Its TypeScript declaration owns CSV admission and retains the `story-similarity-runner-report` stem and `2026-12-10` stamp. Settlement counts the admitted runner reports onto the night's threshold-history row.
 
-`pair-verdicts` and `threshold-history` keep their row contracts:
-`StorySimilarityPairVerdict` and `StorySimilarityThresholdHistoryRow`.
+`pair-verdicts` and `threshold-history` use `SimilarityPairRowSchema` and
+`SimilarityThresholdStoredRowSchema` under
+`packages/common-contracts/src/similarity-judge/`. The registered Python door
+reads their native metadata and admits rows through the fixed
+[ledger bridge](persistence.md#the-door); the native schemas are their only row
+declarations and publication column source. This is a per-ledger route:
+`holdout-pairs` keeps its existing Python declaration and lifecycle.
 A pair verdict names its draw slice, sampling chance and work part; its key is
 `(date, run_id, work_part_index, pair_key)`. A threshold history row describes
 the whole run; its key is `(date, run_id)`. Both use the Council run and file
@@ -338,17 +372,18 @@ jobs; nothing reads those rows yet, and the cleanup deletes nothing today.
   - Its key and row contract in `_DOOR_SHAPES` in `backend/idhazh/ledger/keys.py`, and a preference in `_PREFERENCES` where two of its repeated rows can disagree. A preference stays in code because it is a callable, and a callable is not JSON. A row contract the council's verbs would otherwise import - a judge's - goes in `_JUDGE_DOOR_SHAPES` in the same file instead, which imports it only when its ledger is first asked about. So the council's import closure does not grow, and a judge deleted from the tree leaves every council verb running.
   - A writer that files its rows through `ledger.persist` and hands it a `WriterIdentity` (`backend/idhazh/contracts/file_envelope.py`): the run, attempt, job, shard, producer and commit. The ledger names every file from that identity ([persistence.md](persistence.md#the-door)), so a writer never builds a file name.
   - Its row in `REGISTRY` in `backend/idhazh/ledger/staging.py`: what writes it, and which `digest.yml` commit job stages its files.
+  - Its TypeScript row contract, a `<Name>RowContract` exported by `packages/common-contracts`, and its entry in `ENTRIES` of `backend/tests/ledger/test_ledger_column_parity.py`, which holds the contract's columns and stamp to the Python model's. A ledger whose row TypeScript owns, as the planner's and the judges' are, goes in that test's `OWNED_IN_TYPESCRIPT` instead. `test_every_raw_and_compact_ledger_is_held_or_named_as_not_held` refuses a registered raw-and-compact ledger that no list names. See [what holds the copy in step](schemas.md#python-owned-ledger-rows).
 - **Retention and gardener.**
   - A compaction declaration, `config/gardener/compact-<folder>.json`, where `<folder>` is its prefix with each `/` written `-`. `compaction_task` in `backend/idhazh/config.py` builds that name, and `test_a_compaction_and_a_door_ledger_come_together` refuses a door ledger without one.
   - That task's name in `task_names` of `config/gardener/config/idhazh_gardener.json`. The gardener loads only the declarations named there.
-  - The maintainer-approved retention in that declaration: live packing (`dry_run` false, `compact_after_days` 1), `daily_keep_days` 45, `monthly_keep_days` 93, a `monthly_window` of `forever`, and yearly expiry after 36 calendar months (`yearly_keep_months` 36, `yearly_prune_enable` true). `test_every_ledger_uses_the_approved_live_retention_chain` holds every compaction to it.
+  - The standard [Parquet retention policy](../../concepts/config/idhazh-gardener.md#the-compaction-declarations-that-ship): live daily, monthly and yearly packing with yearly expiry. The Gardener contract checks that every production Parquet ledger reaches it.
   - Its entry in `backend/tests/contracts/test_gardener_config.py` - the ledger in `RETENTION_LEDGERS`, or its task in `MOVED_LEDGER_TASKS` - which `test_every_ledger_uses_the_approved_live_retention_chain` reads, so a compaction missing from both is refused. A switch ships in dry run, and the commit that turns one live names the maintainer's decision in its message; no test holds that list (maintainer ruling, 2026-10-11).
 
 **Pause or retire a family.** Change its `lifecycle_status`, and nothing else. Nothing is discovered, and nothing is a hand-list somebody can forget. The next write of new rows into it is skipped with one warning, and its old rows are read and aged as before: its compaction keeps packing them, and its yearly expiry keeps deleting what is older than its window.
 
 **Remove a family's rows for good.** Retire the family first, so no run writes it again. Deleting what it holds is then a person's decision, made on purpose and never by a status change ([The three lifecycle statuses](#the-three-lifecycle-statuses-and-what-each-one-changes)).
 
-**Remove a ledger.** Reverse the steps above in one change, because the registry refuses a member with no entry and an entry with no member. Delete its writer and loaders, its row contract and fixtures, its key and row contract in `_DOOR_SHAPES`, its row in `REGISTRY`, its compaction declaration and its name in `task_names`, its entry in `test_gardener_config.py`, its `LedgerName` member, its entry in `config/ledgers.json`, its value in the TypeScript `LedgerNameSchema`, and its index ceiling in `page_weight.payload_ceilings_bytes` when it consented to the explorer. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
+**Remove a ledger.** Reverse the steps above in one change, because the registry refuses a member with no entry and an entry with no member. Delete its writer and loaders, its row contract and fixtures, its key and row contract in `_DOOR_SHAPES`, its row in `REGISTRY`, its TypeScript row contract and its entry in the column parity test, its compaction declaration and its name in `task_names`, its entry in `test_gardener_config.py`, its `LedgerName` member, its entry in `config/ledgers.json`, its value in the TypeScript `LedgerNameSchema`, and its index ceiling in `page_weight.payload_ceilings_bytes` when it consented to the explorer. Then delete its folders under `state/raw/` and `state/compact/`, and the entries the publication inventory still names for it. Nothing is migrated: an older commit reads the state it wrote, and git keeps the two together.
 
 ```mermaid
 %%{init: {"theme": "base", "htmlLabels": false, "themeVariables": {"background": "#ffffff", "primaryColor": "#f8fafc", "primaryTextColor": "#1f2937", "primaryBorderColor": "#64748b", "lineColor": "#64748b", "textColor": "#1f2937", "clusterBkg": "#f1f5f9", "clusterBorder": "#64748b", "titleColor": "#1f2937", "edgeLabelBackground": "#f8fafc", "fontSize": "14px"}}}%%

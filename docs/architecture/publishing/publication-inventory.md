@@ -1,6 +1,6 @@
 # Publication Inventory
 
-**Last Updated**: 2026-11-19
+**Last Updated**: 2026-12-13
 
 How does a static build find source days and files without walking the archive?
 
@@ -24,10 +24,16 @@ inventory excludes itself so its changing size cannot change its own total.
 an archive or infers history from the current day. Assemble records the day,
 its run manifest and visuals after writing them. A visual filename comes from
 the validated day and item identity, not fetched prose or a supplied path.
-The dispatcher refreshes the named search JSON and binary shards, source-health
-view and console band after publication. It writes no monthly telemetry or
-timeline copies. Retirement removes only the public entries for those copies;
-native state entries, dates and public item counts remain unchanged.
+Assemble also records the Work receipt files it confirmed on `main` in that
+run, at their landed byte counts. Work no longer writes the inventory: the
+publisher is its only writer.
+The dispatcher records the named search JSON and binary shards, the
+source-health view and the console band in the inventory after publication. It
+writes the band but not the source-health view, which only its on-demand fold
+writes, so the committed view stays the fold of 2026-12-08. It writes no monthly
+telemetry or timeline copies. Retirement removes only the public entries for
+those copies; native state entries, dates and public item counts remain
+unchanged.
 
 Every writer that changes a published file must refresh its inventory entry
 and commit `publication.json` with that file. Vector backfill records each
@@ -39,7 +45,7 @@ its entry. Other entries remain untouched. The named inventory itself grows
 with its entries; no other historical input is opened. Writes use the existing
 atomic writer, so a reader sees the previous complete file or the next one.
 An OS-held file lock serializes the complete read, update and replacement
-across plan, assemble and telemetry processes. It lives beside the public root,
+across assemble, vector backfill and telemetry processes. It lives beside the public root,
 outside the served tree. Acquisition failure stops the write; no timeout path
 runs unlocked. A dead process releases its OS lock. The lock file remains so
 waiters always refer to the same file.
@@ -103,11 +109,12 @@ rendered charts. The fourth item sorts last by time and loads after the fixture'
 initial shell.
 This tests lazy content without opening a larger real published day.
 
-The plan stage registers its raw feed-health files under the `state` root
-after its ledger write. It derives only its own filenames from its UTC days
-and writer identity. The canary registers its fixed feed-health files through
-the same helper. A frontend consumer selects state entries with the `feed-health/`
-prefix; it does not list the state tree. Other ledger indexes remain separate.
+`record_state_files` registers caller-named files under the `state` root and
+leaves the public totals unchanged. No stage names raw feed-health files after a
+ledger write now, so the raw feed-health entries already in the inventory remain
+listed. The frontend's `stateFiles` returns the state entries without listing
+the state tree, and no page reads them now. Other ledger indexes remain
+separate.
 
 Initial migration can supply a second explicit list:
 
@@ -126,7 +133,7 @@ inventory degrades to an empty page selection with one warning, rather than
 stopping the build. The backend must still refuse a missing inventory so an
 update cannot silently lose older names.
 
-Plan, assemble and vector backfill stage the named inventory with their output.
+Assemble and vector backfill stage the named inventory with their output.
 Assemble also declares it in the derived refresh paths. A rejected push restores
 origin's inventory before regeneration, so the day and month writers update
 current entries without replacing another writer's names.

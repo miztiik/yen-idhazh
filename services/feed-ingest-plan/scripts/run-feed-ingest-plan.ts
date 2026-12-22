@@ -44,7 +44,11 @@ export async function runWorkflow(signal: AbortSignal, options: { serverEntry?: 
     await writeGitHubOutputs(outputPath, {
       ...outputs, current_run_files: JSON.stringify(completed.paths),
       ...(completed.response?.planning_complete === true && completed.response.failure === null
-        && parsed_articles_artifact !== undefined ? { parsed_articles_artifact } : {}),
+        && parsed_articles_artifact !== undefined ? {
+          parsed_articles_artifact,
+          ...(process.env.DIGEST_PLAN_HANDOFF === "true"
+            ? { selection_trace: JSON.stringify(operationMetadata(startup.runtime)) } : {}),
+        } : {}),
     });
     if (completed.failures.length) throw new AggregateError(completed.failures, "Workflow metadata collection failed; completed diagnostics retained");
   };

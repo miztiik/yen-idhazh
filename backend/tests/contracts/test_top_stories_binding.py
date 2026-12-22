@@ -9,25 +9,19 @@ from typing import Any, cast
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR, REPO_ROOT
+from support.paths import REPO_ROOT
 
-from idhazh.ask_top_stories import (
-    SELECT_TOP_STORIES_PATH,
-    TOP_STORIES_ALGORITHM,
-    TOP_STORIES_CONTRACT_VERSION,
-    SelectTopStoriesRequestPayload,
-    TopStoriesPolicyPayload,
-    TopStoriesSelectionResult,
-    TopStoriesStats,
-    committed_assembly_origin,
-)
 from idhazh.contracts.knobs.placement import PlacementConfig
 from idhazh.contracts.knobs.ui import UiConfig
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
-from idhazh.telemetry.publish.top_stories import (
-    _PLACEMENT_SELECTION_KNOBS,
-    _UI_SELECTION_KNOBS,
+from idhazh.contracts.top_stories_selection import (
+    SELECT_TOP_STORIES_PATH,
+    TOP_STORIES_ALGORITHM,
+    TOP_STORIES_CONTRACT_VERSION,
+    SelectTopStoriesRequestPayload,
+    TopStoriesSelectionResult,
+    TopStoriesStats,
 )
 
 from .test_native_typescript_bindings import normalized_shape
@@ -202,13 +196,6 @@ def test_top_stories_default_policy_matches_python_config_defaults(
     assert config_defaults == ts_defaults
 
 
-def test_committed_assembly_listener_matches_hono_server_config() -> None:
-    raw = json.loads((CONFIG_DIR / "hono-server.json").read_text(encoding="utf-8"))
-    listener = raw["listeners"]["assembly"]
-    expected = f"http://{listener['hostname']}:{listener['port']}"
-    assert committed_assembly_origin(CONFIG_DIR) == expected
-
-
 def _valid_selected_top_story_row(**overrides: Any) -> dict[str, Any]:
     return {
         "version": SelectedTopStoryRow.schema_version(),
@@ -268,9 +255,6 @@ def test_selected_top_story_row_enforces_position_dates_finiteness_and_additive_
     assert with_attribution.primary_subject_id == "nvidia"
     assert "title" not in SelectedTopStoryRow.model_fields
     assert "reason" not in SelectedTopStoryRow.model_fields
-    assert (_UI_SELECTION_KNOBS | _PLACEMENT_SELECTION_KNOBS) == set(
-        TopStoriesPolicyPayload.model_fields
-    )
 
     for bad in (
         {"position": 0},

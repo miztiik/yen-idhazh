@@ -1,9 +1,10 @@
 /** Do selected projections preserve both measured counts, exact scores and timing evidence? */
 import { expect, test } from "bun:test";
 import {
+  DIGEST_SELECTED_ARTICLES_VERSION, DigestSelectedArticlesArtifactSchema,
   SELECTED_ARTICLE_VERSION, SelectedArticleMetadataSchema, SelectedArtifactArticleSchema,
   SelectedArticleRowSchema, SelectedArticlesArtifactSchema, SelectedArticleRatingsSchema,
-  deriveUrlKey, selectedArticleMetadata,
+  createCandidateId, deriveDigestItemId, deriveUrlKey, readSelectedArticlesArtifact, selectedArticleMetadata,
 } from "../src";
 
 const at = "2026-11-02T12:00:00Z";
@@ -115,4 +116,35 @@ test("score components use exact native arithmetic and survive JSON round trips 
     date: "2026-11-02", evaluated_at: at, articles: [article],
   };
   expect(SelectedArticlesArtifactSchema.parse(JSON.parse(JSON.stringify(artifact)))).toEqual(artifact);
+});
+
+test("the digest artifact carries each article's tier and derived item ID and still reads the previous version", () => {
+  const article = selectedArticle();
+  const header = {
+    run_id: "2026-11-02-1", attempt: 1, date: "2026-11-02", evaluated_at: at,
+    producer_sha: "a".repeat(40), config_sha256: "b".repeat(64), rank_offset: 0,
+  };
+  const occurrence = {
+    ...article, occurrence_id: createCandidateId(), fetched_at: at,
+    extractor_version: "extractor-1", sanitizer_version: "sanitizer-1",
+  };
+  const previous = { ...header, schema_version: "2026-12-08" as const, articles: [occurrence] };
+  const current = {
+    ...header, schema_version: DIGEST_SELECTED_ARTICLES_VERSION as typeof DIGEST_SELECTED_ARTICLES_VERSION,
+    articles: [{ ...occurrence, tier: 2, item_id: deriveDigestItemId(article.url_key) }],
+  };
+  expect(DigestSelectedArticlesArtifactSchema.parse(JSON.parse(JSON.stringify(current)))).toEqual(current);
+  expect(readSelectedArticlesArtifact(current)).toEqual(current);
+  expect(readSelectedArticlesArtifact(previous)).toEqual(previous);
+  expect(DigestSelectedArticlesArtifactSchema.safeParse(previous).success).toBe(false);
+  expect(DigestSelectedArticlesArtifactSchema.safeParse({ ...current, schema_version: "2026-12-08" }).success).toBe(false);
+  for (const patch of [
+    { tier: undefined }, { tier: 0 }, { tier: 1.5 }, { item_id: undefined }, { item_id: "article-0000000000000000" },
+  ]) {
+    const articles = [{ ...current.articles[0]!, ...patch }];
+    expect(DigestSelectedArticlesArtifactSchema.safeParse({ ...current, articles }).success).toBe(false);
+  }
+  expect(() => readSelectedArticlesArtifact({
+    ...previous, articles: [{ ...occurrence, tier: 2 }],
+  })).toThrow();
 });

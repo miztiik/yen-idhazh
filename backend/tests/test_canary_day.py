@@ -12,6 +12,7 @@ state a page can show is the defect this file guards against.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -20,15 +21,24 @@ from pathlib import Path
 
 import pytest
 from support.paths import FIXTURES_DIR, REPO_ROOT
+from support.search_encoder_service import SearchEncoderServer
 
 from idhazh import config, ledger
-from idhazh.contracts.digest_day import DigestItem
+from idhazh.ask_search_encoder import (
+    SEARCH_ENCODER_BINDING_VARIABLE,
+    SearchEncoderClient,
+    SearchEncoderError,
+)
+from idhazh.choose_searchable_text import text_for
+from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.eval_row import ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.source_form import SourceForm
+from idhazh.contracts.story_clusters_row import StoryClustersRow
 from idhazh.contracts.visual import VisualType
 from idhazh.contracts.visual_data import RENDERER_VERSION, VisualData
+from idhazh.pack_vectors import to_base64
 from utilities import build_canary_day
 
 
@@ -87,10 +97,29 @@ def test_each_published_item_and_its_filed_row_agree_on_id_band_and_cut(tmp_path
         assert rows[item.item_id].truncation_flagged == item.truncated
 
 
-def test_the_eight_item_day_has_a_rendered_chart_after_the_canary_seed(tmp_path: Path) -> None:
-    settings = config.load()
-    day = build_canary_day.build(tmp_path / "digest", settings.app.evaluation, settings.app.visuals)
+@pytest.fixture
+def canary_day(tmp_path: Path, real_search_encoder: SearchEncoderServer) -> DigestDay:
+    app = config.load().app
+    return build_canary_day.build(
+        tmp_path / "digest", app.evaluation, app.visuals, assist=app.assist,
+        encoder=SearchEncoderClient(max_tokens=app.assist.max_tokens),
+    )
+
+
+def test_the_eight_item_day_has_a_rendered_chart_after_the_canary_seed(
+    tmp_path: Path, canary_day: DigestDay,
+) -> None:
+    day = canary_day
     assert len(day.items) == 8
+    assert day.embeddings is not None and day.embeddings.dimensions == 384
+    encoder = SearchEncoderClient(max_tokens=config.load().app.assist.max_tokens)
+    answers = encoder.encode([text_for(item) for item in day.items])
+    assert day.embeddings.vectors == {
+        item.item_id: to_base64(answer) for item, answer in zip(day.items, answers, strict=True)
+    }
+    assert all(item.same_story_as is None for item in day.items)
+    assert all(item.also_covered_by == 0 for item in day.items)
+    assert all(item.also_ran_earlier == () for item in day.items)
     item = next(item for item in day.items if item.item_id == "ai-04")
     assert item.visual is not None
     assert item.visual.kind == "chart"
@@ -99,10 +128,28 @@ def test_the_eight_item_day_has_a_rendered_chart_after_the_canary_seed(tmp_path:
     assert (tmp_path / item.visual.data_path).is_file()
 
 
-def test_the_canary_line_is_compiled_from_the_named_source_fixture(tmp_path: Path) -> None:
-    settings = config.load()
-    day = build_canary_day.build(tmp_path / "digest", settings.app.evaluation, settings.app.visuals)
-    item = day.items[6]
+def test_a_canary_day_is_not_built_without_the_search_vectors_it_carries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv(SEARCH_ENCODER_BINDING_VARIABLE, raising=False)
+    out = tmp_path / "digest"
+    out.mkdir()
+    retained = out / "kept"
+    retained.write_text("prior canary output", encoding="utf-8")
+    monkeypatch.setattr(
+        "sys.argv", ["build_canary_day.py", "--out", str(out), "--state", str(tmp_path / "state")],
+    )
+
+    with pytest.raises(SearchEncoderError, match=r"run-search-encoder-task\.ts"):
+        build_canary_day.main()
+
+    assert retained.read_text(encoding="utf-8") == "prior canary output"
+
+
+def test_the_canary_line_is_compiled_from_the_named_source_fixture(
+    tmp_path: Path, canary_day: DigestDay,
+) -> None:
+    item = canary_day.items[6]
     assert item.visual is not None
     assert item.visual.state == "rendered"
     assert item.visual.data_path is not None
@@ -127,11 +174,9 @@ def test_the_canary_line_is_compiled_from_the_named_source_fixture(tmp_path: Pat
 
 
 def test_the_canary_stack_is_compiled_from_its_separately_declared_whole(
-    tmp_path: Path,
+    tmp_path: Path, canary_day: DigestDay,
 ) -> None:
-    settings = config.load()
-    day = build_canary_day.build(tmp_path / "digest", settings.app.evaluation, settings.app.visuals)
-    item = day.items[4]
+    item = canary_day.items[4]
     assert item.item_id == "ai-05"
     assert item.visual is not None
     assert item.visual.state == "rendered"
@@ -208,7 +253,7 @@ def test_one_published_item_is_both_an_abstract_and_cut() -> None:
     ]
 
     assert len(both) == 1, "no published item is both an abstract and cut"
-    # Composed by `assemble.reader_note`, whose wording its own test pins.
+    # The shared publication projection composes the note.
     assert both[0].reader_note
 
 
@@ -285,6 +330,7 @@ def test_filing_the_same_day_twice_reads_back_the_same_rows(tmp_path: Path) -> N
     assert filed_rows(tmp_path) == once
 
 
+@pytest.mark.usefixtures("real_search_encoder")
 def test_a_build_leaves_no_file_an_earlier_build_wrote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -322,3 +368,11 @@ def test_a_build_leaves_no_file_an_earlier_build_wrote(
         for name in ("machine", "run-days", "day-metrics", "telemetry", "run-timeline")
     )
     assert (root / "publication.json").read_text(encoding="utf-8") == "written before this build\n"
+    dates = [build_canary_day.earlier_days()[0], build_canary_day.DATE]
+    receipts = ledger.load_days(root / "state", LedgerName.STORY_CLUSTERS, dates, model=StoryClustersRow)
+    assert {row.date: row.digest_sha256 for row in receipts} == {
+        date: hashlib.sha256(
+            (root / "digest").joinpath(*date.split("-"), "digest.json").read_bytes()
+        ).hexdigest()
+        for date in dates
+    }

@@ -67,7 +67,7 @@ def read_host_prompt_totals(
             logger.warning("multiple digest serving rows name the same host and attempt")
             recorded[key] = None
         else:
-            recorded[key] = _pair(row.server_prompt_tokens, row.server_prompt_seconds)
+            recorded[key] = _pair(row.prompt_tokens_total, row.prompt_seconds_total)
 
     result: list[HostPromptReading] = []
     for held in ledger.load_stored_days(

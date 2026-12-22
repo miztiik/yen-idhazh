@@ -7,14 +7,12 @@ import pytest
 from pydantic import TypeAdapter, ValidationError
 from support.paths import FIXTURES_DIR
 
-from idhazh.contracts.app_config import AppConfig
 from idhazh.contracts.article import Article
 from idhazh.contracts.base import Contract, field_column
 from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.digest_run_fragment import DigestRunFragment
 from idhazh.contracts.digest_view import DigestView
 from idhazh.contracts.item_health import ItemHealthRow
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
 from idhazh.contracts.taxonomy import Taxonomy
 from idhazh.contracts.watchlist import EntityFeed
 from idhazh.ledger.arrow_schema import ColumnType, columns_of
@@ -26,7 +24,6 @@ pytestmark = pytest.mark.contract
     ("model", "fixture"),
     [
         (Article, "article/ok.json"),
-        (RunPlan, "run-plan/one-day.json"),
         (DigestDay, "digest-day/two-runs.json"),
         (DigestView, "digest-view/one-day.json"),
         (DigestRunFragment, "digest-run-fragment/one-block.json"),
@@ -46,7 +43,7 @@ def test_open_identifiers_preserve_historical_wire_types() -> None:
             encoding="utf-8"
         )
     )
-    tier = TypeAdapter(field_column(PlannedItem.model_fields["tier"]))
+    tier = TypeAdapter(field_column(ItemHealthRow.model_fields["tier"]))
     kind = TypeAdapter(field_column(DigestItem.model_fields["source_kind"]))
     for row in rows:
         assert tier.validate_python(row["tier"]) == row["tier"]
@@ -62,7 +59,7 @@ def test_open_identifiers_preserve_historical_wire_types() -> None:
 
 def test_storage_columns_remain_numeric_and_text() -> None:
     assert (
-        next(column for column in columns_of(PlannedItem) if column.name == "tier").type
+        next(column for column in columns_of(ItemHealthRow) if column.name == "tier").type
         is ColumnType.INT64
     )
     assert (
@@ -82,15 +79,6 @@ def test_omitted_historical_fields_keep_their_original_meaning() -> None:
     assert EntityFeed(id="old-feed", title="Old feed", url="https://example.test/rss").tier == 1
 
 
-def test_legacy_config_weights_are_read_without_rewriting_the_fixture() -> None:
-    path = FIXTURES_DIR / "gardener/pre-yearly-retention/config/idhazh.json"
-    app = AppConfig.from_json(path.read_text(encoding="utf-8"))
-    legacy = app.collect.legacy_tier_weights
-    assert legacy is not None
-    assert (legacy.institution, legacy.trade_press, legacy.community) == (1.0, 0.6, 0.3)
-    assert "tier_weights" not in json.loads(app.to_json())["collect"]
-
-
 def test_historical_taxonomy_does_not_gain_unrecorded_registry_fields() -> None:
     path = FIXTURES_DIR / "contracts/taxonomy/with-tombstones.json"
     recorded = path.read_text(encoding="utf-8")
@@ -99,15 +87,3 @@ def test_historical_taxonomy_does_not_gain_unrecorded_registry_fields() -> None:
     assert json.loads(written) == json.loads(recorded)
     assert Taxonomy.from_json(written).to_json() == written
     assert taxonomy.source_tiers == []
-
-
-@pytest.mark.parametrize(("weights", "institution"), [({}, 1.0), ({"institution": 0.5}, 0.5)])
-def test_legacy_weight_defaults_keep_their_original_meaning(
-    weights: dict[str, float], institution: float
-) -> None:
-    path = FIXTURES_DIR / "gardener/pre-yearly-retention/config/idhazh.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["collect"]["tier_weights"] = weights
-    legacy = AppConfig.model_validate(payload).collect.legacy_tier_weights
-    assert legacy is not None
-    assert (legacy.institution, legacy.trade_press, legacy.community) == (institution, 0.6, 0.3)

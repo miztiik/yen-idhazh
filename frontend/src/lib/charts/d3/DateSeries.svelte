@@ -47,6 +47,7 @@
 		hover = undefined,
 		inspected = null,
 		picked = null,
+		held = null,
 		tintPicked = false,
 		plotBackground,
 		plotMarks,
@@ -81,8 +82,10 @@
 		hover?: HoverReadout;
 		/** An externally hovered day column shared across sibling plots in a group. */
 		inspected?: number | null;
-		/** The day a caller holds open, highlighted on the plot. */
+		/** A caller-provided resting column; not proof of a pin. */
 		picked?: number | null;
+		/** The column the operator has explicitly held open. */
+		held?: number | null;
 		tintPicked?: boolean;
 		/** Non-interactive context painted behind both the grid and the readings. */
 		plotBackground?: Snippet<[SeriesGeometry]>;
@@ -139,9 +142,11 @@
 	/** A day held open is the strip's resting day until it is closed, so a tap
 	 * that opened a list leaves that day's numbers under the plot. */
 	const activeHover = $derived(selected ?? inspected);
-	const shown = $derived(activeHover ?? picked);
+	const resting = $derived(held ?? picked);
+	const shown = $derived(activeHover ?? resting);
 	const pointColumn = $derived(markPickedPoints ? shown : markInspectedPoints ? activeHover : null);
-	const tracker = $derived(tintPicked ? activeHover : shown);
+	const tracker = $derived(activeHover ?? (tintPicked || held !== null ? null : picked));
+	const tinted = $derived(activeHover ?? (held === null ? picked : null));
 	const marks = $derived(supplied === null ? [] : readoutMarks(geometry?.columns ?? []));
 	const showing = $derived(shown ?? supplied?.resting ?? null);
 	const pattern = $derived(`${name}-hatch`);
@@ -155,8 +160,9 @@
 		if (roundStackTops && geometry?.stacked) {
 			for (const bar of geometry.bars) {
 				if (bar.outline || bar.value <= 0) continue;
-				const prev = tops.get(bar.date);
-				if (prev === undefined || bar.y < prev.y) tops.set(bar.date, { bar, y: bar.y });
+				const colKey = bar.slotKey ?? bar.date;
+				const prev = tops.get(colKey);
+				if (prev === undefined || bar.y < prev.y) tops.set(colKey, { bar, y: bar.y });
 			}
 		}
 		return new Set([...tops.values()].map((entry) => entry.bar));
@@ -164,16 +170,123 @@
 	const declaration = $derived(geometry === null ? null : ruleDeclaration(geometry.rule));
 	const guides = $derived.by(() => {
 		if (geometry === null) return [];
-		const { rules, frame } = geometry;
+		const { rules, frame: box, lines, bars } = geometry;
+		if (rules.length === 0) return [];
+		const padX = 6;
+		const estimateWidth = (text: string) =>
+			(box.labels.measure
+				? box.labels.measure(text)
+				: text.length * box.labels.fontSize * 0.6) + 8;
+
+		const pointObs: { x: number; y: number; r: number }[] = [];
+		const segObs: { x1: number; y1: number; x2: number; y2: number }[] = [];
+		for (const series of lines) {
+			const pts = series.points;
+			for (let i = 0; i < pts.length; i += 1) {
+				const p = pts[i]!;
+				pointObs.push({ x: p.x, y: p.y, r: series.marker === 'none' && !p.alone ? 3 : 5.5 });
+				if (i > 0 && !p.alone) {
+					const prev = pts[i - 1]!;
+					segObs.push({ x1: prev.x, y1: prev.y, x2: p.x, y2: p.y });
+				}
+			}
+		}
+		const rectObs: { x0: number; x1: number; y0: number; y1: number }[] = bars
+			.filter((b) => b.height > 0)
+			.map((b) => ({ x0: b.x, x1: b.x + b.width, y0: b.y, y1: b.y + b.height }));
+
+		const clearanceFor = (x0: number, x1: number, y0: number, y1: number): number => {
+			if (y0 < box.top - 2 || y1 > box.bottom + 1) return -1e6;
+			let minClear = Infinity;
+			for (const pt of pointObs) {
+				const dx = pt.x < x0 ? x0 - pt.x : pt.x > x1 ? pt.x - x1 : 0;
+				const dy = pt.y < y0 ? y0 - pt.y : pt.y > y1 ? pt.y - y1 : 0;
+				const dist = Math.hypot(dx, dy) - pt.r;
+				if (dist < minClear) minClear = dist;
+			}
+			for (const seg of segObs) {
+				const minSegX = Math.min(seg.x1, seg.x2);
+				const maxSegX = Math.max(seg.x1, seg.x2);
+				if (maxSegX < x0 - 2 || minSegX > x1 + 2) continue;
+				const spanX = seg.x2 - seg.x1;
+				const sampleXs = [
+					Math.max(x0, minSegX),
+					(Math.max(x0, minSegX) + Math.min(x1, maxSegX)) / 2,
+					Math.min(x1, maxSegX)
+				];
+				for (const sx of sampleXs) {
+					const t = Math.abs(spanX) < 1e-6 ? 0.5 : Math.min(1, Math.max(0, (sx - seg.x1) / spanX));
+					const sy = seg.y1 + t * (seg.y2 - seg.y1);
+					const dy = sy < y0 ? y0 - sy : sy > y1 ? sy - y1 : -Math.min(sy - y0, y1 - sy);
+					if (dy - 2 < minClear) minClear = dy - 2;
+				}
+			}
+			for (const r of rectObs) {
+				if (r.x1 < x0 || r.x0 > x1) continue;
+				const dy = r.y1 < y0 ? y0 - r.y1 : r.y0 > y1 ? r.y0 - y1 : -Math.min(r.y1 - y0, y1 - r.y0);
+				if (dy < minClear) minClear = dy;
+			}
+			return minClear;
+		};
+
 		const ordered = [...rules].sort((a, b) => a.y - b.y);
-		// Clamp the text, not the measured guide. Two guides near the same edge
-		// still need separate lines of type inside the plot.
-		const spacing = frame.labels.leading;
-		let next = frame.top + spacing;
-		return ordered.map((rule, index) => {
-			const labelAt = Math.min(Math.max(rule.y, next), frame.bottom - (ordered.length - index - 1) * spacing);
-			next = labelAt + spacing;
-			return { ...rule, labelAt };
+		return ordered.map((rule) => {
+			const w = Math.min(box.innerWidth - 8, estimateWidth(rule.label));
+			const h = box.labels.fontSize + 2;
+			const candidates: {
+				x: number;
+				anchor: 'start' | 'end';
+				labelAt: number;
+				dy: string;
+				box: { x0: number; x1: number; y0: number; y1: number };
+				bias: number;
+			}[] = [
+				{
+					x: box.right - 2,
+					anchor: 'end',
+					labelAt: Math.max(box.top + h, rule.y),
+					dy: '-0.32em',
+					box: { x0: box.right - 2 - w, x1: box.right - 2, y0: Math.max(box.top, rule.y - h - 3), y1: Math.max(box.top + h, rule.y) - 2 },
+					bias: 0.5
+				},
+				{
+					x: box.left + padX,
+					anchor: 'start',
+					labelAt: Math.max(box.top + h, rule.y),
+					dy: '-0.32em',
+					box: { x0: box.left + padX, x1: box.left + padX + w, y0: Math.max(box.top, rule.y - h - 3), y1: Math.max(box.top + h, rule.y) - 2 },
+					bias: 0.25
+				},
+				{
+					x: box.right - 2,
+					anchor: 'end',
+					labelAt: Math.min(box.bottom - 3, rule.y + h + 2),
+					dy: '0em',
+					box: { x0: box.right - 2 - w, x1: box.right - 2, y0: rule.y + 2, y1: Math.min(box.bottom - 1, rule.y + h + 3) },
+					bias: 0.1
+				},
+				{
+					x: box.left + padX,
+					anchor: 'start',
+					labelAt: Math.min(box.bottom - 3, rule.y + h + 2),
+					dy: '0em',
+					box: { x0: box.left + padX, x1: box.left + padX + w, y0: rule.y + 2, y1: Math.min(box.bottom - 1, rule.y + h + 3) },
+					bias: 0
+				}
+			];
+
+			let best = candidates[0]!;
+			let bestScore = -Infinity;
+			for (const cand of candidates) {
+				const clear = clearanceFor(cand.box.x0, cand.box.x1, cand.box.y0, cand.box.y1);
+				const capped = Math.min(clear, 8) + cand.bias;
+				if (capped > bestScore) {
+					bestScore = capped;
+					best = cand;
+				}
+			}
+			rectObs.push(best.box);
+			return { ...rule, x: best.x, anchor: best.anchor, labelAt: best.labelAt, dy: best.dy };
 		});
 	});
 	const withEvents = $derived(supplied === null || geometry === null ? supplied : {
@@ -190,6 +303,7 @@
 	<EmptyState drawing={empty} {height} {width} {name} {label} />
 {:else}
 	{@const box = geometry.frame}
+	{@const columns = geometry.columns}
 	<div class="date-series-plot" data-readout-columns={supplied?.columns.length}
 		data-readout-none={supplied === null ? 'This kept caller provides no separate strip; agreed with Susan' : undefined}
 		data-model-rule={declaration?.value} data-model-rule-name={name} data-model-rule-none={declaration?.none}
@@ -206,7 +320,7 @@
 			data-chart-type="dateSeries"
 			data-chart-name={name}
 			onkeydowncapture={(event) => { if (event.key === 'Escape') onClear?.(); }}
-			use:pointerReadout={{ marks, width: box.width, selected, resting: picked === null ? undefined : showing,
+			use:pointerReadout={{ marks, width: box.width, selected, resting: resting === null ? undefined : showing,
 				hover: hover ?? { name, readout: withEvents }, onSelect: (index) => { selected = index; onInspect?.(index); } }}
 			use:columnPick={{ marks, width: box.width, showing, onPick: (index) => onPick?.(index) }}
 		>
@@ -224,29 +338,32 @@
 				</defs>
 			{/if}
 			{@render plotBackground?.(geometry)}
-			{#if picked !== null && geometry.columns[picked] !== undefined && (!markInspectedPoints || activeHover === null)}
+			{#snippet heldColumn(layer: 'band' | 'pin')}
+				{#if held !== null}
+					<ChartCrosshair
+						x={columns[held]}
+						top={box.top}
+						bottom={box.bottom}
+						bandWidth={selectionBandWidth}
+						bandLeft={box.left}
+						bandRight={box.right}
+						pinned
+						{layer}
+						bandAttributes={{ 'data-date-series-held': String(held) }}
+					/>
+				{/if}
+			{/snippet}
+			{@render heldColumn('band')}
+			{#if tinted !== null && tinted !== held}
 				<ChartCrosshair
-					x={geometry.columns[picked]}
+					x={geometry.columns[tinted]}
 					top={box.top}
 					bottom={box.bottom}
 					bandWidth={selectionBandWidth}
 					bandLeft={box.left}
 					bandRight={box.right}
-					pinned
 					layer="band"
-					bandAttributes={{ 'data-date-series-held': String(picked) }}
-				/>
-			{/if}
-			{#if activeHover !== null && activeHover !== picked && geometry.columns[activeHover] !== undefined}
-				<ChartCrosshair
-					x={geometry.columns[activeHover]}
-					top={box.top}
-					bottom={box.bottom}
-					bandWidth={selectionBandWidth}
-					bandLeft={box.left}
-					bandRight={box.right}
-					layer="band"
-					bandAttributes={geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
+					bandAttributes={activeHover !== null && geometry.overlaid ? { 'data-date-series-column-highlight': '' } : undefined}
 				/>
 			{/if}
 			{#each geometry.axis.ticks as tick (tick.value)}
@@ -290,7 +407,7 @@
 			{@render plotMarks?.(geometry)}
 			<g data-lede={lede ? '' : undefined} data-date-series-marks={name}>
 				{#if geometry.stacked || geometry.overlaid}
-					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode !== 'halo') as bar (`outline:${bar.label} ${bar.date}`)}
+					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode !== 'halo') as bar (`outline:${bar.label} ${bar.slotKey ?? bar.date}`)}
 						{#if bar.value === 0}
 							{#if bar.zeroSegments}
 								{#each bar.zeroSegments as seg, segIndex (segIndex)}
@@ -314,6 +431,7 @@
 								data-series-bar={bar.label}
 								data-series-bar-style="outline"
 								data-series-day={bar.date}
+								data-series-slot={bar.slotKey}
 								data-readout-key={bar.label}
 							/>
 							{#if bar.capBreak?.mode === 'knockout'}
@@ -329,7 +447,7 @@
 							{/if}
 						{/if}
 					{/each}
-					{#each geometry.bars.filter((bar) => !bar.outline) as bar (`solid:${bar.label} ${bar.date}`)}
+					{#each geometry.bars.filter((bar) => !bar.outline) as bar (`solid:${bar.label} ${bar.slotKey ?? bar.date}`)}
 						{#if bar.value === 0}
 							<line x1={bar.x} x2={bar.x + bar.width} y1={bar.y} y2={bar.y}
 								stroke={bar.fill} stroke-width={LINE} stroke-linecap="butt"
@@ -341,6 +459,7 @@
 								class="round-stack-top"
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
+								data-series-slot={bar.slotKey}
 								data-readout-key={bar.label}
 							/>
 						{:else}
@@ -352,11 +471,12 @@
 								style:fill={bar.hatched && hatch !== null ? `url(#${pattern})` : bar.fill}
 								data-series-bar={bar.label}
 								data-series-day={bar.date}
+								data-series-slot={bar.slotKey}
 								data-readout-key={bar.label}
 							/>
 						{/if}
 					{/each}
-					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode === 'halo') as bar (`halo:${bar.label} ${bar.date}`)}
+					{#each geometry.bars.filter((bar) => bar.outline && bar.capBreak?.mode === 'halo') as bar (`halo:${bar.label} ${bar.slotKey ?? bar.date}`)}
 						{@const s = bar.strokeWidth ?? 1}
 						<line
 							x1={bar.x}
@@ -415,7 +535,6 @@
 
 			{#each guides as rule (rule.label)}
 				<line x1={box.left} x2={box.right} y1={rule.y} y2={rule.y} stroke="var(--chart-marker)" stroke-dasharray="3 3" data-series-guide={rule.at} />
-				<text class="guide-label" x={box.right} y={rule.labelAt} dy="-0.3em" text-anchor="end" fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
 			{/each}
 			{#each geometry.boundaries as boundary (boundary.date)}
 				<line x1={boundary.x} x2={boundary.x} y1={box.top} y2={box.bottom}
@@ -428,8 +547,6 @@
 				x={tracker === null ? null : geometry.columns[tracker]}
 				top={box.top}
 				bottom={box.bottom}
-				bandWidth={selectionBandWidth}
-				pinned={activeHover === null && picked !== null}
 				layer="line"
 				attributes={{ 'data-date-series-guide': '' }}
 			/>
@@ -467,27 +584,31 @@
 					{/if}
 				{/each}
 				{#each geometry.lines.filter((series) => !series.guide && series.marker !== 'none') as series (series.label)}
-					{@const activeDay = activeHover === null ? null : geometry.dates[activeHover]}
+					{@const activeSlot = activeHover === null ? null : (geometry.keys?.[activeHover] ?? geometry.dates[activeHover])}
 					<TrendDots points={series.points} paint={`var(${series.token})`} open={series.marker === 'open'}
-						active={(point) => point.date === activeDay}
-						attributes={(point) => ({ 'data-series-day': point.date, 'data-series-point': series.label,
+						active={(point) => (point.slotKey ?? point.date) === activeSlot}
+						attributes={(point) => ({ 'data-series-day': point.date, ...(point.slotKey ? { 'data-series-slot': point.slotKey } : {}), 'data-series-point': series.label,
 							'data-readout-key': series.label })} />
 				{/each}
 				{#if pointColumn !== null}
-					{@const date = geometry.dates[pointColumn]}
+					{@const slotKey = geometry.keys?.[pointColumn] ?? geometry.dates[pointColumn]}
 					<g class="inspection-points" aria-hidden="true">
 						{#each geometry.lines.filter((series) => series.marker === 'none') as series (series.label)}
-							<TrendDots points={series.points.filter((point) => point.date === date)}
+							<TrendDots points={series.points.filter((point) => (point.slotKey ?? point.date) === slotKey)}
 								paint={`var(${series.token})`} open={series.guide} tier={() => series.guide ? 1 : 0}
 								active={() => true} showRing={() => false}
 								attributes={(point) => ({
-									'data-series-day': point.date, 'data-series-point': series.label,
+									'data-series-day': point.date, ...(point.slotKey ? { 'data-series-slot': point.slotKey } : {}), 'data-series-point': series.label,
 									...(point.paint === undefined ? {} : { fill: point.paint })
 								})} />
 						{/each}
 					</g>
 				{/if}
 			</g>
+			{#each guides as rule (rule.label)}
+				<text class="guide-label" x={rule.x} y={rule.labelAt} dy={rule.dy} text-anchor={rule.anchor} fill="var(--color-text-secondary)" font-size={box.labels.fontSize}>{rule.label}</text>
+			{/each}
+			{@render heldColumn('pin')}
 		</svg>
 		{#if geometry.rules.length > 0}
 			<p class="guide-caption">
@@ -553,6 +674,14 @@
 	.date-series:focus-visible {
 		outline: 2px solid var(--color-focus);
 		outline-offset: 2px;
+	}
+
+	.guide-label {
+		paint-order: stroke;
+		stroke: var(--color-surface);
+		stroke-width: 3px;
+		stroke-linejoin: round;
+		pointer-events: none;
 	}
 
 	.guide-caption {

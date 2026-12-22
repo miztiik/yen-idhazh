@@ -10,8 +10,8 @@ import { z } from "zod";
 import {
   ENCODE_PATH, EncoderBindingSchema, EncoderHealthSchema, EncoderRefusalSchema, EncodeTextsResultSchema,
   HEALTH_PATH, LEASE_HEADER, SCHEMA_PATH,
-} from "../../text-encoder/src/declare-encoder-contracts";
-import type { EncoderBinding } from "../../text-encoder/src/declare-encoder-contracts";
+} from "./declare-encoder-client-contracts";
+import type { EncoderBinding } from "./declare-encoder-client-contracts";
 import { ClusterDeadlineError, ClusterEncoderError } from "./cluster-errors";
 import { resolveClusterConfig } from "./load-cluster-settings";
 
@@ -19,7 +19,10 @@ const positive = z.int().positive();
 const BatchBound = z.object({ components: z.object({ schemas: z.object({
   EncodeTextsRequest: z.object({ properties: z.object({ texts: z.object({ maxItems: positive }) }) }),
 }) }) });
-const EncoderBudget = z.object({ max_work_tokens: positive, max_body_bytes: positive });
+const EncoderBudget = z.object({
+  max_work_tokens: positive,
+  max_body_bytes: positive,
+});
 const ENCODER_SETTINGS_FILE = "config/text-encoder/settings.json";
 
 export async function readEncoderBinding(root: string, preset: string, file: string) {
@@ -39,13 +42,16 @@ export async function readEncoderBinding(root: string, preset: string, file: str
 }
 
 async function readEncoder(
-  binding: EncoderBinding, path: typeof HEALTH_PATH | typeof SCHEMA_PATH | typeof ENCODE_PATH,
+  binding: EncoderBinding,
+  path: typeof HEALTH_PATH | typeof SCHEMA_PATH | typeof ENCODE_PATH,
   signal: AbortSignal, timeoutMs: number, body?: string, operation?: OperationMetadata,
 ) {
   if (timeoutMs <= 0) throw new ClusterDeadlineError("Encoder request deadline elapsed");
   try {
     const response = await fetch(new URL(path, binding.origin), {
-      method: body === undefined ? "GET" : "POST", body, redirect: "error", proxy: "",
+      method: body === undefined ? "GET" : "POST",
+      ...(body === undefined ? {} : { body }),
+      redirect: "error", proxy: "",
       headers: {
         [LEASE_HEADER]: binding.lease, "accept-encoding": "identity", "cache-control": "no-store",
         ...(body === undefined ? {} : { "content-type": "application/json" }),

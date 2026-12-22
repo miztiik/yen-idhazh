@@ -1,19 +1,5 @@
 {
   "assemble": {
-    "group_identical_titles": false,
-    "same_story": {
-      "cosine_weight": 1.0,
-      "floor_min": 0.91,
-      "guard_member_min": 0.79,
-      "guard_title_pair_min": 0.68,
-      "match_member_median_min": 0.86,
-      "match_title_centroid_min": 0.84,
-      "relax_member_min": 0.72,
-      "use_title_vectors": false,
-      "veto_full_ceiling": 0.95,
-      "veto_title_below": 0.52
-    },
-    "same_story_window_hours": 18.0,
     "top_stories_api": {
       "enabled": false,
       "max_response_bytes": 262144,
@@ -40,24 +26,11 @@
   },
   "classification_encoding": null,
   "collect": {
-    "availability_rest_runs": 3,
     "availability_strikes_before_rest": 3,
-    "blocked_url_markers": [],
-    "carriage_step": 0.22,
-    "dedup_enforce": true,
-    "dedup_similarity_min": 0.9,
-    "feed_http_410_runs_before_retirement": 4,
-    "max_age_hours": 24.0,
     "max_future_hours": 6.0,
-    "max_per_source": 2,
-    "max_source_share_per_day": 0.08,
     "published_window_days": 365,
-    "recency_half_life_hours": 18.0,
-    "recency_weight": 0.6,
     "reliability_floor": 0.6,
     "reliability_window_days": 45,
-    "robots_denied_recheck_runs": 2,
-    "robots_unreachable_recheck_runs": 1,
     "seen_window_days": 90,
     "settled_failure_codes": [
       "robots_denied",
@@ -82,8 +55,7 @@
       "energy": 20,
       "india": 20,
       "world": 20
-    },
-    "watchlist_bonus": 0.75
+    }
   },
   "console": {
     "absent_hatch_degrees": 30,
@@ -242,6 +214,7 @@
     "label_draw_per_decile": 6,
     "label_min_run_days": 10,
     "labellers": [],
+    "max_window_response_bytes": 512,
     "spot_checks_per_week": 15
   },
   "extract": {
@@ -347,10 +320,6 @@
     "site_budget_mb": 600
   },
   "run": {
-    "max_parallel": 2,
-    "safety_ceiling_per_day": 640,
-    "safety_ceiling_per_run": 120,
-    "shard_size": 3,
     "shard_timeout_minutes": 90,
     "shard_wrap_up_minutes": 7,
     "success_floor_pct": 80,
@@ -372,6 +341,7 @@
   "text_analysis": {
     "base_url": "http://localhost:3999",
     "language": "zh",
+    "max_response_bytes": 4194304,
     "request_timeout_seconds": 30.0
   },
   "ui": {

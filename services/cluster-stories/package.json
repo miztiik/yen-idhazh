@@ -4,12 +4,17 @@
   "private": true,
   "type": "module",
   "description": "Host job-local story membership and draw operations; Zod validates the native wire boundary without loading an inference runtime.",
+  "exports": {
+    "./owned-story-services": "./src/own-story-services.ts",
+    "./story-contracts": "./src/declare-cluster-contracts.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "bun test --timeout 30000 test"
   },
   "dependencies": {
     "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
     "@idhazh/serve-pipeline-apis": "file:../serve-pipeline-apis",
     "zod": "^4.1.12"
   },

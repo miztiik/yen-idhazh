@@ -16,6 +16,7 @@
     "max_proc_entries": 8192,
     "max_artifact_bytes": 16777216
   },
+  "task_cgroup": { "enabled": true, "max_ancestors": 64 },
   "cache_probe": {
     "max_output_bytes": 65536,
     "lifecycle_timeout_ms": 3000,
@@ -39,5 +40,9 @@
   "listen_host": "127.0.0.1",
   "listen_port": 3005,
   "max_proc_bytes": 1048576,
-  "max_request_body_bytes": 16384
+  "max_request_body_bytes": 16384,
+  "source_text": {
+    "max_request_bytes": 33554432,
+    "request_timeout_seconds": 30
+  }
 }

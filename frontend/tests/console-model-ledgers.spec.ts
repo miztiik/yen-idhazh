@@ -99,7 +99,8 @@ test('the integrated Summaries route reads the native record and keeps all panel
 	await method.press('Escape');
 	await expect(method).toHaveAttribute('aria-expanded', 'false');
 	await page.getByText('Daily figures', { exact: true }).click();
-	await expect(page.locator('[data-instrument="coherence"]')).not.toHaveCount(0);
+	await expect(page.locator('[data-instrument="coherence"]')).toHaveCount(0);
+	await expect(page.locator('[data-model-table] tbody tr').first()).toBeVisible();
 	await expect(page.locator('[data-model-cards-note]')).toContainText('Newest recorded day: 2026-08-20 UTC.');
 	await expect(page.locator('[data-kpi="Published summaries checked"]')).toBeVisible();
 	await page.locator('[data-window-preset="7"]').click();
@@ -297,7 +298,9 @@ test('live Summaries reach past the deployed dates and keep grouping through pac
 	await expect(cards.locator('[data-model-cards-note]')).toContainText(`Newest recorded day: ${itemsFirst} UTC.`);
 	await cards.getByText('Daily figures', { exact: true }).press('Enter');
 	const daily = cards.locator('[data-model-table]');
-	await expect(daily.locator('[data-instrument="coherence"]').first()).toBeVisible();
+	await expect(daily.locator('[data-instrument="coherence"]')).toHaveCount(0);
+	await expect(daily.locator('tbody tr').first()).toBeVisible();
+	await expect(daily.locator('tbody td[data-model-cell]').first()).not.toBeEmpty();
 	const savedFigures = await daily.innerText();
 
 	generated = `${itemEnd}T12:00:30Z`;

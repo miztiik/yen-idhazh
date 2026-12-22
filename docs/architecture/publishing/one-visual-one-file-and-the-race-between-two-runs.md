@@ -1,6 +1,6 @@
 # One visual, one file, and the race between two runs
 
-**Last Updated**: 2026-10-25
+**Last Updated**: 2026-12-11
 
 A visual's file is named for the item it belongs to, and nothing recomputes that
 name. This page is why: two earlier naming rules each published one story's
@@ -43,12 +43,11 @@ still both plan the same item, compile it, and disagree about the bytes - the ar
 from the open web, so a source page that moved between the two fetches yields a different element
 table and a different plan. That path is now the same item on both sides, never two stories under one
 name - so there is nothing to choose between. The tip's copy is published and a reader may already
-hold that address, and `build_day` keeps the tip's item over this run's in any case, which makes this
-run's file the one nothing will reference. The caller-owned ASSEMBLE preparation
-in `backend/utilities/digest_assemble.py` materializes the named completed day
-from fresh main and keeps an asset already committed for that item. Incoming
-assets fill only absent paths. A consistency check runs before any rebuilt
-derived set is handed to the shared private-index publisher.
+hold that address. The Publisher admits only items missing from the exact base
+edition and the configured published-history window. It serves the chart
+already committed for any retained item; incoming assets fill only absent
+paths. The [named-day gate](committing.md#commit-an-exact-base-batch) checks the
+rebuilt edition and its assets before delivery.
 
 **The renderer's own non-determinism was a second cause of differing bytes, and it left with the
 renderer.** What that cost, and why the test that should have caught it did not, is in
@@ -67,16 +66,14 @@ bytes, three quarters of that day's picture weight, dead against the 1 GB Pages 
 reader-facing string was added: no picture is the common and correct answer and the page says nothing
 about it, so a repaired item reads exactly like the 699 that never had one.
 
-## `check-publication` is what would have caught it
+## The named-day gate is what would have caught it
 
 It holds the three ways a payload and its
 directory can disagree: no two items share a path, every declared path is a file that is there, and
-every file in a day directory named for an item is named by an item. It runs inside
-`idhazh check-publication` rather than as a test per committed day, because a day already published is
-frozen and re-checking every one of them costs more every day the pipeline runs (Guardrail #12). The
-trees it is driven against are built in `backend/tests/test_published_assets.py` - one correct, and
-one for each way a payload and its directory can disagree - and a built tree can also carry a fault
-the archive has never produced.
+every file in a day directory named for an item is named by an item. It runs in
+the [named-day gate](what-stops-a-broken-day-being-published.md) rather than
+rechecking the whole archive. The native checker tests build day directories
+with known references and each of the disagreement cases.
 
 ## Design rationale
 

@@ -7,27 +7,31 @@ it holds, all at once against that one server, through the two production
 commands a work job runs - `work`, then `record` - and then the run is filed
 beside the test case's config for the upload to take.
 
-Every test case runs the same plan, so every test case records the same item
-ids. The drawn plan is filed into the test case's own trial ledger rather than
-drawn here: a runner minting its own would be a runner reading different
-articles, and `work` and `record` read a plan only from the run-plan ledger,
-picking this run's by `--execution`.
+Every test case works the same selected-articles file, so every test case
+records the same item ids. The plan job wrote that file once, in the planner's
+format, and every runner is handed it unchanged: a runner minting its own would
+be a runner reading different articles. `work` and `record` take the articles
+the file assigns to their shard, as a production worker does. Nothing here files
+a plan, and no plan is read from a ledger.
 
 **The exit code is the contract.** `2` means this program was asked for something
 it cannot serve - a test case the config does not declare or does not switch
-on, a runner that holds no shard, or a dispatch with no plan for this run - and
-any other non-zero code is the one the pipeline itself returned. A person reading
-the run page can then tell a typo from a test case that really failed.
+on, a runner that holds no shard, or a dispatch with no selected-articles file -
+and any other non-zero code is the one the pipeline itself returned. A person
+reading the run page can then tell a typo from a test case that really failed.
 
-The faithfulness scorer is skipped. It is a second model download, and this
-workflow checks that a model walks the production path; it does not assess
-summary quality.
+The faithfulness scorer is skipped unless `--faithfulness` is passed. It is a
+second model download per runner, and this workflow checks that a model walks
+the production path; it does not assess summary quality. The flag does not start
+the scorer: the workflow runs this program inside the scorer's process, and
+every shard inherits its binding through the environment.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -35,21 +39,10 @@ import time
 from pathlib import Path
 from typing import Final
 
-from pydantic import ValidationError
-
-from idhazh import ledger, run_context
-from idhazh.contracts.base import ServerJob
-from idhazh.contracts.file_envelope import WriterIdentity
-from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX, PipelineTestsConfig
-from idhazh.contracts.run_plan import RunPlan
-from idhazh.stages import plan as plan_stage
+from idhazh.contracts.pipeline_tests import PipelineTestsConfig
 
 #: What a call this program cannot serve exits with.
 REFUSED = 2
-
-#: Who files the drawn plan into a test case's ledger, as the envelope names a writer.
-PRODUCER: Final = "utilities.pipeline_test_case"
 
 #: The commit a local or direct invocation names when it is not told one.
 #: Workflow runners always pass the checked-out commit.
@@ -60,9 +53,10 @@ UNNAMED_COMMIT: Final = "0" * 40
 #: import it from here, so the three programs cannot name two folders.
 TEST_CASES_ROOT = Path("backend/var/test-cases")
 
-#: The one plan every test case runs, written by the plan job before any runner
-#: starts.
-PLAN = Path("backend/var/pipeline-tests/plan.json")
+#: The one selected-articles file every test case runs, written by the plan job's
+#: page-planning script before any runner starts. The workflow names the same path
+#: in that step and in the upload, because a workflow cannot import it.
+SELECTED_ARTICLES_FILE = Path("backend/var/pipeline-tests/selected-articles.json")
 
 #: Where a run writes, before the test case takes it.
 RUN_ROOT = Path("backend/var/run")
@@ -82,60 +76,22 @@ def jobs(settings: PipelineTestsConfig) -> str:
     return f"{JOBS_KEY}={json.dumps(matrix, separators=(',', ':'))}"
 
 
-def _stage(
-    stage: str,
+def work_command(
     *,
     date: str,
-    execution: int,
-    config_root: Path,
+    test_case_id: str,
+    dispatch_count: int,
     shard: int,
-    shards: int,
-    commit: str = UNNAMED_COMMIT,
+    faithfulness: bool = False,
 ) -> list[str]:
-    """One production command, on the interpreter that started this program."""
+    """Use native Work and Record with this trial's config and the planner's matrix."""
     return [
-        sys.executable,
-        "-m",
-        "idhazh",
-        stage,
-        "--date",
-        date,
-        "--execution",
-        str(execution),
-        "--config",
-        config_root.as_posix(),
-        "--commit",
-        commit,
-        "--shard",
-        str(shard),
-        "--shards",
-        str(shards),
+        "bun", "run", "--no-install", "services/digest-worker/scripts/run-private-digest-shard.ts",
+        "trial", "--date", date, "--test-case", test_case_id, "--shard", str(shard),
+        "--dispatch-count", str(dispatch_count),
+        "--selected-articles", SELECTED_ARTICLES_FILE.as_posix(),
+        "--faithfulness", "true" if faithfulness else "false",
     ]
-
-
-def _file_the_plan(drawn: RunPlan, *, trial_case_dirname: str, commit: str) -> None:
-    """File the drawn plan into one test case's trial ledger, where its stages read it.
-
-    Every case shares the trial root but reads its plan beside its own ledgers.
-    This runs in the same process as `run()`, never through `idhazh`'s own CLI
-    dispatch, so it enters the registry overlay itself rather than relying on
-    one a stage subprocess would already be inside.
-    """
-    with ledger.use_registry(ledger.overlay_registry((TRIAL_STATE_PREFIX, trial_case_dirname))):
-        ledger.persist(
-            Path(ledger.STATE_DIRNAME),
-            [drawn],
-            ledger=LedgerName.DIGEST_RUN_PLAN,
-            covers=drawn.date,
-            identity=WriterIdentity(
-                run_id=drawn.run_id,
-                attempt=run_context.run_attempt(),
-                job=ServerJob.PLAN,
-                shard=0,
-                producer=PRODUCER,
-                git_sha=commit,
-            ),
-        )
 
 
 def _refuse(message: str) -> int:
@@ -150,6 +106,8 @@ def run(
     runner: int,
     execution: int,
     commit: str = UNNAMED_COMMIT,
+    faithfulness: bool = False,
+    dispatch_count: int | None = None,
 ) -> int:
     """Work every shard this runner holds at once, record each, and file the run.
 
@@ -176,61 +134,40 @@ def run(
     held = settings.shards_on(test_case, runner)
     if not held:
         return _refuse(f"runner {runner} of test case {test_case.id} holds no shard")
-    # `idhazh work` with an absent plan fails four steps later about a file a
-    # reader of the log has to go and find. This names what is missing.
-    if not PLAN.is_file():
-        return _refuse("no plan to run - the plan job comes before every test case")
-    try:
-        drawn = RunPlan.from_json(PLAN.read_text(encoding="utf-8"))
-    except ValidationError as error:
-        return _refuse(f"the plan the plan job wrote cannot be read: {error}")
-    asked = plan_stage._run_id(date, execution)
-    if drawn.run_id != asked:
-        return _refuse(f"the plan was drawn for run {drawn.run_id}, not for run {asked}")
+    # Native Work reads the file in its own process, so an absent one would
+    # fail there about a path a reader of the log has to go and find. This names
+    # what is missing.
+    if not SELECTED_ARTICLES_FILE.is_file():
+        return _refuse(
+            "no selected articles to run - the plan job writes "
+            f"{SELECTED_ARTICLES_FILE.as_posix()} before every test case"
+        )
+    if dispatch_count != settings.shard_count():
+        return _refuse("the planner dispatch count differs from the trial's configured matrix")
+    if os.environ.get("GITHUB_RUN_ID") != str(execution) or os.environ.get("GITHUB_SHA") != commit:
+        return _refuse("the trial identity differs from the Actions checkout")
 
     run_root = RUN_ROOT / date
     shutil.rmtree(run_root, ignore_errors=True)
     shutil.rmtree(test_case_root / "run", ignore_errors=True)
     run_root.mkdir(parents=True)
-    _file_the_plan(drawn, trial_case_dirname=test_case.id, commit=commit)
 
-    shards = settings.shard_count()
     started = time.monotonic()
     working = [
         subprocess.Popen(
-            [
-                *_stage(
-                    "work",
-                    date=date,
-                    execution=execution,
-                    config_root=config_root,
-                    shard=shard,
-                    shards=shards,
-                    commit=commit,
-                ),
-                "--no-faithfulness",
-            ]
+            work_command(
+                date=date,
+                test_case_id=test_case.id,
+                dispatch_count=dispatch_count,
+                shard=shard,
+                faithfulness=faithfulness,
+            )
         )
         for shard in held
     ]
     failed = [code for code in (worker.wait() for worker in working) if code != 0]
-    for shard in held:
-        recorded = subprocess.run(
-            _stage(
-                "record",
-                date=date,
-                execution=execution,
-                config_root=config_root,
-                shard=shard,
-                shards=shards,
-                commit=commit,
-            ),
-            check=False,
-        )
-        if recorded.returncode != 0:
-            print(f"::warning::shard {shard} of {test_case.id} recorded no rows", file=sys.stderr)
     print(
-        f"test case {test_case.id} runner {runner} worked shards {list(held)} of {shards} "
+        f"test case {test_case.id} runner {runner} worked shards {list(held)} of {dispatch_count} "
         f"in {int(time.monotonic() - started)} seconds"
     )
     if failed:
@@ -246,15 +183,21 @@ def main(argv: list[str] | None = None) -> int:
     verbs.add_parser("jobs", help="Print the matrix of runners the enabled test cases need.")
     one = verbs.add_parser("run", help="Work the shards one runner of a test case holds.")
     one.add_argument("test_case", help="an id config/pipeline-tests.json switches on")
-    one.add_argument("date", help="the day the plan was written for")
+    one.add_argument("date", help="the day the selected articles were written for")
     one.add_argument("--runner", type=int, default=0, help="which of the test case's runners")
+    one.add_argument("--dispatch-count", type=int, required=True, help="the planner's matrix size")
     one.add_argument(
-        "--execution", type=int, required=True, help="the run the plan was drawn for"
+        "--execution", type=int, required=True, help="the run this dispatch belongs to"
     )
     one.add_argument(
         "--commit",
         default=UNNAMED_COMMIT,
         help="the commit the runner checked out; workflow dispatches pass the real SHA",
+    )
+    one.add_argument(
+        "--faithfulness",
+        action="store_true",
+        help="let work score summaries (the caller starts the scorer around this program)",
     )
     args = parser.parse_args(argv)
 
@@ -271,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
         args.runner,
         args.execution,
         commit=args.commit,
+        faithfulness=args.faithfulness,
+        dispatch_count=args.dispatch_count,
     )
 
 

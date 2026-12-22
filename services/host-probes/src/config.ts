@@ -1,7 +1,8 @@
-/** Which validated controls govern one host sampling service? */
+/** Which validated controls govern the host sampling service and the source-text bounds the machine listener also keeps? */
 import { z } from "zod";
 import { constants as bufferConstants } from "node:buffer";
 import { CacheProbeConfigSchema } from "./cache-probe/cache-config";
+import { SourceTextConfigSchema } from "./source-text/declare-source-text-config";
 
 // Bun timers use a signed 32-bit millisecond delay; larger values overflow.
 export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
@@ -33,11 +34,16 @@ export const ProbeConfigSchema = z.object({
   shard_memory: ShardMemoryConfigSchema.default({
     poll_interval_ms: 15_000, max_proc_entries: 8_192, max_artifact_bytes: 16_777_216,
   }),
+  task_cgroup: z.strictObject({
+    enabled: z.boolean(),
+    max_ancestors: z.int().positive(),
+  }).default({ enabled: true, max_ancestors: 64 }),
   cache_probe: CacheProbeConfigSchema,
   listen_host: z.enum(["127.0.0.1", "::1"]),
   listen_port: z.number().int().min(1).max(65535),
   max_proc_bytes: z.number().int().positive().max(bufferConstants.MAX_LENGTH - 1),
   max_request_body_bytes: z.int().positive().max(bufferConstants.MAX_LENGTH - 1),
+  source_text: SourceTextConfigSchema,
 }).strict();
 
 export type ProbeConfig = z.infer<typeof ProbeConfigSchema>;

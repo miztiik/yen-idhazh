@@ -1,6 +1,6 @@
 # Where a drawing becomes pixels
 
-**Last Updated**: 2026-11-22
+**Last Updated**: 2026-12-11
 
 The reader's browser renders numeric charts; the pipeline never draws a chart.
 This page holds that ruling, what it cost and what it
@@ -245,8 +245,8 @@ own oracle, and a function that also wrote to a document could only be checked b
 prunable files by image suffix, and a visual is a `.json` document now - the same extension
 `digest.json` and `run.json` carry. Adding `.json` to a suffix set would have made the record
 that a day happened a deletion candidate, which is a much worse failure than an orphan. So a
-visual is **a file named for an item**, which is the rule `render.write.assets_in_day` already
-used and the rule the writer already obeys. It needs no list of names to skip, and a list is
+visual is **a file named for an item**, the same rule the Publisher uses to name it.
+It needs no list of names to skip, and a list is
 what rots: the one that named `digest.json` was written before `run.json` existed, and
 `run.json` walked straight through it. `retention.image_months` is 13, so nothing prunes
 before 2027 either way.
@@ -314,7 +314,7 @@ Table A - Declared types without a direct compiler
 The [text-only proposal rationale](what-a-visual-plan-may-say-and-what-happens-to-one-that-is-refused.md#design-rationale)
 and [diagram boundary](visuals.md#diagrams-deferred) remain relevant.
 Abandonment is distinct from the
-[planner-evidence handoff](../summarize/prompt.md#one-call-writes-the-summary-and-plans-the-visual-and-the-article-is-read-once):
+[planner-evidence handoff](../summarize/prompt.md#one-summary-request-with-a-separate-visual-request-when-needed):
 adding a compiler cannot recover a request that was never asked, declined or
 refused before reaching it.
 

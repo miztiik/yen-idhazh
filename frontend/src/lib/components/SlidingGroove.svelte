@@ -14,6 +14,7 @@
 		value,
 		name,
 		ariaLabel = null,
+		title = null,
 		disabled = false,
 		fullWidth = false,
 		mono = false,
@@ -24,6 +25,7 @@
 		value: T | null;
 		name: string;
 		ariaLabel?: string | null;
+		title?: string | null;
 		disabled?: boolean;
 		fullWidth?: boolean;
 		mono?: boolean;
@@ -45,6 +47,7 @@
 	data-groove-size={size}
 	role={ariaLabel ? 'radiogroup' : undefined}
 	aria-label={ariaLabel ?? undefined}
+	title={title ?? undefined}
 	style:--count={Math.max(1, options.length)}
 	style:--active-idx={Math.max(0, activeIdx)}
 >
@@ -191,7 +194,6 @@
 
 	.sliding-option:has(.sliding-input:disabled) {
 		cursor: default;
-		opacity: 0.6;
 	}
 
 	.sliding-option:has(.sliding-input:focus-visible) {

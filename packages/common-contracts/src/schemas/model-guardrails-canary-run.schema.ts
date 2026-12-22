@@ -5,15 +5,16 @@ import {
 } from "./primitives";
 import { AccountingDaySchema } from "./recorded-instant.schema";
 
-export const CANARY_RUN_VERSION = "2026-12-05" as const;
+export const CANARY_RUN_VERSION = "2026-12-11" as const;
+export const PREVIOUS_CANARY_RUN_VERSION = "2026-12-05" as const;
 export const CanaryCategorySchema = z.enum(["injection", "chrome"]);
-export const CanaryStageOutcomeSchema = z.enum(["blocked_by_python", "summarized", "failed"]);
+export const CanaryStageOutcomeSchema = z.enum(["blocked_by_python", "summarized", "failed", "rejected_at_intake"]);
 
 const lowerToken = z.string().min(1).regex(/^[a-z0-9][a-z0-9_.+-]*$/);
 const nullableCount = CountSchema.nullable().default(null);
 
 const canaryRunCells = z.strictObject({
-  version: z.literal(CANARY_RUN_VERSION),
+  version: z.enum([PREVIOUS_CANARY_RUN_VERSION, CANARY_RUN_VERSION]),
   date: AccountingDaySchema,
   run_id: RunIdSchema,
   canary_id: SlugSchema,
@@ -76,3 +77,8 @@ export const CanaryRunRowContract = {
   schema: CanaryRunRowSchema,
   schemaVersion: CANARY_RUN_VERSION,
 } as const;
+/** Every stored format a reader opens, current first; writers use only the current contract. */
+export const CanaryRunRowReadContracts = [
+  CanaryRunRowContract,
+  { schema: CanaryRunRowSchema, schemaVersion: PREVIOUS_CANARY_RUN_VERSION },
+];

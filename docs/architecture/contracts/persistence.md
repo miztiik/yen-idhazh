@@ -1,6 +1,6 @@
 # The Ledger Door: Parquet and JSON Lines Under state/raw and state/compact
 
-**Last Updated**: 2026-12-17
+**Last Updated**: 2026-12-22
 
 How a contract payload reaches disk under `state/raw/` and `state/compact/`, how it comes back, and how the parquet engine is swapped. The door is `backend/idhazh/ledger/persist.py`; everything a producer needs is two calls, `ledger.persist` and `ledger.load`. The registry and the lifecycle statuses are [ledger-registry.md](ledger-registry.md), what each ledger answers is [state-ledgers.md](state-ledgers.md), and the shape of a contract is [schemas.md](schemas.md).
 
@@ -67,6 +67,39 @@ The paths come back ascending by the day each file covers, never by path string.
 
 **`load` is the inverse of `persist` and nothing else.** It reads each file's container from the file's own first bytes, never from its suffix, and validates the envelope against finite provenance pairs. Current writes use the Python Parquet or JSON-lines producer. Historical corrected raw `host-fingerprint` files from `telemetry.silicon` retain their original provenance and remain readable; removing a collector does not rewrite stored bytes. It refuses a mismatched container/writer pair and a file written under a newer shape than this build declares. `load_stored` is the same read with identity cells retained. Host history has its original canonical digest and row identity checked before finite legacy normalization. Neither read removes duplicates.
 
+The production judge contract bridge is
+`backend/idhazh/ledger/judge_contract.py`. `describe_ledger` obtains native
+JSON Schema, ordered scalar columns, envelope-version-specific identity
+columns and settle keys for exactly `pair-verdicts` and `threshold-history`.
+`admit_rows` sends one bounded batch of contract cells and original
+date/run/attempt contexts to a fixed Bun command on stdin. The native
+declarations live in `packages/common-contracts/src/similarity-judge/`;
+`packages/ledger-file-writer/src/judge-ledger-contract-cli.ts` only describes
+and validates, never renders files. Diagnostic JSON remains unchanged text.
+Python restores declared floating-point scalar types after the JSON handoff,
+so its canonical digest does not mistake `1.0` for an integer.
+
+The registered door routes exactly these two ledgers through the bridge.
+`door_contract` returns their native declaration, not a Python row model;
+`load_registered_stored` returns validated dictionaries beside the original
+`RowIdentity`. The Python gardener, live builder, day removal and physical
+PyArrow renderer keep their existing lifecycle. Python raw writes are refused;
+the existing TypeScript service writer still writes them.
+`judge_storage.py` verifies the original full-row digest and file and row
+identities before removing only identity cells and asking for native admission.
+The single physical `run_id` cell belongs to the row contract; the envelope
+retains the filing writer's run. Draw admission uses the physical row's date,
+run and attempt rather than replacing them with the compactor's identity.
+Admission removes only the named retired threshold columns, never arbitrary
+unknown keys. Stored invalid or future feedback warns and becomes null;
+new feedback writes remain strict. Draw evidence must match the original
+date, run and attempt. `holdout-pairs` remains on its existing route.
+Native Council and publication readers use the same declarations and historical
+admission. There are no Python row mirrors or hand-kept publication projections
+for these two ledgers. Their native contract tests retain historical admission
+and refusal coverage; Python integration tests retain physical integrity,
+settlement and lifecycle coverage.
+
 The envelope stamped `2026-10-20` also accepts
 `idhazh_typescript.ledger.parquet` as writer provenance. It is valid only for
 Parquet, not JSON lines, and cannot claim an earlier envelope stamp.
@@ -87,6 +120,53 @@ when present. Compact files retain each stored row's identity and place the
 compactor identity only in the envelope. The package validates and renders all
 files before its first atomic write. Empty raw input writes nothing; an empty
 compact period still writes a typed Parquet file.
+
+A compact period can also be written one row group a chunk, without holding
+every row at once. `writeCompactLedgerFile` takes the inputs of a compact
+`persistLedger` call, but its rows arrive as chunks: a month's rows for a year
+pack, a day's for a month pack, a source file's for a day pack. The caller
+chooses the chunks and the writer never does. Each non-empty chunk is validated
+as `persistLedger` validates a compact row, folded into one SHA-256 that ends
+equal to `digestRows` over every row, and built into one Arrow batch, so the
+writer keeps Arrow batches and never a copy of the period's rows. One
+parquet-wasm call writes the batches and
+closes a row group after each (`setMaxRowGroupBytes(1)`, an engine behaviour a
+test pins). The boundaries and per-group `date` statistics are those of
+`render_grouped_period`, so a reader that filters on a date skips the other
+chunks. An empty period is a typed file with every column and no row group. The
+footer is the one `persistLedger` writes. The file is written beside its
+target, read back one row group at a time (footer, group sizes, row count,
+columns and digest) and renamed into place only when that agrees, so a refused
+read-back leaves the old file.
+
+A call is refused by name (`write-too-large`) before the engine runs out of
+memory. wasm32 addresses 4 GiB and a write measured 2.0 to 2.2 times its Arrow
+bytes, so a call is limited to 1.95 GB of Arrow data and, as an earlier and
+coarser check, 104.8 million cells. Both limits are constants in
+`parquet/wasm-write-limits.ts` beside their measurements, and a caller may only
+lower them. A caller with a file-size line, such as a host's large-file warning,
+passes `maxFileBytes`: a larger file is refused (`file-too-large`) before
+anything is written, so an earlier file at that path survives. The Arrow
+batches and the final write still grow with the rows of the whole period; what
+one chunk holds does not. JavaScriptCore starts a
+collection from how much the JS heap has grown and does not weigh decoded rows
+or typed arrays, so the writer and its read-back collect garbage between
+chunks. A pinned `nowMs` gives byte-identical files in two fresh processes. Two
+writes in one process differ only in the order of the footer's keys, because
+the engine builds them from a hash map whose seed advances with every map it
+has built.
+
+`serializeCompactIndex` and `parseCompactIndex` write and read a compact index.
+The text is byte-identical to `CompactIndex.to_json()` for the same index, which
+`backend/tests/ledger/test_chunked_compact_writer_typescript.py` holds, so a
+pass that changes no entry rewrites no index. `parseCompactIndex` refuses a
+version it does not read before it reads anything else.
+
+The same package exposes the bounded native day and Parquet readers. Day reads
+prefer yearly, monthly and daily compact indexes before raw files, and verify
+file identities and row digests. The published-row projection schema lives in
+`packages/common-contracts`; its ledger projection lives with the reader.
+This shared ownership does not change the stored row format.
 
 For an ordinary paused or retired ledger, a raw write returns a structured
 `ledger_write_skipped` warning and writes nothing. Raw writes from `migrate`,
@@ -112,6 +192,30 @@ schema mapping and canonical serializer as writes; they introduce no new byte
 format. The public-import integrity test reads an actual native Parquet file
 and reproduces its footer digest. The bounded planner reader and its completion
 proof limits are described in [feed-partitioning.md](../sources/feed-partitioning.md).
+
+For a ledger whose row Python owns, the columns those two exports derive from
+its TypeScript copy are held equal to the Python door's `file_columns`, in name,
+order, logical type and nullability, by
+`backend/tests/ledger/test_ledger_column_parity.py`
+([what holds the copy in step](schemas.md#python-owned-ledger-rows)).
+
+**`readStoredLedgerFile` answers which validated rows one committed file holds, whatever layout it was written in.** It decodes the file by its own column names, proves the canonical row digest, recomputes `unit_id` and `file_id` from the envelope, checks that the path and the envelope name the same tier, period and day, and returns every row beside its `RowIdentity`. A ledger declares what its history means once, as a `LedgerAdmission` (`packages/ledger-file-writer/src/declare-ledger-admission.ts`): the current contract first and then every accepted older one, an optional by-name migration that lists the retired columns it renames or drops, and whether a hybrid row keeps its recorded `version`. A compact file is stamped with the build's schema version while each row keeps the version it was written under, so a hybrid row is an older `version` cell beside a newer file stamp, and the reader returns it unchanged. A column that is not an identity cell, not declared by a contract and not named by the migration is refused, so a rewrite never drops a cell silently. A file is also refused for a row identity or raw writer that disagrees with the envelope, an integer past 2^53 - 1 or a non-finite float (a digest cannot reproduce them), a JSON-lines container, and a planner ledger. Each refusal is one closed `StoredLedgerFileRefused.reason`, and none repeats a cell or a message from the file ([Guardrail #11](../../../CLAUDE.md)). `src/admission/` holds the seven ledgers whose current contract alone cannot read their history: `council-run-records`, `host-fingerprint` and `task-performance`, and, through the migration their own schemas already carry, `item-health`, `summary-quality-evals`, `visual-design-attempts` and `story-clusters`. A host row comes back as its original validated cells, so a legacy row stays legacy and a repack keeps every original cell; `normalizeLegacyHostFingerprintRow` gives the normalized view Python's `load_stored` returns. `backend/tests/ledger/test_stored_row_reader_typescript.py` compares the reader with `load_stored` on files Python wrote.
+
+**`LEDGER_DECLARATIONS` answers, for each of the 32 raw-and-compact ledgers, what makes two rows one record, which one survives, how a year file is laid out and which contracts read it** (`packages/ledger-file-writer/src/declare-ledger-settlement.ts`). A declaration carries the key, copied as declared data from the door table in `backend/idhazh/ledger/keys.py`; the settlement; the `LedgerAdmission` that reads the ledger's history; the yearly layout, `single-group` for the five planner ledgers so their bytes do not change and `month-groups` for every other ledger, because the Data explorer reads a year file by byte range and skips months by their statistics; and `dateless`, true for `seen`, `published`, `feed-retirements` and `holdout-pairs`, whose rows have no `date` cell and are filed under the day of the file that carried them. A door declaration also says what a compaction does with a file of the ledger that its reader refuses, as `unreadable`: `set-aside` for every door ledger but one, and `refuse` for `host-fingerprint`, whose files are evidence of a machine and are never moved from their original path. A planner declaration has none: a planner member that cannot be read refuses the period. A maintainer decides whether a row is inside a period by `identity.covers`, as Python's `_inside` does, and never by a `date` cell. The registry is typed over the ledger names, so a ledger without a declaration, an extra one, or one filed under another ledger's name does not compile, and one test reads `config/ledgers.json` and holds the declared set to its `raw-and-compact` ledgers. The two native judge ledgers take their key from the judge bridge, so Python and TypeScript read one list.
+
+A door ledger settles by the standard rule. `keepLatestAttemptPerUnit` keeps, per `unit_id`, the rows of the last file holding the unit's highest attempt, then `firstWinsByKey` keeps the first row of each key, or `preferByKey` keeps the one a preference chooses. Four ledgers' repeats can disagree, so they name a preference: feed-health (a read that carried entries wins, else the later check when the two recorded intervals do not overlap), item-health (the row that names `machine_job`), `holdout-pairs` (the later `marked_on`) and story-grouping (the newest observation; two different rows at one revision refuse). Four more settle in a mode of their own: harvest receipts keep every attempt and refuse a different receipt for one attempt, run-shards keep the last numeric count by the order the row was first filed in, story-clusters keep every accepted revision, sorted, and host rows are keyed by task and ranked per record, with the guard that refuses a settlement that would discard a historical reading (`preserveHistory`, which the compaction asks for and a reader does not). Every strategy refuses a row filed under another ledger, where Python refused one only in those four modes. A settlement returns the notices Python logged as values: each cell only a dropped row filled, and a preference that could not read a row, which Python answered by keeping the kept row without a word. The planner family settles by its own rule, unchanged: no work-unit ranking, the earliest first sight of an address, and a conflicting duplicate refuses the period.
+
+`backend/tests/ledger/test_ledger_settlement_typescript.py` settles the same in-memory rows through Python's `settle_rows` and through the declarations, one ledger for each kind of settlement, and holds the kept rows, the dropped-cell notices and the refusals equal. It also holds every declared key and `dateless` flag to the door table. It stays after the Python Gardener is deleted, because Python readers settle the same committed files for good.
+
+**`maintainLedgerPeriod` answers, for one period the caller chose and the files the caller names, which compact file they pack to and which of them may then be deleted** (`packages/ledger-file-writer/src/maintenance/maintain-ledger-period.ts`). The caller passes the ledger's declaration and registry entry, the period and the UTC day, month or year it covers, every source as a `state/...` path from the repository root, the cap on raw files a day, the compaction's writer identity and a staging folder that exists. No folder is listed, globbed or walked ([Guardrail #12](../../../CLAUDE.md)): the caller's commit listing is the only listing there is, so a file nobody named is never read and an unnamed file at the target is a refusal. Each source is read through `readStoredLedgerFile` with its ledger's admission. A day with raw files takes the oldest first, ordered by the instant and identifier each footer records, as Python orders them, up to the cap; the rest are carried over (`carried_over`), neither read nor offered for deletion. That day's rows settle through the declaration, the compact rows first and then each raw file, with `preserveHistory` on; every other day passes through unchanged and is grouped by `identity.covers`. A chunk is a day for a day or month file and a month for a year file, so a door ledger's year has one row group per month, and `writeCompactLedgerFile` writes it under `<staging>/state/compact/...`, never into its final place: the caller moves it.
+
+Each source's SHA-256 is recorded when it is first read, a second read of one path must give the same bytes, and every source is checked once more after the write, so a source that changed, vanished or stopped being a regular file is a refusal and `delete_paths` is returned only when all of them still match. A year file over GitHub's large-file line is refused as `file-too-large` before anything is replaced. That line, 50 MiB, is `GITHUB_LARGE_FILE_BYTES`, a protocol constant that Python holds too and not a knob; `maxYearFileBytes` can only lower it, and it applies to a year file only. `writeLimits` can only lower the writer's cell and Arrow-byte limits, for a caller with a smaller memory budget, and applies to a door ledger only.
+
+The answer, `PeriodMaintenanceResult`, is an in-process TypeScript type between two packages. It is not a persisted payload, has no Python reader, and leaves the planner's wire schemas in `packages/common-contracts` as they were. It is `written` (the staged file's path, SHA-256 and content digest, its row and row-group counts, `built_from`, every source it absorbed with its hash, the paths that may go and the notices a settlement raised), `empty` (no row survives: every source, a named target too, may go and no file takes their place), `unchanged` (`already-current` when the target is the only source and nothing is waiting, `higher-precedence-compact` when a source of a coarser period is named) or `refused` with one closed word of `PERIOD_REFUSALS` and the path the caller named: `missing-local-member`, `changed-member`, `malformed-member`, `unsupported-member`, `unreadable-member`, `overlapping-members`, `target-conflict`, `settle-refused` (beside the settlement's own closed word), `unpackable-rows`, `file-too-large`, `write-too-large` (one write would pass the writer's cell or Arrow-byte limit, so nothing was written), `write-refused` and `read-back` (the file just written did not read back as it was written, so it was not put in place). The planner scheduler's wire carries five of these words (`missing-local-member`, `changed-member`, `malformed-member`, `unsupported-member` and `target-conflict`) and refuses the rest, so a word added here never reaches Python; a test holds that. No refusal repeats text from a file. A failure that is not a refusal throws `PeriodMaintenanceFailure`, which names the step it happened in and carries no file content in its message. Python moves a file its reader refuses aside and packs the rest; here that file is `unreadable-member`, and setting it aside stays with the caller, which names the sources again without it. Whether the caller may set a file aside is the ledger's `unreadable` declaration.
+
+Three kinds of ledger need more than the standard flow. A host fingerprint file keeps every original cell, so `src/host-layout.ts` ports Python's `HostLayout`: a day or month file takes the layout its rows need (the hardware capture alone is the native layout, any older row adds the `2026-11-28` compatibility columns, and a legacy stamp adds the four legacy CPU columns), a year takes the union its month files' footers show, and a row carrying a cell no layout holds is `unpackable-rows`. The chosen layout reaches the unchanged writer as a contract. `pair-verdicts` and `threshold-history` read each stored row through `admitSimilarityJudgeRow` in stored mode with the row's own date, run and attempt, as Python's `load_judge_stored` does (the `admitRow` hook of `LedgerAdmission`, `src/admission/similarity-judge.ts`): a stored feedback that is not valid is emptied with the same warning, and a draw that disagrees with its own attempt and a chat verdict that carries first-token diagnostics are refused, which the row schema alone would not do. The five planner ledgers go to the packer the planner scheduler's CLI uses, `packPlannerPeriod`: the CLI lists a period's folders and hands over what it found, `maintainLedgerPeriod` hands over the names it was given, so a planner year keeps its single row group and its bytes do not change, and a `.json` sibling is `unsupported-member` either way.
+
+`backend/tests/ledger/test_period_maintainer_typescript.py` runs Python's own single-period pack (`_take`, `_close`, the reopened-month and grouped-year packs) over files the Python door wrote, runs `maintainLedgerPeriod` over a copy of them, and holds equal the written path, the deletion set, `carried_over`, the content digest, every row in order, every column's type, the envelope keys other than `written_at_ms`, `file_id`, `writer` and `writer_version`, and a year's row groups; Python then reads the TypeScript file back with `load_registered_stored`. It calls the Gardener's private pack functions, so it is removed with them. The Python Gardener still chooses the periods, keeps the marks and indexes, lists the lost and empty days, sets an unreadable file aside, expires months and years, applies the budget and commits; nothing in it calls `maintainLedgerPeriod` yet. One physical difference is known and unchanged by this row: the TypeScript writer names the element of a list column `item` where Python names it `element`, which shows in `gardener.recovered`, `task-performance.process_measurements` and `story-clusters.active` and `lifecycle`. PyArrow compares the two types equal and `published_columns.check` accepts a TypeScript-packed file.
 
 ## Planner files without generic identities
 
@@ -148,10 +252,10 @@ must verify its type rather than assume a planner file has generic identity.
 See [the field reference](../../reference/feed-planner-ledgers.md) for the
 planner rows, artifact and explicit completion rules.
 
-The selected text artifact is not a ledger. The native `digest/run-plan`
-ledger stores its verified binding and ordered item projection, not the
-selected text. The old `counterfactual-scores` ledger remains registered for
-historical and compact reads; the current planner writes no new rows to it.
+The selected text artifact is not a ledger, and nothing stores a projection of
+it: the digest workers read it directly from the workflow artifact. The old
+`counterfactual-scores` ledger remains registered for historical and compact
+reads; the current planner writes no new rows to it.
 
 ## The two identifiers
 
@@ -188,12 +292,12 @@ historical and compact reads; the current planner writes no new rows to it.
 on each stored row as `RunShardsProvenance`. Its latest numeric correction wins
 by that order; a later null cannot erase a count. Daily and reopened-month
 packing retain the original order, not the packing clock. This ledger-specific
-rule does not change `run-plan` settlement, despite their shared business key
-`(date, run_id)`. Missing count provenance is a named read refusal.
+rule does not change how any other ledger settles. Missing count provenance is
+a named read refusal.
 
-**The first row of a key wins, unless the key declares a preference.** Every ledger that reads this way keeps one record per key: a retirement per `endpoint_key`, a cleanup pass per `(date, run_id)`, a gardener task's pass per `(date, run_id, task)`, a census row per `(date, run_id, item_id)`, a measurement per `(url_key, output_digest, scorer_version)`, and a machine row per `(date, run_id, job, shard)`. Two stale checkouts can each file one address, as two work units, and the earlier one is kept. A key that declares a preference in `ledger/keys.py` keeps the later row where the preference says so. Item-health's does: a work shard's `record` stage files its census rows when the shard finishes, its commit step commits them once, and assemble files rows for the whole day afterwards; the row that names the machine that ran the item, `machine_job`, is kept. The hand marks' does too: of two marks of one pair of addresses, the one with the later `marked_on` is kept, and on the same day the one filed later. Either way a row is kept or dropped whole, and a cell only the dropped row filled is named in a warning.
+**The first row of a key wins, unless the key declares a preference.** Every ledger that reads this way keeps one record per key: a retirement per `endpoint_key`, a cleanup pass per `(date, run_id)`, a gardener task's pass per `(date, run_id, task)`, a census row per `(date, run_id, item_id)`, a measurement per `(url_key, output_digest, scorer_version)`, and a machine row per `(date, run_id, job, shard)`. Two stale checkouts can each file one address, as two work units, and the earlier one is kept. A key that declares a preference in `ledger/keys.py` keeps the later row where the preference says so. Item-health's does: a work shard's `record` stage files its census rows when the shard finishes, its commit step commits them once, and assemble files rows for the whole day afterwards; the row that names the machine that ran the item, `machine_job`, is kept. The hand marks' does too: of two marks of one pair of addresses, the one with the later `marked_on` is kept, and on the same day the one filed later. Either way a row is kept or dropped whole, and a cell only the dropped row filled is named in a warning. The TypeScript compactor settles the same files through the declarations described under [the stored-row reader](#the-door); the test that holds the two equal is `backend/tests/ledger/test_ledger_settlement_typescript.py`.
 
-**A file this build cannot read is skipped, with one warning that names it**: a newer row shape, a row today's model refuses, a file that is not a ledger file, or one whose envelope names another ledger or another day than the folder it sits in. Only `ValueError` is caught. A missing parquet engine raises `ImportError`, and that stops the run, because skipping every file for it would read as a ledger with no history. For the retirements the direction is the safe one: a skipped file costs one request to an address that is probably still gone, and the next run files it again. **The compaction never skips**: `read_day_files` stops that day, because a file it could not read would be deleted unread.
+**A file this build cannot read is skipped, with one warning that names it**: a newer row shape, a row today's model refuses, a file that is not a ledger file, or one whose envelope names another ledger or another day than the folder it sits in. Only `ValueError` is caught. A missing parquet engine raises `ImportError`, and that stops the run, because skipping every file for it would read as a ledger with no history. **The compaction never skips**: `read_day_files` stops that day, because a file it could not read would be deleted unread.
 
 ## What an index entry says
 
@@ -243,6 +347,15 @@ rule does not change `run-plan` settlement, despite their shared business key
 **The envelope refuses a key it does not declare**, and it looks for one before it looks for a missing key. So a file that still carries a retired key is refused by that key's name, and never read as a file that is only missing a key.
 
 **A key is also a column only when a query filters or groups on it.** Row-group statistics let a reader skip a whole file on such a column without decompressing it. Measured 2026-09-24: a column that never varies costs about 250 bytes whatever the row count, so the eight identity columns cost about 2,000 bytes - 26 percent of a 3-row raw file, 6 percent of a 420-row month file. The columns are the row's own `version`, then `ledger`, `covers`, `run_id`, `attempt`, `job`, `shard` and `unit_id`. **A contract field of the same name as one of them is that column instead**, so a row's own value is never overwritten, and the envelope still carries the writer's. Four contracts declare such a field: `HostFingerprintRow` its `run_id`, `job` and `shard`, and `VisualPruneRow`, `EvalRow` and `ItemHealthRow` their `run_id`. **A field that would mean something else under one of those names was renamed before its ledger moved.** The union ranks on each row's `attempt` cell, so `EvalRow`'s own attempt - which try at the summary produced the text - is `summary_attempt`. The envelope's `job` and `shard` name the writer, and assemble files census rows for items it did not run, so the machine that took an item's readings is `ItemHealthRow`'s `machine_job` and `machine_shard`. A payload written under an old name still reads, through each model's before-validator.
+
+**Raw row identity follows the stored ledger, not the requested projection.**
+In the shared TypeScript Parquet and legacy JSON-lines readers, `item-health`,
+`summary-quality-evals` and `run-shards` store the source run in the row's
+`run_id`, which can differ from the file writer's run. Other ledgers read
+through this boundary require the raw row's `run_id` to match the writer's.
+Both readers still verify the content digest and the writer-derived file and
+unit IDs. Every raw row must match the envelope's `ledger`, `covers`, `attempt`,
+`job`, `pipeline_name`, `task_name`, `shard` and `unit_id`.
 
 `content_sha256` is taken over the rows as canonical JSON lines whatever the container, so a copy can be proven a copy after a rename.
 
@@ -310,23 +423,25 @@ Every ledger whose rows a later run settles files through the door. The table sa
 
 | Ledger | Writer now | Reader now | Files under |
 | --- | --- | --- | --- |
-| feed retirements | `telemetry.source_health.file_retirements`, the one writer, called by the plan stage (`410 Gone`) and the assemble stage (low yield) | `ledger.load_retirements` | the day each address was retired, because the row has no `date` field |
+| feed retirements | none now; the rows already filed stay readable | `ledger.load_retirements`, called by `telemetry.publish.source_health` when its fold is run on demand | the day each address was retired, because the row has no `date` field |
 | visual cleanup record | the gardener's `visual-prune` task, through `ledger.persist` | `ledger.load_visual_prunes` | the day its `date` names |
-| item-health, the census | `stages.record` in each work shard as its items settle, and `stages.assemble` for the whole day afterwards, both through `ledger.persist` | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
-| summary-quality-evals, the eval ledger | `evals.writer.file_measurements`, called by the same two stages, through `ledger.persist`; a read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)) | the same two | the day its `date` names |
+| item-health, the census | Digest Record files completed shard receipts. Digest Publisher files the day's settlement. Both use `@idhazh/ledger-file-writer`. | `ledger.load_days` for named days, and `ledger.load_ledger_rows` where the question is the whole history | the day its `date` names |
+| summary-quality-evals, the eval ledger | Digest Record and Digest Publisher use the same ledger writer as item-health. A read keeps one row per measurement a day ([evaluation.md](../../concepts/evaluation.md#the-ledger)). | the same two | the day its `date` names |
 | host-fingerprint, the machine record | Host Fingerprints files the runner's hardware once under the original `telemetry.silicon` producer identity. | the capture caller and the ledger packer | the day its `date` names |
-| counterfactual scores | `stages.plan`, through `ledger.persist` | nothing yet | the day its `date` names |
-| seen addresses | `ledger.append_seen`, called by the plan stage | `ledger.load_seen` | the day the plan stage ran for, because the row has no `date` field |
-| published items | `ledger.append_published`, called by the assemble stage | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
-| feed health | `stages.plan`, through `ledger.persist` | `ledger.load_health`, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
-| run plans | `stages.plan`, through `ledger.persist` | `stages.common._load_plan`, through `ledger.load_days` for one named UTC day, keeping the plan of the run `--execution` names | the day its `date` names |
+| counterfactual scores | none now; the rows already filed stay readable | Data explorer, for its selected period | the day its `date` names |
+| seen addresses | none now; the rows already filed stay readable | Data explorer, for its selected period | the run's digest date, because the row has no `date` field |
+| published items | Digest Publisher, through `@idhazh/ledger-file-writer` | `ledger.load_published`, one month at a time when it reads every published day | the digest day it is given, because the row has no `date` field |
+| feed health | none now; the rows already filed stay readable | `ledger.load_health_history`, called by `console_band.publish` and by `telemetry.publish.source_health` when its fold is run on demand, and the Voices page through `feedHealthRows` in `frontend/src/lib/server/ledger-rows.ts` | the day its `date` names |
 | council run records | the TypeScript collector's `settle-council-day.ts` in the `save_council_results` job | the Records explorer, through the ledger door | the judged day its `date` names |
-| holdout marks | `backend/utilities/sample_sheet.py --harvest`, a person's command, through `ledger.persist` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
+| holdout marks | `services/content-similarity-judge/src/build-holdout-sheet-cli.ts --harvest`, a person's command, through `@idhazh/ledger-file-writer` with job `operator` | Data explorer, for its selected period | the day the marks were made, because the row has no `date` field |
 | story-clusters | Digest Assembly commits the [cluster observation](ledger-registry.md#cluster-observations) with the digest | Assembly for accepted UUIDs; Summaries and Data explorer through the browser query door | the UTC digest date |
 | similarity judge's pair verdicts | `file-similarity-pairs.ts` in the TypeScript collector, under the Council writer identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 | similarity judge's threshold history | `settle-similarity.ts` in the TypeScript collector after pair verdicts, under the same identity | the pinned day reader used by Similarity planning and settlement, and the shared ledger reader used by independent threshold replay | the judged day its `date` names |
 
-Each writer names the commit its run checked out, which is why `idhazh plan`, `record`, and `fingerprint` take `--commit` as `idhazh assemble` always did, and a gardener run takes `--git-sha`. No job has to ask for the parquet engine to reach these ledgers, because pyarrow is part of the base install ([What it costs to install](#what-it-costs-to-install)).
+Each writer names the commit its run checked out. Digest Record and Digest
+Publisher bind that revision at trusted startup, `idhazh fingerprint` takes
+`--commit`, and a Gardener run takes `--git-sha`. Python readers reach these
+ledgers through pyarrow ([What it costs to install](#what-it-costs-to-install)).
 
 The [Council collector](../publishing/llm-council.md#units-judge-and-only-the-collecting-job-writes)
 records the selected commit, workflow attempt, job name and Council run in the
@@ -356,6 +471,8 @@ Every job installs the same set, so whichever job saves `setup-python`'s pip cac
 
 **pyarrow, with duckdb named as the swap.** pyarrow is the reference implementation, so everything else reads what it writes, and its column interface maps onto a contract's fields. duckdb installs smaller but writes through SQL and brings a query engine where a writer is wanted. polars cost 186.7 MiB and 32.1 s for a dataframe surface nothing here uses; fastparquet took 123.2 s to install because it compiles against numpy. The one-import rule is what keeps the choice cheap to reverse. Measured 2026-09-24.
 
+**The chunked compact writer writes its whole table in one call, not as a stream.** `transformParquetStream` takes batches one at a time and would keep one chunk resident, but the footer's key-value metadata, which carries the content digest, is fixed in the writer properties before the first row group is written. Streaming therefore needs the digest first: a second pass over every source row, or a patch of the digest in the finished footer. Neither is built. The one-call write keeps memory proportional to the period's Arrow data and refuses a period past wasm32's 4 GiB; a ledger whose year of Arrow data passes that limit is the case that needs the streaming design.
+
 **The state root is an argument, not a module global.** Every ledger verb already takes one, and `common.STATE_ROOT` is what a trial run and the test suite redirect. A door that wrote relative to the working directory would write the real tree from a test, and a second global root would be a second redirect to keep in step.
 
 **A JSON-lines file records `none` for compression.** The key says what was done to the file, never what the config asked for; a reader that picked a decompressor from a false value would fail on every JSON file.
@@ -363,6 +480,18 @@ Every job installs the same set, so whichever job saves `setup-python`'s pip cac
 **The door ships before any committed byte moves.** Moving a ledger's committed data is one-way, and keeping it out of the change that lays the door lets either be reverted alone.
 
 **2026-09-28: the union ranks on each row, and a compact file keeps each row's writer.** A compact file holds many work units under one envelope, so ranking on the file's `attempt` would rank the compaction rather than the writers. Each row keeps the identity cells its raw file gave it, the one settlement - `raw_files.settle_rows` - reads them, and the door refuses a row whose own cells contradict its writer's. The file-level pick it replaced is gone, so a raw union and a compact rebuild cannot disagree (Fowler).
+
+**2026-12-21: a planner ledger declares its settlement apart from a door ledger's.** One strategy type over `StoredLedgerRow` would have served all 32 ledgers only if a planner row carried a `RowIdentity`, and a planner file has no unit, attempt or writer to make one from. Inventing those cells would persist a shape nobody declared, and the work-unit ranking would then drop an attempt the planner keeps on purpose. So a declaration is one of two kinds, `door` or `planner`, and the maintainer reads which. The cost is one branch in the maintainer where a uniform call would have been none.
+
+**2026-12-22: the period maintainer takes named paths and never lists a folder.** Python's pass names every path from the commit listing and reads exactly those. A maintainer that listed a folder would read whatever a run left there, and would cost more with every month the ledger holds ([Guardrail #12](../../../CLAUDE.md)). The price is that the caller supplies the listing: a source it forgets is not absorbed, so `delete_paths` is only ever a subset of what the caller named, and an unnamed file at the target is refused rather than overwritten.
+
+**2026-12-22: an unreadable source is a refusal, and setting it aside is the caller's decision.** Python's pass moves a file its reader refuses to a set-aside folder and packs the rest in the same call. Moving a committed file changes what a commit holds, which the orchestrator owns, and a maintainer that moved it inside a pack would hide the move from the commit it belongs to. The cost is one more call after a bad file: the caller names the sources again without it.
+
+**2026-12-22: a host layout reaches the unchanged writer as a contract, so the writer knows nothing about hosts.** The writer holds every row to one contract. A host file's columns depend on the rows it holds, so the maintainer reads a host period whole, chooses the layout, and builds a contract with every column of that layout, padding a nullable cell and refusing a cell the layout lacks. The cost is that a host period is read whole before it is written; the committed host year is 2,347 rows, so it is small. A second ledger whose layout depends on its rows would use the same `unionLayout` hook, not a branch in the writer.
+
+**2026-12-22: a stored judge row passes through the judge's own admission, not its row schema.** Python reads the two judge ledgers with `load_judge_stored`, which runs the judge's admission in stored mode with the file's own date, run and attempt. A repack through the row schema alone would refuse a file Python still reads (an invalid stored feedback, which Python empties) and would accept a row Python refuses (a chat verdict that carries first-token diagnostics). `LedgerAdmission` gained an optional `admitRow(cells, identity)` instead of a judge branch in the reader; the cost is one optional field that two ledgers use.
+
+**2026-12-22: a year pack's memory grows with the writer's Arrow batches, not with the rows of its months.** The chunk stream holds one chunk's rows at a time, and the writer keeps the Arrow batches of the chunks it was given. Measured on `item-health` (151 columns; the process starts at about 385 MB) by packing month files as a year and reading the process's peak resident memory, with a throwaway script that is not kept: one real month of 14,990 rows peaked at 2,162 MB and three real months of 32,850 rows (119% more rows) at 2,249 MB, 4% higher, where reading the same three months and holding every row, without writing, peaked at 2,342 MB. With months of 4,000 rows, one month peaked at 849 MB and eight at 1,030 MB, about 26 MB for each added month, against about 99 MB for each when every row is held. The high-water mark of a pack is therefore the decode of its largest file, about 2 GB for a 15,000-row month, because `readStoredLedgerFile` materialises a file whole; reading by row group would lower it and is not built. A 12-month year of such months is estimated at about 3.2 GB (one such month at 2,162 MB plus 11 months at the 97 MB implied by 26 MB per 4,000 rows), against the 16 GB runner.
 
 Trial traces use `state/raw/traces/pipeline-tests/<case>/<YYYY>/<MM>/<DD>/` but remain JSONL spans, not ledger-door files. Their declared case folders have a separate 90-day, report-only retention task; production traces stay at `state/traces/` with a 7-day task. Neither task owns a folder inside the other's claim, and the trial trace folders sit beside the compacting ledger folders under `state/raw/pipeline-tests/`.
 

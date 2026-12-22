@@ -16,27 +16,22 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
 import pytest
 from support.paths import CONFIG_DIR, read_text
 
-from idhazh import config, ledger
+from idhazh import ledger
 from idhazh.contracts.base import Contract, ServerJob
 from idhazh.contracts.day_metrics import DayMetrics
-from idhazh.contracts.feed_retirement import FeedRetirementRow
 from idhazh.contracts.file_envelope import Period, RowIdentity, WriterIdentity
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import LedgerLifecycleStatus, LedgersConfig
-from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import lifecycle, paths
-from idhazh.stages import common, work
-from idhazh.telemetry import FileSink, source_health
 from idhazh.telemetry.publish import day_metrics
-from idhazh.telemetry.spans import AttrKey, SpanName, Tracer
 
 from ._fixtures import fixture_rows
 
@@ -133,62 +128,12 @@ def test_raw_trial_exception_requires_exact_root_run_and_attempt(
     assert not write(trial, identity), "the production gate returns when the trial exits"
 
 
-def _trace(state: Path) -> bool:
-    settings = config.load(CONFIG_DIR)
-    settings = replace(
-        settings,
-        app=settings.app.model_copy(
-            update={
-                "observability": settings.app.observability.model_copy(
-                    update={"tracing_enabled": True}
-                )
-            }
-        ),
-    )
-    sink = work.trace_sink(settings, run_id=A_RUN, shard=0)
-    if not isinstance(sink, FileSink):
-        return False
-
-    tracer = Tracer(
-        sink=sink,
-        now=lambda: "2026-09-24T00:00:00Z",
-        clock=lambda: 0.0,
-    )
-    with tracer.trace(A_RUN):
-        with tracer.span(SpanName.ITEM) as span:
-            span.set(AttrKey.OUTCOME, "completed")
-
-    assert [json.loads(line) for line in sink.path.read_text(encoding="utf-8").splitlines()] == [
-        {
-            "trace_id": A_RUN,
-            "span_id": "item-001",
-            "parent_id": None,
-            "name": "item",
-            "kind": "span",
-            "started_at": "2026-09-24T00:00:00Z",
-            "duration_ms": 0,
-            "attributes": {"outcome": "completed"},
-        }
-    ]
-    return True
-
-
 #: Every route that records new rows and asks the check, with the ledger it
 #: writes and how many rows it tries. The judge's pair verdicts and threshold
 #: history and the digest fragment are driven through their stages in their own
 #: modules' tests.
 ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
     "persist": (LedgerName.VISUAL_PRUNES, 1, _persist),
-    "append_seen": (
-        LedgerName.SEEN,
-        1,
-        lambda s: _wrote(
-            s,
-            lambda: ledger.append_seen(
-                s, A_DAY, [_first(SeenRow)], identity=_identity(ServerJob.PLAN)
-            ),
-        ),
-    ),
     "append_published": (
         LedgerName.PUBLISHED,
         1,
@@ -199,33 +144,18 @@ ROUTES: Final[dict[str, tuple[LedgerName, int, Callable[[Path], bool]]]] = {
             ),
         ),
     ),
-    "file_retirements": (
-        LedgerName.FEED_RETIREMENTS,
-        1,
-        lambda s: _wrote(
-            s,
-            lambda: source_health.file_retirements(
-                s, [_first(FeedRetirementRow)], _identity(ServerJob.PLAN)
-            ),
-        ),
-    ),
     "day_metrics": (
         LedgerName.DAY_METRICS,
         1,
         lambda s: _wrote(s, lambda: day_metrics.write(s, _first(DayMetrics))),
     ),
-    "trace_sink": (LedgerName.TRACES, 0, _trace),
 }
 
 
 @pytest.mark.parametrize("route", sorted(ROUTES))
-def test_every_checked_route_writes_into_an_active_family(
-    route: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_every_checked_route_writes_into_an_active_family(route: str, tmp_path: Path) -> None:
     _, _, write = ROUTES[route]
     state = tmp_path / "state"
-    if route == "trace_sink":
-        monkeypatch.setattr(common, "STATE_ROOT", state)
 
     assert write(state), f"{route} wrote nothing into an active family"
 
@@ -242,16 +172,12 @@ def test_every_checked_route_writes_nothing_into_a_paused_family_and_says_so_onc
     family = _family_of(which)
     _pause(monkeypatch, family)
     state = tmp_path / "state"
-    if route == "trace_sink":
-        monkeypatch.setattr(common, "STATE_ROOT", state)
 
     with caplog.at_level(logging.WARNING, logger="idhazh"):
         wrote = write(state)
 
     skipped = [record.getMessage() for record in caplog.records if SKIPPED in record.getMessage()]
     assert not wrote, f"{route} wrote into the paused family {family}"
-    if route == "trace_sink":
-        assert not _files(state), "the paused trace sink left a file behind"
     assert skipped == [
         f"{SKIPPED} ledger={which.value} family={family} status=paused rows={rows}"
     ]

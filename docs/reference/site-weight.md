@@ -31,12 +31,14 @@ build before reporting its size or remaining capacity. Use the commands in
 ## What each measure counts
 
 - **Deployed size:** raw bytes in the directory uploaded to Pages,
-  `frontend/build/`. Use the `site-weight` command with an explicit `--site-tree`.
+  `frontend/build/`. The CI and backfill site gate uses
+  `bun run --cwd tools/check-publication src/check-built-site.ts --site-tree frontend/build`.
   Neither the source checkout nor the committed digest payloads are this tree.
 - **Published ledger columns:** parquet footer columns in the same built tree.
-  Use `published-columns` with the same explicit `--site-tree`. It reads only
-  the staged `state/` copy, whose published-ledger span is capped to the widest
-  console window, so the check does not grow with repository history.
+  The same native gate reads only the staged `state/` copy, whose
+  published-ledger span is capped to the widest console window, so the check
+  does not grow with repository history. The digest workflow's separate Python
+  commands remain until its publisher cutover.
 - **Transfer size:** compressed bytes of the document and fetched assets needed
   for the interaction being measured. `bundle-gate` checks the configured HTML
   and payload bounds; an HTML-only reading misses later downloads.
@@ -124,6 +126,9 @@ directly; a lighter build alone proves none of them. Layout belongs in the
 
 ## Growth estimates
 
+- The size command reports measured bytes, headroom and average bytes per item.
+  It no longer multiplies a batch cap into a supposed daily rate or prints days
+  to the alarm or cap.
 - Use one code revision and real content sets when measuring marginal growth.
   Cloning a day can make compression unrealistically effective.
 - Separate fixed assets from content-dependent bytes. Dividing the entire site

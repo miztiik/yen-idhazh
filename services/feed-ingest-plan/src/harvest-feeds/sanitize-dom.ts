@@ -1,5 +1,5 @@
 /** Sanitize decoded DOM text before a Markdown converter can escape instruction delimiters. */
-import { sanitizeText } from "./sanitize-text";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 
 export function sanitizeDomText(document: Document): void {
   document.normalize();

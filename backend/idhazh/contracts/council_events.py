@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints, computed_field, model_validator
 from idhazh.contracts.base import DateStamp, Model, RunId, Slug
 from idhazh.contracts.council_run_record import EvaluationStep, ShardOutcome
 from idhazh.contracts.knobs.council import JudgeLifecycleStatus
+from idhazh.contracts.ledger_name import LedgerName
 
 # These grammars name code, never messages, paths, source lines or exception notes.
 ErrorName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=128)]
@@ -92,9 +93,15 @@ class UnitFinished(Model):
     outcome: ShardOutcome
     error: ErrorName | None = None
     where: CodePlace | None = None
+    refused_ledger: LedgerName | None = None
 
     @model_validator(mode="after")
     def valid_part(self) -> UnitFinished:
+        if self.refused_ledger is not None and (
+            self.outcome is not ShardOutcome.FAILED
+            or self.evaluation_step is not EvaluationStep.COMBINE_JUDGE_RESULTS
+        ):
+            raise ValueError("refused_ledger names only a failed settlement")
         if (self.evaluation_step is EvaluationStep.EVALUATE_WORK_PART) != (
             self.work_part_index is not None
         ):
@@ -138,6 +145,7 @@ class Diagnostic(Model):
     judge_id: Slug | None = None
     error: ErrorName | None = None
     where: CodePlace | None = None
+    refused_ledger: LedgerName | None = None
 
 
 class ProgramFinished(Model):

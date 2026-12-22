@@ -395,7 +395,7 @@ def _chart_data(
                 text = _mark_text(value, labels, max_length=max_label_characters)
                 if not text:
                     raise CompileError(
-                        f"a {role.value} mark has nothing after sanitizing and cannot be drawn"
+                        f"a {role.value} mark has no text and cannot be drawn"
                     )
                 time = _time_value(value, known) if role is EncodingRole.TIME else None
                 marks.append(
@@ -625,11 +625,8 @@ def _mark_text(
     source_span = labels.display.get(
         value.element_id, labels.elements[value.element_id].span_excerpt
     )
-    safe_span = sanitize(source_span)
-    if not safe_span:
+    if not source_span.strip():
         return ""
-    if safe_span != source_span:
-        raise CompileError("a source label changed when sanitized and cannot be drawn")
     return (
         source_span
         if max_length is None

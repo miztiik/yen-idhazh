@@ -11,7 +11,10 @@ import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { assistConfig, consoleConfig, explorerConfig, mergeLayers, routeConsoles, routeConsolesFrom } from '../src/lib/server/config';
+import {
+	assistConfig, chartConfig, consoleConfig, consoleStyleConfig, explorerConfig, frameConfig, mergeLayers,
+	motionConfig, readerPaletteConfig, routeConsoles, routeConsolesFrom, storyComparisonColorsConfig, themeConfig
+} from '../src/lib/server/config';
 import ts from 'typescript';
 import { runInNewContext } from 'node:vm';
 import type { RouteId } from '../src/lib/console/band';
@@ -20,6 +23,8 @@ import { resolveConsoleStyle, type ConsoleStyleConfig } from '../src/lib/console
 import { SERIES_TOKENS } from '../src/lib/console/series-tokens';
 import { renderFrameCss } from '../scripts/build-frame-css.mjs';
 import { consolePalette } from '../scripts/console-palette';
+import { frameCssInputSchema } from '../scripts/validate-frame-css';
+import { READER_PALETTE_DEFAULTS } from '../scripts/reader-palette';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -41,9 +46,8 @@ test.describe('route-owned console configuration', () => {
 		const routes = routeConsoles();
 		expect(Object.keys(routes).sort()).toEqual([...consoleDestinationIds].sort());
 		expect(routes.machine.judged).toEqual([
-			'slower-machines', 'platform-mix',
-			'slower-on-same-work', 'memory-held', 'closest-to-memory', 'context-headroom',
-			'article-cost', 'prompt-reuse', 'read-against-written'
+			'platform-mix', 'serving-throughput', 'task-cpu', 'shard-elapsed', 'processor-use', 'article-cost',
+			'slower-on-same-work', 'shard-memory', 'context-headroom', 'prompt-length-extremes', 'prompt-reuse', 'read-against-written'
 		]);
 		expect(routes.pipelines.judged).toContain('slowest-articles');
 		expect(routes['data-explorer'].judged).toEqual(['data-explorer-rows', 'data-explorer-shape']);
@@ -94,13 +98,6 @@ test.describe('route-owned console configuration', () => {
 	test('parses independently supplied files without changing their values', () => {
 		const files = routeFiles();
 		expect(routeConsolesFrom(files)).toEqual(files);
-	});
-
-	test('keeps Run total as the shipped token metric and refuses unsupported configured modes', () => {
-		expect(routeConsoles().machine.knobs.read_write_default_metric).toBe(0);
-		const files = routeFiles();
-		files.machine.knobs.read_write_default_metric = 2;
-		expect(() => routeConsolesFrom(files)).toThrow('knobs.read_write_default_metric must be 0 (Run total) or 1 (Median per article)');
 	});
 
 	test('requires increasing PSI guides and a whole thin-sample limit for observations', () => {
@@ -263,6 +260,38 @@ test.describe('the appearance config migration', () => {
 });
 
 test.describe('the committed appearance file', () => {
+	test('refuses invalid supplied and resolved CSS inputs before rendering', async () => {
+		expect(() => frameCssInputSchema.parse({ frame: null })).toThrow();
+		expect(() => frameCssInputSchema.parse({ console_style: { layout: { rail_width_rem: null } } })).toThrow();
+		await expect(renderFrameCss({ frame: { reading_max_px: 1500, console_max_px: 1200 } })).rejects.toThrow();
+		await expect(renderFrameCss({ motion: { duration_fast_ms: 250 } })).rejects.toThrow();
+		await expect(renderFrameCss({ console_style: { typography: { body: { size_rem: 2 } } } })).rejects.toThrow();
+		await expect(renderFrameCss({
+			reader_palette: { light: { label_ramp: { ...READER_PALETTE_DEFAULTS.light.label_ramp, bg_lightness: 0.36 } } }
+		})).rejects.toThrow();
+	});
+	test('native config readers preserve the committed frame CSS', async () => {
+		const actual = await renderFrameCss({
+			frame: frameConfig(),
+			theme: themeConfig(),
+			motion: motionConfig(),
+			chart: chartConfig(),
+			console_style: consoleStyleConfig(),
+			story_comparison_colors: storyComparisonColorsConfig(),
+			reader_palette: readerPaletteConfig()
+		});
+		const committed = readFileSync(join(REPO, 'frontend', 'src', 'styles', 'frame.generated.css'), 'utf8');
+		expect(actual).toBe(committed);
+	});
+
+	test('fills omitted comparison colors without changing supplied colors', async () => {
+		const css = await renderFrameCss({ story_comparison_colors: { light: { measure: '#000000' } } });
+		expect(css).toContain('--story-chart-measure: #000000;');
+		expect(css).toContain('--story-chart-above-zero: #206e49;');
+		expect(css).toContain('--story-chart-measure: #a56eff;');
+		expect(css).not.toContain('undefined');
+	});
+
 	test('a partial console style keeps per-role defaults and replaces a palette whole', () => {
 		const defaults = resolveConsoleStyle();
 		const categorical = ['#112231', '#112232', '#112233', '#112234', '#112235', '#112236', '#112237', '#112238'];
@@ -321,7 +350,8 @@ test.describe('the committed appearance file', () => {
 			'chart_measure', 'chart_published', 'chart_parked_wait', 'chart_stage_extract', 'chart_type_proposed',
 			'chart_run_planned', 'chart_run_published', 'chart_run_failed', 'chart_run_share', 'chart_run_warning',
 			'chart_failure_fetch', 'chart_failure_extract', 'judge_split', 'judge_unclear',
-			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower'
+			'chart_hardware_read', 'chart_hardware_written', 'chart_timing_faster', 'chart_timing_slower',
+			'operation_written', 'operation_partial', 'operation_deferred', 'operation_limit', 'operation_failed', 'operation_no_run'
 		] as const;
 		for (const palette of ['categorical', 'piyg', 'spectral', 'sequential'] as const) {
 			const generated = await renderFrameCss({ chart: { palette }, console_style: style });

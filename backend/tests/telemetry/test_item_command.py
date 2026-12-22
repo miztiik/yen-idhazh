@@ -124,6 +124,43 @@ def test_legacy_trace_labels_do_not_invent_an_attempt_or_job(tmp_path: Path) -> 
     assert "No item-health row" in text
 
 
+def test_native_item_spans_exclude_other_items_on_the_same_trace(tmp_path: Path) -> None:
+    health = _health("2026-09-18")
+    state = tmp_path / "state"
+    path = _trace(state, health)
+    sibling = "digest-02"
+    native = {
+        "trace_id": "a" * 32, "parent_id": "b" * 16, "kind": "span",
+        "started_at": f"{health.date}T06:00:00.123Z", "duration_ms": 12,
+    }
+    attrs = {"run_id": health.run_id, "shard": 0, "outcome": "ok"}
+    rows = [
+        {**native, "span_id": "1" * 16, "name": "analyze",
+         "attributes": {**attrs, "item_id": health.item_id}},
+        {**native, "span_id": "2" * 16, "name": "score",
+         "attributes": {**attrs, "item_id": sibling}},
+        {**native, "span_id": "3" * 16, "name": "score", "attributes": attrs},
+    ]
+    with path.open("a", encoding="utf-8") as trace:
+        trace.writelines(json.dumps(row) + "\n" for row in rows)
+
+    def report(item_id: str) -> str:
+        return "\n".join(item.report(
+            state, item_id=item_id, date=health.date, config_dir=CONFIG_DIR, today=date(2026, 9, 18),
+        ))
+
+    requested = report(health.item_id)
+    assert "\nanalyze [" + "1" * 16 + "]" in requested
+    assert "\n  summarize [" in requested  # Historical spans still attach.
+    assert "\nscore [" not in requested
+    assert "\nscore [" + "2" * 16 + "]" in report(sibling)
+
+    rows[0]["attributes"] = {**attrs, "item_id": health.item_id, "shard": 1}
+    path.write_text(json.dumps(rows[0]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="trace file's Work identity"):
+        report(health.item_id)
+
+
 @pytest.mark.parametrize(("kept_days", "expired"), [(1, True), (3, False)])
 def test_the_configured_trace_window_applies_even_when_expired_files_remain(
     tmp_path: Path, kept_days: int, expired: bool

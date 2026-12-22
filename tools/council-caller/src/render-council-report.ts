@@ -1,4 +1,5 @@
 /** Present Council observations without deriving a settlement or publication decision. */
+import type { TaskPerformanceRow } from "@idhazh/common-contracts";
 import { renderMachineServerEvidence } from "@idhazh/host-probes/render-server-evidence";
 import { councilExit, unsuccessfulUnit } from "./read-council-report-events";
 import type { Program, Unit } from "./read-council-report-events";
@@ -12,7 +13,9 @@ const commandData = (value: string) => value.replaceAll("%", "%25").replaceAll("
 const commandProperty = (value: string) => commandData(value).replaceAll(":", "%3A").replaceAll(",", "%2C");
 const describeExit = (program: Program) => `exit ${program.code} \`${councilExit[program.code].label}\``;
 const words = (outcome: string) => outcome.replaceAll("_", " ");
-const unitText = (event: Unit) => unsuccessfulUnit(event) ? `**${words(event.outcome)}**` : words(event.outcome);
+const describeRefusedLedger = (event: Unit) => event.refused_ledger == null ? "" : `; refused ledger: ${event.refused_ledger}`;
+const unitText = (event: Unit) => (unsuccessfulUnit(event) ? `**${words(event.outcome)}**` : words(event.outcome))
+  + describeRefusedLedger(event);
 const successful = (unit: Unit | undefined) => unit !== undefined && !unsuccessfulUnit(unit);
 
 function tableId(index: number): string {
@@ -46,7 +49,7 @@ function judgeBlock(judge: string, trial: boolean, days: readonly DateReport[], 
   const failures: string[] = [];
   const stageLog = (stage: string, event: Unit | undefined) => {
     if (event === undefined) return;
-    const message = `${event.date} ${stage}: ${event.outcome}`;
+    const message = `${event.date} ${stage}: ${event.outcome}${describeRefusedLedger(event)}`;
     logs.push(commandData(message));
     if (unsuccessfulUnit(event)) failures.push(message);
   };
@@ -96,6 +99,17 @@ function judgeBlock(judge: string, trial: boolean, days: readonly DateReport[], 
   ].join("\n\n");
 }
 
+function taskReading(row: TaskPerformanceRow): string {
+  const { elapsed_ms, machine_memory_available_min_kib: minimum, machine_memory_total_kib: total } = row;
+  const readings = ["Verified"];
+  if (elapsed_ms !== null) readings.push(elapsed(elapsed_ms));
+  if (minimum !== null) {
+    const capacity = total === null ? "total unavailable" : `${total.toLocaleString("en-US")} KiB total in that sample`;
+    readings.push(`lowest sampled available RAM on the runner: ${minimum.toLocaleString("en-US")} KiB (${capacity})`);
+  }
+  return readings.join("; ");
+}
+
 function machineBlocks(machines: MachineReport, offset: number) {
   const id = tableId(offset);
   const receipts = [
@@ -114,7 +128,7 @@ function machineBlocks(machines: MachineReport, offset: number) {
       ? (host.state === "missing" ? "Unavailable" : "Rejected") : `Verified${logical === null ? "" : `; ${logical} logical processors`}`);
     for (const { task, evidence } of scope.measurements) {
       const value = evidence.state !== "recorded" ? evidence.state === "missing" ? "Unavailable" : "Rejected"
-        : `Verified${evidence.value.row.elapsed_ms === null ? "" : `; ${elapsed(evidence.value.row.elapsed_ms)}`}`;
+        : taskReading(evidence.value.row);
       add(scope.runner, task.date, task.name, value);
     }
   }

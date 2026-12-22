@@ -1,8 +1,10 @@
 {
-  "version": "2026-12-08",
+  "version": "2026-12-21",
   "changelog": [
-    {"version": "2026-12-08", "change": "Select the native preset and move listener controls to shared hosting."},
-    {"version": "2026-12-06", "change": "Declare one bounded job-local encoder listener."}
+    {"version": "2026-12-21", "change": "Remove the sequence-pair verifier, model selection, and legacy settings."},
+    {"version": "2026-12-20", "change": "Leave verifier assets unselected by default; retain explicit opt-in support."},
+    {"version": "2026-12-15", "change": "Select the pinned MiniLM-L6-v2 Stage-2 verifier and raise pair token budget."},
+    {"version": "2026-12-11", "change": "Earlier changes are in git."}
   ],
   "default_preset_file": "config/text-encoder/presets/embeddinggemma-2-onnx-fp32.json",
   "asset_timeout_ms": 300000,
@@ -12,7 +14,7 @@
   "max_text_chars": 65536,
   "max_work_tokens": 65536,
   "max_response_bytes": 1048576,
-  "request_timeout_ms": 120000,
+  "request_timeout_ms": 180000,
   "lease_bytes": 32,
   "logging": {"level": "INFO"}
 }

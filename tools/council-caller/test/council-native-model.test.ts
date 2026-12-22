@@ -16,15 +16,15 @@ const onLinux = test.skipIf(process.platform !== "linux");
 
 test("only complete native token/time pairs and a positive context peak become serving readings", () => {
   expect(readCouncilServingCounters(counters)).toEqual({
-    server_prompt_tokens: 30538, server_prompt_seconds: 2795.15,
-    server_generation_tokens: 8684, server_generation_seconds: 1696.61,
-    server_context_peak_tokens: 4691,
+    "llamacpp:prompt_tokens_total": 30538, "llamacpp:prompt_seconds_total": 2795.15,
+    "llamacpp:tokens_predicted_total": 8684, "llamacpp:tokens_predicted_seconds_total": 1696.61,
+    "llamacpp:n_tokens_max": 4691,
   });
   expect(readCouncilServingCounters([
     counters, "llamacpp:prompt_seconds_total 2795.15", "llamacpp:n_tokens_max 1.5",
   ].join("\n"))).toEqual({
-    server_prompt_tokens: null, server_prompt_seconds: null,
-    server_generation_tokens: 8684, server_generation_seconds: 1696.61, server_context_peak_tokens: null,
+    "llamacpp:prompt_tokens_total": null, "llamacpp:prompt_seconds_total": null,
+    "llamacpp:tokens_predicted_total": 8684, "llamacpp:tokens_predicted_seconds_total": 1696.61, "llamacpp:n_tokens_max": null,
   });
   expect(readCouncilServingCounters("llamacpp:prompt_tokens_total 42\nllamacpp:n_tokens_max 0\n")).toBeNull();
   expect(readCouncilServingCounters("llamacpp:prompt_tokens_total 9007199254740991.1\nllamacpp:prompt_seconds_total 2\n"))

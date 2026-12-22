@@ -4,18 +4,24 @@ import type { CpuCounters } from "../probe/cpu-sampler";
 import { parseMemoryInfo, parseVmstat } from "../probe/memory-probe";
 import { readProcFile } from "../probe/proc-reader";
 import type { Observation } from "../probe/proc-reader";
+import { TaskCgroupCollector } from "../task-cgroup/collect-task-cgroup";
 import { calculateCounterDifference } from "./counter-difference";
+import { OwnedProcessCollectors } from "./collect-owned-processes";
+import type { LateProcess, ProcessRegistration } from "./owned-process-schema";
 import { ProcessCollector } from "./process-collector";
 import { ProcessPinError, readProcessIdentity } from "./process-stat";
 import { TaskProfileSchema } from "./profile-schema";
 import type { CollectorInput, OwnedProcess, TaskEndReason, TaskOutcome, TaskProfile, TaskSample, TaskUnavailableReason } from "./profile-schema";
 
 type Point = { at: number; cpu: Observation<CpuCounters>; sample: TaskSample };
+type LowestMemory = { available: number; total: Observation<number, TaskUnavailableReason> };
 
 export class TaskCollector {
   private readonly scratch: Buffer;
   private readonly worker: ProcessCollector;
   private readonly server: ProcessCollector;
+  private readonly inventory: OwnedProcessCollectors | undefined;
+  private readonly cgroup: TaskCgroupCollector | undefined;
   private readonly opening: Point;
   private readonly history: Point[] = [];
   private readonly samples: TaskSample[] = [];
@@ -24,7 +30,7 @@ export class TaskCollector {
   private fullWindowCount = 0;
   private busyMin: number | null = null;
   private busyMax: number | null = null;
-  private availableMin: number | null = null;
+  private lowestMemory: LowestMemory | undefined;
   private resetAt: number | null = null;
   private closed: TaskProfile | undefined;
 
@@ -38,8 +44,11 @@ export class TaskCollector {
     this.worker = new ProcessCollector(input, worker, input.worker_pid, this.scratch);
     this.server = new ProcessCollector(input, input.server === null
       ? { value: null, reason: "not_configured" } : { value: input.server, reason: null }, input.server?.pid ?? null, this.scratch);
+    this.inventory = input.inventory === undefined ? undefined
+      : new OwnedProcessCollectors(input, input.inventory, this.scratch, [this.worker, this.server]);
     this.opening = this.capture("opening");
     if (input.target !== null && this.worker.identityReason !== null) throw new ProcessPinError(this.worker.identityReason);
+    this.cgroup = input.task_cgroup === undefined ? undefined : new TaskCgroupCollector(input.task_cgroup, input, this.scratch);
   }
 
   get target(): OwnedProcess | null { return this.worker.pin.value; }
@@ -87,6 +96,7 @@ export class TaskCollector {
       processes: { worker: this.worker.capture(), server: this.server.capture() },
       unavailable,
     };
+    this.inventory?.capture();
     const point = { at, cpu, sample };
     this.history.push(point);
     if (this.history.length > config.max_retained_samples) this.history.shift();
@@ -100,24 +110,45 @@ export class TaskCollector {
       this.busyMax = this.busyMax === null ? busy : Math.max(this.busyMax, busy);
       if (sample.cpu_window.full_window) this.fullWindowCount++;
     }
-    if (memory_kb.available !== null) {
-      this.availableMin = this.availableMin === null ? memory_kb.available : Math.min(this.availableMin, memory_kb.available);
+    const { available, total } = memory_kb;
+    if (available !== null && (this.lowestMemory === undefined || available < this.lowestMemory.available)) {
+      this.lowestMemory = {
+        available,
+        total: total !== null && total > 0 && total >= available
+          ? { value: total, reason: null }
+          : { value: null, reason: unavailable["memory_kb.total"] ?? "invalid_data" },
+      };
     }
     return point;
   }
 
   poll(): void {
-    if (this.closed === undefined) this.capture("poll");
+    if (this.closed === undefined) {
+      this.cgroup?.sample();
+      this.capture("poll");
+    }
+  }
+
+  register(process: LateProcess): ProcessRegistration {
+    return this.closed !== undefined ? "closed" : this.inventory?.register(process) ?? "conflict";
   }
 
   close(outcome: TaskOutcome, end_reason: TaskEndReason = "task_settled"): TaskProfile {
     if (this.closed !== undefined) return this.closed;
     const end = this.capture("closing");
+    const task_cgroup = this.cgroup?.close(this.ownerEndReason ?? end_reason) ?? null;
     const unavailable: TaskProfile["unavailable"] = {};
     const faults = calculateCounterDifference(this.opening.sample.vmstat_major_faults, end.sample.vmstat_major_faults,
       this.opening.sample.unavailable.vmstat_major_faults ?? end.sample.unavailable.vmstat_major_faults ?? "missing_field");
     if (faults.reason !== null) unavailable.machine_major_faults_delta = faults.reason;
-    if (this.availableMin === null) unavailable.machine_available_min_kb = end.sample.unavailable["memory_kb.available"] ?? "missing_field";
+    const lowest = this.lowestMemory;
+    if (lowest === undefined) {
+      const reason = end.sample.unavailable["memory_kb.available"] ?? "missing_field";
+      unavailable.machine_available_min_kb = reason;
+      unavailable.machine_total_at_available_min_kb = reason;
+    } else if (lowest.total.reason !== null) {
+      unavailable.machine_total_at_available_min_kb = lowest.total.reason;
+    }
     if (this.busyMin === null) {
       unavailable.sampled_busy_min_percent = end.sample.cpu_window.cpu.reason ?? "no_ticks";
       unavailable.sampled_busy_max_percent = unavailable.sampled_busy_min_percent;
@@ -133,8 +164,12 @@ export class TaskCollector {
       sample_count: this.sampleCount, periodic_sample_count: this.periodicCount, full_window_count: this.fullWindowCount,
       cpu: this.resetAt !== null ? { value: null, reason: "counter_reset" } : calculateCpuPercentages(this.opening.cpu, end.cpu),
       sampled_busy_min_percent: this.busyMin, sampled_busy_max_percent: this.busyMax,
-      machine_available_min_kb: this.availableMin, machine_major_faults_delta: faults.value,
+      machine_available_min_kb: lowest?.available ?? null,
+      machine_total_at_available_min_kb: lowest?.total.value ?? null,
+      machine_major_faults_delta: faults.value,
       processes: { worker: this.worker.summarize(), server: this.server.summarize() },
+      ...this.inventory?.summarize(),
+      task_cgroup,
       unavailable, samples: this.samples,
     });
     return this.closed;

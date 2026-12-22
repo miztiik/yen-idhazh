@@ -40,6 +40,9 @@ export type MachineTelemetryExecution = {
 
 export type FingerprintCaptureStatus = "recorded" | "disabled" | "failed";
 
+/** The opening fingerprint as the machine wrote it and the caller verified it: the completed file, and the unit the task reading links to. */
+export type RecordedOpening = { file: PersistedLedgerFile; hostUnitId: string };
+
 export type MachineTelemetryResult<T> = {
   result: T | undefined;
   taskError: { cause: unknown } | undefined;
@@ -108,13 +111,13 @@ function toCheckoutRelativePosix(root: string, target: string): string {
   return PrivatePathSchema.parse(rel === "" ? "." : rel);
 }
 
-export async function verifyHostFingerprintFile(input: {
+export async function readVerifiedHostFingerprintFile(input: {
   stateRoot: string;
   configRoot: string;
   date: string;
   execution: MachineTelemetryExecution;
   receipt: PersistedLedgerFile;
-}): Promise<PersistedLedgerFile & { unit_id: string }> {
+}) {
   const receipt = PersistedLedgerFileSchema.required({ unit_id: true }).parse(input.receipt);
   const registration = await loadHostFingerprintRegistration(input.configRoot);
   if (receipt.covers !== input.date) {
@@ -145,9 +148,14 @@ export async function verifyHostFingerprintFile(input: {
     ) {
       throw new Error("Host fingerprint Parquet differs from the current execution identity");
     }
-    return receipt;
+    return { receipt, row };
   }
+
   throw new Error(`Host fingerprint receipt was not found under ${input.stateRoot}: ${receipt.path}`);
+}
+
+export async function verifyHostFingerprintFile(input: Parameters<typeof readVerifiedHostFingerprintFile>[0]) {
+  return (await readVerifiedHostFingerprintFile(input)).receipt;
 }
 
 export async function runMachineTelemetry<T>(input: {
@@ -157,6 +165,14 @@ export async function runMachineTelemetry<T>(input: {
   date: string;
   run: ServerRun;
   execution: MachineTelemetryExecution;
+  /** The task name the opening fingerprint is filed under, when it is not the guarded task's: a runner opens as its job and times one operation of it. */
+  opening_task_name?: string;
+  /**
+   * Told once, as soon as the opening fingerprint is written and verified, before the guarded task runs. A recording that fails
+   * rejects the whole call and returns no file, so a caller that wants the opening kept in that case keeps it from here. It runs
+   * outside the fingerprint's own guard and must not throw: one that does rejects the call as any other failure would.
+   */
+  onOpeningRecorded?: (opening: RecordedOpening) => void;
   signal?: AbortSignal;
   executeTask: (signal: AbortSignal) => Promise<T>;
 }): Promise<MachineTelemetryResult<T>> {
@@ -164,6 +180,9 @@ export async function runMachineTelemetry<T>(input: {
   const stateRoot = resolve(input.stateRoot);
   const configRoot = join(root, "config");
   const machineServer = await loadHonoSettings(root, "machine");
+  const opening: MachineTelemetryExecution = {
+    ...input.execution, task_name: input.opening_task_name ?? input.execution.task_name,
+  };
 
   let result: T | undefined;
   let taskError: { cause: unknown } | undefined;
@@ -197,20 +216,22 @@ export async function runMachineTelemetry<T>(input: {
         ? machineSignal
         : AbortSignal.any([machineSignal, input.signal]);
 
+      let recordedOpening: RecordedOpening | undefined;
       try {
         const response = await captureMachineFingerprint({
-          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(input.execution),
+          configRoot, origin: machineOrigin, date: input.date, writer: fingerprintWriter(opening),
           pid: process.pid, signal: taskSignal,
         });
         if (response?.status === "written") {
           const receipt = response.files[0];
           if (receipt === undefined) throw new Error("Host fingerprint API reported written without a file receipt");
           const verified = await verifyHostFingerprintFile({
-            stateRoot, configRoot, date: input.date, execution: input.execution, receipt,
+            stateRoot, configRoot, date: input.date, execution: opening, receipt,
           });
           hostUnitId = verified.unit_id;
           fingerprintFiles.push(receipt);
           fingerprintStatus = "recorded";
+          recordedOpening = { file: receipt, hostUnitId: verified.unit_id };
         }
       } catch (error) {
         fingerprintStatus = "failed";
@@ -221,6 +242,7 @@ export async function runMachineTelemetry<T>(input: {
           reason: error instanceof Error ? error.message : "unknown_error",
         }));
       }
+      if (recordedOpening !== undefined) input.onOpeningRecorded?.(recordedOpening);
 
       // Time only the guarded task, excluding listener startup and host fingerprinting.
       const stopTimer = startTaskTimer();

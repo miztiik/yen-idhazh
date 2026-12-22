@@ -1,6 +1,6 @@
 # First-party API routing
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-22
 
 How this repository names HTTP operations and distinguishes them from an
 upstream native protocol. Each API's native contracts own its payloads;
@@ -11,7 +11,7 @@ this page owns the shared route convention.
 Every first-party operation uses `/api/{YYYY-MM-DD}/{verb-noun-operation}`.
 The date is a declared protocol constant, never the request date or a value
 computed from the clock. Operation names are lowercase, hyphen-separated and
-start with a verb: `evaluate-summary-hhem`, `get-hhem-health` and
+start with a verb: `evaluate-faithfulness`, `evaluate-summary-unieval` and
 `get-summary-evaluator-schema` are examples. Health and schema operations
 follow the same convention; framework defaults are not exceptions.
 
@@ -30,29 +30,29 @@ Each changed payload family follows its own declared compatibility rule.
 
 ## Current evaluator family
 
-The `summary-evaluator` HTTP protocol uses the fixed date `2026-11-05`.
-Its constants live in
+The standalone Python `summary-evaluator` HTTP protocol uses the fixed date
+`2026-11-05` for UniEval scoring, health and OpenAPI schema routes on
+`127.0.0.1:3011`. Its constants live in
 `services/summary_evaluator/src/summary_evaluator/shared/contracts/api_paths.py`
-and `unieval/unieval_router.py`. The installed distribution and import package
-are `summary_evaluator`; their release date remains independent of the HTTP date.
+and `unieval/unieval_router.py`. Standalone HHEM faithfulness evaluation lives
+in the separate TypeScript `faithfulness-scorer` family below (Table O).
 
 Table A - Evaluator operations
 
 | Id | Method | Path | Availability |
 | --- | --- | --- | --- |
-| A1 | POST | `/api/2026-11-05/evaluate-summary-hhem` | Only with HHEM enabled. |
-| A2 | GET | `/api/2026-11-05/get-hhem-health` | Only with HHEM enabled. |
-| A3 | POST | `/api/2026-11-05/evaluate-summary-unieval` | Only with UniEval enabled. |
-| A4 | GET | `/api/2026-11-05/get-unieval-health` | Only with UniEval enabled. |
-| A5 | GET | `/api/2026-11-05/get-summary-evaluator-health` | Always registered; HTTP 200 requires every enabled scorer to be ready. |
-| A6 | GET | `/api/2026-11-05/get-summary-evaluator-schema` | Always registered; no interactive documentation UI. |
+| A1 | POST | `/api/2026-11-05/evaluate-summary-unieval` | Only with UniEval enabled. |
+| A2 | GET | `/api/2026-11-05/get-unieval-health` | Only with UniEval enabled. |
+| A3 | GET | `/api/2026-11-05/get-summary-evaluator-health` | Always registered; HTTP 200 requires UniEval to be ready. |
+| A4 | GET | `/api/2026-11-05/get-summary-evaluator-schema` | Always registered; no interactive documentation UI. |
 
-The application schemas are `2026-11-07`, HHEM's scoring
-schema remains `2026-11-02`, and native UniEval's scoring schema remains `2026-11-04`.
-Coverage operations and selection are retired without aliases or scorer
-fallbacks; their HTTP paths use the normal unknown-route refusal.
+The application and diagnostic-event schemas are `2026-12-17`, UniEval's health
+schema remains `2026-11-04`, its request schema is `2026-11-08`, and its result
+schema is `2026-11-09`. Retired Python HHEM and coverage routes return HTTP 404
+without aliases or redirects.
 The [application reference](summary-evaluator-api.md) owns strict live
-validation, narrow previous-shape readers, local refusals and listener settings.
+validation, `2026-11-08` and `2026-11-07` settings readers, local refusals and
+listener settings.
 
 ## Current generator family
 
@@ -94,7 +94,7 @@ Table C - Host and shared operations
 | C5 | POST | `/api/2026-11-05/stop-task-profile` | Close or read the retained result for its genuine profile handle. |
 | C6 | POST | `/api/2026-11-05/measure-cache-latency` | Run the configured optional cache instrument, without a task handle. |
 | C7 | GET | `/api/2026-11-05/get-api-health` | Read the exact shared process identity, not a native module's readiness. |
-| C8 | POST | `/api/2026-11-26/record-task-performance` | File [one completed measurement](task-performance-api.md#record), with or without a resource profile. |
+| C8 | POST | `/api/2026-12-10/record-task-performance` | File [one completed measurement](task-performance-api.md#record), with or without a resource profile. |
 
 The old host operations and unversioned shared `/health` return HTTP 404,
 without aliases or redirects. Native host operations retain HTTP 405 and
@@ -207,13 +207,13 @@ Unknown and trailing-slash paths return 404. Wrong methods retain 405 and
 [GLiNER reference](gliner-api.md) owns strict payloads, model settings,
 safe refusals and diagnostics.
 
-## Current assembly family
+## Current Top stories family
 
 The native TypeScript Top stories service (`services/top-stories`) runs under
-the `assembly` listener group. Each operation's dated path is declared in
+the `top-stories` listener group. Each operation's dated path is declared in
 `services/top-stories/src/declare-api-paths.ts`.
 
-Table G - Assembly operations
+Table G - Top stories operations
 
 | Id | Method | Path | Meaning |
 | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ Unknown and trailing-slash paths return HTTP 404 without redirects. Wrong
 methods return HTTP 405 with `Allow`. Operational bounds live in
 `config/top-stories.json`; listener host and port live exclusively in
 `config/hono-server.json`. The [listener reference](serve-pipeline-apis.md)
-owns the `assembly` group's owned-child lifetime and diagnostics.
+owns the `top-stories` group's owned-child lifetime and diagnostics.
 
 ## Current model-guardrails family
 
@@ -240,6 +240,18 @@ Table H - Model-guardrails operations
 | H2 | POST | `/api/2026-12-07/judge-model-canaries` | Run the configured known-answer self-checks and grade only pending canaries from the requested `run_id` into standalone `canary-verdicts` output. |
 | H3 | GET | `/api/2026-12-05/get-model-guardrails-health` | Read configured canary suite version, count, and ledger status without starting a model call. |
 | H4 | POST | `/api/2026-12-06/judge-prepared-model-canary-shard` | Judge one verified Council slice and return its outcome and measured verdict bytes without publishing. |
+| H5 | GET | `/api/2026-12-11/get-canaries` | Pick up to `model_guardrails_canary_limit` planted canaries for one `run_id`: `{canary_id, rss_url}` plus pool coverage counts. Never returns article text. |
+| H6 | POST | `/api/2026-12-11/persist-canary-results` | Write one `canary-runs` row per picked canary from what the planner and worker left on disk, and return outcome counts and file receipts. Standalone only, and mounted only when the listener starts with a `canary_results` scope. |
+
+H5 and H6 take a run id and case ids, never a path or text; H6 reads roots fixed
+at listener start. A standalone listener always mounts H5, and H6 only when its
+startup carries a `canary_results` scope; a prepared listener mounts neither. Their
+typed errors are `{ code, error }` with
+`METHOD_NOT_ALLOWED`, `INVALID_REQUEST`, `UNKNOWN_CANARY`,
+`CANARY_ADDRESS_UNAVAILABLE`, `GET_CANARIES_FAILED` and
+`PERSIST_CANARY_RESULTS_FAILED`. The
+[planted-canaries page](../architecture/summarize/model-guardrails-planted-canaries.md)
+owns their contracts and the files H6 reads.
 
 H2 logs its validated input and terminal outcome without a request flag.
 H1 and H2 return transient `exchanges` only to the run and attempt scoped at
@@ -258,10 +270,13 @@ Unknown, trailing-slash, and retired paths return HTTP 404 without redirects.
 The retired paths are `/api/2026-12-05/judge-model-canaries`,
 `/api/2026-12-06/judge-model-canaries`,
 `/api/2026-12-05/persist-data`, and `/api/2026-12-05/get-data-delivery-health`.
-Wrong methods return HTTP 405 with `Allow`. Canary inputs live in
-`config/model-guardrails-canaries.json`; listener host and port (`127.0.0.1:8791`)
+Wrong methods return HTTP 405 with `Allow`. Fixed-text canary inputs live in
+`config/model-guardrails-canaries.json` and planted pages under
+`config/canaries/model-guardrails/`; listener host and port (`127.0.0.1:8791`)
 live in `config/hono-server.json`. See
-[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md).
+[model-guardrails-canaries.md](../architecture/summarize/model-guardrails-canaries.md)
+and
+[model-guardrails-planted-canaries.md](../architecture/summarize/model-guardrails-planted-canaries.md).
 
 ## Current standardized data-delivery family
 
@@ -304,11 +319,11 @@ the dedicated bounds are described in [harvest-corpus-api.md](harvest-corpus-api
 
 ## Current text-encoder family
 
-The independent job-local text encoder uses the fixed HTTP date `2026-12-08`.
-Its native route constants and strict schemas live in
-`services/text-encoder/src/declare-encoder-contracts.ts`.
-The payload schema date is separately `2026-12-08`. The previous encoder
-route family returns 404 without an alias.
+The independent job-local text encoder uses the fixed HTTP date `2026-12-08`
+for vector encoding, health and schema. Its native route constants and strict
+schemas live in `services/text-encoder/src/declare-encoder-contracts.ts`.
+The previous encoder route family returns 404 without an alias. The retired
+`/api/2026-12-11/verify-story-pairs` route is not served.
 
 Table K - Text-encoder operations
 
@@ -342,16 +357,19 @@ preparation digest, cell identity, output slots, and deadline. The request
 echoes the cell and digest and can only shorten the remaining time. It cannot
 choose files, pass summaries, select another model, or grant publication
 rights. The scorer reads the prepared draw and its bounded published-day
-window; the native model's template, tokenizer and completion routes remain
-separate. One admitted request is attempted once, including on an ambiguous
-reply. The collector still owns threshold review and publication.
+window. It sends role messages to `/v1/chat/completions`; the model server
+renders its template and tokenizes the result. One admitted request is
+attempted once, including on an ambiguous reply. The collector still owns
+threshold review and publication.
 
 ## Current cluster-stories family
 
-The independent job-local cluster service uses the fixed HTTP date `2026-12-06`.
-Bun owns the routes and schemas under `services/cluster-stories/src/`.
-Digest and Recovery call membership through the Python HTTP client. Council
-calls the separate draw route from Bun.
+The independent job-local cluster service uses the fixed HTTP date `2026-12-06`
+for its base membership, draw, health and schema operations and `2026-12-10`
+for story-day preparation. Bun owns the routes and schemas under
+`services/cluster-stories/src/`. Digest and Recovery call `assemble-story-day`
+under the Publisher's `ownStoryServices` scope, which owns `text-encoder`, `top-stories` and
+`cluster-stories`. Council calls the separate draw route from Bun.
 
 Table M - Cluster-stories operations
 
@@ -361,21 +379,169 @@ Table M - Cluster-stories operations
 | M2 | POST | `/api/2026-12-06/draw-story-pairs` | The existing bounded canonical draw, histogram and sampling provenance; no complete pair pool. |
 | M3 | GET | `/api/2026-12-06/get-cluster-stories-health` | Native PID, readiness and the pinned recipe/encoder identity. |
 | M4 | GET | `/api/2026-12-06/get-cluster-stories-schema` | Native dated OpenAPI, without an interactive documentation UI. |
+| M5 | POST | `/api/2026-12-10/assemble-story-day` | Read committed Git-base state, compute guarded membership, project reader fields, request Top stories leads and settle candidate UUID state. |
+| M6 | POST | `/api/2026-12-10/record-story-clusters` | Persist or reuse the verified `story-clusters` Parquet file bound to the exact digest and return its receipt. |
 
-All four require a private job lease and return uncached responses. The
+All six require a private job lease and return uncached responses. The
 [cluster reference](../architecture/cluster-stories.md) owns execution and
 candidate-state boundaries. Publication and nightly preparation use these
 job-owned routes. The Top stories contract and historical ledger addresses
 remain unchanged.
 
+## Current source-text family
+
+The source-text operations run on the `machine` listener and are served by the
+`source-text` module of `services/host-probes`. Their path constants and strict
+schemas live in `services/host-probes/src/source-text/declare-source-text-api.ts`
+under the fixed HTTP date `2026-12-14`.
+
+Table N - Source-text operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| N1 | POST | `/api/2026-12-14/clean-source-text` | Remove the machinery an injection needs from one text and return the rest. |
+| N2 | POST | `/api/2026-12-14/fence-source-text` | Clean one text and return it between the two untrusted-source fence markers. |
+| N3 | POST | `/api/2026-12-14/check-turn-marker` | Say why a rendered turn marker written into an article would survive the cleaner, or null. |
+| N4 | GET | `/api/2026-12-14/get-source-text-declaration` | Read the cleaner's identity, fence markers, placeholders and request limits. |
+
+Unknown and trailing-slash paths return HTTP 404 and wrong methods HTTP 405 with
+`Allow`; a refusal body is `{ "code": ... }` and never carries the text sent.
+The request bound and the caller's wait live in `config/host-probes.json` under
+`source_text`. The [source-text reference](source-text-api.md) owns the
+shapes, refusals, limits and the identity string.
+
+## Current faithfulness-scorer family
+
+The job-local TypeScript faithfulness scorer (`services/faithfulness-scorer`)
+serves both the digest worker's `2026-12-16` single-window route and the
+`2026-12-17` standalone document-evaluation, health and schema operations on
+the `faithfulness-scorer` listener (`127.0.0.1:8797` in
+`config/hono-server.json`). Route constants and strict Zod v4 contracts live in
+`services/faithfulness-scorer/src/declare-faithfulness-api.ts` (digest window route)
+and `packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts`
+(document evaluation, health and schema).
+
+Table O - Faithfulness-scorer operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| O1 | POST | `/api/2026-12-16/score-faithfulness-window` | Score one bounded source window and summary for native Digest Work. |
+| O2 | POST | `/api/2026-12-17/evaluate-faithfulness` | Plan anchored whitespace word windows, reduce scores by maximum, reuse identical full sources, and return body-free outcomes and model identity. |
+| O3 | GET | `/api/2026-12-17/get-faithfulness-health` | Read observed service readiness, PID, queue depth and verified ONNX model identity (`200` when ready, `503` otherwise). |
+| O4 | GET | `/api/2026-12-17/get-faithfulness-schema` | Read the OpenAPI 3.1 document and JSON Schemas derived on demand via `z.toJSONSchema()`. |
+
+All four operations require the configured loopback host, forbid browser
+origins, enforce `x-idhazh-faithfulness-lease`, and return `Cache-Control: no-store`.
+Operational windowing, queue and timeout bounds live in
+`config/summary-evals/faithfulness-scorer.json`. The
+[faithfulness architecture](../architecture/evaluation/digest-faithfulness.md)
+owns ONNX weight verification and runtime execution.
+
+## Current search-encoder family
+
+The job-local search encoder serves 384-wide vectors on the committed on-device
+search model. It runs as its own process on the `search-encoder` listener
+(`127.0.0.1:8798` in `config/hono-server.json`), apart from the required text
+encoder, so a failure of this optional encoder cannot stop the required one. Route constants, strict Zod v4
+contracts and the connection binding live in
+`services/text-encoder/src/declare-search-contracts.ts`; its bounds live in
+`config/text-encoder/search-settings.json`.
+
+Table P - Search-encoder operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| P1 | POST | `/api/2026-12-17/encode-search-texts` | Ordered texts and one token cap; one unit vector or typed skip per position, with the work done and the encoder identity. |
+| P2 | GET | `/api/2026-12-17/get-search-encoder-health` | Native PID, readiness and the encoder identity: model, weights digest, graph level and runtime versions. |
+| P3 | GET | `/api/2026-12-17/get-search-encoder-schema` | OpenAPI derived from the native Zod schemas; no interactive UI. |
+
+All three require the private job lease (`x-idhazh-search-encoder-lease`),
+forbid browser origins and foreign hosts, and return uncached responses. A
+request's `max_tokens` runs from 3 (`[CLS]`, one token and `[SEP]`) to the
+model's own position capacity, so both Python caps (`assist.max_tokens` and
+`classification_encoding.max_tokens`) stay where they are. A longer text is
+truncated at the cap, never refused; only an empty text and a text past
+`max_text_chars` are skipped in-band (`EMPTY_TEXT`, `TEXT_TOO_LARGE`).
+
+A caller receives its lease, the encoder identity and the request limits as
+JSON in `IDHAZH_SEARCH_ENCODER_BINDING`. The binding carries no address: the
+caller takes it only from the committed listener. The model identity is read
+from `classification_encoding` in `config/idhazh.json`, and the reader refuses
+a pooling or normalization other than `attention-mask-mean` and `l2`, a width
+other than 384 (in that block or in the model's own `config.json`), and browser
+and classification digest maps that differ. The
+[search encoder page](../architecture/text-encoder.md#the-search-encoder) owns
+the queue, the arithmetic rules and the events, and the
+[listener reference](serve-pipeline-apis.md) owns lifetime and cleanup.
+
+## Current Digest Publisher family
+
+The job-local Publisher verifies its child over the private startup pipe and
+loopback. Each native route requires its private lease and rejects browser
+origins. The request cannot choose paths, a repository, a revision or write
+permissions. A lost response does not close the child or replay the command.
+The owner waits within the original deadline for that invocation's private
+terminal result, or reports that it is unavailable.
+
+The owner forwards validated diagnostics separately from the terminal result.
+Site budget warnings report the measured size, configured budget and remaining
+headroom. Failed gates name the step and exit code without forwarding raw
+subprocess output.
+
+Table Q - Digest Publisher operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| Q1 | POST | `/api/2026-12-19/publish-digest-day` | Admit one current, retained or independent handoff command. |
+| Q2 | GET | `/api/2026-12-19/get-digest-publisher-health` | Verify the owned PID and that it has not accepted a command. |
+| Q3 | GET | `/api/2026-12-19/get-digest-publisher-schema` | Read OpenAPI derived from the native Zod contracts, without a UI. |
+
+The handoff command is `{source:"handoff", plan, work, mode}`. It takes one
+exact [artifact reference](ci-dispatch-inputs.md#three-shapes-and-a-closed-list)
+per stage and an explicit `check-only` or `publish`. For a handoff, the source
+fields in a successful result identify Work, not Plan or the Publisher.
+The result distinguishes a landed or already-present day, no changes, and a
+private check. A refusal distinguishes invalid input, a mismatched Plan
+(`PLAN_MISMATCH`), a failed check, cancellation, failed delivery and an
+unconfirmed push. Only an unconfirmed push names the candidate commit; it
+does not claim to have published.
+See [workflows](github-actions.md#assembly-recovery) for the supported caller.
+
+## Current Gardener family
+
+The job-local Gardener verifies its child over the private startup pipe and
+loopback, as the Publisher does. Each route requires the private lease and
+rejects browser origins and foreign hosts. The role a child is started with
+decides which command route it serves: health and schema go to every role, and
+a route outside the role's list is a 404. Route constants and strict Zod v4
+contracts live in `services/gardener/src/declare-gardener-protocol.ts`; its
+bounds live in `config/gardener-service.json`.
+
+Table R - Gardener operations
+
+| Id | Method | Path | Meaning |
+| --- | --- | --- | --- |
+| R1 | POST | `/api/2026-12-21/plan-gardener-shards` | Plan the wake's shards from the committed declarations and one manual-dispatch selection; only the `plan` role is served it. When the startup carries a control run id, the route also [times and keeps evidence of its own run](gardener-api.md#measure-the-plan). |
+| R2 | GET | `/api/2026-12-21/get-gardener-health` | The role, the native PID, and whether the child has taken its one command. |
+| R3 | GET | `/api/2026-12-21/get-gardener-schema` | OpenAPI of the routes that role serves, derived from the native Zod contracts, without a UI. |
+| R4 | POST | `/api/2026-12-21/run-gardener-shard` | [Run one planned shard](gardener-api.md#run-a-shard) of the wake's tasks and land what it did; only the `run-tasks` role is served it. A long-running route: it holds its connection open for the minutes the shard takes. No job calls it yet. |
+| R5 | POST | `/api/2026-12-21/publish-gardener-fingerprints` | Check the control evidence the run's plan and history jobs uploaded, and land it, with the append job's own, as one commit on `main`; only the `publish-fingerprints` role is served it. A long-running route: it holds its connection open for the landing ([how](gardener-api.md#publish-the-control-evidence)). |
+
+Two more routes are declared on the same date and answer 404 until their jobs
+move: `get-corpus-squash-due` and `rewrite-corpus-history`. The
+[Gardener API](gardener-api.md) owns the roles, the lease, the refusal codes and
+their statuses, and the owner programs that call the plan, shard and publish routes.
+
 ## Upstream native-protocol exception
 
-The existing llama-server owns `/v1/chat/completions`, `/completions`,
-`/apply-template`, `/props`, `/health`, `/metrics`, `/tokenize` and `/v1/models`.
-These paths implement its external native protocol, not a first-party route
-family. Callers use the native server directly at the committed
-`model_server.base_url`; they do not add evaluator aliases or translate these
-paths into repository-dated operations.
+Inference clients use llama-server's `/v1/chat/completions`. Diagnostics and
+measurements can use `/apply-template` and `/tokenize`; runtime probes use
+`/props`, `/health`, `/metrics` and `/v1/models`. These paths implement an
+external protocol, not a first-party route family. Callers use the native
+server directly at the committed `model_server.base_url`; they do not add
+evaluator aliases or translate these paths into repository-dated operations.
+See the [CI model runtime policy](ci-model-runtime.md) for runtime selection
+and launch.
 
 The exception does not apply to a first-party wrapper or to framework default
 routes. Any other first-party deviation requires a routing decision before
@@ -389,7 +555,9 @@ implementation.
 - [summary-evaluation-workflow.md](summary-evaluation-workflow.md) - direct native generation and evaluator clients.
 - [summary-generator-api.md](summary-generator-api.md) - prepared-text generation and its independent listener.
 - [serve-pipeline-apis.md](serve-pipeline-apis.md) - shared process identity and owned-child lifetime.
+- [gardener-api.md](gardener-api.md) - the Gardener's roles, lease, refusal codes and owner program.
 - [feed-operator-api.md](../architecture/sources/feed-operator-api.md) - planner and delivery operations and native control flow.
 - [text-analysis-api.md](text-analysis-api.md) - multilingual extraction routes and payloads.
 - [gliner-api.md](gliner-api.md) - direct native schema-driven text analysis.
 - [cluster-stories.md](../architecture/cluster-stories.md) - guarded membership, bounded draw and candidate UUID state.
+- [source-text-api.md](source-text-api.md) - source-text cleaning, fencing and turn-marker operations.

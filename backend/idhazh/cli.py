@@ -1,39 +1,8 @@
-"""The pipeline, as three stages a person can run one at a time.
+"""Route the independent Python operator commands.
 
-Each stage takes a file and writes a file, which is the whole reason the
-pipeline can be sharded across disposable machines and re-run cheaply. A stage
-that only works as part of the whole is a stage nobody can debug.
-
-    idhazh plan       record a verified selection -> state/raw/digest/run-plan/
-    idhazh work       summarize and score          -> run/<date>/items/*
-    idhazh record     commit what one shard settled -> state/
-    idhazh assemble   collect what finished        -> frontend/public/... + state/
-
-The daily workflow runs `record` inside the worker job so a run that dies
-before it publishes still keeps what it measured.
-
-    idhazh backfill-vectors   re-encode named closed days whose vectors are short
-    idhazh derived-paths      print the committed paths a rebuild owns
-
-Neither is a stage. Nothing schedules the first; the second answers one question
-for the commit step that runs seconds later, and its answer comes from
-`idhazh.path_classes`.
-
-    idhazh telemetry <subcommand>   read or republish one day's instrument
-    idhazh gardener <subcommand>    list, plan or run the tasks that delete and rewrite
-
-`telemetry` and `gardener` are the two verbs whose line is
-`<verb> <subcommand> ...` rather than `<verb> --flags`. Their subcommands belong
-to the package that owns them, so `idhazh.telemetry.cli` and
-`idhazh.gardener.cli` parse them and this file hands over the rest of the line
-unread.
-
-Each stage is a module under `idhazh.stages`, and this router imports the
-module rather than the names inside it. So `cli.stage_work` does not resolve,
-and the only way to a stage is the module that defines it. A router that also
-republished its workers' names would be a second import path nobody declared,
-and every caller reaching through it would name the router as the home of code
-the router does not contain.
+Digest Work, Record and publication run through their own TypeScript entry
+points. Telemetry and Gardener still own their Python subcommand parsers, so
+this router hands each the rest of its command line unread.
 """
 
 from __future__ import annotations
@@ -43,11 +12,11 @@ import contextlib
 import logging
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 from idhazh import (
-    assemble,
     config,
     crash_trace,
     ledger,
@@ -55,66 +24,17 @@ from idhazh import (
 )
 from idhazh.command_logging import configure_command_logging
 from idhazh.contracts.base import WORK_JOB, ServerJob
-from idhazh.contracts.host_fingerprint import HostHardwareRow
-from idhazh.contracts.knobs.observability import ObservabilityConfig
-from idhazh.contracts.pipeline_tests import TRIAL_STATE_PREFIX
-from idhazh.contracts.run_plan import RunPlan
-from idhazh.embed import Embedder
-from idhazh.evals import sampling
-from idhazh.evals.hhem import (
-    HhemScorer,
-)
 from idhazh.gardener import cli as gardener_cli
 from idhazh.ledger import published_columns
-from idhazh.publication_checks import PublicationCheckError
-from idhazh.publication_checks import runner as publication_runner
-from idhazh.similarity.assemble_story_clusters import AssemblyClustering
-from idhazh.stages import (
-    assemble as assemble_stage,
-)
-from idhazh.stages import (
-    backfill_vectors,
-    common,
-    record,
-    site_weight,
-    work,
-)
-from idhazh.stages import (
-    plan as plan_stage,
-)
+from idhazh.stages import common, site_weight
 from idhazh.telemetry import (
     cli as telemetry_cli,
 )
 from idhazh.telemetry import native_capture
 
-
-def _today() -> str:
-    return assemble.utc_now()[:10]
-
-
 #: The commit a verb is handed when it is not told one: a workflow always names
 #: the real one, and a test or a local run takes this stand-in.
 _STAND_IN_COMMIT: Final = "0" * 40
-
-
-def _positive_int(text: str) -> int:
-    """A whole number of at least 1, refused by name before any feed is read."""
-    try:
-        value = int(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
-    if value < 1:
-        raise argparse.ArgumentTypeError(f"{value} is below 1")
-    return value
-
-
-def _memory_profiling(text: str) -> bool:
-    """Parse the public control without accepting truthy strings."""
-    if text == "on":
-        return True
-    if text == "off":
-        return False
-    raise argparse.ArgumentTypeError("memory profiling must be 'on' or 'off'")
 
 
 def _machine_run(
@@ -129,7 +49,7 @@ def _machine_run(
     A workflow that mints its own name hands it over with `--run-id`, so that a
     night's rows cannot arrive under two addresses. A
     digest run names an execution instead, and the address is computed from it
-    exactly as the plan stage computes it, so the probe and the plan agree by
+    exactly as the planner computes it, so the probe and the plan agree by
     construction rather than by lookup.
 
     Both, naming different runs, is a step that was handed one of them by
@@ -138,8 +58,8 @@ def _machine_run(
     here instead.
     """
     if given is None:
-        return plan_stage._run_id(date, execution)
-    if execution is not None and given != plan_stage._run_id(date, execution):
+        return common._run_id(date, execution)
+    if execution is not None and given != common._run_id(date, execution):
         parser.error(
             f"--run-id {given} and --execution {execution} name different runs, so "
             "the machine row would claim a run that never drew it"
@@ -153,17 +73,10 @@ def _machine_run(
 #: mid-pipeline, and the only way to catch that before the runner does is to
 #: read both sides.
 STAGES: Final[tuple[str, ...]] = (
-    "plan",
-    "shards",
-    "work",
-    "record",
     "fingerprint",
-    "assemble",
-    "backfill-vectors",
     "derived-paths",
     "site-weight",
     "published-columns",
-    "check-publication",
     # Listed so `--help` names every verb, and never parsed: `main` hands the
     # line to the telemetry or the gardener package before this parser is built.
     telemetry_cli.VERB,
@@ -171,75 +84,7 @@ STAGES: Final[tuple[str, ...]] = (
 )
 
 
-def _scorer(enabled: bool) -> object | None:
-    """The faithfulness scorer, or nothing at all.
-
-    A scorer that will not load costs the run its eval rows. It must never cost
-    the run its digest: `stage_assemble` already bands every item from the
-    model-free counterweights when no row exists. The first real runner attempt
-    died here - a transformers upgrade broke the checkpoint's own modelling code
-    and all four workers exited before summarizing a single article.
-    """
-    if not enabled:
-        common.LOG.warning("faithfulness scoring disabled - no eval rows will be written")
-        return None
-    scorer = HhemScorer()
-    try:
-        scorer.load()
-    except Exception as error:
-        common.LOG.error(
-            "the faithfulness scorer did not load, so this run writes no eval rows: %s: %s",
-            type(error).__name__,
-            error,
-        )
-        return None
-    return scorer
-
-
-def _scores_this_run(observability: ObservabilityConfig, *, run_id: str, flag_allows: bool) -> bool:
-    """Whether the work stage should load a scorer for this run at all.
-
-    Three things have to agree. `observability.evaluation_enabled` is the
-    standing decision and is the default; `--no-faithfulness` overrides it for
-    one invocation, because a flag beats a file and no flag turns the scorer
-    back on; and at a rate below one the run has to be drawn.
-
-    The draw is per run, so it is taken here rather than inside the item loop -
-    a run scores everything or nothing (`evals/sampling.py`).
-    """
-    if not observability.evaluation_enabled:
-        common.LOG.info("faithfulness scoring is off in config")
-        return False
-    if not flag_allows:
-        return False
-    if not sampling.run_is_sampled(run_id, observability.sample_rate):
-        common.LOG.info(
-            "run not drawn for scoring run_id=%s sample_rate=%s",
-            run_id,
-            observability.sample_rate,
-        )
-        return False
-    return True
-
-
-def _planned(date: str, execution: int | None, *, run_id: str | None = None) -> RunPlan:
-    """The plan a later stage works from: the plan of the run `--execution` names.
-
-    Without `--execution` the newest plan of the day is read, which is only right
-    for a person's own run where one process planned alone. The run id is built
-    here only when the execution is given: the plan stage's fallback counts off
-    the next free run number, which names a run that has not planned yet.
-    """
-    expected = plan_stage._run_id(date, execution) if execution is not None else run_id
-    if run_id is not None and expected != run_id:
-        raise ValueError("selected execution differs from the expected RunPlan identity")
-    return common._load_plan(date, expected)
-
-
-def main(
-    argv: Sequence[str] | None = None, *, native_host: HostHardwareRow | None = None,
-    clustering: AssemblyClustering | None = None,
-) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     crash_trace.install()
     words = list(sys.argv[1:]) if argv is None else list(argv)
     if words and words[0] == telemetry_cli.VERB:
@@ -266,25 +111,6 @@ def main(
     parser.add_argument("--config", type=Path, default=config.DEFAULT_CONFIG_DIR)
     parser.add_argument("--commit", default=_STAND_IN_COMMIT)
     parser.add_argument("--shard", type=int, default=0)
-    parser.add_argument("--shards", type=int, default=None)
-    parser.add_argument(
-        "--selected-articles", type=Path,
-        help="The verified selected-articles.json member for an explicit plan or work execution.",
-    )
-    parser.add_argument(
-        "--selected-sha256",
-        help="The exact producing member checksum, required when recording a selected plan.",
-    )
-    parser.add_argument(
-        "--verify-selected-input", action="store_true",
-        help="Verify the named shard before starting the model; print only its item count.",
-    )
-    parser.add_argument(
-        "--server-pid",
-        type=_positive_int,
-        default=None,
-        help="PID written by the model-server, for process-scoped host readings.",
-    )
     parser.add_argument(
         "--execution",
         type=int,
@@ -292,8 +118,7 @@ def main(
         help=(
             "The identity of this execution, which becomes the run id after the date. "
             "CI passes the GitHub run id: GitHub allocates it, it is unique across "
-            "every run of every workflow here. Required for plan and work. "
-            "Other stages can read a named plan or the newest saved plan for the day."
+            "every run of every workflow here. `fingerprint` files its row under it."
         ),
     )
     parser.add_argument(
@@ -303,35 +128,6 @@ def main(
             "Which run this is. A workflow that mints its own name hands it to every verb "
             "that writes a row, so a night's rows cannot arrive under two addresses. "
             "A digest run computes its own from --execution instead."
-        ),
-    )
-    parser.add_argument(
-        "--no-faithfulness",
-        action="store_true",
-        help="Skip the scorer. The digest still publishes; the ledger stays empty.",
-    )
-    parser.add_argument(
-        "--memory-profiling",
-        type=_memory_profiling,
-        default=None,
-        metavar="{on,off}",
-        help=(
-            "Override observability.memory_profiling_enabled for this invocation. "
-            "The value must be exactly on or off."
-        ),
-    )
-    parser.add_argument(
-        "--runner",
-        default="local",
-        help="Where the run happened. A laptop number is not a gate.",
-    )
-    parser.add_argument(
-        "--article-limit",
-        type=_positive_int,
-        default=None,
-        help=(
-            "Plan at most this many stories for the whole run, best first. For a "
-            "short test run; unset plans the full day. Shard count is separate."
         ),
     )
     parser.add_argument(
@@ -364,17 +160,6 @@ def main(
         ),
     )
     parser.add_argument(
-        "--day",
-        action="append",
-        default=[],
-        metavar="YYYY-MM-DD",
-        help=(
-            "A UTC day for `check-publication` or `backfill-vectors` to open, repeatable. "
-            "`check-publication` checks every committed day when this is not given; "
-            "`backfill-vectors` does no work without named days."
-        ),
-    )
-    parser.add_argument(
         "--day-dir",
         default=None,
         help=(
@@ -385,47 +170,12 @@ def main(
             "dropped before the rebase instead."
         ),
     )
-    parser.add_argument(
-        "--digest-root",
-        type=Path,
-        default=common.PUBLIC_ROOT,
-        help=(
-            "The committed day payloads `check-publication` reads. It defaults to the "
-            "real tree, unlike --site-tree, because there is exactly one committed "
-            "tree and a run against the wrong one cannot silently pass."
-        ),
-    )
-    parser.add_argument(
-        "--state-root",
-        type=Path,
-        default=None,
-        help=(
-            "Where the ledgers under `state/` are read and written. It defaults to the "
-            "committed state tree; name it to point a run at a scratch copy."
-        ),
-    )
     args = parser.parse_args(argv)
-    if args.stage in {"plan", "work"} and args.execution is None:
-        parser.error("plan and work require --execution")
-    if args.selected_articles is not None and args.stage not in {"plan", "work"}:
-        parser.error("--selected-articles belongs to plan or work")
-    if args.stage == "plan" and args.selected_articles is None:
-        parser.error("plan requires the planner's verified --selected-articles member")
-    if (args.selected_sha256 is not None) != (
-        args.stage == "plan" and args.selected_articles is not None
-    ):
-        parser.error("--selected-sha256 belongs to recording a selected plan")
-    if args.verify_selected_input and (args.stage != "work" or args.selected_articles is None):
-        parser.error("--verify-selected-input requires selected work")
-    if args.stage in {"plan", "work"} and args.shards is not None and args.shards < 1:
-        parser.error("--shards must be at least 1")
-    if args.stage != "plan" and args.shards is None:
-        args.shards = 1
+    if args.shard < 0:
+        parser.error("--shard cannot be negative")
 
     try:
-        settings = config.with_memory_profiling_override(
-            config.load(args.config), args.memory_profiling
-        )
+        settings = config.load(args.config)
     except ValueError as error:
         parser.error(str(error))
     configure_command_logging(settings.app.logging.level.value)
@@ -455,18 +205,16 @@ def main(
                 "trial run: every ledger goes to state/<tier>/%s and no published series reads it",
                 Path(*trial_segments).as_posix(),
             )
-        return _dispatch(parser, args, settings, native_host=native_host, clustering=clustering)
+        return _dispatch(parser, args, settings)
 
 
 def _dispatch(
     parser: argparse.ArgumentParser, args: argparse.Namespace, settings: config.Settings,
-    *, native_host: HostHardwareRow | None = None, clustering: AssemblyClustering | None = None,
 ) -> int:
     if args.stage == "derived-paths":
         # Above everything, including the config-dependent verbs: it reads one
         # tuple and prints one line, and the commit step that consumes it runs
-        # seconds later. A fetcher started here would read every host's
-        # robots.txt to answer a question about a tuple.
+        # seconds later.
         if args.day_dir is None:
             parser.error(
                 "derived-paths needs --day-dir: two of the paths sit inside the day this "
@@ -476,14 +224,12 @@ def _dispatch(
         return 0
 
     if args.stage == "site-weight":
-        # Placed above the fetcher because measuring a directory reads no socket,
-        # and starting one to do it would read every host's robots.txt for nothing.
+        # Measuring a directory reads no socket.
         if args.site_tree is None:
             parser.error("site-weight needs --site-tree: the built bundle to measure")
         return site_weight.stage_site_weight(
             args.site_tree,
             settings.app.retention,
-            items_per_day=settings.app.run.safety_ceiling_per_run,
         )
 
     if args.stage == "published-columns":
@@ -493,109 +239,9 @@ def _dispatch(
             parser.error("published-columns needs --site-tree: the built bundle to check")
         return published_columns.check(args.site_tree, settings.ledgers.data_explorer_ledgers)
 
-    if args.stage == "check-publication":
-        # Above the fetcher for the same reason site-weight is: reading committed
-        # files decides nothing about the open web, and starting a fetcher to do
-        # it would read every host's robots.txt for nothing.
-        #
-        # A wiring fault in the check package is not a broken day, so it exits on
-        # its own code: 1 says a day is wrong, 2 says the thing that checks days
-        # is wrong, and an operator reading a workflow log can tell them apart.
-        try:
-            return publication_runner.run_publication_checks(
-                args.digest_root,
-                args.day,
-                state_dir=common.STATE_ROOT if args.state_root is None else args.state_root,
-                run_id=args.run_id,
-                commit_sha=args.commit,
-            )
-        except PublicationCheckError as error:
-            logging.getLogger(__name__).error("check-publication is mis-wired: %s", error)
-            return 2
-
-    date = args.date or _today()
-
-    if args.stage == "backfill-vectors":
-        return backfill_vectors.stage_backfill_vectors(
-            root=common.PUBLIC_ROOT,
-            index_root=assemble_stage._index_root(),
-            today=min(date, _today()),
-            dates=args.day,
-            embedder=Embedder(config.REPO_ROOT, settings.app.assist),
-        )
-
-    if args.stage == "shards":
-        plan = _planned(date, args.execution)
-        if plan.shards is None:
-            parser.error(f"run {plan.run_id} has no recorded shard count")
-        # stdout carries the answer and stderr carries the logs, so a caller
-        # reads one number without parsing a log line.
-        print(plan.shards)
-        return 0
-
-    if args.stage == "plan":
-        plan = plan_stage.stage_selected_plan(
-            date, settings=settings, commit_sha=args.commit, execution=args.execution,
-            member=args.selected_articles, member_sha256=args.selected_sha256,
-            article_limit=args.article_limit, shards=args.shards,
-        )
-        assert plan.selected_input is not None
-        common.LOG.info(
-            "planned selected input date=%s attempt=%s items=%s member_sha256=%s",
-            date, plan.selected_input.attempt, len(plan.items), plan.selected_input.artifact_sha256,
-        )
-        return 0
-
-    if args.stage == "work":
-        work_plan = _planned(date, args.execution, run_id=args.run_id)
-        if work_plan.selected_input is not None and args.selected_articles is None:
-            parser.error("work must use the exact input variant of its native plan")
-        if work_plan.selected_input is None and (
-            args.selected_articles is not None
-            or not work_plan.fixed_input
-            or settings.app.run.trial_state_dirname != TRIAL_STATE_PREFIX
-            or settings.app.run.trial_case_dirname is None
-        ):
-            parser.error("work needs a verified selection or an isolated named pipeline test plan")
-        prepared = None if args.selected_articles is None else work.read_prepared_selection(
-            work_plan, settings=settings, commit_sha=args.commit, member=args.selected_articles,
-            shard=args.shard, shards=args.shards,
-        )
-        if args.verify_selected_input:
-            assert prepared is not None
-            print(len(prepared))
-            return 0
-        work.stage_work(
-            work_plan,
-            settings=settings,
-            commit_sha=args.commit,
-            scorer=None if prepared == {} else _scorer(
-                _scores_this_run(
-                    settings.app.observability,
-                    run_id=work_plan.run_id,
-                    flag_allows=not args.no_faithfulness,
-                )
-            ),
-            shard=args.shard,
-            shards=args.shards,
-            prepared=prepared,
-            server_pid=args.server_pid,
-            native_host=native_host,
-        )
-        return 0
-
-    if args.stage == "record":
-        record.stage_record(
-            _planned(date, args.execution),
-            settings=settings,
-            commit_sha=args.commit,
-            shard=args.shard,
-            shards=args.shards,
-        )
-        return 0
-
     # An opening capture belongs to the runner even when there is no work plan.
     if args.stage == "fingerprint":
+        date = args.date or datetime.now(UTC).date().isoformat()
         run_id = _machine_run(parser, date=date, given=args.run_id, execution=args.execution)
         native_capture.file_opening(
             date=date,
@@ -608,15 +254,5 @@ def _dispatch(
             state=common.STATE_ROOT,
         )
         return 0
-
-    if args.stage == "assemble":
-        assemble_plan = _planned(date, args.execution, run_id=args.run_id)
-        assemble_stage.stage_assemble(
-            assemble_plan,
-            settings=settings,
-            commit_sha=args.commit,
-            runner=args.runner,
-            clustering=clustering,
-        )
 
     return 0

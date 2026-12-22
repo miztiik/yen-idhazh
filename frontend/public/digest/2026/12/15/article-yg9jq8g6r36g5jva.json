@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Index or REIT name",
+    "y": "Change, percentage points"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-yg9jq8g6r36g5jva",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "S-REITs year to date","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Straits Times Index","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "CapitaLand Integrated Commercial Trust","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "CapitaLand Ascendas REIT","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Mapletree Logistics Trust","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Keppel DC REIT","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1375-1378","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "%","value": "17"},
+    {"derived": null,"element_id": "quantity-1488-1492","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "%","value": "2.6"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-491-496"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.89","version": "2026-11-25"},"element_id": null,"mark_id": "m8","source_text": "0.89%","text": null,"time": null,"unit": "%","value": "-0.89"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-602-607"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-0.45","version": "2026-11-25"},"element_id": null,"mark_id": "m9","source_text": "0.45%","text": null,"time": null,"unit": "%","value": "-0.45"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-656-661"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-1.49","version": "2026-11-25"},"element_id": null,"mark_id": "m10","source_text": "1.49%","text": null,"time": null,"unit": "%","value": "-1.49"},
+    {"derived": null,"element_id": "quantity-706-710","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "%","value": "0.5"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "S-REIT and benchmark moves year-to-date in 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

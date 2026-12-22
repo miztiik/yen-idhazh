@@ -5,6 +5,8 @@
 	import { recordEmptyState } from '$lib/charts/d3/empty';
 	import HorizonBeam from '$lib/components/HorizonBeam.svelte';
 	import Reserved from '$lib/components/Reserved.svelte';
+	import PanelActions from '$lib/components/PanelActions.svelte';
+	import { providePanelControlSource, usePanelControls, type PanelControls } from '$lib/console/panel-controls';
 	import { panelHorizonActive } from '$lib/console/waiting';
 
 	export type PanelRecordState =
@@ -41,7 +43,7 @@
 		comparison = null,
 		modelRule = null,
 		windowed = null,
-		state = 'ready',
+		state: recordState = 'ready',
 		loading = false,
 		retry = null,
 		coverage = null,
@@ -50,6 +52,7 @@
 		intro = null,
 		scriptless = null,
 		actions = null,
+		controls,
 		chartHeading = false,
 		titleHelp = null,
 		children
@@ -89,13 +92,22 @@
 		scriptless?: Snippet | null;
 		/** Optional controls that act on the panel as a whole. */
 		actions?: Snippet | null;
+		controls?: PanelControls;
 		/** The shared chart title and description typography. */
 		chartHeading?: boolean;
 		titleHelp?: Snippet | null;
 		children?: Snippet;
 	} = $props();
 
-	const normalizedState = $derived(state === 'ok' ? 'ready' : state);
+	const normalizedState = $derived(recordState === 'ok' ? 'ready' : recordState);
+	const controlsFor = usePanelControls();
+	let controlSource = $state.raw<(() => PanelControls | undefined) | undefined>(undefined);
+	providePanelControlSource((read) => {
+		controlSource = read;
+		return () => { if (controlSource === read) controlSource = undefined; };
+	});
+	const panelControls = $derived(controls ?? (id === null ? undefined : controlsFor?.(id)) ?? controlSource?.());
+	const showPanelControls = $derived(panelControls?.refresh !== undefined || !!panelControls?.queries?.length);
 	const panelLoading = $derived(loading || normalizedState === 'loading');
 	setContext(panelHorizonActive, () => panelLoading);
 	const resolvedNote = $derived(
@@ -146,9 +158,10 @@
 				{@render headingText()}
 			{/if}
 		</div>
-		{#if actions}
+		{#if actions || showPanelControls}
 			<div class="panel-actions">
-				{@render actions()}
+				{@render actions?.()}
+				{#if panelControls !== undefined && showPanelControls}<PanelActions controls={panelControls} {title} />{/if}
 			</div>
 		{/if}
 		{#if resolvedNote}<p class="panel-note">{resolvedNote}</p>{/if}

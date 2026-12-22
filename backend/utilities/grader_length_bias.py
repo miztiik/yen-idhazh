@@ -318,10 +318,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     pairs = load_pairs(args.evidence, args.state)
     wide = single_slice_geometry(pairs, narrow)
 
-    from idhazh.evals.hhem import HhemScorer
+    from idhazh.evals.call_faithfulness import FaithfulnessScorer
 
-    scorer = HhemScorer()
-    scorer.load()
+    scorer = FaithfulnessScorer.from_task()
 
     readings = read(scorer, pairs, narrow=narrow, wide=wide)
     print("\n".join(lines_for(summarise(readings, narrow=narrow, wide_words=wide.chunk_words))))

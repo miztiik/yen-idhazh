@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Major product group (WPI)",
+    "y": "Inflation rate"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-n8v34p8wba4146s8",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Primary Articles, November 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Fuel and Power, November 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Manufactured Products, November 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1230-1243","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "9.35"},
+    {"derived": null,"element_id": "quantity-1245-1259","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "31.22"},
+    {"derived": null,"element_id": "quantity-1265-1278","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "9.05"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "India's November WPI inflation across major groups, 2026",
+  "type": "bar",
+  "version": "2026-11-25"
+}

@@ -1,6 +1,6 @@
 # The rules every console chart obeys
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-22
 
 Thirteen rules settled once so that no panel argues them again. Twelve are chart
 craft - what the drawing may do. The thirteenth is the question the panel
@@ -142,7 +142,7 @@ floating into a row's context. On narrow rows the context spans the full width.
 
 The operator asks the same question of most of this console: which one is worst.
 A date sort cannot answer it - the source that cost the digest the most articles
-sits wherever it happens to fall, and the feed one run away from being rested
+sits wherever it happens to fall, and the source nearest its yield mark
 sorts below a feed that has failed harmlessly for a month.
 
 `RankedList`, `TargetBar` and `Sparkline` in
@@ -169,11 +169,12 @@ and the bar it draws come from one place.
  a status where a row has one, because colour is one signal and never the only
  one.
 - **A threshold is a marker on the track, never a subtraction the reader
- performs.** `12 failures` means nothing until the count that rests a feed is on
+ performs.** `41%` means nothing until the yield mark it is judged by is on
  the same track. `TargetBar` draws the track at the threshold's own scale, the
  fill at the value, and a rule at the threshold. It takes the confidence ramp
- only where the threshold is a health fact - quarantine is, and a policy limit
- somebody chose is not, so tinting one would invent a verdict nobody agreed to.
+ only where the threshold is a health fact - a source's yield against its mark
+ is, and a policy limit somebody chose is not, so tinting one would invent a
+ verdict nobody agreed to.
 
 The bars and the trend lines are markup, not charts. Seventy target bars in a
 feed table would be seventy chart instances, and markup is also what still draws
@@ -294,9 +295,12 @@ column - four series or one - and the rules are not negotiable per chart:
  dots. Hover, keyboard and completed tap select the same column without
  requiring a hit on a dot, using `ChartCrosshair` for a strictly vertical-only
  `1px` inspection hairline (never a horizontal crosshair) paired with the
- Operations botanical green column selection band (`--console-selected`
- translucent whisper on hover; fuller `--console-selected` band and
- `--color-accent` hairline on pin) and `cursor: crosshair`. Show its measured
+ soft inspection tint and `cursor: crosshair`. An explicitly held date adds
+ a stronger band behind the marks and left/right rules with a pushpin at the
+ top. The rules and pin stay at the held date while the separate inspection
+ guide follows hover or keyboard inspection. Use the shared selection's
+ `pinned` value for `DateSeries.held`; `DateSeries.picked` is a resting column
+ and never draws pin marks. Show the inspected day's measured
  points in their series colours and keep coincident values at their true
  coordinates. The standing readout lists every series and does not activate a
  dot on its own. Related plots can mark the one day they highlight together.

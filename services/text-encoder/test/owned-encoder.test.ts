@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { RecordTaskPerformanceResponseSchema } from "@idhazh/task-performance/api";
 import { ENCODE_PATH, EncodeTextsResultSchema, EncoderRefusalSchema, HEALTH_PATH, LEASE_HEADER } from "../src/declare-encoder-contracts";
 import { EncoderEventSchema } from "../src/create-encoder-event";
-import { checkoutPath } from "../src/load-encoder-config";
+import { checkoutPath, loadEncoderConfig } from "../src/load-encoder-config";
 import { ENCODER_RECEIPT } from "../src/record-encoder-task";
 import { runTextEncoderTask } from "../src/run-text-encoder-task";
 
 test("owned FP32 model reconciles ordered vectors, admitted work and its terminal receipt", async () => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
+  await loadEncoderConfig({ root });
   const variable = join(root, "backend", "var");
   await mkdir(variable, { recursive: true });
   const scratch = await mkdtemp(join(variable, "encoder-test-"));
@@ -64,6 +65,13 @@ test("owned FP32 model reconciles ordered vectors, admitted work and its termina
         expect(result.results[1]).toEqual({ status: "skipped", code: "EMPTY_TEXT", tokens_in: 0 });
         expect(result.results[3]).toMatchObject({ status: "skipped", code: "TOKEN_LIMIT" });
         expect(result.results[3]!.tokens_in).toBeGreaterThan(binding.encoder.max_tokens);
+
+        const retiredVerifier = await fetch(`${origin}/api/2026-12-11/verify-story-pairs`, {
+          method: "POST",
+          headers,
+        });
+        expect(retiredVerifier.status).toBe(404);
+        expect(EncoderRefusalSchema.parse(await retiredVerifier.json()).code).toBe("NOT_FOUND");
         return 0;
       });
     expect(exit).toBe(0);

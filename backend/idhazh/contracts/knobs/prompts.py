@@ -9,11 +9,12 @@ from pydantic import AfterValidator, StringConstraints, model_validator
 from idhazh.contracts.base import Model, RelPath
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
-#: The task this block used to name. `generate_labels` was the instruction file of
-#: the model call that found the names and places in an article. The text-analysis
-#: service finds them now, so no task reads such a file and nothing replaces it.
+#: Tasks this block used to name. `generate_labels` was the instruction file of
+#: the model call that found the names and places in an article (now owned by
+#: text-analysis), and `verify_story_event` was the chat occurrence-verifier
+#: prompt superseded by the native CPU ONNX cross-encoder in text-encoder.
 SUPERSEDED_PROMPT_FILES_NAMES: Final[Mapping[str, str]] = MappingProxyType(
-    {"generate_labels": ""}
+    {"generate_labels": "", "verify_story_event": ""}
 )
 
 

@@ -17,7 +17,6 @@ import pytest
 from pydantic import ValidationError
 
 from idhazh.contracts.encoder_reading import EncoderReading, PairCounts, ReadingState
-from utilities.compare_summary_encoders import resolve_encoder_thread_count
 
 CONFIG = Path(__file__).resolve().parents[3] / "config" / "encoder-comparison.json"
 
@@ -103,24 +102,6 @@ def test_an_unavailable_reading_says_why() -> None:
             written_at="2026-10-08T00:00:00Z",
             articles_to_encode=100,
         )
-
-
-@pytest.mark.parametrize(
-    ("requested", "available_processors", "expected"),
-    [
-        pytest.param(4, 12, 4, id="requested-count-takes-precedence"),
-        pytest.param(0, 12, 12, id="automatic-uses-processor-count"),
-        pytest.param(0, None, 1, id="automatic-falls-back-without-processor-count"),
-        pytest.param(4, None, 4, id="requested-count-needs-no-processor-count"),
-        pytest.param(0, 0, 1, id="automatic-falls-back-on-zero-processor-count"),
-    ],
-)
-def test_encoder_thread_count_resolution(
-    requested: int, available_processors: int | None, expected: int
-) -> None:
-    assert (
-        resolve_encoder_thread_count(requested, available_processors) == expected
-    )
 
 
 def test_configured_thread_count_is_nonnegative() -> None:

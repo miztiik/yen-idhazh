@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-11-29
+**Last Updated**: 2026-12-21
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -17,6 +17,10 @@ Checks for agents using Git and GitHub. Follow the
 - **A deletion can get swept into an unrelated commit.** `git rm` stages a deletion immediately. The tell is that the deleted path appears beside unrelated files in the staged path list. Confirm the file is tracked first, make deletion the final staging action, then inspect the staged paths:
   ```powershell
   git diff --cached --name-only
+  ```
+- **A commit holds only bare renames after `git add` named a path that no longer exists.** `git add` is all or nothing: one missing pathspec, such as the old name after `git mv`, stages nothing, and the next `git commit` takes only what was staged before. The tell is a stat of `R100` renames with none of your edits. List only the new names, and read the staged set with its status letters before committing:
+  ```powershell
+  git diff --cached --name-status
   ```
 
 ## The shared object store
@@ -37,6 +41,7 @@ Every worktree shares one blobless partial clone. Each fetch and each lazy blob 
 - Review `git diff --name-only <base>...HEAD` before publishing; a clean checkout does not prove the branch contains only your changes.
 - If `main` advances only run output, publish the fixed validated candidate rather than waiting for another data-only merge or missing-blob fetch. Check the actual diff first; reconcile relevant code or contract changes and preserve local work and any in-flight Git operation.
 - Resolve conflicts from both changes' intent. Do not take `--ours` or `--theirs` for every file without checking what it discards.
+- **A merge of `origin/main` into a branch many run-output commits behind fails unless rename detection is off.** Those commits add and delete thousands of files under `state/`; Git pairs added with deleted files to look for renames, which exceeds the rename limit and, in this blobless clone, fetches blobs one at a time. Run output is never renamed, so switch detection off: `git -c merge.renames=false merge -X no-renames origin/main`. Seen 2026-12-13 on a branch 286 commits behind: the plain merge failed, and this one finished at once with the one real code conflict left to resolve.
 - A documentation branch based on a feature branch can retain its old code after that feature is squash-merged. Merge current main, keep its tested code and verify that the final diff changes only the intended documents.
 - **A branch stacked on a squash-merged parent reports add/add conflicts on the parent's files.** Main holds the parent as one new commit, so every file the parent added reads as added on both sides, though the content is the same. The tell is an empty diff between the parent's last commit and main for exactly those files; any file that differs is a real conflict to resolve by hand. Then keep the branch's side for the identical ones:
   ```powershell
@@ -123,6 +128,20 @@ git -c credential.helper= -c credential.helper='!gh auth git-credential' push --
   sibling jobs still run. Confirm completion through the jobs API, then retrieve
   that job's log through its logs endpoint. Strip terminal-control sequences
   before displaying the downloaded log.
+- **Historical Python Digest runs may end in a bare exception type and
+  frames such as `idhazh.stages.assemble:301`.** The Python crash printer
+  intentionally omits the message and source line. Read the frame at the
+  run's `headSha` and use the dependency version from that job's Install step
+  when reproducing it.
+- **For current Digest publication, read the native Publisher diagnostics in
+  the `assemble` job.** The `digest_publish_failed` event gives the refusal
+  code. For a failed gate, the forwarded diagnostics name the failing step
+  and exit code, not raw subprocess output
+  ([Publisher API](../api-routing.md#current-digest-publisher-family)).
+- **A CI job fails on files the change did not touch, and a fix stays red after its own cause is gone; both come from tools released since the last green run.** CI installs the newest `mypy`, `ruff`, `pytest` and the rest that `pyproject.toml` allows, so one commit can pass one day and fail the next, and two releases can break two steps. The tell: the errors name untouched files, and the failing job's `Successfully installed` line differs from the last green job's in some package. Diff the two lines, and remember a step that fails hides every step after it (pytest never ran behind a failing mypy):
+  ```powershell
+  gh api repos/<account/repo>/actions/jobs/<job-id>/logs --allow-escape-sequences | Select-String 'Successfully installed'
+  ```
 - A GitHub Actions re-run keeps the original commit and ref. Start a new run on the target branch to verify a merged fix, then check its `headSha`. Passing PR checks alone do not verify the next production run.
 - **One CI run of the browser step reads as a speed change; it is noise.** On
   2026-10-03, three `ubuntu-latest` runs of nearly the same suite (1,425 to

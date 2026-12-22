@@ -1,6 +1,6 @@
 # Run the isolated feed planner checks
 
-**Last Updated**: 2026-11-08
+**Last Updated**: 2026-12-14
 
 How do you check the TypeScript planner without changing daily publication?
 Use offline cases for validation. The manual workflow performs real feed work
@@ -12,8 +12,8 @@ and isolated workflow.
 
 The service flag in `config/feed-ingest-plan-service.json` defaults off.
 The manual workflow enables only its own invocation; it does not approve
-production use or change committed defaults. Production digest workers,
-the Python pipeline and global health data are unchanged.
+production use or change committed defaults. Production digest workers
+and global health data are unchanged.
 
 The workflow calls `services/feed-ingest-plan/scripts/run-feed-ingest-plan.ts`.
 Its preparation and HTTP client are separate modules. Execution supervises the
@@ -68,10 +68,12 @@ pipe. It is not an HTTP control. The authored service setting also defaults
 to false. When enabled, only failed downloaded inputs may enter the
 [separate raw-document artifact](../architecture/sources/feed-operator-api.md#failure-only-raw-document-artifact).
 
-`partition.enabled` in `config/feed-ingest-plan.json` defaults to true. Worker
-counts default to four, with configured bounds of one through twenty. When
-partitioning is disabled, selection still runs but worker assignment is
-bypassed. Worker controls cannot change winners or fill missing article slots.
+`partition.enabled` in `config/feed-ingest-plan.json` defaults to true. A blank
+worker count is derived from the selected articles, one worker per
+`partition.shard_size` within `partition.min_shards` and `partition.max_shards`;
+a supplied count must fall within those bounds. When partitioning is disabled,
+selection still runs but worker assignment is bypassed. Worker controls cannot
+change winners or fill missing article slots.
 The [selection rules](../architecture/sources/feed-curation.md) explain the
 global unique-URL capacity, cached scores and soft diversity adjustments.
 
@@ -379,7 +381,10 @@ day coverage. Missing-day lists apply only to the historical window.
 
 Selection exclusions count only routine article decisions (those without
 failure attribution), grouped by stage and plain-English reason with affected
-feed counts. Source-attributed screening refusals have a separate Technical
+feed counts. Articles refused for hiding text are also listed per feed under the
+table, as the number of articles each feed hid text in, so a feed that keeps
+doing it can be retired by hand; no count of characters is reported.
+Source-attributed screening refusals have a separate Technical
 admission refusals list. The same capture can appear in both measures, so do
 not add them or use them as a subtractable funnel. Refusals alone do not
 establish a selection decision. Current fetch and extraction failures appear

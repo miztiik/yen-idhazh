@@ -21,7 +21,7 @@ import { requireCouncilPlannerDownload } from "../src/locate-council-downloads";
 import { readJudgeReply } from "../src/request-guardrails-worker";
 import { appendShardEvents, exportPreparedShard, utcStamp } from "../src/write-council-shard-bundle";
 import { command, DAY, git, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
-import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { recordedGuardrails, replayGuardrailsReplies } from "./replay-guardrails-replies";
 import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
 
 const scratch = join(ROOT, "backend", "var", `integrity-oracle-${randomUUID()}`);
@@ -39,9 +39,10 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const sibling = oracle.cellFor(1);
   oracle.verify(sibling);
   const recording = await recordedGuardrails();
-  const replay = replayRecordedGuardrails(recording);
+  const replay = replayGuardrailsReplies(recording);
   const { judge, budgetMs, selection: selected } = await loadCouncilCell(root, oracle.workerEnv(sibling));
-  const { receiptSha256 } = await readPreparedCanaryShard(root, sibling, trial);
+  const checked = await readPreparedCanaryShard(root, sibling, trial);
+  const { receiptSha256 } = checked;
   const startup = PreparedJudgeStartupSchema.parse({
     identity: { ...sibling, preparation_sha256: receiptSha256 }, trial,
     model: judge.model, deadline_uptime_ms: councilHostUptimeMs() + budgetMs,
@@ -50,14 +51,16 @@ test("a witnessed byte mismatch vetoes, while an ordinary refusal preserves a ve
   const timing = { started: performance.now(), startedAt: utcStamp() };
   const app = createGuardrailsApp({
     config: oracle.config,
-    prepared: await prepareCanaryJudge({ root, startup, canaries: oracle.config.canaries, transport: replay.transport }),
+    prepared: await prepareCanaryJudge({ root, startup, canaries: oracle.config.knownCanaries, transport: replay.transport }),
   });
   try {
     const response = await app.fetch(new Request(`http://127.0.0.1${JUDGE_PREPARED_CANARY_SHARD_PATH}`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(startup.identity), signal,
     }), { disableIdleTimeout() {} });
     const result = await readJudgeReply(response, startup.identity);
-    expect(await exportPreparedShard({ root, startup, result, timing, signal })).toBe(0);
+    const { code } = await exportPreparedShard({ root, startup, result, timing, signal, checked });
+    expect(code).toBe(0);
+    await appendShardEvents({ root, cell: sibling, code, outcome: result.outcome, signal });
   } finally {
     await app.close();
   }

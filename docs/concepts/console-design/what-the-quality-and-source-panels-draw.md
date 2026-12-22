@@ -1,11 +1,11 @@
 # What the quality and source panels draw
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-19
 
 The panels that report what the model wrote and how the sources behaved: the
 retained cards and measurements on `/console/model/`, and
-the panels on `/console/voices/` that watch a
-source counting down or losing articles to the truncation cap.
+the panels on `/console/voices/` that draw a source's saved countdown toward the
+former retirement rule and the articles a source loses to the truncation cap.
 
 The chart rules these obey are
 [the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md).
@@ -226,47 +226,57 @@ statistics, words removed by extraction, and recorded summary outcomes for
 the largest cuts. The method disclosures explain the ranking and why
 extraction can succeed while the full request still exceeds model context.
 
-## A countdown is drawn as an area, never as a fraction in a chip
+## A saved countdown is drawn as an area, never as a fraction in a chip
 
-`Sources close to retiring themselves` is one row per source on
+`Saved source retirement evidence` is one row per source on
 `/console/voices/`: the name, a target bar of the trailing share against the
-alarm point, and a square a day beneath it.
+former threshold, and a square a day beneath it. It reads the saved
+source-health view at build time, so it draws the run that published that view and
+nothing since, and the window control does not change it. Nothing retires a
+source by it.
 
-It exists for one decision: **is this source recovering, or is it counting
-down?** A total cannot answer that. `41%` over thirty days and `41%` on the
-fourteenth day of an unbroken run are the same number and two completely
-different situations, so the panel adds a time axis and reads the run length off
-it.
+It exists for one decision: **was this source recovering, or counting down, when
+the saved run counted?** A total cannot answer that. `41%` over thirty days and
+`41%` on the fourteenth day of an unbroken run are the same number and two
+completely different situations, so the panel adds a time axis and reads the run
+length off it.
 
-- **The dwell is the area.** A 2px rule in `--fill-low` sits under the run the
+- **The dwell is the area.** A 2px rule in `--chart-marker` sits under the run the
  producer counted, from its oldest square under the mark to the newest square. A
  day the source decided nothing breaks no run, so the rule reads through a square
  with no share, as the count does. A row whose squares cannot hold its count draws
  no rule, and its line still prints the count in words. A `9/14` chip with no
  marked run asks the operator to trust a count they cannot check against the
  picture beside it.
-- **The track is the full 0 to 100 percent share, and the marker is the alarm
- point on every row.** A per-row maximum, or a marker at a different x on
+- **The track is the full 0 to 100 percent share, and the marker is the former
+ threshold on every row.** A per-row maximum, or a marker at a different x on
  different rows, makes a stack of bars unreadable while each one looks correct.
  The whole reason to stack them is that a column means one thing all the way
  down, and the strip below obeys the same rule: one shared date axis, and every
  date present on every row even where the source was silent.
 - **Colour is never the only signal.** Each square carries its own sentence, and
- the row prints `Under the mark for 9 days running` and the date it completes.
-- **The date comes from the newest day the ledger holds, never from a clock.** A
- console re-opened after midnight must not move a date the run decided.
-- **A red countdown while nothing retires is a lie told in colour.** While
- `collect.source_quality_auto_retire` is false the panel says
- `Nothing retires on this measurement yet - this panel is watching only.`
+ the row prints `Under the mark for 9 days running - 9 of 14.` and, while a dwell
+ is running, `The saved run projected <date> if yield stayed below the threshold.`
+- **The date comes from the newest day the saved view holds, never from a
+ clock.** A console re-opened after midnight must not move a date the producer
+ computed.
+- **A countdown that retires nothing says so in words.** The comparison note, the
+ lede and each countdown chip (`N days short of the former rule`) name the former
+ rule, and the panel says `This record does not retire sources for the current planner.`
+ While `auto_retire` is false in the saved view it adds
+ `This run did not retire sources based on yield.` A judged source whose address
+ the saved retirement ledger holds stays in the ranked rows, chipped
+ `retired in this record`. A countdown drawn as live while nothing retires is a
+ lie told in colour.
 - **A source under its evidence floors is drawn, not hidden.** It keeps its full
- strip, its bar becomes a dash reading `not judged yet`, and the row prints how
- much evidence it has against how much it needs. Hiding it would hide the shape,
- which is what an operator came for; what it has not got is a number anybody may
- act on.
+ strip, its bar becomes a dash reading `not judged yet`, and a lead line says how
+ much evidence a source needs: complete days plus decisions of its own. Hiding it
+ would hide the shape, which is what an operator came for; what it has not got is
+ a number anybody may act on.
 
-The ledger's own absence keeps the heading and both lead lines, and replaces the
-rows with one sentence. A panel that shrinks to nothing when its data is missing
-teaches an operator to stop looking at it.
+A missing snapshot keeps the heading and replaces the rows with one sentence,
+`No saved source retirement evidence is available.` A panel that shrinks to
+nothing when its data is missing teaches an operator to stop looking at it.
 
 ## What the truncation cap cost, by source
 
@@ -323,7 +333,7 @@ the track and the row takes one more line of type.
 [summary-console contract](../../architecture/publishing/why-a-summary-was-doubted-and-what-the-checker-measures.md#design-rationale)
 names the lost readings and the remaining backend records. No hidden query,
 source join or historical mixed-confidence aggregate replaces the removed
-surfaces. Coherence remains an actual signed reading in the daily table.
+surfaces.
 
 **Mini-chart scope is not selected-window history.** Passing every selected
 change into every short line wrongly described older, undrawn days as missing
@@ -363,11 +373,10 @@ always refused here - two surfaces answering one question disagree the moment on
 of them is edited, and nothing on either page says which to believe.
 
 **A window control governs the surfaces that declare they follow it, and every
-surface that does not says so in type.** Voices had no control until those panels
-arrived and its own panel had argued against one: the ranking weight is reduced
-over `collect.reliability_window_days` when the run happened, so a control that
-redrew it would print a number no run applied. Two of the four arriving panels
-declare a day count, so the control came with them. Three paragraphs on Voices
+surface that does not says so in type.** The saved ranking discount was reduced
+over `collect.reliability_window_days` when its run happened, so a control that
+redrew it would print a number no run applied. The failure and truncation panels
+declare a day count, so the control governs them. Three paragraphs on Voices
 carry `data-window-exempt` and each says in the reader's words which span it is
 over. Unwinding the two panels' windowing was the alternative; it was refused
 because the window is what makes "which source is the cap costing us most,
@@ -391,5 +400,6 @@ trade.
 - [the-rules-every-console-chart-obeys.md](the-rules-every-console-chart-obeys.md) - the thirteen rules these panels obey.
 - [the-mark-shapes-a-panel-may-reach-for.md](the-mark-shapes-a-panel-may-reach-for.md) - the named shapes and the panel-level switches.
 - [../../architecture/publishing/console.md](../../architecture/publishing/console.md) - what each panel is, and where its data comes from.
+- [../../architecture/sources/health.md](../../architecture/sources/health.md) - what the saved source-health view publishes, and what its countdown counts.
 - [../../architecture/publishing/telemetry-series.md](../../architecture/publishing/telemetry-series.md) - the grain every figure was measured at.
 - [../../reference/pipeline-cost.md](../../reference/pipeline-cost.md) - the instrument log the console never quotes from.

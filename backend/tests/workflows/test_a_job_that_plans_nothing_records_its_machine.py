@@ -1,9 +1,9 @@
-"""Can a workflow that writes no run plan still record the machine its job drew?
+"""Can a workflow that has no planner file still record the machine its job drew?
 
-The digest opens with a stage that files a run plan. The gardener's wakes and
-the council's nights draw their own runners and plan nothing, and the probe is
-worth exactly as much to them: a gardener task that takes twice as long this
-month is a question about the machine first.
+A digest job reads the planner's file. The gardener's wakes and the council's
+nights draw their own runners and read none, and the probe is worth exactly as
+much to them: a gardener task that takes twice as long this month is a question
+about the machine first.
 
 A workflow that mints its own run name rather than computing one is here too,
 because a machine row under a second address answers nothing the night asked.
@@ -58,14 +58,8 @@ def test_the_fingerprint_verb_records_a_machine_on_a_day_no_run_planned(
 ) -> None:
     """The row lands on its own day, under the run the workflow names.
 
-    Driven through the verb rather than through the stage, because the plan was
-    read in the router and no code below it ever opened one. A workflow with no
-    plan stage reached `FileNotFoundError` here, which made a machine reading
-    something only the two workflows that plan could take.
-
-    The last assertion is the one that would catch the regression returning: a
-    plan tree on disk means something read for a plan, found none, and wrote one
-    to carry on.
+    Driven through the verb rather than through the stage, so a workflow with no
+    planner file behind it still gets a machine reading.
     """
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "1")
     monkeypatch.setenv("GITHUB_JOB", "unrelated-ci-job")
@@ -103,9 +97,6 @@ def test_the_fingerprint_verb_records_a_machine_on_a_day_no_run_planned(
     assert file.envelope.writer == "idhazh_typescript.ledger.parquet"
     assert (file.envelope.identity.job, file.envelope.identity.task_name) == (
         row.job, row.task_name,
-    )
-    assert not ledger.raw_root(common.STATE_ROOT, LedgerName.DIGEST_RUN_PLAN).exists(), (
-        "the verb read no plan, so it may not have written one either"
     )
 
 

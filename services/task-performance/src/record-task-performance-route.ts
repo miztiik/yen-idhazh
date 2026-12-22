@@ -11,11 +11,11 @@ import type { TaskPerformanceRecordingOptions, TaskPerformanceResult } from "./p
 import { RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema } from "./record-task-performance-schema";
 
 export { RecordTaskPerformanceRequestSchema, RecordTaskPerformanceResponseSchema };
-export { TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "./persist-task-performance";
+export { loadTaskPerformanceRegistration, TASK_PERFORMANCE_PRODUCER, verifyTaskPerformanceReceipt } from "./persist-task-performance";
 export type { TaskPerformanceRecordingOptions } from "./persist-task-performance";
 
 // The release date identifies this native wire format, not the stored row's schema version.
-export const RECORD_TASK_PERFORMANCE_PATH = "/api/2026-11-26/record-task-performance";
+export const RECORD_TASK_PERFORMANCE_PATH = "/api/2026-12-10/record-task-performance";
 
 function toStoredRow({ date, writer, measurement }: z.infer<typeof RecordTaskPerformanceRequestSchema>) {
   return CurrentTaskPerformanceRowSchema.parse({

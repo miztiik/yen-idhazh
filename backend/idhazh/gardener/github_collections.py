@@ -17,20 +17,20 @@ the whole collection.
 
 **The transport is an injection point, so a test needs no network**
 (Guardrail #7). `Api` is the whole surface the two builders below use, and the
-default is `RestApi`. A test hands in a reader over a recorded page instead, the
-way `idhazh.fetch` takes its connection class.
+default is `RestApi`. A test hands in a reader over a recorded page instead.
 
 **A refused DELETE is read by `error_cause`, never here.** A member already
 gone counts as deleted; every other answer goes to the pass that asked, which
 records a member GitHub will not delete and stops for anything else. So the
 one table of what GitHub's answers mean is the classifier's.
 
-**Standard library HTTP, deliberately** (Guardrail #8). `idhazh.fetch` already
-reads the open web with `urllib.request`, so the house pattern exists and this
-adds no dependency for the two gardener tasks that call it once a wake. The
-beneficiary `httpx` or `requests` would have is connection pooling across a few
-dozen requests, which is worth nothing here: a pass does at most `ceiling`
-deletes and each one is a round trip to a rate-limited API.
+**Standard library HTTP, deliberately** (Guardrail #8). The two gardener tasks
+call it once a wake, so the standard library is enough and this adds no
+dependency. The beneficiary `httpx` or `requests` would have is connection
+pooling across a few dozen requests, which is worth nothing here: a pass does at
+most `ceiling` deletes and each one is a round trip to a rate-limited API. It
+dials one fixed host, `API_ROOT`, and no address read from a page or a feed ever
+reaches it.
 
 **The token and the repository come from the environment, and the token never
 reaches a log record** (section 1b). Actions sets both for the step that runs the
@@ -52,10 +52,11 @@ from datetime import date, timedelta
 from typing import Any, Final, Protocol
 from urllib.parse import quote
 
+from idhazh import error_cause
 from idhazh.contracts.gardener_events import ListEndMissing, PageCountChanged, PageOutOfOrder
 from idhazh.contracts.knobs.gardener import PrunableCollection
-from idhazh.gardener import error_cause, event_log
-from idhazh.gardener.error_cause import ErrorCause
+from idhazh.error_cause import ErrorCause
+from idhazh.gardener import event_log
 from idhazh.gardener.one_at_a_time import Collection, Member
 
 #: The environment variable the token arrives in. Actions sets it on the step
@@ -72,6 +73,11 @@ API_ROOT: Final = "https://api.github.com"
 #: The largest page the Actions API serves. One request a hundred members is the
 #: difference between six requests and 612 for the artifact collection.
 PAGE_SIZE: Final = 100
+
+#: The seconds one request may take before it is ended. The same number as the
+#: `github_request_timeout_seconds` knob's default, which a binding test holds
+#: equal: this driver does not read the knob and goes with the Python runner.
+REQUEST_TIMEOUT_SECONDS: Final = 30
 
 #: The most runs one search by creation instant returns, however many pages are
 #: asked for. GitHub's number, not a knob: a span holding more is read in parts.
@@ -138,13 +144,13 @@ class RestApi:
 
     def read(self, path: str) -> dict[str, Any]:
         request = urllib.request.Request(self._url(path), headers=self._headers, method="GET")
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
             payload: dict[str, Any] = json.loads(response.read().decode("utf-8"))
         return payload
 
     def remove(self, path: str) -> None:
         request = urllib.request.Request(self._url(path), headers=self._headers, method="DELETE")
-        with urllib.request.urlopen(request, timeout=30):
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS):
             return
 
 

@@ -1,11 +1,14 @@
 /** Do declared listeners and saved identities stay isolated without inventing old observations? */
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { ApiReadySchema } from "../src/api-startup";
 import type { ApiReady } from "../src/api-startup";
 import { createApiApp, serveApiApp } from "../src/create-api-app";
-import { HonoServerConfigSchema, HONO_SETTINGS_VERSION, selectHonoSettings } from "../src/load-settings";
-import { createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
+import {
+  apiOrigin, HonoServerConfigSchema, HONO_SETTINGS_VERSION, loadHonoSettings, selectHonoSettings,
+} from "../src/load-settings";
+import { ApiGroupSchema, createServerEvidenceSchema, serverLogFilename } from "../src/server-evidence";
 import type { CurrentServerEvidence } from "../src/server-evidence";
 
 const configuration = {
@@ -14,12 +17,16 @@ const configuration = {
     planning: { hostname: "127.0.0.1", port: 8787 },
     machine: { hostname: "127.0.0.1", port: 8788 },
     delivery: { hostname: "127.0.0.1", port: 8789 },
-    assembly: { hostname: "127.0.0.1", port: 8790 },
+    "top-stories": { hostname: "127.0.0.1", port: 8790 },
+    "digest-publisher": { hostname: "127.0.0.1", port: 8799 },
     guardrails: { hostname: "127.0.0.1", port: 8791 },
     corpus: { hostname: "127.0.0.1", port: 8792 },
     "similarity-judge": { hostname: "127.0.0.1", port: 8793 },
     "text-encoder": { hostname: "127.0.0.1", port: 8796,
       supervision: { readiness_timeout_ms: 180000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 10000 } },
+    "faithfulness-scorer": { hostname: "127.0.0.1", port: 8797 },
+    "search-encoder": { hostname: "127.0.0.1", port: 8798 },
+    gardener: { hostname: "127.0.0.1", port: 8800 },
   },
   idle_timeout_seconds: 30,
   supervision: { readiness_timeout_ms: 30000, shutdown_timeout_ms: 10000, forced_exit_timeout_ms: 5000 },
@@ -31,7 +38,7 @@ test("changing one configured listener changes only that server's selected addre
   expect(selectHonoSettings({ ...changed, listeners }, "machine").port).toBe(18000);
   expect(selectHonoSettings(changed, "planning")).toEqual(selectHonoSettings(configuration, "planning"));
   expect(selectHonoSettings(changed, "delivery")).toEqual(selectHonoSettings(configuration, "delivery"));
-  expect(selectHonoSettings(changed, "assembly")).toEqual(selectHonoSettings(configuration, "assembly"));
+  expect(selectHonoSettings(changed, "top-stories")).toEqual(selectHonoSettings(configuration, "top-stories"));
   expect(selectHonoSettings(changed, "guardrails")).toEqual(selectHonoSettings(configuration, "guardrails"));
   expect(selectHonoSettings({
     ...changed, listeners: { ...listeners, corpus: { ...listeners.corpus, port: 18001 } },
@@ -46,6 +53,11 @@ test("collisions and incomplete listener maps fail before process startup", () =
   expect(invalid.success).toBe(false);
   if (invalid.success) throw new Error("A shared listener cannot identify independent API servers");
   expect(invalid.error.issues.map(issue => issue.path)).toContainEqual(["listeners", "machine", "port"]);
+  expect(HonoServerConfigSchema.safeParse({
+    ...configuration, listeners: {
+      ...configuration.listeners, "digest-publisher": configuration.listeners["top-stories"],
+    },
+  }).success).toBe(false);
   const { machine, ...missing } = configuration.listeners;
   expect(HonoServerConfigSchema.safeParse({ ...configuration, listeners: missing }).success).toBe(false);
   expect(HonoServerConfigSchema.safeParse({
@@ -57,16 +69,79 @@ test("collisions and incomplete listener maps fail before process startup", () =
   }).success).toBe(false);
 });
 
-test("the previous map still serves its groups but cannot start the similarity judge", () => {
-  const { "similarity-judge": similarity, "text-encoder": encoder, ...listeners } = configuration.listeners;
+test("every older map still serves its own groups and cannot name a group added later", () => {
+  const { gardener, ...publisherListeners } = configuration.listeners;
+  const { "similarity-judge": similarity, "text-encoder": encoder,
+    "faithfulness-scorer": scorer, "search-encoder": search,
+    "top-stories": topStories, "digest-publisher": publisher, ...unchanged } = publisherListeners;
+  const listeners = { ...unchanged, assembly: topStories };
   const previous = { ...configuration, version: "2026-12-06", listeners };
   const similarityMap = { ...configuration, version: "2026-12-07",
     listeners: { ...listeners, "similarity-judge": similarity } };
-  for (const group of ["planning", "machine", "delivery", "assembly", "guardrails", "corpus"] as const) {
+  for (const group of ["planning", "machine", "delivery", "guardrails", "corpus"] as const) {
     expect(selectHonoSettings(previous, group)).toEqual(selectHonoSettings(configuration, group));
   }
   expect(() => selectHonoSettings(previous, "similarity-judge")).toThrow("not configured");
   expect(() => selectHonoSettings(similarityMap, "text-encoder")).toThrow("not configured");
+  const encoderMap = { ...configuration, version: "2026-12-08",
+    listeners: { ...listeners, "similarity-judge": similarity, "text-encoder": encoder } };
+  expect(() => selectHonoSettings(encoderMap, "faithfulness-scorer")).toThrow("not configured");
+  const faithfulnessMap = { ...configuration, version: "2026-12-16",
+    listeners: { ...encoderMap.listeners, "faithfulness-scorer": scorer } };
+  const searchMap = { ...configuration, version: "2026-12-17",
+    listeners: { ...faithfulnessMap.listeners, "search-encoder": search } };
+  const publisherMap = { ...configuration, version: "2026-12-19", listeners: publisherListeners };
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap]) {
+    expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
+    for (const group of ["top-stories", "digest-publisher"] as const) {
+      expect(() => selectHonoSettings(older, group), older.version).toThrow("not configured");
+      expect(HonoServerConfigSchema.safeParse({
+        ...older, listeners: { ...older.listeners, [group]: group === "top-stories" ? topStories : publisher },
+      }).success, older.version).toBe(false);
+    }
+    expect(() => selectHonoSettings(older, "assembly" as never), older.version).toThrow();
+  }
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap]) {
+    expect(() => selectHonoSettings(older, "search-encoder"), older.version).toThrow("not configured");
+    expect(HonoServerConfigSchema.safeParse({
+      ...older, listeners: { ...older.listeners, "search-encoder": search },
+    }).success, older.version).toBe(false);
+  }
+  for (const older of [previous, similarityMap, encoderMap, faithfulnessMap, searchMap, publisherMap]) {
+    expect(HonoServerConfigSchema.safeParse(older).success, older.version).toBe(true);
+    for (const group of ApiGroupSchema.options) {
+      const label = `${older.version} ${group}`;
+      if (group in older.listeners) {
+        expect(selectHonoSettings(older, group), label).toEqual(selectHonoSettings(configuration, group));
+        continue;
+      }
+      expect(() => selectHonoSettings(older, group), label).toThrow("not configured");
+      expect(HonoServerConfigSchema.safeParse({
+        ...older, listeners: { ...older.listeners, [group]: { hostname: "127.0.0.1", port: 18999 } },
+      }).success, label).toBe(false);
+    }
+  }
+  expect(HonoServerConfigSchema.safeParse({
+    ...publisherMap, listeners: { ...publisherMap.listeners, gardener },
+  }).success).toBe(false);
+  const { supervision, ...unsupervised } = encoder;
+  for (const map of [configuration, publisherMap, searchMap, faithfulnessMap, encoderMap]) {
+    expect(HonoServerConfigSchema.safeParse({
+      ...map, listeners: { ...map.listeners, "text-encoder": unsupervised },
+    }).success, map.version).toBe(false);
+  }
+  expect(selectHonoSettings(faithfulnessMap, "faithfulness-scorer").port).toBe(scorer.port);
+  expect(selectHonoSettings(configuration, "faithfulness-scorer").port).toBe(scorer.port);
+  expect(selectHonoSettings(configuration, "search-encoder")).toEqual({
+    hostname: search.hostname, port: search.port,
+    idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
+  });
+  expect(selectHonoSettings(configuration, "gardener")).toEqual({
+    hostname: gardener.hostname, port: gardener.port,
+    idle_timeout_seconds: configuration.idle_timeout_seconds, supervision: configuration.supervision,
+  });
+  expect(selectHonoSettings(configuration, "digest-publisher").port).toBe(8799);
+  expect(() => selectHonoSettings(configuration, "assembly" as never)).toThrow();
   expect(selectHonoSettings(similarityMap, "similarity-judge").supervision).toEqual(configuration.supervision);
   expect(selectHonoSettings(configuration, "text-encoder").supervision).toEqual(encoder.supervision);
   expect(selectHonoSettings(configuration, "similarity-judge").port).toBe(similarity.port);
@@ -76,12 +151,23 @@ test("the previous map still serves its groups but cannot start the similarity j
   }).success).toBe(false);
 });
 
+test("the committed listener map gives every declared group its own address", async () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const origins = new Set<string>();
+  for (const group of ApiGroupSchema.options) origins.add(apiOrigin(await loadHonoSettings(root, group)));
+  expect(origins.size).toBe(ApiGroupSchema.options.length);
+});
+
 test("readiness identifies one selected native module rather than a combined or foreign application", () => {
   const identity: ApiReady = {
     event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: 1234, port: 8787,
     group: "planning", modules: ["planning"], enabled: true,
   };
   expect(ApiReadySchema.parse(identity)).toEqual(identity);
+  for (const group of ["top-stories", "digest-publisher", "gardener"]) {
+    expect(ApiReadySchema.safeParse({ ...identity, group, modules: [group] }).success).toBe(true);
+  }
+  expect(ApiReadySchema.safeParse({ ...identity, group: "assembly", modules: ["assembly"] }).success).toBe(false);
   for (const modules of [[], ["machine"], ["planning", "machine"], ["planning", "planning"]]) {
     expect(ApiReadySchema.safeParse({ ...identity, modules }).success).toBe(false);
   }
@@ -123,7 +209,7 @@ test("serveApiApp exposes idle-timeout opt-out bindings only for per_request_opt
 
   const boundedIdentity: ApiReady = {
     event: "typescript_api_ready", nonce: crypto.randomUUID(), pid: process.pid, port: portA,
-    group: "assembly", modules: ["assembly"], enabled: true,
+    group: "top-stories", modules: ["top-stories"], enabled: true,
   };
   let boundedBindings: Record<string, boolean> | undefined;
   const bounded = await serveApiApp(

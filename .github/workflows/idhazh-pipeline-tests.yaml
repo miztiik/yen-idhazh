@@ -7,8 +7,9 @@
 # is a check that a model walks the path: this checks stage execution, not
 # server performance or summary quality.
 #
-# Random mode has four jobs. `plan` draws once and lists the runners the enabled
-# test cases need. `test-case` is one job per runner, each with its own model
+# Random mode has four jobs. `plan` draws once, reads the drawn pages once, writes
+# the planner's selected-articles file and lists the runners the enabled test
+# cases need. `test-case` is one job per runner, each with its own model
 # server: the articles split into shards the way a production day is split
 # across workers, and every shard of every test case runs at the same time, so a
 # dispatch takes as long as its slowest article. `report` puts what every test
@@ -20,9 +21,11 @@
 # case changed.
 #
 # The articles are DRAWN, not fixed, from `config/pipeline-tests.json`, once, in
-# the plan job, seeded from the run id GitHub allocated - so every runner of every
-# test case records the same item ids, and a fixed pair cannot quietly pass for
-# as long as two pages stay up.
+# the plan job, seeded from the run id GitHub allocated - so a fixed pair cannot
+# quietly pass for as long as two pages stay up. The plan job reads each drawn
+# page once and writes the selected-articles file in the planner's format. Every
+# runner of every test case is handed that one file and runs `work` and `record`
+# on it, so they all record the same item ids from the same text.
 #
 # It publishes nothing a reader sees. No step writes `frontend/public/` and
 # nothing here is on any reader's path. The `commit` job appends what each test
@@ -32,8 +35,12 @@
 # other job keeps `contents: read`. What the runners produced - the article
 # text included - leaves only as an artifact.
 #
-# The faithfulness scorer is skipped. It would add a second model download to a
-# workflow that checks execution rather than summary quality.
+# The faithfulness scorer is off unless the dispatch turns on `faithfulness`: it
+# is a second model download for every runner, in a workflow that checks
+# execution rather than summary quality. A runner prepares and runs inside the
+# same job-local APIs a production shard does, in strict mode, so an API the
+# dispatch asked for that cannot prepare or start fails the test case instead of
+# letting a trial run without a process production has.
 #
 # Optional retained inputs bypass the draw and every experimental case. Only
 # selected native Articles cross into a fresh, artifact-only production call;
@@ -49,6 +56,10 @@ on:
       candidate_models_file:
         description: 'Models file under config/, for example models/gemma-4-e4b-qat.json. Empty runs the configured model.'
         default: ''
+      faithfulness:
+        description: 'Random mode only. Run the faithfulness scorer on every runner (a second model download each). Off by default: these runs check execution, not summary quality.'
+        type: boolean
+        default: false
       retained_source_run:
         description: 'Completed Content refresh run ID. Empty preserves the random mode.'
         type: string
@@ -68,9 +79,7 @@ concurrency:
   group: pipeline-tests-${{ inputs.candidate_models_file || 'configured-model' }}
   cancel-in-progress: false
 
-# No llama.cpp pin here. It is `config/llama-cpp-pin.json`, which the pin step
-# reads, so this workflow cannot spell a build the binary it unpacks disagrees
-# with.
+# Planning selects one official CPU archive for all runners in the dispatch.
 env:
   MODEL_SERVER_PROBE: 'http://127.0.0.1:8080'
 
@@ -83,13 +92,13 @@ jobs:
     timeout-minutes: 15
     outputs:
       date: ${{ steps.plan.outputs.date }}
+      dispatch_count: ${{ steps.plan.outputs.dispatch_count }}
       item_ids: ${{ steps.plan.outputs.item_ids }}
       models_file: ${{ steps.models.outputs.candidate_models_file }}
       llama_cpp_build: ${{ steps.runtime.outputs.llama_cpp_build }}
+      llama_cpp_release: ${{ steps.runtime.outputs.llama_cpp_release }}
       jobs: ${{ steps.jobs.outputs.jobs }}
-      retained_plan_file: ${{ steps.retained.outputs.plan_file }}
-      retained_source_attempt: ${{ steps.retained.outputs.source_attempt }}
-      retained_source_commit: ${{ steps.retained.outputs.source_commit }}
+      retained_selection_file: ${{ steps.retained.outputs.selection_file }}
       retained_budget_minutes: ${{ steps.retained.outputs.budget_minutes }}
     steps:
       - uses: actions/checkout@v6
@@ -107,23 +116,29 @@ jobs:
         run: pip install -e .
 
       - uses: oven-sh/setup-bun@v2
-        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         with:
           bun-version: '1.3.13'
 
-      - name: Install digest item identity codec
+      # Install-only: the planner's package links the machine runtime's packages
+      # (host-probes among them), so they are installed before it. No listener starts
+      # in this job. The page-planning script reads and cleans each page in process,
+      # and no Python program here cleans text.
+      - name: Install the machine listener
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        run: bun install --frozen-lockfile --cwd packages/common-contracts
+        uses: ./.github/actions/machine-apis
 
-      # The build every runner installs, read once off the file that decides it
-      # and handed to each runner as a job output: the model block keys its
-      # cache on it, and the work stage stamps it as the build that decoded the
-      # run - so the two cannot name different binaries.
+      - name: Install the page planner
+        if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
+        run: bun install --frozen-lockfile --cwd services/feed-ingest-plan
+
+      # One release selection reaches every runner and its runtime stamp.
       - id: runtime
         name: Say which llama.cpp build this run installs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/model_runtime.py print-pinned-build \
+          bun run --no-install tools/select-runtime-release/src/run-select-runtime-release.ts \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The draw, made ONCE, before any runner starts. `github.run_id` is
@@ -133,15 +148,19 @@ jobs:
       #
       # It prints the seed and the addresses as well as publishing them, because
       # a result whose inputs are only in a step output is a result nobody can
-      # read six weeks later off the run log alone.
+      # read six weeks later off the run log alone. It also writes the request the
+      # plan step reads: the drawn pages, the shard count, the run and the commit.
       - name: Pick the articles
         id: pick
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         env:
           PICK_SEED: ${{ github.run_id }}
+          RUN_EXECUTION: ${{ github.run_id }}
+          RUN_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           python3 backend/utilities/pipeline_draw.py pick --seed "$PICK_SEED" \
+            --execution "$RUN_EXECUTION" --commit "$RUN_COMMIT" \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # Which model this dispatch runs, read once and handed to every runner. The
@@ -164,27 +183,26 @@ jobs:
             --models-file "$CANDIDATE_MODELS_FILE" \
             | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
-      # One plan, written once, from the addresses the draw chose. Every runner
-      # runs it, so the item ids are fixed before the first request.
+      # One selected-articles file, in the planner's format, written once from the
+      # request the draw made. The planner's page-planning script reads each drawn
+      # page with the planner's own fetch, parse and input-limit code, so the
+      # runners work on the text this job read rather than each fetching their own.
+      # A drawn page that cannot be read fails the job here, before any runner
+      # starts a model, and the message names its address, its feed and why.
       #
-      # Everything but the address comes off the feed in `config/sources.json` -
-      # the vertical, the tier, the form - so this step invents nothing about a
-      # source. The item id is derived exactly as the ranker derives it, because
-      # a test that minted its own would file its results under ids the pipeline
-      # never writes.
+      # The tier, weight and publisher come off the feed in `config/sources.json`,
+      # so this step invents nothing about a source. The item id is derived by the
+      # planner's own codec, because a test that minted its own would file its
+      # results under ids the pipeline never writes.
       - name: Plan the articles
         id: plan
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
-        env:
-          PICKED_ADDRESSES: ${{ steps.pick.outputs.addresses }}
-          PICKED_FEEDS: ${{ steps.pick.outputs.feeds }}
-          RUN_EXECUTION: ${{ github.run_id }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_draw.py plan \
-            --addresses "$PICKED_ADDRESSES" \
-            --feeds "$PICKED_FEEDS" \
-            --execution "$RUN_EXECUTION" | tee /dev/stderr >> "$GITHUB_OUTPUT"
+          bun run --no-install --cwd services/feed-ingest-plan plan-given-pages \
+            --request backend/var/pipeline-tests/given-pages-request.json \
+            --output backend/var/pipeline-tests/selected-articles.json \
+            | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       # The matrix, read off config: one entry for every runner of every test
       # case `config/pipeline-tests.json` switches on. A test case that is off
@@ -212,12 +230,15 @@ jobs:
             --item-ids "$RETAINED_ITEM_IDS" \
             --candidate-models-file "$CANDIDATE_MODELS_FILE"
 
-      - name: Upload the plan
+      # An error rather than a warning when the plan step wrote its file somewhere
+      # else, so the job fails here and not at every runner's download.
+      - name: Upload the selected articles
         if: inputs.retained_source_run == '' && inputs.retained_item_ids == ''
         uses: actions/upload-artifact@v7
         with:
           name: pipeline-tests-plan-${{ github.run_id }}
-          path: backend/var/pipeline-tests/plan.json
+          path: backend/var/pipeline-tests/selected-articles.json
+          if-no-files-found: error
           retention-days: 90
 
       - name: Upload the validated retained inputs
@@ -260,7 +281,9 @@ jobs:
       - name: Install
         run: pip install -e .
 
-      - name: Take the plan
+      # The one file every runner works, from the plan job. It lands where
+      # `pipeline_test_case.py` looks for it.
+      - name: Take the selected articles
         uses: actions/download-artifact@v8
         with:
           name: pipeline-tests-plan-${{ github.run_id }}
@@ -294,6 +317,39 @@ jobs:
           python3 backend/utilities/pipeline_test_case_config.py \
             --config-root backend/var/candidate-config
 
+      # Install-only, as in the plan job: the preparation below installs the
+      # scorer, whose packages link this runtime's. The model server's own
+      # preparation of the listener then pays a no-op install.
+      - name: Install the machine listener
+        uses: ./.github/actions/machine-apis
+
+      - uses: ./.github/actions/digest-work-runtime
+
+      - name: Resolve the trial's scorer draw
+        id: trial_work
+        env:
+          TEST_CASE: ${{ matrix.test_case }}
+          RUN_DATE: ${{ needs.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ needs.plan.outputs.dispatch_count }}
+          FAITHFULNESS: ${{ inputs.faithfulness }}
+        run: >-
+          bun run --no-install services/digest-worker/scripts/run-private-digest-shard.ts
+          prepare-trial --date "$RUN_DATE" --test-case "$TEST_CASE"
+          --dispatch-count "$DISPATCH_COUNT" --shard 0 --faithfulness "$FAITHFULNESS"
+          --selected-articles backend/var/pipeline-tests/selected-articles.json
+
+      # The job-local APIs the work command runs inside, prepared while the
+      # runner's memory is still free by the one action a production shard uses.
+      # Strict, unlike production: failure to prepare an admitted API fails the
+      # trial before model startup. A run not drawn for scoring still prepares
+      # the search encoder.
+      - name: Prepare work APIs
+        id: work_apis
+        uses: ./.github/actions/prepare-work-apis
+        with:
+          faithfulness: ${{ steps.trial_work.outputs.faithfulness }}
+          strict: 'true'
+
       # The service the production work stage calls, started the way production
       # starts it: before the model server, while the runner's memory is still
       # free. It is optional there and here, so a runner whose service will not
@@ -311,28 +367,42 @@ jobs:
       - uses: ./.github/actions/model-server
         id: model_server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
           config_root: backend/var/test-cases/${{ matrix.test_case }}/config
           entry_proof: digest
 
-      # Every shard this runner holds, at once, against its one server, through
-      # the production `work` and `record` commands. `LLAMA_CPP_BUILD` is what
-      # the run manifest stamps as the build that decoded the bytes.
+      # Every shard this runner holds, at once, against its one server and the
+      # native Work and Record handoff. Each is handed the same
+      # selected-articles file and takes the articles it assigns to that shard.
+      # `LLAMA_CPP_BUILD` is what the run manifest stamps as the build that
+      # decoded the bytes.
+      #
+      # The command runs inside the APIs prepared above, wrapped by the composer
+      # production uses and in strict mode, so an API that cannot start stops the
+      # test case before the native shards run. The Python trial runner owns
+      # the test-case config and artifact layout, not Work or Record.
       - name: Run the test case
         env:
           TEST_CASE: ${{ matrix.test_case }}
           RUNNER: ${{ matrix.runner }}
           RUN_DATE: ${{ needs.plan.outputs.date }}
+          DISPATCH_COUNT: ${{ needs.plan.outputs.dispatch_count }}
           RUN_EXECUTION: ${{ github.run_id }}
           RUN_COMMIT: ${{ github.sha }}
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
+          WORK_APIS_PREPARED: ${{ steps.work_apis.outputs.prepared }}
+          FAITHFULNESS: ${{ inputs.faithfulness }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/pipeline_test_case.py run \
+          SCORER=()
+          if [ "$FAITHFULNESS" = true ]; then SCORER=(--faithfulness); fi
+          bun run --no-install services/host-probes/src/api/run-work-apis.ts \
+            --prepared "$WORK_APIS_PREPARED" --strict -- \
+            python3 backend/utilities/pipeline_test_case.py run \
             "$TEST_CASE" "$RUN_DATE" --runner "$RUNNER" --execution "$RUN_EXECUTION" \
-            --commit "$RUN_COMMIT"
+            --commit "$RUN_COMMIT" --dispatch-count "$DISPATCH_COUNT" "${SCORER[@]}"
 
       # Stop the service whatever the test case did. The next step saves its log
       # beside the model server's.
@@ -438,28 +508,25 @@ jobs:
 
       - uses: ./.github/actions/model-server
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
           probe_url: ${{ env.MODEL_SERVER_PROBE }}
           llama_cpp_build: ${{ needs.plan.outputs.llama_cpp_build }}
+          llama_cpp_release: ${{ needs.plan.outputs.llama_cpp_release }}
           entry_proof: digest
 
       - name: Run fresh native call pairs
         env:
           RETAINED_SOURCE_RUN: ${{ inputs.retained_source_run }}
           RETAINED_ITEM_IDS: ${{ inputs.retained_item_ids }}
-          RETAINED_PLAN_FILE: ${{ needs.plan.outputs.retained_plan_file }}
-          RETAINED_SOURCE_ATTEMPT: ${{ needs.plan.outputs.retained_source_attempt }}
-          RETAINED_SOURCE_COMMIT: ${{ needs.plan.outputs.retained_source_commit }}
+          RETAINED_SELECTION_FILE: ${{ needs.plan.outputs.retained_selection_file }}
           RUN_EXECUTION: ${{ github.run_id }}
           LLAMA_CPP_BUILD: ${{ needs.plan.outputs.llama_cpp_build }}
         run: |
           set -euo pipefail
-          python3 backend/utilities/replay_article_calls.py run \
+          bun run --no-install services/host-probes/src/api/run-listener-task.ts -- \
+            python3 backend/utilities/replay_article_calls.py run \
             --source-run "$RETAINED_SOURCE_RUN" \
             --item-ids "$RETAINED_ITEM_IDS" \
-            --plan-file "$RETAINED_PLAN_FILE" \
-            --source-attempt "$RETAINED_SOURCE_ATTEMPT" \
-            --source-commit "$RETAINED_SOURCE_COMMIT" \
+            --selection-file "$RETAINED_SELECTION_FILE" \
             --execution "$RUN_EXECUTION"
 
       # Stop the service whatever the replay did. The next step saves its log
@@ -586,6 +653,8 @@ jobs:
           set -euo pipefail
           python3 backend/utilities/pipeline_test_ledgers.py check \
             --tree backend/var/trial-ledgers
+
+      - uses: ./.github/actions/publication-runtime
 
       # One collector validates exact artifacts and independently declared case roots.
       - name: Commit the ledgers the test cases wrote

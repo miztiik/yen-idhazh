@@ -1,4 +1,4 @@
-"""Measure the built site and say when it reaches the alarm point and the Pages cap.
+"""Measure the built site against the alarm point and the Pages cap.
 
 Nothing here deletes a file; the cleanup passes are in `idhazh.retention`.
 
@@ -20,15 +20,8 @@ before. The alarm used to watch the payload tree, so it could not have fired
 until the site was already six times past the cap. A green light on the wrong
 tree is worse than no light, because a green light gets read as safety.
 
-**A level is not a date, and only a date answers the ceiling question.** The
-alarm used to print one megabyte figure and one headroom figure, and neither is
-a rate, so neither says when. What says when is bytes per published item times
-the items a day may publish, divided into the headroom. Three things follow from
-that and they are the rest of this module: `by_directory`, so a directory that
-grew can be named rather than inferred from one moving sum;
-`bytes_per_published_item`, because a rate over whole days moves when the item
-mix moves and a rate over items does not; and `days_to_alarm` and `days_to_cap`,
-which are the answer the question was always asking for.
+The directory split names what holds the bytes. Bytes per published item
+describe this built tree, not a daily rate or a forecast.
 """
 
 from __future__ import annotations
@@ -149,30 +142,6 @@ def over_cap(size: SiteSize, *, cap_mb: int = PAGES_HARD_CAP_MB) -> bool:
 
 def headroom_mb(size: SiteSize, *, cap_mb: int = PAGES_HARD_CAP_MB) -> float:
     return cap_mb - size.megabytes
-
-
-def daily_growth_bytes(size: SiteSize, items_per_day: int) -> float:
-    """What one more published day costs, at the item ceiling in force.
-
-    `items_per_day` is `run.safety_ceiling_per_run` and not an average of the
-    days on disk. A day that published 117 items is not evidence that the next
-    one will; the ceiling is the most a day is allowed to cost, which is the
-    figure a worst-case runway needs (Guardrail #10).
-    """
-    if items_per_day <= 0:
-        raise ValueError("a day that may publish no items has no growth rate and no runway")
-    return size.bytes_per_published_item * items_per_day
-
-
-def days_to_alarm(size: SiteSize, config: RetentionConfig, items_per_day: int) -> float:
-    """Published days from here to the alarm point. Negative once it is behind us."""
-    left = (config.site_budget_mb - size.megabytes) * BYTES_PER_MB
-    return left / daily_growth_bytes(size, items_per_day)
-
-
-def days_to_cap(size: SiteSize, items_per_day: int, *, cap_mb: int = PAGES_HARD_CAP_MB) -> float:
-    """Published days from here to the platform ceiling. The runway."""
-    return headroom_mb(size, cap_mb=cap_mb) * BYTES_PER_MB / daily_growth_bytes(size, items_per_day)
 
 
 def budget_alarm(size: SiteSize, config: RetentionConfig) -> str | None:

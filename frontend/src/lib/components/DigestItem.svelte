@@ -26,9 +26,9 @@
 	 * re-measured 2026-09-12 - so the story's own stamp came back here, where every
 	 * story has one.
 	 */
-	import { deskOf, markParts } from '$lib/day-shape';
+	import { deskOf, markParts, type FoldedCoverage } from '$lib/day-shape';
 	import { itemTime, paragraphsOf, shortDate } from '$lib/format';
-	import type { DigestCoverage, DigestViewItem } from '$lib/payload/types';
+	import type { DigestViewItem } from '$lib/payload/types';
 	import type { NumberFormatConfig } from '$lib/number-format';
 	import type { StoryChartGeometryConfig } from '$lib/server/config';
 	import { articleKindLabel } from '$lib/payload/classifiers';
@@ -73,7 +73,7 @@
 		/** The other newsrooms that ran this story, as links this page can reach.
 		 * Empty everywhere a card stands alone - a search result, an archive row -
 		 * because a name there would be an anchor to a story that page never drew. */
-		stack?: DigestCoverage[];
+		stack?: readonly FoldedCoverage[];
 		read?: boolean;
 		/** A related card links to its edition without taking an anchor on this one. */
 		editionAnchor?: boolean;

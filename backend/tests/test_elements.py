@@ -80,16 +80,14 @@ RUN_BODIES: Final = (
 )
 
 
-def article_of(page: bytes, url: str, *, item_id: str = "probe-01") -> Article:
+def article_of(page: bytes, url: str, *, item_id: str = "article-0000000000000001") -> Article:
     """A real page through the real extractor and the real sanitizer (Guardrail #7)."""
     item = PlannedItem(
         item_id=item_id,
         url_key=derive_url_key(url),
-        source_url=url,
         canonical_url=url,
         source_id="probe",
         tier=1,
-        vertical="probe",
         rank_score=0.0,
         title="probe",
     )
@@ -116,7 +114,9 @@ def page_article(path: Path) -> Article:
     return article_of(path.read_bytes(), f"https://probe.example/{path.name}")
 
 
-def prose_article(body: str, *, at: str = "prose", item_id: str = "probe-01") -> Article:
+def prose_article(
+    body: str, *, at: str = "prose", item_id: str = "article-0000000000000001"
+) -> Article:
     """One paragraph through the real extractor, so a built case yields a real table."""
     page = (
         "<!DOCTYPE html><html><head><title>probe</title></head>"
@@ -132,7 +132,7 @@ def prose_run(*bodies: str) -> list[Article]:
     whose size does not change when a pipeline run appends one (Guardrail #12).
     """
     return [
-        prose_article(body, at=f"prose/{index:02d}", item_id=f"probe-{index:02d}")
+        prose_article(body, at=f"prose/{index:02d}", item_id=f"article-{index:016d}")
         for index, body in enumerate(bodies, start=1)
     ]
 

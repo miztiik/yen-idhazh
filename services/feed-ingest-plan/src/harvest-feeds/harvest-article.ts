@@ -10,7 +10,7 @@ import { fetchEvidence, fetchRejection, recordRejection } from "./record-rejecti
 import { fetchDiagnostics } from "./fetch-diagnostics";
 import { parseDocument } from "./parse-document";
 import { documentWork, describeArticleParse } from "./document-work";
-import { prepareArticle, resolveArticleTitle } from "./prepare-article";
+import { prepareArticle, resolveArticleTitle, resolveConcealedTextEvidence } from "./prepare-article";
 import { operationLink, operationMetadata } from "../api/operation-context";
 
 export async function harvestArticle(
@@ -106,6 +106,7 @@ export async function harvestArticle(
     ...fetchedObservation, paywall: extracted.paywall, paywall_evidence: extracted.paywall_evidence, extraction,
     diagnostics,
     ...(extracted.content_evidence === null ? {} : { content_evidence: extracted.content_evidence }),
+    concealed_text_evidence: resolveConcealedTextEvidence(entry, extracted.concealed_text_evidence),
   };
   if (extracted.quality?.rejected) {
     diagnostics = {

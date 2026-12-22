@@ -1,22 +1,8 @@
-"""How does a day already on disk publish its instrument again?
+"""Rebuild one published day's telemetry from its recorded payloads.
 
-`stages/assemble.py` publishes a day it has just built, from run payloads under
-`backend/var/` that no commit keeps. This is the other way in: the day is
-already in the published tree, so its own `digest.json` and `run.json` are the
-inputs, and every projection is written again from those.
-
-It derives the paths and opens the payloads that `dispatch.py` is forbidden to
-touch, then hands `publish_all` exactly the inputs that call takes. There is one
-dispatcher and this is not a second one - both entries walk the same
-`PROJECTIONS` tuple, in the same order, once each.
-
-Outside `publish/` on purpose. That package is one dispatcher and the ten
-projections it routes to, and a module in it that is not a projection is a
-payload no run writes. This file is a caller of the dispatcher, which is what
-`stages/assemble.py` is too, and neither of them lives in there.
-
-Reading the day back is what makes this bounded. One date names one directory
-and one month, so the work does not grow with the archive (Guardrail #12).
+The operator supplies one UTC day. That date selects its saved `digest.json`
+and `run.json`, which this reader hands to the telemetry dispatcher. It does
+not rerun Work, assemble an edition, or open other days to find its inputs.
 """
 
 from __future__ import annotations
@@ -24,10 +10,11 @@ from __future__ import annotations
 from datetime import date as date_type
 from pathlib import Path
 
-from idhazh.assemble import day_dir, month_of
 from idhazh.config import Settings
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.run_manifest import RunManifest
+from idhazh.day_partition import day_dir
+from idhazh.month_partition import month_of
 from idhazh.telemetry.publish.dispatch import Published, publish_all
 
 

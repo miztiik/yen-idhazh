@@ -56,6 +56,27 @@ if (Bun.argv.includes("--emit-schemas")) {
     expect(configs.FeedWebsiteGroupingConfigSchema.parse({}).include_private_suffixes).toBe(true);
   });
 
+  test("concealed-text limits default to refusing the marks no honest page has and fail by key name", async () => {
+    expect(configs.FeedConcealedTextFilterSchema.parse({})).toEqual({
+      enabled: true, refuse_at_invisible_in_word_chars: 3, refuse_at_tag_chars_outside_flags: 1,
+      refuse_at_bidi_override_chars: 1, refuse_at_readable_base64_runs: 1,
+    });
+    const config = await readConfig();
+    const { concealed_text: _block, ...withoutBlock } = config;
+    expect(configs.FeedIngestConfigSchema.parse(withoutBlock).concealed_text).toEqual(configs.FeedConcealedTextFilterSchema.parse({}));
+    const changed = (patch: Record<string, unknown>) => ({ ...config, concealed_text: { ...config.concealed_text, ...patch } });
+    expect(configs.FeedIngestConfigSchema.parse(changed({ enabled: false })).concealed_text.enabled).toBe(false);
+    for (const key of [
+      "refuse_at_invisible_in_word_chars", "refuse_at_tag_chars_outside_flags", "refuse_at_bidi_override_chars",
+      "refuse_at_readable_base64_runs",
+    ]) {
+      expect(configs.FeedIngestConfigSchema.parse(changed({ [key]: 7 })).concealed_text).toHaveProperty(key, 7);
+      for (const bad of [0, -1, 1.5, "3", null]) expect(() => configs.FeedIngestConfigSchema.parse(changed({ [key]: bad })), key).toThrow(key);
+    }
+    expect(() => configs.FeedIngestConfigSchema.parse(changed({ max_invisible_in_word_chars: 2 }))).toThrow("max_invisible_in_word_chars");
+    expect(() => configs.FeedIngestConfigSchema.parse(changed({ enabled: "yes" }))).toThrow("enabled");
+  });
+
   test("selected URL display defaults off and accepts only native response booleans", async () => {
     const config = await readConfig();
     const { response: _response, ...withoutResponse } = config;
@@ -162,11 +183,13 @@ if (Bun.argv.includes("--emit-schemas")) {
   });
 
   test("partition enablement defaults on and its configured bounds stay enforced", () => {
-    const bounds = { default_strategy: "bin-pack", default_shards: 4, min_shards: 1, max_shards: 20 };
+    const bounds = { default_strategy: "bin-pack", shard_size: 5, min_shards: 1, max_shards: 8 };
     expect(configs.FeedPartitionConfigSchema.parse(bounds).enabled).toBe(true);
     expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, enabled: false }).enabled).toBe(false);
-    expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, default_shards: 20 }).default_shards).toBe(20);
-    expect(configs.FeedPartitionConfigSchema.safeParse({ ...bounds, default_shards: 21 }).success).toBe(false);
+    expect(configs.FeedPartitionConfigSchema.parse({ ...bounds, shard_size: 1 }).shard_size).toBe(1);
+    for (const patch of [
+      { shard_size: 0 }, { shard_size: 2.5 }, { shard_size: undefined }, { min_shards: 9 }, { default_shards: 4 },
+    ]) expect(configs.FeedPartitionConfigSchema.safeParse({ ...bounds, ...patch }).success).toBe(false);
   });
 
   test.each([
@@ -246,7 +269,6 @@ if (Bun.argv.includes("--emit-schemas")) {
     }).success).toBe(false);
     for (const patch of [
       { partition: { ...config.partition, min_shards: config.partition.max_shards + 1 } },
-      { partition: { ...config.partition, default_shards: config.partition.max_shards + 1 } },
       { harvest: { ...config.harvest, concurrency: "24" } },
       { harvest: { ...config.harvest, tidy_urls: true } },
       { harvest: { ...config.harvest, tidy_urls: false } },

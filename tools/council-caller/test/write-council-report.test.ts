@@ -2,9 +2,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { CurrentTaskPerformanceRowContract, TASK_PERFORMANCE_VERSION } from "@idhazh/common-contracts";
+import { persistLedger } from "@idhazh/ledger-file-writer";
+import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
+import { loadTaskPerformanceSettings } from "@idhazh/task-performance/config";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
-import { collectorEventFile, reportMachineFile, reportSlots, reportWriter } from "../src/council-report-slots";
+import { collectorEventFile, reportIncoming, reportMachineFile, reportSlots, reportWriter } from "../src/council-report-slots";
 import { readCouncilReport } from "../src/read-council-report";
+import { retainCouncilMachineFile } from "../src/retain-council-machine-evidence";
 import { writeCouncilReport } from "../src/write-council-report";
 import { councilEvents, councilExit } from "../src/write-council-events";
 import { collectOnSeparateOrigin } from "./collect-on-separate-origin";
@@ -30,6 +35,28 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
   if (process.platform === "linux") {
     expect(native.paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
   }
+  const ledger = "task-performance";
+  const date = RUN.slice(0, 10);
+  const identity = { run_id: RUN, pipeline_name: "council", task_name: "job_bounds", shard: 0 };
+  const writer = { ...identity, attempt: 1, job: null, producer: TASK_PERFORMANCE_PRODUCER, git_sha: oracle.sha };
+  const rowContract = CurrentTaskPerformanceRowContract;
+  const outputRoot = join(root, "backend", "var", "report-task-state");
+  const recorded = await persistLedger({
+    ledger, rowContract, outputRoot, writerContext: writer, period: { tier: "raw", covers: date },
+    registryEntry: { name: ledger, family: ledger, grain: "raw-and-compact", prefix: [ledger], lifecycle_status: "active" },
+    ledgerSettings: (await loadTaskPerformanceSettings(join(root, "config", "idhazh.json"))).ledger,
+    rows: [rowContract.schema.parse({
+      ...identity, date, version: TASK_PERFORMANCE_VERSION, task_kind: "workflow-task", outcome: "success", elapsed_ms: 5,
+      machine_memory_available_min_kib: 0, machine_memory_total_kib: 16384,
+      task_cgroup: null, process_measurements: null, process_inventory_coverage: null,
+    })],
+  });
+  const receipt = recorded.status === "written" ? recorded.files[0] : undefined;
+  if (receipt === undefined) throw new Error("Expected the verified bounds task file");
+  await retainCouncilMachineFile({
+    root, store: reportIncoming, date, writer, ledger,
+    file: { receipt, bytes: await readFile(join(outputRoot, receipt.path)) },
+  });
   expect(await Bun.file(summary).exists()).toBe(false);
   const logs = await writeCouncilReport(root, env);
   const text = await readFile(summary, "utf8");
@@ -38,6 +65,8 @@ test("a genuine empty preparation reports no work; only the finalizer appends th
   expect(text).toContain(`| ${DAY} | nothing to do | no judging work | nothing to do |`);
   expect(text).toContain("Publication: `landed`");
   expect(text).toContain("| Collection | 2026-12-06 | Opening hardware | Verified");
+  expect(text).toContain(`| Job bounds | ${date} | job&#95;bounds | Verified; 5 ms; `
+    + "lowest sampled available RAM on the runner: 0 KiB (16,384 KiB total in that sample) |");
   expect(text).toContain("Collection: machine");
   expect(text).toContain("(not retained)");
   expect(text).toContain("Server observations unavailable: Job bounds; Planning.");

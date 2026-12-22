@@ -9,9 +9,9 @@ const terminal = {
 };
 
 test("retains an observed zero without inventing its other serving total", () => {
-  expect(TaskPerformanceRowSchema.parse({ ...terminal, server_prompt_tokens: 0 })).toMatchObject({
-    server_prompt_tokens: 0,
-    server_prompt_seconds: null,
+  expect(TaskPerformanceRowSchema.parse({ ...terminal, "llamacpp:prompt_tokens_total": 0 })).toMatchObject({
+    "llamacpp:prompt_tokens_total": 0,
+    "llamacpp:prompt_seconds_total": null,
     elapsed_ms: null,
     host_unit_id: null,
   });
@@ -20,7 +20,7 @@ test("retains an observed zero without inventing its other serving total", () =>
 test("refuses nonfinite generation seconds before the record can be written", () => {
   for (const seconds of [Infinity, -Infinity, NaN]) {
     expect(TaskPerformanceRowSchema.safeParse({
-      ...terminal, server_generation_tokens: 1, server_generation_seconds: seconds,
+      ...terminal, "llamacpp:tokens_predicted_total": 1, "llamacpp:tokens_predicted_seconds_total": seconds,
     }).success).toBe(false);
   }
 });

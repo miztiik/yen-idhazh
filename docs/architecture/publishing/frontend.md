@@ -1,6 +1,6 @@
 # Published Frontend
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-13
 
 What a build writes, what a reader's browser fetches, and where each part of the
 reader's surface is written up. This page holds the shell: the documents a build
@@ -56,8 +56,8 @@ Three consequences, and the third one changed shape again when the dated routes 
 - **The reading path makes at most one request, and a dated page now needs it.** `/` is one document with the newest day in it and it is done. A dated URL is a cold load of the fallback, the bundle and then the day payload - and only a typed link, a bookmark or a shared link pays that, because in-app navigation never asks the host for a dated address (maintainer decision, 2026-09-09). What a dated page does not do is wait: the fetch is started by the page component rather than awaited in its `load`, so the chrome and the date are on screen while a payload that runs to 1.9 MB comes down. Awaiting it in the `load` was the simpler code and a blank page.
 - **There is one loading state and it is a sentence**, not a spinner and not a skeleton. Past `ui.payload_slow_ms` a dated page says the day is still loading, and a fetch that fails says so and offers a retry ([../../../frontend/src/lib/components/PayloadState.svelte](../../../frontend/src/lib/components/PayloadState.svelte)). The build-time payload loader is still exactly one module under `frontend/src/lib/server/`; the browser's is a second one under `$lib/assist/`, and it reads the served projection rather than the committed day.
 - **The build does not validate every story.** The publishing workflows run
-  `python -m idhazh check-publication` on the days they write before committing
-  them. Routine CI tests representative cases rather than opening the whole
+  the native named-day gate on the days they write before committing them.
+  Routine CI tests representative cases rather than opening the whole
   archive. Validate affected historical days by name when changing a contract.
   See [what stops a broken day being published](what-stops-a-broken-day-being-published.md).
 
@@ -107,7 +107,7 @@ becomes public because a chart dependency was removed.
 | Waiting | A dated page has asked for its day and it has not arrived | Nothing at all until `ui.payload_slow_ms`, then one sentence. Never a spinner, a skeleton or a bar |
 | Unreachable | A dated page's fetch failed for any reason that is not the host saying it has no such day | One sentence naming the day, a retry, and the days this device still holds |
 | Unpublished | No day published at all - a fresh clone | The build succeeds. `/` says "No digest has been published yet" and `/archive/` says "Nothing has been published yet". There is no dated page to link to, so neither offers one |
-| Invalid | Payload breaks its contract | `idhazh check-publication` fails, in CI and before the publish |
+| Invalid | Payload breaks its contract | The named-day gate refuses the candidate before publication |
 | Degraded | Low band, source-limit sentence, no visual | The common case, rendered inline. Not an error |
 
 **Empty is a real state and two different days land in it.** A day that planned
@@ -119,7 +119,7 @@ would delete the only record that the day went wrong. So Empty is not a fault
 and `check-publication` does not refuse it.
 
 **The third empty day is refused, and it is the one that cannot be told apart
-from the first.** `idhazh.publication_checks._census_faults` stops a day that
+from the first.** The [named-day gate](what-stops-a-broken-day-being-published.md) stops a day that
 planned stories, failed none and published none. `ItemOutcome` has two members,
 so every story the pipeline touched is `ok` or `failed`; a day holding neither
 has lost its whole plan with nothing recording where it went, and the reader is
@@ -180,7 +180,7 @@ Every path in the manifest is relative, which is what makes the project path a n
 
 Prerendering everything was the decision the rest hangs off. It was chosen over a runtime fetch of `digest.json` because it collapsed four problems into zero: the loading state stopped existing, the request budget stopped being a budget, a contract-invalid payload became a build failure instead of a reader-facing error, and the page kept working with JavaScript off. The cost is one framework dependency and a build step that enumerates committed directories. Authority: Jony ([../../../.github/agents/jony.agent.md](../../../.github/agents/jony.agent.md)).
 
-**Two of those four came back on 2026-09-01, and they were sold rather than lost.** A reading document carries a seed and the browser fetches the rest, so a reading page has a loading state - one sentence past `ui.payload_slow_ms` - and an invalid story past the seed reaches the browser rather than the build, which is why `idhazh check-publication` exists. What was bought is the cap date: the dated route trees were 39.5 percent of the published site, and the site went 168.6 MB to 88.1 MB with the runway from 130 published days to 279 ([layout.md](layout.md)). The other two hold unchanged - the request budget is still one file, and every page still renders with JavaScript off, a reading page down to its seed. Authority: Fowler, 2026-09-01.
+**Two of those four came back on 2026-09-01, and they were sold rather than lost.** A reading document carries a seed and the browser fetches the rest, so a reading page has a loading state - one sentence past `ui.payload_slow_ms` - and an invalid story past the seed reaches the browser rather than the build, which is why the named-day gate exists. What was bought is the cap date: the dated route trees were 39.5 percent of the published site, and the site went 168.6 MB to 88.1 MB with the runway from 130 published days to 279 ([layout.md](layout.md)). The other two hold unchanged - the request budget is still one file, and every page still renders with JavaScript off, a reading page down to its seed. Authority: Fowler, 2026-09-01.
 
 **A third cost was paid at the same time and no reader can see it.** A crawler that does not run scripts now reads a dated page down to its seed and no further, so whatever those pages were worth to a search engine falls to what the seed carries. `/` stays complete and crawlable down to its seed, which is the one page a stranger is most likely to arrive on. This is the least reversible part of the migration: prerendering the dated pages again would be a build change, and an index that has dropped those stories does not come back on the same schedule.
 
@@ -250,7 +250,7 @@ heading, so one table over both would be two tables with a line between them.
 - [the-on-device-encoder-and-its-vectors.md](the-on-device-encoder-and-its-vectors.md) - the encoder a search downloads, and what makes its vectors comparable.
 - [console.md](console.md) - the operator's surface: which panel is on which route, and the ruling behind its shape.
 - [layout.md](layout.md) - the routes, the dated addresses and retention.
-- [../sources/health.md](../sources/health.md) - the feed ledger, and the quarantine rule the console mirrors.
+- [../sources/health.md](../sources/health.md) - the saved feed rows and the source-health view the console reads.
 - [../../reference/github-actions.md](../../reference/github-actions.md) - workflow schedules and publication triggers.
 - [../../concepts/digest.md](../../concepts/digest.md) - what an item carries and the visual rule.
 - [../../concepts/design-system.md](../../concepts/design-system.md) - typography, tokens and the colour rule.

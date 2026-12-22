@@ -1,5 +1,8 @@
-/** Distinguish an ordinary refused startup from unsafe ownership or cleanup. */
+/** Name the draw's own failures and tell an ordinary one from unsafe ownership or cleanup. */
 export class ClusterDrawIntegrityError extends Error {}
+
+/** The helper sent no reply within the committed request limit. */
+export class ClusterDrawTimeout extends Error {}
 
 export function isFatalClusterDrawFailure(error: unknown): boolean {
   const seen = new Set<Error>();

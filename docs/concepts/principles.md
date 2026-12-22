@@ -1,6 +1,6 @@
 # Principles
 
-**Last Updated**: 2026-09-17
+**Last Updated**: 2026-12-19
 
 The small set of beliefs that shape every yen-idhazh decision, stated once as vocabulary. These operationalize the engineering contract for a build-time digest pipeline; the authoritative guardrails live in [../../CLAUDE.md](../../CLAUDE.md) section 1. This page explains the *why* a reader needs before those guardrails make sense - it does not restate them.
 
@@ -33,6 +33,8 @@ A summarizer nobody measures produces confident, plausible, wrong text indefinit
 One unreachable source, one failed extraction, one visual that would not render - each degrades its own item, records why, and lets the run finish. Work items are independent by construction: one item is one file written temp-then-rename under a predictable path, so a failure never damages a sibling and a re-run costs only what did not finish. The digest ships even at zero successes, because a failure count that nobody sees is a failure nobody fixes.
 
 Shipping it is half the rule. The other half is that a run which degraded to nothing **says so where an operator already looks**, and still does not fail the step that publishes it - the steps that commit the day and its counts run afterwards, so a stage that fails loudly deletes the record of what went wrong. Loud and successful beats quiet, and both beat loud and empty-handed.
+
+A stage no summary needs - the search vectors or the article tags - **fails alone, for any cause, and records why**. The run goes on without that one output. The record names the step, the exception's type and the place in our code, once per process, and never the exception's own message, which can carry fetched text ([../../CLAUDE.md](../../CLAUDE.md) Guardrail #11). A list of expected failures is a guess about the next release of a library: the release after it raises something the list does not name, and the day is lost to a feature nobody needed. A check of our own on what such a stage returned - a width, a count - is not part of that guess; it guards what is committed and still fails.
 
 ## 8. Config-driven, with sane defaults
 

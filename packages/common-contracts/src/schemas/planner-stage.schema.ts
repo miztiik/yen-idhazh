@@ -4,6 +4,7 @@ import { FeedIngestCandidateSchema } from "./candidate.schema";
 import { WriterIdentitySchema } from "./envelope.schema";
 import { FetchFailureSchema, HarvestDiagnosticsSchema } from "./harvest-diagnostics.schema";
 import { ArticleContentEvidenceSchema } from "./content-filter-evidence.schema";
+import { ArticleConcealedTextEvidenceSchema, ConcealedTextCountsSchema } from "./concealed-text-evidence.schema";
 import { DiscoveredArticleRowSchema } from "./discovered-article.schema";
 import { SelectedArticleRowSchema } from "./selected-article.schema";
 import { RejectedArticleRowSchema } from "./rejected-article.schema";
@@ -52,6 +53,7 @@ export const PlannerHarvestObservationSchema = z.strictObject({
   observed_at: TimestampSchema, diagnostics: HarvestDiagnosticsSchema.nullable().default(null),
   preflight_freshness: PreflightFreshnessSchema.optional(),
   content_evidence: ArticleContentEvidenceSchema.optional(),
+  concealed_text_evidence: ArticleConcealedTextEvidenceSchema.optional(),
 });
 export type PlannerHarvestObservation = z.infer<typeof PlannerHarvestObservationSchema>;
 export const PlannerDiscoveredRowSchema = DiscoveredArticleRowSchema;
@@ -72,6 +74,7 @@ export const PlannerFeedEntrySchema = z.strictObject({
   entry_ordinal: CountSchema, title: z.string().nullable(), link: UrlSchema.nullable(),
   categories: z.array(z.string()), author: z.string().nullable(), published_at: TimestampSchema.nullable(),
   media_types: z.array(NonEmptySchema).default([]),
+  title_concealed_text: ConcealedTextCountsSchema.optional(),
 });
 export const PlannerFeedOfferSchema = z.strictObject({
   candidate_id: CandidateIdSchema, source: SourceSnapshotSchema, entry: PlannerFeedEntrySchema,

@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Output category",
+    "y": "October year-on-year rise, percent"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-5syvp1skq16q6b3d",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "3D printing equipment","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Lithium-ion batteries","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Industrial robots","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-2171-2176","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "85.9"},
+    {"derived": null,"element_id": "quantity-2178-2181","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "%","value": "30"},
+    {"derived": null,"element_id": "quantity-2186-2189","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "26"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China's key output gains in October 2026",
+  "type": "dot",
+  "version": "2026-11-25"
+}

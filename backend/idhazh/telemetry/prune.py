@@ -11,7 +11,7 @@ source asked to be removed, or a run wrote rows nobody wants kept.
 default and `--no-dry-run` is the second word. The reason is the history job of
 `.github/workflows/idhazh-gardener.yml`: it squashes and force-pushes `main` on a
 schedule, so a state file deleted here stops being recoverable from history once
-that squash passes over the range (CLAUDE.md section 8). `git revert` is not a
+that squash passes over the range (CLAUDE.md section 7). `git revert` is not a
 recovery path for a file older than the squash's window in
 `config/gardener/corpus-squash.json`. The precedent is the gardener's
 retention tasks, each of which ships with `dry_run: true` in its own
@@ -72,20 +72,20 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from idhazh import config, ledger
+from idhazh import config, ledger, prune_pass
 from idhazh.contracts.base import COMMIT_SHA_PATTERN, RUN_ID_PATTERN, ServerJob
 from idhazh.contracts.file_envelope import WriterIdentity
 from idhazh.contracts.knobs.gardener import CompactionPolicy, TaskPolicy
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.ledgers import Grain
-from idhazh.gardener import one_at_a_time
+from idhazh.refuse_by_name import refuse_by_name
 from idhazh.telemetry import door_prune
 
-#: The core's own interruption, named here so a caller of this module imports
-#: one thing. A pass that failed part way - a delete, a write, or the walk
+#: The pass record's own interruption, named here so a caller of this module
+#: imports one thing. A pass that failed part way - a delete, a write, or the walk
 #: itself - raises it, and the record it carries says which files had already
 #: changed.
-PruneInterruptedError = one_at_a_time.PruneInterruptedError
+PruneInterruptedError = prune_pass.PruneInterruptedError
 
 #: Every ledger the registry files as `raw-and-compact`, by the word an operator
 #: types, alphabetically. Read off `config/ledgers.json` rather than listed, so a
@@ -291,7 +291,7 @@ def resolve(target: str, tasks: Mapping[str, TaskPolicy]) -> str:
 
     One place the vocabulary is checked, so the parser, the body and any later
     caller cannot disagree about which words are ledgers. The distinction between
-    an unknown word and a refused one is drawn by `one_at_a_time.refuse_by_name`,
+    an unknown word and a refused one is drawn by `refuse_by_name`,
     which the GitHub collections use as well - two vocabularies, one rule about
     what a refusal owes the person reading it.
 
@@ -301,7 +301,7 @@ def resolve(target: str, tasks: Mapping[str, TaskPolicy]) -> str:
     """
     refused = door_refusals(tasks)
     allowed = sorted(word for word in DOOR_LEDGERS if word not in refused)
-    return one_at_a_time.refuse_by_name(target, allowed=allowed, refused=refused, noun="ledger")
+    return refuse_by_name(target, allowed=allowed, refused=refused, noun="ledger")
 
 
 def _day(value: str, flag: str) -> str:
@@ -369,7 +369,7 @@ def prune_range(
     return as_outcome(word, first, last, taken)
 
 
-def as_outcome(ledger: str, first: str, last: str, taken: one_at_a_time.Pass) -> Outcome:
+def as_outcome(ledger: str, first: str, last: str, taken: prune_pass.Pass) -> Outcome:
     """The core's record in the words this command has always used.
 
     `kept` is the days the pass saw that the range did not hold.

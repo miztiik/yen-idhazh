@@ -1,6 +1,6 @@
 # Published Layout
 
-**Last Updated**: 2026-12-09
+**Last Updated**: 2026-12-13
 
 Where the pipeline writes what a reader reads, what a reader's URL looks like,
 and what a day is as scheduled runs add to it. Assemble is the stage that
@@ -90,11 +90,11 @@ The returning reader is protected by the read mark and by the run-scoped "new" g
 
 ## The day is folded from one block per run
 
-**No run writes `digest.json`.** A run writes its own block -
+**No worker writes `digest.json`.** The Publisher files each run's own block -
 `state/digest-fragments/<YYYY>/<MM>/<DD>/<run_id>.json`, a `DigestRunFragment` -
-and the published day is folded from every block that is there. That is the
-whole reason the shape exists: a file with one writer cannot carry two runs'
-disagreement, and `digest.json` had been exactly that.
+and folds the published day from that block and its accepted predecessors.
+The blocks have one writer each; the Publisher reconciles the shared day in
+one exact-base delivery.
 
 **The blocks are not under `frontend/public/`, and absence is what keeps them
 out.** Everything in that tree is copied verbatim into the deploy, so blocks
@@ -130,15 +130,22 @@ known to be older.
 **A day written before runs filed their own blocks is left exactly as it is.** A
 recorded run carrying no `run_id` is a block no fragment can reproduce, so
 folding that day would publish only what the blocks hold and delete every story
-the reader has already been shown. `assemble.predates_fragments` is that one
-branch, and it retires itself: once a date's runs all name themselves it is
-false forever after.
+the reader has already been shown. The Publisher keeps the saved edition
+instead. Once a date's runs all name themselves, this exception no longer applies.
+
+The native preparation checks the exact base date before admitting completed
+items. A URL already published is skipped without treating it as a failure;
+fresh siblings remain eligible. If all items are duplicates and their worker
+output is complete, the day and its fragments stay unchanged. A corrected day
+may take that no-op, but a fresh item cannot rebuild it from pre-correction
+fragments.
 
 **Recovery reuses a sealed confidence decision.** With `reuse_fragment`, a
 fragment's saved band and reason remain unchanged even when today's confidence
 policy would grade the saved evaluation differently. The comparison still
-requires every other item field, run identity, planned count, failed-item list
-and vertical plan to match. An old item's band cannot be reinterpreted from a
+requires every other item field, run identity, planned count and failed-item
+list to match, and the fragment to hold no vertical plan. An old item's band
+cannot be reinterpreted from a
 new wrapper stamp; [the confidence contract](../../concepts/evaluation.md#the-band-says-what-is-missing-not-how-good-the-item-is)
 defines why confidence diagnostics remain recorded but produce no reader warning.
 
@@ -211,9 +218,12 @@ The engineering half is driven by arithmetic rather than preference. Segmented d
 
 The CSV append every state ledger once used wrote every row it was handed, and a read kept every one. The eval ledger's reader keeps one row per address, words and scorer version a day. That looked like one of them being wrong, and it is not: **the two write different kinds of row.** An eval row is a measurement, so re-measuring an item nothing changed about has nothing new to say. A state row is a fact about a run - this feed answered at this hour, this item finished - and a run that runs twice did happen twice. Collapsing those would turn a count of runs into a count of days.
 
-So the blind path stayed blind until the last ledger left it, and each caller that owns a repeat is named next to it. The seen and published ledgers absorb a repeat at read time: `load_seen` and `load_published` keep the earliest of two rows, so a row two runs file for one address costs bytes and never moves a date. The health pair does not, and that is stated rather than guarded: `discover.resting` counts failures to decide a quarantine, so a duplicated failure counts twice. Measured on this checkout 2026-08-27, the published ledger held 2,097 rows and 2,097 distinct addresses in the flat file it has since moved off.
+So the blind path stayed blind until the last ledger left it, and each caller that owns a repeat is named next to it. The published ledger absorbs a repeat at read time: `load_published` keeps the earliest of two rows, so a row two runs file for one address costs bytes and never moves a date. The health ledgers settle a repeat by their own key and never across runs: the feed-health reader keeps one row per feed per run, so a feed that answered in two runs answered twice and a run recorded twice counts once ([persistence.md](../contracts/persistence.md#reading-a-raw-ledger)).
 
-`stages.assemble._published_rows` joins the assembled day's items to this run's plan, excluding carried items absent from that plan. The publish checkout cannot see an earlier overlapping run's edition, so an item the merge drops can be filed again under the same date. Published readers keep the earliest row for an address; the repeat costs bytes without moving its publication date.
+The native Publisher records only items in the current run's admitted fragment.
+A retry reads the winning edition before rebuilding; carried or newly duplicated
+items do not get new published rows. Readers still keep the earliest row for
+an address when reading historical repeats.
 
 **One path was not safe, and that one was fixed.** The day's run reference counted what the current attempt added rather than what the number introduced, so a replay after a lost manifest write built a payload its own contract rejects - `run 1 items_added disagrees with the items it introduced` - and the day was lost rather than doubled. The count now comes from the assembled day, which is the definition the contract validates against.
 
@@ -240,8 +250,8 @@ The stem keeps the question somebody arrives with - where does a file go, what i
 | A title-derived slug in a URL | Titles originate in fetched text, and fetched text never becomes a URL (Guardrail #11). |
 | Filing the run blocks under `frontend/public/` | Everything in that tree is copied verbatim into the deploy, so they would be served, crawlable, and a second whole copy of every story on a site Pages refuses over 1 GB. |
 | A wall-clock `generated_at` on the folded day | Two folds of one set of blocks would emit different bytes, which puts an add/add conflict back on the one file every reader opens. |
-| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the number `discover.resting` reads to decide a quarantine. |
-| A duplicate-run guard in `build_manifest` to match the one in `build_day` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
+| Deduplicating the state ledgers the way the eval ledger does | A state row is a fact about a run, not a measurement. A feed that answered twice answered twice, and collapsing the two rows turns a count of runs into a count of days - which is the count `discover.resting` reads to show a feed as resting on the console band and in the source-health fold. |
+| A duplicate-run guard in `build_manifest` | Unreachable. `RunManifest` refuses a `runs` list in which two runs share an ordinal, so the next number cannot already be taken. The branch would never run and no test could reach it. |
 | Reusing the render-failure state to mark a prune | One field carrying two different facts, which is the band-aid Guardrail #5 forbids. |
 
 ## See also

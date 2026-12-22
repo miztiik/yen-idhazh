@@ -11,7 +11,8 @@ import { GUARDRAILS_JUDGE_ID } from "@idhazh/model-guardrails/prepared-contracts
 import type { CouncilCell } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, measureBytes } from "@idhazh/model-guardrails/prepared-files";
 import { loadGuardrailsConfig } from "@idhazh/model-guardrails/canaries";
-import { readCouncilRuntimePin } from "../src/read-council-runtime-pin";
+import { RECORDED_COUNCIL_SERVER_HELP } from "../src/bind-council-model";
+import { recordedGuardrails } from "./replay-guardrails-replies";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { sealCouncilReport } from "../src/seal-council-report";
 import { configureMachineOracle } from "./prepare-council-machine-oracle";
@@ -71,21 +72,22 @@ export async function oracleArchive(scratchRoot = tmpdir()) {
   const archive = join(scratch, "program.tar");
   const config = join(ROOT, "config");
   const guardrails = `judges/${GUARDRAILS_JUDGE_ID}.json`, content = `judges/${CONTENT}.json`;
-  const [app, guard, similarity, { build }] = await Promise.all([
+  const [app, guard, similarity] = await Promise.all([
     Bun.file(join(config, "idhazh.json")).json(), Bun.file(join(config, guardrails)).json(),
-    Bun.file(join(config, content)).json(), readCouncilRuntimePin(config),
+    Bun.file(join(config, content)).json(),
   ]);
   const inputs = new Set([
-    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "llama-cpp-pin.json", "ledgers.json",
+    "idhazh.json", "llm_council.json", "llm_council_job_timeouts.json", "ledgers.json",
     "council-worker-routing.json", "cluster-stories/settings.json", "cluster-stories/presets/initial.json",
     "hono-server.json", "host-fingerprints.json", "host-probes.json",
     "data-delivery.json", "data-delivery-service.json", "push-retry.json", "model-guardrails-canaries.json",
+    "canaries/model-guardrails/manifest.json",
     "judges/content-similarity-canaries.json", guardrails, content,
     app.models_file, app.prompt_files.write_digest_summary, app.prompt_files.compare_articles,
     guard.models_file, guard.self_checks_file, guard.prompt_file, similarity.models_file,
   ]);
   git(ROOT, "archive", "--format=tar", "-o", archive, "HEAD",
-    `backend/idhazh/llm/${build}-llama-server-help.txt`, ...Array.from(inputs, name => `config/${name}`));
+    RECORDED_COUNCIL_SERVER_HELP, ...Array.from(inputs, name => `config/${name}`));
   return { scratch, archive };
 }
 
@@ -96,8 +98,9 @@ async function putFile(root: string, path: string, bytes: string | Uint8Array) {
 }
 
 export async function prepareOracle(input: {
-  scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial"; shards?: number;
-  empty?: boolean; reporting?: boolean; measurePreparation?: boolean;
+  scratch: string; archive: string; mode: "active" | "paused" | "mixed" | "mixed-trial" | "split"; shards?: number;
+  empty?: boolean; reporting?: boolean; measurePreparation?: boolean; failure?: "selection" | "load";
+  evidence?: "unreadable" | "linked";
 }) {
   const { mode } = input;
   const trial = mode === "paused" || mode === "mixed-trial";
@@ -126,7 +129,23 @@ export async function prepareOracle(input: {
       ...await Bun.file(join(root, config)).json(), lifecycle_status: "paused",
     }));
   }
-  const config = await loadGuardrailsConfig(join(root, "config"));
+  // The similarity judge stays active and breaks on its own committed settings, in a place only it reads.
+  if (input.failure === "selection") {
+    const settings = "config/cluster-stories/settings.json";
+    const { planning_timeout_minutes } = await Bun.file(join(root, "config", "llm_council_job_timeouts.json")).json();
+    await putFile(root, settings, JSON.stringify({
+      ...await Bun.file(join(root, settings)).json(), request_timeout_ms: planning_timeout_minutes * 60_000,
+    }));
+  } else if (input.failure === "load") {
+    const roster = "config/llm_council.json";
+    const held = await Bun.file(join(root, roster)).json();
+    await putFile(root, roster, JSON.stringify({
+      ...held, shard_timeout_minutes: held.shard_preamble_minutes + held.shard_wrap_up_minutes + 1,
+    }));
+  }
+  const config = await loadGuardrailsConfig(join(root, "config"), {
+    LLAMA_CPP_BUILD: (await recordedGuardrails()).build,
+  });
   const caseId = config.canaries.canaries[0]!.id;
   function row(run: string, stage: CanaryRunRow["stage_outcome"], extra: Partial<CanaryRunRow> = {}) {
     const summarized = stage === "summarized";
@@ -166,6 +185,21 @@ export async function prepareOracle(input: {
     git(root, "add", "--", ...seed.files.map(file => `state/${file.path}`));
   }
   git(root, "commit", "--allow-empty", "-qm", "Seed local Council inputs");
+  // Planning reads the working tree and settlement reads the pinned commit, so a file that only the commit holds
+  // is evidence that only settlement can see.
+  if (input.evidence !== undefined) {
+    const spoiled = `state/raw/model-guardrails/canary-runs/${DAY.replaceAll("-", "/")}/01234567-89ab-8def-8123-456789abcdef.parquet`;
+    if (input.evidence === "unreadable") {
+      await putFile(root, spoiled, "not a ledger file");
+      git(root, "add", "--", spoiled);
+    } else {
+      await putFile(root, "link-target.txt", "../elsewhere");
+      git(root, "update-index", "--add", "--cacheinfo", `120000,${git(root, "hash-object", "-w", "link-target.txt")},${spoiled}`);
+      await rm(join(root, "link-target.txt"));
+    }
+    git(root, "commit", "-qm", "Seed ledger evidence that only the commit holds");
+    await rm(join(root, spoiled), { force: true });
+  }
   git(root, "init", "-q", "--bare", "--initial-branch=main", origin);
   git(root, "remote", "add", "origin", origin);
   git(root, "push", "-q", "origin", "main");
@@ -177,7 +211,7 @@ export async function prepareOracle(input: {
   };
   const base = "backend/var/council";
   const plannerEvent = `${base}/outgoing/planner/events/planner.jsonl`;
-  const judges = JSON.stringify(mode.startsWith("mixed") ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]);
+  const judges = JSON.stringify(mode.startsWith("mixed") || mode === "split" ? [GUARDRAILS_JUDGE_ID, CONTENT] : [GUARDRAILS_JUDGE_ID]);
   const draft = localCouncil(root, {
     ...env, COUNCIL_EVENT_FILE: plannerEvent, EVENT_NAME: "workflow_dispatch", DISPATCH_DATE: DAY, DISPATCH_JUDGES: judges,
   }, "night-plan");
@@ -217,7 +251,7 @@ export async function prepareOracle(input: {
       }
     }
   } else {
-    prepared = localCouncil(root, prepareEnv, "prepare");
+    prepared = localCouncil(root, prepareEnv, "prepare", [], input.failure === undefined ? 0 : 1);
   }
   if (prepared.stdout.toString() !== "preparation_finished=true\n") throw new Error("Unterminated Guardrails preparation");
   const matrixOutput = localCouncil(root, prepareEnv, "matrix").stdout;
@@ -251,10 +285,10 @@ export async function prepareOracle(input: {
     if (input.reporting) await sealCouncilReport(root, { ...workerEnv(cell), ...overrides });
     await cp(join(root, bundle), join(incoming, name), { recursive: true });
   }
-  function reportEnv(expected = 0, unitsResult = "success") {
+  function reportEnv(expected = 0, unitsResult = "success", planningResult = "success") {
     return {
       ...env, GITHUB_JOB: "save_council_results", COUNCIL_SELECTION: selection, COUNCIL_MATRIX: matrix,
-      COUNCIL_PLANNED_DATE: DAY, COUNCIL_PLANNING_RESULT: "success", COUNCIL_UNITS_RESULT: unitsResult,
+      COUNCIL_PLANNED_DATE: DAY, COUNCIL_PLANNING_RESULT: planningResult, COUNCIL_UNITS_RESULT: unitsResult,
       COUNCIL_COLLECTOR_EXIT: String(expected), COUNCIL_COLLECTOR_OUTCOME: expected === 0 ? "success" : "failure",
       COUNCIL_COLLECTOR_FILE_OWNED: "true",
     };

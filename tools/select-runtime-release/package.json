@@ -1,0 +1,15 @@
+{
+  "name": "@idhazh/select-runtime-release",
+  "version": "2026.12.11",
+  "private": true,
+  "type": "module",
+  "description": "Select the published llama.cpp Ubuntu x64 CPU archive a run installs. No runtime dependencies: a job can run it before it installs anything.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

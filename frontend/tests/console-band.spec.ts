@@ -7,7 +7,7 @@ import { BY_ROUTE } from './support/console-expect/console-band';
  * The band's remaining-room figure, and the unit it is allowed to be in.
  *
  * It used to be published days, and the number of articles it divided a day by
- * was `run.safety_ceiling_per_run` - which bounds one RUN, not one day. The
+ * was a now-retired per-run ceiling - which bounded one run, not one day. The
  * schedule fires up to five runs a day, so a day was priced at 160 articles
  * while the ten committed published days ran 4 to 731, median 334 (measured
  * 2026-08-31). The band printed 1,950 published days where the measured median
@@ -30,10 +30,7 @@ function summary(date: string, siteBytes: number, runs: number): RunSummary {
 }
 test('no rate of runs a day can move the answer', () => {
     // One site, described twice: four days at one run a day, and the same four
-    // days at three. `run.safety_ceiling_per_run` is 80 and bounds a RUN, so a
-    // formula built on it prices the second day at 240 articles and the first at
-    // 80 - and its answer moves by three. This one may not move at all, because
-    // the site did not change.
+    // days at three. The answer may not move because the site did not change.
     const dates = ['2026-08-01', '2026-08-02', '2026-08-03', '2026-08-04'];
     const bytes = [1000000, 1300000, 1600000, 1900000];
     const used = bytes[bytes.length - 1];
@@ -48,12 +45,6 @@ test('no rate of runs a day can move the answer', () => {
     // 3,000 bytes an article, by construction, so the expected answer is a
     // division a reader can check.
     expect(Math.round(a?.articles ?? 0)).toBe(Math.round((PAGES_CAP_BYTES - used) / 3000));
-    // And what a per-day answer would have done with the same two fixtures,
-    // written out so the difference is on the page rather than asserted in the
-    // abstract.
-    const CEILING = 80;
-    const daysAtCeiling = (runsADay: number) => (PAGES_CAP_BYTES - used) / (3000 * CEILING * runsADay);
-    expect(daysAtCeiling(3)).toBeCloseTo(daysAtCeiling(1) / 3, 6);
 });
 for (const { id, href, label } of BAND_UNREAD.routes) {
     const expected = BY_ROUTE[id];

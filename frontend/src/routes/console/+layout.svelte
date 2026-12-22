@@ -14,6 +14,7 @@
 	import BackToTop from '$lib/components/BackToTop.svelte';
 	import Icon from '$lib/icons/Icon.svelte';
 	import { consoleDestinations } from '$lib/console/console-destinations';
+	import { machineGroupHref } from '$lib/console/machine/tabs';
 	import { dayKey } from '$lib/charts/viewport';
 	import { consoleChromeOf } from '$lib/console/chrome';
 	import { consoleHoverReadout, consoleKnobs, routeConsole } from '$lib/console/route-console';
@@ -42,7 +43,11 @@
 		}) ?? routes[0]
 	);
 	const active = $derived(route.id);
-	const contents = $derived(routeConsole(active).panel_groups.filter((group) => group.title !== ''));
+	const contents = $derived.by(() => {
+		const groups = routeConsole(active).panel_groups.filter((group) => group.title !== '');
+		if (active !== 'machine') return groups;
+		return groups.map((group) => ({ ...group, href: machineGroupHref(group.id, groups, base) }));
+	});
 	const chrome = $derived(consoleChromeOf(page.data));
 	const explorer = $derived(active === 'data-explorer');
 
@@ -378,7 +383,6 @@
 		justify-content: space-between;
 		gap: 0.75rem;
 		min-block-size: var(--console-header-min-height);
-		margin-inline: calc(-1 * var(--gutter));
 		padding: 0.4rem var(--gutter);
 		background: var(--color-bg);
 		border-block-end: 1px solid var(--color-rule);
@@ -532,11 +536,13 @@
 	.console-shell {
 		display: grid;
 		gap: var(--console-content-gap);
+		max-inline-size: var(--frame-content-width);
 		padding-block: var(--console-panel-gap) var(--console-group-gap);
 		transition: grid-template-columns var(--dur-fast) var(--ease-standard);
 	}
 	.console-main, .console-route-content { min-inline-size: 0; }
 	.console-main, .console-route-content { isolation: isolate; }
+	.console-main { padding-inline: var(--gutter); }
 	.console-completeness, .console-noscript {
 		margin: 0;
 		color: var(--color-text-secondary);
@@ -558,7 +564,7 @@
 	}
 	@media (max-width: 1023px) {
 		.console-shell { gap: var(--console-control-gap); padding-block-start: var(--console-control-gap); }
-		.console-shell :global([data-console-rail]) { display: none; }
+		.console-shell :global([data-console-rail]) { display: none; margin-inline: var(--gutter); }
 		.route-heading {
 			position: absolute;
 			width: 1px;

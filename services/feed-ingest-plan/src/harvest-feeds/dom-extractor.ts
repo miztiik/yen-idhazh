@@ -3,7 +3,7 @@ import { parseHTML } from "linkedom";
 import { Defuddle } from "defuddle/node";
 import type { HarvestObservation } from "./harvest-types";
 import type { HarvestDiagnostics } from "@idhazh/common-contracts";
-import { sanitizeText } from "./sanitize-text";
+import { sanitizeText } from "@idhazh/common-contracts/source-text";
 import type { ExtractionControls } from "./extraction-controls";
 import type { ExtractionQuality } from "@idhazh/common-contracts";
 import { measureExtractionQuality } from "./extraction-quality";
@@ -12,6 +12,8 @@ import { corroborateWords } from "./corroborated-words";
 import { extractSemanticArticle } from "./semantic-extractor";
 import { sanitizeDomText } from "./sanitize-dom";
 import { measureArticleContent } from "./content-evidence";
+import { assembleArticleConcealedText, measureNoConcealedText, measurePageConcealedText } from "./concealed-text-evidence";
+import { decodeHtmlText } from "./decode-html-text";
 import type { ArticleContentEvidence } from "@idhazh/common-contracts";
 
 export class ArticleExtractionError extends Error {
@@ -19,8 +21,7 @@ export class ArticleExtractionError extends Error {
 }
 
 export function cleanText(raw: string): string {
-  const { document } = parseHTML(`<html><body>${sanitizeText(raw)}</body></html>`);
-  return sanitizeText(document.body.innerText).replace(/\s+/gu, " ").trim();
+  return sanitizeText(decodeHtmlText(raw)).replace(/\s+/gu, " ").trim();
 }
 
 function declaresPaywall(value: unknown): boolean {
@@ -53,12 +54,17 @@ function publisherMetadata(document: Document): { metadata: unknown[]; malformed
   return { metadata, malformed };
 }
 
-function readMetadata(document: Document, sources: ExtractionControls["semantic_fallback"]["title_sources"]): string | null {
-  for (const source of sources) {
-    for (const element of document.querySelectorAll(source.selector)) {
-      const value = cleanText((source.attribute === null ? element.textContent : element.getAttribute(source.attribute)) ?? "");
-      if (value) return value;
-    }
+type MetadataSources = ExtractionControls["semantic_fallback"]["title_sources"];
+
+function metadataValues(document: Document, sources: MetadataSources): string[] {
+  return sources.flatMap(source => [...document.querySelectorAll(source.selector)]
+    .map(element => (source.attribute === null ? element.textContent : element.getAttribute(source.attribute)) ?? ""));
+}
+
+function readMetadata(document: Document, sources: MetadataSources): string | null {
+  for (const raw of metadataValues(document, sources)) {
+    const value = cleanText(raw);
+    if (value) return value;
   }
   return null;
 }
@@ -87,6 +93,7 @@ export async function extractArticle(html: string, configuredUrl: string, config
     warnings: [] as HarvestDiagnostics["warnings"],
     quality: null as ExtractionQuality | null,
     content_evidence: null as ArticleContentEvidence | null,
+    concealed_text_evidence: measureNoConcealedText(),
   };
   try { return await extractDocument(html, configuredUrl, config); }
   catch (error) {
@@ -112,6 +119,10 @@ function extractBody(document: Document, configuredUrl: string) {
 async function extractDocument(html: string, configuredUrl: string, config: ExtractionControls) {
   const { document } = parseHTML(html);
   if (!document.documentElement) throw new ArticleExtractionError("missing-document-root");
+  const rawTitles = metadataValues(document, config.semantic_fallback.title_sources);
+  const removable = new Set(config.semantic_fallback.remove_elements.length > 0
+    ? document.querySelectorAll(config.semantic_fallback.remove_elements.join(",")) : []);
+  const pageConcealedText = measurePageConcealedText(document, removable);
   const { metadata, ...paywall } = paywallEvidence(document, html, config.paywall_markers);
   const recovered = {
     page_title: readMetadata(document, config.semantic_fallback.title_sources),
@@ -132,6 +143,9 @@ async function extractDocument(html: string, configuredUrl: string, config: Extr
     if (error instanceof RangeError) throw error;
     primaryError = error;
   }
+  const concealed_text_evidence = assembleArticleConcealedText({
+    page: pageConcealedText, markdown: extracted?.content ?? "", titles: [...rawTitles, extracted?.title ?? ""],
+  });
   let markdown = extracted?.content ?? "";
   let text = sanitizeText(markdown);
   let words = countWords(text);
@@ -153,5 +167,6 @@ async function extractDocument(html: string, configuredUrl: string, config: Extr
     ...paywall,
     quality: text && !paywall.paywall ? measureExtractionQuality(text, words, corroborated, config) : null,
     content_evidence: text ? measureArticleContent(markdown, config.press_release_filter) : null,
+    concealed_text_evidence,
   };
 }

@@ -1,6 +1,6 @@
 # Evaluation
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-19
 
 How a published summary is judged, and how the judgement is kept honest. This page fixes the vocabulary; the confidence thresholds are `evaluation.band_high_min` and `evaluation.band_medium_min` in `config/idhazh.json`.
 
@@ -44,9 +44,8 @@ geometry also affects it.
 ### The gap, and the 2,232 rows that never measured it
 
 The work stage carries the sanitized article twice: the cut text it shows the
-summarizer, and the whole body it shows the scorer. The whole body stays in the
-process that extracted it - `Article` persists only the cut text, and neither
-form is ever republished (Guardrail #1).
+summarizer, and the whole body it shows the job-local scorer. `Article` persists
+only the cut text. Neither score request is stored or sent outside the job.
 
 That was not true until 2026-08-27. Both the production and the validation
 callers passed `article.text` as both inputs, so the two HHEM scores read one
@@ -63,16 +62,9 @@ The scorer is deterministic, so identical texts are now scored once and the
 answer reused. About 97 percent of items are never cut, so most items pay one
 pass instead of two.
 
-Evaluator identity is pinned. `HHEM_REVISION` is a full immutable commit, and
-`weights_digest` hashes the loaded tensors rather than a model name.
-`scorer_version` carries both observations. A scorer that has not loaded cannot
-name its weights and fails instead of minting a plausible identity.
-
-Transformers 5 keeps the evaluator current without moving the evaluator's
-weights. The pinned HHEM revision contains older remote model code, so
-`backend/idhazh/evals/hhem.py` adapts its old tied-embedding name to the
-current loader contract. The adapter changes no weights, inputs, or score
-calculation.
+The digest uses a [job-local scorer](../architecture/evaluation/digest-faithfulness.md).
+`scorer_version` records the publisher weight digest and the verified graph,
+tokenizer and runtime identity. An unavailable scorer does not invent a score.
 
 ### The two source word counts are one counter, before and after the cap
 
@@ -448,7 +440,7 @@ make one. **The verdict here is a person's by choice, not by rule.** `CLAUDE.md`
 section 1a would now let a model grade a published visual; nobody has asked a
 person the question yet, and a person is the instrument that answers it first.
 
-`backend/utilities/review_queue.py` builds one day's tree under
+[`run-digest-review.ts`](../../services/digest-publisher/src/run-digest-review.ts) builds one day's tree under
 `backend/var/review/<date>/`: a contact sheet a reviewer scrolls, a copy of every
 drawing it names, and `queue.json`, the shape the reviewing tools read back.
 
@@ -463,8 +455,9 @@ drawing it names, and `queue.json`, the shape the reviewing tools read back.
 **The split is read off the run's own decisions, never off the published day.**
 A day payload carries `visual: null` for every item without a picture, so from
 it alone a chart the validator refused and a story nobody drafted one for are
-the same absence. Telling those two apart is most of the point, and
-`backend/var/run/<date>/items/*.visual.json` is the only place it can be done.
+the same absence. The review opens only the named decisions for that
+published day: in the planner's assigned worker directories for a scheduled
+run, or under `backend/var/run/<date>/items/` for a local run.
 
 **A rejected row has no picture to show, and that is the contract rather than a
 gap.** `VisualDecision` refuses a spec on an item decided to nothing, so a plan
@@ -489,10 +482,10 @@ package already uses, because it is the same person's evening.
    uploads it as `review`, kept for seven days.
    `gh run download <run-id> --repo <account>/<repo> --pattern review --dir /tmp/review`,
    then open `index.html`.
-2. **A day you ran yourself.** `python backend/utilities/review_queue.py --date <YYYY-MM-DD>`
+2. **A day you ran yourself.** `bun run --no-install services/digest-publisher/src/run-digest-review.ts --date <YYYY-MM-DD>`
    reads the day under `frontend/public/digest/` and the run payloads under
    `backend/var/run/`, which are the defaults, and writes the same tree to the
-   same place.
+   same place. Move the previous private review tree aside before rebuilding it.
 
 **There is no dispatch of its own, and that is the decision this surface owed.**
 A `Content refresh` run is 164 to 184 minutes, and a queued dispatch is
@@ -519,12 +512,10 @@ to exclude.** A build artifact is never on the origin, so a `noindex`, a sitemap
 rule and a feed filter would each be a control over a page that does not exist -
 three things to keep correct that protect nothing.
 
-**It degrades rather than failing.** The job that builds the tree also publishes
-the day, so `--budget-mb` caps every population in proportion and records each
-population's true size beside the number of rows kept. Truncating one
-population's tail would produce an artifact that looks complete and is a biased
-sample, which is worse than a smaller honest one because nobody can see it
-happened.
+The [review budget](../../config/digest-review.json) caps the complete artifact,
+including the queue file. Each population is sampled in proportion and lists its
+seen and kept counts. If even one row per nonempty population cannot fit, the
+utility reports a refusal. Review success or failure cannot change publication.
 
 ### Human labels for published pie and bubble charts
 
@@ -716,11 +707,9 @@ number/hedge decision is relabelled as a model finding. Sealed fragments retain
 their recorded decisions during replay, while all unchanged-content and
 identity checks remain in force.
 
-**Coherence remains a recorded measurement, never a gate.** It compares
-neighbouring summary sentences using the retained sentence encoder; a repeated
-sentence can score highly. Its definition lives in [summary metrics](summary-metrics.md).
-
-Coherence runs in the `work` shard, inside `to_eval_row`, because that is where an eval row is composed. The jobs that already hold the sentence encoder for the search index - `plan` and `assemble` - only ever read a row back, so computing the column there would leave the durable per-item payload carrying a null and put two committed rows with one settlement key in disagreement. The encoder loads on the first item that reaches the scorer and answers null where the weights are not in the checkout. Authority: Carmack.
+**Digest no longer computes adjacent-sentence coherence.** Historical eval
+cells and day aggregates are discarded by name when read; see the
+[summary-metrics rationale](summary-metrics.md#design-rationale).
 
 **Native retirement is a read-side projection, not a history rewrite.**
 Eval rows discard named retired cells; day metrics discard retired confidence,
@@ -760,7 +749,7 @@ remove the retained HHEM evaluation or its provenance.
 
 **This is a finding and not a proposal.** Nothing in the table is scheduled, nothing here asks for a decision, and no current plan carries a row for any of it. Each of the four is its own product decision, and each needs the same thing before a human comes out of the loop: a measurement showing the model is at least as good as the person or the deterministic check it would replace. Section 1a removed the rule that said no. It did not supply that measurement, and removing a human on a permission is not the same as removing one on a number.
 
-**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../backend/idhazh/contracts/story_similarity_threshold_history_row.py`](../../backend/idhazh/contracts/story_similarity_threshold_history_row.py) is the template that records the evidence, the estimate, the gap and the capped move. Authority: nobody. This records what section 1a opened; each of the four is a maintainer decision that has not been asked for.
+**Where a later plan would start.** [../architecture/publishing/autotune-search-quality.md](../architecture/publishing/autotune-search-quality.md) sketches a judge and names none of these four, which is the useful part - it hands over pieces rather than a design. The venue is [../architecture/publishing/llm-council.md](../architecture/publishing/llm-council.md), which owns the workflow, the verbs and the tenancy protocol. The night's shape is: draw a sample, ask a model for a verdict on each item, turn the verdicts into one reading. **The label ledger and the review tree are the two that shape fits with nothing added**, because both already draw a sample and seat a person in the verdict chair; swapping the chair is the whole change. The validator and the faithfulness scorer fit it less well - both run on every item rather than on a draw, so a plan for either starts by measuring a model judge against the instrument already there. And where a reading has to move a number, [`../../packages/common-contracts/src/similarity-judge/threshold-row.ts`](../../packages/common-contracts/src/similarity-judge/threshold-row.ts) is the template that records the evidence, the estimate, the gap and the capped move. Authority: nobody. This records what section 1a opened; each of the four is a maintainer decision that has not been asked for.
 
 **Every eval row is kept for ever, and nothing summarises a month.** The rows are the evidence behind every quality claim this project publishes. The month summary they replaced kept totals and distributions, and gave up item-level lookup, a late draw into the label queue, re-banding under new thresholds, an exact percentile and any slice its key did not name - and it existed only so that rows older than fourteen months could be deleted. Keeping the rows keeps all of that, and a chart that wants a monthly figure computes it from the rows when it draws. The cost is bytes, and parquet keeps them small: the eval ledger held 4,893,746 bytes, about 4.9 MB, on 2026-09-30, over 40 days of rows. One estimate put the growth at about 29 MB a year; those first 40 days grew at about 45 MB a year, and the committed size of `state/raw/summary-quality-evals/` and `state/compact/summary-quality-evals/` a year from now settles which is nearer. The `monthly_window` of `config/gardener/compact-summary-quality-evals.json` is `forever`, so the compaction may pack a month and never drops one.
 
@@ -834,10 +823,9 @@ somebody forgets to apply, and a rate quietly multiplied back up reads exactly
 like a rate that was measured.
 
 **Never sampled, each for its own reason:** the item-health census, because it is
-the denominator; the seen and published ledgers, because they are what
-stops a repeat; the feed-health ledger, because quarantine fires at
-`collect.availability_strikes_before_rest` consecutive failures and a missing row
-moves that count; and the fixed injection fixtures, because a boundary
+the denominator; the published ledger, because it is what stops a repeat; the
+saved feed-health rows, because the console counts failures from them and a
+missing row moves a count; and the fixed injection fixtures, because a boundary
 regression must fail the build.
 
 ## The ledger

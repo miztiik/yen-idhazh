@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, Final, Self
@@ -12,229 +11,32 @@ from pydantic import Field, model_validator
 from idhazh.contracts.base import Model
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
-#: The knobs `assemble` used to carry, and where each one went. Spelled as a
-#: whole path because the floor moved down a level rather than changing its
-#: name, and an operator sent to `assemble.floor_min` is sent to a key that does
-#: not exist.
-SUPERSEDED_ASSEMBLE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
-    {"duplicate_similarity_min": "assemble.same_story.floor_min"}
+CLUSTER_RECIPE_FILE: Final = "config/cluster-stories/presets/initial.json"
+
+#: Story-clustering settings retired from `assemble` in `config/idhazh.json` on
+#: 2026-12-13, each pointing to its live key in the cluster-stories recipe.
+RETIRED_ASSEMBLE_SETTINGS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "group_identical_titles": f"group_identical_titles in {CLUSTER_RECIPE_FILE}",
+        "same_story": f"policy in {CLUSTER_RECIPE_FILE}",
+        "same_story_window_hours": f"window_hours in {CLUSTER_RECIPE_FILE}",
+    }
 )
 
-#: How close a set of weights has to get to 1.0 to count as summing to 1.0. Not
-#: exact equality: 0.7 and 0.3 are two numbers a person would write and their
-#: binary sum is 0.9999999999999999, so exact equality refuses a split nothing
-#: is wrong with. A billionth is far below any weight worth setting.
-_WEIGHTS_TOLERANCE: Final = 1e-9
-
-#: Wall clock for one judge call at 764 read tokens, in seconds. Derived from the
-#: repository's own reading of 9.85 tokens a second - median over 4,117 timed
-#: rows, slowest 8.25, fastest 44.71, taken 2026-09-09 on a stock ubuntu-latest
-#: (docs/reference/pipeline-cost.md). A derived figure rather than a judge
-#: reading, which is why the judge no longer sizes its own budget from it. It
-#: stays because the budgets that still read it have no reading of their own, and
-#: moving it would re-size work nobody measured.
-SECONDS_A_CALL: Final = 77.6
-
-
-class SameStoryConfig(Model):
-    """How alike two of a day's items have to be before they are one story.
-
-    One score, and the score is the cosine between the two vectors the day
-    already carries. Nested rather than flat under `assemble` because the weight
-    carries an invariant - it is the whole score, so it is 1.0 - and a knob a
-    validator has to see belongs in a model that can see it.
-
-    **The weight is what keeps the floor meaning something.** The floor is a
-    number on the same 0-to-1 scale as the term, so a person reading
-    `config/idhazh.json` can compare the floor against the cosine without first
-    working out what the weight does to it. Let the weight be 1.3 and the floor
-    silently becomes easier to clear, which is the failure this model exists to
-    make impossible.
-
-    There was a second term once - the share of words two items' key points had
-    in common - and it shipped at a weight of 0.0 and was never raised. Key
-    points are retired, so the cosine is the whole score and the weight cannot
-    be anything but 1.0.
-    """
-
-    cosine_weight: float = Field(
-        default=1.0,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "How much of the score is the cosine between the two vectors the day "
-            "already carries. 1.0, which is the whole score and the only legal value: "
-            "the cosine is the only term, so anything else moves the score off the "
-            "scale `floor_min` is read on. It is the strongest single term measured so "
-            "far: it separates 97.4 percent of the labelled pairs. NOT comparable to "
-            "assist.similarity_floor, which scores a reader's query against an item "
-            "rather than two items against each other, so the two distributions are "
-            "different shapes."
-        ),
-    )
-    floor_min: float = Field(
-        default=0.94,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "The minimum pairwise score for two singletons to merge, and the "
-            "minimum spherical centroid cosine for two clusters to merge on vector "
-            "similarity. On the same 0-to-1 scale as the cosine. The publication "
-            "floor is set in config/idhazh.json; this default applies only when "
-            "the setting is absent. Raising the floor risks leaving duplicates "
-            "apart; lowering it risks clustering different stories. The original "
-            "floor and hand-marked pair scores are recorded in "
-            "docs/architecture/publishing/autotune-content-similarity.md."
-        ),
-    )
-    match_member_median_min: float = Field(
-        default=0.80,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "The minimum median pairwise score across every cross-pair between two "
-            "clusters before centroid similarity can merge them, and the minimum "
-            "centroid cosine when an exact reduced headline matches on at least "
-            "one cross-pair. Tolerates occasional cross-outlet summary variance "
-            "while requiring bulk agreement. Must be at least guard_member_min "
-            "and at most floor_min."
-        ),
-    )
-    guard_member_min: float = Field(
-        default=0.75,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "The hard minimum pairwise score required on every cross-pair between "
-            "two clusters before a merge is allowed, except when every cross-pair "
-            "matches by reduced headline or title vectors trigger relax_member_min. "
-            "Blocks bridge chaining and centroid drift. Must be at least "
-            "relax_member_min and at most match_member_median_min."
-        ),
-    )
-    use_title_vectors: bool = Field(
-        default=True,
-        description=(
-            "Whether assembly builds ephemeral headline vectors at build time to "
-            "veto borderline same-entity merges with divergent headlines and relax "
-            "the pairwise guard floor when headlines agree strongly. Title vectors "
-            "stay in memory only and are never persisted. Setting this to false "
-            "reverts exactly to full-vector agglomerative clustering."
-        ),
-    )
-    veto_title_below: float = Field(
-        default=0.55,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Minimum title centroid cosine required for a merge whose full "
-            "centroid falls below veto_full_ceiling when every member carries a "
-            "title vector. Refuses same-entity different-event merges whose "
-            "summaries overlap while their headlines describe distinct events. "
-            "Must be at most match_title_centroid_min."
-        ),
-    )
-    veto_full_ceiling: float = Field(
-        default=0.96,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Full centroid cosine at or above which the title veto is bypassed so "
-            "metaphorical or divergent headlines with strongly matching summaries "
-            "still merge. Must be at least floor_min. The live ceiling is set in "
-            "config/idhazh.json; this default sits above the fallback floor_min."
-        ),
-    )
-    match_title_centroid_min: float = Field(
-        default=0.80,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Minimum title centroid cosine required (together with "
-            "guard_title_pair_min) to relax the full pairwise hard floor from "
-            "guard_member_min down to relax_member_min. Must be at least "
-            "veto_title_below and guard_title_pair_min."
-        ),
-    )
-    guard_title_pair_min: float = Field(
-        default=0.65,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Minimum pairwise title cosine required across every cross-pair before "
-            "relax_member_min may replace guard_member_min. Prevents one high-level "
-            "centroid match from pulling in a divergent headline. Must be at most "
-            "match_title_centroid_min."
-        ),
-    )
-    relax_member_min: float = Field(
-        default=0.70,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Relaxed hard minimum full pairwise score used in place of "
-            "guard_member_min only when every member carries a title vector, "
-            "title centroid clears match_title_centroid_min, and every cross-pair "
-            "title cosine clears guard_title_pair_min. Full centroid and median "
-            "gates still apply unchanged. Must be at most guard_member_min."
-        ),
-    )
-
-    @model_validator(mode="after")
-    def _the_cosine_carries_the_whole_score(self) -> Self:
-        """A score that is not on 0 to 1 cannot be compared against a floor on 0 to 1.
-
-        Checked here rather than left to whoever edits the file, because the
-        failure is silent: a weight of 1.3 pushes every pair up, the floor stops
-        meaning what the labels measured, and the day publishes a merge nobody
-        chose. Nothing downstream re-checks it.
-
-        The rule used to be that the weights summed to 1.0, across two of them.
-        With the key-point term retired the cosine is the only term left, so the
-        same rule now says the same thing about one number.
-        """
-        if not math.isclose(self.cosine_weight, 1.0, abs_tol=_WEIGHTS_TOLERANCE):
-            raise ValueError(
-                f"cosine_weight is {self.cosine_weight}, and the cosine is the whole "
-                "same_story score, so it is 1.0. The term runs 0 to 1, and the weight "
-                "is what keeps the score on the same scale as floor_min"
-            )
-        if not (
-            0.0
-            <= self.relax_member_min
-            <= self.guard_member_min
-            <= self.match_member_median_min
-            <= self.floor_min
-            <= self.veto_full_ceiling
-            <= 1.0
-        ):
-            raise ValueError(
-                "same_story floors must satisfy 0.0 <= relax_member_min "
-                f"({self.relax_member_min}) <= guard_member_min ({self.guard_member_min}) "
-                f"<= match_member_median_min ({self.match_member_median_min}) "
-                f"<= floor_min ({self.floor_min}) <= veto_full_ceiling "
-                f"({self.veto_full_ceiling}) <= 1.0"
-            )
-        if not (0.0 <= self.veto_title_below <= self.match_title_centroid_min <= 1.0):
-            raise ValueError(
-                "same_story title thresholds must satisfy 0.0 <= veto_title_below "
-                f"({self.veto_title_below}) <= match_title_centroid_min "
-                f"({self.match_title_centroid_min}) <= 1.0"
-            )
-        if not (0.0 <= self.guard_title_pair_min <= self.match_title_centroid_min <= 1.0):
-            raise ValueError(
-                "same_story title thresholds must satisfy 0.0 <= guard_title_pair_min "
-                f"({self.guard_title_pair_min}) <= match_title_centroid_min "
-                f"({self.match_title_centroid_min}) <= 1.0"
-            )
-        return self
+#: Every `assemble` name this block used to carry, and where each one went.
+SUPERSEDED_ASSEMBLE_NAMES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "duplicate_similarity_min": f"policy.floor_min in {CLUSTER_RECIPE_FILE}",
+        **RETIRED_ASSEMBLE_SETTINGS,
+    }
+)
 
 
 class TopStoriesApiConfig(Model):
     """How `stage_assemble` talks to the local TypeScript Top stories API.
 
     The listener address comes from committed `config/hono-server.json`
-    (`listeners.assembly`) rather than an arbitrary URL knob or environment
+    (`listeners.top-stories`) rather than an arbitrary URL knob or environment
     variable (Guardrail #11). This block holds only the switch and local
     transport bounds.
     """
@@ -243,9 +45,9 @@ class TopStoriesApiConfig(Model):
         default=False,
         description=(
             "Whether `stage_assemble` calls the local TypeScript Top stories "
-            "service over loopback instead of the legacy in-process Python lead "
-            "selector. Defaults to false for standalone clones without a running "
-            "listener; committed config/idhazh.json enables it in production."
+            "service over loopback. Defaults to false for standalone clones "
+            "without a running listener; committed config/idhazh.json enables "
+            "it in production."
         ),
     )
     request_timeout_seconds: float = Field(
@@ -271,62 +73,12 @@ class AssembleConfig(Model):
     """What the published day does with the items a run finished.
 
     Its own group rather than a knob under `assist`, because `AppearanceConfig`
-    imports `AssistConfig` whole: a threshold the pipeline applies once at build
+    imports `AssistConfig` whole: a setting the pipeline applies once at build
     time would then also land in `config/appearance.json`, where it has no
     reader and no meaning.
     """
 
-    same_story: SameStoryConfig = Field(default_factory=SameStoryConfig)
     top_stories_api: TopStoriesApiConfig = Field(default_factory=TopStoriesApiConfig)
-
-    same_story_window_hours: float = Field(
-        default=36.0,
-        ge=0.0,
-        description=(
-            "How far apart two stories may have appeared and still be one story. A "
-            "story that breaks at 23:00 and is picked up at 07:00 is one story, and a "
-            "day boundary is an accident of the calendar rather than a fact about the "
-            "news - so the window is hours between the two stories' own times, not "
-            "which day each was published on. 36 hours covers an evening break picked "
-            "up the next morning and refuses a genuine follow-up two days later. It "
-            "is an ESTIMATE: what would overturn it is the age gap of the cross-day "
-            "pairs a person marks as one story. The window is also what bounds the "
-            "read - the pass loads only the earlier days it can still reach, so the "
-            "cost is set by this number and never by how much archive exists "
-            "(Guardrail #12). 0 keeps the pass inside one published day, which is "
-            "what it did before this knob existed, and is the revert."
-        ),
-    )
-
-    group_identical_titles: bool = Field(
-        default=True,
-        description=(
-            "Whether two of a day's items are one story when their published headlines "
-            "say the same thing - compatibility-normalised, casefolded, and with "
-            "everything that is not a letter or a digit turned into a space. The words "
-            "must match exactly; the numbers only have to agree to the coarser of the "
-            "two precisions they were written with, so `$12.9 billion` and `$12.93 "
-            "billion` are one acquisition while `25 percent` and `50 percent` are two "
-            "different figures. This is a second way into a group beside "
-            "same_story.floor_min, never a replacement: every pair inside a group "
-            "still has to clear one of the two, and an item with no vector is still "
-            "never grouped. It exists because the cosine is taken over `title. "
-            "summary`, and the summary is our own prose about ONE article and is most "
-            "of that string, so two honest tellings of one story are pulled apart by "
-            "the part that is guaranteed to differ. Measured "
-            "2026-09-14 on a developer machine / Python 3.14.2 over the "
-            "twenty-five committed days and 9,353 items: fifty-three cross-source "
-            "pairs share a headline, their cosine has a median of 0.9177 against the "
-            "then-configured floor of 0.94, and the highest-scoring pair marked as TWO "
-            "stories sits at 0.9407 (2026-09-19 labels) - above both that median and the "
-            "old floor, so no score threshold alone separates the populations. Turning "
-            "this off restores the vector-only rule, which is the revert path an "
-            "operator has if a shared headline ever turns out to be two stories. Ruled "
-            "by Andre and the Editor, 2026-09-14, and the rounding tolerance by the "
-            "maintainer the same day; the reasoning is in "
-            "docs/architecture/publishing/layout.md."
-        ),
-    )
 
     @model_validator(mode="before")
     @classmethod
@@ -420,9 +172,8 @@ class PlacementConfig(Model):
             "this many hours past the shoulder, a story keeps that much of its score. "
             "The width of the curve is derived from those two numbers rather than "
             "typed, so a person sets a sentence they can read instead of a variance "
-            "nobody can picture. 24 hours is collect.max_age_hours, the age past which "
-            "a story may not be added to the day at all, so the shipped pair says a "
-            "story that has been running for a whole admission window past its "
+            "nobody can picture. 24 hours is one day, so the shipped pair says a "
+            "story that has been running for a whole day past its "
             "shoulder is worth half."
         ),
     )
@@ -432,9 +183,8 @@ class PlacementConfig(Model):
         le=1.0,
         description=(
             "What a story is worth freshness_scale_hours past the shoulder, as a share "
-            "of what it was worth inside it. 0.5 is half, the same word "
-            "collect.recency_half_life_hours already uses at plan time, so an operator "
-            "reads one vocabulary rather than two. Exactly 1.0 switches the whole "
+            "of what it was worth inside it. 0.5 is half, so the number reads as a "
+            "half-life. Exactly 1.0 switches the whole "
             "curve off: every story scores 1.0 at every age and the leading block is "
             "ordered the way it was before the curve existed. That is the revert, and "
             "it is one edit to one line."

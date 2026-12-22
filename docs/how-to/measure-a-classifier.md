@@ -16,7 +16,7 @@ Labelling itself is not here. What a desk, a lens or an article kind means is
 | --- | --- | --- |
 | The row shape | `backend/idhazh/contracts/reference_dataset.py` | nothing; it is a contract |
 | The floors the set is built to | `config/idhazh.json`, block `reference_dataset` | read by the builder |
-| The builder, four verbs | `backend/utilities/build_reference_dataset.py` | a person, by hand |
+| The builder, three verbs | `backend/utilities/build_reference_dataset.py` | a person, by hand |
 | The frozen set | `corpus/reference-dataset-1/` | written once, labelled 2026-09-13 |
 | The labelling pass | a person | plan 23 row #P3 |
 
@@ -70,25 +70,26 @@ decision, 2026-09-10).
 
 ## Building it
 
-From the root of a checkout, in this order. Only `plan` reads the archive, and
-only `fetch` touches the network.
+From the root of a checkout, in this order. Only `plan` reads the archive. No verb
+reads a page: `split` takes the article text already under the set's `articles/`
+folder, so the frozen set needs no more and a new set needs its text from a reader
+built for that request.
 
 ```powershell
 python backend/utilities/build_reference_dataset.py plan --day 2026-09-01
-python backend/utilities/build_reference_dataset.py fetch
 python backend/utilities/build_reference_dataset.py split
 python backend/utilities/build_reference_dataset.py verify
 ```
+
+`split` records the cleaner's identity on each row, so run it under the machine
+listener that serves the cleaner. `plan` and `verify` do not reach it:
+`bun run --no-install services/host-probes/src/api/run-listener-task.ts -- python backend/utilities/build_reference_dataset.py split`
+([how a command gets the listener](../reference/source-text-api.md#run-a-command-that-cleans)).
 
 - **`plan`** walks every committed day, subtracts the fine-tuning window and its
   holdout, and takes at most `reference_dataset.rows_per_domain_max` articles
   from each registrable domain, round-robin. Without that cap the set is the two
   largest wire services and a tail.
-- **`fetch`** takes each article's text, honouring `robots.txt`, one request at a
-  time with `reference_dataset.request_delay_seconds` between them. It is
-  resumable: an article already on disk is skipped, so an interrupted pass is
-  restarted rather than redone. The text crosses the trust boundary once, through
-  the same trafilatura-plus-sanitizer path the pipeline uses (Guardrail #11).
 - **`split`** draws the split and **refuses to write anything** if any check
   above fails. It names what failed.
 - **`verify`** re-runs every check over what is committed, and adds one more: the

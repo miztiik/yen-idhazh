@@ -10,15 +10,23 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient
-from load_caller_settings import CallerAnalysisSettings, load_caller_settings
+from local_api_host.compose_api import bind_application, compose_api
 from local_api_host.compose_applications import compose_applications
-from local_api_host.contracts import HostSettings, ListenerSettings
-from project_gliner_analysis import EVENT_FIELDS, event_structure, project_entity_request
-from pydantic import TypeAdapter, ValidationError
-from serve_apis import create_app as create_shared_app
-from text_analysis.load_service_settings import load_service_settings
+from local_api_host.contracts import HostSettings
+from local_api_host.create_api_component import (
+    ApiComponentRuntime,
+    HealthRenderer,
+    HostEventDataFactory,
+    HostEventSink,
+    HostRefusalCode,
+    HostRequestContext,
+    RenderedHealth,
+)
+from pydantic import BaseModel, ValidationError
+from starlette.requests import Request
+from starlette.responses import Response
 
 from gliner_api.configure_native_diagnostics import (
     NativeDiagnosticError,
@@ -26,12 +34,11 @@ from gliner_api.configure_native_diagnostics import (
     filter_encoder_deprecation,
     native_operation,
 )
-from gliner_api.create_api_component import create_app
+from gliner_api.create_api_component import create_app, create_host_settings
 from gliner_api.declare_analysis_contracts import AnalysisSchema, AnalyzeTextRequest
 from gliner_api.declare_api_contracts import (
     ANALYZE_TEXT_PATH,
     API_VERSION,
-    APPLICATION_TITLE,
     HEALTH_PATH,
     SCHEMA_PATH,
     ErrorResult,
@@ -40,7 +47,12 @@ from gliner_api.declare_api_contracts import (
 )
 from gliner_api.declare_event_contracts import GlinerEvent
 from gliner_api.load_model import require_record_capability
-from gliner_api.load_settings import SETTINGS_VERSION, GlinerSettings, load_settings
+from gliner_api.load_settings import (
+    PREVIOUS_SETTINGS_VERSION,
+    SETTINGS_VERSION,
+    GlinerSettings,
+    load_settings,
+)
 from gliner_api.run_model import ModelRuntime
 from gliner_api.validate_analysis_results import validate_analysis_results
 
@@ -63,21 +75,7 @@ async def _open_api_client(app: FastAPI, transport: HostSettings) -> AsyncIterat
 
 
 def _transport() -> HostSettings:
-    existing = load_service_settings(ROOT).listener
-    return HostSettings(
-        title=APPLICATION_TITLE,
-        schema_version=API_VERSION,
-        health_path=HEALTH_PATH,
-        schema_path=SCHEMA_PATH,
-        listener=ListenerSettings(
-            host=existing.host,
-            port=existing.port,
-            max_body_bytes=existing.max_body_bytes,
-            body_read_timeout_ms=existing.body_read_timeout_ms,
-        ),
-        shutdown_timeout_ms=existing.shutdown_timeout_ms,
-        propagate_trace_context=True,
-    )
+    return create_host_settings(load_settings(ROOT))
 
 
 def _base_url(transport: HostSettings) -> str:
@@ -149,17 +147,36 @@ def test_strict_settings_and_requests() -> None:
     for invalid_policy in (None, True, "unknown"):
         with pytest.raises(ValidationError):
             GlinerSettings.model_validate(raw | {"overlap_policy": invalid_policy})
+    previous_20261110 = {
+        key: value for key, value in raw.items() if key != "listener"
+    } | {
+        "version": PREVIOUS_SETTINGS_VERSION,
+        "changelog": [{"version": PREVIOUS_SETTINGS_VERSION, "change": "Entity controls."}],
+    }
+    restored_20261110 = GlinerSettings.model_validate(previous_20261110)
+    assert restored_20261110.listener.host == "127.0.0.1"
+    assert restored_20261110.listener.port == 3021
+    assert restored_20261110.entity_confidence_threshold == 0.8
+    assert restored_20261110.overlap_policy == "disallow"
     previous = {
         key: value for key, value in raw.items()
-        if key not in {"entity_confidence_threshold", "overlap_policy"}
+        if key not in {"listener", "entity_confidence_threshold", "overlap_policy"}
     } | {
         "version": API_VERSION,
         "changelog": [{"version": API_VERSION, "change": "Initial settings."}],
     }
     historical = GlinerSettings.model_validate(previous)
+    assert historical.listener.host == "127.0.0.1"
+    assert historical.listener.port == 3021
     assert historical.entity_confidence_threshold == 0.5
     assert historical.overlap_policy is None
     for malformed in (
+        {key: value for key, value in raw.items() if key != "listener"},
+        raw | {"listener": raw["listener"] | {"host": "0.0.0.0"}},
+        raw | {"listener": raw["listener"] | {"port": 0}},
+        previous_20261110 | {"listener": raw["listener"]},
+        previous_20261110 | {"overlap_policy": None},
+        previous | {"listener": raw["listener"]},
         previous | {"entity_confidence_threshold": 0.8},
         previous | {"overlap_policy": "disallow"},
         raw | {"version": "2026-11-07"},
@@ -168,6 +185,7 @@ def test_strict_settings_and_requests() -> None:
         with pytest.raises(ValidationError):
             GlinerSettings.model_validate(malformed)
     assert settings.version == SETTINGS_VERSION
+    assert settings.listener.port == 3021
 
 
 def test_native_entity_defaults_preserve_overrides_and_other_tasks() -> None:
@@ -199,45 +217,32 @@ def test_native_entity_defaults_preserve_overrides_and_other_tasks() -> None:
 
 
 def test_caller_configuration_uses_native_schema_and_the_ordered_presentation_offering() -> None:
-    labels = list(dict.fromkeys(load_service_settings(ROOT).named_entities.label_map.values()))
-    caller = load_caller_settings(ROOT, labels)
-    assert list(caller.analysis_schema.entities or []) == labels
-    assert caller.include_confidence
-    assert caller.include_spans
-    request = AnalyzeTextRequest.model_validate({
-        "text": "a",
-        "schema": caller.analysis_schema.model_dump(exclude_none=True),
-        "include_confidence": caller.include_confidence,
-        "include_spans": caller.include_spans,
-    })
-    wire = request.model_dump(by_alias=True, exclude_none=True)
-    assert project_entity_request(wire)["labels"] == labels
-    assert event_structure(wire) is not None
+    spacy_raw = json.loads((ROOT / "config" / "text-analysis" / "settings.json").read_text("utf-8"))
+    labels = list(dict.fromkeys(spacy_raw["named_entities"]["label_map"].values()))
+    caller = json.loads((ROOT / "config" / "text-analysis" / "caller.json").read_text("utf-8"))
+    assert list(caller["schema"]["entities"]) == labels
+    assert caller["include_confidence"] is True
+    assert caller["include_spans"] is True
+    request = AnalyzeTextRequest.model_validate_json(
+        json.dumps(
+            {
+                "text": "a",
+                "schema": caller["schema"],
+                "include_confidence": caller["include_confidence"],
+                "include_spans": caller["include_spans"],
+            }
+        ),
+        strict=True,
+    )
     structures = request.analysis_schema.structures
     assert structures is not None
-    assert [field.name for field in structures["events"].fields] == list(EVENT_FIELDS)
-    with pytest.raises(ValueError, match="presentation offering"):
-        load_caller_settings(ROOT, list(reversed(labels)))
-    raw = TypeAdapter(CallerAnalysisSettings).dump_python(caller, by_alias=True, exclude_none=True)
-    entity_only = raw | {
-        "schema": {"entities": raw["schema"]["entities"]},
-        "include_confidence": False, "include_spans": False,
-    }
-    compact = TypeAdapter(CallerAnalysisSettings).validate_json(
-        json.dumps(entity_only), strict=True
-    )
-    assert compact.analysis_schema.structures is None
-    assert not compact.include_confidence
-    assert not compact.include_spans
-    for malformed in (
-        raw | {"version": API_VERSION},
-        raw | {"include_confidence": 1},
-        raw | {"include_spans": "true"},
-        raw | {"extra": True},
-        raw | {"schema": {"entities": ["person"]}},
-    ):
-        with pytest.raises(ValidationError):
-            TypeAdapter(CallerAnalysisSettings).validate_json(json.dumps(malformed), strict=True)
+    assert [field.name for field in structures["events"].fields] == [
+        "action",
+        "actors",
+        "objects",
+        "times",
+        "places",
+    ]
 
 
 def test_native_result_boundaries() -> None:
@@ -455,7 +460,7 @@ async def test_unready_api_guards_schema_and_disabled_state(tmp_path: Path) -> N
     settings = load_settings(ROOT)
     transport = _transport()
     events = io.StringIO()
-    cold = create_app(settings, transport, root=tmp_path, stream=events)
+    cold = create_app(settings, root=tmp_path, stream=events)
     async with _open_api_client(cold, transport) as client:
         health = await client.get(HEALTH_PATH)
         assert health.status_code == 503
@@ -497,10 +502,77 @@ async def test_unready_api_guards_schema_and_disabled_state(tmp_path: Path) -> N
         assert ErrorResult.model_validate_json(refusal.content).error.code == "SERVICE_DISABLED"
 
 
+class _PeerHealth(BaseModel):
+    ready: bool
+
+
+def _peer_app(base: HostSettings) -> FastAPI:
+    router = APIRouter()
+
+    @router.post("/api/2026-11-08/peer-operation")
+    async def peer_operation() -> Response:
+        return Response("{}", media_type="application/json")
+
+    async def noop() -> None:
+        return None
+
+    async def observe_health() -> _PeerHealth:
+        return _PeerHealth(ready=True)
+
+    async def refuse(_request: Request, _code: HostRefusalCode) -> Response:
+        return Response("{}", status_code=403, media_type="application/json")
+
+    async def ignore_event(_context: object, _data: str) -> None:
+        return None
+
+    def render_health(_context: HostRequestContext, health: _PeerHealth) -> RenderedHealth:
+        return RenderedHealth(
+            response=Response("{}", status_code=200, media_type="application/json"),
+            ready=health.ready,
+        )
+
+    peer_settings = base.model_copy(
+        update={
+            "title": "peer-api",
+            "health_path": "/api/2026-11-08/get-peer-health",
+            "schema_path": "/api/2026-11-08/get-peer-schema",
+        }
+    )
+    return compose_api(
+        peer_settings,
+        ApiComponentRuntime[_PeerHealth](
+            router=router,
+            state=object(),
+            start=noop,
+            shutdown=noop,
+            observe_health=observe_health,
+            refuse_requests={"/api/2026-11-08/peer-operation": refuse},
+            default_refusal=refuse,
+        ),
+        HealthRenderer[_PeerHealth](response_model=_PeerHealth, render=render_health),
+        HostEventSink[_PeerHealth, str](
+            data=HostEventDataFactory[_PeerHealth, str](
+                started=lambda: "started",
+                ready=lambda _health, _duration: "ready",
+                stopped=lambda: "stopped",
+                failed=lambda _failure: "failed",
+            ),
+            started=ignore_event,
+            ready=ignore_event,
+            stopped=ignore_event,
+            failed=ignore_event,
+            aclose=noop,
+        ),
+    )
+
+
 def test_composition_rejects_invalid_applications_and_shared_bounds() -> None:
-    aggregate = create_shared_app(ROOT, stream=io.StringIO())
-    spacy, gliner = aggregate.application_bindings
     settings = load_settings(ROOT)
+    gliner_app = create_app(settings, root=ROOT, stream=io.StringIO())
+    gliner = bind_application(gliner_app)
+    peer_app = _peer_app(gliner.host_settings)
+    aggregate = compose_applications((peer_app, gliner_app))
+    assert len(aggregate.application_bindings) == 2
     collision = create_app(
         settings, gliner.host_settings, root=ROOT, stream=io.StringIO()
     )
@@ -516,7 +588,7 @@ def test_composition_rejects_invalid_applications_and_shared_bounds() -> None:
     mismatch = create_app(settings, different_listener, root=ROOT, stream=io.StringIO())
 
     async def close_events() -> None:
-        for app in (spacy.app, gliner.app, collision, mismatch):
+        for app in (peer_app, gliner_app, collision, mismatch):
             await app.state.host_events.aclose()
 
     try:
@@ -525,11 +597,11 @@ def test_composition_rejects_invalid_applications_and_shared_bounds() -> None:
         with pytest.raises(TypeError, match="complete native"):
             compose_applications((FastAPI(),))
         with pytest.raises(ValueError, match="exactly once"):
-            compose_applications((spacy.app, spacy.app))
+            compose_applications((peer_app, peer_app))
         with pytest.raises(ValueError, match="must not collide"):
-            compose_applications((gliner.app, collision))
+            compose_applications((gliner_app, collision))
         with pytest.raises(ValueError, match="share listener"):
-            compose_applications((spacy.app, mismatch))
+            compose_applications((peer_app, mismatch))
     finally:
         asyncio.run(close_events())
 

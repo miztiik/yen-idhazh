@@ -1,0 +1,29 @@
+{
+  "name": "@idhazh/digest-publication",
+  "version": "2026.12.19",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./corpus-admission": "./src/admit-digest-corpus.ts",
+    "./day-metrics-ledger": "./src/read-day-metrics-ledger.ts"
+  },
+  "description": "Assemble and project validated digest publication inputs without adding published-site dependencies.",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@idhazh/common-contracts": "file:../../packages/common-contracts",
+    "@idhazh/harvest-corpus": "file:../../services/harvest-corpus",
+    "@idhazh/ledger-file-writer": "file:../../packages/ledger-file-writer",
+    "@idhazh/serve-pipeline-apis": "file:../../services/serve-pipeline-apis",
+    "@idhazh/text-encoder": "file:../../services/text-encoder",
+    "@idhazh/visuals": "file:../visuals",
+    "@unicode/unicode-15.0.0": "2.1.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -6,9 +6,10 @@ import hashlib
 import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 import pytest
+from pipeline._builders import plan
 from pydantic import ValidationError
 from support.ledger import seed_scores
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, read_text
@@ -21,16 +22,9 @@ from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.knobs.extract import ExtractConfig
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.evals import writer
-from idhazh.evals.hhem import (
-    HHEM_REVISION,
-    HhemScorer,
-    _with_transformers_5_tied_weights,
-    is_pinned,
-    weights_digest,
-)
 from idhazh.evals.metrics import (
     compression,
     scorer_version,
@@ -137,9 +131,7 @@ def test_a_committed_shard_under_the_wide_header_still_parses_row_by_row() -> No
 
 def _row_for(article: Article) -> EvalRow:
     """One ledger row for one article, with everything else held still."""
-    item = RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json")).items[
-        0
-    ]
+    item = plan().items[0]
     written = Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json"))
     return to_eval_row(
         item=item,
@@ -206,9 +198,7 @@ def test_the_lengths_do_not_move_when_the_scored_text_does() -> None:
     article = Article.from_json(read_text(CONTRACT_FIXTURES_DIR / "article" / "truncated.json"))
     row = _row_for(article)
     other = to_eval_row(
-        item=RunPlan.from_json(
-            read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json")
-        ).items[0],
+        item=plan().items[0],
         article=article,
         summary=Summary.from_json(read_text(CONTRACT_FIXTURES_DIR / "summary" / "ok.json")),
         full_text=ARTICLE,
@@ -266,13 +256,11 @@ def test_an_old_payload_that_was_never_cut_knows_its_own_length() -> None:
 _PAGE = FIXTURES_DIR / "pages" / "article.html"
 _PAGE_URL = "https://newsroom.example-grid.com/2026/08/reactor-order"
 _PAGE_ITEM = PlannedItem(
-    item_id="energy-01",
+    item_id="article-0000000000000001",
     url_key=derive_url_key(_PAGE_URL),
-    source_url=_PAGE_URL,
     canonical_url=_PAGE_URL,
     source_id="grid-newsroom",
     tier=1,
-    vertical="energy",
     title="Example Grid orders four small modular reactors",
     rank_score=1.4,
 )
@@ -439,48 +427,6 @@ def test_the_scorer_version_no_longer_names_a_counterweight_nothing_reads() -> N
     )
     assert "lead=" not in stamp
     assert stamp.endswith("bands=0.80/0.50")
-
-
-# --- The instrument is pinned, and says so -----------------------------------
-
-
-def test_the_configured_scorer_revision_is_immutable() -> None:
-    """It was the branch name `main` until 2026-08-26. A branch moves, and a
-    faithfulness floor read off a moving instrument measures nothing (Guardrail #10)."""
-    assert is_pinned(HHEM_REVISION)
-
-
-def test_the_hhem_adapter_initializes_the_transformers_5_tied_weight_map() -> None:
-    """The pinned remote class predates the field Transformers 5 reads while loading."""
-
-    class LegacyHhem:
-        _tied_weights_keys: ClassVar[dict[str, str]] = {
-            "classifier.weight": "shared.weight"
-        }
-
-        def __init__(self, marker: str) -> None:
-            self.marker = marker
-
-    compatible = _with_transformers_5_tied_weights(LegacyHhem)
-    model = compatible("loaded")
-
-    assert model.marker == "loaded"
-    assert model.all_tied_weights_keys == {
-        "t5.transformer.encoder.embed_tokens.weight": "t5.transformer.shared.weight",
-        "classifier.weight": "shared.weight",
-    }
-
-
-@pytest.mark.parametrize("revision", ["main", "v2.1", "refs/heads/main", ""])
-def test_a_pointer_is_not_a_pin(revision: str) -> None:
-    assert not is_pinned(revision)
-
-
-def test_a_scorer_that_never_loaded_cannot_name_its_weights() -> None:
-    """The old fallback hashed the name it was asked for, which validated and
-    said nothing about the bytes that ran."""
-    with pytest.raises(RuntimeError, match="has not loaded"):
-        weights_digest(HhemScorer())
 
 
 # --- Filing measurements -------------------------------------------------------

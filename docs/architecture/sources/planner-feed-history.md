@@ -1,6 +1,6 @@
 # Feed history used by the TypeScript planner
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-20
 
 Which saved observations can change feed rest and measured reliability?
 The isolated planner reads required `feed-health-state` fields from intact
@@ -83,6 +83,11 @@ indexes, the planner reads the completed Parquet files in that day's folder
 directly. It needs no raw `index.json` and does not wait for compaction. A
 missing raw folder is missing evidence, not a known-empty day. Compact
 coverage and explicit `published_days` inputs keep their existing precedence.
+The planner reads these days over `collect.published_window_days`, the window
+the publication step reads
+([why](freshness.md#the-planner-and-the-publication-step-read-one-published-window)),
+so on a ledger younger than that window most days are missing evidence, and a
+missing day never refuses planning.
 
 The current planner family reads late raw rows beside the selected compact
 period. Identical representations count once. Distinct attempts retain their
@@ -185,8 +190,7 @@ URL's reliability, rest or request spend.
 
 Catalog retirement remains a curated source setting. The planner can also
 save a proven retirement decision in its existing health ledger when both
-configured recovery gates hold. It does not create another retirement store
-or modify the separate Python retirement machinery.
+configured recovery gates hold. It does not create another retirement store.
 
 Publication-URL exclusions and settled-failure checks use genuine external
 published and item-health evidence captured before fetching. Selected articles
@@ -205,9 +209,12 @@ feed-failure attribution. Selection does not read publisher-exposure
 counts or selected-metadata linkage. Curated publisher identity remains
 metadata; current-run diversity counts use feed IDs and canonical website
 keys, as [curation](feed-curation.md#current-score-and-exact-choice) defines.
-Shared item-health files retain their Python format. Native input projection
-ignores `robots_denied`, `robots_unreachable` and `summary_too_short` without rejecting their files;
-other configured same-day earlier failures still exclude an article.
+Plan consumes a projection of `date`, `url_key`, `outcome` and `code` from
+the shared item-health format. The [ledger's raw identity rule](../contracts/persistence.md#the-envelope-inside-the-file)
+applies before projection, so a row remains valid when its source run is not
+the filing run. Plan ignores `robots_denied`, `robots_unreachable` and
+`summary_too_short` without rejecting their files; other configured same-day
+earlier failures still exclude an article.
 
 ## Design rationale
 

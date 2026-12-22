@@ -3,6 +3,7 @@ import { get } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { z } from "zod";
+import { SERVING_SERIES } from "@idhazh/common-contracts";
 import { readCouncilJson } from "./council-invocation";
 
 const AppOrigin = z.object({ model_server: z.object({ base_url: z.string() }) });
@@ -68,17 +69,10 @@ export function requireNativeModelIdentity(body: string, weights: string, alias:
   }
 }
 
-const NativeCounters = {
-  promptTokens: "llamacpp:prompt_tokens_total",
-  promptSeconds: "llamacpp:prompt_seconds_total",
-  generationTokens: "llamacpp:tokens_predicted_total",
-  generationSeconds: "llamacpp:tokens_predicted_seconds_total",
-  contextPeak: "llamacpp:n_tokens_max",
-} as const;
 const DecimalCounter = /^([+-]?)(\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?$/;
 
 export function readCouncilServingCounters(body: string) {
-  const names = new Set<string>(Object.values(NativeCounters));
+  const names = new Set<string>(Object.values(SERVING_SERIES));
   const samples = new Map<string, string | null>();
   for (const line of body.split(/\r?\n/)) {
     const [, name, value] = /^(\S+)(?:\s+(.*))?$/.exec(line.trim()) ?? [];
@@ -104,10 +98,14 @@ export function readCouncilServingCounters(body: string) {
     return tokenCount === null || !Number.isFinite(duration) || duration < 0
       ? [null, null] as const : [tokenCount, duration] as const;
   }
-  const [server_prompt_tokens, server_prompt_seconds] = pair(NativeCounters.promptTokens, NativeCounters.promptSeconds);
-  const [server_generation_tokens, server_generation_seconds] = pair(NativeCounters.generationTokens, NativeCounters.generationSeconds);
-  const server_context_peak_tokens = count(NativeCounters.contextPeak) || null;
-  return server_prompt_tokens === null && server_generation_tokens === null && server_context_peak_tokens === null ? null : {
-    server_prompt_tokens, server_prompt_seconds, server_generation_tokens, server_generation_seconds, server_context_peak_tokens,
+  const [promptTokens, promptSeconds] = pair(SERVING_SERIES.promptTokens, SERVING_SERIES.promptSeconds);
+  const [generationTokens, generationSeconds] = pair(SERVING_SERIES.generationTokens, SERVING_SERIES.generationSeconds);
+  const contextPeak = count(SERVING_SERIES.contextPeak) || null;
+  return promptTokens === null && generationTokens === null && contextPeak === null ? null : {
+    [SERVING_SERIES.promptTokens]: promptTokens,
+    [SERVING_SERIES.promptSeconds]: promptSeconds,
+    [SERVING_SERIES.generationTokens]: generationTokens,
+    [SERVING_SERIES.generationSeconds]: generationSeconds,
+    [SERVING_SERIES.contextPeak]: contextPeak,
   };
 }

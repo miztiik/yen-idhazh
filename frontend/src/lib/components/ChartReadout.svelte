@@ -84,7 +84,7 @@
 	const compactSeries = $derived(compact && readout !== null && 'series' in readout && readout.series.length === 1);
 	/** The hint line's words: the keys, what one column still offers, or none. */
 	const said = $derived(view?.one ? hintOne : hint);
-	const tap = $derived(touchHint && view?.shape === 'columns' && !view.one);
+	const tap = $derived(touchHint && said !== '' && view !== null && !view.one);
 </script>
 
 {#if view}
@@ -151,7 +151,7 @@
 			{'\u00a0'}
 		</p>
 	{/if}
-	{#if tap}<p class="readout-hint tap-hint mt-2 text-text-tertiary">Tap the plot to read its values.</p>{/if}
+	{#if tap}<p class="readout-hint tap-hint mt-2 text-text-tertiary">{view?.shape === 'record' ? 'Tap a row to read its values.' : 'Tap the plot to read its values.'}</p>{/if}
 {/if}
 
 <style>

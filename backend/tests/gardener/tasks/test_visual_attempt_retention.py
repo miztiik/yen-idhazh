@@ -1,4 +1,4 @@
-"""Does the shipped visual attempt policy pack full records and then delete expired months?"""
+"""Does the shipped visual attempt policy keep full records through yearly packing?"""
 
 from datetime import date
 from hashlib import sha256
@@ -9,7 +9,6 @@ from support.ledger import writer_identity
 
 from idhazh import ledger
 from idhazh.contracts.file_envelope import Period
-from idhazh.contracts.knobs.gardener import CompactionPolicy
 from idhazh.contracts.ledger_index import CompactIndex
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.contracts.visual import PlanDecision
@@ -18,7 +17,7 @@ from idhazh.contracts.visual_telemetry import VisualAttemptRow
 from idhazh.ledger import json_lines, parquet
 from idhazh.ledger.persist import file_columns
 
-from ._task import declared, run_task
+from ._task import run_task
 
 pytestmark = pytest.mark.contract
 TASK = "compact-visual-design-attempts"
@@ -39,7 +38,7 @@ def _write_an_old_file_without_the_reason(path: Path, version: str) -> None:
     ))
 
 
-def test_shipped_policy_retains_full_rows_then_deletes_without_an_aggregate(tmp_path: Path) -> None:
+def test_shipped_policy_keeps_full_rows_until_yearly_expiry(tmp_path: Path) -> None:
     state = tmp_path / "state"
     row = VisualAttemptRow(
         version=VisualAttemptRow.schema_version(),
@@ -80,16 +79,15 @@ def test_shipped_policy_retains_full_rows_then_deletes_without_an_aggregate(tmp_
     monthly = ledger.compact_path(state, LEDGER, Period.MONTHLY, "2026-08")
     assert ledger.load([monthly], model=VisualAttemptRow) == [legacy, row]
     assert not daily.exists()
-    run_task(TASK, tmp_path, today=date(2027, 11, 16), period_range=("2026-08", "2026-08"),
-             max_periods_per_run=40)
-    assert monthly.exists(), "14 absorbed months are retained before the keep line moves"
-    run_task(TASK, tmp_path, today=date(2027, 12, 16), period_range=("2026-08", "2026-08"),
-             max_periods_per_run=40)
+    for wake in (date(2027, 4, 4), date(2027, 4, 5), date(2027, 4, 6)):
+        run_task(TASK, tmp_path, today=wake, max_periods_per_run=240)
+    yearly = ledger.compact_path(state, LEDGER, Period.YEARLY, "2026")
+    assert ledger.load([yearly], model=VisualAttemptRow) == [legacy, row]
     assert not monthly.exists()
+    run_task(TASK, tmp_path, today=date(2029, 12, 31), period_range=("2026-01", "2026-12"))
+    assert yearly.exists()
+    run_task(TASK, tmp_path, today=date(2030, 1, 1), period_range=("2026-01", "2026-12"))
+    assert not yearly.exists()
     assert ledger.load_days(state, LEDGER, [row.date], model=VisualAttemptRow) == []
-    index = CompactIndex.read(ledger.compact_index_path(state, LEDGER, Period.MONTHLY))
-    assert not any(entry.covers == "2026-08" for entry in index.period_entries)
-    policy = declared()[TASK]
-    assert isinstance(policy, CompactionPolicy)
-    assert policy.monthly_window.model_dump() == {"unit": "months", "value": 14}
-    assert policy.monthly_keep_days is None
+    index = CompactIndex.read(ledger.compact_index_path(state, LEDGER, Period.YEARLY))
+    assert index.expired_through == "2026"

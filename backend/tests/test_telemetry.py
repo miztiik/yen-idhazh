@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any, Final, get_args, get_origin
 
 import pytest
+from pipeline._builders import plan
 from pydantic import StringConstraints, TypeAdapter
 from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
 
@@ -40,21 +41,24 @@ from idhazh.contracts.item_health import (
     ItemOutcome,
     ItemStage,
 )
-from idhazh.contracts.run_plan import PlannedItem, RunPlan
+from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
 from idhazh.elements import ExtractionHealth
-from idhazh.fetch import BLOCKED_REASONS, FetchResult, refused
+from idhazh.fetch import BLOCKED_REASONS, ROBOTS_REFUSALS, FetchResult
 from idhazh.llm.server import Completion, parse_completion
 from idhazh.stages.common import _log_no_reply
 from idhazh.telemetry.census import EXTRACTION_CELLS
 
 
-def plan() -> RunPlan:
-    return RunPlan.from_json(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-
-
 def item() -> PlannedItem:
     return plan().items[0]
+
+
+def robots_refusal(permission: RobotsOutcome) -> FetchResult:
+    """The result a run recorded when a host's robots file said no, or could not be read."""
+    return FetchResult(
+        FetchOutcome.ROBOTS_DENIED, detail=ROBOTS_REFUSALS[permission], robots=permission
+    )
 
 
 def article() -> Article:
@@ -94,14 +98,14 @@ def row_for(code: FailureCode) -> ItemHealthRow:
         case FailureCode.ROBOTS_DENIED:
             failed = extract.to_article(
                 item(),
-                refused(RobotsOutcome.DENIED),
+                robots_refusal(RobotsOutcome.DENIED),
                 config=settings.app.extract,
                 fetched_at="2026-08-21T06:00:00Z",
             )
         case FailureCode.ROBOTS_UNREACHABLE:
             failed = extract.to_article(
                 item(),
-                refused(RobotsOutcome.UNREACHABLE),
+                robots_refusal(RobotsOutcome.UNREACHABLE),
                 config=settings.app.extract,
                 fetched_at="2026-08-21T06:00:00Z",
             )
@@ -237,7 +241,6 @@ def row_for(code: FailureCode) -> ItemHealthRow:
         case FailureCode.UNSUPPORTED_FORM:
             payload = item().model_dump(mode="json")
             payload["canonical_url"] = "https://newsroom.example-grid.com/paper.pdf"
-            payload["source_url"] = payload["canonical_url"]
             payload["url_key"] = derive_url_key(payload["canonical_url"])
             pdf_item = item().model_validate(payload)
             failed = extract.to_article(
@@ -419,7 +422,7 @@ def test_current_and_historical_failure_codes_retain_their_typed_outcomes(code: 
 
 
 @pytest.mark.parametrize("permission", [RobotsOutcome.DENIED, RobotsOutcome.UNREACHABLE])
-def test_every_refusal_the_fetcher_writes_arrives_here_typed(
+def test_every_robots_refusal_a_run_recorded_arrives_here_typed(
     permission: RobotsOutcome,
 ) -> None:
     """The two modules spell the reason once, in `fetch`, and read it back here.
@@ -431,7 +434,7 @@ def test_every_refusal_the_fetcher_writes_arrives_here_typed(
     settings = config.load(CONFIG_DIR)
     article = extract.to_article(
         item(),
-        refused(permission),
+        robots_refusal(permission),
         config=settings.app.extract,
         fetched_at="2026-08-21T06:00:00Z",
     )
@@ -444,7 +447,7 @@ def test_every_refusal_the_fetcher_writes_arrives_here_typed(
 
 
 @pytest.mark.parametrize("reason", sorted(BLOCKED_REASONS))
-def test_every_address_the_fetcher_blocks_arrives_here_typed(reason: str) -> None:
+def test_every_blocked_address_reason_a_run_recorded_arrives_here_typed(reason: str) -> None:
     """The same drift, one branch along: `fetch` owns the reasons and this reads them."""
     settings = config.load(CONFIG_DIR)
     article = extract.to_article(
@@ -474,6 +477,7 @@ def test_a_finished_item_reaches_publish_ok() -> None:
     assert row.stage is ItemStage.PUBLISH
     assert row.outcome is ItemOutcome.OK
     assert row.code is None
+    assert row.vertical is None, "the planner names a feed for an article and never a vertical"
     assert (row.fetch_ms, row.extract_ms, row.summarize_ms) == (123, 45, 678)
 
 
@@ -559,7 +563,7 @@ def _a_cell(name: str, annotation: Any) -> Any:
 def a_recorded_row(**overrides: Any) -> ItemHealthRow:
     """The row a shard seals for an item, with every column it can carry filled.
 
-    The identity cells come from the run-plan fixture so they agree with each
+    The identity cells come from the recorded selection so they agree with each
     other. The state cells are pinned because the contract pairs them: a row
     carries `http_status` only where it stopped at the fetch, and a failure code
     only where the stage it names can fail that way. The two call slots are
@@ -580,7 +584,6 @@ def a_recorded_row(**overrides: Any) -> ItemHealthRow:
         item_id=planned.item_id,
         url_key=planned.url_key,
         canonical_url=planned.canonical_url,
-        vertical=planned.vertical,
         source_id=planned.source_id,
         stage=ItemStage.FETCH,
         outcome=ItemOutcome.FAILED,
@@ -703,7 +706,7 @@ def test_a_sixteen_column_item_health_row_reads_as_unmeasured() -> None:
         item_id=item().item_id,
         url_key=item().url_key,
         canonical_url=item().canonical_url,
-        vertical=item().vertical,
+        vertical="ai",
         source_id=item().source_id,
         stage=ItemStage.PUBLISH,
         outcome=ItemOutcome.OK,
@@ -1112,7 +1115,7 @@ def test_a_row_written_before_the_pre_cap_column_reads_as_unmeasured() -> None:
         item_id=item().item_id,
         url_key=item().url_key,
         canonical_url=item().canonical_url,
-        vertical=item().vertical,
+        vertical="ai",
         source_id=item().source_id,
         stage=ItemStage.PUBLISH,
         outcome=ItemOutcome.OK,
@@ -1221,7 +1224,7 @@ def test_a_row_written_before_the_shard_column_reads_as_unclaimed() -> None:
         item_id=item().item_id,
         url_key=item().url_key,
         canonical_url=item().canonical_url,
-        vertical=item().vertical,
+        vertical="ai",
         source_id=item().source_id,
         stage=ItemStage.PUBLISH,
         outcome=ItemOutcome.OK,

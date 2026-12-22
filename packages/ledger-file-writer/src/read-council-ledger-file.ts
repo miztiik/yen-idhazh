@@ -4,6 +4,7 @@ import { CountSchema, NonEmptySchema, RowIdentitySchema, RunIdSchema, SchemaVers
 import type { CompactIndex, FileEnvelope } from "@idhazh/common-contracts";
 import { z } from "zod";
 import type { CouncilLedgerSpec } from "./council-ledger-registration";
+import { CouncilLedgerEvidenceRefused } from "./council-ledger-source";
 import { readLedgerParquetEnvelope } from "./parquet/read-ledger-envelope";
 import { checkParquetFields, readVerifiedParquetRows } from "./parquet/read-verified-table";
 import { initializeParquetWasm } from "./parquet/wasm-serializer";
@@ -12,6 +13,8 @@ import { buildIdentityCells } from "./row-identity";
 import { appendIdentityColumns } from "./row-schema";
 import { createFileId } from "./uuid/file-id";
 import { createUnitId } from "./uuid/unit-id";
+import { similarityJudgeLedgerContract } from "./judge-ledger-contract";
+import { checkSimilarityJudgeFields, readSimilarityJudgeRows } from "./read-similarity-judge-rows";
 
 export const CouncilDaySchema = z.iso.date().refine(day => !day.startsWith("0000-"));
 
@@ -43,6 +46,13 @@ function verifyEnvelope(envelope: FileEnvelope, spec: CouncilLedgerSpec, file: C
 function verifyRows(
   rows: Record<string, unknown>[], envelope: FileEnvelope, spec: CouncilLedgerSpec,
 ): VerifiedCouncilRow[] {
+  const judge = similarityJudgeLedgerContract(spec.name);
+  if (judge !== undefined) {
+    return readSimilarityJudgeRows(rows, envelope, judge).map(({ identity, row }) => ({
+      value: { date: identity.covers, run_id: identity.run_id, attempt: identity.attempt, row },
+      unitId: identity.unit_id, key: JSON.stringify(judge.settleKey.map(field => row[field])),
+    }));
+  }
   const rawIdentity = envelope.tier === "raw"
     ? buildIdentityCells(spec.name, envelope.covers, envelope.identity, envelope.unit_id) : undefined;
   return rows.map(cells => {
@@ -64,7 +74,7 @@ function verifyRows(
   });
 }
 
-export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
+function verifyFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
   if (file.period !== null && (bytes.byteLength !== file.bytes || (file.file_sha256 != null
     && createHash("sha256").update(bytes).digest("hex") !== file.file_sha256))) {
     throw failure("compact bytes differ from the index");
@@ -75,14 +85,25 @@ export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLe
     ({ envelope, rows } = readVerifiedLedgerJson(bytes));
     verifyEnvelope(envelope, spec, file);
   } else {
-    await initializeParquetWasm();
     envelope = readLedgerParquetEnvelope(bytes, failure);
     verifyEnvelope(envelope, spec, file);
     const table = readVerifiedParquetRows(bytes, envelope.content_sha256, failure);
+    const judge = similarityJudgeLedgerContract(spec.name);
+    if (judge !== undefined) checkSimilarityJudgeFields(table.fields, envelope, judge);
     checkParquetFields(table.fields.filter(field => IdentityNames.has(field.name)),
       appendIdentityColumns([], envelope.version), failure);
     rows = table.rows;
   }
   if (file.period !== null && rows.length !== file.rows) throw failure("compact row count differs from the index");
   return { envelope, rows: verifyRows(rows, envelope, spec) };
+}
+
+/** Whatever fails here is the named ledger's own evidence failing, not the runtime's or the tree's. */
+export async function verifyCouncilLedgerFile(bytes: Uint8Array, spec: CouncilLedgerSpec, file: CouncilFile) {
+  if (bytes[0] !== 0x7b) await initializeParquetWasm();
+  try {
+    return verifyFile(bytes, spec, file);
+  } catch (error) {
+    throw new CouncilLedgerEvidenceRefused(spec.name, "Council ledger file failed verification", { cause: error });
+  }
 }

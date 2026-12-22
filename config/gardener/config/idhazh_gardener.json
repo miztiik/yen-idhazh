@@ -1,7 +1,9 @@
 {
   "attempts": 6,
   "first_ledger_year": "2026",
+  "github_request_timeout_seconds": 30,
   "max_downloaded_mb": 128,
+  "max_shard_minutes": 12,
   "shards": 5,
   "task_names": [
     "compact-content-similarity-judge-holdout-pairs",
@@ -26,7 +28,6 @@
     "compact-model-guardrails-canary-verdicts",
     "compact-pages-publications",
     "compact-published",
-    "compact-digest-run-plan",
     "compact-run-shards",
     "compact-story-clusters",
     "compact-story-grouping",
@@ -37,6 +38,8 @@
     "compact-top-stories-selection-runs",
     "compact-trial-host-fingerprint",
     "compact-trial-item-health",
+    "compact-trial-summary-quality-evals",
+    "compact-trial-visual-design-attempts",
     "compact-visual-prunes",
     "compact-visual-design-attempts",
     "corpus-squash",
@@ -48,5 +51,5 @@
     "workflow-artifacts",
     "workflow-runs"
   ],
-  "version": "2026-10-06"
+  "version": "2026-12-22"
 }

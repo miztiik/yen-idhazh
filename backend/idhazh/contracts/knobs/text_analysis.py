@@ -36,7 +36,7 @@ LanguageCode = Annotated[str, StringConstraints(pattern=r"^[a-z]{2,3}$")]
 
 
 class TextAnalysisConfig(Model):
-    """Where the text-analysis service listens, its language, and how long a call may take."""
+    """Where the text-analysis service listens and what bounds a digest call."""
 
     base_url: str = Field(
         default=DEFAULT_BASE_URL,
@@ -56,6 +56,12 @@ class TextAnalysisConfig(Model):
             "job installs a model for, so one value decides both. A bare lowercase code "
             "the service lists under `languages` in `config/text-analysis/settings.json`."
         ),
+    )
+    max_response_bytes: int = Field(
+        default=8 * 1024 * 1024,
+        gt=0,
+        strict=True,
+        description="Maximum reply bytes for native digest entity and sentence evidence.",
     )
     request_timeout_seconds: float = Field(
         default=15.0,

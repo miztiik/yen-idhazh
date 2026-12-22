@@ -9,12 +9,13 @@ to the published site.
 
 ## Current availability
 
-Scheduled digests and the existing manual **Content refresh** start call
-`services/harvest-corpus` once, after worker downloads. Setup and harvest are
-optional; a valid digest can publish without either. The ordinary worker artifact
-download is unchanged. A separate, time-bounded optional step acquires corpus
-provenance and Article copies; any failure leaves mandatory assembly untouched.
-Assembly recovery does not harvest.
+The scheduled and manual **Content refresh** commands prepare an optional
+corpus update before starting the Publisher. The native caller acquires
+current-attempt Article copies and pins the manifest and its named parts
+from fetched `main` in private scratch. It calls the existing listener once
+and writes the handoff only when the returned result matches the saved seal.
+Any refusal leaves mandatory assembly and its separate worker download
+unchanged. Assembly recovery does not harvest.
 
 `dataset_root` names one lower-case folder directly under `corpus/`. The
 current collection is `corpus/harvested-articles/` on `main`: `corpus.meta.json`
@@ -86,9 +87,12 @@ with the `corpus` group on `127.0.0.1:8792`.
 New candidates come only from the current digest attempt's saved worker Article
 files. The API does not open publisher pages or read plans, summaries or scores.
 Separate optional acquisition downloads each proven current-attempt worker
-archive through the authenticated platform API and verifies its digest.
+archive through the same bounded authenticated transport and ZIP reader as
+native digest intake. It extracts only name-checked Article members.
 Its platform requests and private staging share the configured
-`operation_timeout_ms` bound. Corpus input is separated from
+`operation_timeout_ms` bound. The private handoff names the current Publisher
+writer, and only that job attempt can admit the sealed update. Retained
+recovery does not take corpus updates. Corpus input is separated from
 mandatory assembly inputs: only artifacts matching the run and revision and
 created within the matching current-attempt work job's execution window enter
 the private Article cohort. Earlier-attempt artifacts can still serve assembly,

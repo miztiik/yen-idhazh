@@ -9,6 +9,7 @@ import { PLANNER_EVENTS } from "./council-preparation-files";
 import { loadCouncilCell, readCouncilCell } from "./load-council-cell";
 import { prepareCouncilWork } from "./prepare-council-work";
 import { readCouncilRoster } from "./read-council-roster";
+import { recordSelectionFailures } from "./record-council-preparation";
 import { selectCouncilWork } from "./select-council-work";
 import { verifyCouncilWork, verifyEventFile } from "./verify-council-work";
 import { councilEvents, councilExit, errorName } from "./write-council-events";
@@ -44,12 +45,13 @@ export async function runCouncilPlanning(input: {
       }
       case "night-plan": {
         const mode = z.enum(["schedule", "workflow_dispatch"]).parse(env.EVENT_NAME) === "schedule" ? "scheduled" : "manual";
-        const selection = await selectCouncilWork({
+        const { selection, failures } = await selectCouncilWork({
           root, configRoot, signal, invocation: councilInvocation(env), roster: await readCouncilRoster(configRoot), mode,
           ...(env.DISPATCH_DATE === undefined ? {} : { requestedDate: env.DISPATCH_DATE }),
           ...(env.DISPATCH_JUDGES === undefined ? {} : { requestedJudges: env.DISPATCH_JUDGES }),
           ...(input.tonight === undefined ? {} : { tonight: input.tonight }),
         });
+        await recordSelectionFailures({ root, emit, selection, failures, signal });
         const dates = selectedDates(selection);
         if (!dates.length) dates.push(selection.anchor_date);
         await emit({ event: "night-planned", dates, judges: selection.judges.length });

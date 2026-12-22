@@ -1,6 +1,6 @@
 """What does a runner need to serve the model its config names, and is it here and correct?
 
-Six verbs, one program. They were four shell scripts and a fifth module, and
+The runtime verbs share one program. They were shell scripts and a module, and
 every one of the boundaries between them invented a format so the next one
 could read it: the pin was shell variables two scripts sourced, and the server
 command line was written NUL-joined to a file four workflow blocks read back
@@ -16,12 +16,12 @@ they are what makes the package installable at all on a cold cache - so a name
 resolved at import time would take the download down. `start-server` runs after
 the install and imports what it needs inside itself.
 
-And only the release lookup sets a request header. CPython's redirect handler
-copies every header onto a cross-host redirect target with no host check, and
-both the hub and the release CDN redirect - so a bearer token added to the byte
-download would follow the redirect to a third party. Today that is safe by
-accident, because the shell used two separate `curl` calls and only authed the
-first.
+And it sets no request header at all. The one request that carries a credential,
+the release lookup, is made by `tools/select-runtime-release`, which refuses a
+redirect. CPython's redirect handler copies every header onto a cross-host
+redirect target with no host check, and both the hub and the release CDN
+redirect - so a bearer token added to a byte download here would follow the
+redirect to a third party.
 """
 
 from __future__ import annotations
@@ -43,39 +43,23 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import IO, TYPE_CHECKING, Final
 
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utilities import model_refs
+from utilities.runtime_release import RuntimeRelease
 
 if TYPE_CHECKING:
     from idhazh.contracts.task_performance import TaskPerformanceOutcome
-
-#: The pin: which llama.cpp build, which asset of that release, and the digest
-#: of the archive that asset is. One home, because it used to be written in six
-#: places that had to change together - five workflow `env:` blocks and nothing
-#: that read them against each other. Miss one on an upgrade and a case runs on
-#: a build production does not run, which is a measurement about a binary
-#: nobody ships (Guardrail #10).
-#:
-#: The digest is the release API's own `digest` for that asset. It was confirmed
-#: on 2026-11-13 by downloading the 23,311,084-byte archive and hashing it.
-PIN_FILE: Final = Path("config/llama-cpp-pin.json")
-
-#: What a cache key names the build as, and the key a step publishes it under.
-PIN_OUTPUT_KEY: Final = "llama_cpp_build"
 
 #: Where the runtime lands. It is a cache path beside the weights, so the two
 #: restore together and a job never holds a binary without the bytes it decodes.
 BIN_DIR: Final = Path("backend/bin")
 
 SERVER_BINARY: Final = BIN_DIR / "llama-server"
-
-#: The release this project installs from, named once.
-RELEASE_API: Final = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags"
 
 #: Where a model file is fetched from. `?download=true` asks the hub for the
 #: bytes rather than the page about them, and the revision is a commit rather
@@ -142,22 +126,6 @@ RETRIABLE_ERRORS: Final = (
     http.client.IncompleteRead,
     TimeoutError,
 )
-
-
-def _pin() -> dict[str, str]:
-    """The three pinned values, refused by name rather than read as whatever is there."""
-    declared = json.loads(PIN_FILE.read_text(encoding="utf-8"))
-    values = {}
-    for key, rule, says in (
-        ("build", model_refs.SEGMENT_RE, "not one path segment"),
-        ("asset", model_refs.SEGMENT_RE, "not one path segment"),
-        ("sha256", model_refs.SHA256_RE, "not a 64-character digest"),
-    ):
-        value = str(declared.get(key, ""))
-        if not rule.fullmatch(value):
-            raise SystemExit(f"{PIN_FILE.as_posix()}: {key}:\n  {says}: {value!r}")
-        values[key] = value
-    return values
 
 
 def _elapsed(started: float) -> float:
@@ -273,33 +241,6 @@ def _digest_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _asset_url(build: str, asset: str) -> str:
-    """Where the release API says that asset is.
-
-    Authenticated, and it is the one place in this module that sets a header:
-    every shard asks at once and anonymous `api.github.com` allows sixty
-    requests an hour, which a ceiling of eight shards on a cold cache would
-    spend on retries.
-    """
-    token = os.environ.get("GITHUB_TOKEN", "")
-    if not token:
-        raise SystemExit("GITHUB_TOKEN must be set to look the pinned release up")
-    ask = urllib.request.Request(
-        f"{RELEASE_API}/{build}", headers={"Authorization": f"Bearer {token}"}
-    )
-    with urllib.request.urlopen(ask, timeout=READ_TIMEOUT_SECONDS) as response:
-        release = json.load(response)
-    assets = {
-        str(one.get("name")): str(one.get("browser_download_url")) for one in release["assets"]
-    }
-    if asset not in assets:
-        raise SystemExit(
-            f"the pinned llama.cpp asset is not in release {build}: {asset!r}\n"
-            f"  the release carries: {sorted(assets)}"
-        )
-    return assets[asset]
-
-
 def _unpacked_server(root: Path) -> Path:
     """The directory holding `llama-server`, found by walking every entry.
 
@@ -314,22 +255,29 @@ def _unpacked_server(root: Path) -> Path:
     raise SystemExit(f"the unpacked archive holds no {SERVER_BINARY.name}: {root.as_posix()}")
 
 
-def install_runtime() -> None:
-    """Put the pinned llama.cpp build on this runner, and nothing else."""
-    pin = _pin()
-    url = _asset_url(pin["build"], pin["asset"])
+def install_runtime(release: RuntimeRelease | None = None) -> None:
+    """Install the run's selection: the release passed in, or the one a job handed over."""
+    if release is None:
+        declared = os.environ.get("LLAMA_CPP_RELEASE")
+        if not declared:
+            raise SystemExit("LLAMA_CPP_RELEASE must hold the runtime release a job selected")
+        release = RuntimeRelease.from_json(declared)
+    if os.environ.get("LLAMA_CPP_BUILD", release.build) != release.build:
+        raise ValueError("runtime build differs from the selected release")
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
         started = time.monotonic()
-        archive, size = _download(url, work / "llama.tar.gz")
-        _say(f"llama.cpp {pin['build']}: {size} bytes in {_elapsed(started):.1f}s")
+        archive, size = _download(release.url, work / "llama.tar.gz")
+        _say(f"llama.cpp {release.build}: {size} bytes in {_elapsed(started):.1f}s")
 
         found = _digest_of(archive)
-        if found != pin["sha256"]:
+        if release.sha256 is not None and found != release.sha256:
             raise SystemExit(
-                f"{pin['asset']} hashes {found}\n"
-                f"  and {PIN_FILE.as_posix()} declares {pin['sha256']}"
+                f"{release.asset} hashes {found}\n"
+                f"  and the release metadata declares {release.sha256}"
             )
+        if release.sha256 is None:
+            _say(f"::warning::{release.asset}: upstream published no SHA-256; downloaded {found}")
         unpacked = work / "llama"
         with tarfile.open(archive) as tar:
             # Named rather than defaulted: CI pins 3.12, where the default is
@@ -353,7 +301,7 @@ def install_runtime() -> None:
     )
     if broken:
         raise SystemExit(f"the install left links pointing at nothing: {broken}")
-    _say(f"llama.cpp {pin['build']} installed into {BIN_DIR.as_posix()}")
+    _say(f"llama.cpp {release.build} installed into {BIN_DIR.as_posix()}")
 
 
 def _declared(config_root: Path, models_file: str | None = None) -> list[model_refs.ModelFile]:
@@ -574,6 +522,11 @@ def start_server(config_root: Path, name: str, *, observe_serving: bool = False)
         port=port,
     )
     _say(f"starting: {' '.join(argv)}")
+    if sys.platform == "linux" and os.environ.get("IDHAZH_TASK_CGROUP", "").startswith(
+        ("direct:", "hosted:")
+    ):
+        entrypoint = config.REPO_ROOT / "services/host-probes/src/task-cgroup/enter-task-cgroup.sh"
+        argv = ["/bin/bash", str(entrypoint), *argv]
 
     pin_path = Path(f"{name}.pin.json")
     if observe_serving:
@@ -699,10 +652,54 @@ def stop_pinned_server(pid: int, start_ticks: int) -> None:
         os.close(descriptor)
 
 
+def write_serving_measurement(repo: Path, slot: str, observation: dict[str, object] | None) -> None:
+    """Hand the verified owner's observation to the native recorder in private workspace."""
+    from idhazh.atomic_write import write_atomic
+
+    relative = PurePosixPath(slot)
+    if (
+        not slot
+        or "\\" in slot
+        or ":" in slot
+        or relative.is_absolute()
+        or relative.as_posix() != slot
+        or ".." in relative.parts
+    ):
+        raise ValueError("Serving measurement slot must be a canonical relative path")
+    workspace = (repo / "backend" / "var").resolve(strict=True)
+    target = repo.joinpath(*relative.parts)
+    parent = target.parent.resolve(strict=True)
+    if (
+        not workspace.is_relative_to(repo.resolve(strict=True))
+        or not parent.is_dir()
+        or not parent.is_relative_to(workspace)
+        or target.is_symlink()
+    ):
+        raise ValueError("Serving measurement slot must be inside the private workspace")
+    write_atomic(target, json.dumps(observation, allow_nan=False))
+
+
+def close_serving_to_slot(
+    repo: Path, config_root: Path, name: str, runtime_outcome: str, slot: str,
+) -> None:
+    """Close the owned server and hand its measurement to the native recorder."""
+    outcome: TaskPerformanceOutcome = "error"
+    if runtime_outcome == "success":
+        outcome = "success"
+    elif runtime_outcome == "cancelled":
+        outcome = "cancelled"
+    observation = (
+        None if runtime_outcome == "skipped"
+        else close_serving_observation(config_root, name, outcome)
+    )
+    write_serving_measurement(repo, slot, observation)
+
+
 def describe_request(config_root: Path) -> None:
     """Export the validated request declaration for the independent TypeScript callers."""
     from idhazh import config
     from idhazh.contracts.knobs.model_server import resolve_base_url
+    from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
     from idhazh.llm.server import (
         CHAT_DISABLERS,
         DEFAULT_MAX_TOKENS,
@@ -713,12 +710,18 @@ def describe_request(config_root: Path) -> None:
 
     settings = config.load(config_root)
     entry = settings.models.summarizer
-    body: dict[str, object] = {"model": entry.id, "stream": False}
-    kwargs = template_kwargs(
-        entry.chat_template_kwargs, keyword=entry.thinking_kwarg, thinking=entry.thinks
+    closes_with = choose_digest_thinking_close(
+        settings.app.summarizer_reasoning,
+        thinking_close=entry.thinking_close,
+        declared_by=settings.app.models_file,
     )
-    if kwargs:
-        body["chat_template_kwargs"] = kwargs
+    body: dict[str, object] = {
+        "model": entry.id,
+        "stream": False,
+        "chat_template_kwargs": template_kwargs(
+            entry.chat_template_kwargs, thinking=closes_with is not None
+        ),
+    }
     request = with_sampling(
         body,
         {"max_tokens": DEFAULT_MAX_TOKENS, **entry.sampling},
@@ -752,8 +755,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return verb
 
-    verbs.add_parser("print-pinned-build", help="Say which llama.cpp build this run installs.")
-    verbs.add_parser("install-runtime", help="Put the pinned llama.cpp build on this runner.")
+    verbs.add_parser("install-runtime", help="Put the selected llama.cpp build on this runner.")
     download = rooted("download-model-files", "Fetch every file the model declares.")
     verify = rooted("verify-model-files", "Check every declared file against the declared digest.")
     for asset_command in (download, verify):
@@ -766,10 +768,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="The stem for <name>.log and <name>.pid, which later steps read back.",
     )
     start.add_argument("--observe-serving", action="store_true")
+    close = rooted("close-serving", "Close the owned server and retain its native measurement.")
+    close.add_argument("--name", default="llama-server")
+    close.add_argument(
+        "--runtime-outcome", required=True, choices=("success", "failure", "cancelled", "skipped"),
+    )
+    close.add_argument("--measurement-slot", required=True)
     args = parser.parse_args(argv)
 
     ran: dict[str, Callable[[], None]] = {
-        "print-pinned-build": lambda: _say(f"{PIN_OUTPUT_KEY}={_pin()['build']}"),
         "install-runtime": install_runtime,
         "download-model-files": lambda: download_model_files(
             args.config_root, models_file=args.models_file,
@@ -780,6 +787,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "describe-request": lambda: describe_request(args.config_root),
         "start-server": lambda: start_server(
             args.config_root, args.name, observe_serving=args.observe_serving
+        ),
+        "close-serving": lambda: close_serving_to_slot(
+            Path.cwd(), args.config_root, args.name, args.runtime_outcome, args.measurement_slot,
         ),
     }
     ran[args.verb]()

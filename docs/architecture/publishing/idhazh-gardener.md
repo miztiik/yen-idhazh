@@ -1,6 +1,6 @@
 # The gardener
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-22
 
 How the one program that deletes and rewrites what this repository keeps is put
 together: where its tasks come from, how a wake is split into shards, what a
@@ -20,7 +20,7 @@ The gardener runs **tasks**. A task is two things that land together:
   (`dry_run`), and which kind it is;
 - **a module** under `backend/idhazh/gardener/tasks/`, holding exactly two
   names: `KIND`, the kind it serves, and `run`, which takes a `TaskContext` and
-  returns a `Pass`.
+  returns a `Pass` (`backend/idhazh/prune_pass.py`).
 
 `config/gardener/config/idhazh_gardener.json` names the complete task list. For each listed
 task, `registry.discover()` imports only its named module and the shared module
@@ -36,14 +36,14 @@ cannot change which tasks a wake plans.
 
 | Step | Job | Who | What it does |
 | --- | --- | --- | --- |
-| 1 | `plan` | `backend/utilities/gardener_shards.py` | Splits the admitted active tasks into shards and prints the plan. Standard library only, reads `config/` and the manual dispatch event, if any |
+| 1 | `plan` | `services/gardener/src/run-gardener-plan.ts` | Splits the admitted active tasks into shards and prints the plan, from `config/` and the manual dispatch event, if any. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md)); with the machine runtime prepared it also times its planning and keeps the evidence `publish-fingerprints` appends. `backend/utilities/gardener_shards.py` plans the same wake in Python, and is the oracle the TypeScript planner is held to |
 | 2 | `run-tasks`, one job a shard | `backend/utilities/gardener_publish.py --shard N` | Loads the named declarations and selects fixed UTC periods and compact indexes. Planner paths are listed locally; other families are listed from the commit. It then finds the modules and runs the pre-flight |
 | 3 | `run-tasks` | the runner | Runs every task of the shard, one after another, timing each. Planner input is already local; other families fetch the named periods they read |
 | 4 | `run-tasks` | the runner | Holds every path each task touched to what that task owns |
 | 5 | `run-tasks` | the runner | Writes the shard's one record through `ledger.persist`, and hands back what to land |
-| 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on |
-| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused |
-| 8 | `publish-fingerprints` | `backend/utilities/gardener_fingerprint_publish.py` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due |
+| 6 | `run-tasks` | `gardener_publish.publish` | Builds one commit of exactly what the shard wrote and deleted, pushes it, and tries again on a newer tip if the push failed. Lands nothing when `main` changed one of those paths after the commit the shard ran on. `services/gardener/src/land-shard-commit.ts` lands a shard the same way in TypeScript; no job calls it yet |
+| 7 | `history` | `backend/utilities/corpus_squash_due.py`, then `backend/utilities/corpus_history.py` | Once every shard has ended, unless cancelled or dispatched for telemetry proof: checks whether the corpus squash is due and, on a due day, squashes the old history and force-pushes `main` with a lease on the tip it read, squashing again on a new tip when the push is refused. `services/gardener/src/get-corpus-squash-due.ts` and `rewrite-corpus-history.ts` do the same check and rewrite in TypeScript; no job calls them yet |
+| 8 | `publish-fingerprints` | `services/gardener/src/run-gardener-publish.ts` | After `history` ends or is skipped, verifies and appends the control-runner openings and closed operations, even when no task shard ran and no squash was due. It is the owner of the Gardener's own service ([Gardener API](../../reference/gardener-api.md#publish-the-control-evidence)); with the machine runtime prepared it also times its own checking and lands that evidence with the rest. `backend/utilities/gardener_fingerprint_publish.py` appends the same evidence in Python, and is the oracle the TypeScript owner is held to |
 
 **The split is round-robin over sorted names.** Every task the matrix runs - an
 active one whose kind is not `history`, which has a job of its own - is sorted by
@@ -65,8 +65,7 @@ not a separate post-checkout Git setup process.
 **Other families keep their existing commit acquisition.**
 `gardener_publish.py` reads, in one `git ls-tree -r -l` over the commit
 with lazy fetching off, the name and size of every file under the folders the
-shard's tasks own or read - and under the folders the complement task sweeps,
-which only the commit can name - and downloads none of them. A file's size is
+shard's tasks own or read, and downloads none of them. A file's size is
 git's where the clone holds the file. For one it never downloaded git prints no
 size, so the shard asks GitHub once for metadata from each such file's immediate
 parent tree at that commit. It matches sizes by blob id. An incomplete reply or
@@ -94,10 +93,7 @@ directly under `state/`, and the runner turns that into
 walked whether the checkout holds it or not, because its names come from the
 commit. A declared folder the commit does not hold yet - a ledger's
 `state/compact/` folder before its first day is packed - is left out and named
-in the task's `task-planned` event, and the task's first write makes it. A complement task's folders come
-from the commit alone, so a folder somebody left in the checkout and never
-committed is not the sweep's to take, and `idhazh gardener run-task`, which
-starts no process and so reads no commit, refuses one by name. A folder a task
+in the task's `task-planned` event, and the task's first write makes it. A folder a task
 reads and does not own is declared under `reads`; asking about a folder it
 neither owns nor reads is refused rather than answered empty, and so is asking
 for every file under a folder no step named, nor a folder above it, rather than
@@ -105,8 +101,8 @@ answered with the named periods inside it. A step that chooses its periods as
 it runs - every step of a compaction - names them first, and the shard lists
 them from the same commit then.
 
-**The plan is written twice.** The plan job runs before anything of ours is
-installed, so `gardener_shards.py` cannot import the typed planner in
+**The plan is written twice.** The plan job once ran before anything of ours was
+installed, so `gardener_shards.py` could not import the typed planner in
 `idhazh.gardener.shards`. The two emit one payload for one config, byte for byte,
 and `backend/tests/contracts/test_gardener_plan.py` holds them to it and to the
 `GardenerPlan` model. With no task for the matrix the payload is the empty
@@ -120,6 +116,174 @@ example `shard 0: compact-feed-health, traces`, so a run's page shows what every
 shard ran without opening a job; the workflow holds that format and never a
 list of tasks.
 
+**The native service.** A third writer of the plan is written in TypeScript, in
+`services/gardener`, and it is the one the plan job runs, through
+`run-gardener-plan.ts`. The Python planners stay as the oracle it is held to,
+until they are deleted.
+`plan-gardener-shards.ts` deals the same shards, and
+`format-gardener-plan-outputs.ts` prints the same four step-output lines and the
+same one-line payload, byte for byte.
+`backend/tests/gardener/test_plan_typescript_parity.py` holds them to it for the
+committed config and for gardens written to a temp config root, and holds a
+refusal on one side to a refusal on the other. One difference is on purpose:
+`read-gardener-declarations.ts` reads the config and the declarations it names
+through the TypeScript contracts, so it reads every key where the Python script
+reads two, and a declaration that breaks its contract is refused when the wake
+is planned and not later, in its shard. A refusal names the file and the rule
+and never quotes the file. The libraries every task and the shard runner stand
+on - when a period is old enough, which folders a task owns, what a task is
+handed, what an error means, the event lines, the file listing with its sparse
+fetch and download budget, the dated-tree walks, the period inputs and the
+one-at-a-time deletion - also exist in `services/gardener` in TypeScript, and
+nothing calls them yet. The one-at-a-time deletion differs from Python on
+purpose in one place: it stops the pass (`failed`, fault `raised`, no resume
+point) on a member whose id, day or size it cannot trust, where Python selected
+the member or passed over it - an age window has no lower end, so an empty day,
+or one that sorts below every line, was taken - and no comparison of what the
+two take may include such a member.
+
+The planner is served as the `plan-gardener-shards` route of a job-local HTTP
+service ([Gardener API](../../reference/gardener-api.md)). The owner
+`run-gardener-plan.ts` reads the runner's event once, starts one child with the
+`plan` role, sends it the dispatch and prints the four step-output lines to its
+stdout, which is what the workflow appends to its step outputs. The route
+exists, and the plan job runs the owner. When the runner prepared the machine
+runtime and the caller names the control run, the route also times its own
+planning and keeps the two native files and their receipts as a bundle
+([measure the plan](../../reference/gardener-api.md#measure-the-plan)). The parity
+test also runs the owner over a
+real child and holds its stdout to the Python bytes, and its refusals to the same
+kind: a dispatch the planner refuses is `INPUT`, and a declaration it refuses is
+`CONFIG_REFUSED` with the file the Python refusal names. Over HTTP a refusal of a
+config carries that file and one closed rule beside its code, and the owner's last
+line is `CONFIG_REFUSED <file> <rule>`, so the job's log says which committed file
+broke and which rule it broke without quoting a word of the file
+([Gardener API](../../reference/gardener-api.md#what-a-refused-config-names)).
+
+**The task registry.** `bind-gardener-task.ts` binds each declaration to the
+function that runs it from a closed table in `declare-gardener-tasks.ts`: the
+task named for the declaration first, else the one shared by its kind. No folder
+is listed and no config value names code. A declaration nothing serves, and a
+task whose kind disagrees with the declaration it serves, are a
+`GardenerTaskDiscoveryError` that stops the shard before any task runs, as
+`DiscoveryError` does in `registry.py`. A task is a function from its context and
+the sink that says its events to one pass, and it declares its own kind and the
+ledger folders it owns beside its function.
+
+**The retention tasks.** `traces`, `digest-fragments`, `trials` and
+`visual-prune` also exist as TypeScript tasks (`run-traces-retention.ts`,
+`run-digest-fragments-retention.ts`, `run-trials-retention.ts`,
+`run-visual-prune.ts`), and nothing runs them yet. Each walks the folder its
+declaration owns from the listing, never from the disk, so a file the commit does
+not list is never taken, and a dated file whose name the record cannot hold stops
+the pass at it. `visual-prune` files its one report through the ledger door
+before the pass ends, and a failure filing it carries what the pass had already
+deleted. `backend/tests/gardener/test_retention_tasks_typescript_parity.py` holds
+each task to its Python twin over one tree, dry and live, over whole folders and a
+scheduled wake, and holds the report to the same row and writer identity. Three
+differences are on purpose: a trace or trial path is dated only by a real
+calendar day in ASCII digits, where Python dated a month of 13 by arithmetic and
+raised on a month of 00; each deleted file tidies its own empty folders, so a pass
+that stops part way has tidied what it deleted; and the tree a task walks is read
+from its declaration, which the runner's pre-flight holds to the ledger folder
+the task is bound to own. A ledger family that takes no new rows files no
+report, as at the Python door.
+
+**The shard runner library.** `run-shard-tasks.ts` runs the tasks of one shard
+and files its record, and nothing calls it yet: the shard still runs `runner.py`
+under `gardener_publish.py`, and the library starts no process, serves no route
+and lands nothing. It takes the names to run, the checkout, the declarations, the
+run's identity (`run_id`, `attempt`, `shard`, the commit and the UTC day), where
+the events go, the folders the commit holds (or none, to take the checkout as it
+stands), a range a person named (which runs one task), the tasks that serve
+declarations, a listing and the clocks, all as values, and it reads no
+environment and no clock of its own for the day. It hands back a `ShardRun`: the
+record and the files to write, delete and append, how each task ended, what the
+tasks downloaded and whether that passed `max_downloaded_mb`; or, when a check
+refused the shard, the one check and how each task that ran before it ended.
+Each task's context also carries `time_left_ms()`: the milliseconds left of
+`max_shard_minutes`, counted from the start of the call, never below zero, and
+null when the caller says the run has no budget, as a person's own command will.
+No task reads it yet, and the library does not stop one that ignores it. The shard
+route runs the library under the config's budget, so the number a task would read is
+the config's.
+
+In order, and each step before the next. The tasks are bound, and a declaration
+nothing serves, a task whose kind is not the declaration's, a declaration that owns
+a folder its task's ledgers do not, and a history task are each one refusal,
+`task-not-served`. The ledger registry and the writer settings are read once, so a
+broken one stops the shard before it deletes. Each task then runs with a context of
+its own, says what it is about to run with and how it ended, one event each in a
+child of the run's trace, and is held to what it owns before the next begins: a
+path it touched outside its folders is `path-not-owned` (`path-malformed` when it
+is no clean repository path), a report it filed that is not a fresh raw file of a
+ledger it appends to under the wake's day is `append-outside-day`. A task that
+fails ends its own row `failed` or `deferred` and its siblings still run. Last,
+`record-gardener-shard.ts`, the only writer of `state/raw/gardener`, files one row
+a task in one file, a dry run's too. It files nothing into a family that is paused
+or retired, so that shard is refused as `record-not-filed` after its tasks ran, as
+at the Python door; a record anywhere but the raw day folder of the Gardener's
+ledger is `record-misplaced`. A refusal is a closed id, the task and a path spelt
+in the grammar of a path, and no word of a file reaches one.
+
+`backend/tests/gardener/test_shard_runner_typescript_parity.py` runs the Python
+runner and the library over the same gardens - the four retention tasks live and
+dry, the plain tasks the Python runner tests use, a task that fails with its
+sibling still running, a paused family, a task that reaches outside its folders,
+the reports a task files, and a collection task through a stand-in, because the
+real one needs the network - and holds the two records, read by the Python ledger
+reader, equal cell for cell except `duration_ms`, with the same `unit_id` the
+record's identity derives from, the same files to land and to delete, and the same
+events. Differences on purpose: a refusal is a closed id where Python printed a
+sentence; a path that climbs out of a folder (`state/mine/../other`), which
+Python's check counted as inside it and a later model refused after the record was
+written, is `path-malformed` at the check; the pre-flight is per shard, and `bind-committed-declarations.test.ts`
+lists the declarations nothing serves yet in place of the runtime check of
+declarations against modules in both directions; a name no declaration carries is a
+caller's mistake and not a refusal; and
+the library has no `standalone` mode, no multi-root pass for a compaction and no
+planner-local folders yet, because the tasks that need them are not ported, and a
+compaction of trial roots is refused as `task-not-served` until that pass exists,
+because running it once would pack the production ledger in place of the trial ones.
+Measurement is not here: the opening fingerprint and the per-task performance rows
+are another piece of work. One discrepancy is kept and named: every row carries
+`cone_bytes` empty, because the runner's one caller has always passed no weights,
+although [what a shard downloads](#what-a-shard-downloads) and
+[the record](#the-record) say each row carries what the owned folders weighed; the
+library keeps it, and weighing them is its own piece of work.
+
+**The telemetry aggregate task.** `telemetry-aggregate` also exists as a
+TypeScript task (`run-telemetry-aggregate.ts`), and nothing runs it yet. For each
+item-health month past the full-grain series it reads every day of the month
+settled by the ledger's own declaration, through the stored-row reader, so a
+re-run's second attempt and two rows that name one item count once. Each row is
+counted into the running totals of its day and stage and let go, so a month costs
+its totals and never its rows. The task files one summary row for each day and
+stage through the ledger door, reads the files back before the pass reports
+them, and deletes nothing: the `item-health` compaction's monthly window takes
+the rows later. A month is found from the commit's names alone and is summarised
+once, because a raw summary file in the month is what stops a second fold. Only a
+due month's folders are fetched, with the compact indexes and the month's own file
+and its year's: a packed census is a year file by the time its month falls due. A
+file or an index of a due month that this build cannot read stops the pass with
+its path and one closed word, where Python folded what it could read and called
+the month summarised, because a month is summarised once and a short summary is
+permanent. `backend/tests/gardener/test_telemetry_aggregate_typescript_parity.py`
+holds the task to its Python twin over one census, dry and live. Four more
+differences are on purpose: a dry run names its files in the door's own file-name
+grammar; a series that keeps every month folds nothing where Python raised; a
+month in a year file is read, which Python never fetched; and a family that takes
+no new rows stops a live pass before it reads, where Python stopped after the
+fold. The
+stored-row reader decodes and admits a whole file, so a month costs its file's
+rows in memory at once: measured on the committed census, a month of 15,000 rows
+in one month file peaks at about 2.0 GiB, and the same rows as thirty day files at
+about 0.6 GiB. A month that falls due inside a year file therefore costs the whole
+year's rows, an estimate of 9 GiB for the 2026 file and more than a stock runner
+holds for any later one, so the stored-row reader needs a read of one row group
+before the first month falls due in a year file, on 2027-10-01 for the committed
+declaration.
+
 **The job graph.** `plan` prints the shards, one
 `run-tasks` job runs each shard - all of them at once - and `history` checks
 whether it can squash after them. The squash is not in the matrix: it rewrites
@@ -132,7 +296,7 @@ flowchart TB
   WAKE["a wake: 00:40 UTC every day,<br/>or a person's dispatch"]
 
   subgraph OPS["Idhazh Gardener - idhazh-gardener.yml"]
-    PLAN["plan job: gardener_shards.py<br/>standard library only;<br/>reads config and manual dispatch"]
+    PLAN["plan job: run-gardener-plan.ts<br/>times its own planning;<br/>reads config and manual dispatch"]
     ANY{"any active task<br/>for the matrix?"}
     IDLE["no shard runs"]
     TEND["run-tasks job, one a shard:<br/>gardener_publish.py --shard N<br/>reads named planner paths locally;<br/>other families from the commit"]
@@ -304,9 +468,7 @@ nothing runs. `lifecycle_status: paused` is how a person holds the squash back.
 
 **Every path a task touched must sit inside what it owns.** What it took and
 what it wrote are both checked, on a dry run too, because the check reads the
-selection rather than what was deleted. The complement form owns every folder
-under its roots that no other task owns, whatever that task's status, and that
-no ledger family or ledger root claims. A collection task is checked on what it
+selection rather than what was deleted. A collection task is checked on what it
 wrote alone: what it takes lives on GitHub. The record the shard writes is the
 one write no task owns.
 
@@ -381,7 +543,7 @@ Each row also carries `cone_bytes`, what the shard's owned folders weighed, and
 **A row says why its pass stopped, and what it recovered instead of stopping.**
 Every error a task meets is read once for what it means, from its type, status
 code and the closed temporary-refusal header signals on a 403, and never from
-its text (`backend/idhazh/gardener/error_cause.py`). A pass that stopped names
+its text (`backend/idhazh/error_cause.py`). A pass that stopped names
 the cause in `fault`, one closed word declared in
 `backend/idhazh/contracts/gardener_fault.py`, beside `stopped_because` and
 `resume_from`:
@@ -436,6 +598,16 @@ field with no value is left out. JSON escapes every character outside ASCII and
 every line break, so one event is always one line, and no text inside it can
 start a line that GitHub reads as a workflow command. A test reads the event off
 the log record (`event_log.payload`), never its text.
+
+The same events are also declared for TypeScript as CloudEvents data in
+`packages/common-contracts/src/schemas/gardener-*-events.schema.ts`: the
+CloudEvents `type` is `gardener_` and the event's name in snake case
+(`gardener_task_finished`), `time` replaces `at`, and `severity` replaces
+`level`. `gardener_period_refused` also carries `reason`, the packing
+maintainer's closed word for why it would not pack the period, or null when the
+Gardener's own code refused it; a Python line has no such field. Nothing writes
+those events yet, so the Python lines described here are what a wake logs
+([Gardener contracts](../contracts/schemas.md#gardener-contracts)).
 
 The pre-install crash printer reaches only `idhazh/__init__.py`,
 `idhazh/crash_trace.py` and `idhazh/event_lines.py`. Their import-time code
@@ -583,12 +755,15 @@ Markdown. A page that will not take the summary costs the summary and never the
 exit code: the shard prints one line naming the error's type. A shard whose
 declarations cannot load writes no summary, because it stops before it knows
 its tasks, and its printed refusal says why. `idhazh gardener run-task` writes
-none: it never runs as a step on GitHub.
+none: it never runs as a step on GitHub. The TypeScript owner renders the same page
+(`render-shard-summary.ts`), from the shard's reply and its last event, and
+`test_run_summary_typescript_parity.py` holds the two pages equal; where Python
+rounded an exact tie to the even digit (1.25 MB reads 1.2), so does the TypeScript.
 
 ## Landing the commit
 
 `backend/utilities/gardener_publish.py` owns shard orchestration, not a push loop.
-It calls the shared `backend/utilities/publish_to_repo.py` with independent
+It calls [native main delivery](committing.md#deliver-completed-python-output-to-main) with independent
 task permissions and exact completed operations. It retains the supplied initial
 identity for planner-containing shards, calls the
 runner, and lands the `Shard` the runner hands back - the record, every path the
@@ -598,13 +773,13 @@ commit in an index file of its own: `main`'s tree read in, each write's new
 content set, each deletion taken out by its name. So a file the checkout never
 downloaded is deleted as easily as one it holds, and the checkout's own index is
 never expanded. It checks what it staged, writes the tree and a commit on top of
-`main` as `miztiik <miztiik@users.noreply.github.com>`, and pushes that commit as
+`main` with the configured publishing identity, and pushes that commit as
 whole objects: a delta against a file the clone lacks could only be computed by
 downloading the file, and with lazy fetching off the push would fail instead.
 Every git call but the one that widens the checkout runs with lazy fetching
 off, so a call that would download a file fails rather than pays for it
-quietly. A failed push waits a random time - up to 1, 2, 4, 8 and then 8 seconds -
-and tries again on the new tip. No wait follows the last attempt. A deletion of
+quietly. A proven rejection can retry on the new tip using the configured
+deadline, backoff and push cap. No wait follows the last attempt. A deletion of
 a file the commit did not list lands nothing, and the shard exits 2: a task
 decided it from something other than the commit.
 Planner replacement/deletion baselines use the original supplied identity,
@@ -629,13 +804,11 @@ above cannot catch it. Nothing lands, not even the record. The shard's
 the shard exits 0; the next wake does the work again on the new `main`. The
 comparison reads trees only, so the clone downloads no file for it.
 
-**When every try failed, `main`'s tip says why.** The publisher fetches `main`
-once more after the last try. If `main` moved after the last try's base, other
-writers are landing: the shard warns on GitHub and exits 0, and the next wake
-does the work again. If it did not move, `main` refused this push, and the shard
-exits 3 and its job is red. The publisher never reads the push's error text,
-because git's words change with versions and languages. A GitHub outage through
-every try reads as a refusal, so it costs one red job.
+**When known rejections exhaust the retry budget, the observed tip says why.**
+If `main` moved after the last attempt's base, the shard warns and exits 0.
+If it did not move, or the push cannot be confirmed, the shard exits 3.
+An accepted candidate that no longer has every exact effect is lost, not a
+new attempt. No unconfirmed push permits another write.
 
 **Each way a shard comes to rest has one word.** Its `shard-published` event
 names it: `landed`, `already-on-main`, `stale`, `lost` or `refused`. The words
@@ -644,9 +817,9 @@ record lands inside the commit, so it cannot say how that commit landed.
 
 **Three checks run over what was staged, before every commit.** Nothing outside
 the shard's writes and deletions is staged. Every write is staged, unless its
-bytes already equal `main`'s, which is a write that already landed. And a
-deletion that staged nothing is an error only while `main` still holds the
-path, because a path already gone is a deletion somebody finished. A write or a
+bytes already equal `main`'s. A deletion already absent confirms idempotence
+only if every original operation is already exact; otherwise it is a changed
+baseline and the shard skips. A write or a
 deletion that names a folder is refused before anything stages. A write a
 `.gitignore` pattern matches is not staged unless `main` already holds it - the
 rule `git add` keeps - so the second check names it.
@@ -672,16 +845,95 @@ Compaction never reads the private state, even when the new receipt covers a
 day eligible for this pass. Refusal leaves no new measurement eligible to land.
 The existing shard record and closing host clock still write as before.
 
+**The native landing.** `services/gardener` also holds this landing in
+TypeScript, and nothing calls it yet: the `run-tasks` job still runs
+`gardener_publish.publish`. `land-shard-commit.ts` takes the files a shard wrote
+and deleted, refuses a path that breaks a rule before git does - a folder, a
+deletion the commit listing never held, a path outside what its tasks'
+declarations permit - reads each path's baseline once from the commit the shard
+ran on, and hands the whole to `landCompletedMainBatch` in
+`packages/data-delivery`, which does the fetch, the stale check, the
+private-index commit, the push and the retry. The service adds no push loop,
+and sets `GIT_NO_LAZY_FETCH` for the length of the landing, because that
+package builds its git environment from the process's own.
+`translate-delivery-result.ts` maps the package's eight words onto the
+Gardener's own in a table that fails to compile when the package adds a ninth,
+and `projectLanding` turns the five a shard can rest as into the report's
+`landing`, and a landing refused as unsafe into a `check-refused` stop with the
+closed id `landing-integrity` and its first path. `read-landing-authority.ts`
+reads the retry policy and the committer before any task runs, so a missing or
+invalid file is a refused config that names the file and one closed rule, where
+Python let a missing identity ride into the landing.
+`backend/tests/gardener/test_landing_typescript_parity.py` lands each case on two
+copies of one origin, one by each program, and compares the word, the try, the
+paths and the tree. Three differences are on purpose. Every baseline is read
+from the commit the shard ran on, and the checkout's `HEAD` must be that commit,
+where Python read `HEAD`, or the supplied identity for planner folders. A stale
+shard names at most its first twenty paths and says how many there were, where
+Python listed every one; and a refusal that names a path names a closed word of
+`declare-landing-checks.ts` beside it, never a sentence. A delivery that found
+nothing to land is raised as a defect, which a shard reports as a crash, where
+Python reported a check stop; a shard always writes its record, so it cannot
+occur.
+
+**The native shard route and owner.** `services/gardener` runs a whole shard in
+TypeScript too, and nothing calls it yet: the `run-tasks` job still runs
+`gardener_publish.py`. The `run-gardener-shard` route (`answer-run-gardener-shard.ts`)
+recomputes the plan from the committed declarations, takes the numbered shard, reads
+the configs the shard needs before any task can delete, checks `HEAD` is the
+workflow's commit, lists the commit's files, runs the shard's tasks through the shared
+runner library under `max_shard_minutes`, lands the commit as above and answers with one
+reply that says how it ended and how each task did. A config whose `max_shard_minutes`
+is not below the owner's `shard_timeout_ms` is refused before the first task, so the
+owner never stops a shard that still has time; the wait itself sits under the job's
+20 minutes, which only review keeps ([the order of the bounds](../../reference/gardener-api.md#bounds)). The owner (`run-gardener-shard.ts`) is the shard job's
+one program: it starts the child, waits at most `shard_timeout_ms` for the reply, prints
+the shard's last event with the workflow commands beside it, appends the summary page
+and exits with the worst code the shard earned, 2 then 3 then 1 then 0, as
+`backend/idhazh/gardener/outcome.py` ranks them ([Gardener API](../../reference/gardener-api.md#run-a-shard)).
+Three differential tests hold it to Python over the same inputs, and go with the Python:
+`test_run_summary_typescript_parity.py` (the page, byte for byte, over more than a
+hundred shards and rows), `test_shard_exit_typescript_parity.py` (the exit code, its
+meaning and the log level, over every way a shard can end) and
+`test_shard_owner_typescript_parity.py` (five real-git scenarios of the shipped
+`traces` task: the exit code, the last event, the commands, the page and what origin is
+left with). Differences from Python, all on purpose: a stale shard names at most its
+first twenty paths and counts them all; a crash is told as the exception's type and
+place in a reply, where Python raised it and then exited 1; a shard of more than 64
+tasks is refused before it runs; the source commit is the workflow's, where Python read
+`HEAD`; and a child the owner never heard back from leaves a closing line and an exit
+status, and no event or summary page.
+
 ### Control runner evidence
 
 The `plan`, `history` and `publish-fingerprints` runners each take one native
-opening fingerprint when enabled. Their [Host Probes](../../reference/host-probe-api.md)
-measure `plan`, `check-history-eligibility`, and `prepare-control-append`.
-The publisher closes its probe before the shared publisher fetches or pushes;
+opening fingerprint when enabled. `history` measures `check-history-eligibility`
+with [Host Probes](../../reference/host-probe-api.md); the Gardener service's own
+routes measure `plan` and `prepare-control-append`.
+The appender closes its probe before native delivery fetches or pushes;
 that row does not say whether the append landed. An empty plan and a successful
 `due=false` check still performed work. A failed check yields an error
 observation, not a not-due decision. `corpus-squash` is profiled only if the
 existing due gate and setup steps reach the command.
+
+The Gardener service's plan route takes the `plan` evidence itself
+([measure the plan](../../reference/gardener-api.md#measure-the-plan)): it starts
+the machine listener, takes the opening fingerprint, times only its planning and
+keeps the two native files and their receipts as a bundle laid out as the Python
+wrapper lays out its own. Its row holds elapsed time and no CPU or RAM cell, where
+the Python wrapper profiles its own process. The plan job asks for it and uploads
+the bundle.
+
+The Gardener service's publish route verifies and appends the same evidence in
+TypeScript ([publish the control evidence](../../reference/gardener-api.md#publish-the-control-evidence)).
+It admits the files of the plan and history jobs by the checks
+`gardener_fingerprint_publish.py` makes, and it takes the append job's own opening
+and reading itself, so they land in the commit of the evidence they were taken
+beside. `backend/tests/gardener/test_control_publish_typescript_parity.py` holds
+its verdict to the Python verifier's over the same downloads, and
+`test_control_publish_owner_parity.py` holds the whole job to the same files, commit
+message, committer and exit code. The reference page lists the few places the route
+is stricter on purpose. The append job runs the route, through `run-gardener-publish.ts`.
 
 History runs the original commands on their fresh `main` checkouts with the
 same permissions. Its credential-free instrument checkout stays on the
@@ -700,8 +952,12 @@ partial retry keeps the original producer's bytes, identity and attempt.
 An unavailable opening can leave a closed task unlinked. Disabled or paused
 recording, unreached work and profiles that cannot close leave no task file.
 A runner stopped before upload might not deliver even a completed reading.
-No verified files means no commit. The appender cannot replace a different blob,
-delete data, or invoke the rewrite.
+The publication runtime is required, but machine collection remains optional.
+[The native publisher](committing.md#deliver-completed-python-output-to-main)
+appends the verified files on the current `main`, even if the history job
+replaced its ancestry. Each file keeps its producing revision. No verified
+files means no commit. The appender cannot replace a different blob, delete
+data, or invoke the rewrite.
 
 ### Local runs
 
@@ -859,6 +1115,29 @@ another gone between two reads, which leave the count as it was. GitHub's own
 retention - 90 days in this repository, read on 2026-10-05 - deletes an
 artifact missed that way at most 60 days after the 30-day line.
 
+**The native collection tasks.** A TypeScript copy of both tasks exists in
+`services/gardener`, and nothing calls it yet: the `run-tasks` job still runs
+`collection.py`, and the Python task is deleted when the job flips.
+`run-collection-prune.ts` joins the same pieces - the mark, the runs, the
+artifacts, where a first walk starts, and the one-at-a-time core - and
+`backend/tests/gardener/test_collection_task_typescript_parity.py` holds it to
+the Python task over the same recorded answers and the same record: the same
+pass, events, addresses read and ids deleted, in the same order, dry and live.
+GitHub is spoken to through `gh api` and not an HTTP client of ours: `gh` finds
+the token in its own environment, so the task never reads, passes, logs or stores
+one, and the repository from `GITHUB_REPOSITORY` is checked as an identity before
+it enters an address. The mark is read from the record's Parquet files by the
+ledger writer package's stored-row reader, and the rows of a day settle by that
+package's declaration of the `gardener` ledger
+([`LEDGER_DECLARATIONS`](../contracts/persistence.md)), so the Gardener holds no
+second copy of what makes two rows one record or which one stays. A record file
+or index this build cannot read is said once as a `raw-file-skipped` event and
+read as holding nothing, as before. One difference is on purpose: a page that is
+not the shape GitHub documents - a key missing, a list that is not a list, an id
+that is not a counting number, a date that is not a UTC instant - refuses by one
+closed word and stops the pass `failed`, quoting nothing it read, where the
+Python read a missing list as empty and a missing size as 0.
+
 ## The compaction
 
 How a ledger's daily, monthly and yearly files are packed and dropped, by one
@@ -879,6 +1158,18 @@ bounded period to the TypeScript writer, which validates planner rows and
 returns verified compact bytes and exact source paths. Python applies that
 receipt through the existing pass; the shard still lands the same gardener
 record and commit. Other shards do not install Bun or those packages.
+
+**The compaction decisions.** What a compaction decides before it touches a file -
+the marks, the periods a wake takes, expiry, what a rebuild reads, the class of
+each raw day, how many periods the download budget holds and the compact index of
+a period - also exists as TypeScript functions in `services/gardener`, and nothing
+calls them yet: the `run-tasks` job still runs `compaction.py`, and the Python is
+deleted when the job flips. They read no file, clock or environment, and they
+serve a declaration whose `monthly_window` is `forever`, which is every committed
+one. `backend/tests/gardener/tasks/test_compaction_decisions_typescript_parity.py`
+holds them to the Python over one generated table, and
+[ledger-compaction.md](ledger-compaction.md) names the three places they differ on
+purpose.
 
 ## Design rationale
 
@@ -960,10 +1251,7 @@ which its task decides on from the dates in the paths. Names now come from one
 file, and from GitHub's trees API, matched by blob id, where it does not; and a
 task fetches the day or month folders it reads before it reads them. Content
 arrives by whole folder, one widening a step, because every reader opens a
-path: reading blobs one at a time through `git cat-file` was rejected. The
-folders the complement task sweeps come from the commit the same way, so no
-folder is added to the checkout for it (the person's answer; Fowler and
-Carmack).
+path: reading blobs one at a time through `git cat-file` was rejected.
 
 **2026-09-30: the commit is built in an index of its own, and pushed whole.**
 `git reset --mixed origin/main` reads the files whose entries it changes: with
@@ -1144,8 +1432,10 @@ text included. It sits in the package, as `backend/idhazh/crash_trace.py`,
 because the `idhazh` commands that run gardener code install it too, and the
 package imports nothing from `backend/utilities/`. It and the package's
 `__init__.py` are the standard library alone, because the planner imports them
-with nothing installed, which is why the plan job checks out `backend/idhazh`
-beside `config` and `backend/utilities`. A module directly in `backend/` was
+with nothing installed, which is why the plan job checked out `backend/idhazh`
+beside `config` and `backend/utilities` while it ran Python. The Gardener service's
+own owner prints its crash line now, and the plan job checks out neither folder.
+A module directly in `backend/` was
 rejected: the package would import a file its wheel does not hold, and the plan
 job would get that file only through git's rule that a sparse checkout also
 writes the files directly inside each listed folder's parent folders. Each

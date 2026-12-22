@@ -10,8 +10,7 @@ from idhazh.contracts.eval_row import BandReason, ConfidenceBand, EvalRow
 from idhazh.contracts.knobs.evaluation import EvaluationConfig
 from idhazh.contracts.run_plan import PlannedItem
 from idhazh.contracts.summary import Summary
-from idhazh.evals import embedding_metrics, metrics
-from idhazh.evals.embedding_metrics import Encoder
+from idhazh.evals import metrics
 from idhazh.fingerprint import text_digest
 
 _DELTA_PLACES: Final = 6
@@ -68,7 +67,6 @@ def to_eval_row(
     scorer_version: str,
     scored_at: str,
     extraction_suspect: bool = False,
-    encoder: Encoder | None = None,
 ) -> EvalRow:
     """Everything measured about one item, in the shape the ledger keeps forever.
 
@@ -88,13 +86,6 @@ def to_eval_row(
     the caller passes the one variable it also passed the scorer, so a later
     change that scores something else cannot leave the digest quietly naming the
     text the scorer used to read.
-
-    `encoder` is the one model this function touches, and it is optional: a
-    caller with no encoder in hand records a null `coherence` and every other
-    column exactly as before. The work shard is the only production caller and
-    it is where the row is composed, so that is where the encoder is loaded -
-    the jobs that hold it already only ever read this row back
-    (`docs/concepts/evaluation.md`).
 
     `source_words_before_cap` and `source_words` both come off `article`,
     never off a text this function counts for itself. They are a before-the-cap
@@ -131,7 +122,7 @@ def to_eval_row(
             field="title",
             absent=_UNTITLED,
         ),
-        vertical=item.vertical,
+        vertical=None,
         model_id=summary.model_id,
         summary_attempt=summary.attempt,
         hhem=hhem,
@@ -139,9 +130,6 @@ def to_eval_row(
         hhem_delta=delta,
         truncation_flagged=article.truncated,
         compression=metrics.compression(text, full_text),
-        coherence=(
-            embedding_metrics.coherence(text, encoder=encoder) if encoder is not None else None
-        ),
         extraction_suspect=extraction_suspect,
         band=band(hhem, config=config),
         source_words_before_cap=source_words,

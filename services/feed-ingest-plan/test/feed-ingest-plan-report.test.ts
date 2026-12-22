@@ -237,6 +237,9 @@ test("policy cells preserve effective JSON values and override sources without i
   expect(policy.notice).toContain("selection started: false");
   expect(formatWorkflowPolicy({ ...input, request: {} }, false).rows.find(([name]) => name === "Article limit"))
     .toEqual(["Article limit", String(config.curate_articles.article_limit), "configuration"]);
+  expect(formatWorkflowPolicy({ ...input, request: {} }, false).rows.find(([name]) => name === "Article assignments"))
+    .toEqual(["Article assignments", `one per ${config.partition.shard_size} selected articles, `
+      + `${config.partition.min_shards} to ${config.partition.max_shards}`, "configuration"]);
   const documentationUrl = "https://github.example/project/repository/blob/current/docs/how-to/run-feed-ingest-plan-test.md";
   const summary = formatPolicyTable(input, false, documentationUrl).summary;
   const html = Bun.markdown.html(summary);

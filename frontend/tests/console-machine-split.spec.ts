@@ -226,7 +226,7 @@ test.describe('the native callers retain the measured machine and shard', () => 
 		expect(shardPhases([item], [host]).shards[0])
 			.toMatchObject({ cpuModels: ['CPU A'], l3CacheBytes: [64] });
 		const serving = { host_unit_id: 'host-a', run_id, attempt: 2, pipeline_name: 'digest',
-			task_name: 'serve-summarizer', task_kind: 'model-serving', server_prompt_tokens: 300, server_prompt_seconds: 10 };
+			task_name: 'serve-summarizer', task_kind: 'model-serving', 'llamacpp:prompt_tokens_total': 300, 'llamacpp:prompt_seconds_total': 10 };
 		const placements = fleetJobs([host], [{ ...serving, attempt: 1 }, { ...serving, host_unit_id: 'host-b' }]);
 		expect(placements.map((job) => job.rate)).toEqual([null]);
 		expect(fleetJobs([host], [serving]).map((job) => job.rate)).toEqual([30]);

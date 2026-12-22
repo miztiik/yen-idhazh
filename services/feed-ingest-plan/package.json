@@ -28,6 +28,7 @@
   },
   "scripts": {
     "start": "bun src/index.ts",
+    "plan-given-pages": "bun scripts/plan-given-pages.ts",
     "check": "tsc --noEmit",
     "test": "bun test --timeout 30000"
   },

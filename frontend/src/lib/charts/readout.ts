@@ -22,6 +22,26 @@ import { createHoverReadout, type HoverReadout } from './readout-hover';
  * reading nobody took, and the strip prints the not-measured word for it. */
 export type ReadoutValue = number | string | null;
 
+/** How a readout key swatch renders when a series distinguishes filled and hollow marks. */
+export type SwatchStyle = 'solid' | 'outline';
+
+/** Named 12x12 vector mark for Gardener outcomes and rollup tiers inside hover tooltips. */
+export type SwatchMark =
+	| 'complete'
+	| 'partial'
+	| 'failed'
+	| 'limit'
+	| 'deferred'
+	| 'recovered'
+	| 'no-run'
+	| 'missing'
+	| 'checked'
+	| 'outside'
+	| 'awaiting'
+	| 'unavailable'
+	| 'monthly'
+	| 'yearly';
+
 /** A line that belongs to one column only, printed after that column's series:
  * a run of that day, or the day the summarizer's settings moved. */
 export interface ReadoutLine {
@@ -30,10 +50,8 @@ export interface ReadoutLine {
 	/** The colour the line's mark is drawn in, or null where nothing on the plot
 	 * is its mark. */
 	swatch: string | null;
+	swatchMark?: SwatchMark;
 }
-
-/** How a readout key swatch renders when a series distinguishes filled and hollow marks. */
-export type SwatchStyle = 'solid' | 'outline';
 
 /** One series as a chart hands it to `readoutOf`. */
 export interface ReadoutInputSeries {
@@ -45,6 +63,8 @@ export interface ReadoutInputSeries {
 	swatches?: readonly (string | null)[];
 	/** Defaults to a solid swatch; set `'outline'` for hollow bar marks. */
 	swatchStyle?: SwatchStyle;
+	swatchMark?: SwatchMark;
+	swatchMarks?: readonly (SwatchMark | null)[];
 	/** One reading per column, in draw order. */
 	values: readonly ReadoutValue[];
 	/** This series' own number-to-text, so a count and a share sit in one
@@ -88,6 +108,8 @@ export interface ReadoutSeries {
 	swatch: string | null;
 	swatches?: readonly (string | null)[];
 	swatchStyle?: SwatchStyle;
+	swatchMark?: SwatchMark;
+	swatchMarks?: readonly (SwatchMark | null)[];
 	/** One per column; null prints the not-measured word. */
 	values: (string | null)[];
 	note?: string;
@@ -122,6 +144,7 @@ export interface FactInput {
 	format?: (value: number) => string;
 	/** The colour this fact is drawn in on the chart, where it has one. */
 	swatch?: string | null;
+	swatchMark?: SwatchMark;
 }
 
 /** One fact of a record, ready to print. */
@@ -130,6 +153,7 @@ export interface ReadoutFact {
 	/** Null prints the record's not-measured word. */
 	value: string | null;
 	swatch: string | null;
+	swatchMark?: SwatchMark;
 	/** The characters the widest reading of this fact needs across the chart's
 	 * records, so stepping from one record to the next does not reflow the
 	 * strip. Set by `recordsOf`. */
@@ -220,6 +244,8 @@ export function readoutOf(input: ReadoutInput): Readout {
 				swatch: one.swatch,
 				...(one.swatches === undefined ? {} : { swatches: one.swatches }),
 				...(one.swatchStyle === undefined ? {} : { swatchStyle: one.swatchStyle }),
+				...(one.swatchMark === undefined ? {} : { swatchMark: one.swatchMark }),
+				...(one.swatchMarks === undefined ? {} : { swatchMarks: one.swatchMarks }),
 				values: one.values.map((value, column) =>
 					printed(value, (number) => one.format(number, column), `"${one.label}" at column ${column}`)
 				),
@@ -245,7 +271,8 @@ export function factsOf(
 		facts: facts.map((fact) => ({
 			label: fact.label,
 			value: printed(fact.value, fact.format, `"${fact.label}" of ${subject}`),
-			swatch: fact.swatch ?? null
+			swatch: fact.swatch ?? null,
+			...(fact.swatchMark === undefined ? {} : { swatchMark: fact.swatchMark })
 		})),
 		notMeasured,
 		empty: facts.length === 0 ? notMeasured : null

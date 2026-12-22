@@ -16,8 +16,18 @@ export const PROMPT_CALLS = [
 	{ kind: 'summarize_and_plan', name: 'Summary-and-plan', historical: true }
 ] as const;
 
-type CallKind = (typeof PROMPT_CALLS)[number]['kind'];
+export type CallKind = (typeof PROMPT_CALLS)[number]['kind'];
 const CALL_SLOTS = ['label', 'summary'] as const;
+
+export function promptReusePairs(row: Row, kind: CallKind): { input: number; cached: number }[] {
+	return CALL_SLOTS.flatMap((slot) => {
+		if (row[`${slot}_kind`] !== kind) return [];
+		const input = finiteCell(row[`${slot}_input_tokens`]);
+		const cached = finiteCell(row[`${slot}_cached_tokens`]);
+		return input !== null && cached !== null && Number.isSafeInteger(input) && Number.isSafeInteger(cached) &&
+			input > 0 && cached >= 0 && cached <= input ? [{ input, cached }] : [];
+	});
+}
 
 export interface ReuseDay {
 	/** The UTC day, `YYYY-MM-DD`. */
@@ -43,14 +53,9 @@ export function reuseDays(rows: readonly Row[], kind: CallKind): ReuseDay[] {
 		if (typeof row.date !== 'string') continue;
 		let input = 0;
 		let cached = 0;
-		for (const slot of CALL_SLOTS) {
-			if (row[`${slot}_kind`] !== kind) continue;
-			const prompt = finiteCell(row[`${slot}_input_tokens`]);
-			const reused = finiteCell(row[`${slot}_cached_tokens`]);
-			if (prompt === null || reused === null || !Number.isSafeInteger(prompt) || !Number.isSafeInteger(reused) ||
-				prompt <= 0 || reused < 0 || reused > prompt) continue;
-			input += prompt;
-			cached += reused;
+		for (const pair of promptReusePairs(row, kind)) {
+			input += pair.input;
+			cached += pair.cached;
 		}
 		if (input === 0) continue;
 		const day = days.get(row.date) ?? { input: 0, cached: 0, articles: 0 };

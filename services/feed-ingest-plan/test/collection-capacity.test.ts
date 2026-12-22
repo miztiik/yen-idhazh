@@ -190,13 +190,13 @@ test("full-stage admission and expiry preserve another run's outstanding fetched
 test("ordinary planning completes selection and persistence beyond retained-stage capacity", async () => {
   const { fixture, capacity, count } = await recordedPopulation();
   try {
-    const result = await runFeedPlan({ article_limit: 100, shards: 4, partition_strategy: "bin-pack" },
+    const result = await runFeedPlan({ article_limit: 100, partition_strategy: "bin-pack" },
       fixture.inputs, fixture.runtime);
     expect(result.row.status).toBe("completed");
     expect(result.row.failure_code).toBeNull();
     expect(result.row.selection_started_at_utc).not.toBeNull();
     expect(result.row.selected_count).toBe(100);
-    expect(result.row.dispatch_count).toBe(4);
+    expect(result.row.dispatch_count).toBe(fixture.inputs.harvest.config.partition.max_shards);
     expect(result.row.strategy).toBe("bin-pack");
     expect(result.files.plan_runs?.status).toBe("written");
     expect(result.files.selected_articles?.status).toBe("written");

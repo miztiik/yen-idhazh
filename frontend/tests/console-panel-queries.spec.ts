@@ -38,8 +38,9 @@ import { PANEL_QUERIES } from '../src/lib/console/machine/records';
 import { rankedList } from '../src/lib/charts/d3/rankedList';
 import { numberFormat } from './support/number-format';
 import { councilActivity, councilJudges, councilHistory, councilPartCounts } from '../src/lib/console/council-runs';
+import { orderedMatrixLayout } from '../src/lib/charts/ordered-matrix';
 import { compactActivity, gardenerWait } from '../src/lib/console/operations/gardener-activity';
-import { gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
+import { describeGardenerTasks, gardenerHoverFacts, gardenerOutcomes, gardenerReports } from '../src/lib/console/operations/gardener-reports';
 import type { CompactWriteTrack } from '../src/lib/data/compact-file-writes';
 import { corpusProgress, nextScheduledSlot, parseCorpusRuns } from '../src/lib/console/operations/corpus-run-rows';
 import { deriveCorpusView, yieldPartsOf } from '../src/lib/console/operations/corpus-charts';
@@ -213,7 +214,7 @@ test('Council activity distinguishes reported steps, explicit no work, and silen
 		.toBe('No report returned; evidence is incomplete');
 });
 
-test('the compaction grid keeps the full UTC window and clips milestones by write date', () => {
+test('the compaction grid keeps the full UTC window and clips coarse milestones by write date', () => {
 	const track = (period: CompactWriteTrack['period'], date: string, covers: string): CompactWriteTrack => ({
 		period, candidates: 1, days: 7, spans: [], omitted: false, issues: [], undated: 0, notPacked: [],
 		writes: [{ ledger: 'gardener', period, covers, writtenAt: Date.parse(date), runId: '2026-11-15-43688487431',
@@ -222,78 +223,111 @@ test('the compaction grid keeps the full UTC window and clips milestones by writ
 	const monthly = track('monthly', '2026-11-15T07:09:25Z', '2026-09');
 	monthly.writes.push({ ...monthly.writes[0], ledger: 'run-shards', job: 'operator',
 		writtenAt: Date.parse('2026-11-15T09:00:00Z') });
-	const daily = track('daily', '2026-11-17T02:00:00Z', '2026-11-15');
 	const yearly = track('yearly', '2026-11-17T22:00:00Z', '2025');
 	const viewport = { start: '2026-11-13', end: '2026-11-19' };
-	const view = compactActivity({ daily: { ...daily, days: 1 }, monthly, yearly }, viewport, 7);
+	const view = compactActivity({ monthly, yearly }, viewport, 7);
 	expect(view.monthly).toMatchObject({ covers: '2026-09', job: 'operator' });
 	expect(view.monthlyGroup.map(({ job }) => job)).toEqual(['operator']);
 	expect(view.calendar).toHaveLength(7);
 	expect(view.calendar[0]).toBe(viewport.start);
-	expect(view.lanes[0].cells[0]).toMatchObject({ state: 'unavailable', draw: true });
-	expect(view.lanes[1].cells[0].draw).toBe(false);
-	expect(view.lanes[1].cells[2]).toMatchObject({ state: 'written', draw: true });
-	expect(view.lanes[0].cells[4]).toMatchObject({ state: 'written', text: '1 pack written' });
-	expect(view.lanes[2].cells[4]).toMatchObject({ state: 'written', draw: true });
-	const undated = compactActivity({ daily: { ...daily, undated: 1 } }, viewport, 7);
-	expect(undated.lanes[0].cells[0]).toEqual({
-		state: 'unreported', text: 'Some packs have no recorded write date', draw: false
-	});
-	expect(undated.lanes[0].cells[4]).toMatchObject({ state: 'written' });
+	expect(view.lanes[0].name).toBe('Monthly');
+	expect(view.lanes[0].cells[0].draw).toBe(false);
+	expect(view.lanes[0].cells[2]).toMatchObject({ state: 'complete', draw: true, text: '2 packs written' });
+	expect(view.lanes[1].name).toBe('Yearly');
+	expect(view.lanes[1].cells[4]).toMatchObject({ state: 'complete', draw: true, text: '1 pack written' });
 	const narrow = { start: '2026-11-16', end: '2026-11-17' };
-	expect(compactActivity({ daily, monthly, yearly }, narrow, 2).monthly).toBeNull();
+	const clipped = compactActivity({ monthly, yearly }, narrow, 2);
+	expect(clipped.monthly).toBeNull();
+	expect(clipped.latestMonthly).toMatchObject({ covers: '2026-09', job: 'operator' });
 	expect(compactActivity({}, narrow, 2).calendar).toEqual([narrow.start, narrow.end]);
 });
 
-test('Gardener reconciles each day to distinct reported stops, grouped by task and reason', () => {
+test('Gardener reconciles shards, daily verdicts, no-run vs unavailable days, and exception notes', () => {
 	const artifact: Row = {
-		date: '2026-11-15', run_id: '2026-11-15-43688487431', attempt: 1, job: 'run-tasks', shard: 4,
+		date: '2026-11-15', run_id: '2026-11-15-43688487431', attempt: 1, job: 'run-tasks', shard: 0,
 		task: 'workflow-artifacts', dry_run: true, stopped_because: 'ceiling', selected: 25, deleted: 10,
 		work_ended_at: '2026-11-15T07:12:00Z', candidates_seen: 33, recovered: '[]'
 	};
-	const compact = { ...artifact, task: 'compact-gardener', dry_run: false,
+	const compact = { ...artifact, shard: 0, task: 'compact-gardener', dry_run: false,
 		stopped_because: 'deferred', fault: 'packed-file-unreadable', resume_from: '2026-11-08',
 		work_ended_at: '2026-11-16T00:01:00Z' };
-	const { byDay } = gardenerReports([artifact, compact, { ...compact, shard: 5 },
+	const { byDay } = gardenerReports([
+		artifact,
+		compact,
+		{ ...compact, shard: 1 },
 		{ ...compact, work_ended_at: '2026-11-17T00:01:00Z' },
 		{ ...compact, task: 'prune-reports', stopped_because: 'ceiling', fault: null },
 		{ ...compact, task: 'compact-articles', stopped_because: 'failed', fault: 'raised' },
-		{ ...compact, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
-			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' }
+		{ ...compact, shard: 0, work_ended_at: '2026-11-19T00:01:00Z', stopped_because: 'exhausted',
+			fault: null, resume_from: null, recovered: '[{"note":"index-rebuilt","subject":"2026-09"}]' },
+		{ ...compact, shard: 1, work_ended_at: '2026-11-19T00:02:00Z', stopped_because: 'exhausted',
+			fault: null, resume_from: null, recovered: '[]' }
 	]);
-	const { lanes: [failed, deferred, limit, recovery], activityNotes } = gardenerOutcomes(
-		['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19'], byDay);
-	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false]);
+	const calendar = ['2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'];
+	const outcomes = gardenerOutcomes(calendar, byDay, {
+		expectedShards: 2,
+		unavailableDays: new Set(['2026-11-20'])
+	});
+	const [daily, failed, deferred, limit, recovery] = outcomes.lanes;
+	expect(daily.cells.map(({ state }) => state)).toEqual([
+		'partial', 'failed', 'partial', 'no-run', 'complete', 'unavailable'
+	]);
+	expect(outcomes.shardRow.columns[1]).toEqual({ cap: 'failed', segments: ['failed', 'deferred'] });
+	expect(outcomes.shardRow.columns[4]).toEqual({ cap: 'complete', segments: ['recovered', 'complete'] });
+	expect(outcomes.totals).toEqual({
+		cleanDays: 1, partialDays: 2, alertDays: 2, unreadDays: 1, awaitingDays: 0, readableDays: 5
+	});
+	expect(describeGardenerTasks(byDay.get('2026-11-19') ?? [])).toEqual([
+		{
+			shard: 0,
+			task: 'compact-gardener',
+			mark: 'recovered',
+			badgeKey: 'recovered',
+			badgeWord: 'Recovery',
+			explain: 'Self-healed inline: existing file restored to index (2026-09).'
+		}
+	]);
+	const hover = gardenerHoverFacts(outcomes.summaries, new Map([
+		['2026-11-19', { monthlyCount: 2, monthlyLabel: 'September 2026', yearlyCount: 1, yearlyLabel: '2025' }]
+	]));
+	expect(hover[4]?.facts.map((fact) => ({ label: fact.label, swatchMark: fact.swatchMark }))).toEqual([
+		{ label: 'Tasks finished', swatchMark: 'complete' },
+		{ label: 'Shards reported', swatchMark: 'complete' },
+		{ label: 'Recovery', swatchMark: 'recovered' },
+		{ label: 'Monthly rollup', swatchMark: 'monthly' },
+		{ label: 'Yearly rollup', swatchMark: 'yearly' }
+	]);
+	expect(orderedMatrixLayout(36, 5)).toEqual({ cols: 2, rows: 3, cellPx: 10, gapPx: 2, widthPx: 22 });
+	expect(orderedMatrixLayout(34, 12)).toEqual({ cols: 3, rows: 4, cellPx: 8, gapPx: 2, widthPx: 28 });
+	expect(deferred.cells.map(({ draw }) => draw)).toEqual([false, true, true, false, false, false]);
 	expect(deferred.cells[1]).toEqual({ state: 'deferred', draw: true, text: '2 task reports' });
 	expect(failed.cells[1]).toEqual({ state: 'failed', draw: true, text: '1 task report' });
 	expect(limit.cells[1]).toEqual({ state: 'limit', draw: true, text: '1 task report' });
-	expect(activityNotes[1]).toEqual([
-		{ label: 'Failed', value: 'compact articles: raised (1)', swatch: null },
+	expect(activityNotesClean(outcomes.activityNotes[1])).toEqual([
+		{ label: 'Task failed', value: 'compact articles: raised (1)', swatch: null },
 		{ label: 'Deferred', value: 'compact gardener: Pack unreadable (2)', swatch: null },
 		{ label: 'Limit reached', value: 'prune reports (1)', swatch: null }
 	]);
-	expect(activityNotes[0]).toEqual([]);
+	expect(outcomes.activityNotes[0]).toEqual([]);
 	expect(failed.cells[2].draw).toBe(false);
 	expect(byDay.get('2026-11-15')).toMatchObject([{ dryRun: true, checked: 33, selected: 25, deleted: 10 }]);
 	expect(recovery.cells[4].draw).toBe(true);
 });
 
-test('a finished empty pack check does not end the wait for usable Gardener evidence', () => {
+function activityNotesClean(lines: unknown) { return lines; }
+
+test('a finished empty yearly pack check does not end the wait for usable Gardener evidence', () => {
 	const day = '2026-11-17';
 	const window = { start: day, end: day };
 	const empty: CompactWriteTrack = { period: 'yearly', candidates: 0, days: 1, spans: [], omitted: false,
 		issues: [], writes: [], undated: 0, notPacked: [] };
 	const first = { yearly: empty };
 	expect(gardenerWait(first, 'pending', compactActivity(first, window, 1))).toEqual({
-		parts: ['daily pack check', 'monthly pack check', 'task reports'], reserve: true
+		parts: ['monthly pack check', 'task reports'], reserve: true
 	});
 
-	const next = { ...first, daily: { ...empty, period: 'daily' as const } };
-	expect(gardenerWait(next, 'pending', compactActivity(next, window, 1))).toEqual({
-		parts: ['monthly pack check', 'task reports'], reserve: false
-	});
 	expect(gardenerWait(first, { state: 'quiet' }, compactActivity(first, window, 1))).toEqual({
-		parts: ['daily pack check', 'monthly pack check'], reserve: false
+		parts: ['monthly pack check'], reserve: false
 	});
 });
 
@@ -619,7 +653,7 @@ test('item-only timing panels share the newest article day despite lagging hardw
 	expect(rankedList(view.rows, { max: 1 })?.rows.map((row) => row.label)).toEqual(['long - source']);
 	expect(view.rows.every((row) => row.segments === undefined)).toBe(true);
 	for (const id of ['machine-cards', 'processor-lost', 'disk-reads', 'slowest-articles']) expect(PANEL_QUERIES).not.toHaveProperty(id);
-	expect(PANEL_QUERIES['article-cost'].map((query) => query.name)).toEqual(['articleCostQuery', 'articleCostHostsQuery']);
+	expect(PANEL_QUERIES['article-cost'].map((query) => query.name)).toEqual(['readyTaskQuery']);
 });
 
 test('structured fetch predicates cross the real door rather than filtering the answer afterward', async ({}, info) => {

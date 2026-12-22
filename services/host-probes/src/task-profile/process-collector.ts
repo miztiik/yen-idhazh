@@ -28,6 +28,7 @@ export class ProcessCollector {
     readonly pin: Observation<OwnedProcess, TaskUnavailableReason>,
     private readonly pid: number | null,
     private readonly scratch: Buffer,
+    private readonly allowUnreapedExit = false,
   ) {}
 
   get ownerEndReason(): TaskEndReason | null {
@@ -41,15 +42,20 @@ export class ProcessCollector {
     const { config, max_proc_bytes, context, clock_ticks_per_second } = this.input;
     const stat = this.pin.reason !== null ? this.pin
       : this.identityFailure !== null ? { value: null, reason: this.identityFailure }
-      : readPinnedProcess(this.pin.value, max_proc_bytes, context, this.scratch);
+      : readPinnedProcess(this.pin.value, max_proc_bytes, context, this.scratch, this.allowUnreapedExit);
     const at = performance.now();
-    this.observedIdentityReason = stat.reason;
-    let cpu = stat.reason === null ? stat.value.cpu : { value: null, reason: stat.reason };
+    // The label launcher deliberately retains the child until the final stat read.
+    // If it exits between stat and status, only the terminal stat can close CPU.
     const memory = !config.memory_enabled ? unavailableProcess(this.pid, this.pin.value?.start_ticks ?? null, "configured_off")
       : this.pin.reason !== null ? unavailableProcess(this.pid, null, this.pin.reason)
       : this.identityFailure !== null ? unavailableProcess(this.pid, this.pin.value.start_ticks, this.identityFailure)
+      : stat.value?.zombie ? unavailableProcess(this.pid, this.pin.value.start_ticks, "process_exited")
       : readProcessMemory(this.pin.value, max_proc_bytes, context, this.scratch);
-    const identityReason = stat.reason ?? memory.unavailable.major_faults;
+    const terminal = this.allowUnreapedExit && this.pin.value !== null && memory.unavailable.major_faults === "process_exited"
+      ? readPinnedProcess(this.pin.value, max_proc_bytes, context, this.scratch, true) : stat;
+    this.observedIdentityReason = terminal.reason;
+    let cpu = terminal.reason === null ? terminal.value.cpu : { value: null, reason: terminal.reason };
+    const identityReason = terminal.reason ?? (terminal.value?.zombie ? null : memory.unavailable.major_faults);
     if (identityReason === "process_exited" || identityReason === "pid_reused") this.identityFailure = identityReason;
     if (cpu.reason === null) {
       if (this.previous && (cpu.value.user < this.previous.user || cpu.value.system < this.previous.system)) {

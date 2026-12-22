@@ -1,4 +1,4 @@
-"""Which CloudEvents JSON records may leave the shared Python server?"""
+"""Which CloudEvents JSON records may leave the standalone UniEval Python server?"""
 
 from datetime import UTC, datetime, timedelta
 from typing import Final, Literal, Self
@@ -12,14 +12,13 @@ from pydantic import AwareDatetime, ConfigDict, Field, field_validator, model_va
 from pydantic.json_schema import SkipJsonSchema
 from starlette.datastructures import Headers
 
-from summary_evaluator.hhem.contracts.evaluation_event import EvaluationEvent
-from summary_evaluator.shared.contracts.base import Uuid4, Uuid5
+from summary_evaluator.shared.contracts.base import Uuid4
 from summary_evaluator.shared.contracts.diagnostic_data import LifecycleFields
 from summary_evaluator.shared.contracts.optional_fields import is_absent, omit_default
 from summary_evaluator.shared.contracts.server_contract import ServerContract
 from summary_evaluator.shared.create_execution_id import create_execution_id
 
-SERVER_EVENT_SCHEMA_VERSION: Final = "2026-11-08"
+SERVER_EVENT_SCHEMA_VERSION: Final = "2026-12-17"
 DiagnosticComponent = Literal["api", "unieval", "coverage", "log"]
 
 
@@ -51,18 +50,22 @@ class ServerEvent(ServerContract):
             "changelog": [
                 {
                     "version": SERVER_EVENT_SCHEMA_VERSION,
+                    "change": "Emit standalone UniEval and server diagnostics.",
+                },
+                {
+                    "version": "2026-11-08",
                     "change": "Read optional W3C carriers without changing native occurrences.",
-                }
+                },
             ],
             "readCompatibility": (
                 "read_and_preserve; absent carriers stay omitted; "
-                "present carriers must validate and state requires a parent"
+                "present carriers must validate"
             ),
         }
     )
 
     specversion: Literal["1.0"]
-    id: Uuid4 | Uuid5
+    id: Uuid4
     source: Literal["/fastapi-server"]
     type: str
     time: AwareDatetime = Field(description="UTC instant when this occurrence was emitted.")
@@ -73,7 +76,7 @@ class ServerEvent(ServerContract):
     tracestate: str | SkipJsonSchema[None] = Field(
         default=None, exclude_if=is_absent, json_schema_extra=omit_default
     )
-    data: EvaluationEvent | ApiDiagnosticData
+    data: ApiDiagnosticData
 
     @field_validator("traceparent", "tracestate")
     @classmethod
@@ -102,34 +105,10 @@ class ServerEvent(ServerContract):
     def require_matching_occurrence(self) -> Self:
         if self.time.utcoffset() != timedelta(0):
             raise ValueError("time must use UTC")
-        if isinstance(self.data, EvaluationEvent):
-            expected = f"fastapi-server.hhem.{self.data.operation}.{self.data.phase}"
-            if self.id != self.data.event_id or self.time != self.data.occurred_at:
-                raise ValueError("The envelope must retain the native event occurrence")
-        else:
-            expected = f"fastapi-server.{self.data.component}.{self.data.action}"
+        expected = f"fastapi-server.{self.data.component}.{self.data.action}"
         if self.type != expected:
             raise ValueError("type must identify the declared native occurrence")
         return self
-
-    @classmethod
-    def from_evaluation(
-        cls,
-        event: EvaluationEvent,
-        operation_metadata: OperationMetadata | None = None,
-        *,
-        propagate_trace_context: bool = False,
-    ) -> Self:
-        return cls(
-            specversion="1.0",
-            id=event.event_id,
-            source="/fastapi-server",
-            type=f"fastapi-server.hhem.{event.operation}.{event.phase}",
-            time=event.occurred_at,
-            datacontenttype="application/json",
-            data=event,
-            **_operation_carrier(operation_metadata, propagate_trace_context),
-        )
 
     @classmethod
     def diagnostic(

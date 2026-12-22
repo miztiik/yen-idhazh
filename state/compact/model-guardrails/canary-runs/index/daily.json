@@ -3,7 +3,19 @@
   "entries": [
     {"bytes": 19058,"covers": "2026-12-06","rows": 40},
     {"bytes": 17472,"covers": "2026-12-07","rows": 16},
-    {"bytes": 18301,"covers": "2026-12-08","rows": 40}
+    {"bytes": 18301,"covers": "2026-12-08","rows": 40},
+    {"bytes": 16406,"covers": "2026-12-09","rows": 8},
+    {"bytes": 16516,"covers": "2026-12-10","rows": 8},
+    {"bytes": 20637,"covers": "2026-12-11","rows": 28},
+    {"bytes": 20928,"covers": "2026-12-12","rows": 24},
+    {"bytes": 22537,"covers": "2026-12-13","rows": 56},
+    {"bytes": 31034,"covers": "2026-12-14","rows": 87},
+    {"bytes": 26747,"covers": "2026-12-15","rows": 36},
+    {"bytes": 24612,"covers": "2026-12-16","rows": 46},
+    {"bytes": 24652,"covers": "2026-12-17","rows": 29},
+    {"bytes": 25283,"covers": "2026-12-18","rows": 25},
+    {"bytes": 28747,"covers": "2026-12-19","rows": 49},
+    {"bytes": 26329,"covers": "2026-12-20","rows": 30}
   ],
   "ledger": "canary-runs",
   "period": "daily",

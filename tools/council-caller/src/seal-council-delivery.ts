@@ -2,7 +2,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { RelPathSchema, SlugSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
+import { PUBLICATION_RECEIPT_VERSION, RelPathSchema, SlugSchema, WriterIdentitySchema } from "@idhazh/common-contracts";
 import type { CouncilCell, WriterIdentity } from "@idhazh/common-contracts";
 import { persistLedger, verifyPrivateRawFile, writeAtomically } from "@idhazh/ledger-file-writer";
 import type { LedgerRegistration, LedgerRowContract } from "@idhazh/ledger-file-writer";
@@ -43,7 +43,15 @@ export async function sealCouncilBatch(input: {
   });
   const sourceRoot = `${COUNCIL_DIRECTORY}/runs/${identity.run_id}/${identity.attempt}/settlement/state`;
   const completed = new Map<string, SealedFile>();
+  // Every owner's receipt-to-be, so that forgetting a file can also correct what the receipts say.
+  const holders: { writes: Record<string, string>; receipt?: string }[] = [];
   let receiptCount = 0;
+
+  async function writeReceipt(path: string, writes: Record<string, string>, rewrite = false) {
+    await writeAtomically(await councilDestination(root, path, rewrite), Buffer.from(JSON.stringify({
+      version: PUBLICATION_RECEIPT_VERSION, identity, writes,
+    })));
+  }
 
   function seal(path: string, sha256: string) {
     const target_path = `state/${RelPathSchema.parse(path)}`;
@@ -76,10 +84,20 @@ export async function sealCouncilBatch(input: {
       seal(path, sha256);
       await placeMachineBytes(root, `${sourceRoot}/${path}`, file.bytes);
     },
+    /** Forget everything sealed under these paths, and correct the receipts already written for it. */
+    async discard(allowed: readonly string[]) {
+      for (const target of [...completed.keys()]) if (under(allowed, target)) completed.delete(target);
+      for (const holder of holders) {
+        const gone = Object.keys(holder.writes).filter(target => under(allowed, target));
+        for (const target of gone) delete holder.writes[target];
+        if (gone.length > 0 && holder.receipt !== undefined) await writeReceipt(holder.receipt, holder.writes, true);
+      }
+    },
     owner(cell: CouncilCell, trial: boolean, allowed: readonly string[]) {
       const slots = councilShardSlots(cell, trial);
       const state = trial ? `${COUNCIL_DIRECTORY}/${slots.invocation}/state` : sourceRoot;
-      const writes: Record<string, string> = {};
+      const holder: (typeof holders)[number] = { writes: {} };
+      holders.push(holder);
       return {
         async save<T extends object>(ledger: string, contract: LedgerRowContract<T>, rows: readonly T[], producer: string) {
           const entry = registration(ledger, allowed, trial);
@@ -114,7 +132,7 @@ export async function sealCouncilBatch(input: {
             if (!trial) {
               const { sha256 } = measureBytes(bytes);
               seal(expected, sha256);
-              writes[`state/${expected}`] = sha256;
+              holder.writes[`state/${expected}`] = sha256;
             }
           } catch (cause) {
             throw new PreparedWorkRefused("Council could not verify completed ledger bytes", { cause });
@@ -123,10 +141,8 @@ export async function sealCouncilBatch(input: {
         },
         async receipt() {
           if (!trial) {
-            const path = `${COUNCIL_DIRECTORY}/publication/${String(receiptCount++).padStart(4, "0")}.json`;
-            await writeAtomically(await councilDestination(root, path), Buffer.from(JSON.stringify({
-              version: "2026-10-09", identity, writes,
-            })));
+            holder.receipt = `${COUNCIL_DIRECTORY}/publication/${String(receiptCount++).padStart(4, "0")}.json`;
+            await writeReceipt(holder.receipt, holder.writes);
           }
         },
       };

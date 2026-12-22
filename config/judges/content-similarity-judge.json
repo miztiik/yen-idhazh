@@ -6,24 +6,6 @@
     "--ctx-size": 16384,
     "--cache-ram": 0
   },
-  "draw": {
-    "pair_budget": 150,
-    "slice_width": 0.01,
-    "thin_band_half_width": 0.06,
-    "coarse_slice_width": 0.04,
-    "bucket_weights": {
-      "fully_dissimilar": 5,
-      "lower_thin": 20,
-      "middle_coarse": 10,
-      "upper_thin": 60,
-      "fully_similar": 5
-    },
-    "lower_slice_edge_ratio": 0.25,
-    "upper_slice_edge_ratio": 0.25,
-    "slice_overflow_factor": 1.5,
-    "min_pairs_per_slice": 3,
-    "thresholds_lookback_days": 14
-  },
   "thresholds": {
     "lower_start": 0.7,
     "upper_start": 0.93,
@@ -58,10 +40,14 @@
   },
   "flush_every_pairs": 1,
   "judge_temperature": 0.0,
-  "bounded_thinking": {
-    "max_reasoning_tokens": 128,
-    "end_token_ids": [248069, 271]
+  "reasoning": {
+    "mode": "on",
+    "budget_tokens": 128
+  },
+  "explanation": {
+    "enabled": false,
+    "max_chars": 140
   },
   "request_timeout_minutes": 30,
-  "version": "2026-12-05"
+  "version": "2026-12-22"
 }

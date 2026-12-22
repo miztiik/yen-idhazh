@@ -24,7 +24,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 	'src/lib/charts': [
 		'ChartCrosshair.svelte', 'day-slots.ts', 'fleet.ts', 'frame.ts', 'glance.ts', 'indexed-runs.ts',
 		'colour-scheme.ts', 'fleet-identity.ts', 'lock-readout-height.ts', 'machine-colour.ts', 'machine-name.ts',
-		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
+		'label-context.ts', 'machine.ts', 'measured-trend.ts', 'ordered-matrix.ts', 'rank.ts', 'readout.ts', 'round-bar-top.ts', 'run-history.ts', 'run-yield.ts', 'series.ts',
 		'skeleton.ts', 'sparkline.ts', 'stack-types.ts', 'targetbar.ts',
 		'theme.ts', 'thermal-ramp.ts', 'viewport.ts'
 	],
@@ -56,11 +56,11 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'band.ts', 'chrome.ts', 'completeness.ts', 'compute-day-delta.ts', 'console-destinations.ts', 'console-style.ts', 'council-runs.ts', 'daily-figures.ts',
 		'duration-cohort.ts', 'eval-instruments.ts', 'failure-rules.ts',
 		'judge-canaries.ts', 'judge-cutoff-evidence.ts', 'judge-draw.ts', 'judge-metric-trends.ts', 'judge-observations.ts', 'judge-pair-evidence.ts',
-		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts',
+		'judge-trial-read.svelte.ts', 'model-cards.ts', 'paint-slots.ts', 'project-run-day-series.ts',
 		'query-state.ts', 'rates.ts', 'recording.ts', 'RecordNotes.svelte', 'route-console.ts', 'run-square.ts', 'series-tokens.ts', 'source-notes.ts',
 		'settings-moved.ts', 'span-words.ts', 'sync-day-selection.svelte.ts', 'TimeCost.svelte', 'timing-by-word-band.ts', 'track-active-section.ts', 'waiting.ts', 'window-coverage.ts', 'window-preference.ts', 'window-slot.ts'
 	],
-	'src/lib/console/queries': ['judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'voices.ts', 'window.ts'],
+	'src/lib/console/queries': ['hardware-tabs.ts', 'judgement.ts', 'machine.ts', 'model.ts', 'operations.ts', 'pipelines.ts', 'queue-wait.ts', 'shared.ts', 'token-deviations.ts', 'voices.ts', 'window.ts'],
 	'src/lib/console/pipelines': [
 		'ArticleAge.svelte', 'AtAGlance.svelte', 'ChartDrawing.svelte', 'ChartTypeHistory.svelte',
 		'FailureMix.svelte', 'ItemTimeSplit.svelte', 'QueueWaitDetails.svelte', 'QueueWaitHistory.svelte', 'RunHealth.svelte',
@@ -71,7 +71,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'run-timeline.ts', 'shard-rates.ts', 'site-cost-per-item.ts', 'stage-timings.ts', 'visual-attempts.ts', 'visual-refusals.ts'
 	],
 	'src/lib/console/operations': [
-		'GardenerActivity.svelte', 'GardenerTaskReports.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
+		'GardenerActivity.svelte', 'GardenerDayReceipt.svelte', 'GardenerHorizon.svelte', 'GardenerMark.svelte', 'LiveTelemetryPanel.svelte', 'OutcomeSwatch.svelte', 'PagesPublicationPanel.svelte',
 		'gardener-activity.ts', 'gardener-reports.ts', 'live-telemetry.ts', 'operation-reads.svelte.ts', 'pages-publication.ts', 'status-block-rules.ts', 'tabs.ts'
 	],
 	'src/lib/console/model': [
@@ -80,7 +80,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'summary-input-days.ts', 'article-input-cuts.ts', 'summary-input-chart.ts', 'summary-input-readout.ts',
 		'model-throughput.ts', 'model-rule.ts', 'item-cost.ts', 'ItemCost.svelte', 'Query.svelte', 'Series.svelte',
 		'CallCutoffs.svelte', 'CutoffDetail.svelte', 'cutoff-detail.ts', 'Cards.svelte', 'cards.ts', 'Panels.svelte', 'panels.ts', 'slice.ts', 'work.ts',
-		'story-grouping.ts', 'StoryClusters.svelte',
+		'story-grouping.ts', 'story-cluster-tabs.ts', 'story-cluster-charts.ts', 'StoryClusters.svelte',
 		'top-stories-rows.ts', 'top-stories.ts', 'TopStoriesCoverage.svelte', 'TopStoriesReasons.svelte', 'TopStoriesCuts.svelte'
 	],
 	'src/lib/console/voices': [
@@ -99,16 +99,18 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'status.ts', 'strip-fit.ts', 'type-colour.ts', 'type-family.ts', 'utc-instant.ts'
 	],
 	'src/lib/console/machine': [
-		'article-cost.ts', 'ArticleCostPanel.svelte', 'ContextHeadroomPanel.svelte', 'FleetDots.svelte',
-		'MachineCharts.svelte', 'counters.ts', 'host-types.ts', 'records.ts', 'memory-timeline.ts',
-		'MemoryTimeline.svelte', 'PlatformMixPanel.svelte', 'prompt-reuse.ts', 'PromptReusePanel.svelte',
-		'query-groups.ts', 'refused-runs.ts', 'run-axis.ts', 'ReadWritePanel.svelte', 'SlowerOnSameWork.svelte', 'slower-on-same-work.ts',
-		'summary-context.ts', 'summary-context-chart.ts'
+		'CacheDistributionChart.svelte', 'CandleMarks.svelte', 'HardwarePlot.svelte', 'HardwareSlotControl.svelte',
+		'LinkedModelPanels.svelte', 'PairedTokenPanel.svelte', 'PromptSlotPanels.svelte', 'RunnerPlacements.svelte',
+		'ServingThroughput.svelte', 'ShardRamPanel.svelte', 'SlowerOnSameWork.svelte', 'TaskResourcePanel.svelte',
+		'article-cost.ts', 'counters.ts', 'hardware-selection.svelte.ts', 'hardware-slots.ts', 'host-types.ts',
+		'machine-read-plan.ts', 'machine-reads.svelte.ts', 'model-server-cores.ts', 'prompt-distributions.ts', 'prompt-reuse.ts',
+		'ready-work.ts', 'records.ts', 'retained-reading.ts', 'run-axis.ts', 'runner-placements.ts', 'serving-cohorts.ts', 'serving-speed.ts',
+		'shard-ram.ts', 'slower-on-same-work.ts', 'summary-context.ts', 'tabs.ts', 'task-resource-series.ts', 'token-deviations.ts'
 	],
 	'src/lib/data': [
 		'ask-reader.ts', 'compact-file-writes.ts', 'compact-index.ts', 'compact-write-footer.ts', 'configured-catalog.ts', 'engine.ts', 'fetched-bytes.ts', 'host-fingerprint.ts', 'ledger-catalog.ts', 'ledger-columns.ts',
 		'ledger-reach.ts', 'ledger.ts', 'live-index.ts', 'live-overlay.ts', 'page-keeper.ts', 'read-session.ts', 'site-window.ts',
-		'slice-query.ts', 'slice-reader.ts', 'slice-shapes.ts', 'slice.ts', 'statement.ts'
+		'serving-metric-columns.ts', 'slice-query.ts', 'slice-reader.ts', 'slice-shapes.ts', 'slice.ts', 'statement.ts'
 	],
 	'src/lib/icons': ['generated.ts', 'Icon.svelte'],
 	'src/lib/payload': ['desks.ts', 'drawing.ts', 'lenses.ts', 'project.ts', 'types.ts'],
@@ -132,7 +134,7 @@ export const SOURCE_INPUTS: Readonly<Record<string, readonly string[]>> = {
 		'JudgeVerdictHeatmaps.svelte', 'JudgeVisualTrial.svelte',
 		'judge-canary-timeline.ts', 'judge-slice-chart.ts', 'judge-trial-style.ts', 'PairScoreDrift.svelte'
 	],
-	'src/routes/console/machine': ['+page.server.ts', '+page.svelte'],
+	'src/routes/console/machine/[[tab]]': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/model': ['+page.server.ts', '+page.svelte'],
 	'src/routes/console/operations': ['CouncilJudgeChart.svelte', 'CouncilRunsPanel.svelte'],
 	'src/routes/console/operations/[[tab]]': ['+page.ts', '+page.svelte'],

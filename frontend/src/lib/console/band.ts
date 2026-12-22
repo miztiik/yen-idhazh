@@ -7,12 +7,10 @@
  * state.
  *
  * **This module reads. It does not derive.** Until 2026-09-09 the same facts
- * were computed here at build time from the committed ledger under `state/`,
- * which meant the console could only exist as a document a build had already
- * finished. The pipeline writes `console/band.json` now, so the derivation has
- * one home - `backend/idhazh/telemetry/publish/console_band.py` - and this side maps the
- * published shape onto the names the components already use. Two derivations of
- * one verdict is two verdicts.
+ * were computed here at build time from committed ledgers. The Digest
+ * Publisher derives `console/band.json` under `backend/digest-publication/`.
+ * This reader maps the published ConsoleBand contract onto the component
+ * names without deriving another verdict.
  *
  * It is browser-safe on purpose. The band arrives by fetch, so nothing here may
  * touch a file, and `$lib/server/` would refuse to bundle for a browser at all.
@@ -141,8 +139,8 @@ const HEALTHS: Health[] = ['green', 'amber', 'red'];
 
 /** The label, the address and the line under each, in strip order.
  *
- * The same words `console_band.ROUTES` writes, so the fallback strip
- * and the published one cannot say different things about the same route.
+ * The same words the Publisher writes, so the fallback strip and the
+ * published one cannot say different things about the same route.
  * `console-nav.spec.ts` types them out a third time on purpose - that copy is
  * what the maintainer chose and reading it from here would only prove the page
  * agrees with itself.

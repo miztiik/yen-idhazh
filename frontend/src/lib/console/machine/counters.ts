@@ -210,7 +210,7 @@ export function machineCounters(
 	const refused: RefusedRun[] = [];
 	// Run ids are `<date>-<n>`, so a plain string sort orders a day's runs
 	// correctly and orders the days too - up to run ten of one day, which this
-	// pipeline has never reached and which `run.max_parallel` of 4 bounds.
+	// pipeline has never reached.
 	const ids = [...new Set([...byRun.keys(), ...itemsByRun.keys()])].sort().reverse();
 	for (const runId of ids) {
 		const result = oneRun(

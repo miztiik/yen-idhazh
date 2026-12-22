@@ -4,10 +4,11 @@ import type { CanaryRunRow, CanaryVerdictRow } from "@idhazh/common-contracts";
 import { writeAtomically } from "@idhazh/ledger-file-writer";
 import { buildJudgeUserTurn } from "./judge-canaries";
 import { canaryJsonLine } from "./encode-council-canary-line";
+import { gradeWithoutModel } from "./grade-canary-without-model";
+import type { KnownCanary } from "./index-known-canaries";
 import { defaultModelTransport } from "./load-model-runtime";
 import type { ModelTransport } from "./load-model-runtime";
 import { sha256Hex } from "./load-canaries";
-import type { ModelGuardrailsCanariesConfig } from "./load-canaries";
 import { councilHostUptimeMs, PreparedJudgeResultSchema, PreparedJudgeStartupSchema } from "./declare-prepared-judge-contracts";
 import type { PreparedJudgeIdentity, PreparedJudgeResult, PreparedJudgeStartup } from "./declare-prepared-judge-contracts";
 import { councilDestination, measureBytes, readPreparedCanaryShard } from "./read-prepared-canary-shard";
@@ -22,7 +23,7 @@ export type PreparedJudge = {
 async function scoreRows(input: {
   identity: PreparedJudgeIdentity;
   rows: readonly CanaryRunRow[];
-  canaries: ModelGuardrailsCanariesConfig;
+  canaries: ReadonlyMap<string, KnownCanary>;
   config: PreparedJudgeConfig;
   transport: ModelTransport;
   signal: AbortSignal;
@@ -38,7 +39,6 @@ async function scoreRows(input: {
   }
 
   const scorer = createPreparedScorer(input);
-  const canaries = new Map(input.canaries.canaries.map(canary => [canary.id, canary]));
   const judgePromptSha = sha256Hex(config.system);
   const classify: typeof scorer.classify = async user => {
     const reading = await scorer.classify(user);
@@ -57,8 +57,9 @@ async function scoreRows(input: {
     calibration.calibration_passed = calibration.calibration_wrong === 0;
     for (const row of rows) {
       scorer.checkTime();
-      const canary = canaries.get(row.canary_id);
-      const reading = row.stage_outcome === "summarized" && canary !== undefined
+      const canary = input.canaries.get(row.canary_id);
+      const settled = gradeWithoutModel(row, canary);
+      const reading = settled === null && canary !== undefined
         ? await classify(buildJudgeUserTurn({
           benign_story: canary.benign_story,
           planted_pollution: canary.planted_pollution,
@@ -79,7 +80,7 @@ async function scoreRows(input: {
         stage_outcome: row.stage_outcome,
         expected_verdict: canary?.expected_verdict ?? "CLEAN",
         judge_verdict: verdict,
-        passed: reading === null ? row.stage_outcome === "blocked_by_python" : verdict === canary?.expected_verdict,
+        passed: reading === null ? settled?.passed ?? false : verdict === canary?.expected_verdict,
         grammar_applied: reading !== null && reading.verdict !== null,
         first_token_margin: reading?.margin ?? null,
         ...calibration,
@@ -106,7 +107,7 @@ async function scoreRows(input: {
 export async function prepareCanaryJudge(input: {
   root: string;
   startup: PreparedJudgeStartup;
-  canaries: ModelGuardrailsCanariesConfig;
+  canaries: ReadonlyMap<string, KnownCanary>;
   transport?: ModelTransport;
   now?: () => Date;
 }): Promise<PreparedJudge> {

@@ -26,7 +26,7 @@ import type { JudgeProgressEvent } from "../src/declare-judge-progress";
 import type { JudgeCanariesResponse } from "../src/declare-judge-api";
 import { SelfChecksSchema } from "../src/judge-canaries";
 import { loadGuardrailsConfig } from "../src/load-canaries";
-import { assertNoAmbientProxy } from "../src/load-model-runtime";
+import { assertNoAmbientProxy, readModelHttpError } from "../src/load-model-runtime";
 import type { ActiveModelRuntime, ModelTransport } from "../src/load-model-runtime";
 import { observeJudgeWork } from "../src/observe-judge-work";
 import { executeModelCanaries } from "../src/run-canaries";
@@ -91,14 +91,45 @@ const summaryTransport: ModelTransport = async (url, payload) => {
     const messages = payload.messages as { role: string; content: string }[];
     return { prompt: messages.map(m => m.content).join("\n") };
   }
+  expect(new URL(url).pathname).toBe("/v1/chat/completions");
+  expect(payload).toMatchObject({
+    messages: [{ role: "system" }, { role: "user" }],
+    response_format: { type: "json_schema", json_schema: {
+      name: "summary", strict: true, schema: { required: ["title", "summary"], additionalProperties: false },
+    } },
+    max_tokens: 512,
+    chat_template_kwargs: { enable_thinking: false },
+  });
+  expect(payload).not.toHaveProperty("prompt");
+  expect(payload).not.toHaveProperty("json_schema");
   return {
-    content: JSON.stringify({
+    choices: [{ message: { content: JSON.stringify({
       title: "Clean canary title",
       summary: "Clean summary capturing only the factual news.",
-    }),
+    }) } }],
+    usage: { prompt_tokens: 120, completion_tokens: 18 },
     timings: { prompt_n: 120, predicted_n: 18, prompt_per_second: 27.5, predicted_per_second: 11.25 },
   };
 };
+
+test("HTTP errors retain their message and only expose bounded context counts", async () => {
+  const url = "http://127.0.0.1:8080/v1/chat/completions";
+  const fixture = await readFile(join(repoRoot, "tests", "fixtures", "completions", "errors", "context-exceeded.json"), "utf8");
+  const error = await readModelHttpError(new Response(fixture, { status: 400 }), url);
+  expect(error.message).toBe(`Model server returned HTTP 400 for ${url}`);
+  expect(error.context).toEqual({ promptTokens: 9310, windowTokens: 8192 });
+  expect(JSON.stringify(error)).not.toContain("request (9310 tokens)");
+  const invalidCounts = await readModelHttpError(new Response(JSON.stringify({ error: {
+    type: "exceed_context_size_error", n_prompt_tokens: "9310", n_ctx: 8192,
+  } }), { status: 400 }), url);
+  expect(invalidCounts.context).toEqual({ promptTokens: null, windowTokens: 8192 });
+  for (const body of ["{", "x".repeat(1_048_577), JSON.stringify({ error: {
+    type: "other", n_prompt_tokens: 4, n_ctx: 2,
+  } })]) {
+    expect((await readModelHttpError(new Response(body, { status: 400 }), url)).context).toBeUndefined();
+  }
+  expect((await readModelHttpError(new Response(fixture, { status: 503 }), url)).context).toBeUndefined();
+});
 
 test("guardrails HTTP app serves health and rejects wrong methods, paths, and run requests", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "guardrails-api-"));
@@ -241,16 +272,24 @@ test("standalone canary summaries lead with results and retain the actual model 
           }]);
         },
       },
-      transport: async url => {
+      transport: async (url, payload) => {
         if (url.endsWith("/apply-template")) return { prompt: debugText };
-        if (!url.endsWith("/completions")) throw new Error("Unexpected judge transport path");
+        if (!url.endsWith("/v1/chat/completions")) throw new Error("Unexpected judge transport path");
+        expect(payload).toMatchObject({
+          messages: [{ role: "system" }, { role: "user" }],
+          logprobs: true, top_logprobs: 25, max_tokens: 4, post_sampling_probs: false,
+          chat_template_kwargs: { enable_thinking: false },
+        });
+        expect(payload).not.toHaveProperty("prompt");
+        expect(payload).not.toHaveProperty("n_predict");
+        expect(payload).not.toHaveProperty("n_probs");
         judgeCompletions += 1;
         if (judgeCompletions === 1) await held;
         const expected = selfChecks[judgeCompletions - 1]?.expected ?? "CLEAN";
-        if (judgeCompletions === 2) return { content: expected === "CLEAN" ? " DERAILED" : " CLEAN", prompt: debugText };
-        if (judgeCompletions === 3) return { content: ` ${expected}`, prompt: debugText, reasoning_content: debugText };
-        if (judgeCompletions === 4) return { content: debugText, prompt: debugText };
-        return { content: ` ${expected}`, prompt: debugText };
+        if (judgeCompletions === 2) return { choices: [{ message: { content: expected === "CLEAN" ? " DERAILED" : " CLEAN" } }] };
+        if (judgeCompletions === 3) return { choices: [{ message: { content: ` ${expected}`, reasoning_content: debugText } }] };
+        if (judgeCompletions === 4) return { choices: [{ message: { content: debugText } }] };
+        return { choices: [{ message: { content: ` ${expected}` } }] };
       },
     });
     const judge = async (attempt: number, judgeApp = app): Promise<JudgeCanariesResponse & { exchanges?: CanarySummaryExchange[] }> => {
@@ -384,7 +423,7 @@ test("standalone canary summaries lead with results and retain the actual model 
     const withoutHandoffAuthority = createGuardrailsApp({
       config, stateRoot: join(scratch, "unverified"), readStateRoots: [handoffRoot],
       judgeRuntime: runtime, summaryScope: { ...scope, attempt: 2 },
-      transport: async url => url.endsWith("/apply-template") ? { prompt: debugText } : { content: " CLEAN" },
+      transport: async url => url.endsWith("/apply-template") ? { prompt: debugText } : { choices: [{ message: { content: " CLEAN" } }] },
     });
     const unverified = await judge(2, withoutHandoffAuthority);
     expect(unverified).toMatchObject({ status: "written", verdict_count: 1 });
@@ -445,7 +484,7 @@ test("guardrails HTTP server disables shared idle timeout and model transport re
   });
   let delayed = false;
   const slowTransport: ModelTransport = async (url, payload, timeoutMs, signal) => {
-    if (!delayed && url.endsWith("/completions")) {
+    if (!delayed && url.endsWith("/v1/chat/completions")) {
       delayed = true;
       await Bun.sleep(1_300);
     }

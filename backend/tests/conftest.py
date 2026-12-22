@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -9,8 +10,10 @@ from pathlib import Path
 import origin_template
 import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, REPO_ROOT, read_text
-from support.top_stories_service import TopStoriesServer
+from support.search_encoder_service import SearchEncoderServer
+from support.source_text_service import SourceTextServer
 
+from idhazh import ask_search_encoder, source_text_client
 from idhazh.contracts.article import Article
 from idhazh.contracts.digest_day import DigestDay
 from idhazh.contracts.summary import Summary
@@ -58,19 +61,52 @@ def isolate_run_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(scope="session")
-def top_stories_server() -> Iterator[TopStoriesServer]:
-    """One real loopback TypeScript Top stories listener per pytest worker when requested."""
-    with TopStoriesServer() as server:
+def source_text_server() -> Iterator[SourceTextServer]:
+    """One real source-text listener per pytest worker, started by the first test that cleans text."""
+    server = SourceTextServer()
+    try:
         yield server
+    finally:
+        server.stop()
+
+
+@pytest.fixture(autouse=True)
+def clean_text_through_the_real_listener(source_text_server: SourceTextServer) -> Iterator[None]:
+    """Point every cleaning call at this worker's listener, and put the seam back afterwards."""
+    source_text_client.use_test_listener(source_text_server.origin)
+    try:
+        yield
+    finally:
+        source_text_client.use_test_listener(None)
+
+
+@pytest.fixture(scope="session")
+def search_encoder_server() -> Iterator[SearchEncoderServer]:
+    """One real search-encoder listener per pytest worker, started by the first test that asks for it."""
+    server = SearchEncoderServer()
+    try:
+        yield server
+    finally:
+        server.stop()
 
 
 @pytest.fixture
-def live_top_stories_api(
-    top_stories_server: TopStoriesServer, monkeypatch: pytest.MonkeyPatch
-) -> str:
-    """Point `stage_assemble` at this worker's real loopback Top stories listener."""
-    monkeypatch.setattr(common, "TOP_STORIES_ORIGIN", top_stories_server.origin)
-    return top_stories_server.origin
+def real_search_encoder(
+    search_encoder_server: SearchEncoderServer, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[SearchEncoderServer]:
+    """Hand the test the binding a wrapped command would carry, for this worker's listener.
+
+    Not automatic: most tests never encode, and the process loads a model when it starts.
+    """
+    ask_search_encoder.use_test_listener(search_encoder_server.origin)
+    monkeypatch.setenv(
+        ask_search_encoder.SEARCH_ENCODER_BINDING_VARIABLE,
+        json.dumps(search_encoder_server.binding()),
+    )
+    try:
+        yield search_encoder_server
+    finally:
+        ask_search_encoder.use_test_listener(None)
 
 
 @pytest.fixture

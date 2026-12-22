@@ -10,11 +10,12 @@ import pytest
 from support.paths import CONTRACT_FIXTURES_DIR, FIXTURES_DIR, REPO_ROOT, read_text
 
 from idhazh.contracts.article import Article
+from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.digest_day import DigestDay, DigestItem
 from idhazh.contracts.digest_view import DigestView
 from idhazh.contracts.item_health import TimeSource
 from idhazh.contracts.knobs.ui import UiConfig
-from idhazh.contracts.run_plan import RunPlan
+from idhazh.contracts.run_plan import PlannedItem
 
 pytestmark = pytest.mark.contract
 
@@ -161,8 +162,8 @@ def test_a_day_must_list_the_second_desk_a_story_names() -> None:
     """A claim on a topic the day never listed is a claim nothing can honour.
 
     `desk` is already checked this way. The second name is owed the same check,
-    because `assemble.build_day` lists every word any story holds and a payload
-    that skipped one would carry a topic with no display name and no count.
+    because `assemble.build_assembled_day` lists every word any story holds and a
+    payload that skipped one would carry a topic with no display name and no count.
     """
     day = json.loads(read_text(CONTRACT_FIXTURES_DIR / "digest-day" / "two-runs.json"))
     listed = {ref["id"] for ref in day["verticals"]}
@@ -234,11 +235,18 @@ def test_a_published_item_with_no_time_may_only_say_unknown() -> None:
 
 
 def test_a_planned_item_that_names_a_clock_must_carry_a_time() -> None:
-    payload = json.loads(read_text(CONTRACT_FIXTURES_DIR / "run-plan" / "one-day.json"))
-    payload["items"][0]["published_at"] = None
-    payload["items"][0]["time_source"] = "first_seen"
+    address = "https://blog.example-lab.org/2026/08/model-release"
     with pytest.raises(ValueError, match="names a clock exactly when"):
-        RunPlan.model_validate(payload)
+        PlannedItem(
+            item_id="article-0000000000000001",
+            url_key=derive_url_key(address),
+            canonical_url=address,
+            source_id="lab-blog",
+            tier=1,
+            published_at=None,
+            time_source=TimeSource.FIRST_SEEN,
+            rank_score=1.0,
+        )
 
 
 def test_the_ranking_signal_survives_a_round_trip_with_values_in_it() -> None:

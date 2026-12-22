@@ -1,6 +1,10 @@
 {
-  "version": "2026-11-10",
+  "version": "2026-12-17",
   "changelog": [
+    {
+      "version": "2026-12-17",
+      "change": "Add dedicated loopback listener settings for standalone serving."
+    },
     {
       "version": "2026-11-10",
       "change": "Configure native entity confidence and overlap selection."
@@ -11,6 +15,13 @@
     }
   ],
   "enabled": true,
+  "listener": {
+    "host": "127.0.0.1",
+    "port": 3021,
+    "max_body_bytes": 1048576,
+    "body_read_timeout_ms": 5000,
+    "shutdown_timeout_ms": 15000
+  },
   "entity_confidence_threshold": 0.8,
   "overlap_policy": "disallow",
   "model": {

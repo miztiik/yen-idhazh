@@ -17,10 +17,9 @@ owns it, never re-derived from a wider one:
 
 - the runs and site size come from native manifests; published-item counts come
   from each day's state day-metrics record, never from `digest.json`;
-- the feed trouble comes from the feed-health ledger through `discover.settled`,
-  `discover.streak` and `discover.resting`, because those are the reducers the
-  pipeline itself rested a feed by, and a page that ran its own would contradict
-  the run that produced it;
+- the feed trouble comes from the feed-health ledger through `discover.settled`
+  and `discover.resting`, the reducers the source-health view runs too, so the
+  two pages cannot disagree about a rest;
 - the model facts come from one day of the item-health ledger and that day's
   own day-metrics record, each keyed to the newest day the manifests hold;
 - the free-swap pair comes from that same item-health day, which is the only
@@ -47,7 +46,7 @@ from datetime import date
 from pathlib import Path
 from typing import Final
 
-from idhazh import assemble, day_partition, discover, ledger
+from idhazh import day_partition, discover, ledger
 from idhazh.contracts.console_band import (
     BandCheckerMoved,
     BandRun,
@@ -1293,7 +1292,7 @@ def publish(
     - native manifest discovery over the named months, including the whole
       planning month; then the widest span's native manifests and state
       day-metrics records, for the runs, size and published-item counts;
-    - the feed-health days the widest span reaches, through `ledger.load_health`,
+    - the feed-health days the widest span reaches, through `ledger.load_health_history`,
       which opens the files of the newest days the ledger holds and no others;
     - the newest day's item-health rows through `ledger.load_days`, which opens
       that one day's files, and its day-metrics record, one file;
@@ -1325,7 +1324,7 @@ def publish(
             for stamp in day_partition.days_in_window(
                 discovery_end.isoformat(), (discovery_end - oldest).days
             )
-            if (assemble.day_dir(digest_root, stamp) / "run.json").is_file()
+            if (day_partition.day_dir(digest_root, stamp) / "run.json").is_file()
         ),
         None,
     )
@@ -1339,7 +1338,7 @@ def publish(
     records: dict[str, DayMetrics] = {}
     days: list[BandDay] = []
     for stamp in reversed(stamps):
-        source = assemble.day_dir(digest_root, stamp) / "run.json"
+        source = day_partition.day_dir(digest_root, stamp) / "run.json"
         if not source.is_file():
             continue
         manifest = RunManifest.read(source)
@@ -1367,7 +1366,7 @@ def publish(
     # checker day. Neither walk may reach farther than one additional span.
     for earlier in reversed(day_partition.days_before(date.fromisoformat(first), widest)):
         stamp = earlier.isoformat()
-        source = assemble.day_dir(digest_root, stamp) / "run.json"
+        source = day_partition.day_dir(digest_root, stamp) / "run.json"
         if source.is_file():
             inputs = [
                 row.inputs for row in RunManifest.read(source).runs

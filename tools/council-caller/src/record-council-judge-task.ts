@@ -5,20 +5,27 @@ import { COUNCIL_DIRECTORY, councilShardSlots } from "@idhazh/serve-pipeline-api
 import { TASK_PERFORMANCE_PRODUCER } from "@idhazh/task-performance/api";
 import { PLANNER_BUNDLE } from "./council-preparation-files";
 import { measureProfiledCouncilTask, openCouncilTaskRecorder } from "./record-council-task";
-import type { CouncilTaskReading } from "./record-council-task";
+import type { CouncilOwnedProcesses, CouncilTaskProgress, CouncilTaskReading } from "./record-council-task";
 import { COUNCIL_MACHINE_PIPELINE } from "./retain-council-machine-evidence";
 
 function warn(step: string): void {
   console.error(`::warning title=Council judge telemetry::${step}`);
 }
 
-export async function measureCouncilJudge<Result extends PreparedCosts>(input: {
+export type ReadyCouncilWorker<Reply extends PreparedCosts> = {
+  pid: number; signal: AbortSignal; request: () => Promise<Reply>;
+};
+
+export async function measureCouncilJudge<Result>(input: {
   root: string; env: NodeJS.ProcessEnv; startup: PreparedCellStartup; pid: number; signal: AbortSignal;
-  execute: () => Promise<Result>;
+  execute: (progress: CouncilTaskProgress) => Promise<Result>;
   send?: (request: Request) => Promise<Response> | Response;
+  owned?: CouncilOwnedProcesses;
 }): Promise<Result> {
-  return measureCouncilTask({
-    ...input, cell: input.startup.identity, trial: input.startup.trial, phase: "judge", costs: result => result,
+  const { identity, trial } = input.startup;
+  return measureProfiledCouncilTask({
+    ...input, ...councilTaskScope(identity, trial, "judge"),
+    kind: "judge", subject: identity.judge_id, readyWork: true, warn,
   });
 }
 
@@ -51,17 +58,14 @@ export async function recordCouncilServing(input: {
 }
 
 async function measureCouncilTask<Result>(input: {
-  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "judge" | "prepare" | "settle";
+  root: string; env: NodeJS.ProcessEnv; cell: CouncilCell; trial: boolean; phase: "prepare" | "settle";
   pid: number; signal: AbortSignal; execute: () => Promise<Result>;
-  costs?: (result: Result) => PreparedCosts;
-  send?: (request: Request) => Promise<Response> | Response;
 }): Promise<Result> {
   const { env, cell, trial, phase, execute } = input;
   if (env.IDHAZH_MACHINE_API_ORIGIN === undefined) return execute();
-  const workflow = phase !== "judge";
   return measureProfiledCouncilTask({
     ...input, ...councilTaskScope(cell, trial, phase),
-    kind: workflow ? "workflow-task" : "judge", subject: workflow ? null : cell.judge_id, warn,
+    kind: "workflow-task", subject: null, warn,
   });
 }
 

@@ -25,7 +25,17 @@ export function renderClusterDraw({ request, key, result, cell, trial, cosineWei
     counts[index]!++;
     const [leftUrl, rightUrl] = left < right ? [left, right] : [right, left];
     return {
-      pair: { leftUrl, rightUrl, score: row.score, cosine: row.cosine, headline: row.headline },
+      pair: {
+        leftUrl,
+        rightUrl,
+        score: row.score,
+        cosine: row.cosine,
+        headline: row.headline,
+        decisionStratum: row.decision_stratum,
+        stratumEligibleCount: row.stratum_eligible_count,
+        stratumSampledCount: row.stratum_sampled_count,
+        stratumSamplingProbability: row.stratum_sampling_probability,
+      },
       slice: { bucket: row.bucket, low: row.slice_low, high: row.slice_high },
       available: row.slice_pairs_available, judged: row.slice_pairs_judged,
       shard: row.deal_index % cell.shards, index, dealIndex: row.deal_index,
@@ -44,7 +54,7 @@ export function renderClusterDraw({ request, key, result, cell, trial, cosineWei
   const slots = similaritySlots(cell, trial);
   const files = [
     { path: slots.draw, bytes: csv },
-    { path: slots.pool, bytes: similarityPoolBytes(key, histogram) },
+    { path: slots.pool, bytes: similarityPoolBytes(key, histogram, result.decision_strata, result.slice_strata) },
   ];
   const ready = pairs.length > 0;
   if (ready) {

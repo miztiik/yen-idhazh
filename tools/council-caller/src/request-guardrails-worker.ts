@@ -7,7 +7,7 @@ import { createRootContext, writeTraceContext } from "@idhazh/common-contracts";
 import {
   PreparedJudgeErrorSchema, PreparedJudgeResultSchema,
 } from "@idhazh/model-guardrails/prepared-contracts";
-import type { PreparedJudgeIdentity, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
+import type { PreparedJudgeIdentity, PreparedJudgeResult, PreparedJudgeStartup } from "@idhazh/model-guardrails/prepared-contracts";
 import { councilShardSlots, ensureCouncilDirectory, PreparedWorkRefused } from "@idhazh/model-guardrails/prepared-files";
 import { GET_MODEL_GUARDRAILS_HEALTH_PATH, JUDGE_PREPARED_CANARY_SHARD_PATH } from "@idhazh/model-guardrails/paths";
 import { GuardrailsStartupSchema, guardrailsFailurePolicy } from "@idhazh/model-guardrails/startup";
@@ -17,7 +17,7 @@ import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
 import { readOwnedResponse } from "./read-owned-response";
-import { measureCouncilJudge } from "./record-council-judge-task";
+import type { ReadyCouncilWorker } from "./record-council-judge-task";
 
 const MAX_CONTROL_BYTES = 65_536;
 const EvidenceSchema = createServerEvidenceSchema(z.never());
@@ -34,6 +34,7 @@ export async function readJudgeReply(response: Response, identity: PreparedJudge
     if (code === "CELL_REFUSED" || code === "INVALID_REQUEST") {
       throw new PreparedWorkRefused("Guardrails refused the admitted cell before work");
     }
+    if (code === "CANCELLED") throw new DOMException("Guardrails worker cancelled", "AbortError");
     throw new Error(code);
   }
   const result = PreparedJudgeResultSchema.parse(body);
@@ -42,11 +43,11 @@ export async function readJudgeReply(response: Response, identity: PreparedJudge
   return result;
 }
 
-export async function requestGuardrailsWorker(input: {
-  root: string; prepared: PreparedJudgeStartup; signal: AbortSignal; env: NodeJS.ProcessEnv;
-  started: () => void;
-}) {
-  const { root, prepared, signal, env } = input;
+export async function requestGuardrailsWorker<Result>(input: {
+  root: string; prepared: PreparedJudgeStartup; signal: AbortSignal;
+  use: (worker: ReadyCouncilWorker<PreparedJudgeResult>) => Promise<Result>;
+}): Promise<Result> {
+  const { root, prepared, signal } = input;
   const context = createRootContext();
   const nonce = randomUUID();
   const settings = await loadHonoSettings(root, "guardrails");
@@ -66,6 +67,7 @@ export async function requestGuardrailsWorker(input: {
     return await superviseApiTask({
       root, startup, signal, failure,
       kind: "TYPESCRIPT_API", maxControlBytes: MAX_CONTROL_BYTES, supervision: settings.supervision,
+      awaitRequestSettlement: true,
       serverEntry: join(root, "services", "model-guardrails", "scripts", "serve-guardrails-api.ts"),
       evidenceSchema: EvidenceSchema,
       decodeDiagnostic: () => ({ kind: "ignored" as const }),
@@ -87,11 +89,10 @@ export async function requestGuardrailsWorker(input: {
         Health.parse(await readOwnedResponse(health, MAX_CONTROL_BYTES));
         return readiness;
       },
-      request: (origin, requestSignal, ready) => measureCouncilJudge({
-        root, env, startup: prepared, pid: ready.pid, signal: requestSignal,
-        execute: async () => {
+      request: (origin, requestSignal, ready) => input.use({
+        pid: ready.pid, signal: requestSignal,
+        request: async () => {
           requestSignal.throwIfAborted();
-          input.started();
           const reply = await fetch(new URL(JUDGE_PREPARED_CANARY_SHARD_PATH, origin), {
             method: "POST", redirect: "error", timeout: false, signal: requestSignal,
             headers: { "content-type": "application/json", ...writeTraceContext(context) },

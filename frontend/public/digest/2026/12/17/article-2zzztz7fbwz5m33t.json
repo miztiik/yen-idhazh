@@ -1,0 +1,49 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Platform",
+    "y": "Fine amount in euros"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m4",
+      "m5",
+      "m6",
+      "m7"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-2zzztz7fbwz5m33t",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "TikTok","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "X (Musk)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "AliExpress","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Temu","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-57-70","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "1910000000"},
+    {"derived": null,"element_id": "quantity-1586-1598","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "120000000"},
+    {"derived": null,"element_id": "quantity-1685-1697","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "550000000"},
+    {"derived": null,"element_id": "quantity-1702-1714","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u20ac","value": "200000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "EU fines under the Digital Services Act (\u20ac millions)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

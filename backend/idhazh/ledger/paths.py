@@ -138,6 +138,14 @@ def is_planner_ledger(ledger: LedgerName) -> bool:
     return family_of(ledger).name == "feed-ingest-plan"
 
 
+def is_judge_ledger(ledger: LedgerName) -> bool:
+    """Whether this row contract, but not its Python lifecycle, is owned by TypeScript."""
+    return ledger in (
+        LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS,
+        LedgerName.CONTENT_SIMILARITY_JUDGE_THRESHOLD_HISTORY,
+    )
+
+
 @contextmanager
 def use_registry(registry: DoorRegistry | None) -> Iterator[None]:
     """Swap the active override for one block, then put back whatever it was.

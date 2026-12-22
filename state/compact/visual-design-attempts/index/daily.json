@@ -1,9 +1,6 @@
 {
   "coverage": [],
   "entries": [
-    {"bytes": 10731,"covers": "2026-10-29","rows": 18},
-    {"bytes": 45460,"covers": "2026-10-30","rows": 516},
-    {"bytes": 44039,"covers": "2026-10-31","rows": 514},
     {"bytes": 40548,"covers": "2026-11-01","rows": 434},
     {"bytes": 36397,"covers": "2026-11-02","rows": 378},
     {"bytes": 40855,"covers": "2026-11-03","rows": 437},
@@ -41,7 +38,19 @@
     {"bytes": 51967,"covers": "2026-12-05","rows": 460},
     {"bytes": 49601,"covers": "2026-12-06","rows": 439},
     {"bytes": 36707,"covers": "2026-12-07","rows": 280},
-    {"bytes": 58411,"covers": "2026-12-08","rows": 548}
+    {"bytes": 58411,"covers": "2026-12-08","rows": 548},
+    {"bytes": 59603,"covers": "2026-12-09","rows": 544},
+    {"bytes": 61332,"covers": "2026-12-10","rows": 544},
+    {"bytes": 68348,"covers": "2026-12-11","rows": 624},
+    {"bytes": 68471,"covers": "2026-12-12","rows": 624},
+    {"bytes": 74139,"covers": "2026-12-13","rows": 700},
+    {"bytes": 54497,"covers": "2026-12-14","rows": 470},
+    {"bytes": 68636,"covers": "2026-12-15","rows": 624},
+    {"bytes": 106369,"covers": "2026-12-16","rows": 1096},
+    {"bytes": 83039,"covers": "2026-12-17","rows": 766},
+    {"bytes": 60280,"covers": "2026-12-18","rows": 546},
+    {"bytes": 81378,"covers": "2026-12-19","rows": 772},
+    {"bytes": 58739,"covers": "2026-12-20","rows": 553}
   ],
   "ledger": "visual-design-attempts",
   "period": "daily",

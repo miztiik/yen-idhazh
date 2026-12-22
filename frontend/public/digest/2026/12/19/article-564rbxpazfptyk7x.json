@@ -1,0 +1,41 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Lookback period (months)",
+    "y": "Percentage share-price decline"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m2",
+      "m3"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-564rbxpazfptyk7x",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Lost 23% in three months","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Fallen 43% in six months","time": null,"unit": null,"value": null},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-143-146"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-23","version": "2026-11-25"},"element_id": null,"mark_id": "m2","source_text": "23%","text": null,"time": null,"unit": "%","value": "-23"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-174-177"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-43","version": "2026-11-25"},"element_id": null,"mark_id": "m3","source_text": "43%","text": null,"time": null,"unit": "%","value": "-43"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Suzlon share-price declines across two lookback periods",
+  "type": "bar",
+  "version": "2026-11-25"
+}

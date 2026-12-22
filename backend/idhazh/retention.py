@@ -52,7 +52,7 @@ def _stamped(name: str, width: int) -> bool:
 def _refuse(entry: Path, root: Path, expected: str) -> NoReturn:
     raise ValueError(
         f"{entry.relative_to(root).as_posix()} is not a {expected} of the published day "
-        f"tree. Everything below a year directory here is written by assemble.day_dir, "
+        f"tree. Everything below a year directory here uses the shared UTC day layout, "
         f"so a name this pass cannot read as a date means something else is writing "
         f"there - and a cleanup that skipped it quietly would leave files nothing "
         f"accounts for"
@@ -74,9 +74,8 @@ def dated_days(root: Path, days: Iterable[date]) -> Iterator[tuple[date, Path]]:
 def _visuals_in(folder: Path) -> list[Path]:
     """The published visuals in one day, by name.
 
-    **A visual is a file named for an item**, which is the same rule
-    `render.write.assets_in_day` uses and the same rule that decides where a
-    writer puts one. It was a set of image suffixes until 2026-09-13, when the
+    **A visual is a file named for an item**, the same rule that decides where
+    a writer puts one. It was a set of image suffixes until 2026-09-13, when the
     reader's browser took over the drawing and a visual stopped being an image -
     and adding `.json` to that set would have made `digest.json` and `run.json`
     candidates, which is the record that the day happened and the one thing a

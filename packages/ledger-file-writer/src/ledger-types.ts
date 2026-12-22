@@ -37,6 +37,8 @@ export type LedgerWriteContext<T extends object> = {
   rowContract: LedgerRowContract<T>;
   outputRoot: string;
   writerContext?: WriterIdentity;
+  /** Optional explicit UTC epoch millisecond timestamp when preserving a verified envelope. */
+  writtenAtMs?: number;
   /** Actual health-file finalization clock; never copied onto a planner row. */
   updatedAt?: string;
   registryEntry: LedgerRegistration;

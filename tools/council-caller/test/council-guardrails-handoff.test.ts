@@ -19,7 +19,7 @@ import { runCouncilShard } from "../src/run-council-shard";
 import { captureCouncilRunner } from "../src/run-council-machine-task";
 import { writeCouncilReport } from "../src/write-council-report";
 import { changeReadyFile, DAY, localCouncil, oracleArchive, prepareOracle, ROOT, RUN } from "./prepare-council-oracle";
-import { recordedGuardrails, replayRecordedGuardrails } from "./replay-guardrails-native";
+import { recordedGuardrails, replayGuardrailsReplies } from "./replay-guardrails-replies";
 import { configureMachineOracle, withMachineOracle } from "./prepare-council-machine-oracle";
 import { collectOnSeparateOrigin, readLandedLedger } from "./collect-on-separate-origin";
 
@@ -80,17 +80,17 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(prepared.rows.find(row => row.canary_id === "unknown-canary")?.generated_summary)
       .toBe("first\n\nsecond\u0085third\u2028fourth\u2029last");
     const captured = await recordedGuardrails();
-    const replay = replayRecordedGuardrails(captured);
+    const replay = replayGuardrailsReplies(captured);
     const signal = new AbortController().signal;
     let last: PreparedJudgeResult | undefined;
     let idleOptOut = 0;
-    expect(await runCouncilShard({
-      root, env, signal,
-      request: async ({ prepared: startup, started }) => {
+    const run = (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
+      root, env: workerEnv, signal,
+      request: async ({ prepared: startup, use }) => {
         expect(startup.model.weights_sha256).toBe(captured.model_sha256);
         expect(config.llamaCppBuild).toBe(captured.build);
         const app = createGuardrailsApp({
-          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.canaries, transport: replay.transport }),
+          config, prepared: await prepareCanaryJudge({ root, startup, canaries: config.knownCanaries, transport: replay.transport }),
         });
         const call = (body: object, path?: string) =>
           app.fetch(request(body, signal, path), { disableIdleTimeout: () => { idleOptOut += 1; } });
@@ -102,19 +102,20 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
         expect((await call({ ...startup.identity, path: slots.verdict })).status).toBe(400);
         expect(replay.count).toBe(0);
         expect(idleOptOut).toBe(0);
-        const judge = async () => {
-          started();
-          return readJudgeReply(await call(startup.identity), startup.identity);
-        };
-        last = mode === "active" ? await judge() : await withMachineOracle({ root, env, startup, signal, judge });
-        expect((await call(startup.identity)).status).toBe(409);
-        await app.close();
-        return last;
+        try {
+          const result = await use({
+            pid: process.pid, signal, request: async () => last = await readJudgeReply(await call(startup.identity), startup.identity),
+          });
+          expect((await call(startup.identity)).status).toBe(409);
+          return result;
+        } finally { await app.close(); }
       },
-    })).toBe(0);
+    });
+    const measured = mode === "active" ? undefined : await withMachineOracle({ root, env, cell, trial, work: run });
+    expect(measured?.result ?? await run(env)).toBe(0);
     expect(idleOptOut).toBe(1);
     expect(replay.count).toBe(captured.exchanges.length);
-    const completions = captured.exchanges.filter(exchange => exchange.path === "/completions");
+    const completions = captured.exchanges;
     expect(last).toMatchObject({
       outcome: "completed", calibration_checked: completions.length - 1, model_calls: completions.length,
       calibration_wrong: mode === "mixed" ? 2 : 0, calibration_passed: mode !== "mixed",
@@ -128,6 +129,15 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
     expect(last?.verdict_file).toEqual(measureBytes(bytes));
     expect(bytes.toString("latin1")).not.toMatch(/[^\x00-\x7f]|\r/);
     const lines = verdictRows(bytes);
+    if (measured !== undefined) {
+      expect(measured.row).toMatchObject({
+        work_window: "ready-work", outcome: "success", started_at: expect.any(String),
+        finished_at: expect.any(String), elapsed_ms: expect.any(Number), completed_count: lines.length,
+        model_calls: last?.model_calls, tokens_in: last?.tokens_in, tokens_out: last?.tokens_out,
+        "llamacpp:prompt_tokens_total": null, "llamacpp:tokens_predicted_total": null,
+      });
+      if (process.platform !== "linux") expect(measured.row.worker_cpu_time_ms).toBeNull();
+    }
     expect(lines.map(row => row.canary_run_id)).toEqual(prepared.rows.map(row => row.run_id));
     expect(lines.find(row => row.stage_outcome === "blocked_by_python")).toMatchObject({ judge_verdict: "SKIPPED", passed: true });
     expect(lines.find(row => row.stage_outcome === "failed")).toMatchObject({ judge_verdict: "SKIPPED", passed: false });
@@ -178,7 +188,7 @@ test.each(["active", "mixed", "paused", "mixed-trial"] as const)(
       expect(paths.every(path => published.test(path))).toBe(true);
       if (mode === "mixed") {
         expect(paths.some(path => path.startsWith("state/raw/host-fingerprint/"))).toBe(true);
-        expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(process.platform === "linux");
+        expect(paths.some(path => path.startsWith("state/raw/task-performance/"))).toBe(true);
       }
       expect(await landedVerdicts(collected, cell)).toEqual([...lines].sort((a, b) => a.canary_run_id.localeCompare(b.canary_run_id)));
       expect(await landedRecords(collected, cell)).toContainEqual(expect.objectContaining({
@@ -265,9 +275,19 @@ test("only a validated, ordered ready selection can be used; a genuine empty sli
   await mkdir(join(root, "services"));
   await symlink(join(ROOT, "services", "model-guardrails"), join(root, "services", "model-guardrails"),
     process.platform === "win32" ? "junction" : "dir");
-  expect(await runCouncilShard({
-    root, env: oracle.workerEnv(empty), signal: new AbortController().signal,
-  })).toBe(0);
+  const settled = await withMachineOracle({
+    root, env: oracle.workerEnv(empty), cell: empty, trial: false,
+    work: env => runCouncilShard({ root, env, signal: new AbortController().signal }),
+  });
+  expect(settled.result).toBe(0);
+  expect(settled.row).toMatchObject({ work_window: "ready-work", completed_count: 0, outcome: "success", model_calls: 0 });
+  expect(settled.row).toMatchObject({
+    worker_cpu_time_ms: null, worker_rss_peak_kib: null,
+    process_measurements: expect.arrayContaining([
+      expect.objectContaining({ role: "guardrails-api", slot: 0 }),
+      expect.objectContaining({ role: "machine-api", slot: 0 }),
+    ]),
+  });
   expect((await Bun.file(join(root, emptyFiles.bundle, emptyFiles.invocation, emptyFiles.manifest)).json()).files).toEqual([]);
   const evidence = await Bun.file(join(root, emptyFiles.bundle, "guardrails-api", "hono-server-guardrails.json")).json();
   expect(evidence).toMatchObject({ startup: "ready", shutdown: "stopped", exit_code: 0 });
@@ -284,16 +304,16 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
     const cell = oracle.cellFor();
     const slots = councilShardSlots(cell, false);
     const captured = await recordedGuardrails();
-    const replay = replayRecordedGuardrails(captured);
+    const replay = replayGuardrailsReplies(captured);
     const controller = new AbortController();
     let requests = 0;
-    const run = await runCouncilShard({
-      root, env, signal: controller.signal,
-      request: async ({ prepared: startup, started }) => {
+    const run = (workerEnv: NodeJS.ProcessEnv) => runCouncilShard({
+      root, env: workerEnv, signal: controller.signal,
+      request: async ({ prepared: startup, use }) => {
         requests += 1;
         const app = createGuardrailsApp({
           config, prepared: await prepareCanaryJudge({
-            root, startup, canaries: config.canaries,
+            root, startup, canaries: config.knownCanaries,
             transport: async (url, body, timeout, signal) => {
               const response = await replay.transport(url, body, timeout, signal);
               if (replay.count !== captured.exchanges.length) return response;
@@ -306,15 +326,18 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
             },
           }),
         });
-        started();
         try {
-          return await readJudgeReply(await app.fetch(request({
-            ...startup.identity, ...(scenario === "deadline" ? { remaining_ms: 500 } : {}),
-          }, controller.signal)), startup.identity);
+          return await use({
+            pid: process.pid, signal: controller.signal, request: async () => readJudgeReply(await app.fetch(request({
+              ...startup.identity, ...(scenario === "deadline" ? { remaining_ms: 500 } : {}),
+            }, controller.signal)), startup.identity),
+          });
         } finally { await app.close(); }
       },
     });
-    expect(run).toBe(1);
+    const measured = scenario === "deadline" || scenario === "cancelled"
+      ? await withMachineOracle({ root, env, cell, trial: false, work: run }) : undefined;
+    expect(measured?.result ?? await run(env)).toBe(1);
     expect(requests).toBe(1);
     expect(replay.count).toBe(captured.exchanges.length);
     const bundle = join(root, slots.bundle, slots.invocation);
@@ -324,6 +347,9 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
       const recovered = await readFile(path);
       const rows = verdictRows(recovered);
       expect(rows).toHaveLength(3);
+      expect(measured?.row).toMatchObject({
+        work_window: "ready-work", outcome: "cancelled", completed_count: rows.length, model_calls: expect.any(Number),
+      });
       expect(record).toContain(",stopped_on_deadline,,");
       expect((await Bun.file(join(bundle, slots.manifest)).json()).files[0]).toEqual({
         path: slots.verdict, ...measureBytes(recovered),
@@ -337,6 +363,9 @@ test("model failure, cancellation and a verified partial deadline stay distinct"
       expect(await Bun.file(join(bundle, slots.manifest)).exists()).toBe(false);
       expect(await Bun.file(join(bundle, slots.verdict)).exists()).toBe(false);
       if (scenario === "cancelled") {
+        expect(measured?.row).toMatchObject({
+          work_window: "ready-work", outcome: "cancelled", completed_count: null,
+        });
         await oracle.stageWorker();
         const cancelled = await collectOnSeparateOrigin({ root, env: oracle.reportEnv(1, "cancelled"), expected: 1 });
         expect(cancelled.revision).toBe(oracle.sha);

@@ -1,6 +1,6 @@
 # Search Quality
 
-**Last Updated**: 2026-10-12
+**Last Updated**: 2026-12-19
 Whether the archive's on-device search finds the right story: the metric, the
 label set, how an operator measures it, and why no test gates it.
 
@@ -20,10 +20,14 @@ is never raised.
 
 The instrument is [`backend/idhazh/evals/retrieval.py`](../../backend/idhazh/evals/retrieval.py),
 run by hand with `backend/utilities/measure_retrieval.py --quality` over the
-days an operator names. It is not a browser test and not a pytest gate: the
-backend suite proves only its arithmetic, on hand-built vectors. The quality
-question has nothing to do with a browser, and the browser path pays the whole
-encoder download on every run.
+days an operator names, under the
+[strict search wrapper](../architecture/text-encoder.md#running-a-command-under-it).
+Without `--quality`, the tool compares membership without running an encoder.
+Neither reading is a test gate; tests check the ranking rules and wiring
+without measuring the committed archive. Whether a change to the search
+encoder's engine moves the vectors this ranking reads is a different question,
+answered by the
+[standing reading](../reference/benchmarks/what-the-typescript-encoder-changes-in-the-vectors.md).
 
 ## Two tiers, and only one of them exists today
 
@@ -99,7 +103,7 @@ otherwise point at the wrong code.
 
 ## The baseline, 2026-08-26
 
-Measured on `onnxruntime` 1.29.0, against the
+Measured with the Python encoder, on `onnxruntime` 1.29.0, against the
 committed archive after the vector backfill - 2,121 published items of which
 2,119 carry a vector (99.9%), 60 queries, floor 0.35, ten slots.
 
@@ -194,8 +198,8 @@ count looking like a win.
 The eleventh published day landed and the gate failed at **0.68978 against a bar
 of 0.69** - short by 0.00022, which is one percent of one standard error. The
 drop is real and it is not the ranking. The same four cases as 2026-08-26, over
-the same 60 queries, the same labels and the same ranking code, on,
-`onnxruntime` 1.29.0, alone on the machine:
+the same 60 queries, the same labels and the same ranking code, with the Python encoder
+on `onnxruntime` 1.29.0, alone on the machine:
 
 | Case | recall@10 | Effect |
 | --- | --- | --- |
@@ -439,10 +443,10 @@ gets wrong on its own (`CLAUDE.md` section 13 rule 2), and the gate read the
 committed archive and ran the real encoder on every test run - a read that grew
 with every published day (Guardrail #12). So `test_the_ranking_clears_its_bar`,
 `assist.recall_min` and `assist.eval_corpus_through` are deleted. The backend
-suite keeps only arithmetic tests on hand-built vectors and `tmp_path` days.
+suite tests ranking rules and the encoder hand-off on its own inputs.
 Recall and the floor's null-score evidence are printed by
-`python backend/utilities/measure_retrieval.py --day YYYY-MM-DD --month YYYY-MM --quality`
-over the days an operator names, and an operator tunes the floor and slot count
+`measure_retrieval.py --quality` under the strict search wrapper over the days
+an operator names, and an operator tunes the floor and slot count
 against that reading. **What the project gives up** is an automatic alarm when
 a ranking change costs recall; a person now has to run the tool before changing
 the encoder, the floor or the ranking. Authority: maintainer.

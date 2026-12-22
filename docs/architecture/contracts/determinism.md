@@ -1,6 +1,6 @@
 # The Recorded Input Manifest
 
-**Last Updated**: 2026-11-18
+**Last Updated**: 2026-12-22
 
 What a run records about its own inputs, where each value is read from, and the one alarm built on that record. This page owns the enumeration and what the record cannot see.
 
@@ -42,11 +42,11 @@ opaque hex token affords exactly one operation - equality - which is a gate's
 operation and the only one. A set of named values affords reading, so a reader
 can see *which* input moved and the console's boundary can say so.
 
-The declared inputs are the weights digest, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. `RunRecord.config_digests` sits beside it and says which config bytes the run read.
+The declared inputs are the weights digest, the quantisation, the runtime build, the chat-template / prompt / output-schema digests, the turn-envelope digest, the truncation cap, the sampling settings, the runtime switches, `n_ctx` / `n_batch` / `n_ubatch` / `n_threads`, the runner class, and the extractor and sanitizer versions. On the planner path those two are the stamps the planner wrote on the selected articles, and its sanitizer stamp carries a SHA-256 of the TypeScript cleaner's implementation files, so an edit to the cleaner moves the recorded input without a manual bump ([../sources/extraction-quality.md](../sources/extraction-quality.md#provenance-and-historical-reads)). `RunRecord.config_digests` sits beside it and says which config bytes the run read.
 
 **The turn envelope is digested twice, and the second one is not redundant.** The prompt digest covers the envelope already, because the call renders its own bytes through it. It stops short of two facts all the same: which of the two reply openings a call ends on, and the marker the thinking span stops at. An entry that changed only the string that closes its reasoning block would decode differently and move no rendered prompt, so `turn_markers_sha256` carries the envelope whole - every marker, the system placement and its joiner. **An absent key means a run written before 2026-09-14**, when a marker first became able to move at all; it never means a default value.
 
-**One knob is absent on purpose, and it is the one people look for.** There is no reasoning flag in the stamp. Reasoning is declared by `models.<role>.thinking_close`, so it arrives in the envelope digest and in the rendered prompt's choice of reply opening. A flag beside a marker would be two places to disagree.
+**One knob is absent on purpose, and it is the one people look for.** There is no reasoning flag in the stamp. Whether a run thinks is carried by the marker: the derived markers hold `models.<role>.thinking_close` when the run thinks and none when it does not, whether the preset's own declaration or the digest's optional [`summarizer_reasoning`](../../concepts/config/model-file.md#the-digests-setting-is-optional) decided it, so the decision arrives in the envelope digest and in the rendered prompt's choice of reply opening. A flag beside a marker would be two places to disagree.
 
 **The weights digest answers which bytes decoded, not which bytes config named.** `ModelRef.sha256` is an expectation and the record wants an observation, because the two disagreeing is exactly the event this exists to expose. Production has not closed that gap yet; what stands in for it is below.
 
@@ -78,7 +78,7 @@ Every field is read from the thing it describes, not from a literal beside the c
 | Field | Read from | When that source is silent |
 | --- | --- | --- |
 | `model_sha256` | `models.summarizer.sha256` in the active model file, which is not yet the observation the contract asks for - see the gap below | Raises. A run without a recorded weights digest stops rather than stamping one that validates and says nothing. |
-| `runtime_build` | `LLAMA_CPP_BUILD`, handed to the work step by the `plan` job that read `config/llama-cpp-pin.json` - the same file the install reads, so the build stamped and the build installed are one answer | `build-not-recorded`, and the same when `model_server.base_url` is not loopback, because the environment names a build on this machine and that is not where the weights decoded. It is not a llama.cpp release tag and cannot be read as one. |
+| `runtime_build` | `LLAMA_CPP_BUILD`, handed to the work step by the planning job that selected the official CPU archive - the same selection the install reads, so the build stamped and the build installed are one answer | `build-not-recorded`, and the same when `model_server.base_url` is not loopback, because the environment names a build on this machine and that is not where the weights decoded. It is not a llama.cpp release tag and cannot be read as one. |
 | `chat_template_sha256` | the Jinja source `llama-server` returns from `GET /props` - the template it will apply to every request | a digest of `chat-template-not-recorded`. |
 | `runner_class` | `RUNNER_ENVIRONMENT` / `RUNNER_OS` / `RUNNER_ARCH` | `local/<system>/<machine>` from `platform`. A machine that publishes none of the three is a developer machine and says so. |
 | `host_cpu` (not digested) | the `model name` line of `/proc/cpuinfo` | `platform.processor`, then the architecture. |
@@ -111,11 +111,11 @@ pins nothing. It is now true of a configuration this project supports, and what
 would settle it is reading the server's own `/props`.
 
 **Fetch policy is outside the record, and that one is an omission rather than a
-decision.** `FETCHER_VERSION` in `backend/idhazh/fetch.py` is bumped when fetch
-behaviour changes, and nothing records it - `PipelineInputs` carries the
-extractor and the sanitizer versions and not this one. Changing which pages a run
-is allowed to read therefore leaves the record where it was, so two runs under
-different fetch policies read as one
+decision.** The Python fetcher and its `FETCHER_VERSION` are retired. The planner
+that reads pages stamps `extractor_version` from its parsing and cleaning code and
+the libraries it runs, not from its transport code, and `PipelineInputs` records
+nothing else about which pages a run is allowed to read. Changing that leaves the
+record where it was, so two runs under different fetch policies read as one
 ([../sources/trust-boundary.md](../sources/trust-boundary.md)). Adding it is one
 field and one changelog entry; it is unwritten because nothing has yet needed to
 tell two fetch policies apart.

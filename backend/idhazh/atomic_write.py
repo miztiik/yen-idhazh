@@ -4,10 +4,8 @@ A temp file in the destination's own directory, written whole, then moved onto
 the target. A reader that opens the path mid-write sees the old file or none,
 never half of the new one.
 
-It is a module of its own because the one rule should have one home that costs
-nothing to import. `idhazh.assemble` loads the embedder, placement, ranking and
-tagging stages when it loads, so a caller that borrowed these two from there
-paid for all of that just to write a file.
+It is a module of its own so independent Python producers can write complete
+files without importing the digest pipeline.
 """
 
 from __future__ import annotations

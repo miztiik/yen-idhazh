@@ -15,6 +15,7 @@ from typing import Literal
 import anyio
 from pydantic import ValidationError
 
+from text_analysis.announce_process import announce_listener, announce_worker, process_directory
 from text_analysis.declare_api_contracts import (
     AnalysisCommand,
     AnalysisOutcome,
@@ -160,6 +161,9 @@ class AnalysisRuntime:
         task.add_done_callback(self.background_tasks.discard)
 
     async def start(self) -> None:
+        process_dir = process_directory()
+        if process_dir is not None:
+            announce_listener(process_dir)
         if not self.settings.enabled:
             self.status = "disabled"
             return
@@ -178,10 +182,16 @@ class AnalysisRuntime:
             self.executor = ProcessPoolExecutor(
                 max_workers=self.settings.max_concurrent_requests,
                 mp_context=multiprocessing.get_context("spawn"),
+                initializer=announce_worker if process_dir is not None else None,
+                initargs=() if process_dir is None else (
+                    process_dir, self.settings.listener.body_read_timeout_ms,
+                ),
             )
         except Exception:
             self._latch_pool_failure()
             raise
+        if process_dir is not None:
+            announce_listener(process_dir, tracker=True)
         self.pool_exited = False
         self.admission_enabled = True
         self.status = "ready"

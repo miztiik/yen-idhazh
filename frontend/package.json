@@ -7,14 +7,14 @@
     "dev": "vite dev",
     "setup:duckdb": "node scripts/setup-duckdb.ts",
     "build:icons": "node scripts/build-icons.mjs",
-    "build": "node scripts/build-icons.mjs && node scripts/build-frame-css.mjs && node scripts/build-worker-switch.mjs && node scripts/stage-publication.mjs && node scripts/build-state.ts --begin && vite build && node scripts/build-state.ts --complete",
+    "build": "node scripts/build-icons.mjs && bun scripts/build-frame-css.mjs && node scripts/build-worker-switch.mjs && node scripts/stage-publication.mjs && node scripts/build-state.ts --begin && vite build && node scripts/build-state.ts --complete",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "bundle-gate": "node scripts/bundle-gate.mjs",
     "build:canary": "node scripts/build-canary.mjs",
     "test:logic": "playwright test --config playwright.logic.config.ts",
     "check:tooling": "tsc --noEmit --strict --skipLibCheck --target es2022 --module nodenext --allowImportingTsExtensions --types node scripts/run-checks.ts scripts/verified-preview.ts scripts/state-csv-guard.ts",
-    "test:tooling": "npm run check:tooling && node --test scripts/tests/build-state.test.mjs scripts/tests/canary-inventory.test.mjs scripts/tests/duckdb-addon.test.mjs scripts/tests/query-engine-assets.test.mjs scripts/tests/run-checks.test.mjs scripts/tests/test-results.test.mjs scripts/tests/test-scope.test.mjs scripts/tests/state-csv-guard.test.mjs",
+    "test:tooling": "npm run check:tooling && node --test scripts/tests/build-state.test.mjs scripts/tests/canary-inventory.test.mjs scripts/tests/duckdb-addon.test.mjs scripts/tests/query-engine-assets.test.mjs scripts/tests/run-checks.test.mjs scripts/tests/test-results.test.mjs scripts/tests/test-scope.test.mjs scripts/tests/state-csv-guard.test.mjs scripts/tests/tokenize-like-the-reader.test.mjs",
     "test:changed": "node scripts/run-checks.ts",
     "test:browser": "playwright test"
   },
@@ -48,6 +48,7 @@
     "svelte-check": "^4.0.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.6.0",
-    "vite": "^5.4.0"
+    "vite": "^5.4.0",
+    "zod": "^4.1.12"
   }
 }

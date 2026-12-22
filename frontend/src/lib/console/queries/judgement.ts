@@ -13,7 +13,7 @@ export const judgeHistoryQuery = {
 		'sample_status', 'evaluated_cutoff', 'sample_precision', 'sample_recall', 'sample_average_precision', 'cutoff_brier_score',
 		'judge_probability_status', 'judge_probability_evidence', 'judge_probability_brier_score',
 		'judge_probability_baseline_brier_score', 'judge_probability_ece',
-		'canary_answers', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
+		'canary_answers', 'canary_reasons', 'canary_expectations', 'canary_kappa', 'canary_kappa_pairs', 'config_versions'
 	],
 	span: 'window'
 } as const satisfies PanelQuery;
@@ -78,6 +78,27 @@ export const judgeCutoffTrialQuery = {
 		'sample_precision_at_recall_90', 'sample_recall_90_cutoff', 'sample_recall_at_recall_90_cutoff',
 		'lower_estimate', 'lower_nights_used', 'lower_usable_pairs_used', 'lower_held_because', 'lower_move_limited_by',
 		'upper_estimate', 'upper_nights_used', 'upper_usable_pairs_used', 'upper_held_because', 'upper_move_limited_by'
+	],
+	span: 'window'
+} as const satisfies PanelQuery;
+
+export const storyGroupingQuery = {
+	name: 'storyGroupingQuery',
+	ledger: 'story-grouping',
+	columns: [
+		'date', 'observation_revision', 'digest_revision', 'grouping_config_sha256',
+		'items_published', 'items_grouping_eligible', 'items_folded', 'groups_with_folds', 'largest_group_size'
+	],
+	span: 'window'
+} as const satisfies PanelQuery;
+
+export const clusterJudgePurityQuery = {
+	name: 'clusterJudgePurityQuery',
+	ledger: 'threshold-history',
+	columns: [
+		'date', 'run_id', 'attempt', 'judge_model', 'sample_status',
+		'sample_precision', 'sample_recall', 'sample_f0_5',
+		'decision_strata_outcomes', 'estimated_false_merge_rate', 'estimated_missed_merge_rate'
 	],
 	span: 'window'
 } as const satisfies PanelQuery;

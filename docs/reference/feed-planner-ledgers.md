@@ -1,6 +1,6 @@
 # Feed planner ledgers
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-14
 
 Which data does each feed planner ledger retain?
 
@@ -13,8 +13,9 @@ Which data does each feed planner ledger retain?
 - `plan-runs`
 
 Selected text is written to a separate workflow artifact, not to the
-committed `selected-articles` ledger. The [Content refresh plan and workers](github-actions.md#content-refresh)
-use the exact producing attempt's selected member. The companion parsed
+committed `selected-articles` ledger. The [Content refresh](github-actions.md#content-refresh)
+workers and assemble read the selected member of the artifact the planner job
+names by id. The companion parsed
 export is diagnostic, not a substitute for the selection.
 
 The [article identity contract](../architecture/contracts/identity.md#typescript-resource-addresses)
@@ -98,6 +99,8 @@ article once in memory, then serialize two representations:
 | B35 | `freshness_cutoff_at` | Article | Yes | Required UTC global-policy cutoff against D19, including when age is unknown; not proof of freshness |
 | B36 | `word_count` | Article | Yes | Required nonnegative integer count of the complete sanitized body, copied from parsing |
 | B37 | `substance_word_count` | Article | Yes | Required nonnegative integer retained-paragraph count, copied from screening; includes measured zero and must be <= B36 |
+| B38 | `tier` | Digest artifact article | No | The supplying feed's configured source tier, a positive integer registry key; the planner reads it from the configured feed so a reader needs no lookup. Never a committed column |
+| B39 | `item_id` | Digest artifact article | No | The digest item identity the shared codec derives from B3, so a reader needs no derivation of its own. Never a committed column |
 
 Unavailable history remains null in its evidence and contributes a zero
 adjustment. A measured zero pass fraction still receives the configured floor
@@ -228,7 +231,7 @@ failed runs.
 | D6 | `failure_code` | Run | Explain a run-level failure; nullable |
 | D7 | `selected_count` | Run | Explicit result, including zero; a missing selected file is not an empty result |
 | D8 | `strategy` | Run | Actual partition strategy |
-| D9 | `dispatch_count` | Run | Number of worker partitions |
+| D9 | `dispatch_count` | Run | Number of worker partitions the partition used: the requested count, or one per `partition.shard_size` selected articles within the configured bounds |
 | D10 | `selected_articles_artifact` | Run | Relative POSIX artifact path only; no traversal, absolute path, content or signed URL |
 | D11 | `api_timings[].operation` | Timing entry | Actual fetch, parse, select, partition, persist, feed-health-before-fetch or feed-health-for-selection operation |
 | D12 | `api_timings[].duration_ms` | Timing entry | Measured operation duration |
@@ -321,7 +324,7 @@ remain supported.
 | M2 | `run_id`, `attempt`, `date` | Execution identity and its UTC accounting day |
 | M3 | `candidate_id` | Required non-null lowercase hyphenated UUIDv4 for the captured article input |
 | M4 | `url_key`, `feed_id` | Canonical URL hash and supplying feed |
-| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal |
+| M5 | `stage`, `reason_code` | Terminal harvest failure or final screening/curation refusal. `CONCEALED_TEXT` records an article that hid text from readers, with no count of characters |
 | M6 | `freshness_cutoff_at` | Applied UTC age cutoff, or null when no cutoff was applied |
 | M7 | `http_status` | Actual article target response status, or null if not observed |
 | M8 | `fetch_failure` | Typed terminal download failure, or null when no fetch failure was observed |
@@ -331,7 +334,8 @@ remain supported.
 
 Rows are identified by run, attempt and candidate. Identical copies collapse,
 contradictory terminal rows refuse the write, and the final file is ordered
-by candidate identity. Retries produce one
+by candidate identity. Counting the `CONCEALED_TEXT` rows of a feed gives the
+articles in which it hid text. Retries produce one
 terminal row per candidate and run; a recovered fetch does not leave a stale
 failure row. Distinct captured inputs for one URL remain distinct rows.
 There is no nullable-identity settlement fallback. Feed refusals and malformed
@@ -349,6 +353,18 @@ defines row validation and historical read behavior.
 Schemas under `packages/common-contracts/src/schemas/` define these rows.
 The gardener delegates planner validation and compaction to the TypeScript
 writer.
+
+The digest workers and assembly read the selected-articles workflow artifact
+through a small hand-written Python copy of its declared shape,
+`backend/idhazh/contracts/selected_articles_file.py`, which names only the fields
+Python uses and ignores the rest. `backend/idhazh/read_selected_articles.py` then makes three mappings: `time_source` from B28
+(`unavailable` is unknown, `published_at` is feed, otherwise first seen),
+`rank_score` as B18 plus the header's `rank_offset`, and timestamps cut to whole
+seconds. B38 and B39 are read, never recomputed. Two tests hold the copy in step
+with the TypeScript schema: one over each field's name and requiredness, one
+over the vocabularies and the version
+(`backend/tests/contracts/test_selected_articles_file.py`). A planner change to
+the file's version moves the copy and both tests in the same change.
 
 ## Raw-day membership
 

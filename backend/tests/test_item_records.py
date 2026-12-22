@@ -16,14 +16,12 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR, FIXTURES_DIR
+from support.paths import FIXTURES_DIR
 
-from idhazh import capture, config, telemetry
-from idhazh.contracts.article import Article
+from idhazh import capture, telemetry
 from idhazh.contracts.call_cost import CallCost, CallKind
-from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage, TimeSource
-from idhazh.contracts.run_plan import PlannedItem
-from idhazh.telemetry import events, host
+from idhazh.contracts.item_health import ItemHealthRow, ItemOutcome, ItemStage
+from idhazh.telemetry import events
 from idhazh.telemetry.record import NAMED_STAGE_MS, Flags, ItemRecorder, shard_done
 
 
@@ -99,146 +97,6 @@ def test_a_completion_record_carries_every_column_the_census_row_declares() -> N
         assert column in record, f"the record does not carry {column}"
     assert record["name"] == "item.done"
     assert record["run"] == "2026-09-15-1"
-
-
-def _planned(article: Article) -> PlannedItem:
-    """The plan entry the ranker would have written for this article.
-
-    Built from the article rather than restated, so the two cannot disagree
-    about which item this is, and every ranking term carries a distinct value -
-    a term left at its default proves nothing about the term beside it.
-    """
-    assert article.source_url is not None and article.vertical is not None
-    return PlannedItem(
-        item_id=article.item_id,
-        url_key=article.url_key,
-        source_url=article.source_url,
-        canonical_url=article.canonical_url,
-        source_id=article.source_id,
-        tier=article.tier,
-        vertical=article.vertical,
-        title=article.title,
-        published_at=article.fetched_at,
-        time_source=TimeSource.FEED,
-        carried_by=3,
-        watchlist_hit=True,
-        on_front_page=True,
-        rank_score=0.71,
-        authority_score=0.62,
-        tier_score=0.90,
-        feed_weight=0.55,
-        feed_reliability=0.97,
-        carriage_step=0.12,
-        watchlist_bonus=0.08,
-        lens_bonus=0.04,
-        recency_bonus=0.31,
-    )
-
-
-def test_every_cell_the_stage_hands_over_arrives_on_the_row() -> None:
-    """Nothing a stage records is dropped between the cell and the column.
-
-    One item, driven from a canary article this test builds - fixed in size,
-    and carrying injected text no committed row may ever have produced
-    (`CLAUDE.md` section 13, Guardrail #12). The cells are the work stage's own
-    three builders rather than a list restated here, so a cell added there is
-    covered the same day it lands.
-
-    **It cannot settle whether a cell is right.** Only that every cell handed to
-    the recorder reaches the row equal to what went in - which is the property
-    that was missing while `close` returned a mapping: about 53 of these were
-    computed on every item and dropped with nothing raising anywhere.
-    """
-    from idhazh.stages import work
-    from utilities import build_canary_day
-
-    settings = config.load(CONFIG_DIR)
-    settings.models.summarizer.quantisation = "Q5_K_S"
-    canary = build_canary_day.canaries(FIXTURES_DIR / "canaries")[0]
-    article = build_canary_day.article_for(0, canary, build_canary_day.SCORED[0])
-    handed: dict[str, object] = {
-        "date": "2026-09-15",
-        "run_id": "2026-09-15-1",
-        "item_started_at": "2026-09-15T06:00:00Z",
-        **work._shard_cells(
-            settings,
-            shard=2,
-            shard_item_count=8,
-            facts=host.HostFacts(
-                cpu_model="Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
-                runner_name="ubuntu-4core-3",
-            ),
-        ),
-        **work._planned_cells(_planned(article), index=0),
-        **work._article_cells(article),
-        "stage": ItemStage.PUBLISH.value,
-        "outcome": ItemOutcome.OK.value,
-    }
-    subject = recorder()
-    subject.note(**handed)
-
-    row = subject.close()
-
-    lost = [
-        name for name, given in handed.items() if given is not None and getattr(row, name) is None
-    ]
-    assert lost == [], f"the row dropped a cell it was handed: {lost}"
-    # `model_quantisation` is the one cell that cannot arrive as it was handed:
-    # the test sets it to `Q5_K_S` and the column takes a lowercase token, so
-    # the column folds it on the way in. That is the column working rather than
-    # a cell lost - and naming it here is what keeps a second one from joining
-    # it unnoticed.
-    changed = [name for name, given in handed.items() if getattr(row, name) != given]
-    assert changed == ["model_quantisation"]
-    assert row.model_quantisation == "q5_k_s"
-    assert len(handed) > 40, "the stage hands over more than a handful, and this proves it"
-
-
-@pytest.mark.parametrize(
-    "server",
-    [
-        {"--ctx-size": 4096, "--parallel": 2, "--threads": 3, "--batch-size": 128, "--load-mode": "mmap+mlock"},
-        {"-c": 4096, "-np": 2, "-t": 3, "-b": 128, "-lm": "mmap+mlock"},
-    ],
-)
-def test_configured_aliases_reach_the_item_row_under_existing_fields(
-    server: dict[str, int | str],
-) -> None:
-    from idhazh.stages import work
-
-    settings = config.load(CONFIG_DIR)
-    settings.models.summarizer.server = server
-    cells = work._shard_cells(
-        settings, shard=0, shard_item_count=1,
-        facts=host.HostFacts(cpu_model=None, runner_name=None),
-    )
-    row = settled(recorder(), **cells).close()
-
-    assert (row.n_ctx_configured, row.n_parallel, row.n_threads, row.n_batch) == (4096, 2, 3, 128)
-    assert row.weights_pinned is True
-
-
-@pytest.mark.parametrize("load_mode", [None, "mmap", "mlock", "mmap+mlock"])
-def test_locking_records_only_the_requested_mode_and_missing_slots_stay_unknown(
-    load_mode: str | None,
-) -> None:
-    from idhazh.stages import work
-
-    settings = config.load(CONFIG_DIR)
-    settings.models.summarizer.server = {"--ctx-size": 4096}
-    if load_mode is not None:
-        settings.models.summarizer.server["--load-mode"] = load_mode
-    cells = work._shard_cells(
-        settings, shard=0, shard_item_count=1,
-        facts=host.HostFacts(cpu_model=None, runner_name=None),
-    )
-    row = settled(recorder(), **cells).close()
-
-    assert row.n_parallel is None
-    assert row.weights_pinned is (
-        None if load_mode is None else load_mode in ("mlock", "mmap+mlock")
-    )
-    assert row.llama_rss_bytes is None
 
 
 def test_a_call_slot_with_numbers_and_no_kind_is_half_a_call() -> None:
@@ -440,31 +298,6 @@ def test_the_shard_record_counts_failures_by_code_and_names_one_item() -> None:
     assert record["items"] == 80
     assert record["failures"] == {"bad_shape": 3, "labels_truncated": 1}
     assert record["slowest"] == {"item_id": "ai-07", "item_total_ms": 475890}
-
-
-def test_the_slowest_item_is_addressed_by_url_and_never_by_its_title() -> None:
-    """A title is fetched text and a log line is read by a person (Guardrail #11)."""
-    from idhazh.stages.work import _slowest
-
-    def costing(item_id: str, ms: int, url: str, source: str) -> ItemHealthRow:
-        """One finished row at a stated cost - the recorder's own clock cannot be told."""
-        row = settled(recorder(), item_id=item_id, canonical_url=url, source_id=source).close()
-        return row.model_copy(update={"item_total_ms": ms})
-
-    worst = _slowest(
-        [
-            costing("ai-01", 900, "https://a/1", "a"),
-            costing("ai-07", 475890, "https://b/7", "b"),
-        ]
-    )
-
-    assert worst == {
-        "item_id": "ai-07",
-        "canonical_url": "https://b/7",
-        "source_id": "b",
-        "item_total_ms": 475890,
-    }
-    assert "title" not in (worst or {})
 
 
 def test_a_record_is_one_line_whatever_the_text_it_carries() -> None:

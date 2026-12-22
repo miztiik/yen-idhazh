@@ -1,21 +1,22 @@
 """What every feed did, on every run.
 
-One row per feed per run, filed through the ledger door by the plan stage under
+One row per feed per run, filed through the ledger door under
 `state/raw/feed-health/` and packed later under `state/compact/feed-health/`.
-It is written whether the run publishes or not, because the days a source is
-worth measuring on are the days the run went badly.
+The Python plan stage filed it whether the run published or not, because the
+days a source is worth measuring on are the days the run went badly; no job
+files one now and the saved rows stay readable.
 
-Two readers depend on it. The plan stage reads the recent tail to decide
-whether a feed has failed often enough to be skipped - a quarantine that lives
-in the record, never in `config/sources.json`, so no run ever edits a file a
-person owns. The published dashboard reads the same rows to show which sources
-are healthy, which is the only way a reader can tell a quiet desk from a broken
-one.
+Two readers depend on it. The source-health view reads the recent tail to show
+whether a feed has failed often enough to be rested - a rest that lives in the
+record, never in `config/sources.json`, so nothing here edits a file a person
+owns. The console band and the Voices failure panel read the same rows to show
+which sources are healthy, which is the only way a reader can tell a quiet desk
+from a broken one.
 
 `FetchOutcome` lives here rather than in `idhazh.fetch` because it is now a
 persisted vocabulary: it is a column in this ledger and a label on a published
 page. `RobotsOutcome` is here for the same reason. Contracts are the bottom of
-the dependency graph (CLAUDE.md section 4), so the shape a run writes cannot
+the dependency graph (CLAUDE.md section 4), so the shape a row records cannot
 live in the module that produces it.
 """
 
@@ -107,9 +108,9 @@ FAILING_OUTCOMES: frozenset[FetchOutcome] = frozenset(
 #: on a refusal is the sharper error: it would let a dead address launder its
 #: record every time the site said no.
 #:
-#: `ROBOTS_DENIED` covers both robots answers, because `fetch.refused` writes it
-#: for a refusal and for a robots.txt we could not read. Which of the two it was
-#: is in `robots_outcome`, and availability does not care.
+#: `ROBOTS_DENIED` covers both robots answers, because the retired Python fetcher
+#: wrote it for a refusal and for a robots.txt it could not read. Which of the two
+#: it was is in `robots_outcome`, and availability does not care.
 PRESERVING_OUTCOMES: frozenset[FetchOutcome] = frozenset(
     {FetchOutcome.ROBOTS_DENIED, FetchOutcome.SKIPPED}
 )

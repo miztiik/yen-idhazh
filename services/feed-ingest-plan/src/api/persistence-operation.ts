@@ -4,7 +4,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
   PartitionedFeedBatchSchema, SelectedFeedBatchSchema, StageReferenceRequestSchema, SelectedArticleRowContract,
-  DigestSelectedArticlesArtifactSchema, DIGEST_SELECTED_ARTICLES_VERSION, SelectedArticlesArtifactSchema, selectedArticleMetadata,
+  SelectedArticlesArtifactSchema, selectedArticleMetadata,
 } from "@idhazh/common-contracts";
 import { persistLedger } from "@idhazh/ledger-file-writer";
 import type { PersistLedgerResult } from "@idhazh/ledger-file-writer";
@@ -13,6 +13,7 @@ import type { PlanRuntime } from "../run-feed-plan";
 import { requireStageConfiguration } from "./selection-operation";
 import { stageStore } from "./stage-store";
 import { selectedArtifactPath } from "../selected-artifact-path";
+import { buildDigestSelectedArtifact } from "../build-digest-selected-artifact";
 import { PlanError } from "./plan-request";
 import { appendDocumentTiming, currentExecutionState, registerStageExecution } from "./document-state";
 import { recordStandaloneRun, rememberCompletedSelection } from "./record-standalone-run";
@@ -69,13 +70,15 @@ export async function executePersistence(raw: unknown, inputs: PlanInputs, runti
     || content.some(article => !extractions.has(article.url_key)))) {
     throw new PlanError("ARTIFACT_INVALID", "Digest persistence lacks the exact selected occurrences");
   }
+  const tiers = new Map(inputs.harvest.sources.map(source => [source.id, source.tier]));
+  if (extractions !== undefined && content.some(article => !tiers.has(article.feed_id))) {
+    throw new PlanError("ARTIFACT_INVALID", "Digest persistence lacks the configured tier of a selected feed");
+  }
   const artifact = extractions === undefined ? SelectedArticlesArtifactSchema.parse({
     ...header, schema_version: SelectedArticleRowContract.schemaVersion, articles: content,
-  }) : DigestSelectedArticlesArtifactSchema.parse({
-    ...header, schema_version: DIGEST_SELECTED_ARTICLES_VERSION,
-    producer_sha: batch.context.writer.git_sha, config_sha256: batch.config_sha256,
-    rank_offset: inputs.harvest.config.curate_articles.substance.headline_hype_penalty,
-    articles: content.map(article => ({ ...article, ...extractions.get(article.url_key) })),
+  }) : buildDigestSelectedArtifact({
+    header, content, extractions, tiers, configSha256: batch.config_sha256, producerSha: batch.context.writer.git_sha,
+    rankOffset: inputs.harvest.config.curate_articles.substance.headline_hype_penalty,
   });
   const bytes = JSON.stringify(artifact);
   const fingerprint = createHash("sha256").update(JSON.stringify({

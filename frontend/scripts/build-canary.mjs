@@ -14,9 +14,10 @@
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { underTheListener } from './backend-listener.ts';
 import { canaryFiles } from './canary-inventory.mjs';
 
 const { values: options } = parseArgs({ options: {
@@ -39,13 +40,18 @@ const CONFIG = resolve(process.cwd(), '..', 'config');
  *
  * Returns what it printed when `capture` is set; otherwise its output goes
  * straight to this process's own. */
-function python(args, { capture = false } = {}) {
-	return execFileSync(process.env.IDHAZH_PYTHON || 'python', args, {
+function python(args, { capture = false, searchEncoder = false } = {}) {
+	const repo = resolve(process.cwd(), '..');
+	const command = [process.env.IDHAZH_PYTHON || 'python', ...args];
+	const launch = searchEncoder
+		? underTheListener(repo, command, { searchEncoder: true })
+		: { file: command[0], args };
+	return execFileSync(launch.file, launch.args, {
 		stdio: capture ? ['ignore', 'pipe', 'inherit'] : 'inherit',
 		encoding: 'utf8',
 		shell: false,
-		cwd: resolve(process.cwd(), '..'),
-		env: { ...process.env, PYTHONPATH: resolve(process.cwd(), '..', 'backend') }
+		cwd: repo,
+		env: { ...process.env, PYTHONPATH: join(repo, 'backend') }
 	});
 }
 
@@ -65,11 +71,13 @@ const COMMITTED_SERVER = JSON.parse(
 ).summarizer.server;
 
 if (!existsSync(ROOT)) {
-	console.error(
-		'canary day is missing. Build it first:\n' +
-			'  python backend/utilities/build_canary_day.py'
-	);
-	process.exit(1);
+	if (options['fixtures-only']) {
+		console.error('canary day is missing; --fixtures-only requires a prepared day.');
+		process.exit(1);
+	}
+	python(['backend/utilities/build_canary_day.py', '--out', ROOT, '--state', STATE], {
+		searchEncoder: true
+	});
 }
 
 function newestDirectory(at) {
@@ -1198,12 +1206,7 @@ python([
 	STATE
 ]);
 
-// The payloads the console fetches, written here and not in `build_canary_day.py`
-// because every source they read is written above: the item-health rows, the
-// counters, the span rollup and the telemetry projection all land in this file.
-// A band derived before them names one month where the telemetry holds two, and
-// the console would then never ask for the older shard the widest-window spec
-// fetches.
+// The band is written only after the fixture's independent ledger writers finish.
 python([
 	'backend/utilities/build_canary_day.py',
 	'--console-payloads-only',
@@ -1216,17 +1219,14 @@ python([
 // This inventory describes one generated fixture run, not the archive. The
 // original eight-item producer remains the only writer of its stories.
 const inventoryNames = canaryFiles(CANARY, STATE);
-const publicNames = join(CANARY, 'public-files.txt');
-const stateNames = join(CANARY, 'state-files.txt');
-writeFileSync(publicNames, `${inventoryNames.publicFiles.join('\n')}\n`);
-writeFileSync(stateNames, `${inventoryNames.stateFiles.join('\n')}\n`);
-rmSync(join(CANARY, 'publication.json'), { force: true });
-python([
-	'-m', 'utilities.publication_inventory', '--public-root', CANARY,
-	'--paths', publicNames, '--state-root', STATE, '--state-paths', stateNames
-]);
-rmSync(publicNames);
-rmSync(stateNames);
+execFileSync('bun', [
+	'run', '--no-install', join('backend', 'digest-publication', 'src', 'write-canary-digest-fixture.ts'),
+	'write-inventory', CANARY, STATE
+], {
+	cwd: resolve(process.cwd(), '..'),
+	input: JSON.stringify(inventoryNames),
+	stdio: ['pipe', 'inherit', 'inherit']
+});
 
 // Correctness tests can prepare the same native data without compiling a site.
 if (!options['fixtures-only']) {

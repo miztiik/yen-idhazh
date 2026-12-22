@@ -126,6 +126,11 @@ class ServerJob(StrEnum):
     together. Six committed counters rows still carry the value, and a member
     with no producer left is the only thing that can read them back.
 
+    **`plan` is here for the rows.** `digest.yml` ran a `plan` job until its
+    TypeScript planner, `plan-feed-ingestion`, took over, and the host rows that
+    job wrote still carry the value. The gardener workflow has a `plan` job of
+    its own and files its host row under the same word.
+
     **`operator` is here for a file's writer and not for a column.** A command
     a person runs on their own machine, outside any workflow, files a door
     ledger - the similarity holdout's hand marks - and the door names every file's
@@ -149,8 +154,10 @@ class ServerJob(StrEnum):
     row.
     """
 
-    # digest.yml, in the order a run reaches them.
+    # The gardener's own plan job, and the host rows the retired digest plan job
+    # wrote. `digest.yml` has no job of this name now.
     PLAN = "plan"
+    # digest.yml, in the order a run reaches them.
     WORK = "work"
     ASSEMBLE = "assemble"
     # Retired from digest.yml on 2026-09-13. Kept for the six rows above.
@@ -166,7 +173,7 @@ class ServerJob(StrEnum):
     RUN_TASKS = "run-tasks"
     HISTORY = "history"
     SAVE_COUNCIL_RESULTS = "save_council_results"
-    # encoder-comparison.yml's single publisher; used by its publication receipt.
+    # Retired encoder-comparison.yml publisher; kept to read existing writer identities.
     COLLECT = "collect"
     # A command a person runs on their own machine, outside any workflow.
     OPERATOR = "operator"
@@ -775,8 +782,8 @@ class Contract(Model):
     rename of the Python class. The document's `version` defaults to the newest
     changelog entry but accepts an older date-stamp, so a payload written by an
     earlier run still validates and a read-side migration has something to
-    branch on. A contract can require an explicit version when an unstamped
-    input has never been part of its format.
+    branch on. A contract can keep an older default when expanding readers
+    ahead of writers, or require a version when unstamped input never existed.
     """
 
     __schema_stem__: ClassVar[str] = ""
@@ -799,12 +806,16 @@ class Contract(Model):
 
     @model_validator(mode="before")
     @classmethod
-    def _stamp_current_version(cls, data: Any) -> Any:
+    def _stamp_missing_version(cls, data: Any) -> Any:
         if cls.__require_explicit_version__:
             return data
         if isinstance(data, dict) and "version" not in data:
-            return {**data, "version": cls.schema_version()}
+            return {**data, "version": cls._unstamped_version()}
         return data
+
+    @classmethod
+    def _unstamped_version(cls) -> str:
+        return cls.schema_version()
 
     @classmethod
     def schema_version(cls) -> str:
@@ -825,7 +836,7 @@ class Contract(Model):
         schema = cls.model_json_schema()
         if not cls.__require_explicit_version__:
             # The validator supplies the stamp on read, so the schema declares its default.
-            schema["properties"]["version"]["default"] = cls.schema_version()
+            schema["properties"]["version"]["default"] = cls._unstamped_version()
             required = [name for name in schema.get("required", []) if name != "version"]
             if required:
                 schema["required"] = required

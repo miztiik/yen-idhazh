@@ -38,10 +38,16 @@ export function requestContext(request: Request, parent: OperationMetadata) {
 }
 
 export function emitEncoderEvent(
-  type: EncoderEvent["type"], data: z.input<typeof LifecycleData> | z.input<typeof RequestData>,
+  type: EncoderEvent["type"],
+  data: z.input<typeof LifecycleData> | z.input<typeof RequestData>,
   context: OperationMetadata,
 ) {
-  const event = EncoderEventSchema.parse(createCloudEvent({ source, type, context, data,
-    parseData: value => type === "text-encoder.lifecycle" ? LifecycleData.parse(value) : RequestData.parse(value) }));
+  const event = EncoderEventSchema.parse(createCloudEvent({
+    source,
+    type,
+    context,
+    data,
+    parseData: value => type === "text-encoder.lifecycle" ? LifecycleData.parse(value) : RequestData.parse(value),
+  }));
   writeSync(process.stderr.fd, `${JSON.stringify(event)}\n`);
 }

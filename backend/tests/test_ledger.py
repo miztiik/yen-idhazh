@@ -27,20 +27,14 @@ from idhazh.contracts.eval_row import EvalRow
 from idhazh.contracts.feed_health import FeedHealthRow, FetchOutcome
 from idhazh.contracts.file_envelope import Compression, Format, RowIdentity, Tier, WriterIdentity
 from idhazh.contracts.host_fingerprint import HostFingerprintRow
-from idhazh.contracts.item_health import (
-    FailureCode,
-    ItemHealthRow,
-    ItemOutcome,
-    ItemStage,
-)
+from idhazh.contracts.item_health import ItemHealthRow
 from idhazh.contracts.knobs.collect import UNBOUNDED_WINDOW
 from idhazh.contracts.ledger_name import LedgerName
-from idhazh.contracts.seen import PublishedRow, SeenRow
+from idhazh.contracts.seen import PublishedRow
 from idhazh.contracts.visual_prune import VisualPruneRow
 from idhazh.ledger import filenames, ledger_files
 from idhazh.ledger.persist import _rendered
 from idhazh.llm.serving_metrics import server_prompt_totals
-from idhazh.telemetry.source_health import feed_reliability, reliability
 from utilities.reconcile_prefill import TOLERANCE, reconcile
 
 pytestmark = pytest.mark.contract
@@ -155,42 +149,6 @@ def test_two_runs_that_publish_one_address_keep_its_earliest_date(tmp_path: Path
     filed = sorted(ledger.raw_root(state, LedgerName.PUBLISHED).rglob("*.parquet"))
     assert len(filed) == 2, "the write does not deduplicate"
     assert _whole_ledger(state) == {URL_KEY: "2026-08-23"}, "the read keeps the earliest date"
-
-
-def test_a_second_attempt_at_one_plan_replaces_its_first_sights(tmp_path: Path) -> None:
-    """A re-run of the plan job replaces its first try's sights, as the door does for any ledger.
-
-    A re-run checks out the commit its run started at, so it cannot see what its
-    first try filed and files its own sights. Both are one work unit, and the
-    door keeps the file of the higher attempt: an address both tries met takes
-    the re-run's later stamp, and one only the first try met is absent until the
-    next run that meets it files it again.
-    """
-    state = tmp_path / "state"
-    both, only_first = _address(1), _address(2)
-
-    def sight(url_key: str, at: str) -> SeenRow:
-        return SeenRow(
-            version=SeenRow.schema_version(),
-            url_key=url_key,
-            first_seen_at=at,
-            first_seen_run=RUN_ID,
-        )
-
-    ledger.append_seen(
-        state,
-        DATE,
-        [sight(both, "2026-08-23T06:00:00Z"), sight(only_first, "2026-08-23T06:00:00Z")],
-        identity=writer_identity(RUN_ID, attempt=1, job=ServerJob.PLAN),
-    )
-    ledger.append_seen(
-        state,
-        DATE,
-        [sight(both, "2026-08-23T07:30:00Z")],
-        identity=writer_identity(RUN_ID, attempt=2, job=ServerJob.PLAN),
-    )
-
-    assert ledger.load_seen(state, today=DATE, within_days=90) == {both: "2026-08-23T07:30:00Z"}
 
 
 def _a_month_of_publications(state: Path, months: Sequence[str], url_keys: Sequence[str]) -> None:
@@ -490,86 +448,6 @@ def test_what_the_writer_files_by_day_is_what_the_reader_answers(tmp_path: Path)
     }
 
 
-def carried_row(
-    number: int,
-    *,
-    source_id: str,
-    outcome: ItemOutcome = ItemOutcome.OK,
-    date: str = DATE,
-) -> ItemHealthRow:
-    """One item-health row for a distinct address, so a count has something to count."""
-    url = f"https://{source_id}.example.org/items/{number}"
-    code = None if outcome is ItemOutcome.OK else FailureCode.PAYWALLED
-    return ItemHealthRow(
-        version=ItemHealthRow.schema_version(),
-        date=date,
-        run_id=f"{date}-1",
-        item_id=f"ai-{number:010d}",
-        url_key=derive_url_key(url),
-        canonical_url=url,
-        vertical="ai",
-        source_id=source_id,
-        stage=ItemStage.PUBLISH if outcome is ItemOutcome.OK else ItemStage.EXTRACT,
-        outcome=outcome,
-        code=code,
-    )
-
-
-def test_the_day_count_is_what_each_feed_put_in_front_of_a_reader(tmp_path: Path) -> None:
-    """A slot a feed spent and lost is not a slot it filled.
-
-    The ceiling this feeds is about how much of the day a reader sees from one
-    publication. A paywall costs the run a slot, but it puts nothing on the
-    page, so charging the feed for it would quarantine a source for a door
-    somebody else locked.
-    """
-    state = tmp_path / "state"
-    seed_item_health(
-        state,
-        DATE,
-        [
-            carried_row(1, source_id="wire"),
-            carried_row(2, source_id="wire"),
-            carried_row(3, source_id="wire", outcome=ItemOutcome.FAILED),
-            carried_row(4, source_id="lab"),
-        ],
-    )
-
-    assert ledger.load_source_counts(state, DATE) == {"wire": 2, "lab": 1}
-
-
-def test_one_story_recorded_twice_is_counted_once(tmp_path: Path) -> None:
-    """Both jobs write this ledger and a replay of the day writes it again.
-
-    The work shards and assemble each file their own census rows for the day,
-    and a replay files them again under its own run, so one address can arrive
-    twice. Counting rows would charge a feed twice for one story and cut its
-    share of the day in half for no reason a reader could see.
-    """
-    state = tmp_path / "state"
-    seed_item_health(state, DATE, [carried_row(1, source_id="wire")])
-    twice = carried_row(1, source_id="wire")
-    seed_item_health(state, DATE, [twice.model_copy(update={"run_id": f"{DATE}-2"})])
-
-    assert ledger.load_source_counts(state, DATE) == {"wire": 1}
-
-
-def test_yesterdays_share_is_not_todays(tmp_path: Path) -> None:
-    """The window is the day. A feed that filled yesterday starts today empty."""
-    state = tmp_path / "state"
-    yesterday = "2026-08-22"
-    seed_item_health(state, yesterday, [carried_row(1, source_id="wire", date=yesterday)])
-    seed_item_health(state, DATE, [carried_row(2, source_id="wire")])
-
-    assert ledger.load_source_counts(state, yesterday) == {"wire": 1}
-    assert ledger.load_source_counts(state, DATE) == {"wire": 1}
-
-
-def test_a_day_nothing_was_recorded_for_counts_nothing(tmp_path: Path) -> None:
-    """A fresh clone has no history, and no history is an empty count."""
-    assert ledger.load_source_counts(tmp_path / "state", DATE) == {}
-
-
 def _scores(**cells: str) -> str:
     """One committed-shaped eval ledger, with only the cells a test cares about set."""
     columns = EvalRow.csv_columns()
@@ -824,16 +702,15 @@ def account(outcome: FetchOutcome, *, items: int = 0, at: str = "06:00:00") -> F
 
 
 def health_rows(state: Path) -> list[FeedHealthRow]:
-    return ledger.load_health(state, today=DATE, within_days=1)
+    return list(ledger.load_health_history(state, today=DATE, within_days=1).rows)
 
 
 #: Three recorded days are the minimum that leave one outside a two-day window.
 PARITY_DAYS: Final = 3
 PARITY_WINDOW_DAYS: Final = 2
 
-#: One feed a reading, chosen so the three cases the reliability reduction
-#: separates are all present: one that answers, one that never reaches the
-#: address, and one that was skipped and so bears no evidence either way.
+#: One feed a reading, in three different outcomes, so each day holds rows that
+#: differ from one another.
 PARITY_FEEDS: Final = {
     "steady": FetchOutcome.OK,
     "broken": FetchOutcome.TRANSIENT,
@@ -842,18 +719,12 @@ PARITY_FEEDS: Final = {
 
 
 def parity_rows(days: int = PARITY_DAYS, *, today: str = DATE) -> list[FeedHealthRow]:
-    """`days` consecutive days of readings, one row per feed per day, oldest first.
-
-    The steady feed answers on one of the two named days, so its reliability is
-    a fraction rather than 1.0 - a window that reached different days would move
-    it, which is what makes the comparison below bite.
-    """
+    """`days` consecutive days of readings, one row per feed per day, oldest first."""
     start = date_type.fromisoformat(today) - timedelta(days=days - 1)
     rows: list[FeedHealthRow] = []
     for offset in range(days):
         day = (start + timedelta(days=offset)).isoformat()
         for feed_id, outcome in PARITY_FEEDS.items():
-            empty = feed_id == "steady" and offset % 2 == 0
             rows.append(
                 FeedHealthRow(
                     version=FeedHealthRow.schema_version(),
@@ -863,16 +734,14 @@ def parity_rows(days: int = PARITY_DAYS, *, today: str = DATE) -> list[FeedHealt
                     checked_at=f"{day}T06:00:00Z",
                     outcome=outcome,
                     status=200 if outcome is FetchOutcome.OK else None,
-                    items=0 if empty or outcome is not FetchOutcome.OK else 5,
+                    items=5 if outcome is FetchOutcome.OK else 0,
                 )
             )
     return rows
 
 
-def test_the_day_cover_reads_the_newest_recorded_days_and_reliability_counts_only_those(
-    tmp_path: Path,
-) -> None:
-    """A cover of `n` days reads the newest `n` recorded days, and reliability counts those rows.
+def test_the_day_cover_reads_the_newest_recorded_days(tmp_path: Path) -> None:
+    """A cover of `n` days reads the newest `n` recorded days.
 
     Three dates cross one month boundary, so with a two-day window the oldest
     date is outside the cover. Two dates would not prove the exclusion, so these
@@ -882,17 +751,14 @@ def test_the_day_cover_reads_the_newest_recorded_days_and_reliability_counts_onl
     disk. Every day here recorded one, which is why that set and a calendar
     window over the same tree hold the same dates.
 
-    `feed_reliability` is computed here over the named rows by hand, because
-    what could break is which rows reach it.
-
     The test builds these rows rather than reading the committed ledger
     (`CLAUDE.md` section 13, Guardrail #12).
     """
     today = "2026-10-02"
     rows = parity_rows(today=today)
     state = tmp_path / "state"
-    # One call a day, not one a row: the plan job writes its whole read of the
-    # day into one file, and a second call under the same identity replaces it.
+    # One call a day, not one a row: a writer files its whole read of the day
+    # into one file, and a second call under the same identity replaces it.
     a_day: dict[str, list[FeedHealthRow]] = {}
     for row in rows:
         a_day.setdefault(row.date, []).append(row)
@@ -903,24 +769,11 @@ def test_the_day_cover_reads_the_newest_recorded_days_and_reliability_counts_onl
     recorded = ledger.held_days(state, LedgerName.FEED_HEALTH)
     expected_recorded = ["2026-09-30", "2026-10-01", "2026-10-02"]
     expected_days = {"2026-10-01", "2026-10-02"}
-    read = ledger.load_health(state, today=today, within_days=window)
+    read = list(ledger.load_health_history(state, today=today, within_days=window).rows)
 
     assert recorded == expected_recorded
     assert {row.date for row in read} == expected_days, "the read reached a day outside the cover"
     assert read == [row for row in rows if row.date in expected_days]
-
-    floor = 0.05
-    over_the_same_rows = {
-        feed_id: feed_reliability(
-            [row for row in rows if row.feed_id == feed_id and row.date in expected_days],
-            floor=floor,
-        )
-        for feed_id in PARITY_FEEDS
-    }
-    measured = reliability(state, today=today, within_days=window, floor=floor)
-
-    assert measured == {"steady": 0.5, "broken": floor, "skipped": 1.0}
-    assert measured == over_the_same_rows
 
 
 def test_a_second_attempt_at_one_run_leaves_one_row_per_feed(tmp_path: Path) -> None:

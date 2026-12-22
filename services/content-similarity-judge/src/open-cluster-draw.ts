@@ -2,13 +2,40 @@
 import { isDeepStrictEqual } from "node:util";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { ClusterDrawRecipe, ClusterDrawResult, ClusterDrawRequest, ClusterRefusal, DRAW_PATH, type ClusterDraw } from "./declare-cluster-draw";
-import { isFatalClusterDrawFailure } from "./declare-cluster-draw-failure";
+import { ClusterDrawTimeout, isFatalClusterDrawFailure } from "./declare-cluster-draw-failure";
 import { sameAttempt } from "./declare-similarity-preparation";
 import { loadClusterEncoderTask } from "./load-cluster-encoder-task";
 import type { ClusterEncoderBinding } from "./load-cluster-encoder-task";
 import { ownClusterDrawProcess } from "./own-cluster-draw-process";
 import type { ClusterDrawPlan } from "./read-cluster-draw-plan";
 import { requireClusterRecipe } from "./read-cluster-draw-plan";
+
+/**
+ * Post one draw and read its bounded reply; the caller judges the status. Bun cuts any request that
+ * receives no bytes for four to five minutes, and a draw is silent until every text is encoded, so
+ * that limit is off and `plan.requestMs` is the only one.
+ */
+export async function requestClusterDraw(
+  plan: Pick<ClusterDrawPlan, "origin" | "requestMs" | "responseBytes">,
+  headers: Record<string, string>, body: string, signal: AbortSignal,
+): Promise<{ status: number; data: unknown }> {
+  const limit = AbortSignal.timeout(plan.requestMs);
+  try {
+    const response = await fetch(new URL(DRAW_PATH, plan.origin), {
+      method: "POST", headers: { ...headers, "content-type": "application/json" },
+      body, signal: AbortSignal.any([signal, limit]), redirect: "error", timeout: false, proxy: "",
+    });
+    if (response.headers.get("cache-control") !== "no-store"
+      || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
+      await response.body?.cancel();
+      throw new Error("Council draw response transport was refused");
+    }
+    return { status: response.status, data: await readOwnedResponse(response, plan.responseBytes) };
+  } catch (error) {
+    if (limit.aborted && !signal.aborted) throw new ClusterDrawTimeout(`Council draw had no reply within ${plan.requestMs} ms`);
+    throw error;
+  }
+}
 
 export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -41,7 +68,7 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
       accept({
         recipe: description,
         async draw(request, signal) {
-          const cancellation = AbortSignal.any([signal, ownerSignal, closed.signal, AbortSignal.timeout(plan.requestMs)]);
+          const cancellation = AbortSignal.any([signal, ownerSignal, closed.signal]);
           cancellation.throwIfAborted();
           if (busy || stopped) throw new Error("Council cluster draw is not available for a new request");
           const typed = ClusterDrawRequest.parse(request);
@@ -52,25 +79,16 @@ export function openClusterDraw(root: string, plan: ClusterDrawPlan, signal: Abo
             throw new Error("Council draw window exceeds its committed request bounds");
           }
           busy = true;
-          let response: Response, data: unknown;
+          let reply: Awaited<ReturnType<typeof requestClusterDraw>>;
           try {
-            response = await fetch(new URL(DRAW_PATH, plan.origin), {
-              method: "POST", headers: { ...child.headers, "content-type": "application/json" },
-              body, signal: cancellation, redirect: "error", proxy: "",
-            });
-            if (response.headers.get("cache-control") !== "no-store"
-              || (response.headers.get("content-encoding") ?? "identity") !== "identity") {
-              await response.body?.cancel();
-              throw new Error("Council draw response transport was refused");
-            }
-            data = await readOwnedResponse(response, plan.responseBytes);
+            reply = await requestClusterDraw(plan, child.headers, body, cancellation);
           } catch (error) {
             stopped = true;
             release();
             throw error;
           } finally { busy = false; }
-          if (response.status !== 200) throw new Error(`Council draw refused: ${ClusterRefusal.parse(data).code}`);
-          const result = ClusterDrawResult.parse(data);
+          if (reply.status !== 200) throw new Error(`Council draw refused: ${ClusterRefusal.parse(reply.data).code}`);
+          const result = ClusterDrawResult.parse(reply.data);
           if (!isDeepStrictEqual(result.recipe, description.recipe) || !sameAttempt(result.sampling, typed)
             || result.sampling.merge_floor !== description.merge_floor || result.sampling.pair_budget !== description.pair_budget
             || result.sampling.lower_threshold !== Math.max(typed.lower_threshold, result.sampling.lower_anchor)

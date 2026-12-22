@@ -9,8 +9,11 @@ separate questions about the built site.
 
 ## What is measured
 
-Assembly records `site_bytes` (bytes under `frontend/public/digest/`) and
-`completed_at` on each run in the digest's `run.json`. The Console uses the
+The Publisher records `site_bytes` and `site_files` from the public inventory
+for `frontend/public/digest/`, after accounting for the candidate day and
+charts but before replacing `run.json`. An existing manifest counts at its
+exact base size; a first run does not count its own new manifest. A retry
+remeasures against its new base. The Console uses the
 last run per digest day from the existing bounded manifest read. Published
 article counts come from the corresponding digest payloads, not planned or
 attempted work. Missing size values stay unknown.

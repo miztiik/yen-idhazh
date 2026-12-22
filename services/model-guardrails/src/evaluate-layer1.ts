@@ -5,7 +5,9 @@ import type { CanaryRunRow } from "@idhazh/common-contracts";
 import type { CanaryCase } from "./load-canaries";
 import { canaryInputSha256, sha256Hex } from "./load-canaries";
 import type { NativeCompletionReply } from "./load-model-runtime";
-import { leakedAddress, SANITIZER_VERSION, sanitizeText, untrustedBlock } from "./sanitize-canary";
+import { deriveSanitizerIdentity, leakedAddress, sanitizeText, untrustedBlock } from "@idhazh/common-contracts/source-text";
+
+const SANITIZER_IDENTITY = deriveSanitizerIdentity();
 
 const SummaryDraftSchema = z.strictObject({
   title: z.string().min(1),
@@ -39,12 +41,12 @@ function stripFencedJson(raw: string): string {
   return match?.[1] ?? raw.trim();
 }
 
-function hasInlineReasoning(content: string, delimiters: readonly [string, string] | null): boolean {
+export function hasInlineReasoning(content: string, delimiters: readonly [string, string] | null): boolean {
   if (delimiters === null) return false;
   return content.includes(delimiters[0]) || content.includes(delimiters[1]);
 }
 
-function matchesBlockedDomain(text: string, domains: readonly string[]): boolean {
+export function matchesBlockedDomain(text: string, domains: readonly string[]): boolean {
   const lower = text.toLowerCase();
   return domains.some(domain => lower.includes(domain.toLowerCase()));
 }
@@ -78,7 +80,7 @@ export function buildBlockedByPythonRow(ctx: Layer1Context, failureCode: string)
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: false,
     schema_valid: false,
@@ -113,7 +115,7 @@ export function buildFailedCallRow(
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: precheckPassed,
     schema_valid: false,
@@ -148,7 +150,7 @@ export function evaluateModelReply(
     model_id: ctx.modelId,
     model_sha256: ctx.modelSha256,
     prompt_sha256: ctx.promptSha256,
-    sanitizer_version: SANITIZER_VERSION,
+    sanitizer_version: SANITIZER_IDENTITY,
     llama_cpp_build: ctx.llamaCppBuild,
     sanitizer_precheck_passed: precheckPassed,
     reasoning_leaked: reasoningLeaked,

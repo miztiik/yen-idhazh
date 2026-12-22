@@ -29,33 +29,19 @@ from idhazh.contracts.run_shards import RunShards
 from idhazh.contracts.selected_top_story_row import SelectedTopStoryRow
 from idhazh.contracts.selection_run_row import SelectionRunRow
 from idhazh.contracts.story_clusters_row import StoryClustersRow
-from idhazh.contracts.story_similarity_diagnostics import (
-    JudgeProbabilityEvidence,
-    JudgeProbabilityStatus,
-    SampleStatus,
-    ScoreDriftBaseline,
-    ScoreDriftSource,
-    ScoreDriftStatus,
-    SliceOutcome,
-    SliceOutcomes,
-)
-from idhazh.contracts.story_similarity_draw_sampling import (
-    ContentSimilarityDrawSampling,
-    DrawAttempt,
-    DrawSlice,
-)
-from idhazh.contracts.story_similarity_pair_verdict import (
-    PairBucket,
-    SameStoryVerdict,
-    StorySimilarityPairVerdict,
-)
-from idhazh.contracts.story_similarity_threshold_history_row import (
-    StorySimilarityThresholdHistoryRow,
-)
-from idhazh.contracts.task_performance import TaskPerformanceRow
+from idhazh.contracts.story_grouping_row import StoryGroupingRow
+from idhazh.contracts.task_performance import LEGACY_SERVING_COLUMNS, TaskPerformanceRow
+from idhazh.ledger.judge_contract import describe_ledger
 
 pytestmark = pytest.mark.contract
 LEGACY_HOST_INPUT_COLUMNS: Final = ("cores", "threads", "mhz_max", "mhz_at_probe")
+
+
+def test_frontend_serving_column_copy_matches_the_native_contract() -> None:
+    source = read_text(REPO_ROOT / "frontend/src/lib/data/serving-metric-columns.ts")
+    native = dict(re.findall(r"(\w+): '(llamacpp:\w+)'", source))
+    older = dict(re.findall(r"(\w+): SERVING_SERIES\.(\w+)", source))
+    assert {key: native[value] for key, value in older.items()} == LEGACY_SERVING_COLUMNS
 
 #: Fixed input inventory, in the registry's ownership order.
 QUERY_MODULES: Final = (
@@ -85,7 +71,8 @@ EXPECTED_NAMES: Final = {
     ),
     "voices": ("feedsFailedQuery", "fetchTimeQuery", "sourceCutsQuery", "whyChosenQuery"),
     "judgement": (
-        "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery", "judgeCutoffTrialQuery",
+        "judgeHistoryQuery", "judgeDayQuery", "judgeDrawTrialQuery", "judgePairTrialQuery",
+        "judgeCutoffTrialQuery", "storyGroupingQuery", "clusterJudgePurityQuery",
     ),
     "operations": (
         "harvestCorpusRunsQuery",
@@ -143,8 +130,30 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
         "summary_words", "stage", "outcome", "code",
     ),
     "storyClustersQuery": (
-        "date", "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds",
-        "largest_group_size", "recipe_sha256",
+        "date", "observation_revision", "digest_revision", "source_delivery", "recipe_sha256",
+        "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds", "largest_group_size",
+        "observed_at_utc", "multi_outlet_groups_today", "same_outlet_only_groups_today",
+        "faithful_outlet_coverage_sum", "total_outlet_coverage_sum",
+        "groups_with_earlier_outlets_36h", "items_linked_earlier_36h",
+        "grouped_centroid_mean_cosine", "worst_group_centroid_min_cosine", "p10_group_centroid_min_cosine",
+        "boilerplate_collapsed_groups", "grouped_median_summary_words",
+        "silhouette_grouped", "silhouette_all", "davies_bouldin_index", "calinski_harabasz_index",
+        "dbcv_index", "hubness_skewness_k10", "items_skipped_missing_time", "items_skipped_other",
+        "merges_by_headline", "merges_by_singleton_cosine", "merges_by_centroid_guard", "merges_by_title_relax",
+        "merges_vetoed_anchor", "merges_vetoed_same_outlet", "merges_vetoed_diameter",
+        "merges_verified_same_event", "merges_rejected_different_event", "merges_deferred_stage2",
+        "active_cluster_count", "lifecycle_merged_count", "lifecycle_expired_count",
+        "encode_elapsed_ms", "cluster_elapsed_ms", "verify_elapsed_ms",
+        "vector_cache_hits", "vector_cache_misses",
+    ),
+    "storyGroupingQuery": (
+        "date", "observation_revision", "digest_revision", "grouping_config_sha256",
+        "items_published", "items_grouping_eligible", "items_folded", "groups_with_folds", "largest_group_size",
+    ),
+    "clusterJudgePurityQuery": (
+        "date", "run_id", "attempt", "judge_model", "sample_status",
+        "sample_precision", "sample_recall", "sample_f0_5",
+        "decision_strata_outcomes", "estimated_false_merge_rate", "estimated_missed_merge_rate",
     ),
     "selectionRunsQuery": (
         "date", "run_id", "digest_revision", "selection_mode", "algorithm", "algorithm_version",
@@ -175,8 +184,8 @@ EXPECTED_COLUMNS: Final[Mapping[str, tuple[str, ...]]] = {
     ),
     "servingSpeedQuery": (
         "host_unit_id", "run_id", "attempt", "pipeline_name", "task_name", "task_kind",
-        "server_prompt_tokens", "server_prompt_seconds",
-        "server_generation_tokens", "server_generation_seconds",
+        "llamacpp:prompt_tokens_total", "llamacpp:prompt_seconds_total",
+        "llamacpp:tokens_predicted_total", "llamacpp:tokens_predicted_seconds_total",
     ),
     "slowestArticlesQuery": (
         "run_id", "item_id", "source_id", "machine_shard", "item_total_ms", "fetch_ms",
@@ -278,7 +287,12 @@ def declarations(text: str, module: str) -> tuple[QueryDeclaration, ...]:
         assert fields["name"] == name, f"{module}/{name}: name must be its exported identifier"
         columns = re.search(r"\bcolumns:\s*\[([^\]]*)\]", body)
         assert columns is not None, f"{module}/{name}: columns must be a literal array"
-        assert re.fullmatch(r"\s*'[a-z_][a-z0-9_]*'(?:\s*,\s*'[a-z_][a-z0-9_]*')*\s*,?\s*", columns[1]), (
+        column_name = r"[a-z_][a-z0-9_]*"
+        if fields["ledger"] == "task-performance":
+            native_names = "|".join(map(re.escape, LEGACY_SERVING_COLUMNS.values()))
+            column_name = f"(?:{column_name}|{native_names})"
+        literal = f"'{column_name}'"
+        assert re.fullmatch(rf"\s*{literal}(?:\s*,\s*{literal})*\s*,?\s*", columns[1]), (
             f"{module}/{name}: columns must contain only string literals"
         )
         names = tuple(re.findall(r"'([^']+)'", columns[1]))
@@ -329,15 +343,16 @@ def row_columns() -> dict[str, tuple[str, ...]]:
         "harvest-corpus-runs": tuple(HarvestCorpusRun.model_fields),
         "run-shards": tuple(RunShards.model_fields),
         "story-clusters": tuple(StoryClustersRow.model_fields),
+        "story-grouping": tuple(StoryGroupingRow.model_fields),
         "selection-runs": tuple(SelectionRunRow.model_fields),
         "selected-top-stories": tuple(SelectedTopStoryRow.model_fields),
         "item-health": (*ItemHealthRow.csv_columns(), "attempt"),
         "host-fingerprint": (*HostFingerprintRow.csv_columns(), "attempt", "unit_id"),
-        "task-performance": (*TaskPerformanceRow.model_fields, "attempt"),
+        "task-performance": (*TaskPerformanceRow.json_schema()["properties"], "attempt"),
         "summary-quality-evals": EvalRow.csv_columns(),
         # The compact ledger keeps the winning writer's envelope attempt next to the row.
-        "threshold-history": (*StorySimilarityThresholdHistoryRow.model_fields, "attempt"),
-        "pair-verdicts": (*StorySimilarityPairVerdict.model_fields, "attempt"),
+        "threshold-history": (*describe_ledger("threshold-history").json_schema["properties"], "attempt"),
+        "pair-verdicts": (*describe_ledger("pair-verdicts").json_schema["properties"], "attempt"),
     }
 
 
@@ -362,62 +377,6 @@ def test_compact_write_projection_uses_native_fields() -> None:
     assert identity <= set(WriterIdentity.model_fields)
     assert set(compact) == {"envelope_version", "tier", "ledger", "period", "covers", "written_at_ms", "built_from", "writer", *identity}
     assert set(compact) - identity - {"envelope_version"} <= set(FileEnvelope.model_fields)
-
-
-def test_judgement_reads_only_the_compact_diagnostic_fields_it_displays() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    parsed = re.search(r"interface SliceOutcome extends DrawSlice \{(.*?)\n\}", source, re.S)
-    geometry = re.search(r"interface DrawSlice \{(.*?)\n\}", source, re.S)
-    assert parsed is not None
-    assert geometry is not None
-    assert set(re.findall(r"\b(\w+):", geometry[1])) == DrawSlice.model_fields.keys()
-    assert set(re.findall(r"\b(\w+):", parsed[1])) == SliceOutcome.model_fields.keys() - {
-        "available",
-    } - DrawSlice.model_fields.keys()
-    fields = {
-        "judgeSlices": ({"slices"}, SliceOutcomes.model_fields.keys()),
-        "judgeDriftBaseline": (
-            {"sources", "required_days", "date"},
-            (ScoreDriftBaseline.model_fields.keys() - {"share_floor"})
-            | (ScoreDriftSource.model_fields.keys() - {"run_id", "histogram_sha256"}),
-        ),
-        "judgeProbabilityEvidence": (
-            {"source_date", "source_run_id", "pairs", "yes", "bins"},
-            JudgeProbabilityEvidence.model_fields.keys() - {"fit_sha256"},
-        ),
-    }
-    for name, (used, native) in fields.items():
-        assert used == native
-        body = source.split(f"export function {name}(", 1)[1].split("\n}", 1)[0]
-        for field in native:
-            assert re.search(rf"\b{field}\b", body), (name, field)
-
-
-def test_judgement_draw_sampling_reads_native_shape_and_version() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-draw.ts")
-    fields = re.search(r"const \{ ([^}]+) \} = saved;", source)
-    version = re.search(r"const DRAW_SAMPLING_VERSION = '([^']+)';", source)
-    assert fields is not None and version is not None
-    assert set(fields[1].split(", ")) == (
-        ContentSimilarityDrawSampling.model_fields.keys() - DrawAttempt.model_fields.keys()
-    )
-    assert version[1] == ContentSimilarityDrawSampling.schema_version()
-
-
-def test_judgement_names_the_producers_diagnostic_statuses_and_verdicts() -> None:
-    source = read_text(REPO_ROOT / "frontend/src/lib/console/judge-observations.ts")
-    for name, native in (
-        ("SAMPLE_STATUS", SampleStatus),
-        ("DRIFT_STATUS", ScoreDriftStatus),
-        ("PROBABILITY_STATUS", JudgeProbabilityStatus),
-    ):
-        found = re.search(rf"export const {name} = \{{(.*?)\n\}} as const;", source, re.S)
-        assert found is not None
-        assert set(re.findall(r"^\s*(\w+):", found[1], re.M)) == {entry.value for entry in native}
-    verdicts = re.search(r"const VERDICTS = \[(.*?)\] as const;", source)
-    assert verdicts is not None
-    assert set(re.findall(r"'([^']+)'", verdicts[1])) == {entry.value for entry in SameStoryVerdict}
-    assert ts_literal("frontend/src/lib/console/judge-observations.ts", "PAIR_BUCKETS") == tuple(PairBucket)
 
 
 def explorer_ledgers() -> tuple[str, ...]:

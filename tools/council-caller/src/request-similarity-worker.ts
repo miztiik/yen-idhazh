@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { createRootContext, PreparedCellIdentitySchema, PreparedJudgeErrorSchema, writeTraceContext } from "@idhazh/common-contracts";
 import { SimilarityResultSchema } from "@idhazh/content-similarity-judge/contracts";
-import type { SimilarityStartup } from "@idhazh/content-similarity-judge/contracts";
+import type { SimilarityResult, SimilarityStartup } from "@idhazh/content-similarity-judge/contracts";
 import { SCORE_PREPARED_SIMILARITY_SHARD_PATH } from "@idhazh/content-similarity-judge/paths";
 import { SimilarityHostStartupSchema, similarityChildFailures } from "@idhazh/content-similarity-judge/startup";
 import { councilHostUptimeMs, councilShardSlots, ensureCouncilDirectory, PreparedWorkRefused } from "@idhazh/serve-pipeline-apis/council-files";
@@ -15,17 +15,17 @@ import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import { ApiReadySchema, enabledModules } from "@idhazh/serve-pipeline-apis/startup";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
-import { measureCouncilJudge } from "./record-council-judge-task";
+import type { ReadyCouncilWorker } from "./record-council-judge-task";
 import { CouncilIntegrityMismatch, measureCouncilIntegrityOwner } from "./council-integrity-refusal";
 
 const CONTROL_BYTES = 65_536;
 const Evidence = createServerEvidenceSchema(z.never());
 
-export async function requestSimilarityWorker(input: {
-  root: string; prepared: SimilarityStartup; signal: AbortSignal; env: NodeJS.ProcessEnv;
-  started: () => void; remainingMs?: number;
-}) {
-  const { root, prepared, signal, env } = input;
+export async function requestSimilarityWorker<Result>(input: {
+  root: string; prepared: SimilarityStartup; signal: AbortSignal; remainingMs?: number;
+  use: (worker: ReadyCouncilWorker<SimilarityResult>) => Promise<Result>;
+}): Promise<Result> {
+  const { root, prepared, signal } = input;
   const context = createRootContext();
   const nonce = randomUUID();
   const group = "similarity-judge";
@@ -42,6 +42,7 @@ export async function requestSimilarityWorker(input: {
     return await superviseApiTask({
       root, startup, signal, failure, kind: "TYPESCRIPT_API", maxControlBytes: CONTROL_BYTES,
       supervision: settings.supervision,
+      awaitRequestSettlement: true,
       serverEntry: join(root, "services", "content-similarity-judge", "scripts", "serve-similarity-judge-api.ts"),
       evidenceSchema: Evidence, decodeDiagnostic: () => ({ kind: "ignored" as const }),
       ready: (message, pid, readySignal) => readApiReadiness({
@@ -50,11 +51,10 @@ export async function requestSimilarityWorker(input: {
           event: "typescript_api_ready", nonce, pid, port: settings.port, group, modules: enabledModules(group), enabled: true,
         }),
       }),
-      request: (origin, requestSignal, ready) => measureCouncilJudge({
-        root, env, startup: prepared, pid: ready.pid, signal: requestSignal,
-        execute: async () => {
+      request: (origin, requestSignal, ready) => input.use({
+        pid: ready.pid, signal: requestSignal,
+        request: async () => {
           requestSignal.throwIfAborted();
-          input.started();
           const remaining = Math.max(0, Math.min(prepared.deadline_uptime_ms - councilHostUptimeMs(),
             input.remainingMs ?? Number.POSITIVE_INFINITY));
           const replyDeadline = AbortSignal.timeout(remaining + settings.supervision.shutdown_timeout_ms);
@@ -73,6 +73,7 @@ export async function requestSimilarityWorker(input: {
             if (code === "CELL_REFUSED" || code === "INVALID_REQUEST") {
               throw new PreparedWorkRefused("Similarity worker refused the admitted cell");
             }
+            if (code === "CANCELLED") throw new DOMException("Similarity worker cancelled", "AbortError");
             throw new Error(code);
           }
           if (payload !== null && typeof payload === "object" && !Array.isArray(payload)) {

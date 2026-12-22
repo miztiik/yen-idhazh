@@ -84,9 +84,7 @@ def _decoder_schemas() -> dict[str, dict[str, Any]]:
     readings = candidates_for(table, WIND_TEXT)
     taxonomy = config.load(CONFIG_DIR).taxonomy
     return {
-        "summarize_and_plan": calls.summarize_and_plan_schema(plan=True, readings=readings),
-        "summarize_only": calls.summarize_and_plan_schema(plan=False),
-        "configured_types": calls.summarize_and_plan_schema(forms=data, readings=readings),
+        "summarize_only": summarize.output_schema(),
         "summary_turn": calls.summary_turn_schema(taxonomy=taxonomy),
         "visual_plan": calls.visual_plan_schema(readings=readings),
         "visual_plan_configured": calls.visual_plan_schema(forms=data, readings=readings),
@@ -101,26 +99,24 @@ def test_the_detector_fires_on_the_pattern_that_cost_us_the_runner() -> None:
     assert unbounded_quantifier(r"^a\+{2,}$") == "{2,}", "an open repeat is unbounded"
 
 
-@pytest.mark.parametrize("name", sorted(_decoder_schemas()))
-def test_every_decoder_pattern_bounds_its_own_length(name: str) -> None:
-    loose = [
-        (path, pattern)
-        for path, pattern in _patterns(_decoder_schemas()[name])
-        if unbounded_quantifier(pattern) is not None
-    ]
-    assert not loose, (
-        f"the {name} schema carries {len(loose)} pattern(s) a decoder can stay inside "
-        f"forever: {loose}. A length bound beside a pattern does not reach the grammar, "
-        "so the pattern is what has to bound the decode"
-    )
+def test_every_decoder_pattern_bounds_its_own_length() -> None:
+    for name, schema in _decoder_schemas().items():
+        loose = [
+            (path, pattern)
+            for path, pattern in _patterns(schema)
+            if unbounded_quantifier(pattern) is not None
+        ]
+        assert not loose, (
+            f"the {name} schema carries {len(loose)} pattern(s) a decoder can stay inside "
+            f"forever: {loose}. A length bound beside a pattern does not reach the grammar, "
+            "so the pattern is what has to bound the decode"
+        )
 
 
 def test_only_the_chart_grammar_offers_a_bounded_reason_after_the_visual() -> None:
     schemas = _decoder_schemas()
     assert schemas["summarize_only"] == summarize.output_schema()
     for name, expected_props, expected_req in (
-        ("summarize_and_plan", ["summary", "visual", "model_reason"], ["summary", "visual"]),
-        ("configured_types", ["summary", "visual", "model_reason"], ["summary", "visual"]),
         ("visual_plan", ["visual", "model_reason"], ["visual"]),
         ("visual_plan_configured", ["visual", "model_reason"], ["visual"]),
     ):
@@ -145,7 +141,7 @@ def test_no_schema_builder_escapes_this_check() -> None:
         and callable(value)
         and getattr(value, "__module__", None) == calls.__name__
     }
-    covered = {"summarize_and_plan_schema", "summary_turn_schema", "visual_plan_schema"}
+    covered = {"summary_turn_schema", "visual_plan_schema"}
     assert built == covered, (
         f"{built - covered} builds a schema for the decoder and no check above sends it "
         "through unbounded_quantifier"

@@ -62,9 +62,9 @@ Two failures with nothing in common used to be welded into one step before the c
 
 **Publication validates changed days before committing them.** A reading
 document carries a seed and the browser fetches the rest, so the build does
-not validate every story. `idhazh check-publication` opens all stories for
-the days named by the publishing jobs, before their build and commit. Routine
-CI does not sweep historical days ([frontend.md](frontend.md)).
+not validate every story. The [named-day gate](what-stops-a-broken-day-being-published.md)
+opens all stories for the days named by the publishing jobs before delivery.
+Routine CI does not sweep historical days ([frontend.md](frontend.md)).
 
 **A weight failure is a number we wrote down ourselves.** `page_weight.ceilings_bytes` in `config/idhazh.json` says how heavy each named page's prerendered HTML may get. Past it the page still reads correctly - what grew is the document, not the meaning. So the gate runs after the commit, in `digest.yml` and in `backfill.yml` alike, and it names only `/404`, which moves when a person edits source and never when a run publishes ([../../how-to/run-the-gates.md](../../how-to/run-the-gates.md)).
 
@@ -82,23 +82,27 @@ publishing job, not deferred to the next CI run.
 
 **`site-weight` did not move.** The 1 GB Pages cap is the platform's limit, not our record of our own bytes, and past it the deploy fails whatever we do - so refusing to publish is the honest answer there and it still runs before the commit.
 
-## The size instrument reports a runway, not a level
+## The size instrument reports measured bytes, not a daily forecast
 
-A megabyte figure and a headroom figure are both levels. **Neither is a rate, so neither answers the only question anyone asks a size instrument: when does this stop working?** Three things were added and none of them fails a build.
+The instrument reports the completed site's size and headroom against the
+configured alarm and Pages cap. It does not derive a daily rate from a batch limit.
 
 **`by_directory` - the top-level children of `build/`.** One total cannot say whether the visuals grew or the telemetry did, so the day the total moves is the day somebody starts guessing. The split is asserted to sum exactly to the total, because a split that quietly loses bytes names the wrong directory on the one occasion it is used to decide what to cut.
 
-**`bytes_per_published_item` - the average built bytes per item.** The derived day rate multiplies this average by `run.safety_ceiling_per_run`. That knob bounds a run, not a day, so the result is a projection under an assumed daily count, not a measured growth rate or a worst-case day. The distinction is in [../../reference/site-weight.md](../../reference/site-weight.md#growth-estimates).
-
-**`days_to_alarm` and `days_to_cap` - the runway.** Headroom divided by that rate, in published days rather than calendar days. It is printed on every run, including the runs nowhere near either line, because the day the alarm fires is not the day anybody wanted to first learn the date.
+**`bytes_per_published_item` - the average built bytes per item.** This describes
+the current tree, including fixed assets. The former count-derived daily forecast
+is removed: neither a planner batch limit nor a run count establishes daily growth.
+The distinction is in [../../reference/site-weight.md](../../reference/site-weight.md#growth-estimates).
 
 **The count comes from the tree that was measured, and that is not a detail.** Items are read from the day payloads staged under `build/digest/`, never from `frontend/public/digest/` and never from a run manifest. Bytes and items have to come from one corpus, or the rate divides a numerator by somebody else's denominator - which is the shape of the defect the section above exists to refuse, one level down.
 
 **It reports and it gates nothing new.** `npm run bundle-gate` already fails a build on a crossed per-route ceiling and `cap_breach` already fails one past the platform's. A third gate would be a third thing to keep green for coverage that exists.
 
-**A runway from nothing raises rather than returning a comfortable number.** Zero published items divides into an infinite runway, and an infinite runway reads exactly like a healthy site. So the per-item property raises on an empty tree, the CLI checks before it asks, and a tree carrying no day payloads prints `runway: unknown` instead.
-
-**The printed runway is an estimate, not a guaranteed minimum.** Charging fixed assets to every future item overstates marginal growth, while an assumed daily count can understate publication. These effects do not establish a safe bound. Use `by_directory` to separate fixed assets and measure growth under the same code before forecasting a date.
+**Missing items do not imply unlimited capacity.** The per-item property raises
+on an empty population, and the CLI reports unknown average bytes when no items
+were published. Actual size, headroom, alarm and cap still apply. Use the directory
+split to separate fixed assets and measure growth under the same code before
+forecasting a date.
 
 ## Why retention is the third lever and not the first
 

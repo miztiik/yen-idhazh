@@ -7,15 +7,14 @@
  * drops every entry that ends before it. `frontend/scripts/published-ledgers.mjs` trims by
  * this rule. The explorer's repository source does not use this window.
  *
- * Pure: it imports types only, so the site build loads it in plain Node.
+ * The shared UTC window helper has no runtime dependencies.
  */
 
+import { publicationDayWindow } from '../../../../packages/common-contracts/src/utc-publication-window.ts';
 import type { DateStamp } from './slice-shapes';
-
-const DAY_MS = 86_400_000;
 
 /** The oldest UTC day the site copy keeps: the first of the `windowDays` days that end on
  *  `newest`, the newest day the ledger's indexes name. */
 export function siteKeepsFrom(newest: DateStamp, windowDays: number): DateStamp {
-	return new Date(Date.parse(`${newest}T00:00:00Z`) - (windowDays - 1) * DAY_MS).toISOString().slice(0, 10);
+	return publicationDayWindow(newest, windowDays, 'right').start;
 }

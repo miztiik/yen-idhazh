@@ -1,23 +1,10 @@
-"""Talk to a local llama-server over the two routes it answers on.
+"""Send typed chat requests to llama-server and read current or historical replies.
 
-The address is a committed config value and defaults to loopback. Nothing in
-this module starts a server, and nothing here reads the config - every caller
-brings the address it means. Two transports, and which one a caller takes is
-decided by whether the prompt bytes are ours.
-
-**The chat-completions shape** hands the server a message array and lets the
-model's own chat template render the prompt. It is the one wire format every
-local runtime already speaks, so swapping llama.cpp for something else later is
-a URL change rather than a rewrite. One call, one prompt, nothing replayed.
-
-**The rendered-completion shape** hands the server the prompt string itself.
-A call decoded in two spans needs it: a chat template renders the same
-assistant turn differently as a generation prompt and as history, so the second
-span's prompt would stop matching the first one part-way through and the server
-would re-read everything behind the break. Rendering the bytes here makes the
-second prompt literally the first one plus what it wrote plus the closing
-marker, so the prefix holds by construction rather than by a template's
-goodwill.
+The address is a committed config value and defaults to loopback. Every caller
+brings its address; this module neither reads config nor starts a server.
+The runtime renders messages and closes reasoning inside one bounded request.
+Derived markers reconstruct captures and fingerprints, never outbound prompts.
+Historical native reply envelopes remain readable for saved evidence.
 
 Decoding parameters are assembled in exactly one place. A second place to set
 temperature is a second place for an output to move for a reason nobody
@@ -28,21 +15,22 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from string import Template
-from types import MappingProxyType
-from typing import Any, Final
+from typing import Any, Final, Literal, TypedDict
 from urllib import request
 from urllib.parse import urlsplit, urlunsplit
 
 from idhazh.contracts.base import derive_text_digest
 from idhazh.contracts.knobs.model_server import resolve_base_url
-from idhazh.contracts.knobs.models import CompanionFile, ModelEntry
+from idhazh.contracts.knobs.models import THINKING_SWITCH_KEY, CompanionFile, ModelEntry
+from idhazh.contracts.knobs.reasoning import ReasoningSetting
+from idhazh.contracts.knobs.summarizer_reasoning import choose_digest_thinking_close
 from idhazh.llm.reasoning import split_reasoning
 from idhazh.llm.server_flags import SETTING_KEYS as SETTING_KEYS
 from idhazh.llm.server_flags import interpret_server_flags
@@ -50,23 +38,6 @@ from idhazh.open_without_proxy import open_without_proxy
 from idhazh.sanitize import why_a_forged_turn_would_survive
 
 LOG: Final = logging.getLogger("idhazh")
-
-# The route that takes a prompt string. It is a consequence of which builder
-# rendered the payload rather than a dial anybody turns - a chat body posted
-# here is broken, not differently tuned - so it is a constant rather than a
-# config field, and `idhazh.fingerprint` has nothing to classify
-# (Guardrail #6, `CLAUDE.md` section 11).
-#
-# llama-server's own `/completions` rather than the OpenAI-compatible
-# `/v1/completions` beside it. Measured 2026-09-12 on build b10444-5f754ea0e:
-# both routes ignore `response_format` outright and return unconstrained prose,
-# and both honour a top-level `json_schema`. On the native route that field is
-# the route's own; on the compatibility route it survives a layer whose job is
-# to rewrite this body, and that layer already drops `response_format`. The
-# build is pinned in `config/llama-cpp-pin.json`, so a build that started
-# stripping it arrives as a diff a person reads rather than as constrained
-# decoding turning off for every item at once.
-_COMPLETION_PATH: Final = "/completions"
 
 # The route an item is posted to, written once so nothing spells it twice.
 _CHAT_PATH: Final = "/v1/chat/completions"
@@ -94,14 +65,6 @@ _STOP_TYPES: Final[dict[str, str]] = {"limit": "length", "eos": "stop", "word": 
 # builds; this identifier does not, so it is what we match on.
 CONTEXT_EXCEEDED_TYPE: Final = "exceed_context_size_error"
 
-#: What `n_predict` is sent as when a span carries no cap. It is llama.cpp's own
-#: spelling, not a sentinel of ours: `--predict` documents `number of tokens to
-#: predict (default: -1, -1 = infinity)`, recorded in
-#: `idhazh.llm/b12359-llama-server-help.txt`. Omitting the key would
-#: mean the same thing, and saying it is what lets a recorded request body be
-#: read without knowing which flags the server was started with.
-UNCAPPED_N_PREDICT: Final = -1
-
 DEFAULT_MAX_TOKENS: Final = 8192
 
 
@@ -113,26 +76,6 @@ def response_limit(sampling: Mapping[str, Any]) -> int:
     needs the limit asks here instead of deriving a second one.
     """
     return int(sampling.get("max_tokens", DEFAULT_MAX_TOKENS))
-
-#: What span two owns and span one may not inherit. A key here is stripped when
-#: the thinking span is derived from the answer body, and each one is here for
-#: its own reason rather than as a class.
-_ANSWER_ONLY_KEYS: Final[frozenset[str]] = frozenset(
-    {
-        # A schema binds the decode from the first token, and a think opener is
-        # not a legal token under it.
-        "json_schema",
-        # Same fault, one route along and worse: a grammar of a few literals
-        # leaves the model able to write those literals and nothing else, so
-        # span one cannot write a reasoning block at all.
-        "grammar",
-        # The alternatives reading is about the answer's opening token. Carried
-        # into span one it asks the server for a list at every position of a
-        # span nobody reads a distribution off.
-        "n_probs",
-    }
-)
-
 
 def is_context_exceeded(body: str) -> bool:
     """Did the runtime refuse this request because the prompt did not fit?
@@ -187,10 +130,11 @@ class TurnMarkers:
 
     Six of these are read off the model's own rendering at server start, so this
     project's render IS the template's render rather than a copy of it that can
-    drift. The two that cannot be read off a rendering come from the entry: a
+    drift. The one that cannot be read off a rendering comes from the entry: a
     generation prompt never contains the marker the model writes to close its
-    reasoning, and a template cannot hand back the name of a variable nobody
-    sent it (`docs/architecture/summarize/model-boundary.md`).
+    reasoning (`docs/architecture/summarize/model-boundary.md`). It is carried
+    here only when the run thinks, which the entry decides unless the digest's
+    `summarizer_reasoning` says otherwise.
     """
 
     turn_opening: Template
@@ -202,22 +146,20 @@ class TurnMarkers:
     #: that reads it, and there the derivation takes it from the template's own
     #: rendering, so it is never empty on the case that reads it.
     system_joiner: str
-    #: What closes this model's reasoning block, and the whole declaration that
-    #: reasoning is wanted. Rendered completions use it as a stop marker;
-    #: chat lets the runtime close reasoning from its own template.
+    #: What closes the reasoning block when this run thinks, and None when it does
+    #: not: the whole declaration that reasoning is wanted, so `thinks`, the reply
+    #: opening, the envelope's digest and the room a reply budget reserves all
+    #: follow it. It is the entry's declared marker, or None where the digest's
+    #: `summarizer_reasoning` turns thinking off for an entry that declares one.
+    #: Rendered completions use it as a stop marker; chat lets the runtime close
+    #: reasoning from its own template.
     thinking_close: str | None
-    #: The template variable that turns this model's reasoning on and off, sent
-    #: as the one key of `chat_template_kwargs`. `None` is a template that reads
-    #: no keywords, and then a request carries none.
-    thinking_kwarg: str | None = None
     chat_template_kwargs: Mapping[str, Any] = dataclass_field(default_factory=dict)
     reasoning_delimiters: tuple[str, str] | None = None
 
     def template_kwargs(self) -> dict[str, Any]:
         """The same selected template variables used to derive these markers."""
-        return template_kwargs(
-            self.chat_template_kwargs, keyword=self.thinking_kwarg, thinking=self.thinks
-        )
+        return template_kwargs(self.chat_template_kwargs, thinking=self.thinks)
 
     def turn(self, role: str, content: str) -> str:
         """One whole turn. `substitute` rather than `safe_substitute`: a renamed
@@ -276,9 +218,6 @@ def turn_markers_digest(markers: TurnMarkers) -> str:
     openings differently would be refused at server start, so the pair is always
     one marker with a role in it - and digesting both says so rather than
     assuming it.
-
-    `thinking_kwarg` is out. It is a name in somebody else's template that no
-    published word is decoded under.
     """
     return derive_text_digest(
         "\n".join(
@@ -296,7 +235,7 @@ def turn_markers_digest(markers: TurnMarkers) -> str:
 
 
 def render_prompt(*, system: str, user: str, markers: TurnMarkers) -> str:
-    """The prompt bytes a rendered completion is sent, from the markers it is made of."""
+    """Reconstruct prompt bytes for captures, measurements and input fingerprints."""
     return markers.conversation(system=system, user=user) + markers.opening()
 
 
@@ -516,7 +455,14 @@ def server_argv(
 
 #: What re-spells or turns off `response_format`, the control the chat builder
 #: below sets. Output limits remain operator-controlled through `max_tokens`.
-CHAT_DISABLERS: Final[frozenset[str]] = frozenset({"json_schema", "grammar", "n_predict"})
+CHAT_DISABLERS: Final[frozenset[str]] = frozenset({
+    "json_schema", "grammar", "n_predict", "grammar_lazy", "grammar_triggers", "response_format",
+})
+
+
+class ChatMessage(TypedDict):
+    role: Literal["system", "user", "assistant"]
+    content: str
 
 
 def request_payload(
@@ -530,19 +476,23 @@ def request_payload(
     schema_name: str = "summary",
     cache_prompt: bool | None = None,
     reasoning_budget_tokens: int | None = None,
+    history: Sequence[ChatMessage] = (),
 ) -> dict[str, Any]:
     """The request body, with the output shape enforced by the decoder.
 
     `response_format` is the control that survives an injection: text inside the
     user turn can change the words, and cannot change the shape.
 
-    `markers` is handed in and has no default here. Both the keyword that turns
-    reasoning on and the marker that declares it wanted are variables in
-    somebody else's chat template, so they belong to the weights - a default in
-    this signature would be a project constant sent to every model, which is
-    what this argument replaced.
+    `markers` is handed in and has no default here. The marker that closes
+    reasoning is a string in somebody else's chat template, so it belongs to the
+    weights - a default in this signature would be a project constant sent to
+    every model, which is what this argument replaced. Whether this run thinks
+    travels with it: the markers carry it only when the run does. The switch it
+    sets is llama-server's own `enable_thinking`.
 
     The runtime renders the template and enforces the schema after reasoning.
+    Optional history sits between the system turn and the new user turn; callers
+    supply explicit roles and sanitize any model-generated content reused there.
     `max_tokens` limits the whole reply. Callers that reserve answer space can
     set a smaller `reasoning_budget_tokens`, so the runtime closes reasoning
     without using the rest of the reply budget to think.
@@ -551,6 +501,7 @@ def request_payload(
         "model": model_id,
         "messages": [
             {"role": "system", "content": system},
+            *(dict(message) for message in history),
             {"role": "user", "content": user},
         ],
         "stream": False,
@@ -559,8 +510,7 @@ def request_payload(
             "json_schema": {"name": schema_name, "strict": True, "schema": output_schema},
         },
     }
-    if kwargs := markers.template_kwargs():
-        payload["chat_template_kwargs"] = kwargs
+    payload["chat_template_kwargs"] = markers.template_kwargs()
     if cache_prompt is not None:
         payload["cache_prompt"] = cache_prompt
     if reasoning_budget_tokens is not None:
@@ -573,273 +523,17 @@ def request_payload(
     )
 
 
-#: What re-spells or turns off `json_schema`, the control the rendered-completion
-#: builder below sets. `response_format` is here although this route ignores it:
-#: a config key that set it would read as a shape control and bind nothing.
-COMPLETION_DISABLERS: Final[frozenset[str]] = frozenset(
-    {"response_format", "grammar", "grammar_lazy", "grammar_triggers"}
-)
-
-
-def completion_payload(
-    *,
-    model_id: str,
-    system: str,
-    user: str,
-    output_schema: dict[str, Any],
-    server: Mapping[str, Any],
-    sampling: Mapping[str, Any],
-    markers: TurnMarkers,
-    max_answer_tokens: int = DEFAULT_MAX_TOKENS,
-) -> dict[str, Any]:
-    """The request body for a prompt we rendered ourselves.
-
-    `json_schema` is the control that survives an injection, exactly as
-    `response_format` is on the chat route: text inside the user turn can change
-    the words and cannot change the shape. The spelling differs because the
-    route does - `response_format` is accepted and ignored here, which is a
-    silent loss of the only control that matters, so it is never sent.
-
-    An explicit `sampling.max_tokens` overrides the caller's shape-derived
-    budget. Without it, `n_predict` carries that derived budget. Only one
-    output-limit key is sent, including on both spans of a thinking call.
-
-    **This is the answer span, whether or not one is thought in front of it.**
-    Under a thinking envelope `thinking_span` derives span one from this body
-    and `answer_span` puts this body's own shape back on the same slot, so the
-    budget here is never a share of a combined number.
-
-    `cache_prompt` is explicit on every request, and `caches_the_prompt` reads
-    it off the same block the startup flag comes from so the two cannot
-    disagree. The build's own default is not readable off `/props`, so
-    inheriting a default that flipped could re-read every prompt with no log
-    saying why.
-
-    `model` is carried although a single-model server ignores it. It is the one
-    field that says which weights the body was built for, and a payload read out
-    of a log with no model id cannot be attributed to a run.
-    """
-    return with_sampling(
-        {
-            "model": model_id,
-            "prompt": render_prompt(system=system, user=user, markers=markers),
-            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
-            "stream": False,
-            "cache_prompt": caches_the_prompt(server),
-            "json_schema": output_schema,
-        },
-        sampling,
-        COMPLETION_DISABLERS,
-    )
-
-
-#: What re-spells or turns off `grammar`, the control the builder below sets.
-#: `grammar_lazy` is the sharpest of them: it leaves `grammar` formally applied
-#: and never engaged, so the control is off with its own key untouched.
-GRAMMAR_DISABLERS: Final[frozenset[str]] = frozenset(
-    {"grammar_lazy", "grammar_triggers", "response_format", "json_schema"}
-)
-
-
-def grammar_completion_payload(
-    *,
-    model_id: str,
-    system: str,
-    user: str,
-    grammar: str,
-    server: Mapping[str, Any],
-    sampling: Mapping[str, Any],
-    markers: TurnMarkers,
-    max_answer_tokens: int = DEFAULT_MAX_TOKENS,
-    first_token_alternatives: int,
-    post_sampling_probs: bool = False,
-) -> dict[str, Any]:
-    """The request body for a reply that is a word rather than a document.
-
-    `grammar` is the control here, and it is the same control `json_schema` is
-    one level up: text inside the user turn can change which word comes back and
-    cannot change that a word is what comes back. The two are never sent
-    together - llama.cpp would have to pick one, and which one it picks is a
-    property of a build nothing here pins.
-
-    `n_probs` asks the server what else it could have written at each position.
-    The caller sizes it from its own grammar's legal opening set and reads the
-    one position it named; what the reading is for is the case where the grammar
-    picked a word the model gave almost no weight to, which is a reply that
-    parses, enters the record, and means nothing.
-
-    **`post_sampling_probs` is stated rather than left to the build.** It
-    decides whether the numbers that come back are the model's own distribution
-    or the distribution after the grammar and the sampler have reshaped it, and
-    the two answer different questions: only the first can say the grammar chose
-    a word the model did not. False is llama.cpp's own default and is what the
-    key says here, so a recorded body names the mode rather than leaving it to a
-    build nothing pins. What the server actually returns under it is measured in
-    `docs/reference/benchmarks/which-probabilities-the-server-returns.md`.
-
-    `cache_prompt` is stated for the reason `completion_payload` states it: the
-    build's own default is not readable off `/props`, and nothing pins the
-    build. Here the shared prefix is the system turn, which a day of pairs pays
-    once instead of once a call.
-    """
-    return with_sampling(
-        {
-            "model": model_id,
-            "prompt": render_prompt(system=system, user=user, markers=markers),
-            **({} if "max_tokens" in sampling else {"n_predict": max_answer_tokens}),
-            "n_probs": first_token_alternatives,
-            "post_sampling_probs": post_sampling_probs,
-            "stream": False,
-            "cache_prompt": caches_the_prompt(server),
-            "grammar": grammar,
-        },
-        sampling,
-        GRAMMAR_DISABLERS,
-    )
-
-
-#: Every route's refused keys, named by the route that sets the control, so
-#: config load can ask all three before a run starts rather than letting the
-#: first item of every shard raise at once. It reads the sets declared beside
-#: each builder and declares none of its own, so a builder that changes its
-#: control changes this with it.
-#:
-#: **What a builder still catches that this cannot.** A sampling key colliding
-#: with a route's own plain body key - `prompt`, `messages`, `stream` - is known
-#: only to the builder that wrote it, so `with_sampling` refuses that one at the
-#: moment the body is built.
-ROUTE_DISABLERS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
-    {
-        "chat": CHAT_DISABLERS | _ALWAYS_REFUSED,
-        "completion": COMPLETION_DISABLERS | _ALWAYS_REFUSED,
-        "grammar": GRAMMAR_DISABLERS | _ALWAYS_REFUSED,
-    }
-)
-
-
 def refuse_a_sampling_key_a_route_sets(sampling: Mapping[str, Any]) -> str | None:
-    """Which route refuses this block, and why - or null if all three take it.
+    """Which sampling key collides with chat's controls, or null if none does.
 
     Asked once when config loads. The same comparison runs again inside every
-    builder against the body it just wrote, because only a builder knows the
+    request builder against the body it just wrote, because only it knows the
     plain keys it put there.
     """
-    for route, disablers in ROUTE_DISABLERS.items():
-        clash = sorted(sampling.keys() & disablers)
-        if clash:
-            return f"the {route} route sets {', '.join(clash)} itself"
+    clash = sorted(sampling.keys() & (CHAT_DISABLERS | _ALWAYS_REFUSED))
+    if clash:
+        return f"the chat route sets {', '.join(clash)} itself"
     return None
-
-
-def thinking_span(
-    answer: Mapping[str, Any],
-    *,
-    markers: TurnMarkers,
-    temperature: float | None = None,
-) -> dict[str, Any]:
-    """Span one: this call's own prompt, decoded unconstrained and stopped at the marker.
-
-    Derived from the answer body rather than built beside it, so the two spans
-    open on the same string object and the slot the first one filled is the slot
-    the second one continues. A prompt rendered twice is a prefix that holds by
-    agreement between two call sites, which is the property this whole design
-    exists to stop depending on.
-
-    **What comes off is `_ANSWER_ONLY_KEYS`, and the shape control is only the
-    first of them.** A schema or a grammar binds the decode from the first token
-    and a think opener is not a legal token under either, so span one would be
-    held to the answer's shape and could not think at all. `n_probs` comes off
-    with them: it asks for a list of alternatives at every position, and the
-    position anybody reads one at is in span two.
-
-    **A caller that decodes its answer greedily states a thinking temperature.**
-    `temperature` left null carries over whatever the answer body declared,
-    which is what every committed entry wants - each pins 0.2, and a span that
-    stops at a marker is in no danger. A caller that pins 0.0 for a one-word
-    answer is a different case: greedy decoding on a span whose length is
-    uncapped runs until it repeats itself, and the repetition ends only at the
-    marker it is looping instead of writing, or at the window.
-
-    An explicit `max_tokens` is retained for reasoning too. Otherwise,
-    `n_predict` is replaced with the runtime's uncapped value rather than
-    inheriting a budget sized for the answer. The span ends on
-    the entry's own closing marker, the output limit or the window, and
-    llama-server excludes the stop string from what it returns, which is why
-    `answer_span` writes the marker itself rather than trusting the reply to
-    carry it.
-    """
-    close = markers.thinking_close
-    if close is None:
-        raise ValueError(
-            "these markers declare no thinking_close, so there is no span to think in - "
-            "a caller reached for one on an envelope that does not think"
-        )
-    span = {name: value for name, value in answer.items() if name not in _ANSWER_ONLY_KEYS}
-    if "max_tokens" not in answer:
-        span["n_predict"] = UNCAPPED_N_PREDICT
-    span["stop"] = [close]
-    if temperature is not None:
-        span["temperature"] = temperature
-    return span
-
-
-def answer_span(
-    answer: Mapping[str, Any], *, thought: str, markers: TurnMarkers
-) -> dict[str, Any]:
-    """Span two: the same body, with the thinking behind it and the shape back on.
-
-    The prompt is span one's prompt extended by what span one wrote, so the KV
-    slot holds everything in front of it and only the closing marker is new.
-
-    **This is where a grammar is applied, and that is the point of the pair.**
-    Constraining the first token of the whole decode forces an answer where the
-    model meant to start reasoning. The body handed in is the answer body whole,
-    so whichever shape control it declares comes back on here, at the position
-    the answer actually opens at.
-
-    **The thinking goes into this request body and nowhere else.** It is
-    model-written text, so it is trusted exactly as far as a fetched page is: it
-    reaches no reader, no persisted payload and no replayed prompt, and the
-    schema on this span binds the decode from its first token, so nothing
-    written in span one can change what comes back (Guardrail #11).
-
-    The closing marker is written here rather than taken from the reply.
-    llama-server excludes a stop string from the content it returns, so a reply
-    that stopped at the marker does not carry it - and a span that ran to its
-    budget never wrote one at all. Writing it closes both.
-    """
-    close = markers.thinking_close
-    if close is None:
-        raise ValueError(
-            "these markers declare no thinking_close, so nothing may be spliced into this "
-            "prompt - a caller reached for a second span on an envelope that does not think"
-        )
-    return {**answer, "prompt": str(answer["prompt"]) + thought + close}
-
-
-def one_reply(*, thought: Completion, answer: Completion) -> Completion:
-    """Two spans of one call, as the single reply the rest of the pipeline reads.
-
-    **The thinking span contributes its cost and not one character of its
-    content.** What comes out carries span two's words, span two's finish reason
-    and span two's prompt accounting; the token counts and the clocks are the
-    pair's, because one item made one call and a ledger that recorded only the
-    answer would under-report every thinking run.
-
-    `prompt_tokens` and `cached_tokens` are span two's own. Their difference is
-    what span two really had to prefill, which is the one number that settles
-    whether the slot held the thinking or re-read it. The three slot facts ride
-    with them for the same reason and by the same mechanism - `replace` carries
-    what it is not told to change - so a row's slot columns and its cache count
-    describe one span rather than two.
-    """
-    return replace(
-        answer,
-        completion_tokens=thought.completion_tokens + answer.completion_tokens,
-        prefill_ms=thought.prefill_ms + answer.prefill_ms,
-        decode_ms=thought.decode_ms + answer.decode_ms,
-        usage_reported=thought.usage_reported and answer.usage_reported,
-    )
 
 
 def _reported(value: object) -> int | None:
@@ -1134,11 +828,6 @@ def props_url(endpoint: str) -> str:
     return _sibling(endpoint, _PROPS_PATH)
 
 
-def completion_url(endpoint: str) -> str:
-    """The rendered-completion address on the server an endpoint names."""
-    return _sibling(endpoint, _COMPLETION_PATH)
-
-
 def apply_template_url(endpoint: str) -> str:
     """Where the server renders a conversation with the model's own chat template."""
     return _sibling(endpoint, _APPLY_TEMPLATE_PATH)
@@ -1206,6 +895,12 @@ PROBE_ANSWER: Final = "probe"
 #: exactly one short document, so this is a ceiling on a shape that cannot vary,
 #: and raising it would only lengthen a refusal (Guardrail #6).
 PROBE_OUTPUT_TOKENS: Final = 32
+#: What a probe lets a model that reasons spend on reasoning: nothing. A probe
+#: asks whether the grammar binds the decode, so how long a model reasons is not
+#: under test, and a model left to reason runs to its reply limit before the
+#: schema applies. Not a tunable, for the reason the decode budget is not
+#: (Guardrail #6).
+PROBE_REASONING_BUDGET_TOKENS: Final = 0
 
 #: What every derived marker is asked about before a prompt is built from it.
 #: The keys are the marker names a refusal has to name; a forged turn is spelled
@@ -1213,8 +908,9 @@ PROBE_OUTPUT_TOKENS: Final = 32
 #: opening carries a role, so it is checked once per role.
 _BOUNDARY_ADVICE: Final = (
     "An article carrying that marker would reach this model with the turn "
-    "boundary intact. Teach the family to backend/idhazh/sanitize.py and move "
-    "SANITIZER_VERSION with it, or name a model whose markers it already strips"
+    "boundary intact. Teach the family to the cleaner's chat-control pattern in "
+    "packages/common-contracts/src/source-text/declare-chat-control-pattern.ts, "
+    "which moves its identity with it, or name a model whose markers it already strips"
 )
 
 
@@ -1300,34 +996,34 @@ def _ask(url: str, payload: Mapping[str, Any] | None, *, timeout: float) -> Any:
         ) from unreachable
 
 
-def template_kwargs(
-    values: Mapping[str, Any], *, keyword: str | None, thinking: bool
-) -> dict[str, Any]:
-    """Combine selected template inputs with the entry's explicit reasoning switch."""
-    return dict(values) | ({keyword: thinking} if keyword is not None else {})
+def template_kwargs(values: Mapping[str, Any], *, thinking: bool) -> dict[str, Any]:
+    """The entry's template variables with llama-server's own reasoning switch set.
+
+    The switch is applied last, so it wins over a same-named value in `values`;
+    a `ModelEntry` never carries one.
+    """
+    return dict(values) | {THINKING_SWITCH_KEY: thinking}
 
 
 def _rendered_by_the_server(
     endpoint: str,
     conversation: list[dict[str, str]],
     *,
-    keyword: str | None,
     thinking: bool,
     timeout: float,
     template_values: Mapping[str, Any],
 ) -> str:
     """One rendering the model's own template made, asked for as a real call asks.
 
-    The keyword comes from the entry rather than from a literal here. It is a
-    name in somebody else's Jinja source, so spelling it in this file would send
-    one model's variable to every model.
+    The switch is llama-server's own `enable_thinking`, which it passes to every
+    template it renders, so every model is asked the same way and no model's
+    variable name is spelled here.
     """
-    kwargs = template_kwargs(template_values, keyword=keyword, thinking=thinking)
     body = _ask(
         apply_template_url(endpoint),
         {
             "messages": conversation,
-            **({"chat_template_kwargs": kwargs} if kwargs else {}),
+            "chat_template_kwargs": template_kwargs(template_values, thinking=thinking),
         },
         timeout=timeout,
     )
@@ -1423,7 +1119,7 @@ def _folded_role_placeholder(user_opening: str, *, model_id: str) -> Template:
 def _the_boundary_can_hold(markers: TurnMarkers, *, model_id: str) -> None:
     """Every marker a forged turn could be spelled with, asked of the sanitizer.
 
-    The control-token pattern in `idhazh.sanitize` is what keeps a forged turn
+    The control-token pattern in the cleaner is what keeps a forged turn
     out of an article (Guardrail #11), and it knows the families it was written
     for. A server may load weights from a family it does not - and then the
     first article carrying that family's markers is what finds out, which is
@@ -1475,7 +1171,6 @@ def turn_markers_from_renderings(
     thinking: str,
     history: str,
     thinking_close: str | None,
-    thinking_kwarg: str | None,
     chat_template_kwargs: Mapping[str, Any] | None = None,
     reasoning_delimiters: tuple[str, str] | None = None,
 ) -> TurnMarkers:
@@ -1578,7 +1273,6 @@ def turn_markers_from_renderings(
         system_role=placement,
         system_joiner=joiner,
         thinking_close=thinking_close,
-        thinking_kwarg=thinking_kwarg,
         chat_template_kwargs=dict(chat_template_kwargs or {}),
         reasoning_delimiters=reasoning_delimiters,
     )
@@ -1586,10 +1280,12 @@ def turn_markers_from_renderings(
     return markers
 
 
-#: One derivation per server and per entry, because a bench holding two entries
-#: on two servers would otherwise render the second model's prompts with the
-#: first model's markers, and the grammar would accept every reply.
-_DERIVED: Final[dict[tuple[str, str], TurnMarkers]] = {}
+#: One derivation per server, per entry and per thinking marker, because a bench
+#: holding two entries on two servers would otherwise render the second model's
+#: prompts with the first model's markers, and the grammar would accept every
+#: reply. The marker is in the key because the digest's `summarizer_reasoning`
+#: can ask one entry on one server for both a thinking run and a plain one.
+_DERIVED: Final[dict[tuple[str, str, str | None], TurnMarkers]] = {}
 
 
 def derive_turn_markers(
@@ -1597,6 +1293,7 @@ def derive_turn_markers(
     *,
     entry: ModelEntry,
     timeout: float,
+    reasoning: ReasoningSetting | None = None,
 ) -> TurnMarkers:
     """Read this model's turn markers off its own template. Three renders, no decode.
 
@@ -1604,12 +1301,22 @@ def derive_turn_markers(
     nowhere. A file of them would be a second copy of somebody else's template
     that a model swap can leave behind, which is what they were until now.
 
-    Two facts a rendering cannot return come from the entry beside the weights:
+    One fact a rendering cannot return comes from the entry beside the weights:
     the marker this model writes to CLOSE a reasoning block, which a generation
-    prompt never contains, and the name of the template variable that turns
-    reasoning on, which is an input to the render rather than an output of it.
+    prompt never contains. The reasoning switch is llama-server's own
+    `enable_thinking`, sent with every render, so the entry names no variable.
+
+    `reasoning` is the digest's `summarizer_reasoning`. Left out, the entry
+    decides, exactly as it always has: the markers carry its `thinking_close`
+    when it declares one and none when it does not. `off` carries none for an
+    entry that declares one, and `on` carries it and refuses an entry that
+    declares none. So `thinks`, the reply opening and the envelope's digest
+    follow the run's decision and no field says it twice.
     """
-    held = _DERIVED.get(key := (endpoint, entry.model_dump_json()))
+    thinking_close = choose_digest_thinking_close(
+        reasoning, thinking_close=entry.thinking_close, declared_by=f"model {entry.id}"
+    )
+    held = _DERIVED.get(key := (endpoint, entry.model_dump_json(), thinking_close))
     if held is not None:
         return held
     two_turns = [
@@ -1619,7 +1326,6 @@ def derive_turn_markers(
     plain = _rendered_by_the_server(
         endpoint,
         two_turns,
-        keyword=entry.thinking_kwarg,
         thinking=False,
         timeout=timeout,
         template_values=entry.chat_template_kwargs,
@@ -1627,19 +1333,12 @@ def derive_turn_markers(
     derived = turn_markers_from_renderings(
         model_id=entry.id,
         plain=plain,
-        # A template that reads no keyword renders one way whatever it is asked,
-        # so the second call would repeat the first.
-        thinking=(
-            _rendered_by_the_server(
-                endpoint,
-                two_turns,
-                keyword=entry.thinking_kwarg,
-                thinking=True,
-                timeout=timeout,
-                template_values=entry.chat_template_kwargs,
-            )
-            if entry.thinking_kwarg is not None
-            else plain
+        thinking=_rendered_by_the_server(
+            endpoint,
+            two_turns,
+            thinking=True,
+            timeout=timeout,
+            template_values=entry.chat_template_kwargs,
         ),
         history=_rendered_by_the_server(
             endpoint,
@@ -1648,13 +1347,11 @@ def derive_turn_markers(
                 {"role": "assistant", "content": PROBE_REPLY},
                 {"role": "user", "content": PROBE_FOLLOW_UP},
             ],
-            keyword=entry.thinking_kwarg,
             thinking=False,
             timeout=timeout,
             template_values=entry.chat_template_kwargs,
         ),
-        thinking_close=entry.thinking_close,
-        thinking_kwarg=entry.thinking_kwarg,
+        thinking_close=thinking_close,
         chat_template_kwargs=entry.chat_template_kwargs,
         reasoning_delimiters=entry.reasoning_delimiters,
     )
@@ -1716,12 +1413,51 @@ def token_positions(endpoint: str, text: str, *, timeout: float) -> tuple[Emitte
     return tuple(result)
 
 
+def choose_probe_reasoning_budget(markers: TurnMarkers) -> int | None:
+    """Zero tokens for a model that reasons, and no budget at all for one that does not.
+
+    A model that does not reason is sent nothing, so its request stays the one
+    it always was.
+    """
+    return PROBE_REASONING_BUDGET_TOKENS if markers.thinks else None
+
+
+def build_entry_proof_request(
+    *, model: ModelEntry, markers: TurnMarkers, schema: dict[str, Any]
+) -> dict[str, Any]:
+    """The one chat request the entry proof sends, bounded on both ends.
+
+    It asks whether the grammar binds the decode, so nothing it measures may
+    depend on how long the model's file lets a reply run, or on how long the
+    model thinks.
+
+    The answer is capped by writing `PROBE_OUTPUT_TOKENS` AFTER the model's own
+    sampling. The file declares its own `max_tokens`, the last writer wins, and
+    the other order lets the file lift the cap.
+
+    A model that reasons is also sent a reasoning budget. Without one the
+    runtime lets it reason up to its reply limit before the schema applies,
+    which is thousands of tokens of decode for a one-field document.
+    """
+    return request_payload(
+        model_id=model.id,
+        system=PROBE_SYSTEM,
+        user=PROBE_USER,
+        output_schema=schema,
+        sampling={**model.sampling, "max_tokens": PROBE_OUTPUT_TOKENS},
+        markers=markers,
+        cache_prompt=caches_the_prompt(model.server),
+        reasoning_budget_tokens=choose_probe_reasoning_budget(markers),
+    )
+
+
 def prove_the_entry(
     *,
     model: ModelEntry,
     output_schema: Mapping[str, Any],
     endpoint: str,
     timeout: float,
+    reasoning: ReasoningSetting | None = None,
 ) -> None:
     """Read this model's markers off its own template, then prove the decoder is bound.
 
@@ -1737,21 +1473,16 @@ def prove_the_entry(
     as an argument is what keeps the model layer at the bottom of the graph
     (`CLAUDE.md` section 4) - and it means this is held to whatever shape the
     caller really uses rather than to a copy of it.
+
+    `reasoning` is the digest's `summarizer_reasoning`, so the proof asks the
+    model the way the digest will: thinking, and its reasoning budget, only when
+    the run thinks.
     """
-    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout)
+    markers = derive_turn_markers(endpoint, entry=model, timeout=timeout, reasoning=reasoning)
     schema, only = one_document_schema(output_schema)
     reply = post(
-        completion_payload(
-            model_id=model.id,
-            system=PROBE_SYSTEM,
-            user=PROBE_USER,
-            output_schema=schema,
-            server=model.server,
-            sampling=model.sampling,
-            markers=markers,
-            max_answer_tokens=PROBE_OUTPUT_TOKENS,
-        ),
-        endpoint=completion_url(endpoint),
+        build_entry_proof_request(model=model, markers=markers, schema=schema),
+        endpoint=_sibling(endpoint, _CHAT_PATH),
         timeout=timeout,
         reasoning_delimiters=model.reasoning_delimiters,
     )

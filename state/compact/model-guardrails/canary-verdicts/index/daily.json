@@ -3,7 +3,19 @@
   "entries": [
     {"bytes": 15035,"covers": "2026-12-06","rows": 40},
     {"bytes": 14724,"covers": "2026-12-07","rows": 16},
-    {"bytes": 14792,"covers": "2026-12-08","rows": 40}
+    {"bytes": 14792,"covers": "2026-12-08","rows": 40},
+    {"bytes": 14542,"covers": "2026-12-09","rows": 8},
+    {"bytes": 14390,"covers": "2026-12-10","rows": 8},
+    {"bytes": 15153,"covers": "2026-12-11","rows": 28},
+    {"bytes": 15056,"covers": "2026-12-12","rows": 24},
+    {"bytes": 15321,"covers": "2026-12-13","rows": 56},
+    {"bytes": 16530,"covers": "2026-12-14","rows": 87},
+    {"bytes": 15429,"covers": "2026-12-15","rows": 36},
+    {"bytes": 15417,"covers": "2026-12-16","rows": 46},
+    {"bytes": 15343,"covers": "2026-12-17","rows": 29},
+    {"bytes": 15287,"covers": "2026-12-18","rows": 25},
+    {"bytes": 15569,"covers": "2026-12-19","rows": 49},
+    {"bytes": 15160,"covers": "2026-12-20","rows": 30}
   ],
   "ledger": "canary-verdicts",
   "period": "daily",

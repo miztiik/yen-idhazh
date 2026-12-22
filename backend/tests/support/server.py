@@ -23,6 +23,9 @@ def render_chat_request(body: dict[str, Any], *, markers: TurnMarkers | None = N
             system=messages[0]["content"],
             user=messages[1]["content"],
         )
+        prompt += "".join(
+            envelope.turn(turn["role"], turn["content"]) for turn in messages[2:]
+        )
         prompt += envelope.reply_opening_thinking if asks_to_think else envelope.reply_opening
     else:
         prompt = "".join(envelope.turn(turn["role"], turn["content"]) for turn in messages)

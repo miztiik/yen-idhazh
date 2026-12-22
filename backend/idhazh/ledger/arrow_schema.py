@@ -297,7 +297,9 @@ def _column_type(name: str, annotation: Any) -> tuple[ColumnType, bool]:
 def columns_of(model: type[BaseModel]) -> tuple[Column, ...]:
     """Every field as a legacy flat column where possible, else a recursive tree."""
     columns: list[Column] = []
-    for name, field in model.model_fields.items():
+    use_aliases = model.model_config.get("serialize_by_alias")
+    for attribute, field in model.model_fields.items():
+        name = (field.serialization_alias or attribute) if use_aliases else attribute
         try:
             cell_type, nullable = _column_type(name, field.annotation)
             columns.append(Column(name=name, type=cell_type, nullable=nullable))

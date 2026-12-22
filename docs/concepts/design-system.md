@@ -1,6 +1,6 @@
 # Design System
 
-**Last Updated**: 2026-12-10
+**Last Updated**: 2026-12-22
 
 Shared rules for typography, layout, colour, motion and controls. [Console design](console-design.md) owns panel-specific presentation; [appearance configuration](config/appearance.md) owns tunable values.
 
@@ -9,7 +9,7 @@ New designs, charts and visuals render in the browser. Do not add prerendered da
 ## Typography is the interface
 
 - Home, dated, topic and archive pages share one full-window reading shell with configured gutters. Story prose fills the card's content width, including search results and fragment-linked stories.
-- The console fills the available window by default, after its labelled rail and configured gutters. A configured numeric console maximum remains available; every mounted drawing measures its own content width.
+- The console alone releases the outer reading-frame gutters so its desktop rail meets the viewport edge. The sticky bar and chart content retain their configured gutters. A configured numeric console maximum still caps the rail-and-content grid; collapsing the rail returns its space to the plots, which redraw at their measured widths.
 - The site footer's background and top rule reach both viewport edges. Its links and controls stay aligned to the same content frame as the rest of the page.
 - Keep an item's hierarchy to title, summary and provenance. Use the configured display face for titles and the reading face for prose; data uses tabular numerals.
 - Keep article type readable on phones. Reduce columns before reducing prose size. Pair each size token with its leading token.
@@ -58,11 +58,10 @@ Chart drawing flow and daily chart-type fills, not whether a run succeeded.
 and the At a glance cards share a clear blue publication role, distinct from
 both run verdicts and Chart drawing. Chart-type Proposed outlines have their
 own blue rather than using the ordinary measurement role.
-The [Hardware memory timelines](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#the-two-memory-timelines-answer-different-questions)
-and [summary prompt chart](../architecture/publishing/console-machine.md#what-may-not-be-pooled)
-share a configured blue-to-red gradient for a measured share. Hardware reuses
-selected Run Health colors, but labels the RAM categories and the green
-remaining-room line as measurements, not verdicts.
+The [Hardware RAM chart](console-design/how-the-machines-work-is-drawn-and-what-may-not-be-pooled.md#resource-use-separates-time-cores-and-memory)
+uses solid measurement blue and leaves available RAM unfilled. The
+[summary prompt meter](../architecture/publishing/console-machine.md#model-performance)
+uses a configured blue-to-red gradient for its measured share, not a verdict.
 Parked wait uses copper in both timing
 panels, not the ordinary measurement role. Confidence and movement
 retain their own roles.
@@ -226,20 +225,15 @@ The [chart contract](../architecture/publishing/where-a-drawing-becomes-pixels.m
 defines how the producer shortens long source labels without changing their source wording,
 and omits a chart if two different labels would become the same.
 
-Fit the complete story figure to the visible viewport where readable content
-allows it. Measure wrapped framing, readings, spacing and any sticky filter band;
-do not resize as the reader scrolls. Bar and dot comparisons size to their labels
-and scale.
-Line, scatter, slope and bubble plots take the remaining room, bounded below by
-their text and mark clearance, not a fixed density or chart-height budget. A
-bubble plot scales to the measured plot area using the bounded
-`chart.story_geometry.bubble_max_radius_share` setting, without a minimum-width
-cutoff.
-If the complete figure cannot fit, it continues in normal page flow. Never
-shrink text, clip facts, add an inner scroll area or remove a supported family
-to fit it.
+Size a story figure to what it shows, not to the window or the length of the
+summary. Size the plot from its marks and label clearance at the card's actual
+width; let titles, readings and keys wrap in the normal page flow. Move crowded
+slope readings below the marks. Thin optional axis guides before adding space.
+A change in viewport height alone must not stretch or shrink the same figure.
+If a readable figure extends past the screen, scroll the page. Never shrink
+text, clip facts, add an inner scroll area or remove a supported family to fit it.
 The [chart rationale](../architecture/publishing/how-a-story-chart-is-drawn-and-what-refuses-one.md#design-rationale)
-records the approved trade-off and replaces the inherited undefined density rule.
+owns the sizing rules for each family.
 
 Every SVG text string on a reader chart must resolve to at least `--text-xs`,
 with one drawn unit equal to one CSS pixel. The reader browser gate checks

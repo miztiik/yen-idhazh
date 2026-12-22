@@ -1,0 +1,46 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Change from previous season (percentage points)",
+    "y": "Spectators per home game or total league attendance (thousands)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [],
+    "entity": [
+      "m4",
+      "m5"
+    ],
+    "event_label": [],
+    "quantity": [
+      "m0",
+      "m1"
+    ],
+    "quantity_x": [
+      "m2",
+      "m3"
+    ],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-jft4yf8re6spebpq",
+  "marks": [
+    {"derived": null,"element_id": "quantity-2257-2274","mark_id": "m0","source_text": null,"text": null,"time": null,"unit": "spectator","value": "61516"},
+    {"derived": null,"element_id": "quantity-2711-2724","mark_id": "m1","source_text": null,"text": null,"time": null,"unit": "spectator","value": "25850000"},
+    {"derived": null,"element_id": "quantity-1972-1982","mark_id": "m2","source_text": null,"text": null,"time": null,"unit": "%","value": "43"},
+    {"derived": null,"element_id": "quantity-1987-1997","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "31"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Home-game crowd size, CSL 2026","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "Total league attendance, CSL 2026","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Chinese Super League growth",
+  "type": "scatter",
+  "version": "2026-11-25"
+}

@@ -22,6 +22,7 @@ test('pipeline APIs select the native gate and all named module dependants', () 
 		'tools/council-caller/src/run-council-shard.ts', 'config/council-worker-routing.json',
 		'.github/workflows/llm-council.yml',
 		'config/hono-server.json', 'config/top-stories.json', 'config/model-guardrails-canaries.json',
+		'config/canaries/model-guardrails/manifest.json', 'config/canaries/model-guardrails/rss/inject-sample.xml',
 		'config/corpus-harvester/harvest-corpus.json',
 		'.github/workflows/feed-ingest-plan-test.yml']) {
 		for (const separator of ['/', '\\']) {
@@ -76,6 +77,64 @@ test('the article illustrator and its prompt profiles select the native gate', (
 		assert.equal(answer.code, true);
 		assert.equal(answer.bun, true);
 	}
+});
+test('the runtime selection program selects the native gate', () => {
+	const answer = ciAnswer(['tools/select-runtime-release/src/select-runtime-release.ts']);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+});
+test('publication checker changes select the native gate', () => {
+	const answer = ciAnswer(['tools/check-publication/src/check-built-site.ts']);
+	assert.equal(answer.code, true);
+	assert.equal(answer.bun, true);
+});
+test('each native digest package or runtime boundary independently selects the native gate', () => {
+	for (const path of [
+		'backend/visuals/src/index.ts',
+		'backend/digest-publication/src/assemble-digest-day.ts',
+		'services/digest-publisher/src/prepare-publisher-authority.ts',
+		'services/digest-worker/src/run-digest-shard.ts',
+		'.github/actions/digest-work-runtime/action.yml',
+		'.github/workflows/idhazh-pipeline-tests.yaml',
+		'.github/workflows/backfill.yml'
+	]) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+	}
+	for (const [path, preparesScorer] of [
+		['.github/workflows/digest-plan.yml', false],
+		['.github/workflows/digest-work.yml', true],
+		['.github/actions/run-digest-work-shard/action.yml', true],
+		['.github/actions/upload-digest-stage/action.yml', false]
+	]) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.bun, true, path);
+		assert.equal(answer.text_encoder, true, path);
+		assert.equal(answer.faithfulness, preparesScorer, path);
+	}
+});
+test('the text-analysis caller and its manual workflow select the native gate', () => {
+	for (const path of ['tools/text-analysis-caller/src/run-analysis.ts', '.github/workflows/ner-tests.yml']) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+	}
+});
+test('the summary-eval caller and its manual workflow select the native and UniEval gates', () => {
+	for (const path of ['tools/summary-eval/src/run-summary-eval.ts', '.github/workflows/summary-eval-tests.yml']) {
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		assert.equal(answer.bun, true, path);
+		assert.equal(answer.unieval, true, path);
+		assert.equal(answer.faithfulness, false, path);
+	}
+	const wireAnswer = ciAnswer(['packages/common-contracts/src/schemas/faithfulness-evaluation.schema.ts']);
+	assert.equal(wireAnswer.code, true);
+	assert.equal(wireAnswer.bun, true);
+	assert.equal(wireAnswer.faithfulness, true);
+	assert.equal(wireAnswer.unieval, true);
+	assert.equal(ciAnswer(['services/summary_evaluator/src/summary_evaluator/serve_http/serve_api.py']).unieval, true);
 });
 
 function tmpdir() {
@@ -317,23 +376,84 @@ test('CI selects only applicable extra suites on top of the checks for any code 
 		[['backend/idhazh/discover.py'], true, false, false, false, false],
 		[['frontend/src/routes/+page.svelte'], true, false, true, false, false],
 		[['frontend/scripts/build-canary.mjs'], true, false, true, true, false],
-		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true],
-		[['config/hono-server.json'], true, true, false, false, true],
+		[['docs/a.md', 'packages/common-contracts/src/config.ts'], true, true, true, false, true, true, false, false, true],
+		[['config/hono-server.json'], true, true, false, false, true, true, false, false, true],
 		[['tests/fixtures/feed-ingest-plan/entry-points/response.json'], true, true, true, false, false],
 		[['backend/idhazh/contracts/article.py'], true, true, true, false, true],
 		[['services/text-encoder/src/load-encoder-model.ts'], true, false, true, false, true],
 		[['services/cluster-stories/src/serve-cluster-api.ts'], true, false, true, false, true],
-		[['backend/utilities/digest_recover.py'], true, false, true, false, true],
+		[['services/digest-publisher/src/run-digest-publisher.ts'], true, true, true, false, true],
+		[['packages/data-delivery/src/safe-persist-data.ts'], true, true, true, false, true, false, false, false, true],
+		[['.github/actions/digest-publisher-runtime/action.yml'], true, false, true, false, true, false, false, true],
+		[['.github/workflows/drift.yml'], true, false, true, false, false, false, false, true],
+		[['.github/scripts/ai-pipeline.ts'], true, true, true, false, false],
 		[['services/content-similarity-judge/src/own-cluster-draw-process.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/src/load-cluster-encoder-task.ts'], true, true, false, false, true],
 		[['services/content-similarity-judge/test/owned-cluster-draw.test.ts'], true, true, false, false, true],
-		[['.github/workflows/ci.yml'], true, true, true, true, true],
-		[['full-ci-run'], true, true, true, true, true],
-		[['unresolved-change-base'], true, true, true, true, true]
+		[['.github/workflows/ci.yml'], true, true, true, true, true, true, true, true, true],
+		[['full-ci-run'], true, true, true, true, true, true, true, true, true],
+		[['unresolved-change-base'], true, true, true, true, true, true, true, true, true]
 	];
-	for (const [paths, code, bun, logic, tooling, text_encoder] of cases) {
-		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder }, paths.join(', '));
+	for (const [paths, code, bun, logic, tooling, text_encoder, faithfulness = false, unieval = false, workflow_files = false, gardener = false] of cases) {
+		assert.deepEqual(ciAnswer(paths), { code, bun, logic, tooling, text_encoder, faithfulness, unieval, gardener, workflow_files }, paths.join(', '));
 	}
+});
+
+test('the Gardener package and what it reads select its own job', () => {
+	for (const path of [
+		'services/gardener/src/plan-gardener-shards.ts', 'services/gardener/bun.lock',
+		'config/gardener/traces.json', 'config/gardener/config/idhazh_gardener.json',
+		'packages/common-contracts/src/schemas/gardener-plan.schema.ts',
+		'config/gardener-service.json', 'config/hono-server.json', 'services/serve-pipeline-apis/src/create-api-app.ts',
+		'packages/ledger-file-writer/src/index.ts', 'packages/data-delivery/src/land-completed-main-batch.ts',
+		'config/push-retry.json', 'config/data-delivery.json',
+		'frontend/scripts/test-scope.ts', '.github/workflows/ci.yml', 'full-ci-run', 'unresolved-change-base'
+	]) {
+		for (const separator of ['/', '\\']) {
+			assert.equal(ciAnswer([path.replaceAll('/', separator)]).gardener, true, path);
+		}
+	}
+	for (const path of [
+		'docs/a.md', 'backend/idhazh/discover.py',
+		'services/top-stories/src/select-top-stories.ts', '.github/workflows/idhazh-gardener.yml'
+	]) {
+		assert.equal(ciAnswer([path]).gardener, false, path);
+	}
+});
+
+test('the Gardener package selects the whole backend suite, which holds the test that runs its planner', () => {
+	for (const separator of ['/', '\\']) {
+		const path = 'services/gardener/src/plan-gardener-shards.ts'.replaceAll('/', separator);
+		const selected = selectPaths([path]);
+		assert.deepEqual(selected.groups, ['backend'], path);
+		assert.equal(selected.backendFiles, null, path);
+		assert.match(selected.reasons[0].reason, /the Gardener planner against its Python twin/, path);
+		const answer = ciAnswer([path]);
+		assert.equal(answer.code, true, path);
+		// Its own job checks and tests the package, so the Bun gate of the other packages is not selected for it.
+		assert.equal(answer.bun, false, path);
+	}
+});
+
+test('changes to the digest faithfulness path select its owned-model check', () => {
+	for (const path of [
+		'backend/idhazh/evals/call_faithfulness.py',
+		'services/faithfulness-scorer/scripts/prepare-assets.ts',
+		'services/faithfulness-scorer/src/load-faithfulness-model.ts',
+		'tests/fixtures/hhem-evaluator/model-predictions.json'
+	]) {
+		const selected = ciAnswer([path]);
+		assert.equal(selected.faithfulness, true, path);
+		assert.equal(selected.text_encoder, false, path);
+	}
+});
+
+test('the work-shard runtime selects the checks of the APIs it prepares and of the wrappers its composer names', () => {
+	const action = ciAnswer(['.github/actions/prepare-work-apis/action.yml']);
+	assert.equal(action.faithfulness, true);
+	assert.equal(action.text_encoder, true);
+	assert.equal(ciAnswer(['services/faithfulness-scorer/src/run-faithfulness-task.ts']).bun, true);
+	assert.equal(ciAnswer(['services/text-encoder/src/run-search-encoder-task.ts']).bun, true);
 });
 
 test('the protected model-label document selects its logic contract', () => {
@@ -362,6 +482,8 @@ test('specific backend modules select existing module and integration tests', ()
 	assert.deepEqual(selection.backendFiles, ['backend/tests/pipeline/', 'backend/tests/test_discover.py']);
 	assert.deepEqual(selectPaths(['backend/tests/test_ledger.py']).backendFiles, ['backend/tests/test_ledger.py']);
 	assert.ok(selectPaths(['backend/idhazh/extract.py']).backendFiles.includes('backend/tests/test_evals.py'));
+	// The Python door to the cleaner selects the tests that run it against a real listener.
+	assert.ok(selectPaths(['backend/idhazh/sanitize.py']).backendFiles.includes('backend/tests/test_source_text_client.py'));
 });
 
 test('a utility nothing else runs selects only its own test module', () => {

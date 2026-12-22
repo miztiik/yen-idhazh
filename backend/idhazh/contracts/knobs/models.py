@@ -21,6 +21,13 @@ from idhazh.contracts.knobs.removed import refuse_a_removed_knob
 
 COMPANION_PATH_PATTERN: Final = r"^[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
 
+#: The key llama-server itself reads to switch reasoning, so it cannot vary per
+#: model: the server parses `chat_template_kwargs.enable_thinking` as a boolean,
+#: its `--reasoning on|off` flag sets the same key, and it passes
+#: `enable_thinking` to every chat template it renders. A template that names
+#: its switch otherwise sets that variable in `chat_template_kwargs`.
+THINKING_SWITCH_KEY: Final = "enable_thinking"
+
 
 class CompanionFile(Model):
     """One more file these weights need, and the flag that hands it to the server.
@@ -215,29 +222,24 @@ class ModelEntry(ModelRef):
         default=None,
         min_length=1,
         description=(
-            "What this model writes to close its reasoning block, and the whole of the "
-            "declaration that reasoning is wanted. Rendered completions stop their "
+            "What this model writes to close its reasoning block. It is also this preset's "
+            "own declaration that reasoning is wanted: with no `summarizer_reasoning`, every "
+            "digest request sets llama-server's `enable_thinking` to whether this is "
+            "declared. `summarizer_reasoning` `off` stops the digest thinking though this is "
+            "declared, and `on` is refused where it is not. Rendered completions stop their "
             "first span here; Digest summary chat uses the runtime's template to close "
-            "reasoning within one request. It is declared rather than derived because "
-            "a generation prompt never contains the closing marker."
-        ),
-    )
-    thinking_kwarg: str | None = Field(
-        min_length=1,
-        description=(
-            "The template variable that turns this model's reasoning on and off, sent "
-            "as the one key of chat_template_kwargs. It is declared rather than derived "
-            "because a rendering cannot return the name of a variable nobody sent it. "
-            "Null means no reasoning switch is sent. A template that always reasons "
-            "can still declare thinking_close without a switch."
+            "reasoning within one request. It is declared rather than derived because a "
+            "generation prompt never contains the closing marker."
         ),
     )
     chat_template_kwargs: dict[str, Any] = Field(
         default_factory=dict,
         description=(
             "Additional template variables, sent unchanged during template derivation "
-            "and chat requests. The reasoning switch, when named, is set by "
-            "thinking_close and must not be repeated here."
+            "and chat requests. It must not repeat `enable_thinking`, llama-server's own "
+            "reasoning switch, which thinking_close decides unless the stage's own "
+            "reasoning setting does. A template that names its switch differently sets it "
+            "here, and that model then runs only at the setting written."
         ),
     )
     reasoning_delimiters: tuple[
@@ -283,18 +285,14 @@ class ModelEntry(ModelRef):
         ),
     )
 
-    @property
-    def thinks(self) -> bool:
-        """Whether to ask for reasoning, read off the declared closing marker."""
-        return self.thinking_close is not None
-
     @model_validator(mode="after")
     def _the_reasoning_switch_has_one_owner(self) -> ModelEntry:
-        """A template switch cannot have two conflicting declarations."""
-        if self.thinking_kwarg is not None and self.thinking_kwarg in self.chat_template_kwargs:
+        """Only `thinking_close` or a stage's setting sets the switch, never a variable."""
+        if THINKING_SWITCH_KEY in self.chat_template_kwargs:
             raise ValueError(
-                f"chat_template_kwargs repeats thinking_kwarg {self.thinking_kwarg!r}; "
-                "thinking_close decides that switch"
+                f"chat_template_kwargs repeats {THINKING_SWITCH_KEY!r}; "
+                "thinking_close decides that switch unless the stage's own reasoning "
+                "setting does"
             )
         return self
 
@@ -312,13 +310,16 @@ class ModelEntry(ModelRef):
         An empty settings mapping is what this shape serialises to, because it
         inherits the recorded blocks from `ModelRef`. Refusing those would make
         a config file fail to reload the bytes it just wrote, so a superseded
-        name is refused only when it carries a value.
+        name that this shape still has a field for is refused only when it
+        carries a value. A name with no field left serialises to nothing, so it
+        is refused whatever it holds - `null` included, which used to mean
+        "no switch".
         """
         if isinstance(data, dict):
             typed = {
                 key: value
                 for key, value in data.items()
-                if key not in SUPERSEDED_ENTRY_NAMES or value
+                if key not in SUPERSEDED_ENTRY_NAMES or value or key not in cls.model_fields
             }
             refuse_a_removed_knob("models.<role>", typed, SUPERSEDED_ENTRY_NAMES)
         return data
@@ -341,6 +342,11 @@ class ModelEntry(ModelRef):
 #: own timeout beside three values that go on the wire. The wire values are the
 #: `sampling` block and the timeout is a field of its own.
 #:
+#: `thinking_kwarg` named the template variable that switches reasoning. That
+#: variable is llama-server's own `enable_thinking` for every model, so nothing
+#: replaces it; a template that names its switch differently sets it in
+#: `chat_template_kwargs`.
+#:
 #: **This map refuses a config file and never a run record.** `ModelRef` is the
 #: shape an earlier run wrote and it still reads `inference` and `request` as
 #: plain mappings.
@@ -350,6 +356,7 @@ SUPERSEDED_ENTRY_NAMES: Final[Mapping[str, str]] = MappingProxyType(
         "request": "models.<role>.sampling and models.<role>.request_timeout_minutes",
         "draft": "models.<role>.companion_files and models.<role>.server",
         "turns": "",
+        "thinking_kwarg": "",
     }
 )
 
@@ -397,6 +404,11 @@ class ModelsConfig(Contract):
     __schema_stem__: ClassVar[str] = "models-config"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-21",
+            change="`thinking_kwarg` is removed; the switch is llama-server's `enable_thinking`.",
+            why="The server defines that key, so a per-model declaration only copied it.",
+        ),
+        ChangelogEntry(
             version="2026-12-06",
             change="Model entries can be retired without deleting their presets.",
             why="Only server launch is blocked; existing presets default to active.",
@@ -410,11 +422,6 @@ class ModelsConfig(Contract):
             version="2026-09-23T01:00",
             change="The slot is `summarizer`; a file still naming the verb is refused.",
             why="A slot holds a model, so its name is a noun.",
-        ),
-        ChangelogEntry(
-            version="2026-09-23",
-            change="The request block becomes `sampling`; the client timeout becomes a field.",
-            why="A setting this project does not compute on is passed through, never mapped.",
         ),
         ChangelogEntry(
             version="2026-09-21",

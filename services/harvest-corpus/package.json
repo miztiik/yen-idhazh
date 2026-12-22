@@ -7,7 +7,9 @@
   "exports": {
     "./contracts": "./src/declare-corpus-contracts.ts",
     "./app": "./src/create-corpus-app.ts",
-    "./config": "./src/load-corpus-settings.ts"
+    "./config": "./src/load-corpus-settings.ts",
+    "./snapshot": "./src/read-corpus-snapshot.ts",
+    "./snapshot-reading": "./src/describe-corpus-snapshot.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

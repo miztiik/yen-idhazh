@@ -22,8 +22,19 @@ def copy_config(root: Path) -> Path:
         "watchlist.json",
         "appearance.json",
         "ledgers.json",
+        "cluster-stories/settings.json",
     ):
-        shutil.copyfile(CONFIG_DIR / name, target / name)
+        destination = target / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(CONFIG_DIR / name, destination)
+    cluster_recipe = str(
+        json.loads((target / "cluster-stories" / "settings.json").read_text(encoding="utf-8"))[
+            "recipe_file"
+        ]
+    ).removeprefix("config/")
+    cluster_target = target / cluster_recipe
+    cluster_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(CONFIG_DIR / cluster_recipe, cluster_target)
     app = AppConfig.from_json((target / "idhazh.json").read_text(encoding="utf-8"))
     model = target / app.models_file
     model.parent.mkdir(parents=True, exist_ok=True)

@@ -149,6 +149,10 @@ test.describe('the icon set', () => {
             ['activity', 16],
             ['zap', 15],
             ['layers', 15],
+            ['shape-scatter', 15],
+            ['shape-flow', 15],
+            ['judgement', 15],
+            ['history', 15],
             ['gardener-compact', 15]
         ] as const) {
             const body = renderConfigured(icon, { props: { id, size } }).body;

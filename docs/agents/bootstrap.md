@@ -1,6 +1,6 @@
 # Agent Bootstrap
 
-**Last Updated**: 2026-12-05
+**Last Updated**: 2026-12-21
 
 What to read before answering. Not a ritual - a routing table. Read the page
 that owns what you are about to change, and stop.
@@ -17,13 +17,16 @@ Then read the one page that owns the thing you are changing.
 
 | What you are changing | What owns it |
 | --- | --- |
-| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` section 11, then the model under `backend/idhazh/contracts/` |
+| A persisted shape - a payload, a ledger, a config, a schema | `CLAUDE.md` Guardrail #3 and section 10, then the model under `backend/idhazh/contracts/` |
 | The query door running an operator-written ledger question | [`../architecture/publishing/how-the-query-door-answers-a-written-question.md`](../architecture/publishing/how-the-query-door-answers-a-written-question.md) |
 | Live intraday telemetry snapshots, the orphan branch, or live overlay precedence | [`../architecture/publishing/live-telemetry.md`](../architecture/publishing/live-telemetry.md) |
 | A published page | [`../concepts/design-system.md`](../concepts/design-system.md), and the surface's own code |
 | Whether two items are the same story, or why one ran twice | [`../architecture/publishing/autotune-content-similarity.md`](../architecture/publishing/autotune-content-similarity.md) - the flowchart near the top is the whole rule |
 | A prompt, or anything fetched text reaches | `CLAUDE.md` Guardrail #11, then `docs/architecture/summarize/` |
-| Polluted-input model canaries, `services/model-guardrails`, or `model-guardrails-judge` | [`../architecture/summarize/model-guardrails-canaries.md`](../architecture/summarize/model-guardrails-canaries.md) |
+| Polluted-input model canaries, `services/model-guardrails`, or `model-guardrails-judge` | [`../architecture/summarize/model-guardrails-canaries.md`](../architecture/summarize/model-guardrails-canaries.md); planted pages that travel the real planner and worker, and their two routes: [`../architecture/summarize/model-guardrails-planted-canaries.md`](../architecture/summarize/model-guardrails-planted-canaries.md) |
+| Adding or changing a planted canary page, or running the canary jobs and the judge on demand | [`../how-to/add-a-planted-canary.md`](../how-to/add-a-planted-canary.md), [`../how-to/run-the-model-guardrails-canaries.md`](../how-to/run-the-model-guardrails-canaries.md) |
+| Which jobs one digest run has, what each reads, calls and writes, and where its measurements live | [`../concepts/pipeline-loop.md`](../concepts/pipeline-loop.md#one-digest-run-job-by-job) |
+| What still runs in Python, what keeping it costs, and what would move it to TypeScript | [`../architecture/what-still-runs-in-python.md`](../architecture/what-still-runs-in-python.md) |
 | Which model runs, or which settings belong to it | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
 | What a column on the eval row means | [`../concepts/summary-metrics.md`](../concepts/summary-metrics.md) - arrive holding the column name |
 | Which model configuration the pipeline uses | [`../concepts/config/model-file.md`](../concepts/config/model-file.md) |
@@ -32,7 +35,7 @@ Then read the one page that owns the thing you are changing.
 | Adding a workflow that commits output, or changing its publisher | [`../architecture/publishing/committing.md`](../architecture/publishing/committing.md), especially "Adopting the publisher in another workflow" |
 | Recording a workflow job's machine or elapsed time | [`../reference/host-metrics.md`](../reference/host-metrics.md) |
 | What refuses a day before it is committed, or adding a rule that does | [`../architecture/publishing/what-stops-a-broken-day-being-published.md`](../architecture/publishing/what-stops-a-broken-day-being-published.md) |
-| The gardener, or how a ledger's daily, monthly and yearly files are packed and dropped | [`../architecture/publishing/idhazh-gardener.md`](../architecture/publishing/idhazh-gardener.md) for how a wake runs its tasks and lands their commit, [`../architecture/publishing/ledger-compaction.md`](../architecture/publishing/ledger-compaction.md) for the compaction |
+| The gardener, or how a ledger's daily, monthly and yearly files are packed and dropped | [`../architecture/publishing/idhazh-gardener.md`](../architecture/publishing/idhazh-gardener.md) for how a wake runs its tasks and lands their commit, [`../architecture/publishing/ledger-compaction.md`](../architecture/publishing/ledger-compaction.md) for the compaction, [`../reference/gardener-api.md`](../reference/gardener-api.md) for the job-local service its jobs call |
 | A read whose input may grow with the repository | [`../../CLAUDE.md`](../../CLAUDE.md), Guardrail #12 |
 | A rough item on a to-do list that is not a plan yet | [`../how-to/take-an-item-to-plan.md`](../how-to/take-an-item-to-plan.md) - intent, then the way, then the contracts, then the sequence |
 | A word you do not recognise | [`../concepts/glossary.md`](../concepts/glossary.md) for a machinery word, [`../concepts/taxonomy.md`](../concepts/taxonomy.md) for a word put on a story |
@@ -57,7 +60,7 @@ treating it as one is how a small change costs an hour.
 
 When two defensible answers would lead to different code and the difference
 matters. Not as a gate, not for coverage, and not one per surface touched. The
-seven and what each one rules are in `CLAUDE.md` section 14.
+seven and what each one rules are in `CLAUDE.md` section 13.
 
 ## See also
 
@@ -66,4 +69,4 @@ seven and what each one rules are in `CLAUDE.md` section 14.
 - [`../how-to/execute-a-plan.md`](../how-to/execute-a-plan.md) - the execution contract.
 - [`../how-to/run-the-gates.md`](../how-to/run-the-gates.md) - what to run locally and what to leave to CI.
 - [`../../.github/agents/`](../../.github/agents/) - the seven persona advisors.
-- [`../../CLAUDE.md`](../../CLAUDE.md) - the engineering contract; section 1 is the guardrails and section 14 the authority assignment.
+- [`../../CLAUDE.md`](../../CLAUDE.md) - the engineering contract; section 1 is the guardrails and section 13 the agent roster.

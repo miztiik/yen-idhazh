@@ -1,0 +1,45 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Country",
+    "y": "Foreign direct investment ($)"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-yh0a7aj2e4w3vrrn",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Central Asia total (mid-2026)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Kazakhstan","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Uzbekistan and Turkmenistan","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1306-1317","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "$","value": "40000000000"},
+    {"derived": null,"element_id": "quantity-1419-1430","mark_id": "m4","source_text": null,"text": null,"time": null,"unit": "$","value": "15000000000"},
+    {"derived": null,"element_id": "quantity-1508-1518","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "$","value": "9000000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "China's Central Asia Investment by Country (Mid-2026)",
+  "type": "bar",
+  "version": "2026-11-25"
+}

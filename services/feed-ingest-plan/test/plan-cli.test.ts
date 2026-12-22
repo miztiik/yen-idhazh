@@ -45,8 +45,10 @@ test("CLI blanks are absent; typed API strings, nulls, unknown fields and invali
   const inputs = await loadPlanInputs(root);
   const settings = ServiceSettingsSchema.parse(await Bun.file(join(root, "config", "feed-ingest-plan-service.json")).json());
   const globalConfig = await Bun.file(join(root, "config", "idhazh.json")).json();
-  expect(inputs.clock_config.collect.published_window_days).toBe(settings.inputs.published_url_lookback_days
-    ?? globalConfig.collect.published_window_days);
+  expect(inputs.clock_config.collect.published_window_days).toBe(globalConfig.collect.published_window_days);
+  expect(ServiceSettingsSchema.safeParse({
+    ...settings, inputs: { ...settings.inputs, published_url_lookback_days: 7 },
+  }).success).toBe(false);
   expect(inputs.settings.listener).toEqual(settings.listener);
   expect(inputs.settings).not.toHaveProperty("run");
   expect(inputs.settings.inputs.discovered_files).toEqual([]);
@@ -59,15 +61,22 @@ test("CLI blanks are absent; typed API strings, nulls, unknown fields and invali
   } }).inputs.output_root).toBe("local state");
   const config = inputs.harvest.config;
   expect(resolvePlanRequest({}, config)).toMatchObject({
-    article_limit: config.curate_articles.article_limit, shards: config.partition.default_shards,
-    partition_strategy: config.partition.default_strategy,
+    article_limit: config.curate_articles.article_limit, partition_strategy: config.partition.default_strategy,
   });
+  expect(resolvePlanRequest({}, config)).not.toHaveProperty("shards");
   expect(resolvePlanRequest({ partition_strategy: "none" }, config).shards).toBe(1);
   expect(resolvePlanRequest({ partition_strategy: "none", shards: 1 }, config).shards).toBe(1);
+  expect(resolvePlanRequest({ shards: config.partition.max_shards }, config).shards).toBe(config.partition.max_shards);
   for (const value of [
     { partition_strategy: "none", shards: 2 }, { shards: config.partition.max_shards + 1 },
     { shards: 0 }, { article_limit: 0 },
   ]) expect(() => resolvePlanRequest(value, config)).toThrow();
+  try {
+    resolvePlanRequest({ shards: config.partition.max_shards + 1 }, config);
+    throw new Error("a worker count above the configured maximum was accepted");
+  } catch (error) {
+    expect(describePlanError(error)).toMatchObject({ code: "INVALID_REQUEST", issues: [{ field: "shards" }] });
+  }
 });
 
 test("one captured UTC day determines identity while independent runs have distinct numeric IDs", async () => {

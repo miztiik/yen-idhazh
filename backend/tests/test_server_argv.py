@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 from contracts._fixtures import entry_with
 from pydantic import ValidationError
-from support.paths import CONFIG_DIR
 
 from idhazh.contracts.knobs.models import COMPANION_PATH_PATTERN, CompanionFile, ModelsConfig
 from idhazh.fingerprint import DIGESTED_FLAGS, runtime_flags_spelling
@@ -154,10 +152,8 @@ def test_short_context_spelling_supplies_the_same_window() -> None:
 
 
 def test_every_consumed_spelling_in_recorded_help_reaches_its_existing_recorded_key() -> None:
-    from idhazh.llm.server_flags import RECORDED_SERVER_HELP, read_recorded_server_help
+    from idhazh.llm.server_flags import read_recorded_server_help
 
-    pin = json.loads((CONFIG_DIR / "llama-cpp-pin.json").read_text(encoding="ascii"))
-    assert RECORDED_SERVER_HELP == f"{pin['build']}-llama-server-help.txt"
     consumed = set(SETTING_KEYS.values()) | set(DIGESTED_FLAGS)
     covered: set[str] = set()
     for line in read_recorded_server_help().splitlines():

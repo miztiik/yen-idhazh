@@ -24,14 +24,11 @@ from idhazh.contracts.knobs.extract import ElementsConfig
 from idhazh.contracts.knobs.ledger import LedgerConfig
 from idhazh.contracts.knobs.model_server import ModelServerConfig, is_loopback, resolve_base_url
 from idhazh.contracts.knobs.observability import LoggingConfig, ObservabilityConfig
-from idhazh.contracts.knobs.placement import SameStoryConfig
 from idhazh.contracts.knobs.retention import PAGES_HARD_CAP_MB, RetentionConfig
 from idhazh.contracts.knobs.summarize import SummarizeConfig
 from idhazh.contracts.knobs.text_analysis import TextAnalysisConfig
 from idhazh.contracts.knobs.ui import UiConfig, VisualSide
 from idhazh.contracts.knobs.visuals import VisualsConfig
-from idhazh.contracts.taxonomy import Taxonomy
-from idhazh.contracts.visual import VisualType
 from idhazh.extract import TOKENS_PER_WORD
 from idhazh.llm.server import DEFAULT_MAX_TOKENS, response_limit, window
 from idhazh.measured import PROMPT_OVERHEAD_TOKENS as _PROMPT_OVERHEAD
@@ -151,63 +148,6 @@ def test_legacy_summarize_config_uses_length_guide_defaults_and_rejects_inverted
     assert legacy.summarize.min_summary_chars == defaults.min_summary_chars
     with pytest.raises(ValidationError, match="max_sentences_per_paragraph"):
         SummarizeConfig(min_sentences_per_paragraph=4, max_sentences_per_paragraph=3)
-
-
-def test_same_story_config_rejects_removed_member_floor_and_enforces_threshold_order() -> None:
-    defaults = SameStoryConfig()
-    assert (
-        0.0
-        <= defaults.relax_member_min
-        <= defaults.guard_member_min
-        <= defaults.match_member_median_min
-        <= defaults.floor_min
-        <= defaults.veto_full_ceiling
-        <= 1.0
-    )
-    assert 0.0 <= defaults.veto_title_below <= defaults.match_title_centroid_min <= 1.0
-    assert 0.0 <= defaults.guard_title_pair_min <= defaults.match_title_centroid_min <= 1.0
-
-    minimal = AppConfig.model_validate({
-        "version": "2026-12-02",
-        "models_file": "models/test.json",
-        "assemble": {"same_story": {"cosine_weight": 1.0, "floor_min": 0.85}},
-    })
-    assert minimal.assemble.same_story.match_member_median_min == defaults.match_member_median_min
-    assert minimal.assemble.same_story.guard_member_min == defaults.guard_member_min
-    assert minimal.assemble.same_story.use_title_vectors is defaults.use_title_vectors
-    assert minimal.assemble.same_story.veto_title_below == defaults.veto_title_below
-    assert minimal.assemble.same_story.veto_full_ceiling == defaults.veto_full_ceiling
-    assert minimal.assemble.same_story.match_title_centroid_min == defaults.match_title_centroid_min
-    assert minimal.assemble.same_story.guard_title_pair_min == defaults.guard_title_pair_min
-    assert minimal.assemble.same_story.relax_member_min == defaults.relax_member_min
-
-    with pytest.raises(ValidationError) as stale:
-        SameStoryConfig.model_validate({"floor_min": 0.85, "member_floor_min": 0.82})
-    assert stale.value.errors()[0]["type"] == "extra_forbidden"
-    assert stale.value.errors()[0]["loc"] == ("member_floor_min",)
-
-    with pytest.raises(ValidationError, match="guard_member_min"):
-        SameStoryConfig(floor_min=0.85, match_member_median_min=0.80, guard_member_min=0.81)
-    with pytest.raises(ValidationError, match="match_member_median_min"):
-        SameStoryConfig(floor_min=0.85, match_member_median_min=0.86, guard_member_min=0.75)
-    with pytest.raises(ValidationError, match="relax_member_min"):
-        SameStoryConfig(
-            floor_min=0.85,
-            match_member_median_min=0.80,
-            guard_member_min=0.75,
-            relax_member_min=0.76,
-        )
-    with pytest.raises(ValidationError, match="veto_full_ceiling"):
-        SameStoryConfig(
-            floor_min=0.85,
-            match_member_median_min=0.80,
-            guard_member_min=0.75,
-            veto_full_ceiling=0.84,
-        )
-    with pytest.raises(ValidationError, match="veto_title_below"):
-        SameStoryConfig(veto_title_below=0.81, match_title_centroid_min=0.80)
-    with pytest.raises(ValidationError, match="guard_title_pair_min"):
-        SameStoryConfig(guard_title_pair_min=0.81, match_title_centroid_min=0.80)
 
 
 def test_source_code_does_not_select_a_model_when_the_pointer_is_missing() -> None:
@@ -500,6 +440,18 @@ def test_the_text_analysis_language_is_a_bare_lowercase_code(language: str) -> N
         TextAnalysisConfig(language=language)
 
 
+@pytest.mark.parametrize(
+    ("block", "knob"),
+    [("text_analysis", "max_response_bytes"), ("evaluation", "max_window_response_bytes")],
+)
+def test_digest_response_byte_bounds_reject_nonpositive_and_coerced_values(
+    block: str, knob: str,
+) -> None:
+    for invalid in (0, True):
+        with pytest.raises(ValidationError, match=rf"{block}\.{knob}"):
+            AppConfig.model_validate({"models_file": "models/test.json", block: {knob: invalid}})
+
+
 def test_a_service_label_becomes_an_entity_a_place_or_not_a_quantity_and_nothing_else() -> None:
     """A use nobody defined is refused, never ignored.
 
@@ -566,20 +518,24 @@ def test_the_call_fits_the_window_at_the_cap() -> None:
     n_ctx = window(model.server)
     enabled_forms = chart_capabilities(committed.visuals)
 
-    variants: list[tuple[str, tuple[VisualType, ...], Taxonomy | None]] = [
-        ("summary with classification", (), loaded.taxonomy),
-    ]
-    if enabled_forms:
-        variants.append(("summary with charts", enabled_forms, None))
+    from idhazh.classify.calls import visual_user_turn
 
-    for variant, forms, taxonomy in variants:
-        instructions = summary_system_prompt(
-            committed.summarize,
-            forms=forms,
-            taxonomy=taxonomy,
+    summary_instructions = summary_system_prompt(
+        committed.summarize,
+        taxonomy=loaded.taxonomy,
+        prompt_files=committed.prompt_files,
+        config_dir=CONFIG_DIR,
+    )
+    variants = [("summary with classification", summary_instructions)]
+    if enabled_forms:
+        visual_instructions = visual_user_turn(
+            enabled_forms, (),
             prompt_files=committed.prompt_files,
             config_dir=CONFIG_DIR,
         )
+        variants.append(("visual follow-up scaffold", summary_instructions + visual_instructions))
+
+    for variant, instructions in variants:
         instruction_bytes = len(instructions.encode("utf-8"))
         sequence_budget = cap + instruction_bytes + reply_limit
         assert sequence_budget <= n_ctx, (
@@ -607,17 +563,16 @@ def test_the_tables_are_held_at_a_token_a_byte_on_top_of_the_article() -> None:
     ) == 300
 
 
-@pytest.mark.parametrize("key, limit", [("n_predict", 4213), ("max_tokens", 8192)])
-def test_complete_request_accounting_uses_the_effective_response_limit(
-    key: str, limit: int,
-) -> None:
-    request = {key: limit}
-    assert dag.response_tokens(request) == limit
-    assert dag.request_tokens(request, prompt_tokens=100) == 100 + limit
+def test_complete_request_accounting_uses_the_effective_response_limit() -> None:
+    request = {"max_tokens": 8192}
+    assert dag.response_tokens(request) == 8192
+    assert dag.request_tokens(request, prompt_tokens=100) == 8292
 
 
 def test_request_accounting_refuses_ambiguous_or_unbounded_response_limits() -> None:
-    for request in ({}, {"n_predict": -1}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1}):
+    for request in (
+        {}, {"n_predict": 4213}, {"max_tokens": True}, {"max_tokens": 2, "n_predict": 1},
+    ):
         with pytest.raises(ValueError, match="response-token limit"):
             dag.response_tokens(request)
 
@@ -1032,6 +987,61 @@ def test_retired_training_settings_migrate_only_from_old_configurations() -> Non
     payload["version"] = AppConfig.schema_version()
     with pytest.raises(ValidationError, match="extra_forbidden"):
         AppConfig.model_validate(payload)
+
+
+def test_the_retired_worker_count_settings_are_refused_by_name_and_discarded_from_old_files() -> None:
+    """The planner owns the worker count now, and a file still spelling it is told where it went."""
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["run"] = {**payload["run"], "shard_size": 5, "max_parallel": 8}
+    payload["version"] = "2026-12-08"
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert {"shard_size", "max_parallel"}.isdisjoint(migrated["run"])
+    payload["version"] = AppConfig.schema_version()
+    for moved, now in (
+        ("run.shard_size", "partition.shard_size"), ("run.max_parallel", "partition.max_shards"),
+    ):
+        with pytest.raises(ValidationError, match=re.escape(f"{moved} is now {now}")):
+            AppConfig.model_validate(payload)
+
+
+def test_daily_publication_ceiling_is_discarded_only_from_older_configs() -> None:
+    payload = json.loads(read_text(CONFIG_DIR / "idhazh.json"))
+    payload["run"]["safety_ceiling_per_day"] = 640
+    payload["version"] = "2026-12-15"
+    migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+    assert "safety_ceiling_per_day" not in migrated["run"]
+    assert migrated["run"] == {
+        key: value for key, value in payload["run"].items() if key != "safety_ceiling_per_day"
+    }
+    payload["version"] = AppConfig.schema_version()
+    with pytest.raises(ValidationError, match="safety_ceiling_per_day"):
+        AppConfig.model_validate(payload)
+
+
+def test_retired_batch_ceiling_reads_same_day_and_older_formats_without_affecting_sizing() -> None:
+    for version in ("2026-12-15", "2026-12-19"):
+        run: dict[str, int] = {"safety_ceiling_per_run": 80, "shard_timeout_minutes": 123}
+        payload = {
+            "version": version, "models_file": "models/test.json",
+            "run": run,
+        }
+        migrated = AppConfig.model_validate(payload).model_dump(mode="json")
+        assert "safety_ceiling_per_run" not in migrated["run"]
+        assert migrated["run"]["shard_timeout_minutes"] == 123
+        assert run["safety_ceiling_per_run"] == 80
+        if version < "2026-12-19":
+            run["safety_ceiling_per_day"] = 640
+            assert "safety_ceiling_per_day" not in AppConfig.model_validate(payload).run.model_dump()
+    for patch in (
+        {"run": {"safety_ceiling_per_run": 80}},
+        {"version": "2026-12-19", "run": {"safety_ceiling_per_run": 80, "safety_ceiling_per_day": 640}},
+        {"version": "2026-12-19", "run": {"safety_ceiling_per_run": 80, "unknown": 1}},
+    ):
+        with pytest.raises(ValidationError, match="extra_forbidden"):
+            AppConfig.model_validate({"models_file": "models/test.json", **patch})
+    current = AppConfig.model_validate({"models_file": "models/test.json"})
+    assert "safety_ceiling_per_run" not in type(current.run).model_fields
+    assert AppConfig.model_validate(current.model_dump()).run == current.run
 
 
 def test_the_item_health_census_is_not_switchable() -> None:

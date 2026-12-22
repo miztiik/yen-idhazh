@@ -1,32 +1,28 @@
 # How the native GLiNER2 API runs
 
-**Last Updated**: 2026-11-10
+**Last Updated**: 2026-12-17
 
 How one local model turns exact source text and a caller-defined native schema
 into validated extraction evidence without becoming an article pipeline.
 
-## Independent provider, existing transport
+## Independent provider, standalone listener
 
 `services/text_analysis/gliner/` contains the independent `gliner_api` package.
-Its `create_api_component.create_app(settings, transport, root=...)` factory
-returns a complete FastAPI application. `settings` is the provider's validated
-configuration; `transport` is the neutral host's `HostSettings`, populated from
-the existing `text_analysis.load_service_settings.load_service_settings(root)`
-listener settings. The factory imports no spaCy model or feature code.
+Its `create_api_component.create_app(settings, transport=None, *, root=...)`
+factory returns a complete FastAPI application. `settings` is the provider's
+validated configuration (`config/text-analysis/gliner/settings.json`), which
+declares its own dedicated loopback listener (`127.0.0.1:3021`), body byte
+bound, body read deadline and graceful shutdown deadline. When `transport` is
+omitted, `create_host_settings(settings)` derives the neutral host's
+`HostSettings` directly from `settings.listener`; explicit `HostSettings`
+remains supported for in-memory composition checks. The factory and standalone
+entrypoint (`python -m gliner_api --root .`) import no spaCy model, settings or
+feature code.
 
 The [local API host](../local-api-host.md) supplies loopback and Origin guards,
 bounded UTF-8 body reading, W3C receiving operations, native health/schema
 routes and lifespan cleanup. The provider owns its router, model lifecycle,
 application results, refusal bodies and CloudEvents.
-
-`services/text_analysis/hosting/serve_apis.py` is the thin assembly: it alone
-imports both native factories and the existing settings loader. It builds the
-complete spaCy application, passes its public transport binding to GLiNER,
-and delegates both to the neutral complete-application composer. Both API
-families retain their declared paths, health payloads, native schemas and
-lifespans on the same configured listener. Neither provider imports the other
-or receives its model state. This assembly is a script, not another package,
-configuration hierarchy or model server.
 
 ## Prepare, then load once
 
@@ -158,27 +154,25 @@ extra but never prepares checkpoint assets or performs inference. Tensor
 and transformer packages add installation cost for these real SDK checks;
 configured weights remain separate inference assets. HTTP/progress
 dependencies support the same SDK, not a second extraction implementation.
-FastAPI, Pydantic and the neutral host reuse existing transport and validation
-behavior. HTTPX is also used by the external reporting caller; pytest, Ruff and
-mypy support development checks.
+FastAPI, Pydantic, Uvicorn and the neutral host reuse existing transport and
+validation behavior. HTTPX, pytest, Ruff and mypy support development checks.
 
-The development group uses the sibling text-analysis package only for the
-existing settings-loader binding and locked compatibility resolution. It does
-not create a production dependency on that provider's model or feature logic.
-The manual reporting workflow uses this one prepared development environment
-for both providers and installs only its selected spaCy wheel plus the
-configured GLiNER snapshot. Its caller sends one combined entity/record
-extraction request for the same
-source as the spaCy request and one independent taxonomy classification
-request. Both call the unified route with different schemas, retain independent
-failures and share the serialized model. Exact wire bytes stay in their
-existing artifact locations. A standard-library-only report projection reads
-both historical and current request/result shapes without changing saved
-evidence or loading later configuration. Explicit output flags select strict
-leaf shapes; flagless evidence is recognized as complete historical-rich or
-current-compact leaves before validation, not after a failed validation.
-The API does not write reports or
-artifacts. Native manifests and locks remain independent.
+Neither production nor development dependencies import `services/text_analysis/spacy`.
+The manual reporting workflow syncs `spacy` (`127.0.0.1:3020`) and `gliner`
+(`127.0.0.1:3021`) in their own independent `uv` environments and installs only
+the selected spaCy wheel plus the configured GLiNER snapshot. Its TypeScript
+caller (`@idhazh/text-analysis-caller` under `tools/text-analysis-caller/`)
+supervises both standalone loopback API processes, sends one combined
+entity/record extraction request for the same source as the spaCy request and
+one independent taxonomy classification request. Both GLiNER calls use the
+unified route with different schemas, retain independent failures and share the
+serialized model. Exact wire bytes stay in their existing artifact locations.
+Pure TypeScript report projections read both historical and current
+request/result shapes without changing saved evidence or loading later
+configuration. Explicit output flags select strict leaf shapes; flagless
+evidence is recognized as complete historical-rich or current-compact leaves
+before validation, not after a failed validation. The API does not write
+reports or artifacts. Native manifests and locks remain independent.
 
 ## Design rationale
 

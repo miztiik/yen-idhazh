@@ -24,15 +24,6 @@ BY_STEM: dict[str, type[Contract]] = {c.__schema_stem__: c for c in CONTRACTS}
 
 IN_MEMORY_PAYLOADS: Final[dict[str, dict[str, Any]]] = {
     "corpus-squash-checkpoint": {"version": "2026-12-06", "last_run": "2026-11-29"},
-    "corpus-handoff": {
-        "version": "2026-12-06",
-        "identity": {
-            "run_id": "2026-12-06-1", "attempt": 1, "job": "assemble", "shard": 0,
-            "producer": "digest-corpus", "git_sha": "a" * 40,
-        },
-        "digest_date": "2026-12-06", "trigger": "manual", "source_tip": "a" * 40,
-        "input_root": None, "input_hashes": {}, "scratch_root": "backend/var/corpus-test",
-    },
     "harvest-corpus-run": {
         "version": "2026-12-06", "run_id": "2026-12-06-1", "attempt": 1,
         "date": "2026-12-06", "digest_date": "2026-12-05",
@@ -82,10 +73,6 @@ FIXTURE_FILES: Final = (
     "compact-index/a-yearly-index.json",
     "compact-index/an-empty-day.json",
     "console-band/newest-day.json",
-    "content-similarity-judge-evaluation-set/example.json",
-    "content-similarity-judge-evaluation-labels/example.json",
-    "content-similarity-judge-evaluation-run/example.json",
-    "content-similarity-judge-evaluation-report/example.json",
     "council-run-record/a-migrated-count-that-had-nothing-to-do.json",
     "council-run-record/a-part-that-ran-the-model.json",
     "council-run-record/a-part-that-raised.json",
@@ -155,7 +142,6 @@ FIXTURE_FILES: Final = (
     "review-queue/published-pie-and-bubble.json",
     "run-manifest/runs-with-a-gap.json",
     "run-manifest/two-runs.json",
-    "run-plan/one-day.json",
     "search-index/one-month.json",
     "seen-row/first-sight.json",
     "selected-top-story-row/multi-outlet-lead.json",
@@ -166,13 +152,6 @@ FIXTURE_FILES: Final = (
     "story-candidate-vector-state/generated-new-candidate-only.json",
     "story-candidate-vector-unit/generated-float32-unit.json",
     "story-pinned-encoder-candidate/generated-unknown-legacy-control.json",
-    "story-similarity-draw-sampling/partition-with-an-off-grid-floor.json",
-    "story-similarity-judge-feedback/frozen-upper-proposal.json",
-    "story-similarity-pair-verdict/a-judged-pair-with-its-slice-and-chance.json",
-    "story-similarity-runner-report/a-runner-that-read-its-pairs.json",
-    "story-similarity-runner-report/a-runner-that-was-dealt-nothing.json",
-    "story-similarity-score-pool/small-pool.json",
-    "story-similarity-threshold-history-row/a-night-that-held-both-thresholds.json",
     "summary/failed.json",
     "summary/ok.json",
     "summary/titled.json",
@@ -209,9 +188,10 @@ MOVED_BLOCKS = (("ui", "digest"), ("console", "console"), ("assist", "assist"))
 #: reason each one is not the appearance file's to declare. Both are on
 #: `AssistConfig` and neither is drawn, so the frontend's own `AssistConfig`
 #: interface declares neither. `max_tokens` and `min_readable_letter_share` are
-#: the encoder's, read by `backend/idhazh/embed.py`; the appearance file carried
-#: a copy of each with the same value until the keep-list stopped the page
-#: receiving either, and a copy nothing reads was deleted (2026-09-05).
+#: the encoder's, read by the digest when it asks the search encoder for vectors;
+#: the appearance file carried a copy of each with the same value until the
+#: keep-list stopped the page receiving either, and a copy nothing reads was
+#: deleted (2026-09-05).
 PIPELINE_OWNED = {
     "max_tokens",
     "min_readable_letter_share",
@@ -272,10 +252,6 @@ def paragraph_after(text: str, lead: str) -> str:
 # The one `app-config` fixture. Its name is its invariant: every knob in it holds
 # a value the committed `config/idhazh.json` does not, so a reader that ignored
 # the file and fell back to a default would fail rather than pass.
-#
-# One knob cannot keep it: `assemble.same_story.cosine_weight` has exactly one
-# legal value since the cosine became the whole score, so this file carries the
-# committed 1.0 and the validator is what proves a reader cannot ignore it.
 APP_CONFIG_EVERY_KNOB_DIFFERS: Final = (
     CONTRACT_FIXTURES_DIR / "app-config" / "every-knob-differs-from-the-committed-config.json"
 )
@@ -321,6 +297,9 @@ def copy_config(root: Path, *, models: dict[str, Any] | None = None) -> str:
     """
     target = root / "config"
     pointer = str(AppConfig.from_json(read_text(CONFIG_DIR / "idhazh.json")).models_file)
+    cluster_recipe = str(
+        json.loads(read_text(CONFIG_DIR / "cluster-stories" / "settings.json"))["recipe_file"]
+    ).removeprefix("config/")
     for name in (
         "idhazh.json",
         "ledgers.json",
@@ -331,6 +310,8 @@ def copy_config(root: Path, *, models: dict[str, Any] | None = None) -> str:
         "llm_council.json",
         "judges/content-similarity-judge.json",
         "judges/model-guardrails-judge.json",
+        "cluster-stories/settings.json",
+        cluster_recipe,
         pointer,
     ):
         destination = target / name

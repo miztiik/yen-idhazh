@@ -85,6 +85,7 @@ import {
 	type LedgerName,
 	type PanelCoverage,
 	type PanelIssueSpan,
+	type PanelReadQuery,
 	type Row,
 	type SliceOptions,
 	type SliceResult
@@ -93,6 +94,12 @@ import {
 /** The registered prefix where one ledger's files sit under `raw/` and `compact/`. */
 export function ledgerFolder(catalog: LedgerCatalog, ledger: LedgerName): string {
 	return catalog.require(ledger).prefix;
+}
+
+/** A trial table has its own address but keeps the ledger name inside its files. */
+export function storedLedgerName(catalog: LedgerCatalog, ledger: LedgerName): LedgerName {
+	const prefix = ledgerFolder(catalog, ledger);
+	return prefix.slice(prefix.lastIndexOf('/') + 1);
 }
 
 /** Where one ledger's index for one period sits under the state root. */
@@ -187,7 +194,7 @@ export async function readIndexFrom(keeper: PageKeeper, ledger: LedgerName, peri
 	} catch {
 		return { refused: { reason: 'unreadable', detail: 'it is not JSON' } };
 	}
-	return readIndex(parsed, ledger, period);
+	return readIndex(parsed, storedLedgerName(keeper.catalog, ledger), period);
 }
 
 /** Only a wholly absent set means no packed inventory is visible. */
@@ -225,7 +232,8 @@ export async function readSlice(
 	keeper: PageKeeper,
 	ledger: LedgerName,
 	options: SliceOptions,
-	tokenHistory?: TokenDeviationOptions
+	tokenHistory?: TokenDeviationOptions,
+	recordQuery = false
 ): Promise<SliceResult> {
 	if (keeper.catalog.get(ledger) === undefined) {
 		throw new SliceRequestError(`${JSON.stringify(ledger)} is not a ledger the console may query`);
@@ -291,6 +299,7 @@ export async function readSlice(
 		byRange: RANGED_PERIODS.has(file.period)
 	}));
 	let rows: Row[];
+	let query: PanelReadQuery | undefined;
 	let compactHeld: Holding | null = null;
 	try {
 		const held = await keeper.hold(wantedCompact);
@@ -311,22 +320,24 @@ export async function readSlice(
 			tokenHistory === undefined ? undefined : {
 				options: tokenHistory,
 				complete: first === request.from && until === request.to && lostDays.length === 0 && Object.keys(setAside).length === 0
-			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present);
+			}, ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present, ledger,
+			recordQuery && keeper.catalog.get(ledger)?.publish_to_data_explorer &&
+				lostDays.length === 0 && Object.keys(setAside).length === 0 ? (read) => { query = read; } : undefined);
 	} catch (error) {
 		return unreachable(first, `the query engine could not answer (${reason(error)})`);
 	} finally {
 		await compactHeld?.done();
 	}
-	return rows.length === 0
-		? { state: 'quiet', rows: [], first, through, lostDays, setAside }
-		: { state: 'ok', rows, first, through, lostDays, setAside };
+	const evidence = { first, through, lostDays, setAside, ...(query === undefined ? {} : { query }) };
+	return rows.length === 0 ? { state: 'quiet', rows: [], ...evidence } : { state: 'ok', rows, ...evidence };
 }
 
 /** Read the planned files independently so one shortfall cannot discard a sibling. */
 export async function readPanelSlice(
 	staged: PageKeeper, ledger: LedgerName, request: Required<SliceOptions>, plan: PanelSpanPlan,
-	tokenHistory?: TokenDeviationOptions
+	tokenHistory?: TokenDeviationOptions, recordQuery = false
 ): Promise<SliceResult> {
+	let recorded: PanelReadQuery | undefined;
 	const issues = [...plan.issues];
 	const served = [...plan.empty];
 	const warn = (message: string) => staged.warn(`${LOG_PREFIX} ${ledger}: ${message}`);
@@ -370,7 +381,8 @@ export async function readPanelSlice(
 		);
 		return rowsFor(
 			inputs[0].held.engine, inputs.map((one) => one.input), request, request.to, log, assessment,
-			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present
+			ledger === 'gardener' && request.columns.includes('recovered') ? 'recovered' : undefined, present, ledger,
+			recordQuery && staged.catalog.get(ledger)?.publish_to_data_explorer ? (read) => { recorded = read; } : undefined
 		);
 	}
 	let rows: Row[];
@@ -426,8 +438,12 @@ export async function readPanelSlice(
 		staged.warn(faultLine(staged.catalog, ledger, { fault: 'not-packed' }));
 		return { state: 'missing', rows: [], fault: 'not-packed', coverage };
 	}
-	const evidence = { first: spans[0]?.from ?? request.from, lostDays: plan.lostDays, setAside: plan.setAside, coverage };
+	const first = spans[0]?.from ?? request.from;
 	const through = spans.at(-1)?.to ?? null;
+	const provenance = gaps.length === 0 && plan.unknownTail === undefined && plan.lostDays.length === 0 &&
+		Object.keys(plan.setAside).length === 0 && first === request.from && through === request.to ? recorded : undefined;
+	const evidence = { first, lostDays: plan.lostDays, setAside: plan.setAside, coverage,
+		...(provenance === undefined ? {} : { query: provenance }) };
 	if (rows.length === 0) return { state: 'quiet', rows: [], ...evidence, through };
 	if (through === null) throw new Error('Rows cannot be returned without a served date span.');
 	return { state: 'ok', rows, ...evidence, through };

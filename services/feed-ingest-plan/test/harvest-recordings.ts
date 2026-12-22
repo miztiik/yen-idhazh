@@ -145,7 +145,7 @@ export class RecordedTransport implements HarvestTransport {
 export function source(patch: Partial<ConfiguredSource> = {}): ConfiguredSource {
   return {
     id: "recorded-news", url: "https://news.example/feed.xml", title: "Configured science news",
-    weight: 0.8, status: "active", retired_on: null, added_on: null,
+    weight: 0.8, tier: 2, status: "active", retired_on: null, added_on: null,
     retirement_reason: null, publisher_id: null, ...patch,
   };
 }
@@ -189,8 +189,6 @@ export function context(log: HarvestContext["log"] = () => {}): HarvestContext {
 export async function readSafety() {
   const raw = await Bun.file(new URL("harvest-safety.json", fixtures)).json();
   return z.object({
-    sanitizer_version: z.string(),
-    sanitizer: z.array(z.object({ input: z.string(), expected: z.string() })),
     unsafe_targets: z.array(z.string()),
     url_exclusions: z.array(z.object({
       host: z.string(), path_prefix: z.string(), include_subdomains: z.boolean(),

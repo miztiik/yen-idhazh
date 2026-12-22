@@ -57,7 +57,6 @@ export const ServiceSettingsSchema = z.strictObject({
     planning: RelativePathSchema, sources: RelativePathSchema,
     extraction: RelativePathSchema, registrations: RelativePathSchema,
     output_root: RelativePathSchema, discovered_files: z.array(RelativePathSchema).default([]),
-    published_url_lookback_days: NonNegativeSchema.optional(),
     selected_articles_publish_timeout_hours: NonNegativeSchema.max(12).default(4).describe(
       "Hours from another run's UTC planning start to hold its selected articles; zero disables the hold.",
     ),

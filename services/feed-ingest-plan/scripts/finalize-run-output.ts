@@ -14,6 +14,9 @@ import { writeGitHubOutputs } from "./feed-ingest-plan-outputs";
 import { runtimeFailureExecution, withPlannerFailure } from "../src/api/plan-failure";
 import { retainWorkflowFailure } from "./retain-workflow-failure";
 import { readWorkflowJob } from "./feed-ingest-plan-workflow-inputs";
+import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
+import { recordPlannerDelivery } from "./record-planner-delivery";
+import { PLANNER_TASK_NAME } from "./workflow-plan-task";
 
 const FinalizationOperationSchema = z.enum(["all", "commit-ledgers", "write-report", "prepare-artifacts"]);
 
@@ -41,8 +44,18 @@ export async function finalizeRunOutput(input: {
       if (!input.currentRunFiles) {
         throw new PlanError("COMPLETED_PATHS_MISSING", "Collection did not supply its exact completed ledger paths");
       }
-      return deliverWorkflowMetadataHttp({ ...input, runNumber, attempt, gitSha, job, currentRunFiles: input.currentRunFiles },
-        input.signal === undefined ? {} : { signal: input.signal });
+      const execution = { ...input, runNumber, attempt, gitSha, job, currentRunFiles: input.currentRunFiles };
+      const options = input.signal === undefined ? {} : { signal: input.signal };
+      if (job !== PLANNER_TASK_NAME) return deliverWorkflowMetadataHttp(execution, options);
+      let timing: OwnedHttpTiming | undefined;
+      let commit: string | null = null;
+      try {
+        const result = await deliverWorkflowMetadataHttp(execution, { ...options, observe: value => { timing = value; } });
+        commit = result.commit;
+        return result;
+      } finally {
+        if (timing !== undefined) await recordPlannerDelivery({ ...execution, timing, commit });
+      }
     }],
     ["write-report", async () => {
       const report = await writeWorkflowReport({ ...input, runNumber });

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { CommitShaSchema, createRootContext, DELIVERY_API_PATHS, PLANNER_API_PREFIX, writeTraceContext } from "@idhazh/common-contracts";
+import { readOwnedResponse, timeOwnedHttpResponse } from "@idhazh/serve-pipeline-apis/response";
+import type { OwnedHttpTiming } from "@idhazh/serve-pipeline-apis/response";
 import { PlanError } from "../src/api/plan-request";
 import { ServiceSettingsSchema } from "../src/config/service-settings";
 import { writeJsonLine } from "../src/logging/structured-logger";
@@ -18,7 +20,7 @@ import { retainFailureThroughCleanup } from "../src/api/retain-failure-through-c
 
 export async function deliverWorkflowMetadataHttp(input: {
   root: string; directory: string; currentRunFiles: string; runNumber: string; attempt: number; gitSha: string; job: string;
-}, options: { signal?: AbortSignal; serverEntry?: string } = {}) {
+}, options: { signal?: AbortSignal; serverEntry?: string; observe?: (timing: OwnedHttpTiming) => void } = {}) {
   const gitSha = CommitShaSchema.parse(input.gitSha);
   const request = SafePersistHttpRequestSchema.parse({
     runNumber: input.runNumber, attempt: input.attempt, paths: JSON.parse(input.currentRunFiles),
@@ -45,21 +47,36 @@ export async function deliverWorkflowMetadataHttp(input: {
       ...(options.serverEntry === undefined ? {} : { serverEntry: options.serverEntry }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       request: async (origin, signal) => {
-        const response = await fetch(`${origin}${PLANNER_API_PREFIX}${DELIVERY_API_PATHS.persistData}`, {
-          method: "POST", headers: { "content-type": "application/json", ...writeTraceContext(context) },
-          body: JSON.stringify(request), signal, timeout: false,
+        signal.throwIfAborted();
+        const timing = options.observe === undefined ? undefined : timeOwnedHttpResponse({
+          operation: context, task: DELIVERY_API_PATHS.persistData.slice(1), observe: options.observe,
         });
-        const body: unknown = await response.json();
-        if (response.status !== 200) {
-          throw readPlannerResponseError(body, {
-            ...capture, execution: { ...capture.execution, spanId: null }, limits: settings.diagnostics.failure,
+        let outcome: OwnedHttpTiming["outcome"] = "error";
+        try {
+          const response = await fetch(`${origin}${PLANNER_API_PREFIX}${DELIVERY_API_PATHS.persistData}`, {
+            method: "POST", redirect: "error", headers: {
+              "content-type": "application/json", ...(timing?.headers ?? writeTraceContext(context)),
+            },
+            body: JSON.stringify(request), signal, timeout: false,
           });
+          let bodyEnd: number | undefined;
+          const body = await readOwnedResponse(response, settings.listener.max_body_bytes, () => { bodyEnd = performance.now(); });
+          timing?.receive(response, bodyEnd);
+          if (response.status !== 200) {
+            throw readPlannerResponseError(body, {
+              ...capture, execution: { ...capture.execution, spanId: null }, limits: settings.diagnostics.failure,
+            });
+          }
+          const result = MetadataDeliveryResultSchema.parse(body);
+          if (!isMetadataDeliveryConfirmed(result, request.paths)) {
+            throw new PlanError("SAFE_PERSIST_HTTP_RESULT", "Safe-persist did not confirm the exact completed metadata paths");
+          }
+          outcome = "success";
+          return result;
+        } finally {
+          const interrupted = outcome !== "success" && (options.signal?.aborted ?? false);
+          timing?.finish(interrupted ? "cancelled" : outcome, interrupted);
         }
-        const result = MetadataDeliveryResultSchema.parse(body);
-        if (!isMetadataDeliveryConfirmed(result, request.paths)) {
-          throw new PlanError("SAFE_PERSIST_HTTP_RESULT", "Safe-persist did not confirm the exact completed metadata paths");
-        }
-        return result;
       },
     });
   } catch (error) {

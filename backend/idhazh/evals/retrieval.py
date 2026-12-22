@@ -60,7 +60,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from idhazh.embed import DIMENSIONS, DTYPE, EMBEDDER_ID, Embedder, dequantise
+from idhazh.ask_search_encoder import SearchEncoderClient
+from idhazh.pack_vectors import DIMENSIONS, DTYPE, EMBEDDER_ID, dequantise
 
 #: Where the pipeline writes the days the published site reads, one day's
 #: directory built straight from its own `YYYY-MM-DD`, never a glob.
@@ -452,18 +453,12 @@ def _dot(left: list[float], right: tuple[float, ...]) -> float:
     return sum(a * b for a, b in zip(left, right, strict=True))
 
 
-def embed_queries(root: Path, queries: tuple[LabelledQuery, ...]) -> list[list[float]]:
-    """One forward pass per query, through the weights the browser downloads.
-
-    The same file, so a vector committed by the pipeline and a query embedded
-    here come from identical weights. Nothing here reaches the network: the
-    encoder is committed under `frontend/static/`.
-    """
-    embedder = Embedder(root)
-    if not embedder.available:
-        raise FileNotFoundError("the committed encoder is missing; the measurement cannot run")
-    embedder.load()
-    return embedder.encode([query.query for query in queries])
+def embed_queries(
+    queries: tuple[LabelledQuery, ...], *, encoder: SearchEncoderClient
+) -> list[list[float]]:
+    """Embed each query through the owned encoder that writes published vectors."""
+    encoder.require_binding()
+    return encoder.encode([query.query for query in queries])
 
 
 def evaluate(

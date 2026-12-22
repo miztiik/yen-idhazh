@@ -8,17 +8,21 @@
       {
         "date": "2026-11-16",
         "score_moved": false
+      },
+      {
+        "date": "2026-12-17",
+        "score_moved": true
       }
     ],
-    "compared_from": "2026-09-12"
+    "compared_from": "2026-09-24"
   },
   "compaction_lag_days": 0,
-  "covers_through": "2026-12-10",
-  "generated_at": "2026-12-10T10:08:54Z",
+  "covers_through": "2026-12-22",
+  "generated_at": "2026-12-22T09:59:34Z",
   "routes": [
-    {"carries": "The model spent 25 h 11 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
-    {"carries": "This day ran in 5 runs, 1.33x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "12 items failed"},
-    {"carries": "388 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 3071.9 MB"},
+    {"carries": "The model spent 16 h 20 m of this.","description": "Did the runs work, and what each stage cost.","href": "/console/","id": "pipelines","label": "Pipelines","severity": 3,"worst": "45 feeds resting"},
+    {"carries": "This day ran in 3 runs, 1.33x apart on read speed.","description": "What the model wrote, how long it took, and what it got wrong.","href": "/console/model/","id": "model","label": "Summaries","severity": 3,"worst": "2 items failed"},
+    {"carries": "298 articles on this day.","description": "The hardware the model ran on, and how much it varied between runs.","href": "/console/machine/","id": "machine","label": "Hardware","severity": 2,"worst": "free swap fell to 1996.4 MB"},
     {"carries": "Summary measurements and writing costs are on Summaries.","description": "Which stories the day merged, and how close the merge line sits to pairs a person marked apart.","href": "/console/judgement/","id": "judgement","label": "Judgement","severity": 0,"worst": null},
     {"carries": "45 feeds rested over these 606 runs.","description": "Who supplied the day, and how far each feed is discounted.","href": "/console/voices/","id": "voices","label": "Voices","severity": 0,"worst": null},
     {"carries": "Every published ledger the other routes draw from, open to a question of your own.","description": "What the ledgers hold, and whatever you ask of them.","href": "/console/data-explorer/","id": "data-explorer","label": "Data explorer","severity": 0,"worst": null}
@@ -26,59 +30,6 @@
   "rows_uncompacted": 0,
   "settings_moved": {
     "changes": [
-      {
-        "date": "2026-09-14",
-        "inputs": [
-          "prompt_sha256",
-          "sanitizer_version"
-        ]
-      },
-      {
-        "date": "2026-09-15",
-        "inputs": [
-          "prompt_sha256",
-          "truncation_cap_tokens",
-          "n_ctx",
-          "extractor_version",
-          "sanitizer_version"
-        ]
-      },
-      {
-        "date": "2026-09-16",
-        "inputs": [
-          "prompt_sha256"
-        ]
-      },
-      {
-        "date": "2026-09-17",
-        "inputs": [
-          "prompt_sha256",
-          "sampling.max_think_tokens",
-          "sampling.temperature"
-        ]
-      },
-      {
-        "date": "2026-09-18",
-        "inputs": [
-          "prompt_sha256"
-        ]
-      },
-      {
-        "date": "2026-09-21",
-        "inputs": [
-          "sampling.max_answer_tokens",
-          "runtime_flags.-ctk",
-          "runtime_flags.-ctv",
-          "runtime_flags.-tb",
-          "n_batch"
-        ]
-      },
-      {
-        "date": "2026-09-22",
-        "inputs": [
-          "turn_markers_sha256"
-        ]
-      },
       {
         "date": "2026-09-24",
         "inputs": [
@@ -274,30 +225,95 @@
           "extractor_version",
           "sanitizer_version"
         ]
+      },
+      {
+        "date": "2026-12-11",
+        "inputs": [
+          "runtime_build"
+        ]
+      },
+      {
+        "date": "2026-12-14",
+        "inputs": [
+          "runtime_build",
+          "extractor_version",
+          "sanitizer_version"
+        ]
+      },
+      {
+        "date": "2026-12-15",
+        "inputs": [
+          "runtime_build"
+        ]
+      },
+      {
+        "date": "2026-12-16",
+        "inputs": [
+          "runtime_build"
+        ]
+      },
+      {
+        "date": "2026-12-17",
+        "inputs": [
+          "runtime_build"
+        ]
+      },
+      {
+        "date": "2026-12-18",
+        "inputs": [
+          "runtime_build"
+        ]
+      },
+      {
+        "date": "2026-12-19",
+        "inputs": [
+          "runtime_build",
+          "prompt_sha256",
+          "turn_markers_sha256"
+        ]
+      },
+      {
+        "date": "2026-12-20",
+        "inputs": [
+          "runtime_build",
+          "prompt_sha256",
+          "output_schema_sha256"
+        ]
+      },
+      {
+        "date": "2026-12-21",
+        "inputs": [
+          "runtime_build",
+          "prompt_sha256"
+        ]
+      },
+      {
+        "date": "2026-12-22",
+        "inputs": [
+          "runtime_build"
+        ]
       }
     ],
-    "compared_from": "2026-09-14"
+    "compared_from": "2026-09-24"
   },
   "size": {
-    "articles_to_cap": 460992,
-    "bytes": 100387263,
-    "cap_fraction": 0.09349292423576117,
-    "left_mb": 928.2632455825806,
-    "measured_days": 88,
-    "sentence": "95.7 MB of the 1 GB limit - room for about 461,000 more articles."
+    "articles_to_cap": 450700,
+    "bytes": 120941415,
+    "cap_fraction": 0.11263546999543905,
+    "left_mb": 908.6612787246704,
+    "measured_days": 89,
+    "sentence": "115.3 MB of the 1 GB limit - room for about 451,000 more articles."
   },
   "verdict": {
-    "date": "2026-12-10",
+    "date": "2026-12-22",
     "health": "amber",
     "more_runs": 0,
     "runs": [
-      {"health": "amber","label": "Run 1 is worth a look"},
+      {"health": "green","label": "Run 1 ran clean"},
       {"health": "amber","label": "Run 2 is worth a look"},
-      {"health": "amber","label": "Run 3 is worth a look"},
-      {"health": "amber","label": "Run 4 is worth a look"},
-      {"health": "amber","label": "Run 5 is worth a look"}
+      {"health": "amber","label": "Run 3 is worth a look"}
     ],
-    "sentence": "2026-12-10 ran 5 runs and published 388 of 400 planned items. 12 items failed."
+    "sentence": "2026-12-22 ran 3 runs and published 298 of 300 planned items. 2 items failed."
   },
   "version": "2026-10-11T21:00",
   "worst": {

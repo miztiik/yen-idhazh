@@ -1,4 +1,4 @@
-"""How many stories a day gathers, from which tier of source, and how far back it looks."""
+"""What a feed's record does to it - rest, flag, retire - and how far back the run reads it."""
 
 from __future__ import annotations
 
@@ -6,26 +6,41 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, Final, Self
 
-from pydantic import Field, PrivateAttr, model_validator
+from pydantic import Field, model_validator
 
 from idhazh.contracts.base import Model
 from idhazh.contracts.item_health import FailureCode
 from idhazh.contracts.knobs.removed import refuse_a_removed_knob
-from idhazh.contracts.taxonomy import SourceTierDefinition
 
+#: The settings the Python plan stage read and nothing reads now, each with the
+#: knob that answers the same question. An empty replacement means the setting is
+#: gone because what it tuned is gone. A configuration dated before 2026-12-13
+#: may still carry them and has them discarded on read; a later one is refused by
+#: name.
+RETIRED_PLAN_SETTINGS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        "availability_rest_runs": "availability_strikes_before_rest",
+        "feed_http_410_runs_before_retirement": "",
+        "robots_denied_recheck_runs": "",
+        "robots_unreachable_recheck_runs": "",
+        "max_per_source": "",
+        "max_source_share_per_day": "",
+        "tier_weights": "taxonomy.source_tiers",
+        "carriage_step": "",
+        "watchlist_bonus": "",
+        "recency_weight": "triage.recency_weight in config/feed-ingest-plan.json",
+        "recency_half_life_hours": "triage.recency_half_life_hours in config/feed-ingest-plan.json",
+        "max_age_hours": "curate_articles.global_age_ceiling_hours in config/feed-ingest-plan.json",
+        "blocked_url_markers": "harvest.url_exclusions in config/feed-ingest-plan.json",
+        "dedup_similarity_min": "",
+        "dedup_enforce": "",
+    }
+)
 
-class LegacyTierWeights(Model):
-    """Read only the named weights recorded in historical configuration fixtures."""
-
-    institution: float = Field(default=1.0, ge=0.0, le=1.0, allow_inf_nan=False)
-    trade_press: float = Field(default=0.6, ge=0.0, le=1.0, allow_inf_nan=False)
-    community: float = Field(default=0.3, ge=0.0, le=1.0, allow_inf_nan=False)
-
-
-#: The `collect` names this block used to carry, and the knob that answers the
+#: Every `collect` name this block used to carry, and the knob that answers the
 #: same question now. A config still spelling one is refused by name.
 SUPERSEDED_COLLECT_NAMES: Final[Mapping[str, str]] = MappingProxyType(
-    {"quarantine_after_failures": "availability_strikes_before_rest"}
+    {"quarantine_after_failures": "availability_strikes_before_rest", **RETIRED_PLAN_SETTINGS}
 )
 
 
@@ -36,29 +51,6 @@ UNBOUNDED_WINDOW: Final = -1
 
 
 class CollectConfig(Model):
-    _source_tier_weights: dict[int, float] = PrivateAttr(default_factory=dict)
-
-    def bind_source_tiers(self, tiers: list[SourceTierDefinition]) -> None:
-        """Resolve taxonomy's authority weights once at configuration loading."""
-        weights = {entry.id: entry.weight for entry in tiers}
-        if self.legacy_tier_weights is not None:
-            legacy = {
-                1: self.legacy_tier_weights.institution,
-                2: self.legacy_tier_weights.trade_press,
-                3: self.legacy_tier_weights.community,
-            }
-            for tier, weight in legacy.items():
-                if weights.get(tier) != weight:
-                    raise ValueError(f"collect.tier_weights conflicts with source tier {tier}")
-        self._source_tier_weights = weights
-
-    def source_tier_weight(self, tier: int) -> float:
-        """A missing configured weight is an error, never a ranking default."""
-        try:
-            return self._source_tier_weights[tier]
-        except KeyError as error:
-            raise ValueError(f"source tier {tier} has no configured weight") from error
-
     availability_strikes_before_rest: int = Field(
         default=5,
         ge=1,
@@ -69,46 +61,6 @@ class CollectConfig(Model):
             "discover.resting takes it once. It replaced quarantine_after_failures, "
             "carrying the same 5: the old name read as a policy about "
             "quarantine and this one is named for what it counts."
-        ),
-    )
-    availability_rest_runs: int = Field(
-        default=5,
-        ge=1,
-        description=(
-            "How many runs a rested feed is skipped before it is asked again. The rest "
-            "ends on its own, so a source that came back is live on that very run and a "
-            "source that is still dead costs one request per cycle rather than one per "
-            "run. Still unread: the rest lasts availability_strikes_before_rest runs, "
-            "because splitting one number into two is a change to the rest rule rather "
-            "than a rename, and the rename is what landed."
-        ),
-    )
-    feed_http_410_runs_before_retirement: int = Field(
-        default=5,
-        ge=1,
-        description=(
-            "Distinct runs that must each read HTTP 410 from one address before that "
-            "address is retired. Distinct runs and not attempts: one bad afternoon "
-            "retrying itself is one run's evidence."
-        ),
-    )
-    robots_denied_recheck_runs: int = Field(
-        default=1,
-        ge=1,
-        description=(
-            "Runs to wait before asking robots.txt again after a refusal. One, because "
-            "permission can be granted back at any moment and a refusal costs one small "
-            "request to re-establish - a longer wait buys nothing measurable and delays "
-            "a source's return."
-        ),
-    )
-    robots_unreachable_recheck_runs: int = Field(
-        default=1,
-        ge=1,
-        description=(
-            "The same, for permission we could not establish at all. Separate from the "
-            "denial cadence because the two are different facts: one is a publisher's "
-            "stated policy and the other is our own failed read."
         ),
     )
     source_yield_min_complete_days: int = Field(
@@ -197,40 +149,6 @@ class CollectConfig(Model):
             "planner ignores codes outside its failure vocabulary."
         ),
     )
-    max_per_source: int = Field(
-        default=2,
-        ge=1,
-        description=(
-            "Most items one feed may contribute to one vertical in a day. Without it, a "
-            "quiet news day is whichever blog published most."
-        ),
-    )
-    max_source_share_per_day: float = Field(
-        default=0.05,
-        gt=0.0,
-        le=1.0,
-        description=(
-            "Most of one day one feed may hold, counting every desk and every run. "
-            "max_per_source bounds a count inside one desk in one run, and a feed sits "
-            "on one desk, so what a feed can hold of a whole day is that count times "
-            "the runs the day had - a fixed number whose share moves with the day's "
-            "size. The most one feed has ever held is a small share of a busy day and "
-            "a large share of a thin one. The default is above the largest full-day "
-            "share by a factor of two, so it displaces nothing that has ever been "
-            "published; it bounds the thin day, where a fixed count is most of the "
-            "page. It is never tighter than "
-            "max_per_source for one desk in one run - a day ceiling below that would "
-            "tighten the per-desk rule, which is a different decision and was refused."
-        ),
-    )
-    legacy_tier_weights: LegacyTierWeights | None = Field(
-        default=None,
-        validation_alias="tier_weights",
-        exclude=True,
-        description=(
-            "Historical config input only; current weights belong to taxonomy.source_tiers."
-        ),
-    )
     reliability_window_days: int = Field(
         default=30,
         ge=30,
@@ -251,85 +169,10 @@ class CollectConfig(Model):
             "The lowest a reliability factor may reach. The factor scales a feed's "
             "authority and is clamped to the range [floor, 1.0], so it only ever "
             "reduces a score and never removes a feed. At 0.5 the worst a feed's "
-            "record can do is halve its authority - a two-to-one cut, never more - so "
-            "a reliable feed of a lower tier can still be caught but a single desk is "
-            "never emptied by this alone. Third of the four terms the order is built "
-            "from, and its ceiling is (1 - floor) times the best tier, which is 0.5 "
-            "today. An estimate. Only a couple of feeds in the committed record reach "
-            "the clamp at all; at a floor of 0 the worst of them would score no "
-            "authority and leave the day, which is the removal this clamp refuses."
-        ),
-    )
-    carriage_step: float = Field(
-        default=0.25,
-        ge=0.0,
-        description=(
-            "What one more of our feeds carrying the same address is worth. A flat step "
-            "that fires once at two carriers and never grows - three carriers is not "
-            "three times the story. A multiplier would double the term on a second "
-            "carrier and pay most to whatever already scored highest, which is the "
-            "opposite of what a tie-break does. What it counts is syndication rather "
-            "than agreement: carried_by counts feeds carrying one address, so two "
-            "outlets writing their own piece produce two addresses and both read 1 "
-            "(docs/architecture/publishing/layout.md). An estimate, and it is set by "
-            "two written rules rather than by a measurement, because nothing inside "
-            "the window they leave is measurable. It may not reach the smallest gap "
-            "between two configured source-tier weights, or carriage would "
-            "promote a community story past a trade-press one; and it may not fall to "
-            "ui.lead_shared_subject_weight, or a recurring subject would "
-            "outrank a story two independent feeds carried today. The default is the "
-            "midpoint of those two bounds, which is the value that stays legal when "
-            "either one is edited. "
-            "Pricing it against measured carriage, and then a loop that re-derives it "
-            "each run, are what would overturn it, with the tier step as a hard bound."
-        ),
-    )
-    watchlist_bonus: float = Field(
-        default=0.5,
-        ge=0.0,
-        description=(
-            "What a story about a subject on config/watchlist.json is worth, added "
-            "once however many watchlist entries it names. It is the fourth and "
-            "smallest of the four terms the order is built from - authority times the "
-            "feed's weight, then decayed recency, then the feed's reliability, then "
-            "this. An estimate. A watchlist subject fires several times as often as a "
-            "second feed carrying one address, so the firing-rate method discovery.md "
-            "uses for a content signal would price it far lower. That method is the "
-            "wrong instrument here: a watchlist subject is not informative because it "
-            "is rare, it is informative because a person chose it, and pricing it that "
-            "way collapses the head onto one desk. Re-pricing this against the "
-            "carriage step would move the leading block's order, so it belongs to a "
-            "loop that re-derives both together each run."
-        ),
-    )
-    recency_weight: float = Field(
-        default=0.6,
-        ge=0.0,
-        description=(
-            "How much freshness may move a score, inside the window max_age_hours "
-            "allows. It orders what is already fresh enough to publish; it is "
-            "max_age_hours, not this, that decides what is too old to add at all. "
-            "Second of the four terms the order is built from, by ceiling - and the "
-            "ceiling is most of what it is. An estimate. Almost every story is scored "
-            "within a few hours of publishing, so a half-life of most of a "
-            "day over a one-day admission window pays nearly the ceiling to everything "
-            "and separates almost nothing. Raising this weight does not fix that - it "
-            "scales a flat term. The half-life is what would, and no row owns it yet."
-        ),
-    )
-    recency_half_life_hours: float = Field(
-        default=18.0,
-        gt=0.0,
-        description=("Hours for the recency bonus to halve. At 18 h a day-old item keeps a third."),
-    )
-    max_age_hours: float = Field(
-        default=24.0,
-        gt=0.0,
-        description=(
-            "How old a story may be and still be added. A hard gate, applied to the "
-            "date we believe rather than the date the feed claimed. An article we "
-            "could not date at all is not too old - first sight is its age, so it "
-            "gets the day we found it and no more."
+            "record can do is halve its authority. An estimate. Only a couple of "
+            "feeds in the committed record reach the clamp at all; at a floor of 0 "
+            "the worst of them would score no authority and leave the day, which is "
+            "the removal this clamp refuses."
         ),
     )
     max_future_hours: float = Field(
@@ -362,43 +205,8 @@ class CollectConfig(Model):
             "the archive outgrows it. A finite value must be strictly longer than "
             "seen_window_days: the two ledgers answer the same question from opposite "
             "ends, and a cover that expires first hands an address to a first-sight "
-            "ledger that has already forgotten it. Historical Python acquisition used "
-            "this setting; the TypeScript planner declares its own history input."
-        ),
-    )
-    blocked_url_markers: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Case-insensitive substrings of a canonical address that never enter the "
-            "pool. For the promotional page a working news feed syndicates: an affiliate "
-            "product review is short declarative prose, so it is trivially entailed and "
-            "no faithfulness threshold detects it at any cut. Empty by default - the "
-            "entries are a source list and live in config/ (Guardrail #6)."
-        ),
-    )
-    dedup_similarity_min: float = Field(
-        default=0.94,
-        ge=0.0,
-        le=1.0,
-        description=(
-            "How alike two of a day's planned stories have to be, by cosine over the "
-            "headline-and-lead vectors the plan builds, before they are recorded as one "
-            "story carried at two addresses. This setting is independent of the "
-            "publication cluster recipe: the plan scores a feed's headline and lead, "
-            "not the published headline and summary. Raising it "
-            "misses duplicates; lowering it risks recording two stories as one."
-        ),
-    )
-    dedup_enforce: bool = Field(
-        default=False,
-        description=(
-            "Whether the plan-stage duplicate pass CUTS the weaker telling of a "
-            "repeated story, or only records what it would cut. False is record-only: "
-            "the pass logs each would-collapse pair against what it matched and removes "
-            "nothing, so a day is measured before it is trimmed. Turning it on cuts the "
-            "lower-ranked of each pair before the safety ceiling and changes nothing "
-            "else. It ships false, because a cut nobody has read the record of is a cut "
-            "nobody can defend."
+            "ledger that has already forgotten it. The publication step and the TypeScript "
+            "planner both read this setting, so an address one refuses the other refuses too."
         ),
     )
 

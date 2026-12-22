@@ -17,11 +17,17 @@ import re
 from collections.abc import Iterator
 from http import HTTPStatus
 from importlib.metadata import version
-from typing import Any, Final, Literal, NamedTuple, TypedDict
+from typing import Any, Final, Literal, NamedTuple
 from unicodedata import normalize
 from urllib.parse import urlsplit
 
-from idhazh.contracts.article import Article, ArticleStatus, TitleSource, UntrustedLine
+from idhazh.contracts.article import (
+    ARTICLE_WRITE_VERSION,
+    Article,
+    ArticleStatus,
+    TitleSource,
+    UntrustedLine,
+)
 from idhazh.contracts.base import derive_url_key
 from idhazh.contracts.feed_health import FetchOutcome
 from idhazh.contracts.item_health import FailureCode
@@ -32,7 +38,7 @@ from idhazh.discover import clean_title
 from idhazh.evals.metrics import _SENTENCE_SPLIT
 from idhazh.fetch import FetchResult
 from idhazh.measured import TOKENS_A_WORD_AT_THE_CUT
-from idhazh.sanitize import SANITIZER_VERSION, sanitize
+from idhazh.sanitize import sanitize, sanitizer_version
 
 #: Bumped when extraction changes shape. It is a fingerprint input, because a
 #: different extractor over the same page is a different input to the model.
@@ -111,18 +117,6 @@ def _detail(message: str) -> UntrustedLine:
     return message[:_DETAIL_MAX] or "unspecified failure"
 
 
-class _ArticleLabels(TypedDict, total=False):
-    vertical: str
-    section_id: None
-    tags: list[str]
-
-
-def _initial_labels(item: PlannedItem) -> _ArticleLabels:
-    if item.vertical is not None:
-        return {"vertical": item.vertical}
-    return {"section_id": None, "tags": []}
-
-
 def _failed(
     item: PlannedItem,
     *,
@@ -133,15 +127,13 @@ def _failed(
     source_form: SourceForm = SourceForm.UNKNOWN,
 ) -> Article:
     return Article(
-        version=Article.schema_version(),
+        version=ARTICLE_WRITE_VERSION,
         item_id=item.item_id,
         url_key=item.url_key,
-        source_url=item.source_url,
         canonical_url=item.canonical_url,
         source_id=item.source_id,
         tier=item.tier,
         source_form=source_form,
-        carried_by=item.carried_by,
         rank_score=item.rank_score,
         title=item.title,
         published_at=item.published_at,
@@ -150,8 +142,9 @@ def _failed(
         failure_code=failure_code,
         failure_detail=_detail(detail),
         extractor_version=EXTRACTOR_VERSION,
-        sanitizer_version=SANITIZER_VERSION,
-        **_initial_labels(item),
+        sanitizer_version=sanitizer_version(),
+        section_id=None,
+        tags=[],
     )
 
 
@@ -689,15 +682,13 @@ def to_article_with_source(
         title_source = TitleSource.PAGE if title is not None else None
     return Extracted(
         Article(
-            version=Article.schema_version(),
+            version=ARTICLE_WRITE_VERSION,
             item_id=item.item_id,
             url_key=item.url_key,
-            source_url=item.source_url,
             canonical_url=item.canonical_url,
             source_id=item.source_id,
             tier=item.tier,
             source_form=source_form,
-            carried_by=item.carried_by,
             rank_score=item.rank_score,
             title=title,
             title_source=title_source,
@@ -718,8 +709,9 @@ def to_article_with_source(
             status=ArticleStatus.OK,
             failure_code=signal_code,
             extractor_version=EXTRACTOR_VERSION,
-            sanitizer_version=SANITIZER_VERSION,
-            **_initial_labels(item),
+            sanitizer_version=sanitizer_version(),
+            section_id=None,
+            tags=[],
         ),
         body,
     )

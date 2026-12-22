@@ -131,7 +131,7 @@
           "task-performance"
         ],
         "days": 14,
-        "sql": "WITH hosts AS (\n  SELECT * FROM \"host-fingerprint\"\n  UNION ALL BY NAME\n  SELECT NULL::BIGINT AS server_prompt_tokens, NULL::DOUBLE AS server_prompt_seconds WHERE FALSE\n), serving AS (\n  SELECT host_unit_id, run_id, attempt, count(*) AS observations,\n         max(server_prompt_tokens) AS tokens, max(server_prompt_seconds) AS seconds\n  FROM \"task-performance\"\n  WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'\n    AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL\n  GROUP BY host_unit_id, run_id, attempt\n), paired AS (\n  SELECT h.cpu_model,\n    CASE WHEN s.observations = 1 THEN s.tokens\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_tokens END AS tokens,\n    CASE WHEN s.observations = 1 THEN s.seconds\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_seconds END AS seconds\n  FROM hosts h LEFT JOIN serving s\n    ON h.unit_id = s.host_unit_id AND h.run_id = s.run_id AND h.attempt = s.attempt\n)\nSELECT cpu_model, sum(tokens) / sum(seconds) AS prompt_tokens_per_second, count(*) AS jobs\nFROM paired WHERE tokens >= 0 AND isfinite(seconds) AND seconds > 0\nGROUP BY cpu_model ORDER BY prompt_tokens_per_second DESC"
+        "sql": "WITH hosts AS (\n  SELECT * FROM \"host-fingerprint\"\n  UNION ALL BY NAME\n  SELECT NULL::BIGINT AS server_prompt_tokens, NULL::DOUBLE AS server_prompt_seconds WHERE FALSE\n), serving AS (\n  SELECT host_unit_id, run_id, attempt, count(*) AS observations,\n         max(\"llamacpp:prompt_tokens_total\") AS tokens, max(\"llamacpp:prompt_seconds_total\") AS seconds\n  FROM \"task-performance\"\n  WHERE pipeline_name = 'digest' AND task_name = 'serve-summarizer'\n    AND task_kind = 'model-serving' AND host_unit_id IS NOT NULL\n  GROUP BY host_unit_id, run_id, attempt\n), paired AS (\n  SELECT h.cpu_model,\n    CASE WHEN s.observations = 1 THEN s.tokens\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_tokens END AS tokens,\n    CASE WHEN s.observations = 1 THEN s.seconds\n         WHEN s.observations IS NULL AND h.version >= '2026-09-19' THEN h.server_prompt_seconds END AS seconds\n  FROM hosts h LEFT JOIN serving s\n    ON h.unit_id = s.host_unit_id AND h.run_id = s.run_id AND h.attempt = s.attempt\n)\nSELECT cpu_model, sum(tokens) / sum(seconds) AS prompt_tokens_per_second, count(*) AS jobs\nFROM paired WHERE tokens >= 0 AND isfinite(seconds) AND seconds > 0\nGROUP BY cpu_model ORDER BY prompt_tokens_per_second DESC"
       },
       {
         "id": "feeds-gone-quiet",
@@ -230,8 +230,12 @@
         "judge_unclear": "#e8ce24",
         "judge_split": "#78cbee",
         "operation_written": "#258e64",
-        "operation_deferred": "#b8780d",
-        "operation_failed": "#d7485d",
+        "operation_partial": "#e2b019",
+        "operation_deferred": "#d97f14",
+        "operation_limit": "#3b769c",
+        "operation_failed": "#dc3626",
+        "operation_no_run": "#c9522b",
+        "chart_crosshair": "#1f6f4a",
         "headline_delta_good": "#148329",
         "headline_delta_bad": "#c81e1e",
         "categorical": [
@@ -294,8 +298,12 @@
         "judge_unclear": "#ffe252",
         "judge_split": "#78cbee",
         "operation_written": "#48c99b",
+        "operation_partial": "#f7ce46",
         "operation_deferred": "#f2b54b",
-        "operation_failed": "#ff677b",
+        "operation_limit": "#74b6de",
+        "operation_failed": "#ff5a52",
+        "operation_no_run": "#f0836c",
+        "chart_crosshair": "#48c99b",
         "headline_delta_good": "#38d954",
         "headline_delta_bad": "#ff5a52",
         "categorical": [
@@ -735,5 +743,5 @@
     "movement_good_light": "#2f6f5e",
     "surface_tint_alpha": 0.07
   },
-  "version": "2026-12-09"
+  "version": "2026-12-15"
 }

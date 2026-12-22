@@ -1,6 +1,6 @@
 # What the pipeline records about the machine it ran on
 
-**Last Updated**: 2026-12-07
+**Last Updated**: 2026-12-11
 
 Every host-fingerprint field, what it means and which readings are optional.
 The hardware fingerprint is reusable by any pipeline. Callers name their
@@ -50,6 +50,9 @@ for their opening fingerprint and [terminal task measurement](task-performance-a
 The Digest job captures under pipeline `digest`, job `plan-feed-ingestion`;
 the manual job keeps pipeline `feed-ingest-plan`, job `isolated-plan`.
 Task records use the API operation name, which is independent of the job.
+The Digest planted-canary job `run-model-guardrails-canaries` files its own
+fingerprint from its result-recording step, under pipeline `digest` and its own
+job and task name.
 A disabled fingerprint skips the host write without disabling timing.
 
 Council captures before each runner's admission or phase work so a refusal or
@@ -111,7 +114,7 @@ Table A - collected measurements
 | A4 | Task timing and model counters | Optional, separate ledger | Task Performance keeps task duration, model load, and server prompt and generation counters where observed. |
 | A5 | CPU and load over an item window | Optional | Whole-window busy/steal share, busy extrema and closing one-minute load. |
 | A6 | Memory and page faults | Optional | Selected process RAM, machine RAM/swap, available-memory minimum and major page-fault delta. |
-| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS, cgroup peak and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
+| A7 | Memory artifacts and copy speed | Optional | Process/sample files, server RSS and an opt-in copy benchmark. The copy probe allocates two buffers and competes for memory bandwidth. |
 | A8 | Ledger writing | Optional | Immutable files through the native writer. A pipeline chooses whether and how to publish its writes. |
 
 The live runtime is Linux with `/proc` and `/sys`, as on the Ubuntu runner.
@@ -264,6 +267,8 @@ From `services/host-probes`, run
 The single-interval command does not create hardware identities or write state files.
 
 `config/host-probes.json` owns the sampling interval, listener and read limit.
+Its `source_text` block holds the bounds of the [source-text API](source-text-api.md)
+that the same machine listener serves; sampling never reads it.
 The defaults wait 1000 milliseconds between CPU snapshots, bind loopback
 `127.0.0.1` on port 3005, and read at most 1048576 bytes (1 MiB) per proc file.
 Missing or invalid controls fail startup by field name. No environment setting
@@ -340,12 +345,12 @@ the report callback runs. A callback that does not settle fails closing at
 that deadline; it cannot keep the collector or HTTP shutdown waiting forever.
 An actual-work failure and a reporting failure remain separate errors.
 
-Digest measures the Python `plan`, shard `work`, and `assemble` commands on
-their own runners, after the existing machine listener verifies readiness.
-Checkout, dependency installation, server startup and publication are not part
-of those intervals. The closed profile is recorded through the
-[Task Performance API](task-performance-api.md#record) with the declared accounting day,
-run, attempt, shard and revision.
+Digest profiles the Python `assemble` command on its own
+runner. For Digest shard `work` and the two Council judges, profiling instead
+brackets [admitted work through local output](task-performance-api.md#time-a-task),
+not the enclosing command. The closed profile is recorded with its declared
+accounting day, run, attempt, shard and revision. Checkout, dependency
+installation, server startup and publication are not part of those intervals.
 The memory selection governs PID and machine RAM without disabling task elapsed
 time or CPU. A task may link only to its own execution's verified native
 opening capture; measurement does not take a second fingerprint.
@@ -386,9 +391,16 @@ rebinds a reused PID. Machine idle time is shared unused time, not guaranteed
 task growth capacity: these one-core process percentages do not claim a share
 of a verified target affinity or CPU quota.
 
-With machine RAM enabled, total, free and available RAM use the existing probe.
-The result also contains sampled minimum available RAM and the endpoint
-difference in machine major page faults. Independently enabled process RAM
+With machine RAM enabled, one `/proc/meminfo` read supplies each sample.
+Host Probes keeps the first observation with the lowest `MemAvailable` and
+the `MemTotal` from that same sample, even after the sample leaves bounded
+history. Task Performance files both in KiB: `machine_memory_available_min_kib`
+and `machine_memory_total_kib`. The latter measures RAM visible to the runner,
+not a process allocation, cgroup limit or opening fingerprint. If capacity is
+missing or invalid at that minimum, the minimum still stands and total is null;
+the closing sample cannot supply a substitute. Council's verified task receipts
+show the pair when known. The profile also retains the endpoint difference
+in machine major page faults. Independently enabled process RAM
 names the calling PID by default. An optional additional server requires an
 operator-supplied PID and its kernel start ticks; there is no process search.
 Start ticks are checked before
@@ -404,6 +416,31 @@ The [generic task HTTP commands](host-probe-api.md) reuse this collector for
 an explicitly pinned external target. In those results, `processes.worker`
 names the supplied target, not the probe service. The ordinary TypeScript
 wrapper still defaults to the actual calling PID.
+
+For ready work, the launcher supplies one reading per distinct process, not
+one per API route. Digest records the article worker, native model server,
+machine listener, command supervisor, the optional private shard-memory
+probe, text-analysis listener, its resource tracker, and each spawned pool
+worker. The former text-analysis launch
+wrapper is not a second process: the launcher runs the selected interpreter
+directly. The label command has its own pre-ready observation. Its pinned
+child is sampled before input and again before its parent reaps it; a
+retained exit record can supply CPU but not RAM. A lazy pool worker registers
+before its first request, so its CPU comparison starts at that observed
+point, not at an invented zero. A missed endpoint leaves CPU null without
+discarding a valid RSS sample.
+
+Both Council judges record the scoring listener, native model server, shard
+launcher, command supervisor and machine listener. Similarity's clustering
+helper belongs to the earlier draw task, not the ready judge interval.
+The machine listener hosts probing, fingerprinting and task recording in
+one PID. Named process RSS can share pages with other processes and is never
+added to estimate a task's memory charge.
+
+The [private Linux workload-group reading](host-probe-api.md#private-workload-accounting)
+is a third scope, alongside runner and PID readings. It uses the same
+ready-work window but excludes the observer and counts CPU from descendants
+that finished before the close. None of these scopes can substitute for another.
 
 Profiles are locally validated transient metadata, separate from hardware
 rows and request journals. Their business identity retains pipeline, task and
@@ -440,24 +477,25 @@ sampled observations, never an assured whole-run minimum. Its percentage is
 unavailable if the corresponding total was not retained.
 
 Generic profile results retain explicit unavailable reasons, never zero
-substitutes. They do not add native host fields, durable request fields or
-ledger rows. The manual planner report shows the host fingerprint separately;
-it does not report process or machine RAM samples.
+substitutes. Only their summarized readings are filed through Task Performance;
+profiles do not add native host fields or ledger rows. The manual planner
+report shows the host fingerprint separately; it does not report process or
+machine RAM samples.
 
 ## Digest item windows and shard memory
 
 Digest, Council, gardener and encoder comparison default to `typescript`;
 `off` disables collection. Digest captures hardware once per runner and records
-the model close separately in Task Performance. Its item windows and private
-shard memory samples also use TypeScript. Without a listener, the item still
-runs and logs progress; the missing measurements stay unknown.
+the model close separately in Task Performance. Native Work opens item
+windows on the same owned machine listener; it does not start another service.
+Without a verified window, the item still settles and the missing measurements
+stay unknown.
 
 The item watch opens immediately before model work and closes when the work
 stage has finished that item's model and optional scoring work. Fetch,
 extraction and time in the queue are not in this window. The
 [versioned item command](host-probe-api.md#item-windows) uses the already
-configured heartbeat interval for interior polls, but the application owns
-its heartbeat separately. Whole-item CPU busy and steal come from opening
+configured heartbeat interval for interior polls. Whole-item CPU busy and steal come from opening
 and closing `/proc/stat` counters. Idle and I/O wait are not busy; steal is
 separate and stays null if either endpoint lacks it. Guest time is not counted
 twice and a reset invalidates that comparison. Busy minimum and maximum include
@@ -473,20 +511,20 @@ per-item peak. Major faults are the difference between the pinned server's
 endpoint counters; an absent or reset counter stays null. Linux start ticks
 are checked around status reads, so a different process cannot supply
 closing data. Item-health retains its byte units and existing null cells.
-CPU, load and the heartbeat remain active when memory profiling is off.
+The legacy `python_rss_*` columns still carry the worker's process readings,
+now from the native Work process. CPU and load remain active when memory
+profiling is off.
 
 The private shard sampler starts after model readiness and runs independently
 of individual items, until the pinned server is gone or the workflow closes
 it. The sampler reads available, total and committed machine RAM and records
 the visible Python process count and resident memory from the same census.
-It reads the runner's selected memory cgroup, not an assumed mount root:
-current charge appears in `rss-samples.jsonl` and the lifetime peak in
-`memory-peak.txt`. Unavailable group readings are not replaced with the
-root group's counters. `python-procs.jsonl` keeps the private per-process
-roll-call without executable paths or arguments. Job logs report aggregates
-only. The same shard artifact and two-day retention apply; raw
+`rss-samples.jsonl` keeps the aggregates and `python-procs.jsonl` the private
+per-process census without executable paths or arguments. Job logs report
+aggregates only. The same shard artifact and two-day retention apply; raw
 model counters remain a separate measurement in the artifact. None of these
-sample or roll-call rows enters a ledger or an HTTP response.
+sample or census rows enters a ledger or an HTTP response. The sampler does
+not read runner-group charge or its lifetime peak.
 
 `config/host-probes.json` controls `shard_memory`: the 15-second interval
 cannot observe shorter RSS spikes; the 8,192-entry scan limit makes a
@@ -858,11 +896,15 @@ worker shard in one attempt. The producer uses the verified closing loopback
 | Column | Type | What it is | What it is for |
 | --- | --- | --- | --- |
 | `model_load_ms` | float? | Historical-only: milliseconds between the server's legacy `loading model` and `model loaded` markers (included context setup); null on new model-serving rows | Preserved for older host-fingerprint records. Not an exact weights-load time, and no longer scraped from server logs |
-| `server_prompt_tokens` | int? | Prompt tokens llama-server itself counted reading, cached tokens excluded | **The second instrument.** The item ledger's own answer is `sum(input_tokens) - sum(cached_tokens)`, and arithmetic over that ledger cannot check that ledger |
-| `server_prompt_seconds` | float? | Seconds llama-server itself counted reading prompts | The other half. A rate is a ratio, and the 80 percent defect this check caught in August 2026 was in the numerator, so one cell alone could not see it |
-| `server_generation_tokens` | int? | Exact token count from `llamacpp:tokens_predicted_total` | Numerator for measured generation throughput |
-| `server_generation_seconds` | float? | Seconds from `llamacpp:tokens_predicted_seconds_total` | Generation time, not the elapsed lifetime or a request stopwatch |
-| `server_context_peak_tokens` | int? | Council's closing `llamacpp:n_tokens_max` | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
+| `llamacpp:prompt_tokens_total` | int? | Prompt tokens llama-server counted reading, cached tokens excluded | Checks the item ledger's own reading: `sum(input_tokens) - sum(cached_tokens)` |
+| `llamacpp:prompt_seconds_total` | float? | Seconds llama-server counted reading prompts | Denominator for measured prompt throughput |
+| `llamacpp:tokens_predicted_total` | int? | Number of tokens llama-server counted generating | Numerator for measured generation throughput |
+| `llamacpp:tokens_predicted_seconds_total` | float? | Seconds llama-server counted generating tokens | Generation time, not the elapsed lifetime or a request stopwatch |
+| `llamacpp:n_tokens_max` | int? | Council's closing context high-water mark | Largest observed prompt-plus-generation sequence in a single slot, not the configured context window |
+
+Task Performance stores the series names exactly as the server exports them.
+Quote them as SQL identifiers, for example `"llamacpp:prompt_tokens_total"`.
+The old host-fingerprint prompt fields are only a historical fallback.
 
 In the pinned b12359 server, the post-decode hook takes the maximum of the
 previous value and every slot's sequence length. The metric state in the
@@ -902,7 +944,8 @@ The same worker samples its Linux cgroup v2 `cpu.stat` at those loop boundaries.
 `cgroup_throttled_usec` records the added throttled microseconds. These are
 group-wide deltas, not per-process CPU time or a share of wall time. Both are
 null if either sample is missing, the cgroup changes, or a counter decreases.
-The existing whole-task CPU busy and steal percentages keep their own interval.
+The loop readings are not whole-work CPU or RAM; those use the ready-work
+interval and bracket verification and local export as well as inference.
 
 ## Identity names
 

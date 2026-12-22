@@ -1,7 +1,7 @@
 /** Which settled item failures must not be retried again on the same UTC day? */
 import { z } from "zod";
 import { DateStampSchema, ItemHealthFailureCodeSchema, Sha256Schema } from "@idhazh/common-contracts";
-import type { LedgerRowProjectionContract } from "./read-parquet";
+import type { LedgerRowProjectionContract } from "@idhazh/ledger-file-writer";
 import { ITEM_HEALTH_ROW_SCHEMA_VERSION } from "./item-health-version";
 
 export const ItemHealthFailureProjectionSchema = z.strictObject({

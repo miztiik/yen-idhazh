@@ -39,22 +39,17 @@ class LedgerStaging:
     resolves it with `importlib` - a renamed or deleted writer fails that test
     rather than going unchecked. `symbol` is `None` only where there is no
     single resolvable attribute to point at: a person's own run, a writer in
-    another language, or a capability still ahead of its writer (Guardrail
+    another language, a ledger whose writer was removed and whose saved rows stay
+    readable, or a capability still ahead of its writer (Guardrail
     #3). The two fields can
     disagree in only one direction - `symbol` is `None` only when `writer`
     says there is nothing to follow - so a filled-in `symbol` always has a
     `writer` to match.
 
-    `job_labels` is the subset of `{"plan", "work", "assemble"}` - the three
-    `digest.yml` commit labels `_harness.COMMIT_STAGED_PATHS` covers - whose
-    job must stage this ledger's path, checked by
-    `test_every_store_is_staged_by_the_job_whose_stage_writes_it`. Empty means
-    no `digest.yml` commit job writes it today: a council tenant resolved from
-    config, a gardener task (its own workflow, not a commit label here), or a
-    person's own run. `job_labels` and `symbol` are independent facts - a
-    ledger can be written by resolvable Python and still carry no job label,
-    because the module that calls it is reached only through a tenant or a
-    gardener task rather than through a `digest.yml` job.
+    `job_labels` records the Digest jobs that stage this ledger's path. The
+    native jobs authorize their actual writes from verified receipts and
+    registrations, not from this table. A resolvable Python writer may still
+    carry no Digest label, such as a Gardener task or independent backfill.
     """
 
     writer: str
@@ -72,12 +67,12 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
             "Digest publisher's independently verified optional corpus group; "
             "native preparation alone grants no mandatory ledger staging authority"
         ),
-        symbol="utilities.prepare_corpus_publication.preparation",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.VISUAL_DESIGN_ATTEMPTS: LedgerStaging(
-        writer="idhazh.telemetry.visual_attempts.record, as each work item settles its visual",
-        symbol="idhazh.telemetry.visual_attempts.record",
+        writer="Native Digest Work records each settled visual decision; no Python producer symbol",
+        symbol=None,
         job_labels=frozenset({"work"}),
     ),
     LedgerName.FEED_INGEST_PLAN_DISCOVERED_ARTICLES: LedgerStaging(
@@ -121,8 +116,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.RUN_SHARDS: LedgerStaging(
-        writer="idhazh.telemetry.run_shards.record, after assemble writes run.json",
-        symbol="idhazh.telemetry.run_shards.record",
+        writer="Digest Publisher files manifest counts; Python backfill remains independent.",
+        symbol="idhazh.telemetry.run_shards.backfill",
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.STORY_GROUPING: LedgerStaging(
@@ -131,43 +126,46 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.STORY_CLUSTERS: LedgerStaging(
-        writer="Digest publisher binds accepted cluster state to the exact Assembly digest",
-        symbol="idhazh.telemetry.publish.story_clusters.record",
+        writer=(
+            "TypeScript packages/ledger-file-writer/src/story-clusters-ledger.ts binds "
+            "accepted cluster state to the exact Assembly digest; no Python producer symbol"
+        ),
+        symbol=None,
         # The publisher must verify the row as part of the digest, not as a generic raw write.
         job_labels=frozenset(),
     ),
     LedgerName.TOP_STORIES_SELECTED_TOP_STORIES: LedgerStaging(
-        writer="Digest assembly publication, after Top stories selection of the candidate digest",
-        symbol="idhazh.telemetry.publish.top_stories.record",
+        writer="Digest Publisher files the verified selection for the candidate digest.",
+        symbol=None,
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.TOP_STORIES_SELECTION_RUNS: LedgerStaging(
-        writer="Digest assembly publication, after Top stories selection of the candidate digest",
-        symbol="idhazh.telemetry.publish.top_stories.record_selection_run",
+        writer="Digest Publisher files the verified selection run, including zero-lead results.",
+        symbol=None,
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.SEEN: LedgerStaging(
-        writer="Saved first-sight rows from the former Python plan stage",
-        symbol="idhazh.ledger.rows.append_seen",
-        job_labels=frozenset({"plan"}),
+        writer="No writer; the saved first-sight rows stay readable and the gardener packs them",
+        symbol=None,
+        job_labels=frozenset(),
     ),
     LedgerName.FEED_HEALTH: LedgerStaging(
         writer="Saved Python feed observations and the local canary",
         symbol="idhazh.ledger.persist",
-        job_labels=frozenset({"plan"}),
+        job_labels=frozenset(),
     ),
     LedgerName.ITEM_HEALTH: LedgerStaging(
         writer=(
-            "idhazh.stages.record.stage_record, and idhazh.stages.assemble.stage_assemble "
-            "over the day's catch-up, both through the ledger door"
+            "Native Digest Record files sealed Work rows; Publisher fills the day's census "
+            "through the native ledger writer"
         ),
-        symbol="idhazh.stages.record.stage_record",
+        symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.HOST_FINGERPRINT: LedgerStaging(
         writer="TypeScript Host Fingerprints API writes the opening hardware capture",
         symbol=None,
-        job_labels=frozenset({"plan", "work", "assemble"}),
+        job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.TASK_PERFORMANCE: LedgerStaging(
         writer="TypeScript Host Probes API; digest verifies named receipts for its raw day",
@@ -175,11 +173,8 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.SUMMARY_QUALITY_EVALS: LedgerStaging(
-        writer=(
-            "idhazh.evals.writer.file_measurements, called by a work shard as each item "
-            "settles and by assemble over the whole day afterwards"
-        ),
-        symbol="idhazh.evals.writer.file_measurements",
+        writer="Native Digest Record files sealed evaluation rows; no Python producer symbol",
+        symbol=None,
         job_labels=frozenset({"work", "assemble"}),
     ),
     LedgerName.ITEM_HEALTH_SUMMARY: LedgerStaging(
@@ -192,14 +187,14 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.PUBLISHED: LedgerStaging(
-        writer="idhazh.ledger.rows.append_published, called by `python -m idhazh assemble`",
-        symbol="idhazh.ledger.rows.append_published",
+        writer="Digest Publisher files the newly admitted published article addresses.",
+        symbol=None,
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.FEED_RETIREMENTS: LedgerStaging(
-        writer="Saved endpoint retirements from the former Python acquisition and yield fold",
-        symbol="idhazh.telemetry.source_health.file_retirements",
-        job_labels=frozenset({"plan", "assemble"}),
+        writer="No writer; the saved retirements stay readable and the gardener packs them",
+        symbol=None,
+        job_labels=frozenset(),
     ),
     LedgerName.VISUAL_PRUNES: LedgerStaging(
         writer=(
@@ -210,23 +205,16 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
         job_labels=frozenset(),
     ),
     LedgerName.COUNTERFACTUAL_SCORES: LedgerStaging(
-        writer="Saved ranking comparisons from the former Python plan stage",
+        writer="No writer; the saved comparisons stay readable and the gardener packs them",
         symbol=None,
-        job_labels=frozenset({"plan"}),
-    ),
-    LedgerName.DIGEST_RUN_PLAN: LedgerStaging(
-        writer="Record the verified selection through the ledger door",
-        symbol="idhazh.stages.plan.stage_selected_plan",
-        job_labels=frozenset({"plan"}),
+        job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_HOLDOUT_PAIRS: LedgerStaging(
         writer=(
-            "a person, running `backend/utilities/sample_sheet.py --harvest` to file the "
-            "marks of one labelling through the ledger door. A person labels when they "
-            "choose rather than when a day publishes, so no job writes it and no job "
-            "stages it"
+            "TypeScript services/content-similarity-judge/src/build-holdout-sheet-cli.ts "
+            "(--harvest) through packages/ledger-file-writer; no Python producer symbol"
         ),
-        symbol="utilities.sample_sheet.harvest",
+        symbol=None,
         job_labels=frozenset(),
     ),
     LedgerName.CONTENT_SIMILARITY_JUDGE_PAIR_VERDICTS: LedgerStaging(
@@ -263,27 +251,20 @@ REGISTRY: Final[dict[LedgerName, LedgerStaging]] = {
     ),
     LedgerName.TRACES: LedgerStaging(
         writer=(
-            "idhazh.stages.work.trace_sink opens a file sink on its own path helper "
-            "for a work shard that has tracing enabled"
+            "Native Digest Work records checked spans when the trace family is active; "
+            "no Python producer symbol"
         ),
-        symbol="idhazh.stages.work.trace_sink",
+        symbol=None,
         job_labels=frozenset({"work"}),
     ),
     LedgerName.DAY_METRICS: LedgerStaging(
-        writer=(
-            "idhazh.telemetry.publish.day_metrics.write, one JSON record per published "
-            "day, called by `python -m idhazh assemble`"
-        ),
-        symbol="idhazh.telemetry.publish.day_metrics.write",
+        writer="Digest Publisher writes one JSON record for the published day.",
+        symbol=None,
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.DIGEST_FRAGMENTS: LedgerStaging(
-        writer=(
-            "idhazh.stages.assemble.stage_assemble, writing one JSON block per run of a "
-            "date through the path idhazh.assemble.fragment_path names, called by "
-            "`python -m idhazh assemble`"
-        ),
-        symbol="idhazh.assemble.fragment_path",
+        writer="Digest Publisher files the immutable JSON fragment for a newly accepted run.",
+        symbol=None,
         job_labels=frozenset({"assemble"}),
     ),
     LedgerName.GARDENER: LedgerStaging(

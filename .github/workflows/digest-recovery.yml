@@ -1,81 +1,111 @@
 name: Digest assembly recovery
 
-# Finish saved worker output with current code; never dispatch plan or work jobs.
+# Finish saved worker output with current code; never dispatch planner or work jobs.
 on:
   workflow_dispatch:
     inputs:
+      source:
+        description: 'Recover a Content refresh run, or publish independent Plan and Work'
+        type: choice
+        options: [retained, handoff]
+        default: retained
       source_run:
-        description: 'Completed Content refresh run ID with retained plan and items'
-        required: true
+        description: 'Completed Content refresh run ID with its retained planner file and items'
+        required: false
       check_only:
         description: 'Assemble and check without committing a production day'
         type: boolean
         default: true
+      plan:
+        description: 'Handoff only: exact Plan artifact reference JSON'
+        required: false
+      work:
+        description: 'Handoff only: exact Work index reference JSON'
+        required: false
 
 permissions:
   contents: write
   actions: read
 
 concurrency:
-  group: digest-recovery-${{ github.event.inputs.source_run }}
+  group: digest-recovery-${{ inputs.source == 'handoff' && 'handoff' || inputs.source_run }}
   cancel-in-progress: false
 
 jobs:
   assemble:
+    name: Assemble and publish digest
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Twice the `assemble` publication deadline in config/push-retry.json, as in digest.yml.
+    timeout-minutes: 60
+    env:
+      PUBLISHER_WORKSPACE: backend/var/publication/assemble
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/publication-runtime
-      - name: Install the encoder's machine runtime without recording
-        uses: ./.github/actions/machine-apis
-        with:
-          publication_runtime_ready: 'true'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install
-        run: python -m pip install -e . -e services/cluster-stories services/local_api_host
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install the site
-        working-directory: frontend
-        run: npm ci
-      - name: Install Top stories API
+      - uses: ./.github/actions/digest-publisher-runtime
+      - name: Prepare private recovery workspace
         run: |
-          bun install --frozen-lockfile --cwd services/serve-pipeline-apis
-          bun install --frozen-lockfile --cwd services/top-stories
-      - uses: ./.github/actions/prepare-story-services
-        id: story_services
-      - name: Recover assembly through the normal publication checks
+          umask 077
+          mkdir -p "$PUBLISHER_WORKSPACE"
+      - name: Recover digest through the normal publication checks
         id: recover
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_RUN: ${{ inputs.source_run }}
+          SOURCE: ${{ inputs.source || 'retained' }}
+          PLAN_REFERENCE: ${{ inputs.plan }}
+          WORK_REFERENCE: ${{ inputs.work }}
+          DIGEST_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CHECK_ONLY: ${{ inputs.check_only }}
-          STORY_PRESET: ${{ steps.story_services.outputs.preset }}
         run: |
           set -euo pipefail
-          MODE=()
-          if [ "$CHECK_ONLY" = "true" ]; then
-            MODE=(--check-only)
-          fi
-          bun run --no-install services/top-stories/src/run-top-stories-task.ts \
-            "${{ github.run_id }}" "${{ github.run_attempt }}" -- \
-            bun run --no-install services/text-encoder/src/run-text-encoder-task.ts -- \
-            --preset "$STORY_PRESET" -- \
-            python -m cluster_stories.run_digest_task recover "$SOURCE_RUN" "${MODE[@]}"
+          case "$CHECK_ONLY" in
+            true) mode=(--mode check-only) ;;
+            false) mode=(--mode publish --permit-push) ;;
+            *) echo "::error::Recovery mode was not provided"; exit 1 ;;
+          esac
+          case "$SOURCE" in
+            retained)
+              [[ -n "$SOURCE_RUN" && -z "$PLAN_REFERENCE" && -z "$WORK_REFERENCE" ]] \
+                || { echo "::error::Retained mode requires only source_run"; exit 1; }
+              source_args=(--source retained --source-run-id "$SOURCE_RUN") ;;
+            handoff)
+              [[ -z "$SOURCE_RUN" && -n "$PLAN_REFERENCE" && -n "$WORK_REFERENCE" ]] \
+                || { echo "::error::Handoff mode requires both references and no source_run"; exit 1; }
+              source_args=(--source handoff --plan "$PLAN_REFERENCE" --work "$WORK_REFERENCE") ;;
+            *) echo "::error::Recovery source was not provided"; exit 1 ;;
+          esac
+          bun run --no-install services/digest-publisher/src/run-digest-publisher.ts \
+            "${source_args[@]}" "${mode[@]}" \
+            --runner ubuntu-latest --workspace "$PUBLISHER_WORKSPACE"
+      - name: Rebuild the site against the confirmed publication
+        if: ${{ !inputs.check_only }}
+        working-directory: frontend
+        run: npm run build
+      - name: Bundle gate - encoder, page ceilings and payload ceilings
+        if: ${{ !inputs.check_only }}
+        working-directory: frontend
+        run: npm run bundle-gate
+      # Work evidence that was refused or could not land marks the job red only after
+      # the day is published and gated.
+      - name: Fail when Work evidence did not land
+        if: ${{ !cancelled() && contains(fromJSON('["refused","not-landed"]'), steps.recover.outputs.work_evidence) }}
+        env:
+          WORK_EVIDENCE: ${{ steps.recover.outputs.work_evidence }}
+        run: |
+          echo "::error title=Work evidence::Work evidence outcome: ${WORK_EVIDENCE}"
+          exit 1
       - name: Retain recovery evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: recovery-evidence
-          path: backend/var/publication/assemble/
+          path: |
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/hono-server-digest-publisher.*
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/hono-server_digest-publisher_*.log
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-command-result.json
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/publisher-receipt.json
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/checked-candidate/
+            ${{ env.PUBLISHER_WORKSPACE }}/attempt-*/task-performance/
           retention-days: 7
           if-no-files-found: ignore

@@ -58,7 +58,7 @@ console.log(`measured ${new Date().toISOString()}`);
 
 The origin, `https://miztiik.github.io`, is 25 bytes. Removing it leaves the request target: path plus query. The longest answered request target is 8,192 bytes: 8,217 minus 25. The first refused request target is 8,193 bytes: 8,218 minus 25.
 
-## Query size in force
+## Query size at the original measurement
 
 The Data explorer page link must leave room for the path, every ledger name and a custom span with `from=YYYY-MM-DD` and `end=YYYY-MM-DD`. The address writer uses `URLSearchParams`, so each comma between ledgers is `%2C`, three bytes.
 
@@ -88,9 +88,11 @@ The configured cap is 6,855 characters. Registering the six feed planning
 ledgers increases fixed overhead by 97 bytes; the previous 6,942-character
 question would use 8,288 bytes. The editor therefore accepts 87 fewer
 characters, about 1.3 percent less, to preserve all-ledger share links.
-The unchanged address test checks that the question fits at the new cap and is
-left out one character later. The cap is tied to that fixed test input; the
-byte limit remains the final guard for other question text.
+The cap is tied to that fixed test input; the byte limit remains the final
+guard for other question text. With the larger Parquet catalog, shared links
+[compress the ledger hint](../../architecture/publishing/data-explorer-state.md#shared-addresses)
+when the plain list will not fit. The address test uses every enabled
+production and trial name at the same SQL cap and request-target limit.
 
 ## What would make this stale
 

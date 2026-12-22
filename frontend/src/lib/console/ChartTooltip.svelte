@@ -2,12 +2,14 @@
 	/** Show one viewport-fitted chart reading. */
 	import { onMount } from 'svelte';
 	import { CHART_HOVER_EVENT, hoverPosition, type ChartHover } from '$lib/charts/readout-hover';
+	import GardenerMark from '$lib/console/operations/GardenerMark.svelte';
 
 	let { enabled }: { enabled: boolean } = $props();
 	let active = $state.raw<Extract<ChartHover, { reading: object }> | null>(null);
 	let tooltip = $state<HTMLElement | null>(null);
 	let size = $state({ width: 0, height: 0, gap: 0 });
 	let viewport = $state({ width: 0, height: 0 });
+	let openedScroll = { x: 0, y: 0 };
 	const position = $derived(active === null ? { left: 0, top: 0 } : hoverPosition(active, size, viewport, size.gap));
 	const clear = () => { active = null; };
 
@@ -20,12 +22,23 @@
 				if (active?.source === detail.source) clear();
 			} else if (enabled || detail.selection) {
 				viewport = { width: window.innerWidth, height: window.innerHeight };
+				openedScroll = { x: window.scrollX, y: window.scrollY };
 				active = detail;
 			}
 		};
 		const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') clear(); };
 		const outside = (event: Event) => {
 			if (!(event.target instanceof Node) || !tooltip?.contains(event.target)) clear();
+		};
+		const onScroll = (event: Event) => {
+			if (
+				(event.target === document || event.target === document.documentElement || event.target === document.body) &&
+				window.scrollX === openedScroll.x &&
+				window.scrollY === openedScroll.y
+			) {
+				return;
+			}
+			outside(event);
 		};
 		const dismissSelection = (event: PointerEvent) => {
 			if (active?.selection && event.target instanceof Node && !active.source.contains(event.target)) outside(event);
@@ -34,14 +47,14 @@
 		document.addEventListener('keydown', escape);
 		document.addEventListener('focusin', outside);
 		document.addEventListener('pointerdown', dismissSelection);
-		window.addEventListener('scroll', outside, true);
+		window.addEventListener('scroll', onScroll, true);
 		window.addEventListener('resize', clear);
 		return () => {
 			document.removeEventListener(CHART_HOVER_EVENT, hover);
 			document.removeEventListener('keydown', escape);
 			document.removeEventListener('focusin', outside);
 			document.removeEventListener('pointerdown', dismissSelection);
-			window.removeEventListener('scroll', outside, true);
+			window.removeEventListener('scroll', onScroll, true);
 			window.removeEventListener('resize', clear);
 		};
 	});
@@ -78,12 +91,18 @@
 		<dl>
 			{#each active.reading.entries.filter((entry) => !entry.held) as entry, index (index)}
 				<div>
-					<dt>{#if entry.swatch}<span
-						class="swatch"
-						class:outline={entry.swatchStyle === 'outline'}
-						style:background={entry.swatchStyle === 'outline' ? 'transparent' : entry.swatch}
-						style:border-color={entry.swatchStyle === 'outline' ? entry.swatch : undefined}
-					></span>{/if}{entry.label}</dt>
+					<dt>
+						{#if entry.swatchMark}
+							<span class="mark-slot"><GardenerMark kind={entry.swatchMark} size={11} /></span>
+						{:else if entry.swatch}
+							<span
+								class="swatch"
+								class:outline={entry.swatchStyle === 'outline'}
+								style:background={entry.swatchStyle === 'outline' ? 'transparent' : entry.swatch}
+								style:border-color={entry.swatchStyle === 'outline' ? entry.swatch : undefined}
+							></span>
+						{/if}{entry.label}
+					</dt>
 					{#if entry.value !== ''}<dd>{entry.value}</dd>{/if}
 				</div>
 			{/each}
@@ -119,9 +138,10 @@
 	.selection { pointer-events: auto; }
 	.selection dl { overflow-y: auto; }
 	dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--console-control-gap); }
-	dt { color: var(--color-text-secondary); }
+	dt { color: var(--color-text-secondary); display: inline-flex; align-items: center; }
 	dd { margin: 0; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
-	.swatch { display: inline-block; inline-size: var(--console-small-size); block-size: var(--console-small-size); margin-inline-end: var(--console-control-padding-block); vertical-align: middle; border: 1px solid var(--color-rule-strong); box-sizing: border-box; }
+	.mark-slot { display: inline-flex; align-items: center; margin-inline-end: var(--console-control-padding-block); }
+	.swatch { display: inline-block; inline-size: var(--console-small-size); block-size: var(--console-small-size); margin-inline-end: var(--console-control-padding-block); vertical-align: middle; border: 1px solid var(--color-rule-strong); box-sizing: border-box; flex: none; }
 	.swatch.outline { border-width: 1.5px; }
 	p { margin: 0; color: var(--color-text-tertiary); }
 </style>

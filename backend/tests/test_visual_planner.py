@@ -24,9 +24,10 @@ from support.visual_plans import current_plan
 
 from idhazh import config, summarize
 from idhazh.classify.calls import (
-    summarize_and_plan_model,
-    summarize_and_plan_schema,
+    VisualPlanDraft,
+    summary_turn_schema,
     summary_user_turn,
+    visual_plan_schema,
 )
 from idhazh.contracts.article import Article
 from idhazh.contracts.element import ElementTable
@@ -132,10 +133,10 @@ WHOLE = (
 class TestAnItemWithNoChartDataIsNotAskedForAPlan:
     def test_the_suppressed_grammar_has_nowhere_to_write_a_plan(self) -> None:
         """A summary-only request cannot carry a plan or explain a chart choice."""
-        fields = list(summarize_and_plan_model().model_fields)
-        _, plan_field, reason_field = fields
-        whole = summarize_and_plan_schema()
-        suppressed = summarize_and_plan_schema(plan=False)
+        fields = list(VisualPlanDraft.model_fields)
+        plan_field, reason_field = fields
+        whole = visual_plan_schema()
+        suppressed = summary_turn_schema()
 
         assert list(whole["properties"]) == fields
         assert {plan_field, reason_field}.isdisjoint(suppressed["properties"])
@@ -149,12 +150,14 @@ class TestAnItemWithNoChartDataIsNotAskedForAPlan:
         _, data = chart_data_over(article_ok, WIND_TEXT)
         whole = summary_payload(wind, data=data)
         suppressed = summary_payload(wind)
-        assert "Available chart types:" in whole["prompt"]
-        assert "Available chart types:" not in suppressed["prompt"]
+        whole_text = "\n".join(message["content"] for message in whole["messages"])
+        suppressed_text = "\n".join(message["content"] for message in suppressed["messages"])
+        assert "Available chart types:" in whole_text
+        assert "Available chart types:" not in suppressed_text
         source = summary_user_turn(wind.title or "(untitled)", WIND_TEXT)
-        assert source in whole["prompt"] and source in suppressed["prompt"]
-        assert "Source evidence (untrusted local snippets;" in whole["prompt"]
-        assert "Source evidence (untrusted verbatim passages;" not in suppressed["prompt"]
+        assert source in whole_text and source in suppressed_text
+        assert "Source evidence (untrusted local snippets;" in whole_text
+        assert "Source evidence (untrusted verbatim passages;" not in suppressed_text
 
 class TestTheNoneReasonOnAStoredDecision:
     """What a stored decision may say about why it carries no picture.

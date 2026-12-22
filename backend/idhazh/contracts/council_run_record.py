@@ -26,6 +26,7 @@ from typing import Any, ClassVar, Literal, Self
 from pydantic import Field, model_validator
 
 from idhazh.contracts.base import ChangelogEntry, Contract, DateStamp, RunId, Slug, Timestamp
+from idhazh.contracts.ledger_name import LedgerName
 
 # The council records any tenant name it hosts; this bound keeps the row narrow.
 JUDGE_ID_MAX_LENGTH = 64
@@ -66,6 +67,11 @@ class CouncilRunRecord(Contract):
     __schema_stem__: ClassVar[str] = "council-run-record"
     __changelog__: ClassVar[tuple[ChangelogEntry, ...]] = (
         ChangelogEntry(
+            version="2026-12-15",
+            change="Name the refused ledger on failed settlement; older rows leave it unknown.",
+            why="An error class alone cannot identify the evidence that needs repair.",
+        ),
+        ChangelogEntry(
             version="2026-11-05",
             change="Allow zero parts on preparation and settlement records.",
             why="No-work preparation does not create shard jobs.",
@@ -82,13 +88,8 @@ class CouncilRunRecord(Contract):
         ),
         ChangelogEntry(
             version="2026-09-21T12:00",
-            change="`shard` carries two reserved values below zero.",
-            why="The two units that run once a date could not file a row at all.",
-        ),
-        ChangelogEntry(
-            version="2026-09-21",
-            change="Initial shape: the unit, its clock, its outcome and the hosted cost.",
-            why="Nothing recorded whether the council's own pipeline worked.",
+            change="Earlier changes are in git history.",
+            why="Retained rows keep their original stamps.",
         ),
     )
 
@@ -164,11 +165,23 @@ class CouncilRunRecord(Contract):
             "much of a step was the model and how much was everything else."
         ),
     )
+    refused_ledger: LedgerName | None = Field(
+        default=None,
+        description=(
+            "The registered ledger that refused this tenant's failed settlement, including "
+            "withdrawn and skipped UTC dates; unknown on older rows and other failures."
+        ),
+    )
 
     @model_validator(mode="after")
     def _a_failed_step_names_its_fault(self) -> Self:
         if (self.outcome is ShardOutcome.FAILED) != (self.fault == "raised"):
             raise ValueError("fault is raised exactly when outcome is failed")
+        if self.refused_ledger is not None and (
+            self.outcome is not ShardOutcome.FAILED
+            or self.evaluation_step is not EvaluationStep.COMBINE_JUDGE_RESULTS
+        ):
+            raise ValueError("refused_ledger names only a failed settlement")
         return self
 
     @model_validator(mode="after")

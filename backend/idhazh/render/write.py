@@ -13,22 +13,15 @@ gone with the renderer.
 from __future__ import annotations
 
 import logging
-import re
 import tempfile
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
-from pydantic import ValidationError
-
-from idhazh import assemble, completed_writes, telemetry
-from idhazh.contracts.base import ITEM_ID_PATTERN
-from idhazh.contracts.digest_day import DigestDay
+from idhazh import completed_writes, telemetry
 from idhazh.contracts.element import ElementTable
 from idhazh.contracts.item_health import ItemStage
 from idhazh.contracts.knobs.visuals import VisualsConfig
 from idhazh.contracts.visual import VisualPlan
-from idhazh.contracts.visual_data import VisualData
 from idhazh.contracts.visual_decision import (
     VisualDecision,
     VisualKind,
@@ -36,10 +29,10 @@ from idhazh.contracts.visual_decision import (
 )
 from idhazh.render.chart import CompileError, compile_chart
 from idhazh.sanitize import sanitize
+from idhazh.utc_clock import utc_now
 
 LOG: Final = logging.getLogger("idhazh")
 
-PUBLIC_ROOT: Final = Path("frontend/public/digest")
 #: What a visual's published data is filed as. It was `.svg` until 2026-09-13,
 #: when the drawing moved into the reader's browser and the marks became the
 #: only thing the pipeline publishes for a picture.
@@ -70,37 +63,6 @@ def asset_relpath(date: str, item_id: str) -> str:
     return f"digest/{year}/{month}/{day}/{item_id}{SUFFIX}"
 
 
-def assets_in_day(public_root: Path, date: str) -> set[str]:
-    """Every file this day's directory holds for its items, as the writer files them.
-
-    The inverse of `asset_relpath`: that one asks what path an item should have,
-    this one asks what is actually on disk. Reading the directory is no longer
-    allowed to decide a *name* - that is what raced two runs onto one path - but
-    a caller that needs to compare the directory against a payload has to read
-    it. `idhazh check-publication` is that caller: a file no item names is weight the
-    reader pays for and will never see.
-
-    **What makes a file one of these is that it is named for an item**, which is
-    also what tells it apart from the day's own payloads. `digest.json` and
-    `run.json` sit in this directory and belong to the day rather than to any
-    story, and naming them here to exclude them would be a list that rots: it
-    was written when `digest.json` was the only one, and `run.json` walked
-    straight through it. An item id ends in a hyphen and a run of digits or
-    sixteen base32 symbols, so no day-level payload can ever look like one.
-
-    Relative to `public_root`, matching the strings a payload carries.
-    """
-    year, month, day = date.split("-")
-    folder = public_root / "digest" / year / month / day
-    if not folder.is_dir():
-        return set()
-    return {
-        f"digest/{year}/{month}/{day}/{path.name}"
-        for path in folder.glob(f"*{SUFFIX}")
-        if re.match(ITEM_ID_PATTERN, path.stem)
-    }
-
-
 def write_bytes_atomic(path: Path, payload: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     handle = tempfile.NamedTemporaryFile("wb", dir=path.parent, delete=False)
@@ -112,59 +74,6 @@ def write_bytes_atomic(path: Path, payload: bytes) -> None:
     except BaseException:
         Path(handle.name).unlink(missing_ok=True)
         raise
-
-
-def write_charts_from_decisions(
-    day: DigestDay, decisions: Iterable[VisualDecision], *, public_root: Path
-) -> None:
-    """Write each chart the day names from this run's own decision, where the checkout lacks it.
-
-    A rendered decision carries the chart's bytes in `spec` -
-    `render_planned_visual` writes the file from that same string - and the
-    decision reaches `assemble` inside `items-<shard>`. The file the work shard
-    wrote stays on a runner that is thrown away, so the checkout that publishes
-    writes the file itself and no job hands the day's directory to another. Run
-    `37212772816` did hand it over: each shard uploaded its whole day directory,
-    two carried a newer `digest.json` than the other two, and the merged download
-    left a day no reader could parse.
-
-    **A file already on disk is never replaced.** An earlier run published it and
-    a reader may already hold that address, or a rebuild after a rebase finds
-    this run's own copy. An item no rendered decision of this run covers belongs
-    to the run that drew it, and `check-publication` names a file still missing.
-
-    The path is recomputed from the item's identity and has to agree with both
-    payloads, and the bytes have to be a drawing of that item. Both jobs run one
-    commit, so a disagreement is a defect in this repository and stops the run.
-    """
-    rendered = {
-        decision.item_id: decision
-        for decision in decisions
-        if decision.kind is VisualKind.CHART and decision.visual_state is VisualState.RENDERED
-    }
-    for item in day.items:
-        decision = rendered.get(item.item_id)
-        if decision is None or item.visual is None or item.visual.data_path is None:
-            continue
-        relpath = asset_relpath(day.date, item.item_id)
-        if item.visual.data_path != relpath or decision.data_path != relpath:
-            raise ValueError(
-                f"{item.item_id} is filed at {relpath}, but the day names "
-                f"{item.visual.data_path} and its decision names {decision.data_path}"
-            )
-        target = public_root / relpath
-        if target.is_file():
-            continue
-        spec = decision.spec
-        if spec is None:
-            raise ValueError(f"{item.item_id}: a rendered decision carries no spec")
-        try:
-            drawn = VisualData.from_json(spec)
-        except ValidationError as error:
-            raise ValueError(f"{item.item_id}: the decision's spec is not chart data") from error
-        if drawn.item_id != item.item_id:
-            raise ValueError(f"{item.item_id}: the decision carries the chart of {drawn.item_id}")
-        write_bytes_atomic(target, spec.encode("utf-8"))
 
 
 def render_planned_visual(
@@ -269,7 +178,7 @@ def log_render_failed(planned: VisualDecision, *, error: OSError, run_id: str | 
     LOG.warning(
         "%s",
         telemetry.event(
-            ts=assemble.utc_now(),
+            ts=utc_now(),
             src=ItemStage.VISUAL,
             run=run_id,
             name=telemetry.EventName.ITEM_VISUAL_FAILED,

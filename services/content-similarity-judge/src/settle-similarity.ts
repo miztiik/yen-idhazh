@@ -1,7 +1,7 @@
 /** Run pair filing before threshold review without discovering artifacts or writing a ledger. */
 import { resolve } from "node:path";
 import { buildSimilarityThresholdRow } from "./build-similarity-threshold-row";
-import { canonicalSimilarityJson, jsonFloat } from "./canonical-similarity-json";
+import { canonicalSimilarityJson } from "./canonical-similarity-json";
 import { THRESHOLD_LEDGER } from "./declare-similarity-history";
 import type { DrawSampling } from "./declare-similarity-preparation";
 import type { SimilaritySettlementInput, SimilaritySettlementReader } from "./declare-similarity-settlement";
@@ -16,8 +16,8 @@ import { CANARY_FILE, JUDGE_FILE, readSimilarityReviewSettings } from "./read-si
 import { readReviewHistory, similarityInputDays } from "./read-similarity-review-history";
 import { readSimilaritySettlementDraw } from "./read-similarity-settlement-draw";
 import { canaryColumns } from "./reduce-similarity-night";
-import { mergeFloorSupport } from "./select-threshold-evidence";
 import { settleSimilarityFeedback } from "./settle-similarity-feedback";
+import { formatDrawSamplingForJson } from "./write-similarity-preparation-bytes";
 
 export type {
   SimilarityInputDays, SimilaritySettlementInput, SimilaritySettlementLedger, SimilaritySettlementReader,
@@ -26,11 +26,7 @@ export { SimilarityPairRowContract } from "./declare-similarity-pair-row";
 export { SimilarityThresholdRowContract } from "./declare-similarity-threshold-row";
 
 const PRODUCER = "stages.review_thresholds";
-const samplingText = (draw: DrawSampling) => canonicalSimilarityJson({
-  ...draw, lower_threshold: jsonFloat(draw.lower_threshold), lower_anchor: jsonFloat(draw.lower_anchor),
-  merge_floor: jsonFloat(draw.merge_floor), half_width: jsonFloat(draw.half_width),
-  slices: draw.slices.map(slice => ({ ...slice, low: jsonFloat(slice.low), high: jsonFloat(slice.high) })),
-}, false);
+const samplingText = (draw: DrawSampling) => canonicalSimilarityJson(formatDrawSamplingForJson(draw), false);
 
 export async function loadSimilaritySettlement({ root, configRoot, readLedger }: {
   root: string; configRoot: string; readLedger: SimilaritySettlementReader;
@@ -44,13 +40,12 @@ export async function loadSimilaritySettlement({ root, configRoot, readLedger }:
       const { date, run_id: runId, attempt } = cell;
       const prepared = await readSimilaritySettlementDraw(root, input), { sampling, draw } = prepared;
       const scorer = draw[0]?.scorer_model;
-      let { judge } = settings;
+      const { judge } = settings;
       if (scorer !== undefined && isRecipeScorer(scorer)) {
         const recipeDraw = await readClusterDrawKnobs(config);
         if (sampling === undefined || sampling.pair_budget !== recipeDraw.pair_budget || sampling.half_width !== recipeDraw.thin_band_half_width) {
           throw new Error("Recipe-scoped settlement requires the prepared recipe's draw settings");
         }
-        judge = { ...judge, draw: { ...recipeDraw, thresholds_lookback_days: judge.draw.thresholds_lookback_days } };
       }
       const { filed, persisted, readings } = await fileSimilarityPairs(input, draw, sampling);
       const history = await readReviewHistory(readLedger, { date, run_id: runId, attempt }, judge, filed,
@@ -65,9 +60,11 @@ export async function loadSimilaritySettlement({ root, configRoot, readLedger }:
       const reviewed = SimilarityThresholdRowSchema.parse({
         ...base,
         draw_sampling: sampling === undefined ? null : samplingText(sampling),
-        merge_floor_support: sampling === undefined ? null : mergeFloorSupport(history.window, filed, date, sampling.merge_floor, judge.thresholds),
         judge_feedback: sampling === undefined ? null : await settleSimilarityFeedback(readLedger, history, sampling, base, filed, judge),
-        ...sampleColumns(draw, filed, date, runId, judge.diagnostics.cutoff, base.upper_threshold_before),
+        ...sampleColumns(
+          draw, filed, date, runId, judge.diagnostics.cutoff, base.upper_threshold_before,
+          sampling, prepared.readStrata(),
+        ),
         ...canaryColumns(canaries.pairs, base.canary_answers),
         ...driftColumns(prepared.readHistogram(), history.history, date, runId, judge.diagnostics),
         ...probabilityColumns(filed, history.history, date, runId, judge.draw.thresholds_lookback_days, judge.diagnostics.probability_bins),

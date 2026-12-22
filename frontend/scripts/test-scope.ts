@@ -34,27 +34,78 @@ export type CiAnswer = {
 	logic: boolean;
 	tooling: boolean;
 	text_encoder: boolean;
+	faithfulness: boolean;
+	unieval: boolean;
+	gardener: boolean;
+	workflow_files: boolean;
 };
+
+const DIGEST_WORKFLOW_INPUTS =
+	/^\.github\/(?:actions\/(?:run-digest-work-shard|upload-digest-stage)\/|workflows\/digest(?:-(?:plan|recovery|work))?\.yml$)/;
 
 // Native packages share configuration, contracts, and recorded inputs.
 const BUN_TEST_INPUTS = [
+	DIGEST_WORKFLOW_INPUTS,
 	/^(?:packages|config|tests\/fixtures|backend\/idhazh\/contracts)\//,
+	/^(?:backend\/(?:digest-publication|visuals)|services\/digest-(?:publisher|worker))\//,
 	/^services\/(?:content-similarity-judge|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|serve-pipeline-apis|summary-generator|top-stories)\//,
-	/^tools\/(?:article-illustrator|council-caller|summary-generator-caller)\//,
-	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|yen-ai-pipeline)\.yml$)/,
+	// The work-shard composer's test reads each wrapper entry its list names.
+	/^services\/faithfulness-scorer\/src\/run-faithfulness-task\.ts$/,
+	/^services\/text-encoder\/src\/run-search-encoder-task\.ts$/,
+	/^tools\/(?:article-illustrator|check-publication|council-caller|select-runtime-release|summary-eval|summary-generator-caller|text-analysis-caller)\//,
+	/^\.github\/(?:actions\/digest-work-runtime\/|workflows\/(?:backfill\.yml|idhazh-pipeline-tests\.yaml)$)/,
+	/^\.github\/(?:actions\/publication-runtime\/|scripts\/|workflows\/(?:ci|ai-pipeline-tests|article-illustrator|feed-ingest-plan-test|llm-council|ner-tests|summary-eval-tests|yen-ai-pipeline)\.yml$)/,
 	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
 const TEXT_ENCODER_TEST_INPUTS = [
-	/^services\/(?:text-encoder|cluster-stories|serve-pipeline-apis|host-fingerprints|host-probes|local_api_host|task-performance)\//,
+	DIGEST_WORKFLOW_INPUTS,
+	/^services\/(?:text-encoder|cluster-stories|digest-publisher|data-delivery|harvest-corpus|model-guardrails|serve-pipeline-apis|host-fingerprints|host-probes|task-performance|top-stories)\//,
 	/^services\/content-similarity-judge\/(?:src\/(?:declare-cluster-draw(?:-failure)?|load-cluster-encoder-task|open-cluster-draw|own-cluster-draw-process|prepare-similarity|read-cluster-draw-plan|render-cluster-draw)\.ts|test\/owned-cluster-draw\.test\.ts|package\.json|bun\.lock)$/,
 	/^tools\/council-caller\/(?:package\.json|src\/(?:load-council-tenants|prepare-council-work)\.ts|test\/(?:council-similarity-handoff\.test|prepare-(?:council|similarity)-oracle)\.ts)$/,
-	/^packages\/(?:common-contracts|ledger-file-writer)\//,
-	/^config\/(?:text-encoder\/|cluster-stories\/|(?:hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
-	/^backend\/idhazh\/(?:similarity|contracts)\//,
-	/^backend\/utilities\/digest_(?:assemble|publish|recover)\.py$/,
-	/^\.github\/(?:actions\/(?:machine-apis|prepare-story-services)\/|workflows\/(?:ci|digest|digest-recovery|llm-council)\.yml$)/,
+	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
+	/^config\/(?:text-encoder\/|cluster-stories\/|(?:digest-publisher(?:-console|-intake)?|data-delivery|top-stories|push-retry|hono-server|host-probes|host-fingerprints|idhazh|ledgers)\.json$)/,
+	/^backend\/idhazh\/contracts\//,
+	/^(?:backend\/digest-publication|tools\/check-publication)\//,
+	/^\.github\/(?:actions\/(?:council-runtime|digest-publisher-runtime|publication-runtime|machine-apis|prepare-story-services|prepare-work-apis)\/|workflows\/(?:ci|llm-council)\.yml$)/,
 	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
+const FAITHFULNESS_TEST_INPUTS = [
+	/^services\/(?:faithfulness-scorer|serve-pipeline-apis)\//,
+	/^services\/digest-worker\/src\/score-digest-faithfulness\.ts$/,
+	/^packages\/common-contracts\//,
+	/^tests\/fixtures\/hhem-evaluator\//,
+	/^config\/(?:summary-evals\/faithfulness-scorer|hono-server|idhazh)\.json$/,
+	/^backend\/idhazh\/(?:cli\.py|contracts\/faithfulness_artifacts\.py|evals\/)/,
+	/^\.github\/(?:actions\/(?:machine-apis|prepare-work-apis|run-digest-work-shard)\/|workflows\/(?:ci|digest(?:-work)?)\.yml$)/,
+	/^(?:pyproject\.toml|frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
+const UNIEVAL_TEST_INPUTS = [
+	/^services\/(?:local_api_host|summary_evaluator)\//,
+	/^tools\/summary-eval\//,
+	/^tests\/fixtures\/unieval-evaluator\//,
+	/^config\/(?:summary-evals\/(?:api\.json$|unieval-evaluator\/)|prompts\/evaluate-)/,
+	/^packages\/common-contracts\/(?:package\.json|bun\.lock|src\/(?:propagate-trace-context\.ts|schemas\/faithfulness-.*\.schema\.ts))$/,
+	/^\.github\/workflows\/(?:ci|summary-eval-tests|ai-pipeline-tests|yen-ai-pipeline)\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
+// The Gardener's own job: its package, the listener host, machine recorders, the delivery package, writer and contracts it
+// works through, the committed declarations and settings it reads, and this file.
+const GARDENER_TEST_INPUTS = [
+	/^services\/(?:gardener|serve-pipeline-apis|host-fingerprints|host-probes|task-performance)\//,
+	/^packages\/(?:common-contracts|data-delivery|ledger-file-writer)\//,
+	/^config\/(?:gardener\/|(?:gardener-service|hono-server|host-fingerprints|host-probes|idhazh|ledgers|data-delivery|push-retry)\.json$)/,
+	/^\.github\/workflows\/ci\.yml$/,
+	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
+];
+
+// A dispatch or an unreadable range cannot say which file changed, so it lints too.
+const WORKFLOW_FILE_INPUTS = [
+	/^\.github\/(?:workflows|actions)\//,
+	/^(?:full-ci-run|unresolved-change-base)$/
 ];
 
 export function ciAnswer(paths: readonly string[]): CiAnswer {
@@ -64,7 +115,11 @@ export function ciAnswer(paths: readonly string[]): CiAnswer {
 		bun: reasons.some(({ path }) => BUN_TEST_INPUTS.some((input) => input.test(path))),
 		logic: groups.includes('logic'),
 		tooling,
-		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path)))
+		text_encoder: reasons.some(({ path }) => TEXT_ENCODER_TEST_INPUTS.some((input) => input.test(path))),
+		faithfulness: reasons.some(({ path }) => FAITHFULNESS_TEST_INPUTS.some((input) => input.test(path))),
+		unieval: reasons.some(({ path }) => UNIEVAL_TEST_INPUTS.some((input) => input.test(path))),
+		gardener: reasons.some(({ path }) => GARDENER_TEST_INPUTS.some((input) => input.test(path))),
+		workflow_files: reasons.some(({ path }) => WORKFLOW_FILE_INPUTS.some((input) => input.test(path)))
 	};
 }
 
@@ -79,7 +134,11 @@ const MODULE_TESTS: Record<string, string[]> = {
 		'backend/tests/test_evals.py',
 		'backend/tests/pipeline/'
 	],
-	sanitize: ['backend/tests/test_extract.py', 'backend/tests/test_canaries.py'],
+	sanitize: [
+		'backend/tests/test_extract.py',
+		'backend/tests/test_source_text_client.py',
+		'backend/tests/contracts/test_source_text_binding.py'
+	],
 	ledger: [
 		'backend/tests/test_ledger.py',
 		'backend/tests/pipeline/',
@@ -162,7 +221,7 @@ export function selectPaths(paths: readonly string[]): Selection {
 		} else if (/^frontend\//.test(path)) {
 			selected = [...FRONTEND_GROUPS];
 			reason = 'shared or unmapped frontend input';
-		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
+		} else if (/^services\/(?:content-similarity-judge|serve-pipeline-apis|data-delivery|feed-ingest-plan|gardener|harvest-corpus|host-fingerprints|host-probes|model-guardrails|top-stories)\//.test(path)
 			|| /^tools\/council-caller\//.test(path)
 			|| path === 'config/council-worker-routing.json'
 			|| path === '.github/workflows/llm-council.yml'
@@ -171,10 +230,11 @@ export function selectPaths(paths: readonly string[]): Selection {
 			|| path === 'config/corpus-harvester/harvest-corpus.json'
 			|| path === 'config/top-stories.json'
 			|| path === 'config/model-guardrails-canaries.json'
+			|| /^config\/canaries\/model-guardrails\//.test(path)
 			|| path === '.github/workflows/feed-ingest-plan-test.yml') {
 			selected = ['backend'];
 			fullBackend = true;
-			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges';
+			reason = 'pipeline APIs; CI checks composition, planner, fingerprints, probes, model-guardrails and top-stories, plus corpus harvesting and Council handoffs for both prepared judges, and the Gardener planner against its Python twin';
 		} else if (Object.hasOwn(MODULE_TESTS, path.match(/^backend\/idhazh\/([^/]+)\.py$/)?.[1] ?? '')) {
 			const module = path.split('/').at(-1)!.replace(/\.py$/, '');
 			for (const name of MODULE_TESTS[module]) backendFiles.add(name);

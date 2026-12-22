@@ -252,8 +252,8 @@ DIGEST_PROMPT_SCAFFOLD_TOKENS: Final = TokenizerMeasured(
         "menu, then tokenized the whole prompt: 2,055 system tokens and 112 others."
     ),
     when_it_fires=(
-        "when prompts, turn markers or weights change, render calls.build_summary_request for a "
-        "seven-word article and no tables, tokenize the whole prompt, and "
+        "when prompts, turn markers or weights change, reconstruct the Digest summary request "
+        "for a seven-word article and no tables, tokenize the whole prompt, and "
         "replace this ceiling with the count."
     ),
     why_a_number=(

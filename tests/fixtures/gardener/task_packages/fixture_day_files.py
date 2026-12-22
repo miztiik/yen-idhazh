@@ -19,7 +19,8 @@ from pathlib import Path
 
 from idhazh.contracts.knobs.gardener import DaysWindow
 from idhazh.gardener.context import TaskContext
-from idhazh.gardener.one_at_a_time import Collection, Member, Pass, Window, take
+from idhazh.gardener.one_at_a_time import Collection, Member, Window, take
+from idhazh.prune_pass import Pass
 
 
 def day_files(context: TaskContext, folders: Sequence[str]) -> Pass:

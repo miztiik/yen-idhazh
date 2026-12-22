@@ -1,6 +1,6 @@
 # Discovering native feed-health inputs
 
-**Last Updated**: 2026-11-25
+**Last Updated**: 2026-12-13
 
 How does the TypeScript planner find existing health observations without
 scanning directories or copying rows into another state file?
@@ -13,9 +13,9 @@ and writer identities. There is no separate current-history snapshot.
 
 `resolveHealthInventory` reads the existing `PublicationInventory`
 document, `frontend/public/publication.json`, and native `CompactIndex`
-documents. The Python plan stage records exact health file paths in that
-publication inventory after the native ledger writer returns. Those entries
-name files, not copies of health records. The small TypeScript publication
+documents. The publication inventory holds exact health file paths, registered
+after the native ledger writer returned; no stage registers new ones now. Those
+entries name files, not copies of health records. The small TypeScript publication
 projections are checked against the Python declarations in the existing
 contract binding test.
 
@@ -40,7 +40,7 @@ remain the existing caller's responsibility, not another discovery store.
 Python's health-day selection is more specific than "days with a row".
 `ledger_files.held_days` includes raw-folder dates and nonempty daily entries.
 A nonempty monthly or yearly entry contributes every calendar day it covers,
-including dates with no health rows. `load_health` takes the newest requested
+including dates with no health rows. `load_health_history` takes the newest requested
 number from that union, then reads the rows of those dates. TypeScript
 reproduces this selection; it does not replace it with a count of row-bearing
 dates. The lifecycle reader needs 31 selected dates, or the configured

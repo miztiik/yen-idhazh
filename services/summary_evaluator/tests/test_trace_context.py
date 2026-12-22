@@ -20,10 +20,8 @@ from opentelemetry.trace import NonRecordingSpan, SpanContext, TraceFlags, set_s
 from pydantic import TypeAdapter, ValidationError
 from pydantic.json_schema import JsonSchemaValue
 from starlette.datastructures import Headers
-from summary_evaluator_cases.contract_examples import REPOSITORY, example_event
+from summary_evaluator_cases.contract_examples import REPOSITORY
 
-from summary_evaluator.hhem.contracts.evaluation_event import EvaluationEvent
-from summary_evaluator.hhem.resolve_ids import create_event_id
 from summary_evaluator.serve_http.contracts.server_event import ApiDiagnosticData, ServerEvent
 from summary_evaluator.shared.bound_operation_metadata import maximum_worker_operation_metadata
 
@@ -308,35 +306,6 @@ def test_invalid_optional_parent_never_adopts_an_ambient_operation() -> None:
         detach(token)
 
 
-@pytest.mark.parametrize("traceparent", [TRACEPARENT, f"00-{TRACE_ID}-{SPAN_ID}-01"])
-def test_saved_traced_hhem_event_retains_the_native_occurrence(traceparent: str) -> None:
-    native = example_event().model_dump(mode="json")
-    native.update(
-        sequence=2,
-        event_id=create_event_id(native["execution_id"], 2),
-        caused_by_event_id=native["event_id"],
-        phase="completed",
-        request_id=str(native["request_id"]).upper(),
-        correlation_id=str(native["correlation_id"]).upper(),
-    )
-    envelope = ServerEvent.from_evaluation(EvaluationEvent.model_validate_json(json.dumps(native)))
-    saved = {
-        **envelope.model_dump(mode="json"),
-        "traceparent": traceparent,
-        "tracestate": "first=value",
-    }
-    observed = ServerEvent.model_validate_json(json.dumps(saved))
-    assert UUID(observed.id).version == 5
-    assert observed.model_dump(mode="json") == saved
-    assert observed.data.model_dump(mode="json") == native
-    assert list(observed.model_dump(mode="json")["data"]) == list(native)
-    encoded = (observed.model_dump_json() + "\n").encode("utf-8")
-    assert ServerEvent.model_validate_json(encoded) == observed
-    assert observed.encode_json_line(len(encoded)) == encoded
-    with pytest.raises(ValueError, match="max_event_bytes"):
-        observed.encode_json_line(len(encoded) - 1)
-
-
 @pytest.mark.parametrize("component", ["api", "unieval", "coverage", "log"])
 def test_saved_traced_diagnostic_preserves_its_uuid4_occurrence(component: str) -> None:
     data = ApiDiagnosticData.model_validate(
@@ -370,6 +339,8 @@ def test_saved_traced_diagnostic_preserves_its_uuid4_occurrence(component: str) 
     ],
 )
 def test_saved_invalid_or_orphan_carriers_are_rejected(patch: dict[str, object]) -> None:
-    saved = ServerEvent.from_evaluation(example_event()).model_dump(mode="json")
+    saved = ServerEvent.diagnostic(
+        ApiDiagnosticData(component="api", action="ready", level="INFO")
+    ).model_dump(mode="json")
     with pytest.raises(ValidationError):
         ServerEvent.model_validate_json(json.dumps({**saved, **patch}))

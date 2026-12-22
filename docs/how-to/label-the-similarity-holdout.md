@@ -1,6 +1,6 @@
 # Label the Similarity Holdout
 
-**Last Updated**: 2026-12-08
+**Last Updated**: 2026-12-11
 
 Read pairs of articles the merge line has to decide between, and record whether
 each pair is one news event or two. The marks are saved through the ledger door
@@ -8,6 +8,8 @@ as the `holdout-pairs` ledger, under
 `state/raw/content-similarity-judge/holdout-pairs/`, and the gardener packs them
 under `state/compact/content-similarity-judge/holdout-pairs/`. They are the
 evidence for what clears the merge line by score.
+This procedure is project-specific because it uses the repository's Council draw
+CSVs, published `DigestDay` payloads and `holdout-pairs` ledger contract.
 
 The rule the floor guards is in
 [../architecture/publishing/autotune-content-similarity.md](../architecture/publishing/autotune-content-similarity.md).
@@ -91,7 +93,9 @@ For a new sheet, take `--line` from the draw's saved `merge_floor`, not from
 the current recipe if it differs from the one that produced the draw.
 
 ```powershell
-python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 0.94 `
+bun install --frozen-lockfile --cwd services\content-similarity-judge
+bun run --no-install services\content-similarity-judge\src\build-holdout-sheet-cli.ts `
+  --draw-root backend/var/council --line 0.94 `
   --draw <selection.csv> --day 2026-09-01
 ```
 
@@ -108,6 +112,7 @@ python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 
 | `--total` | `200` | How many pairs the sheet carries. |
 | `--harvest` | unset | Switches to harvest mode; see below. |
 | `--state-root` | `state` | The state root a harvest saves the marks under. |
+| `--config-dir` | `config` | Committed configuration directory naming `ledgers.json` and `idhazh.json`. |
 | `--labeller` | unset | Required with `--harvest`. |
 | `--labelled-on` | unset | Required with `--harvest`: the UTC day the marks were made, `YYYY-MM-DD`. |
 | `--run-id` | unset | Required with `--harvest`: the run the saved file names as its writer, `<YYYY-MM-DD>-<number>`. |
@@ -116,8 +121,7 @@ python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 
 It prints what it resolved and what it refused:
 
 ```text
-INFO:idhazh:sample_sheet resolved 1197 pairs, refused {'no-article': 0,
-'no-score': 0, 'already-drawn': 1607}, wrote 200 to test-results/...
+build-holdout-sheet resolved 1197 pairs, refused {"no-article":0,"no-score":0,"already-drawn":1607}, wrote 200 to test-results/similarity-pairs-to-label
 ```
 
 `already-drawn` is large on draws made before the draw took only new pairs: 1,607
@@ -135,17 +139,17 @@ published day no longer carries one of the two addresses.
 Three rules, and all three exist because a benchmark drawn badly measures the
 draw rather than the line.
 
-- **`band_of` files each pair against the line.** At or above it and within
+- **`bandOf` files each pair against the line.** At or above it and within
   `--corridor`, `just-above`; at or above and further, `well-above`; below and
   within the corridor, `just-below`; below and further, `well-below`. A score
   exactly on the line is `just-above`, because the pass refuses on
   `score < floor_min` - a pair at the line clears the score check.
-- **`select` round-robins the four bands, corridor first.** Not a quota: the
+- **`selectSheetPairs` round-robins the four bands, corridor first.** Not a quota: the
   bands are never evenly filled - 771 of 1,197 unique pairs over 29 days were
   well below the line and 105 just above it - so a quota hands the sheet to
   whichever band the draw happened to favour, and spends nothing on an empty
   one.
-- **`_spread_order` bisects the two outer bands.** They are ordered so that any
+- **`spreadOrder` bisects the two outer bands.** They are ordered so that any
   prefix still covers the whole score range: the first pick is the middle of the
   band, the next two are its quarters. Nearest-first everywhere gave a sheet
   running 0.9187 to 0.9719, and a benchmark whose easiest case is a hundredth
@@ -193,23 +197,25 @@ The sheet does not collect the marks. Write them beside it, in one or more
 ```
 
 `true` means the two articles report the same news event. **The values are JSON
-booleans, not strings** - `"false"` in quotes is a non-empty string and harvests
-as `true`. A pair you left out of the file produces no row at all, which is what
-makes a sheet that comes back short stay short rather than getting filled in
-with a guess.
+booleans, not strings** - `LabelBatchSchema` rejects quoted strings like
+`"false"` with exit code 2 rather than coercing them. A pair you left out of
+the file produces no row at all, which is what makes a sheet that comes back
+short stay short rather than getting filled in with a guess.
 
 ## Harvest them back
 
 Use the same line and draw as when the sheet was created.
 
 ```powershell
-python backend/utilities/sample_sheet.py --draw-root backend/var/council --line 0.94 `
+bun run --no-install services\content-similarity-judge\src\build-holdout-sheet-cli.ts `
+  --draw-root backend/var/council --line 0.94 `
   --draw <selection.csv> --day 2026-09-01 --labels labels-batch-01.json `
   --harvest --labeller claude-opus-4.6 --labelled-on 2026-09-19 `
   --run-id 2026-09-19-1 --commit <full-commit-sha>
 ```
 
-It saves the marks the named batches hold through the ledger door, as one file
+It saves the marks the named batches hold through `@idhazh/ledger-file-writer`
+(`persistLedger`), stamped `idhazh_typescript.ledger.parquet`, as one file
 under `state/raw/content-similarity-judge/holdout-pairs/<YYYY>/<MM>/<DD>/` for
 the `--labelled-on` day. `--labelled-on` fills `marked_on` on every mark it
 saves. `--labeller` reaches the `note` column with the pair's score beside it,
@@ -241,9 +247,7 @@ mark is filed. It no longer selects a Console read window.
 It prints what landed, and what did not:
 
 ```text
-INFO:idhazh:sample_sheet harvested 200 labelled pairs into
-raw/content-similarity-judge/holdout-pairs/2026/09/19/<file>.parquet, 0 labels
-matched no drawn pair
+build-holdout-sheet harvested 200 labelled pairs into raw/content-similarity-judge/holdout-pairs/2026/09/19/<file>.parquet, 0 labels matched no drawn pair
 ```
 
 A non-zero tail count means a `pair_key` in a batch file is not in this draw.
@@ -259,11 +263,12 @@ are filed under. The explorer offers them as the `holdout-pairs` ledger, beside
 ## The mark spelling
 
 A mark is saved as a true or false flag, never as text. The batch file is where
-a spelling can go wrong: its values are JSON booleans.
+a spelling can go wrong: its values are JSON booleans (`SimilarityHoldoutPairSchema`
+in `packages/common-contracts/src/schemas/similarity-holdout-pair.schema.ts`).
 
 | What you see | What happened |
 | --- | --- |
-| A row you marked `false` arrives as `true` | The batch file quoted the value. JSON booleans, not strings. |
+| Harvest exits with code 2 on `by_pair_key` | The batch file quoted the value (`"false"`). Use JSON booleans (`true` / `false`), not strings. |
 | Fewer rows than marks | The draw did not carry that pair. Widen `--draw-root` and harvest again. |
 | `harvested 0 labelled pairs into no file` | The harvest found no label in the batches named. Nothing was saved, and the marks already on record are untouched. |
 

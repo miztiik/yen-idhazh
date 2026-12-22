@@ -42,7 +42,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import NamedTuple, cast
+from typing import Any, NamedTuple, cast
 
 from idhazh import day_partition
 from idhazh.contracts.base import Contract
@@ -267,19 +267,19 @@ def read_registered_day_files(
     return list(read_day_files(state_dir, ledger, day, registry=registry))
 
 
-def _cells(row: Contract) -> dict[str, str]:
+def _cells(row: Contract | dict[str, Any]) -> dict[str, str]:
     """A row's cells as a CSV line spells them, which is what a preference rule reads."""
     spelled = getattr(row, "csv_row", None)
     if callable(spelled):
         return cast("dict[str, str]", spelled())
     return {
         name: "" if value is None else str(value)
-        for name, value in row.model_dump(mode="json").items()
+        for name, value in (row if isinstance(row, dict) else row.model_dump(mode="json")).items()
     }
 
 
 def _say_what_was_dropped(
-    record: tuple[str, ...], kept: Contract, dropped: Contract
+    record: tuple[str, ...], kept: Contract | dict[str, Any], dropped: Contract | dict[str, Any]
 ) -> None:
     """Name each cell the dropped row filled and the kept row left empty.
 
@@ -296,7 +296,7 @@ def _say_what_was_dropped(
             )
 
 
-def settle_rows[C: Contract](
+def settle_rows[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...], *,
     preserve_host_history: bool = False,
 ) -> list[StoredRow[C]]:
@@ -320,7 +320,7 @@ def settle_rows[C: Contract](
     warning.
 
     """
-    # Count corrections must not inherit the first-wins rule of run-plan,
+    # Count corrections must not inherit the first-wins rule of the other ledgers
     # whose business key is also (date, run_id).
     ledgers = {held.identity.ledger for rows in files for held in rows}
     if LedgerName.HARVEST_CORPUS_RUNS in ledgers:
@@ -350,7 +350,10 @@ def settle_rows[C: Contract](
         for held in rows:
             if current[held.identity.unit_id] != (held.identity.attempt, position):
                 continue
-            record = tuple(str(getattr(held.row, name)) for name in key)
+            record = tuple(
+                str(held.row[name] if isinstance(held.row, dict) else getattr(held.row, name))
+                for name in key
+            )
             incumbent = kept.get(record)
             if incumbent is None:
                 kept[record] = held
@@ -362,31 +365,30 @@ def settle_rows[C: Contract](
     return list(kept.values())
 
 
-def _settle_cluster_observations[C: Contract](
+def _settle_cluster_observations[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]],
 ) -> list[StoredRow[C]]:
-    """Keep the newest accepted revision, even across attempts of the same work unit."""
-    revisions: dict[tuple[str, int], StoryClustersRow] = {}
-    newest: dict[str, tuple[int, StoredRow[C]]] = {}
+    """Preserve every accepted (date, observation_revision) in ascending order."""
+    kept: dict[tuple[str, int], StoredRow[C]] = {}
     for rows in files:
         for held in rows:
             row = held.row
             if not isinstance(row, StoryClustersRow):
                 raise ValueError("cluster settlement requires a validated observation")
-            revision = row.observation_revision
-            incumbent = revisions.setdefault((row.date, revision), row)
-            if incumbent != row:
-                raise ValueError(
-                    f"story-clusters {row.date} has conflicting observations at revision "
-                    f"{revision}"
-                )
-            latest = newest.get(row.date)
-            if latest is None or revision > latest[0]:
-                newest[row.date] = (revision, held)
-    return [held for _, held in newest.values()]
+            record = (row.date, row.observation_revision)
+            incumbent = kept.get(record)
+            if incumbent is not None:
+                if incumbent.row != row:
+                    raise ValueError(
+                        f"story-clusters {row.date} has conflicting observations at revision "
+                        f"{row.observation_revision}"
+                    )
+                continue
+            kept[record] = held
+    return [kept[record] for record in sorted(kept)]
 
 
-def _settle_harvest_attempts[C: Contract](
+def _settle_harvest_attempts[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...],
 ) -> list[StoredRow[C]]:
     """Preserve each attempt before work-unit ranking can discard an earlier outcome."""
@@ -403,7 +405,7 @@ def _settle_harvest_attempts[C: Contract](
     return list(kept.values())
 
 
-def _settle_host_rows[C: Contract](
+def _settle_host_rows[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], *, preserve_history: bool
 ) -> list[StoredRow[C]]:
     # A keyed row from another task cannot supersede this one, even if an old
@@ -428,6 +430,10 @@ def _settle_host_rows[C: Contract](
         if winner is dropped:
             continue
         if preserve_history:
+            if not isinstance(dropped.row, (HostFingerprintRow, HostHardwareRow)) or not isinstance(
+                winner.row, (HostFingerprintRow, HostHardwareRow)
+            ):
+                raise ValueError("host settlement requires a declared host row")
             old = dropped.original_host_cells or dropped.row.model_dump(mode="json")
             new = winner.original_host_cells or winner.row.model_dump(mode="json")
             if old["version"] != HOST_HARDWARE_VERSION and any(
@@ -445,7 +451,7 @@ def _settle_host_rows[C: Contract](
     return list(kept.values())
 
 
-def _settle_run_shards[C: Contract](
+def _settle_run_shards[C: Contract | dict[str, Any]](
     files: Sequence[Sequence[StoredRow[C]]], key: tuple[str, ...]
 ) -> list[StoredRow[C]]:
     """Last filed numeric count, using original envelope order through every packing.
@@ -478,12 +484,12 @@ def settle_registered_rows(
     files: Sequence[Sequence[LedgerStoredRow]], key: tuple[str, ...], *, ledger: LedgerName,
     preserve_host_history: bool = False,
 ) -> list[LedgerStoredRow]:
-    """Settle a Python-owned ledger; planner rows are owned by TypeScript."""
+    """Settle original-protocol rows, including dictionaries admitted by native judge contracts."""
     if paths.is_planner_ledger(ledger):
         raise ValueError(f"{ledger.value} rows require the TypeScript ledger owner")
-    legacy_files: list[list[StoredRow[Contract]]] = []
+    legacy_files: list[list[LedgerStoredRow]] = []
     for rows in files:
-        original: list[StoredRow[Contract]] = []
+        original: list[LedgerStoredRow] = []
         for held in rows:
             if not isinstance(held, StoredRow):
                 raise ValueError("original settlement requires its original stored identities")

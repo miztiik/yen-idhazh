@@ -10,8 +10,16 @@ import { finishShardMemory, recordShardMemory } from "./shard-memory";
 const ModelServerPinSchema = z.strictObject({
   version: z.literal("2026-11-26"), pid: z.int().positive(), start_ticks: z.int().nonnegative(), started_at: z.iso.datetime(),
 });
+export function readModelServerPin(root: string, maxBytes: number) {
+  const pin = readLinuxFile(join(root, "llama-server.pin.json"), maxBytes);
+  if (pin.value === null) throw new Error("Model server launch pin unavailable");
+  const { pid, start_ticks, started_at } = ModelServerPinSchema.parse(JSON.parse(pin.value));
+  return { pid, start_ticks: String(start_ticks), started_at };
+}
+
 export async function runShardMemory(
   command: "sample" | "finish", config: ProbeConfig, root = process.cwd(), environment = process.env,
+  signal?: AbortSignal,
 ): Promise<void> {
   const settings = await loadTaskPerformanceSettings(new URL("../../../../config/idhazh.json", import.meta.url));
   if (!resolveTaskMemory(environment.MEMORY_PROFILING, settings)) {
@@ -19,10 +27,8 @@ export async function runShardMemory(
     return;
   }
   if (command === "sample") {
-    const pin = readLinuxFile(join(root, "llama-server.pin.json"), config.max_proc_bytes);
-    if (pin.value === null) throw new Error("Shard memory model-server launch pin unavailable");
-    const { pid, start_ticks } = ModelServerPinSchema.parse(JSON.parse(pin.value));
-    await recordShardMemory(config, { root }, { pid, start_ticks: String(start_ticks) });
+    const { pid, start_ticks } = readModelServerPin(root, config.max_proc_bytes);
+    await recordShardMemory(config, { root, ...(signal === undefined ? {} : { signal }) }, { pid, start_ticks });
   } else {
     const receipt = await finishShardMemory(config, { root });
     // Keep individual process readings in the named private artifact, not the job log.

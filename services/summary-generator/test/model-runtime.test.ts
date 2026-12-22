@@ -1,17 +1,18 @@
 /** Prove that model declarations and native answer parsing remain independent of model names. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { THINKING_SWITCH_KEY } from "@idhazh/common-contracts/reasoning-request-fields";
 import { loadModelRuntime } from "../src/config/load-model-runtime.js";
 import { loadGeneratorConfig } from "../src/config/load-generator-config.js";
 import { buildModelRequest, readModelContent } from "../src/services/model-request.service.js";
 import { queryLlamaServer } from "../src/services/query-llama.service.js";
+import { SUMMARY_RESPONSE_FORMAT } from "../src/schemas/declare-summary-response-format.js";
 import { readJson, withConfig, writeEntry, type RecordedNativeReply } from "./model-recordings.js";
 
 test("a previously unseen declaration supplies all sampling and template values", { timeout: 120000 }, () =>
   withConfig(async (root, entry) => {
     entry.id = "independent-substitution";
     entry.arch = "previously-unseen-architecture";
-    entry.thinking_kwarg = "reasoning_mode";
     entry.thinking_close = "[/analysis]";
     entry.chat_template_kwargs = { response_style: "concise", nested_option: { level: 2 } };
     entry.reasoning_delimiters = ["[analysis]", "[/analysis]"];
@@ -19,12 +20,14 @@ test("a previously unseen declaration supplies all sampling and template values"
     entry.sampling = { temperature: 0.73, top_p: 0.61, max_tokens: 123, adaptive_p: 0.42 };
     writeEntry(root, entry);
     const runtime = loadModelRuntime(root);
-    const request = buildModelRequest(runtime, "System instruction", "Article text", { type: "json_object" });
+    const request = buildModelRequest(runtime, "System instruction", "Article text", SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.model, entry.id);
     for (const [key, value] of Object.entries(entry.sampling)) {
       assert.deepEqual((request as Record<string, unknown>)[key], value);
     }
-    assert.deepEqual(request.chat_template_kwargs, { ...entry.chat_template_kwargs, reasoning_mode: true });
+    // The Python key and the TypeScript constant are one name in two languages; this holds both to the wire name.
+    assert.equal(THINKING_SWITCH_KEY, "enable_thinking");
+    assert.deepEqual(request.chat_template_kwargs, { ...entry.chat_template_kwargs, enable_thinking: true });
     assert.deepEqual(runtime.reasoning_delimiters, entry.reasoning_delimiters);
     assert.equal(runtime.timeout_seconds, 15);
     assert.equal(runtime.base_url,
@@ -32,7 +35,7 @@ test("a previously unseen declaration supplies all sampling and template values"
     assert.deepEqual(request.messages, [
       { role: "system", content: "System instruction" }, { role: "user", content: "Article text" },
     ]);
-    assert.deepEqual(request.response_format, { type: "json_object" });
+    assert.deepEqual(request.response_format, SUMMARY_RESPONSE_FORMAT);
     assert.equal(request.stream, false);
     let sent: unknown;
     const recorded = readJson<RecordedNativeReply>("tests/fixtures/typescript-metadata/summarizer-model-response.json");
@@ -44,18 +47,16 @@ test("a previously unseen declaration supplies all sampling and template values"
     assert.deepEqual(sent, request);
   }));
 
-test("a template with no reasoning switch accepts an empty or arbitrary keyword map", { timeout: 120000 }, () =>
+test("every template is asked for thinking through llama-server's own switch, and a file still naming one is refused", { timeout: 120000 }, () =>
   withConfig((root, entry) => {
-    entry.thinking_kwarg = null;
-    entry.thinking_close = "[/analysis]";
     entry.chat_template_kwargs = {};
     entry.reasoning_delimiters = null;
-    writeEntry(root, entry);
-    assert.equal("chat_template_kwargs" in loadModelRuntime(root).request, false);
-    entry.chat_template_kwargs = { output_style: "direct" };
-    writeEntry(root, entry);
-    assert.deepEqual(loadModelRuntime(root).request.chat_template_kwargs, entry.chat_template_kwargs);
-    delete entry.thinking_kwarg;
+    for (const [close, thinking] of [["[/analysis]", true], [null, false]] as const) {
+      entry.thinking_close = close;
+      writeEntry(root, entry);
+      assert.deepEqual(loadModelRuntime(root).request.chat_template_kwargs, { enable_thinking: thinking });
+    }
+    entry.thinking_kwarg = "reasoning_mode";
     writeEntry(root, entry);
     assert.throws(() => loadModelRuntime(root), /thinking_kwarg/);
   }));

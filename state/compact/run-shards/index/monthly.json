@@ -2,7 +2,8 @@
   "coverage": [],
   "entries": [
     {"bytes": 6542,"covers": "2026-08","rows": 39},
-    {"bytes": 8555,"covers": "2026-09","rows": 129}
+    {"bytes": 8555,"covers": "2026-09","rows": 129},
+    {"bytes": 14943,"covers": "2026-10","rows": 210}
   ],
   "ledger": "run-shards",
   "period": "monthly",

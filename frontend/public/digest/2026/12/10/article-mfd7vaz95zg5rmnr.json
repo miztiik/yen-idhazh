@@ -1,0 +1,57 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Company (investment or jobs)",
+    "y": "Amount (\u00a3 million) / Jobs created"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2",
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m6",
+      "m7",
+      "m8",
+      "m9",
+      "m10",
+      "m11"
+    ],
+    "quantity_x": [],
+    "series": [],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-mfd7vaz95zg5rmnr",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Leverage Edu","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Blu Ocean","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "NeoNexus Healthcare","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m3","source_text": null,"text": "Manipal Payment and Identity Solutions","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m4","source_text": null,"text": "Arvind Ltd (Design Hub)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m5","source_text": null,"text": "FPL Technologies","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-1647-1658","mark_id": "m6","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "35000000"},
+    {"derived": null,"element_id": "quantity-1767-1778","mark_id": "m7","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "25000000"},
+    {"derived": null,"element_id": "quantity-1973-1984","mark_id": "m8","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "15000000"},
+    {"derived": null,"element_id": "quantity-2106-2117","mark_id": "m9","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "12000000"},
+    {"derived": null,"element_id": "quantity-2352-2365","mark_id": "m10","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "27200000"},
+    {"derived": null,"element_id": "quantity-2551-2562","mark_id": "m11","source_text": null,"text": null,"time": null,"unit": "\u00a3","value": "30000000"}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "Indian firms' UK investment and job plans announced in December 2025",
+  "type": "bar",
+  "version": "2026-11-25"
+}

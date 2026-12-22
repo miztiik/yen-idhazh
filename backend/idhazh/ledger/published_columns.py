@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from idhazh.contracts.base import LedgerContract
 from idhazh.contracts.file_envelope import (
     FileEnvelope,
     Tier,
@@ -23,7 +22,14 @@ from idhazh.contracts.host_fingerprint import (
 from idhazh.contracts.ledger_name import LedgerName
 from idhazh.ledger import host_storage, keys, paths
 from idhazh.ledger.arrow_schema import ColumnType, LogicalType
-from idhazh.ledger.persist import file_columns, load_stored
+from idhazh.ledger.judge_contract import JudgeLedgerDeclaration
+from idhazh.ledger.keys import DoorContract
+from idhazh.ledger.persist import (
+    file_columns,
+    load_registered_stored,
+    load_stored,
+    task_performance_file_columns,
+)
 
 _STATE_DIR: Final = "state"
 _PARQUET_SUFFIX: Final = ".parquet"
@@ -138,7 +144,7 @@ def _add_history(
 
 
 def _contract_schema(
-    model: type[LedgerContract], *, envelope_version: str | None = None
+    model: DoorContract, *, envelope_version: str | None = None
 ) -> tuple[Any, dict[str, ColumnType | LogicalType]]:
     from idhazh.ledger import parquet
 
@@ -160,14 +166,14 @@ def _matches_older_type(
         held = {field.name: field for field in stored}
         if names != [field.name for field in logical.fields if field.name in held]:
             return False
-        for field in logical.fields:
-            if field.name not in held:
-                if not field.nullable:
+        for declared_field in logical.fields:
+            if declared_field.name not in held:
+                if not declared_field.nullable:
                     return False
                 continue
-            actual_field = held[field.name]
-            if actual_field.nullable != field.nullable or not _matches_older_type(
-                field.type, expected.field(field.name).type, actual_field.type,
+            actual_field = held[declared_field.name]
+            if actual_field.nullable != declared_field.nullable or not _matches_older_type(
+                declared_field.type, expected.field(declared_field.name).type, actual_field.type,
             ):
                 return False
         return True
@@ -186,7 +192,7 @@ def _check_file(
     path: Path,
     ledger: LedgerName,
     contract_stamp: str,
-    model: type[LedgerContract],
+    model: DoorContract,
 ) -> tuple[FileEnvelope, Any, list[_Fault]]:
     from idhazh.ledger import parquet
 
@@ -213,6 +219,26 @@ def _check_file(
         )
         return envelope, actual, faults
 
+    if isinstance(model, JudgeLedgerDeclaration):
+        try:
+            load_registered_stored([path], ledger=ledger, model=model)
+        except ValueError:
+            faults.append(_Fault(
+                kind="F1", ledger=ledger, path=path, file_stamp=file_stamp,
+                contract_stamp=contract_stamp, column="<judge row>",
+                file_type="<invalid>", contract_type="verified native judge rows",
+                fix="restore the original file or repack verified source rows",
+            ))
+        for name in sorted(set(expected.names) & set(actual.names)):
+            if not expected.field(name).equals(actual.field(name)):
+                faults.append(_Fault(
+                    kind="F2", ledger=ledger, path=path, file_stamp=file_stamp,
+                    contract_stamp=contract_stamp, column=name,
+                    file_type=str(actual.field(name).type),
+                    contract_type=str(expected.field(name).type), fix=_REPACK_FIX,
+                ))
+        return envelope, actual, faults
+
     if host:
         layout = host_storage.layout_for_footer(envelope, actual.names)
         if current_host or (envelope.tier is Tier.COMPACT and layout.legacy_cpu):
@@ -221,6 +247,10 @@ def _check_file(
             logical_types = {column.name: column.type for column in columns}
         if current_host:
             contract_stamp = file_stamp
+    if ledger is LedgerName.TASK_PERFORMANCE and file_stamp == contract_stamp:
+        columns = task_performance_file_columns(envelope, actual.names)
+        expected = parquet.schema_of(columns)
+        logical_types = {column.name: column.type for column in columns}
     expected_names = set(expected.names)
     actual_names = set(actual.names)
     missing = sorted(expected_names - actual_names)
@@ -402,7 +432,10 @@ def check(site_tree: Path, published: Sequence[LedgerName]) -> int:
             continue
         contracted_ledgers += 1
         expected, _ = _contract_schema(model)
-        contract_stamp = model.schema_version()
+        contract_stamp = (
+            model.schema_version if isinstance(model, JudgeLedgerDeclaration)
+            else model.schema_version()
+        )
         current = 0
         history: dict[str, _History] = {}
         contracted_files += len(files)
@@ -426,7 +459,10 @@ def check(site_tree: Path, published: Sequence[LedgerName]) -> int:
                 )
             ):
                 current += 1
-            elif envelope.row_schema_version == contract_stamp and not missing and not extra:
+            elif envelope.row_schema_version == contract_stamp and (
+                (not missing and not extra)
+                or (ledger is LedgerName.TASK_PERFORMANCE and not file_faults)
+            ):
                 current += 1
             elif envelope.row_schema_version < contract_stamp or (
                 envelope.version < FileEnvelope.schema_version() and (missing or extra)

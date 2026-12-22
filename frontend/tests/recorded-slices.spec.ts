@@ -17,6 +17,7 @@ import { fleetJobs, type FleetJob } from '../src/lib/charts/fleet';
 import { consoleConfig } from '../src/lib/server/config';
 import { reachFromDisk, sliceFromDisk } from '../src/lib/server/ledger-disk';
 import { backendPython } from './support/backend-python';
+import { buildCanaryDay } from './support/build-canary-day';
 import { countersFrom, processors } from '../src/lib/console/machine/records';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -46,7 +47,7 @@ test.beforeAll(() => {
 	test.setTimeout(300_000);
 	const root = test.info().outputPath('recorded-canary');
 	state = path.join(root, 'state');
-	python([path.join('backend', 'utilities', 'build_canary_day.py'), '--out', path.join(root, 'digest'), '--state', state]);
+	buildCanaryDay(REPO, path.join(root, 'digest'), state);
 	execFileSync(process.execPath, [
 		path.join('scripts', 'build-canary.mjs'), '--fixtures-only', '--fixture-root', root
 	], {
@@ -201,7 +202,7 @@ test('real packed Hardware keeps CPU identity and counts with current and histor
 	expect(typeof captured.unit_id).toBe('string');
 	expect(serving.rows).toContainEqual(expect.objectContaining({
 		host_unit_id: captured.unit_id, run_id: captured.run_id, attempt: captured.attempt,
-		task_name: 'serve-summarizer', server_prompt_tokens: 2400, server_prompt_seconds: 80
+		task_name: 'serve-summarizer', 'llamacpp:prompt_tokens_total': 2400, 'llamacpp:prompt_seconds_total': 80
 	}));
 	const isCaptured = (job: FleetJob) => job.runId === captured.run_id &&
 		job.pipelineName === captured.pipeline_name && job.taskName === captured.task_name &&
