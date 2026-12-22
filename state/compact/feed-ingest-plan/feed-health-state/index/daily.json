@@ -32,7 +32,15 @@
     {"bytes": 47383,"covers": "2026-12-01","file_sha256": "5d3dfb457b259ceb78c613b4b7c098388e84d726884b46421eee8ed1450df1d2","rows": 942},
     {"bytes": 50953,"covers": "2026-12-02","file_sha256": "96d74a62094f62bac8a10c89464186a3b4b51c38d1ecd6b3de342243bbbaeaa7","rows": 1099},
     {"bytes": 36507,"covers": "2026-12-03","file_sha256": "c956f003e77f20df4c37d934a8d261e5e71c4d60c74c649992c5fb9e741c5a9b","rows": 471},
-    {"bytes": 48435,"covers": "2026-12-04","file_sha256": "f3d9d2a97707a2296ec4fffca48009ab8e5ed4d86bcd28330a2985c7835e3ddb","rows": 871}
+    {"bytes": 48435,"covers": "2026-12-04","file_sha256": "f3d9d2a97707a2296ec4fffca48009ab8e5ed4d86bcd28330a2985c7835e3ddb","rows": 871},
+    {"bytes": 65086,"covers": "2026-12-05","file_sha256": "133b6de030ac30258395124669cc1776aff1eb7970e81a5afa8bec6e24b89ca0","rows": 1584},
+    {"bytes": 66754,"covers": "2026-12-06","file_sha256": "cb96ecf02ffd5d404741ed4f5db681aa60d6a17445d3122ec411513f5183ffd9","rows": 1782},
+    {"bytes": 49975,"covers": "2026-12-07","file_sha256": "ffafce23d243ec087c7a9ad9746ed4e040ed67da0ca9620126fa1ff0c5cb5be0","rows": 990},
+    {"bytes": 85382,"covers": "2026-12-08","file_sha256": "390b6f8e0626de9f9ccbc591f419dd8916d9795fa25999171b76d88676f513b0","rows": 2574},
+    {"bytes": 61349,"covers": "2026-12-09","file_sha256": "994e06c753fb0b02cabbd3ac1e3a82b3469d06f5a4ee9f6466d82600b128a28b","rows": 1386},
+    {"bytes": 62199,"covers": "2026-12-10","file_sha256": "ec082f60d8958422c9ed9f6a704fbdd198b784bdfe72bbf555b69fc7ef55c28a","rows": 1386},
+    {"bytes": 70663,"covers": "2026-12-11","file_sha256": "ef74cc52d2f279c6ea48227289ad92fb1698956a512e3686b4a9213607113fc5","rows": 1782},
+    {"bytes": 67128,"covers": "2026-12-12","file_sha256": "211fe7d1b6dad303418433c49273dd98e7b4956389491f808e36681b57417857","rows": 1782}
   ],
   "ledger": "feed-health-state",
   "period": "daily",
