@@ -135,14 +135,16 @@ def test_the_reasoning_switch_cannot_be_overridden_by_extra_template_variables()
 
 
 @pytest.mark.parametrize("thinking_close", [None, "</think>"])
-def test_the_closing_marker_is_the_whole_declaration_that_reasoning_is_wanted(
+def test_the_closing_marker_is_the_preset_declaration_that_reasoning_is_wanted(
     thinking_close: str | None,
 ) -> None:
     """One place, so there is no flag to disagree with it.
 
-    `thinks` is read all over the pipeline - the render, the budget, the chat
-    switch and three refusals - and every one of them reads this field. A
-    second switch beside it was retired for that reason.
+    The render, the budget, the chat switch and three refusals all read whether a run
+    thinks, and each reads it off the markers, which carry this field. A second switch
+    beside it was retired for that reason. The digest's `summarizer_reasoning` can
+    override the run's decision, and what it changes is the marker the run carries
+    (`test_summarizer_reasoning.py`), never a second flag.
     """
     entry = ModelsConfig.model_validate(entry_with(thinking_close=thinking_close)).summarizer
     request = request_payload(
@@ -157,7 +159,6 @@ def test_the_closing_marker_is_the_whole_declaration_that_reasoning_is_wanted(
     )
 
     assert entry.thinking_close == thinking_close
-    assert entry.thinks is (thinking_close is not None)
     assert request["chat_template_kwargs"] == {"enable_thinking": thinking_close is not None}
 
 

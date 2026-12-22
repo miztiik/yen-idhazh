@@ -222,12 +222,14 @@ class ModelEntry(ModelRef):
         default=None,
         min_length=1,
         description=(
-            "What this model writes to close its reasoning block, and the whole of the "
-            "declaration that reasoning is wanted: every request sets llama-server's "
-            "`enable_thinking` to whether this is declared. Rendered completions stop "
-            "their first span here; Digest summary chat uses the runtime's template to "
-            "close reasoning within one request. It is declared rather than derived "
-            "because a generation prompt never contains the closing marker."
+            "What this model writes to close its reasoning block. It is also this preset's "
+            "own declaration that reasoning is wanted: with no `summarizer_reasoning`, every "
+            "digest request sets llama-server's `enable_thinking` to whether this is "
+            "declared. `summarizer_reasoning` `off` stops the digest thinking though this is "
+            "declared, and `on` is refused where it is not. Rendered completions stop their "
+            "first span here; Digest summary chat uses the runtime's template to close "
+            "reasoning within one request. It is declared rather than derived because a "
+            "generation prompt never contains the closing marker."
         ),
     )
     chat_template_kwargs: dict[str, Any] = Field(
@@ -235,9 +237,9 @@ class ModelEntry(ModelRef):
         description=(
             "Additional template variables, sent unchanged during template derivation "
             "and chat requests. It must not repeat `enable_thinking`, llama-server's own "
-            "reasoning switch, which thinking_close decides. A template that names its "
-            "switch differently sets it here, and that model then runs only at the "
-            "setting written."
+            "reasoning switch, which thinking_close decides unless the stage's own "
+            "reasoning setting does. A template that names its switch differently sets it "
+            "here, and that model then runs only at the setting written."
         ),
     )
     reasoning_delimiters: tuple[
@@ -283,18 +285,14 @@ class ModelEntry(ModelRef):
         ),
     )
 
-    @property
-    def thinks(self) -> bool:
-        """Whether to ask for reasoning, read off the declared closing marker."""
-        return self.thinking_close is not None
-
     @model_validator(mode="after")
     def _the_reasoning_switch_has_one_owner(self) -> ModelEntry:
-        """The switch is set from `thinking_close`, so a template variable cannot also set it."""
+        """Only `thinking_close` or a stage's setting sets the switch, never a variable."""
         if THINKING_SWITCH_KEY in self.chat_template_kwargs:
             raise ValueError(
                 f"chat_template_kwargs repeats {THINKING_SWITCH_KEY!r}; "
-                "thinking_close decides that switch"
+                "thinking_close decides that switch unless the stage's own reasoning "
+                "setting does"
             )
         return self
 

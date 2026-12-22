@@ -195,7 +195,6 @@ def measure(
         "weights": weights.name,
         "sha256": entry.sha256,
         "asked_n_probs": alternatives,
-        "grammar": json.dumps(ANSWER_SCHEMA, sort_keys=True) if entry.thinks else GRAMMAR,
         "runs": runs,
     }
     process = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -203,7 +202,13 @@ def measure(
         record["load_s"] = round(_wait_for_health(process, url=health, limit_s=900.0), 1)
         record["build_info"] = _ask(props_url(base), None, timeout=30.0).get("build_info")
         # After the wait, because the markers are this server's own rendering.
-        markers = derive_turn_markers(base, entry=entry, timeout=60.0)
+        markers = derive_turn_markers(
+            base,
+            entry=entry,
+            timeout=60.0,
+            reasoning=settings.app.summarizer_reasoning if role == "summarizer" else None,
+        )
+        record["grammar"] = json.dumps(ANSWER_SCHEMA, sort_keys=True) if markers.thinks else GRAMMAR
         for post_sampling in (False, True):
             record[f"post_sampling_probs={post_sampling}"] = [
                 _reading(

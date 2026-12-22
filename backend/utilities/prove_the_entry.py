@@ -26,8 +26,15 @@ def prove_model_entry(
 ) -> None:
     """Check the requested reply constraints in one process so they share the live template."""
     entry = settings.models.summarizer
+    reasoning = settings.app.summarizer_reasoning
     timeout = request_timeout_seconds(entry)
-    prove_the_entry(model=entry, output_schema=output_schema(), endpoint=endpoint, timeout=timeout)
+    prove_the_entry(
+        model=entry,
+        output_schema=output_schema(),
+        endpoint=endpoint,
+        timeout=timeout,
+        reasoning=reasoning,
+    )
     if not include_digest:
         return
 
@@ -44,8 +51,9 @@ def prove_model_entry(
         output_schema=visual_plan_schema(),
         endpoint=endpoint,
         timeout=timeout,
+        reasoning=reasoning,
     )
-    markers = derive_turn_markers(endpoint, entry=entry, timeout=timeout)
+    markers = derive_turn_markers(endpoint, entry=entry, timeout=timeout, reasoning=reasoning)
     schema, only = one_document_schema(summary_turn_schema(taxonomy=settings.taxonomy))
     request = build_digest_summary_request(
         "A decoder probe",
