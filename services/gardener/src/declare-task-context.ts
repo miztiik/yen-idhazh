@@ -38,4 +38,8 @@ export type TaskContext = Readonly<{
   // The inclusive range of periods this task may read: the person's range or the scheduled window the runner
   // built, or null. A compaction has no scheduled window because each step chooses its own periods.
   period_range: readonly [string, string] | null;
+  // The milliseconds this shard may still run before its time budget is spent: never negative, zero once spent,
+  // and null when the run has no budget, as a person's own command has none. A task reads it to decide whether its
+  // next period fits and never reads a clock itself, so the shard's one clock is the runner's.
+  time_left_ms: () => number | null;
 }>;

@@ -20,6 +20,6 @@ export async function buildTaskContext(
   return {
     repo_root: root, today: "2026-09-27", policy: buildRetentionPolicy({ owns: folders }), run_id: "2026-09-27-18012345678", attempt: 1,
     job: "run-tasks", shard: 0, git_sha: "d".repeat(40), owned_folders: folders, listing: await FileListing.fromDisk(root, folders, { paths: periodPaths }),
-    first_ledger_year: "2026", operator_range: null, period_range: null, ...changes,
+    first_ledger_year: "2026", operator_range: null, period_range: null, time_left_ms: () => null, ...changes,
   };
 }

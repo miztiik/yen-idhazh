@@ -60,6 +60,7 @@ export async function buildCommittedContext(name: string, root: string, options:
     owned_folders: policy.owns.filter(folder => isFolder(root, folder)),
     listing: await FileListing.fromDisk(root, listed, { paths: named }),
     first_ledger_year: declarations.config.first_ledger_year, operator_range: operatorRange, period_range: periodRange,
+    time_left_ms: () => null,
   };
 }
 

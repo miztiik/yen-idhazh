@@ -120,6 +120,7 @@ export async function runShardTasks(input: RunShardTasksInput): Promise<ShardRun
       repo_root: repoRoot, today: identity.today, policy, run_id: identity.run_id, attempt: identity.attempt, job: SHARD_JOB,
       shard: identity.shard, git_sha: identity.revision, owned_folders: folders.walk, listing: listing.within(folders.listed),
       first_ledger_year: declarations.config.first_ledger_year, operator_range: periodRange, period_range: range,
+      time_left_ms: () => null,
     };
     // One context for each task, a child of the run's, so every line a task says is told from its siblings'.
     const emit = createGardenerEventEmitter({ ...events, context: createChildContext(events.context) });
