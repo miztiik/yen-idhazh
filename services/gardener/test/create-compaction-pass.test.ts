@@ -198,7 +198,7 @@ describe("the pass a compaction hands the shard", () => {
     const context: TaskContext = {
       repo_root: "unused", today: "2026-10-04", policy: buildRetentionPolicy(), run_id: "2026-10-04-18012345678", attempt: 1, job: "run-tasks", shard: 0,
       git_sha: "a".repeat(40), owned_folders: [], listing: await FileListing.fromPaths("unused", [], { folders: [] }), first_ledger_year: "2026",
-      operator_range: null, period_range: null,
+      operator_range: null, period_range: null, time_left_ms: () => null,
     };
     const input = { task: "compact-visual-prunes", context, durationMs: 10, workEndedAt: "2026-10-04T00:40:00Z", coneBytes: null, downloadedBytes: 0 } as const;
     const ended = [
