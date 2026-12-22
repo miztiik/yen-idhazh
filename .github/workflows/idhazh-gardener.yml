@@ -13,8 +13,9 @@ name: Idhazh Gardener
 #   run-tasks  one job a shard. Each runs its tasks, writes one record under
 #              state/raw/gardener/ and pushes it, trying again on a newer tip
 #   history    the corpus squash, once every shard has ended, unless cancelled or
-#              dispatched for telemetry proof. It decides if a squash is due and
-#              is the one job in this repository that force-pushes main, the
+#              dispatched for telemetry proof. The Gardener's own service, which
+#              also times itself, decides if a squash is due and runs it. It is
+#              the one job in this repository that force-pushes main, the
 #              exception CLAUDE.md section 7 allows
 #   publish-fingerprints appends verified control evidence after history ends,
 #              with the Gardener's own service, which also times itself
@@ -277,15 +278,15 @@ jobs:
     permissions:
       contents: write
     outputs:
-      control_run_id: ${{ steps.opening.outputs.run_id }}
+      control_run_id: ${{ steps.identity.outputs.run_id }}
       control_attempt: ${{ steps.control_bundle.outputs.attempt }}
       control_artifact: ${{ steps.control_artifact.outputs.artifact-id }}
     steps:
-      # Take the instrument from the workflow revision, not the newer tip the
-      # actual history job must read and rewrite. Do not retain its credential.
-      - id: instrument_checkout
-        continue-on-error: true
-        uses: actions/checkout@v6
+      # The Gardener service comes from the workflow revision, never from the
+      # newer tip this job reads and rewrites, and its checkout keeps no
+      # credential. The list is the plan job's: `bun install` of the Gardener
+      # package copies every `file:` package it names.
+      - uses: actions/checkout@v6
         with:
           ref: ${{ github.sha }}
           path: gardener-instrument
@@ -294,43 +295,46 @@ jobs:
           filter: blob:none
           sparse-checkout: |
             config
-            backend/utilities
-            backend/idhazh
             .github/actions/machine-apis
             packages/common-contracts
+            packages/data-delivery
             packages/ledger-file-writer
+            services/gardener
             services/serve-pipeline-apis
             services/host-fingerprints
             services/host-probes
             services/task-performance
 
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.13'
+
+      # Required: a job that cannot import its own packages is a failed wake,
+      # and the next daily wake tries again.
+      - name: Install what the history job imports
+        run: |
+          bun install --frozen-lockfile --cwd gardener-instrument/packages/common-contracts
+          bun install --frozen-lockfile --cwd gardener-instrument/services/serve-pipeline-apis
+          bun install --frozen-lockfile --cwd gardener-instrument/services/gardener
+
+      # Optional: when it fails the check and the rewrite still run, without
+      # timing themselves, and each says so.
       - name: Prepare machine APIs
-        id: instrument
-        if: steps.instrument_checkout.outcome == 'success'
         continue-on-error: true
         uses: ./gardener-instrument/.github/actions/machine-apis
         with:
           pipeline: gardener
           checkout_path: gardener-instrument
 
-      - name: Capture the history runner, whether or not a rewrite is due
-        if: steps.instrument.outcome == 'success'
-        id: opening
-        continue-on-error: true
-        working-directory: gardener-instrument
+      # The run id of this job's control evidence is the plan job's, so one run
+      # carries one id even across 00:00 UTC. This job makes its own only when
+      # the plan job failed and left none.
+      - id: identity
         env:
           PLANNED_RUN_ID: ${{ needs.plan.outputs.control_run_id }}
         run: |
           set -euo pipefail
-          RUN_ID="${PLANNED_RUN_ID:-$(date -u +%F)-$GITHUB_RUN_ID}"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          python3 -m venv "$RUNNER_TEMP/gardener-instrument-venv"
-          PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
-          "$PY" -m pip install -q -e .
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-          "$PY" backend/utilities/machine_task.py --run-id "$RUN_ID" -- \
-            "$PY" backend/utilities/gardener_fingerprint.py --run-id "$RUN_ID" \
-            --job history --out "$RUNNER_TEMP/gardener-opening"
+          echo "run_id=${PLANNED_RUN_ID:-$(date -u +%F)-$GITHUB_RUN_ID}" >> "$GITHUB_OUTPUT"
 
       # Shallow, because 29 wakes out of 30 only read one committed file. The
       # full history is fetched below, and only when there is something to do.
@@ -348,23 +352,12 @@ jobs:
       # The program further down writes the next stamp. A stamp it cannot
       # read ends the job here, before the full clone: it prints no `due`.
       - id: due
-        working-directory: gardener-history
+        shell: bash
+        working-directory: gardener-instrument
         env:
           FORCE: ${{ inputs.force }}
-          CONTROL_READY: ${{ steps.opening.outputs.ready }}
-          CONTROL_RUN_ID: ${{ steps.opening.outputs.run_id }}
-        run: |
-          set -euo pipefail
-          if [ "$CONTROL_READY" = true ]; then
-            PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
-            BUNDLE="$RUNNER_TEMP/gardener-opening"
-            cd "$GITHUB_WORKSPACE/gardener-instrument"
-            "$PY" backend/utilities/gardener_fingerprint.py --run-id "$CONTROL_RUN_ID" --job history -- \
-              "$PY" backend/utilities/gardener_control_task.py check-history-eligibility \
-              --run-id "$CONTROL_RUN_ID" --out "$BUNDLE" --history-root "$GITHUB_WORKSPACE/gardener-history"
-          else
-            python3 backend/utilities/corpus_squash_due.py
-          fi | tee /dev/stderr >> "$GITHUB_OUTPUT"
+          RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: bun run services/gardener/src/run-gardener-history-check.ts --history-root ../gardener-history | tee /dev/stderr >> "$GITHUB_OUTPUT"
 
       - name: Not due
         if: steps.due.outputs.due != 'true'
@@ -381,18 +374,6 @@ jobs:
           path: gardener-history
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
-        if: steps.due.outputs.due == 'true'
-        with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: gardener-history/pyproject.toml
-
-      - name: Install
-        if: steps.due.outputs.due == 'true'
-        working-directory: gardener-history
-        run: pip install -e .
-
       # The squash, the record of the run and the one force-push in this
       # repository, in one program so the decision to force never crosses a step
       # as an environment string. It remembers the tip before it rewrites
@@ -406,37 +387,22 @@ jobs:
       #
       # A program rather than inline shell, so a test can drive it against a real
       # repository and watch it refuse. `today` is the due step's own reading, so
-      # the job reads the clock once. The run id is the plan job's, so every
-      # record of one run carries one id even when the run crosses 00:00 UTC.
-      # This job makes its own only when the plan job failed and left none.
+      # the job reads the clock once. The rewrite runs only in this job of this
+      # workflow on main.
       - name: Squash the history, record the run and push it
         if: steps.due.outputs.due == 'true'
-        working-directory: gardener-history
+        shell: bash
+        working-directory: gardener-instrument
         env:
           TODAY: ${{ steps.due.outputs.today }}
-          RUN_ID: ${{ needs.plan.outputs.run_id || format('{0}-{1}', steps.due.outputs.today, github.run_id) }}
-          ATTEMPT: ${{ github.run_attempt }}
-          CONTROL_READY: ${{ steps.opening.outputs.ready }}
-          CONTROL_RUN_ID: ${{ steps.opening.outputs.run_id }}
-        run: |
-          set -euo pipefail
-          if [ "$CONTROL_READY" = true ]; then
-            PY="$RUNNER_TEMP/gardener-instrument-venv/bin/python"
-            BUNDLE="$RUNNER_TEMP/gardener-opening"
-            cd "$GITHUB_WORKSPACE/gardener-instrument"
-            "$PY" backend/utilities/gardener_fingerprint.py --run-id "$CONTROL_RUN_ID" --job history -- \
-              "$PY" backend/utilities/gardener_control_task.py corpus-squash \
-              --run-id "$CONTROL_RUN_ID" --out "$BUNDLE" --history-root "$GITHUB_WORKSPACE/gardener-history" \
-              --today "$TODAY" --history-run-id "$RUN_ID"
-          else
-            python backend/utilities/corpus_history.py --today "$TODAY" --run-id "$RUN_ID" --attempt "$ATTEMPT"
-          fi
+          RUN_ID: ${{ steps.identity.outputs.run_id }}
+        run: bun run services/gardener/src/run-gardener-history-rewrite.ts --history-root ../gardener-history
 
       - id: control_bundle
-        if: ${{ !cancelled() && steps.opening.outputs.ready == 'true' }}
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
-          if [ -d "$RUNNER_TEMP/gardener-opening" ]; then
+          if [ -d gardener-instrument/backend/var/gardener/history/control ]; then
             echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           fi
 
@@ -445,9 +411,19 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
-          name: gardener-fingerprint-history-${{ steps.opening.outputs.run_id }}-${{ steps.control_bundle.outputs.attempt }}
-          path: ${{ runner.temp }}/gardener-opening
+          name: gardener-fingerprint-history-${{ steps.identity.outputs.run_id }}-${{ steps.control_bundle.outputs.attempt }}
+          path: gardener-instrument/backend/var/gardener/history/control
           if-no-files-found: error
+
+      # Git's own words on the rewrite's failed or forced pushes, for the
+      # operator, as an inert file that stays out of the log.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: gardener-history-git-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: gardener-instrument/backend/var/gardener/history/rewrite/git-diagnostics.log
+          if-no-files-found: ignore
 
   publish-fingerprints:
     needs: [plan, history]

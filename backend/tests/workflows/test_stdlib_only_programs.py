@@ -1,17 +1,15 @@
 """Can a program a job runs outside its install start when `pip install -e .` did not?
 
-These programs are held to the standard library at import. The history job's
-due check runs on a shallow checkout before any install at all, and it is what
-decides whether the job goes on to rewrite `main`. The history job's squash
-program keeps its push and the refusal in front of it drivable by a test with
-nothing of this project loaded. The gardener's plan job splits the tasks into
-shards on a sparse checkout, and installs nothing at all. The Pages workflow
-decides whether to publish on a bare checkout, before any install.
-The gardener's programs import the package's crash printer as they start, to
-print a crash without its text, so the printer is held to the same, and so is
-the package's `__init__.py`, which Python runs first. The printer's one named
-dependency is the shared event writer. The Pages and history decisions share
-the corpus location reader. Both helpers are checked here.
+These programs are held to the standard library at import. The Pages workflow
+decides whether to publish on a bare checkout, before any install. The
+gardener's jobs run TypeScript; its Python plan, due check and squash programs
+are the oracles that TypeScript is held to, and they stay runnable with nothing
+of this project installed, so a test can drive the squash's push and the refusal
+in front of it on its own. They import the package's crash printer as they
+start, to print a crash without its text, so the printer is held to the same, and
+so is the package's `__init__.py`, which Python runs first. The printer's one
+named dependency is the shared event writer. The Pages and history decisions
+share the corpus location reader. Both helpers are checked here.
 
 Module scope only. A name imported inside a function is resolved when that
 function runs, and the squash program imports `idhazh` in the one function that

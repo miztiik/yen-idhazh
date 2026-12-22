@@ -2,8 +2,8 @@
 
 Two readers take `last_run`: the `CorpusSquashCheckpoint` contract, which the
 squash's own record go through, and `backend/utilities/corpus_squash_due.py`, the
-standard-library check in front of the one job that force-pushes `main`, which
-cannot import the contract. Each spells the key itself, so the two are held to the
+standard-library Python form of the history job's due check, which cannot import
+the contract. Each spells the key itself, so the two are held to the
 same key here - a payload one of them read differently from the other would be a
 squash the record and the gate disagree about. The key was called `pruned_date`
 until 2026-09-28, and neither reader takes that name now.
