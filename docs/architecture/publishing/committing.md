@@ -1,6 +1,6 @@
 # How completed output reaches the repository
 
-**Last Updated**: 2026-12-20
+**Last Updated**: 2026-12-21
 
 Start here when a workflow delivers generated files. Python producers
 validate the completed work and send it to the native `main` transaction.
@@ -644,6 +644,30 @@ snapshot moves `main` once, and the candidate is then built on it. The landing
 stays a separate commit from the publication batch so that a refused or
 unconfirmed evidence file never blocks the day: the edition is the product, and
 the evidence is its record.
+
+Alternatives weighed for Work evidence and not taken, each with what taking it
+would cost:
+
+- **Evidence in the publication batch** would join every candidate and every
+  restart, and a bad evidence file would block the digest.
+- **One landing per shard** keeps one bad file from blocking its siblings, but it
+  brings back one commit per shard. The landing already drops only the shard that
+  owns a refused path, so revisit this only if refused paths prove common.
+- **Serialising overlapping runs** with a workflow concurrency group would delay
+  or cancel scheduled slots, and one slow model run would hold every later
+  publication. Revisit it if overlap, not commit contention, is what restarts
+  candidates.
+- **Keeping Work delivery as a fallback** would keep the write token and the
+  coupling that was removed. Retained and handoff recovery heal a failed landing
+  while the receipts artifacts last, 7 days.
+- **Reading the console band from landed files only** would stop a private check
+  from predicting publish and let a refused landing thin the band silently. The
+  band reads the admitted files whether or not they landed.
+
+What this does not remove: the planner's own delivery and the publisher's
+performance commits still land on `main` while a candidate is built, the first
+candidate still pays for a cold story-vector cache, and a commit that lands
+during a candidate still restarts it.
 
 ## See also
 

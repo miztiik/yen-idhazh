@@ -1,6 +1,6 @@
 # Agent Notes - Git and GitHub
 
-**Last Updated**: 2026-12-19
+**Last Updated**: 2026-12-21
 
 Checks for agents using Git and GitHub. Follow the
 [PR workflow](../../how-to/ship-a-pr.md) and [git rules](../../../CLAUDE.md#7-git-hygiene).
@@ -17,6 +17,10 @@ Checks for agents using Git and GitHub. Follow the
 - **A deletion can get swept into an unrelated commit.** `git rm` stages a deletion immediately. The tell is that the deleted path appears beside unrelated files in the staged path list. Confirm the file is tracked first, make deletion the final staging action, then inspect the staged paths:
   ```powershell
   git diff --cached --name-only
+  ```
+- **A commit holds only bare renames after `git add` named a path that no longer exists.** `git add` is all or nothing: one missing pathspec, such as the old name after `git mv`, stages nothing, and the next `git commit` takes only what was staged before. The tell is a stat of `R100` renames with none of your edits. List only the new names, and read the staged set with its status letters before committing:
+  ```powershell
+  git diff --cached --name-status
   ```
 
 ## The shared object store
