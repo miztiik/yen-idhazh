@@ -25,9 +25,17 @@ const PlanStartupSchema = z.strictObject({
   }).nullable().describe("Measure the plan under this control run id, or null when the runner has no machine runtime to measure with."),
 });
 
-export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema]);
+const RunTasksStartupSchema = z.strictObject({
+  ...EVERY_ROLE,
+  role: z.literal("run-tasks"),
+  writesAllowed: z.literal(true).describe("The shard job pushes the shard's record and the files its tasks changed to main."),
+  run_id: RunIdSchema.describe("The wake's run id, `<UTC day>-<workflow run id>`, which the plan job minted and every record of the wake names. It is not `run.run_id`, the numeric run the server's own evidence names."),
+});
+
+export const GardenerStartupSchema = z.discriminatedUnion("role", [PlanStartupSchema, RunTasksStartupSchema]);
 export type GardenerStartup = z.infer<typeof GardenerStartupSchema>;
 export type PlanStartup = Extract<GardenerStartup, { role: "plan" }>;
+export type RunTasksStartup = Extract<GardenerStartup, { role: "run-tasks" }>;
 // What the owner assembles, before it adds the one-time nonce and lease.
 export type GardenerStartupDraft = GardenerStartup extends infer Member
   ? Member extends { nonce: string } ? Omit<Member, "nonce"> : never : never;
@@ -37,6 +45,7 @@ const LeaseSchema = z.hex().length(GARDENER_LEASE_BYTES * 2);
 // startup the rest of the code sees does not.
 export const GardenerListenerStartupSchema = z.discriminatedUnion("role", [
   PlanStartupSchema.safeExtend({ lease: LeaseSchema }),
+  RunTasksStartupSchema.safeExtend({ lease: LeaseSchema }),
 ]);
 
 export function readGardenerApiIdentity(startup: Pick<GardenerStartup, "nonce" | "group" | "server">, pid: number) {

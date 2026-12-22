@@ -3,7 +3,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { projectLanding } from "../src/land-shard-commit";
-import { AGED, IDENTITY, KEPT, LANDING_TIMEOUT_MS, LandingWorld, MESSAGE, RECORD } from "./build-landing-fixture";
+import {
+  AGED, IDENTITY, KEPT, LANDING_TIMEOUT_MS, LandingWorld, MESSAGE, MOVE_MAIN_ONCE_THEN_REFUSE, MOVE_MAIN_THEN_REFUSE, RECORD,
+} from "./build-landing-fixture";
 import { shellPath } from "./build-history-repository";
 import { removeCheckouts } from "./make-checkout";
 
@@ -15,19 +17,6 @@ afterAll(async () => {
   world.close();
   await removeCheckouts();
 });
-
-// A pre-receive hook that moves main to the next of another writer's prepared commits, `refs/race/<n>` on the n-th push,
-// and then refuses that push: on every try another writer lands first. It steps out of the quarantine the pushed objects
-// wait in, because git refuses a ref update from inside it.
-const MOVE_MAIN_THEN_REFUSE = [
-  'race=$(( $(cat "$GIT_DIR/race-count" 2>/dev/null || echo 0) + 1 ))',
-  'echo "$race" > "$GIT_DIR/race-count"',
-  "unset GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  'git update-ref refs/heads/main "refs/race/$race" || exit 2',
-  "exit 1",
-].join("\n");
-// The same, once: the first push loses to another writer, and every later one is let through.
-const MOVE_MAIN_ONCE_THEN_REFUSE = ['if [ -f "$GIT_DIR/raced" ]; then exit 0; fi', 'touch "$GIT_DIR/raced"', MOVE_MAIN_THEN_REFUSE].join("\n");
 
 const RECORD_TEXT = '{"task": "old"}\n';
 const ENDING = { stale_paths: [], stale_count: 0, stopped_because: null, check: null } as const;

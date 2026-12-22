@@ -10,7 +10,7 @@ import { nameReadFailure } from "./name-read-failure";
 
 // Where the committed files sit under a config root. The config cannot name its own place, so these are
 // the repository's layout and not a knob.
-const GARDENER_CONFIG_FILE = "gardener/config/idhazh_gardener.json";
+export const GARDENER_CONFIG_FILE = "gardener/config/idhazh_gardener.json";
 const DECLARATION_FOLDER = "gardener";
 
 // A byte-order mark stays in the text, so the JSON parser refuses it as the Python reader did.

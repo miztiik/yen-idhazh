@@ -45,10 +45,13 @@ const eventNames = Object.keys(GARDENER_EVENT_TYPES) as GardenerEventName[];
 
 // A field a TypeScript event carries that its Python line never had. The binding test accepts exactly these: the kept
 // value is compared without them and the field list around them, so a new field is a decision and never an accident.
-const TYPESCRIPT_ONLY_EVENT_FIELDS: Partial<Record<GardenerEventName, readonly string[]>> = { PeriodRefused: ["reason"] };
+const TYPESCRIPT_ONLY_EVENT_FIELDS: Partial<Record<GardenerEventName, readonly string[]>> = {
+  PeriodRefused: ["reason"], ShardPublished: ["stale_count"],
+};
 
 // An event's cases name the event and carry its Python fields; the severity that replaces the Python log level
-// is added here, and left out of the kept value, so the Python model's own dump is what is compared.
+// is added here, and left out of the kept value, so the Python model's own dump is what is compared. The fields
+// only TypeScript has are left out of it too.
 function answerEvents(cases: NonNullable<typeof stdin.event>) {
   return cases.map(({ name, data }) => {
     const parsed = GARDENER_EVENT_DATA_SCHEMAS[name].safeParse({ severity: "info", ...data });

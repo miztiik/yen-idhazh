@@ -20,6 +20,10 @@ import type { GardenerStartup } from "./read-gardener-startup";
 const HEALTH_PATH = GARDENER_ROUTES["get-gardener-health"].path;
 const SCHEMA_PATH = GARDENER_ROUTES["get-gardener-schema"].path;
 
+function refuseToHoldOpen(): never {
+  throw new Error("A route holds a connection open only when it says it is long running");
+}
+
 export function createGardenerApp(input: {
   root: string; startup: GardenerStartup; lease: string; settings: GardenerServiceSettings; routes: GardenerRoutes;
 }): ApiApplication {
@@ -39,11 +43,14 @@ export function createGardenerApp(input: {
   ]);
   let reading = false;
   let accepted = false;
+  // A process that serves a route which can outlast the listener's idle timeout lets that route's requests opt out of
+  // it, one request at a time. A process that serves none keeps the timeout for every request: a plan is a read of
+  // a few small files, so a connection that goes quiet for the whole timeout is not one to wait for.
+  const longRunning = [...served.values()].some(route => route.longRunning === true);
   return {
     maxRequestBodyBytes: settings.max_request_bytes,
-    // A plan is a read of a few small files, so the listener's own idle cutoff stays.
-    idleTimeoutMode: "bounded",
-    async fetch(request) {
+    idleTimeoutMode: longRunning ? "per_request_opt_out" : "bounded",
+    async fetch(request, bindings) {
       const context = createRouteContext(request.headers, startup.run.context);
       const headers = { "Cache-Control": "no-store", "Content-Type": "application/json", ...writeTraceContext(context) };
       function respond(refusal: GardenerRefusal, status: number, extra?: Record<string, string>) {
@@ -87,7 +94,10 @@ export function createGardenerApp(input: {
       // A body that was read, whatever it says, is the one command this process takes.
       accepted = true;
 
-      const outcome = await command.implementation.answer(body, { root, startup, signal: request.signal });
+      const outcome = await command.implementation.answer(body, {
+        root, startup, signal: request.signal,
+        holdOpen: command.implementation.longRunning === true ? () => bindings?.disableIdleTimeout?.() : refuseToHoldOpen,
+      });
       const refusal = GardenerRefusalSchema.safeParse(outcome);
       if (refusal.success) return respond(refusal.data, gardenerRefusalStatus(refusal.data.code));
       const encoded = Buffer.from(JSON.stringify(command.implementation.result.parse(outcome)));

@@ -16,18 +16,25 @@ export type ApiDiagnostic<Profile, NativeData = never> =
   | { kind: "native_event"; createEvent: (source: string) => CloudEvent<NativeData> }
   | { kind: "profile"; profile: Profile; operation: Pick<OperationMetadata, "traceId" | "spanId"> };
 
+// The lines a runner reads beside an event's own line: a caller that runs on one writes them around the events it
+// relays, and never mirrors them into the log file, which holds events only.
+export type EventAnnotation = Readonly<{ before: readonly string[]; after: readonly string[] }>;
+
 export function createServerEventWriter<Profile, NativeData = never>(input: {
   directory: string; source: string; group: ApiGroup; run: ServerRun;
   decode: (raw: unknown) => ApiDiagnostic<Profile, NativeData>;
+  // Opt-in, for the groups whose callers run on a runner that reads commands from a step's output. Only a native
+  // event is annotated; no group that omits this writes a line it did not write before.
+  annotate?: (event: CloudEvent<NativeData>) => EventAnnotation;
 }) {
   const context = createChildContext(input.run.context);
   const filename = serverLogFilename(input.group, input.run);
   let descriptor: number | undefined;
   let available = true;
   const profiles = new Map<string, Profile>();
-  function publish<Data>(event: CloudEvent<Data>, mirror = true) {
+  function publish<Data>(event: CloudEvent<Data>, mirror = true, annotation?: EventAnnotation) {
     const line = `${JSON.stringify(event)}\n`;
-    process.stderr.write(line);
+    process.stderr.write(annotation === undefined ? line : [...annotation.before, line.slice(0, -1), ...annotation.after].join("\n") + "\n");
     if (mirror && available && descriptor !== undefined) {
       try { appendFileSync(descriptor, line, "utf8"); }
       catch { unavailable(); }
@@ -85,7 +92,8 @@ export function createServerEventWriter<Profile, NativeData = never>(input: {
       } else if (diagnostic.kind === "event") {
         record(diagnostic.data);
       } else if (diagnostic.kind === "native_event") {
-        publish(diagnostic.createEvent(input.source));
+        const event = diagnostic.createEvent(input.source);
+        publish(event, true, input.annotate?.(event));
       }
     },
     close() {

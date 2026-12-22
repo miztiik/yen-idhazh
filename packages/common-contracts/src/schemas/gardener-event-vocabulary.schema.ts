@@ -8,7 +8,7 @@ export const GARDENER_EVENT_CONTRACT = {
   version: GARDENER_EVENT_VERSION,
   readCompatibility: "current_only; the process that writes these events and the one that reads them are one run at one commit",
   changelog: [
-    { version: GARDENER_EVENT_VERSION, change: "Add reason to PeriodRefused." },
+    { version: GARDENER_EVENT_VERSION, change: "Add reason to PeriodRefused, and stale_count to the shard's last event with at most 20 stale paths named." },
     { version: "2026-12-21", change: "Declare the native Gardener task events." },
   ],
 } as const;

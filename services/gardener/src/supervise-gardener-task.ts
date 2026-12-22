@@ -2,7 +2,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { writeTraceContext } from "@idhazh/common-contracts";
+import type { CloudEvent, GardenerEventData } from "@idhazh/common-contracts";
 import { createServerEvidenceSchema } from "@idhazh/serve-pipeline-apis/evidence";
+import type { EventAnnotation } from "@idhazh/serve-pipeline-apis/events";
 import { readApiReadiness } from "@idhazh/serve-pipeline-apis/readiness";
 import { readOwnedResponse } from "@idhazh/serve-pipeline-apis/response";
 import { superviseApiTask } from "@idhazh/serve-pipeline-apis/supervisor";
@@ -41,6 +43,12 @@ export async function superviseGardenerTask<Result>(input: {
   body: unknown;
   result: z.ZodType<Result>;
   timeoutMs: number;
+  // The code a request that outlives `timeoutMs` fails with. A caller that leaves it out has no name for it, so it
+  // fails as any other thing nothing named.
+  timedOutCode?: string;
+  // Opt-in, for the owner whose run is a step on a runner that reads commands from a step's output: the lines
+  // written beside each task event the child relays.
+  annotateEvent?: (event: CloudEvent<GardenerEventData>) => EventAnnotation;
   signal: AbortSignal;
 }): Promise<Result | GardenerRefusal> {
   const { root, settings, signal } = input;
@@ -62,6 +70,7 @@ export async function superviseGardenerTask<Result>(input: {
     supervision: startup.server.supervision, maxControlBytes: settings.max_response_bytes,
     evidenceSchema: createServerEvidenceSchema(z.never()),
     decodeDiagnostic: raw => decodeGardenerDiagnostic(raw, startup.run.context),
+    ...(input.annotateEvent === undefined ? {} : { annotateEvent: input.annotateEvent }),
     async ready(message, pid, readySignal) {
       const refused = GardenerStartupFailureSchema.safeParse(message);
       if (refused.success) throw new GardenerTaskError(refused.data.code);
@@ -80,25 +89,32 @@ export async function superviseGardenerTask<Result>(input: {
     },
     async request(origin, ownerSignal) {
       ownerSignal.throwIfAborted();
-      const response = await fetch(new URL(route.path, origin), {
-        method: route.method, redirect: "error", proxy: "", timeout: false,
-        signal: AbortSignal.any([ownerSignal, AbortSignal.timeout(input.timeoutMs)]),
-        headers: { ...headers, "Content-Type": "application/json" }, body: encoded,
-      });
-      const json = await readJson(response, settings.max_response_bytes);
-      const refusal = GardenerRefusalSchema.safeParse(json);
-      if (refusal.success) {
-        // A refusal's status is the one its code maps to; a request the child turned away at its door is INPUT with its own.
-        const turnedAway = refusal.data.code === "INPUT" && (GARDENER_ADMISSION_STATUSES as readonly number[]).includes(response.status);
-        if (response.status !== gardenerRefusalStatus(refusal.data.code) && !turnedAway) {
-          throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
+      const timeout = AbortSignal.timeout(input.timeoutMs);
+      try {
+        const response = await fetch(new URL(route.path, origin), {
+          method: route.method, redirect: "error", proxy: "", timeout: false,
+          signal: AbortSignal.any([ownerSignal, timeout]),
+          headers: { ...headers, "Content-Type": "application/json" }, body: encoded,
+        });
+        const json = await readJson(response, settings.max_response_bytes);
+        const refusal = GardenerRefusalSchema.safeParse(json);
+        if (refusal.success) {
+          // A refusal's status is the one its code maps to; a request the child turned away at its door is INPUT with its own.
+          const turnedAway = refusal.data.code === "INPUT" && (GARDENER_ADMISSION_STATUSES as readonly number[]).includes(response.status);
+          if (response.status !== gardenerRefusalStatus(refusal.data.code) && !turnedAway) {
+            throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
+          }
+          return refusal.data;
         }
-        return refusal.data;
+        const result = input.result.safeParse(json);
+        if (!result.success) throw new GardenerTaskError("GARDENER_RESPONSE_INVALID", result.error);
+        if (response.status !== 200) throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
+        return result.data;
+      } catch (error) {
+        // The request's own clock ran out, and nobody asked the owner to stop: the child is closed and the run says why.
+        if (input.timedOutCode !== undefined && timeout.aborted && !ownerSignal.aborted) throw new GardenerTaskError(input.timedOutCode, error);
+        throw error;
       }
-      const result = input.result.safeParse(json);
-      if (!result.success) throw new GardenerTaskError("GARDENER_RESPONSE_INVALID", result.error);
-      if (response.status !== 200) throw new GardenerTaskError("GARDENER_RESPONSE_STATUS");
-      return result.data;
     },
   });
 }
