@@ -1,11 +1,15 @@
 /** Which child lines may the Gardener owner forward as events, and which does it refuse as invalid? */
 import { readTraceContext } from "@idhazh/common-contracts";
 import type { GardenerEventData, OperationMetadata } from "@idhazh/common-contracts";
+import { readHostedMachineEvent } from "@idhazh/host-probes/hosted-events";
+import type { HostedMachineEvent } from "@idhazh/host-probes/hosted-events";
 import type { ApiDiagnostic } from "@idhazh/serve-pipeline-apis/events";
 import { readGardenerEvent } from "./read-gardener-event";
 import { GardenerDiagnosticSchema } from "./declare-gardener-diagnostics";
 
-export function decodeGardenerDiagnostic(raw: unknown, context: OperationMetadata): ApiDiagnostic<never, GardenerEventData> {
+export function decodeGardenerDiagnostic(
+  raw: unknown, context: OperationMetadata,
+): ApiDiagnostic<never, GardenerEventData | HostedMachineEvent["data"]> {
   const diagnostic = GardenerDiagnosticSchema.safeParse(raw);
   if (diagnostic.success) {
     const { code } = diagnostic.data;
@@ -15,11 +19,16 @@ export function decodeGardenerDiagnostic(raw: unknown, context: OperationMetadat
     };
   }
   const read = readGardenerEvent(raw);
-  if (read.kind === "invalid") return { kind: "invalid" };
+  if (read.kind === "invalid") {
+    // The child measures through its own machine listener, which keeps a trace of its own for its lifetime, so
+    // these are admitted by their closed schemas alone.
+    const hosted = readHostedMachineEvent(raw);
+    return hosted === undefined ? { kind: "invalid" } : { kind: "native_event", createEvent: () => hosted };
+  }
   const { event } = read;
   const trace = readTraceContext({
     traceparent: event.traceparent, tracestate: event.tracestate,
   });
-  // An event on another trace was not written by the child this owner started.
+  // A Gardener event on another trace was not written by the child this owner started.
   return trace?.traceId === context.traceId ? { kind: "native_event", createEvent: () => event } : { kind: "invalid" };
 }
