@@ -1,7 +1,7 @@
 /** Run the shard job's one owned Gardener call: run one planned shard, land it, and leave the events, the job summary and the exit status its workflow reads. */
 import { realpath } from "node:fs/promises";
 import { createRootContext } from "@idhazh/common-contracts";
-import type { CloudEvent, GardenerEventData } from "@idhazh/common-contracts";
+import type { CloudEvent } from "@idhazh/common-contracts";
 import { loadHonoSettings } from "@idhazh/serve-pipeline-apis/settings";
 import type { EventAnnotation } from "@idhazh/serve-pipeline-apis/events";
 import { annotateGardenerEvent } from "./annotate-gardener-event";
@@ -22,7 +22,7 @@ const SHARD_TIMED_OUT = "SHARD_TIMED_OUT";
 
 // The command lines GitHub reads beside a task event the child relays: the same as for an event read from the log, and
 // none for a line the reader does not recognise as one.
-function annotateRelayedEvent(event: CloudEvent<GardenerEventData>): EventAnnotation {
+function annotateRelayedEvent(event: CloudEvent<unknown>): EventAnnotation {
   const read = readGardenerEvent(event);
   return read.kind === "event" ? annotateGardenerEvent(read.event) : { before: [], after: [] };
 }
