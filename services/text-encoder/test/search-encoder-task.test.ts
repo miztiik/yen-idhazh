@@ -152,11 +152,11 @@ test("a command under the wrapper sees the binding, reaches the process only wit
   await expect(fetch(`http://127.0.0.1:${layout.port}${SEARCH_HEALTH_PATH}`, { signal: AbortSignal.timeout(2000) })).rejects.toThrow();
 });
 
-test("the native client obtains vectors from the owned encoder and refuses a different committed identity", async () => {
+test("the native client obtains vectors from the owned encoder, cuts a text past the cap, reports a skipped text as unavailable and refuses a different committed identity", async () => {
   const run = await runWrapper(await makeRoot("committed"), [process.execPath, vectorCaller]);
   expect(run.exit).toBe(0);
   expect(JSON.parse(run.stdout)).toEqual({
-    count: 1, width: SEARCH_DIMENSIONS, identityRefused: true, skippedReported: true, cancelled: true,
+    count: 1, width: SEARCH_DIMENSIONS, identityRefused: true, skippedReported: true, cutWidth: SEARCH_DIMENSIONS, cancelled: true,
   });
   expect(failed(run)).toEqual([]);
 });

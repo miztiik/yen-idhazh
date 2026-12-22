@@ -13,6 +13,7 @@ import {
   SearchTextsResultSchema,
 } from "./declare-search-contracts";
 import type { SearchBinding } from "./declare-search-contracts";
+import { clipSearchText } from "./clip-search-text";
 import { readSearchResponse, SearchVectorsUnavailable } from "./read-search-response";
 import { readMatchedSearchContext } from "./read-matched-search-context";
 export { SearchVectorsUnavailable } from "./read-search-response";
@@ -50,12 +51,14 @@ export async function requestSearchVectors(input: {
   }
   boundedSearchRequest(binding.limits).shape.max_tokens.parse(input.maxTokens);
   if (input.texts.length === 0) return [];
+  // The process skips a text past its cap and reads only the first max_tokens tokens of any other: send the head it admits.
+  const texts = input.texts.map(text => clipSearchText(text, settings.max_text_chars));
 
   const vectors: number[][] = [];
-  for (let start = 0; start < input.texts.length; start += binding.limits.max_texts) {
+  for (let start = 0; start < texts.length; start += binding.limits.max_texts) {
     input.signal.throwIfAborted();
     const body = boundedSearchRequest(binding.limits).parse({
-      texts: input.texts.slice(start, start + binding.limits.max_texts),
+      texts: texts.slice(start, start + binding.limits.max_texts),
       max_tokens: input.maxTokens,
     });
     const observer = input.observe;
@@ -113,7 +116,7 @@ export async function requestSearchVectors(input: {
       }
       for (const result of answer.data.results) {
         if (result.status !== "encoded") {
-          throw new Error(`Search encoder skipped a text: ${result.code}`);
+          throw new SearchVectorsUnavailable(`Search encoder skipped a text: ${result.code}`);
         }
         vectors.push(result.vector);
       }

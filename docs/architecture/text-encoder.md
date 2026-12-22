@@ -1,6 +1,6 @@
 # How one job obtains verified text vectors
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 The job-local text encoder turns ordered text into bounded vectors. It does
 not own article identity, clustering, publication, or saved vectors.
@@ -216,9 +216,12 @@ The package exports `superviseSearchEncoder` and `requestSearchVectors` for an
 owned native caller. The supervisor gives the caller its verified binding; the
 client reads the listener from committed config, checks the binding against the
 committed model and limits, and verifies the returned identity and vector count.
-Requests are bounded and cancellable. An unavailable encoder or skipped text
-raises `SearchVectorsUnavailable`; invalid settings or an identity mismatch
-remain errors, not an optional degradation.
+Requests are bounded and cancellable. The client cuts each text to the process's
+`max_text_chars` code points before it sends: the model reads only the first
+`max_tokens` tokens, so the cut changes no vector unless those tokens span more
+than the cap, and a long article is encoded instead of skipped. An unavailable
+encoder or a skipped text raises `SearchVectorsUnavailable`; invalid settings or
+an identity mismatch remain errors, not an optional degradation.
 
 The caller supplies its operation context, and the client sends a distinct
 child context for each HTTP batch. The optional `onMatchedResponseContext`
@@ -323,6 +326,23 @@ binding is the opposite case, an optional process that is not there, so it raise
 first request, inside the step. The copy of the binding is closed, because both sides must
 agree on all of it; the copy of an answer holds only the fields Python reads, so the
 TypeScript owner can add one without breaking a caller.
+
+The TypeScript client cuts each text to the committed `max_text_chars` and reports a
+skip as `SearchVectorsUnavailable`, instead of sending whole texts and failing on a
+skip. One Work shard held a single article of 92,675 characters against the
+65,536-character cap. The process skipped it, the client raised a plain error, and
+the shard stopped before any model call, so its only article got no item. A shard's
+articles share one request with every label target, so one skipped text would have
+stopped them all. The cut reuses the setting already committed beside the process: it
+follows a swapped encoder with that setting, adds no field, and the model still reads
+the same first `max_tokens` tokens. A skip that still happens, an empty text, raises the
+signal both callers already turn into a fallback: the Work shard labels by phrase and
+Digest publication records its search status as unavailable. What this does not remove:
+the client counts texts, not bytes, so a batch of near-cap texts of three-byte
+characters could exceed `max_body_bytes` and be refused with a plain error; the next
+move is to batch by bytes. Rejected: a characters-per-token setting derived from the
+token cap, typed per-text results, and truncation inside the process, which refuses an
+oversize body before it reads any text.
 
 ## See also
 
