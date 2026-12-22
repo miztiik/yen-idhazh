@@ -36,6 +36,7 @@ jobs:
             services/host-fingerprints
             services/task-performance
             services/host-probes
+            services/llama-serving
             services/data-delivery
             services/model-guardrails
             services/content-similarity-judge
@@ -210,6 +211,7 @@ jobs:
             services/content-similarity-judge
             services/data-delivery
             services/digest-publisher
+            services/llama-serving
             services/model-guardrails
             services/summary-generator
             services/top-stories
