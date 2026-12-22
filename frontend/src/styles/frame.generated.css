@@ -240,12 +240,12 @@
 	--console-chart-description-leading: 1.5rem;
 	--console-chart-description-weight: 400;
 	--console-chart-description-tracking: 0em;
-	--console-rail-width: 12.75rem;
+	--console-rail-width: 13.25rem;
 	--console-rail-collapsed-width: 3.35rem;
 	--console-header-min-height: 3.25rem;
 	--console-rail-padding: 1rem;
 	--console-rail-gap: 0.5rem;
-	--console-content-gap: 1.5rem;
+	--console-content-gap: 1rem;
 	--console-control-min-height: 2.75rem;
 	--console-control-padding-inline: 0.75rem;
 	--console-control-padding-block: 0.25rem;

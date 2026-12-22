@@ -222,8 +222,8 @@ export const CONSOLE_STYLE_DEFAULTS: ConsoleStyleConfig = {
 		chart_description: { size_rem: 1, leading_rem: 1.5, weight: 400, tracking_em: 0 }
 	},
 	layout: {
-		rail_width_rem: 12.75, rail_collapsed_width_rem: 3.35, header_min_height_rem: 3.25,
-		rail_padding_rem: 1, rail_gap_rem: 0.5, content_gap_rem: 1.5,
+		rail_width_rem: 13.25, rail_collapsed_width_rem: 3.35, header_min_height_rem: 3.25,
+		rail_padding_rem: 1, rail_gap_rem: 0.5, content_gap_rem: 1,
 		control_min_height_rem: 2.75, control_padding_inline_rem: 0.75,
 		control_padding_block_rem: 0.25, control_gap_rem: 0.5,
 		panel_padding_rem: 1, panel_gap_rem: 1, group_gap_rem: 1.5, columns_wide: 2

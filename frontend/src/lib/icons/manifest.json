@@ -18,6 +18,7 @@
     "forget",
     "gardener-compact",
     "go-top",
+    "hardware",
     "history",
     "info",
     "judgement",
@@ -27,6 +28,7 @@
     "panel-left-close",
     "panel-left-open",
     "pin",
+    "pipelines",
     "previous-edition",
     "query-editor",
     "query-run",
@@ -55,7 +57,6 @@
     "topic-science",
     "topic-world",
     "voices",
-    "workflow",
     "zap"
   ]
 }
