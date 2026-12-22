@@ -2,12 +2,17 @@
 import { z } from "zod";
 import { DateStampSchema, JobNameSchema, SlugSchema, YearStampSchema, reject } from "./primitives";
 
-export const GARDENER_CONFIG_VERSION = "2026-12-21" as const;
+export const GARDENER_CONFIG_VERSION = "2026-12-22" as const;
 
 // An estimate, not a measurement of a limit: a shard checks out only code and config, and a task downloads
 // the day or month folders it reads, so this leaves room for a compaction that catches up on several
 // months at once. A month of the eval ledger measured 3.5 MB on 2026-09-30.
 export const DEFAULT_MAX_DOWNLOADED_MB = 128;
+
+// The number the Python collection driver has always ended a request to GitHub at. It is a ceiling on one
+// request, not a measurement of how long GitHub takes, and the Python driver keeps its own constant of the
+// same value until it is deleted.
+export const DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS = 30;
 
 // A task name is a slug that also meets the generic task-name spelling, so it starts with a letter.
 const TaskNameSchema = SlugSchema.pipe(JobNameSchema);
@@ -22,6 +27,8 @@ export const GardenerConfigSchema = z.strictObject({
     .describe("The most shards one wake splits its tasks into; fewer run when there are fewer tasks."),
   max_downloaded_mb: z.int().min(1).default(DEFAULT_MAX_DOWNLOADED_MB)
     .describe("The most file content one shard may download for its tasks, in megabytes of 1024 * 1024 bytes."),
+  github_request_timeout_seconds: z.int().min(1).default(DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS)
+    .describe("The seconds one request to GitHub may take before it is ended and read as GitHub not answering: for the collection tasks and the lookup of a tree's file sizes."),
   first_ledger_year: YearStampSchema
     .describe("The UTC year from which a compaction looks for year and month files when an index is absent."),
 }).superRefine((config, ctx) => {
@@ -36,6 +43,9 @@ export const GardenerConfigSchema = z.strictObject({
 }).meta({
   version: GARDENER_CONFIG_VERSION,
   readCompatibility: "current_only; the config is committed with the code that reads it and read within one run at one commit",
-  changelog: [{ version: GARDENER_CONFIG_VERSION, change: "Declare the native Gardener config." }],
+  changelog: [
+    { version: GARDENER_CONFIG_VERSION, change: "Add github_request_timeout_seconds, defaulting to 30." },
+    { version: "2026-12-21", change: "Declare the native Gardener config." },
+  ],
 });
 export type GardenerConfig = z.infer<typeof GardenerConfigSchema>;

@@ -2,8 +2,8 @@
 
 Two shapes, and they answer one question at two sizes. `GardenerConfig` is
 `config/gardener/config/idhazh_gardener.json`: how many shards a wake splits into, how many
-times a shard may try to land its record, how much one shard may download, and
-the first year a ledger can hold.
+times a shard may try to land its record, how much one shard may download, how
+long one request to GitHub may take, and the first year a ledger can hold.
 `TaskPolicy` is one file under `config/gardener/`: one task, what it owns and
 what it only reads, how far back it keeps, and whether it may delete at all.
 
@@ -70,6 +70,11 @@ class PrunableCollection(StrEnum):
 #: first thirty scheduled wakes.
 DEFAULT_MAX_DOWNLOADED_MB: Final = 128
 
+#: The seconds one request to GitHub may take before it is ended and read as GitHub
+#: not answering. The number `github_collections.REQUEST_TIMEOUT_SECONDS` has always
+#: used, and a binding test holds the two equal.
+DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS: Final = 30
+
 
 class GardenerConfig(Model):
     """How a wake is split into shards, how hard each tries to land, and how much one may fetch."""
@@ -110,6 +115,16 @@ class GardenerConfig(Model):
             "of it. A shard over it still runs its tasks and lands its record, then "
             "exits 1 naming what it downloaded, this ceiling and its three heaviest "
             "folders."
+        ),
+    )
+    github_request_timeout_seconds: int = Field(
+        default=DEFAULT_GITHUB_REQUEST_TIMEOUT_SECONDS,
+        ge=1,
+        description=(
+            "The seconds one request to GitHub may take before it is ended and read as "
+            "GitHub not answering: for the collection tasks and the lookup of a tree's "
+            "file sizes. The Python collection driver does not read it. It ends a request "
+            "at a constant of the same value, and goes with the Python runner."
         ),
     )
     first_ledger_year: YearStamp = Field(
