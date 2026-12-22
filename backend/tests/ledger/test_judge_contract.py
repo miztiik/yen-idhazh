@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 from support.ledger import seed_native_judge_raw
-from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, REPO_ROOT
+from support.paths import CONFIG_DIR, CONTRACT_FIXTURES_DIR, FIXTURES_DIR
 
 from idhazh import ledger as door
 from idhazh.contracts.base import ServerJob
@@ -209,13 +209,14 @@ def test_native_bridge_reads_old_and_current_files_with_identical_compact_bytes(
 def test_named_historical_files_replay_through_production_native_route(
     tmp_path: Path, ledger: LedgerName, _name: str, tier: str,
 ) -> None:
+    # Frozen copies of what production wrote: the compact day of 2026-12-18 and the raw day of 2026-12-20, the raw
+    # file under its own name because a raw file's name is part of its identity. The copies under `state/` are packed
+    # and then deleted by the daily compaction, so a test that named them failed within days.
     name = {
         CASES[0][0]: "01a29659-e404-85ed-97b7-b23621391962.parquet",
         CASES[1][0]: "01a2965a-0575-89b0-a1cf-16cf414fab10.parquet",
     }[ledger]
-    suffix = "daily/2026/12/18.parquet" if tier == "daily" else f"2026/12/20/{name}"
-    root = "compact" if tier == "daily" else "raw"
-    source = REPO_ROOT / "state" / root / "content-similarity-judge" / ledger.value / suffix
+    source = FIXTURES_DIR / "historical-judge-files" / ledger.value / ("daily-2026-12-18.parquet" if tier == "daily" else name)
     _, count = replay_compact([source], ledger, tmp_path)
     assert count == (150 if ledger is CASES[0][0] else 1)
 
