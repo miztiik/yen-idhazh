@@ -1,0 +1,52 @@
+{
+  "axis_titles": {
+    "size": null,
+    "x": "Controller type relative to rule-based baseline",
+    "y": "Change in total operating cost"
+  },
+  "caption": null,
+  "declared_whole": null,
+  "declared_whole_element_id": null,
+  "emphasized_mark_id": null,
+  "encoding": {
+    "bins": [],
+    "category": [
+      "m0",
+      "m1",
+      "m2"
+    ],
+    "entity": [],
+    "event_label": [],
+    "quantity": [
+      "m3",
+      "m4",
+      "m5"
+    ],
+    "quantity_x": [],
+    "series": [
+      "m6",
+      "m7",
+      "m8"
+    ],
+    "size": [],
+    "time": []
+  },
+  "histogram_unit": null,
+  "histogram_unit_table_version": null,
+  "item_id": "article-zxzx46brm2ste3c1",
+  "marks": [
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m0","source_text": null,"text": "Hybrid MPC saving vs RBC (cold, moderate prices)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m1","source_text": null,"text": "Physics MPC cost increase vs RBC (cold snap, steep prices)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m2","source_text": null,"text": "Hybrid MPC limit on cost increase (same scenario)","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": "quantity-3793-3797","mark_id": "m3","source_text": null,"text": null,"time": null,"unit": "%","value": "6.5"},
+    {"derived": {"bin_lower": null,"bin_upper": null,"function": "negative_magnitude","inputs": ["quantity-3951-3956"],"source_unit": null,"unit": "%","unit_table_version": null,"value": "-12.4","version": "2026-11-25"},"element_id": null,"mark_id": "m4","source_text": "12.4%","text": null,"time": null,"unit": "%","value": "-12.4"},
+    {"derived": null,"element_id": "quantity-4075-4079","mark_id": "m5","source_text": null,"text": null,"time": null,"unit": "%","value": "4.7"},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m6","source_text": null,"text": "MPC controllers relative to baseline","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m7","source_text": null,"text": "MPC controllers relative to baseline","time": null,"unit": null,"value": null},
+    {"derived": null,"element_id": null,"label_source": "model","mark_id": "m8","source_text": null,"text": "MPC controllers relative to baseline","time": null,"unit": null,"value": null}
+  ],
+  "renderer_version": "2026-10-27T05:00",
+  "title": "MPC vs rule-based control under cold snap and steep prices",
+  "type": "bar",
+  "version": "2026-11-25"
+}
