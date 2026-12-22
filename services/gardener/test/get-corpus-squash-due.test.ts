@@ -142,31 +142,39 @@ describe("a stamp it cannot read", () => {
 
 describe("a declaration it cannot count", () => {
   test.each([
-    ["a window in months", { window: { unit: "months", value: 2 } }, "window must be whole days"],
-    ["a window of no days", { window: { unit: "days", value: 0 } }, "window.value must be a whole number of days"],
-    ["a window of part of a day", { window: { unit: "days", value: 1.5 } }, "window.value must be a whole number of days"],
-    ["a window that is not an object", { window: 7 }, "window must be whole days"],
-    ["a cadence of no days", { every_days: 0 }, "every_days must be a whole number of days"],
-    ["a cadence in quotes", { every_days: "30" }, "every_days must be a whole number of days"],
-    ["a cadence that is true", { every_days: true }, "every_days must be a whole number of days"],
-    ["a window that reaches before the first day", { window: { unit: "days", value: 900000 } }, "reaches back past the first day"],
-    ["a status that is not a word of the contract", { lifecycle_status: "enabled" }, "lifecycle_status must be active, paused or retired"],
+    ["a window in months", { window: { unit: "months", value: 2 } }, "window-not-days"],
+    ["a window of no days", { window: { unit: "days", value: 0 } }, "not-a-whole-day-count"],
+    ["a window of part of a day", { window: { unit: "days", value: 1.5 } }, "not-a-whole-day-count"],
+    ["a window that is not an object", { window: 7 }, "window-not-days"],
+    ["a cadence of no days", { every_days: 0 }, "not-a-whole-day-count"],
+    ["a cadence in quotes", { every_days: "30" }, "not-a-whole-day-count"],
+    ["a cadence that is true", { every_days: true }, "not-a-whole-day-count"],
+    ["a window that reaches before the first day", { window: { unit: "days", value: 900000 } }, "window-before-first-day"],
+    ["a status that is not a word of the contract", { lifecycle_status: "enabled" }, "invalid_value@lifecycle_status"],
     // The status is printed as a step output, so a value that carried a line of its own would write another output.
-    ["a status that carries a second output line", { lifecycle_status: "active\ndue=true" }, "lifecycle_status must be active, paused or retired"],
-  ])("%s ends the check with no answer", async (_label, changes, rule) => {
+    ["a status that carries a second output line", { lifecycle_status: "active\ndue=true" }, "invalid_value@lifecycle_status"],
+  ])("%s ends the check with no answer, naming the file and a closed rule", async (_label, changes, rule) => {
     const refusal = await refusalOf(await makeCheckout(meta({ last_run: LONG_AGO }), changes));
     expect(refusal).toBeInstanceOf(GardenerDeclarationRefusal);
-    expect(refusal).toMatchObject({ file: SQUASH_DECLARATION_FILE });
-    expect((refusal as Error).message).toContain(rule);
+    expect(refusal).toMatchObject({ file: SQUASH_DECLARATION_FILE, rule });
+    // The message is the file and the rule and no more, so a value the file held, `due=true` for one, is not in it.
+    expect((refusal as Error).message).toBe(`${SQUASH_DECLARATION_FILE} ${rule}`);
   });
 
   test.each([
-    ["no file", null], ["text that is not JSON", "{not json"], ["JSON that is not an object", "[1]"],
-  ])("%s ends the check with no answer", async (_label, text) => {
+    ["no file", null, "missing"],
+    ["text that is not JSON", "{not json", "not-json"],
+    ["bytes that are not UTF-8", Uint8Array.of(0x7b, 0xff, 0x7d), "not-json"],
+    ["JSON that is not an object", "[1]", "not-an-object"],
+  ])("%s ends the check with no answer, naming the file and a closed rule", async (_label, text, rule) => {
     const checkout = await makeCheckout(meta({ last_run: LONG_AGO }));
     if (text === null) await rm(join(checkout, SQUASH_DECLARATION_FILE));
     else await writeFile(join(checkout, SQUASH_DECLARATION_FILE), text);
-    expect(await refusalOf(checkout)).toBeInstanceOf(GardenerDeclarationRefusal);
+
+    const refusal = await refusalOf(checkout);
+
+    expect(refusal).toBeInstanceOf(GardenerDeclarationRefusal);
+    expect(refusal).toMatchObject({ file: SQUASH_DECLARATION_FILE, rule });
   });
 });
 

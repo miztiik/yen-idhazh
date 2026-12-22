@@ -92,11 +92,12 @@ const UNIEVAL_TEST_INPUTS = [
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
 
-// The Gardener's own job: its package, the contracts and committed declarations it reads, and this file.
+// The Gardener's own job: its package, the listener host and contracts it serves through, the committed
+// declarations and settings it reads, and this file.
 const GARDENER_TEST_INPUTS = [
-	/^services\/gardener\//,
+	/^services\/(?:gardener|serve-pipeline-apis)\//,
 	/^packages\/common-contracts\//,
-	/^config\/gardener\//,
+	/^config\/(?:gardener\/|(?:gardener-service|hono-server)\.json$)/,
 	/^\.github\/workflows\/ci\.yml$/,
 	/^(?:frontend\/scripts\/test-scope\.ts|full-ci-run|unresolved-change-base)$/
 ];
