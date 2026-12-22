@@ -28,15 +28,23 @@ export function buildRawDayPath(root: string, prefix: readonly string[], covers:
   return resolve(root, "raw", ...prefix, covers.slice(0, 4), covers.slice(5, 7), covers.slice(8, 10));
 }
 
-export function buildCompactPath(
-  root: string,
+/** The segments of a ledger's compact file for one period, below the state root and in the order they are joined. */
+export function compactPathSegments(
   prefix: readonly string[],
   period: Pick<Extract<LedgerPeriod, { tier: "compact" }>, "period" | "covers">,
-): string {
+): string[] {
   const parts = period.period === "daily"
     ? [period.covers.slice(0, 4), period.covers.slice(5, 7), `${period.covers.slice(8, 10)}.parquet`]
     : period.period === "monthly"
       ? [period.covers.slice(0, 4), `${period.covers.slice(5, 7)}.parquet`]
       : [period.covers, `${period.covers}.parquet`];
-  return resolve(root, "compact", ...prefix, period.period, ...parts);
+  return ["compact", ...prefix, period.period, ...parts];
+}
+
+export function buildCompactPath(
+  root: string,
+  prefix: readonly string[],
+  period: Pick<Extract<LedgerPeriod, { tier: "compact" }>, "period" | "covers">,
+): string {
+  return resolve(root, ...compactPathSegments(prefix, period));
 }

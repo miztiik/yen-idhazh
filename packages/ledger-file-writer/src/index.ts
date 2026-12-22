@@ -121,3 +121,16 @@ export type {
 } from "./settle/settled-rows";
 export { keepLatestAttemptPerUnit } from "./settle/keep-latest-attempt-per-unit";
 export { firstWinsByKey, preferByKey } from "./settle/settle-rows-by-key";
+
+// --- One ledger period, from named sources to a verified compact file under a staging root ---
+export { maintainLedgerPeriod } from "./maintenance/maintain-ledger-period";
+export type { MaintainLedgerPeriodInput } from "./maintenance/maintain-ledger-period";
+export { PERIOD_REFUSALS } from "./maintenance/period-maintenance-result";
+export type {
+  CompactPeriodName, MaintainedSource, PeriodMaintenanceResult, PeriodNotices, PeriodRefusal,
+} from "./maintenance/period-maintenance-result";
+export { MAINTENANCE_FAILURE_CODES, MAINTENANCE_STAGES, PeriodMaintenanceFailure } from "./maintenance/period-maintenance-failure";
+export type { MaintenanceFailureCode, MaintenanceStage } from "./maintenance/period-maintenance-failure";
+export { GITHUB_LARGE_FILE_BYTES } from "./maintenance/github-large-file-bytes";
+export { compactTargetPath, STATE_DIRECTORY } from "./maintenance/name-period-sources";
+export type { PackedFileFacts, UnionLayout } from "./ledger-declaration";

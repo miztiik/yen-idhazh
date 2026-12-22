@@ -1,6 +1,6 @@
 # Ledger compaction
 
-**Last Updated**: 2026-12-21
+**Last Updated**: 2026-12-22
 
 How a ledger's daily, monthly and yearly files are packed and dropped. The
 gardener runs a compaction like any other task; how a wake runs its tasks and
@@ -227,6 +227,19 @@ writing a Parquet file, so an entire batch of empty days cannot block later
 raw days. A missing file named by an index is refused, not marked empty.
 Readers include late raw planner work beside
 compact coverage; another family keeps its existing compact-first rule.
+
+**The packing of one period also exists in TypeScript, and this pass does not
+call it yet.** `maintainLedgerPeriod` in `packages/ledger-file-writer` turns one
+period the caller chose and the files it names into a verified compact file under
+a staging folder, and the exact paths that may then be deleted; how it reads,
+settles, writes and refuses is
+[../contracts/persistence.md](../contracts/persistence.md#the-door). It reads what
+this pass reads and writes what it writes: its content digest, rows, column types
+and envelope are held equal to this pass's own `_take`, `_close` and `_pack` by
+`backend/tests/ledger/test_period_maintainer_typescript.py`. It chooses nothing.
+Which periods exist and in what order, the marks, the indexes, the lost and empty
+days, the file set aside when one cannot be read, expiry, the budget and the
+commit all stay in this pass.
 
 ### Host fingerprint packing
 
