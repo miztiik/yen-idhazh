@@ -39,7 +39,7 @@ export function createApiApp(input: {
     });
     const context = parent === undefined ? createRootContext() : createChildContext(parent);
     writeEvent(createRequestFailureEvent({ context }));
-    return c.json({ code: "API_OPERATION_FAILED" }, 500);
+    return c.json({ code: "API_OPERATION_FAILED" }, 500, { "Cache-Control": "no-store" });
   });
   let closed = false;
   let closing: Promise<void> | undefined;
