@@ -8,7 +8,6 @@ import { CompactIndexSchema, PeriodRefusalReasonSchema, TaskPolicySchema } from 
 import { PERIOD_REFUSALS } from "@idhazh/ledger-file-writer";
 import { decideTaskFolders } from "../src/decide-task-folders";
 import type { TaskContext } from "../src/declare-task-context";
-import { ManualActionError } from "../src/declare-task-errors";
 import { FileListing } from "../src/list-task-files";
 import { compactIndexPathsOf } from "../src/name-ledger-folders";
 import { BYTES_PER_MEGABYTE } from "../src/read-download-budget";
@@ -130,19 +129,6 @@ describe("a compaction's day step", () => {
       severity: "warning", period: DAY, fault: "packed-file-unreadable", ledger_fault: "file-missing", reason: null, error: null,
     });
     expect(present(root, [late])).toEqual([true]);
-  });
-
-  test("a packed ledger that lost an index is left for a person, and no index is written over it", async () => {
-    const root = await checkout();
-    await fileRecord(root, DAY);
-    await wake(root);
-    const lost = "state/compact/gardener/index/monthly.json";
-    await rm(at(root, lost));
-    const late = await fileRecord(root, DAY, {}, { run: 2 });
-
-    await expect(wake(root)).rejects.toBeInstanceOf(ManualActionError);
-
-    expect(present(root, [lost, late, DAY_FILE])).toEqual([false, true, true]);
   });
 
   test("members no pack can read are moved aside with every byte kept, and the readable rows are packed", async () => {

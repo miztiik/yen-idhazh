@@ -17,7 +17,7 @@ export type LedgerRecordStart = Readonly<{
 
 /** The one thing a compaction pass changes as it decides. Nothing here touches disk. */
 export class LedgerRecord {
-  readonly expiredThrough: string | null;
+  private expired: string | null;
   private readonly held: Readonly<Record<LedgerPeriod, Map<string, PeriodEntry>>>;
   private readonly indexed: ReadonlySet<LedgerPeriod>;
   private readonly dirty = new Set<LedgerPeriod>();
@@ -30,11 +30,19 @@ export class LedgerRecord {
       daily: new Map(start.entries.daily), monthly: new Map(start.entries.monthly), yearly: new Map(start.entries.yearly),
     };
     this.indexed = new Set(start.indexed);
-    this.expiredThrough = start.expiredThrough;
-    this.marksHeld = workOutMarks(
+    this.expired = start.expiredThrough;
+    this.marksHeld = this.marksOfEntries();
+  }
+
+  private marksOfEntries(): PeriodMarks {
+    return workOutMarks(
       { daily: this.held.daily.keys(), monthly: this.held.monthly.keys(), yearly: this.held.yearly.keys() },
-      start.expiredThrough,
+      this.expired,
     );
+  }
+
+  get expiredThrough(): string | null {
+    return this.expired;
   }
 
   entry(period: LedgerPeriod, covers: string): PeriodEntry | undefined {
@@ -55,8 +63,21 @@ export class LedgerRecord {
     return this.marksHeld;
   }
 
-  get holdsEveryIndex(): boolean {
-    return LEDGER_PERIODS.every(period => this.indexed.has(period));
+  /** Whether the commit held this period's index when the pass read it. */
+  holdsIndex(period: LedgerPeriod): boolean {
+    return this.indexed.has(period);
+  }
+
+  // Only a rebuilt index moves the marks other than by a step's advance.
+  reworkMarks(): void {
+    this.marksHeld = this.marksOfEntries();
+  }
+
+  // The yearly mark already counts the year taken, the oldest indexed one, so no mark moves.
+  expire(year: string): void {
+    this.held.yearly.delete(year);
+    this.expired = year;
+    this.markIndex("yearly");
   }
 
   // A mark only moves forward, and it is never worked out again from the entries left.

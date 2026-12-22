@@ -11,7 +11,7 @@ import { pickPassStop } from "./pick-pass-stop";
 import type { PeriodMarks } from "./work-out-marks";
 
 export type PeriodsTakenInput = Readonly<{
-  // Each index's entries as the pass read them, and as it rebuilt an absent one, before any step ran.
+  // Each index's entries as the pass read them, before it rebuilt an absent one, so a rebuilt entry counts as written.
   before: PeriodEntries;
   // The entries as the pass holds them when it ends.
   after: PeriodEntries;

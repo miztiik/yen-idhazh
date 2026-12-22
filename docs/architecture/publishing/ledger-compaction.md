@@ -281,13 +281,10 @@ file it cannot read where the ledger's declaration allows it. Nothing under
 last, and only after that deletes what it packed and set aside; a dry run does
 neither. It is not in the task table, so no declaration reaches it, and the
 `run-tasks` job still runs `compaction.py`. It does not yet re-open a closed
-month (the raw days there are left as they are), pack, drop or expire a month or
-a year, or rebuild an absent index.
+month (the raw days there are left as they are), close a month or pack a year.
 `backend/tests/gardener/tasks/test_compaction_day_typescript_parity.py` wakes
 both over the same trees and holds their passes, chosen periods, indexes and files
-equal. Where the two differ: a ledger that holds packed files and lacks an index
-is refused and left as it was, for a person to restore it, where this pass
-rebuilds a missing daily or monthly index; a door entry also records its file's
+equal. Where the two differ: a door entry also records its file's
 `file_sha256`;
 the run-shards day file puts its two settlement columns before the identity
 columns, and every reader matches columns by name; a raw file with a row that
@@ -295,6 +292,15 @@ contradicts its own envelope counts as unreadable, where this pass packs it (no
 committed file has one); and a JSON ledger file, or a raw file written under a
 newer schema than the build reads, stops its day as a defect, where this pass
 reads the first and sets the second aside.
+
+**Yearly expiry and the index rebuild also exist in TypeScript.** Before its day
+step, `runCompaction` rebuilds each absent index from the files of its periods,
+coarsest first (`rebuild-absent-indexes.ts`), and, as here, refuses a packed
+ledger that expires years and lacks its yearly index, for a person to restore it.
+It then deletes each year past the keep line, oldest first and at most
+`max_periods_per_run` a wake (`run-expiry-step.ts`).
+`backend/tests/gardener/tasks/test_compaction_expiry_typescript_parity.py` holds
+both to this pass over the same trees.
 
 ### Host fingerprint packing
 
