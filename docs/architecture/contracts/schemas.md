@@ -893,7 +893,7 @@ Inherited from the base model. `CLAUDE.md` section 10 sets the version stamp and
 
 **Five entries at most** - the four newest changes, then one pointer entry saying the rest is in git. The pointer carries the oldest stamp the contract still names, so it also marks how far back the retained history reaches. A contract that has never had five changes carries no pointer; there is nothing to point at.
 
-**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a persona's name or a maintainer ruling. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
+**What may not appear in an entry**: a measurement, a hardware line, a date inside the prose, an incident, a plan row, a person's or persona's name, or a maintainer ruling. A reading belongs in the instrument log (`CLAUDE.md` Guardrail #10) and a rationale belongs in the living doc it impacts (Guardrail #4). The entry names what moved, not the argument that moved it.
 
 **The line is the test.** An entry that will not fit one line is asking a question rather than failing a limit: is the reason worth a `## Design rationale` section on the page that owns the subsystem? If yes, write it there and leave one line here pointing at the page. If no, it was never worth keeping. Those are the only two answers - a wrapped entry is neither.
 
